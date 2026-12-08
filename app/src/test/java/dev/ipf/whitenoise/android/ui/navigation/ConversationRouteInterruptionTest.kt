@@ -218,9 +218,7 @@ class ConversationRouteInterruptionTest {
             route.value = destination
             Snapshot.sendApplyNotifications()
         }
-        repeat(4) {
-            if (committed != destination) rule.mainClock.advanceTimeByFrame()
-        }
+        repeat(4) { if (committed != destination) rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle { assertEquals("Target must commit before observations", destination, committed) }
     }
 

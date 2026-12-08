@@ -12,8 +12,7 @@ class AccountSetupActivationReceiptCoverageTest {
     private val coordinator = appModuleSource("$SETUP/AccountSetupCoordinator.kt")
 
     /** The controller latches readiness from the activation result, never after a bare callback return. */
-    @Test
-    fun openChatsLatchesOnlyAReportedActivation() {
+    @Test fun openChatsLatchesOnlyAReportedActivation() {
         assertTrue("onReady reports activation", "private val onReady: suspend () -> Boolean" in controller)
         val openChats = controller.functionBody("openChats")
         assertTrue("the latch takes the activation result", "readinessDelivered = onReady()" in openChats)
@@ -21,8 +20,7 @@ class AccountSetupActivationReceiptCoverageTest {
     }
 
     /** The coordinator returns whether it activated, and every declining check returns false. */
-    @Test
-    fun finishReturnsTheActivationResult() {
+    @Test fun finishReturnsTheActivationResult() {
         val finish = coordinator.functionBody("finish")
         assertTrue("finish reports activation", "return activated" in finish)
         assertFalse("no declining path returns without a result", Regex("""return\s*\n""").containsMatchIn(finish))

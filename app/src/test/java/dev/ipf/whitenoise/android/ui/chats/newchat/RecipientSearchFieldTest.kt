@@ -43,7 +43,6 @@ import org.robolectric.annotation.Config
 class RecipientSearchFieldTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val clipboard: ClipboardManager = context.getSystemService(ClipboardManager::class.java)
     private val textToolbar = TestTextToolbar()
@@ -58,15 +57,12 @@ class RecipientSearchFieldTest {
         clipboard.clearPrimaryClip()
     }
 
-    @Test
-    fun explicitPasteAffordanceInsertsOnlyCanonicalNpub() {
+    @Test fun explicitPasteAffordanceInsertsOnlyCanonicalNpub() {
         clipboard.setPrimaryClip(ClipData.newPlainText("recipient", "Alice ($ALICE_NPUB)"))
         val state = TextFieldState()
         var rejections = 0
         setField(state = state, onRejected = { rejections += 1 })
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
-
         composeRule.runOnIdle {
             assertEquals(TextToolbarStatus.Hidden, textToolbar.status)
             assertEquals(ALICE_NPUB, state.text.toString())
@@ -75,17 +71,14 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun explicitPasteAffordanceRejectsAmbiguousItemsWithoutPublishingRawText() {
+    @Test fun explicitPasteAffordanceRejectsAmbiguousItemsWithoutPublishingRawText() {
         val clip = ClipData.newPlainText("first", ALICE_NPUB)
         clip.addItem(ClipData.Item(BOB_NPUB))
         clipboard.setPrimaryClip(clip)
         val state = TextFieldState()
         var rejections = 0
         setField(state = state, onRejected = { rejections += 1 })
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
-
         composeRule.runOnIdle {
             assertEquals(TextToolbarStatus.Hidden, textToolbar.status)
             assertEquals("", state.text.toString())
@@ -93,15 +86,12 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun embeddedCrossTypeAmbiguityDoesNotMutateTheField() {
+    @Test fun embeddedCrossTypeAmbiguityDoesNotMutateTheField() {
         clipboard.setPrimaryClip(ClipData.newPlainText("recipient", "$ALICE_NPUB or bob@example.com"))
         val state = TextFieldState(initialText = "keep", initialSelection = TextRange(1, 3))
         var rejections = 0
         setField(state = state, onRejected = { rejections += 1 })
-
         composeRule.onNodeWithTag(FIELD_TAG).performSemanticsAction(SemanticsActions.PasteText)
-
         composeRule.runOnIdle {
             assertEquals("keep", state.text.toString())
             assertEquals(TextRange(1, 3), state.selection)
@@ -109,8 +99,7 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun unicodeNip05AmbiguityPreservesSelectionAndPresentsAnAccessibleError() {
+    @Test fun unicodeNip05AmbiguityPreservesSelectionAndPresentsAnAccessibleError() {
         clipboard.setPrimaryClip(ClipData.newPlainText("recipient", "$ALICE_NPUB or $UNICODE_NIP05"))
         val state = TextFieldState(initialText = "keep", initialSelection = TextRange(1, 3))
         var presentedError: String? = null
@@ -118,9 +107,7 @@ class RecipientSearchFieldTest {
             state = state,
             onRejected = { presentedError = context.getString(R.string.error_invalid_identity_reference) },
         )
-
         composeRule.onNodeWithTag(FIELD_TAG).performSemanticsAction(SemanticsActions.PasteText)
-
         composeRule.runOnIdle {
             assertEquals("keep", state.text.toString())
             assertEquals(TextRange(1, 3), state.selection)
@@ -128,14 +115,11 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun exactNip05StillPastesThroughTheExplicitAffordance() {
+    @Test fun exactNip05StillPastesThroughTheExplicitAffordance() {
         clipboard.setPrimaryClip(ClipData.newPlainText("recipient", "alice@example.com"))
         val state = TextFieldState()
         setField(state = state)
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
-
         composeRule.runOnIdle {
             assertEquals(TextToolbarStatus.Hidden, textToolbar.status)
             assertEquals("alice@example.com", state.text.toString())
@@ -143,17 +127,14 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun accessibilityPasteIsRejectedAtomicallyByRecipientBoundary() {
+    @Test fun accessibilityPasteIsRejectedAtomicallyByRecipientBoundary() {
         val clip = ClipData.newPlainText("first", ALICE_NPUB)
         clip.addItem(ClipData.Item(BOB_NPUB))
         clipboard.setPrimaryClip(clip)
         val state = TextFieldState(initialText = "keep", initialSelection = TextRange(1, 3))
         var rejections = 0
         setField(state = state, onRejected = { rejections += 1 })
-
         composeRule.onNodeWithTag(FIELD_TAG).performSemanticsAction(SemanticsActions.PasteText)
-
         composeRule.runOnIdle {
             assertEquals("keep", state.text.toString())
             assertEquals(TextRange(1, 3), state.selection)
@@ -161,15 +142,12 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun accessibilityPasteNormalizesEmbeddedNpubAtTheCurrentSelection() {
+    @Test fun accessibilityPasteNormalizesEmbeddedNpubAtTheCurrentSelection() {
         clipboard.setPrimaryClip(ClipData.newPlainText("recipient", "Alice shared ($ALICE_NPUB)."))
         val state = TextFieldState(initialText = "send placeholder later", initialSelection = TextRange(5, 16))
         var rejections = 0
         setField(state = state, onRejected = { rejections += 1 })
-
         composeRule.onNodeWithTag(FIELD_TAG).performSemanticsAction(SemanticsActions.PasteText)
-
         composeRule.runOnIdle {
             assertEquals("send $ALICE_NPUB later", state.text.toString())
             assertEquals(TextRange(5 + ALICE_NPUB.length), state.selection)
@@ -177,19 +155,15 @@ class RecipientSearchFieldTest {
         }
     }
 
-    @Test
-    fun ordinaryTypingAndClearKeepTheirExistingBehavior() {
+    @Test fun ordinaryTypingAndClearKeepTheirExistingBehavior() {
         val state = TextFieldState()
         setField(state = state)
-
         composeRule.onNodeWithTag(FIELD_TAG).performTextInput("Alice")
         composeRule.onNodeWithContentDescription(context.getString(R.string.clear)).performClick()
-
         composeRule.runOnIdle { assertEquals("", state.text.toString()) }
     }
 
-    @Test
-    fun recipientFieldStateSurvivesSavedInstanceRestoration() {
+    @Test fun recipientFieldStateSurvivesSavedInstanceRestoration() {
         val restorationTester = StateRestorationTester(composeRule)
         lateinit var state: TextFieldState
         restorationTester.setContent {
@@ -206,30 +180,24 @@ class RecipientSearchFieldTest {
                 }
             }
         }
-
         restorationTester.emulateSavedInstanceStateRestore()
-
         composeRule.runOnIdle {
             assertEquals("persisted", state.text.toString())
             assertEquals(TextRange(2, 6), state.selection)
         }
     }
 
-    @Test
-    fun directClipboardExtractionNeverDereferencesProvidersOrAcceptsIntents() {
+    @Test fun directClipboardExtractionNeverDereferencesProvidersOrAcceptsIntents() {
         val uriClip = ClipData.newRawUri("recipient", Uri.parse("nostr:$ALICE_NPUB"))
         val intentClip = ClipData.newIntent("recipient", Intent("test.private.payload"))
-
         assertEquals(listOf("nostr:$ALICE_NPUB"), uriClip.directRecipientPasteItems())
         assertNull(intentClip.directRecipientPasteItems())
     }
 
-    @Test
-    fun directClipboardExtractionRejectsOversizeAndUnboundedItemCountsBeforeJoining() {
+    @Test fun directClipboardExtractionRejectsOversizeAndUnboundedItemCountsBeforeJoining() {
         val oversized = ClipData.newPlainText("recipient", "x".repeat(RecipientPastePolicy.MAX_UTF8_BYTES + 1))
         val tooMany = ClipData.newPlainText("recipient", "")
         repeat(RecipientPastePolicy.MAX_ITEMS) { tooMany.addItem(ClipData.Item("")) }
-
         assertNull(oversized.directRecipientPasteItems())
         assertNull(tooMany.directRecipientPasteItems())
     }

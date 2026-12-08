@@ -22,7 +22,6 @@ import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.AvatarViewerImageState
 import dev.ipf.whitenoise.android.ui.profile.decodeAvatarViewerBitmap
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarViewerImageState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -62,8 +61,7 @@ class AvatarViewerLocalAssetTest {
     }
 
     /** Private display pixels are view-only, and changing their owner revokes even a captured warm image. */
-    @Test
-    fun privatePictureCannotExportAndAccountChangeDismissesViewer() =
+    @Test fun privatePictureCannotExportAndAccountChangeDismissesViewer() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store =
@@ -89,16 +87,8 @@ class AvatarViewerLocalAssetTest {
                     .source(checkNotNull(store.reference("a", "contact")), null)
             val warm = AvatarImageLoader.load(source)
             val dismissed = AtomicBoolean(false)
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    AvatarFullScreenViewer(
-                        "Contact",
-                        "contact",
-                        source,
-                        warm,
-                        onDismiss = { dismissed.set(true) },
-                    )
-                }
+            composeRule.setUiOtherContent {
+                AvatarFullScreenViewer("Contact", "contact", source, warm, onDismiss = { dismissed.set(true) })
             }
             composeRule.onNodeWithContentDescription(context.getString(R.string.actions)).performClick()
             composeRule.onNodeWithText(context.getString(R.string.media_save)).assertIsNotEnabled()
@@ -115,16 +105,13 @@ class AvatarViewerLocalAssetTest {
             composeRule.waitUntil(5_000) { dismissed.get() }
         }
 
-    @Test
-    fun warmPublicPictureKeepsSaveEnabled() {
+    @Test fun warmPublicPictureKeepsSaveEnabled() {
         val bytes = largePng()
         AvatarImageLoader.attachProfileImageFetcher { _, _ -> bytes }
         val preview = AvatarImageLoader.decodeAndCache(URL, bytes, AvatarImageLoader.currentCacheLifetime())
         assertNotNull(preview)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                AvatarFullScreenViewer("Picture", "picture", URL, preview, onDismiss = {})
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AvatarFullScreenViewer("Picture", "picture", URL, preview, onDismiss = {})
         }
         composeRule.waitForIdle()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -134,8 +121,7 @@ class AvatarViewerLocalAssetTest {
         save.assertIsEnabled()
     }
 
-    @Test
-    fun warmPublicPictureLoadsOriginalResolution() {
+    @Test fun warmPublicPictureLoadsOriginalResolution() {
         val bytes = largePng()
         AvatarImageLoader.attachProfileImageFetcher { _, _ -> bytes }
         val preview =
@@ -150,8 +136,7 @@ class AvatarViewerLocalAssetTest {
         assertEquals(1024, (observed as AvatarViewerImageState.Ready).bitmap.width)
     }
 
-    @Test
-    fun retainedOriginalUpgradesWarmPixelsWithoutNetworkOrRepeatedReads() {
+    @Test fun retainedOriginalUpgradesWarmPixelsWithoutNetworkOrRepeatedReads() {
         val bytes = largePng()
         val preview =
             checkNotNull(AvatarImageLoader.decodeAndCache("stored", bytes, AvatarImageLoader.currentCacheLifetime()))
@@ -189,8 +174,7 @@ class AvatarViewerLocalAssetTest {
         }
     }
 
-    @Test
-    fun replacedOwnerCannotRetainThePreviousFullResolutionPixels() {
+    @Test fun replacedOwnerCannotRetainThePreviousFullResolutionPixels() {
         val bytes = largePng()
         val preview =
             checkNotNull(AvatarImageLoader.decodeAndCache("stored", bytes, AvatarImageLoader.currentCacheLifetime()))
@@ -223,8 +207,7 @@ class AvatarViewerLocalAssetTest {
     }
 
     /** The produced state's owner cleans Ready even when no parent bitmap effect is installed. */
-    @Test
-    fun removingTheStateOwnerRecyclesReadyWithoutAParentPixelEffect() {
+    @Test fun removingTheStateOwnerRecyclesReadyWithoutAParentPixelEffect() {
         val bytes = largePng()
         val reader: suspend () -> ByteArray? = { bytes }
         val visible = mutableStateOf(true)
@@ -245,8 +228,7 @@ class AvatarViewerLocalAssetTest {
     }
 
     /** A blocking decoder cannot transfer orphan pixels into Ready after its owner is cancelled. */
-    @Test
-    fun cancelledOriginalDecodeRecyclesItsLateBitmapBeforeReady() =
+    @Test fun cancelledOriginalDecodeRecyclesItsLateBitmapBeforeReady() =
         runTest {
             val bitmap = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888)
             val entered = CountDownLatch(1)
@@ -272,8 +254,7 @@ class AvatarViewerLocalAssetTest {
             assertNull(published)
         }
 
-    @Test
-    fun retainedSaveRechecksTheReaderAfterItsInitialRead() {
+    @Test fun retainedSaveRechecksTheReaderAfterItsInitialRead() {
         val bytes = largePng()
         val preview =
             checkNotNull(AvatarImageLoader.decodeAndCache("stored", bytes, AvatarImageLoader.currentCacheLifetime()))
@@ -283,10 +264,8 @@ class AvatarViewerLocalAssetTest {
             reads.incrementAndGet()
             bytes.takeIf { ownerValid.get() }
         }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                AvatarFullScreenViewer("Picture", "picture", picture = preview, onDismiss = {}, readLocalBytes = reader)
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AvatarFullScreenViewer("Picture", "picture", picture = preview, onDismiss = {}, readLocalBytes = reader)
         }
         composeRule.waitUntil(5_000) { reads.get() == 1 }
         composeRule.waitForIdle()
@@ -298,9 +277,7 @@ class AvatarViewerLocalAssetTest {
         composeRule.onNodeWithText(context.getString(R.string.media_save)).performClick()
         composeRule.waitUntil(5_000) { reads.get() == 2 }
         val failureText = context.getString(R.string.media_save_failed)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(failureText).fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(failureText).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(insertsBeforeSave, resolver.insertStatements.size)
     }
 }

@@ -74,7 +74,6 @@ class ContactPictureEditorControllerTest {
             assertEquals(initial, store.reference("a", "contact"))
         }
 
-    /** An editor revoked while Save is queued cannot commit or publish success afterward. */
     @Test fun expiredOwnerCannotCommitAQueuedSaveOrPublishSuccess() =
         runTest {
             var current = true

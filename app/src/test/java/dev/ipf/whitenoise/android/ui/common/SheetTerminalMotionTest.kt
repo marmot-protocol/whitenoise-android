@@ -104,7 +104,6 @@ class SheetTerminalMotionTest {
             assertEquals(0, completions)
             busy.value = false
         }
-        rule.waitForIdle()
         rule.runOnIdle { assertEquals(1, completions) }
     }
 
@@ -164,10 +163,7 @@ class SheetTerminalMotionTest {
 
     private fun render(content: @Composable () -> Unit) {
         rule.setContent {
-            WhiteNoiseTheme(
-                darkTheme = true,
-                amoled = true,
-            ) { Box(Modifier.fillMaxSize()) { content() } }
+            WhiteNoiseTheme(darkTheme = true, amoled = true) { Box(Modifier.fillMaxSize()) { content() } }
         }
         rule.waitForIdle()
     }

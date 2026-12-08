@@ -33,8 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimelinePresentationFixture() {
     /** An ordinary empty screen publishes visibility and suppresses its first foreground peer notification. */
-    @Test
-    fun ordinaryEmptyConversationSuppressesItsFirstPeerNotification() {
+    @Test fun ordinaryEmptyConversationSuppressesItsFirstPeerNotification() {
         val harness = DirectNotificationConversationHarness(composeRule)
         val timeline = ScriptedConversationTimelineSubscription(timelinePage())
         val scripted = ScriptedConversationLiveSubscriptions(listOf(timeline), conversationTimelineTestGroup())
@@ -68,7 +67,6 @@ class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimeli
                     ConversationTimelineTestIds.ACCOUNT_ID,
                 ),
             )
-
             timeline.emitWindow(timelinePage(timelineRecord(ConversationTimelineTestIds.MESSAGE_B, 2uL)))
             awaitCondition { fixture.controller.timeline.size == 1 && reports.lastOrNull() == true }
             composeRule.onNodeWithText("body-${ConversationTimelineTestIds.MESSAGE_B}").assertIsDisplayed()
@@ -83,8 +81,7 @@ class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimeli
     }
 
     /** A fresh request on the retained ready screen must publish its own visibility report. */
-    @Test
-    fun sameReadyConversationReportsEveryNotificationRequest() {
+    @Test fun sameReadyConversationReportsEveryNotificationRequest() {
         val directHarness = DirectNotificationConversationHarness(composeRule)
         val timelineSubscription = ScriptedConversationTimelineSubscription(timelinePage())
         val scripted =
@@ -109,9 +106,7 @@ class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimeli
                 },
             )
             awaitCondition { 7L to true in reports }
-
             composeRule.runOnIdle { requestId.longValue = 8L }
-
             awaitCondition(
                 failureMessage = {
                     "replacement request never published visibility: reports=$reports " +
@@ -120,9 +115,7 @@ class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimeli
                         "timeline=${fixture.controller.timeline.size} " +
                         "known=${fixture.controller.hasKnownTranscriptPresentation}"
                 },
-            ) {
-                8L to true in reports
-            }
+            ) { 8L to true in reports }
         } finally {
             try {
                 directHarness.dispose(fixture, mounted)
@@ -133,8 +126,7 @@ class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimeli
     }
 
     /** Ordinary load failures retain their retry surface instead of falling through to terminal content. */
-    @Test
-    fun notificationRoute_loadFailureRetainsItsErrorSurface() {
+    @Test fun notificationRoute_loadFailureRetainsItsErrorSurface() {
         val directHarness = DirectNotificationConversationHarness(composeRule)
         val fixture =
             directHarness.create(
@@ -148,8 +140,6 @@ class NotificationRouteTimelinePresentationFixtureTest : NotificationRouteTimeli
             awaitConversationCondition { fixture.controller.error != null }
             assertFalse(fixture.controller.terminalConversationUnavailable)
             directHarness.mount(fixture, mounted, notificationOpenRequestId = { 43L })
-            composeRule.waitForIdle()
-
             composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
             composeRule.onNodeWithText(context.getString(R.string.error_try_again)).assertIsDisplayed()

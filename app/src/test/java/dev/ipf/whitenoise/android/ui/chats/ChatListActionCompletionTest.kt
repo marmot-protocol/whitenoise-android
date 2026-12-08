@@ -229,10 +229,7 @@ class ChatListActionCompletionTest {
         }
     }
 
-    /**
-     * Lets a cancelled child that finishes off the test scheduler (a real dispatcher thread) complete. Each step still
-     * runs the scheduler and the main looper, which that child may resume on; the bound only stops a hung run.
-     */
+    /** Lets a cancelled child that finishes off the test scheduler (a real dispatcher thread) complete. */
     private fun drainOnRealTime(
         scope: TestScope,
         job: Job,

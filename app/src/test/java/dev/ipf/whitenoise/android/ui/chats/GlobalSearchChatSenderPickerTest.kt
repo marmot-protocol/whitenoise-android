@@ -19,7 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,24 +34,18 @@ import org.robolectric.annotation.GraphicsMode
 class GlobalSearchChatSenderPickerTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Search virtualizes a large roster, announces its count and toggles stable identities. */
-    @Test
-    fun largeRosterSearchAndMultiSelectKeepAccountKeys() {
+    @Test fun largeRosterSearchAndMultiSelectKeepAccountKeys() {
         val state =
-            mutableStateOf(
-                GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Sender),
-            )
+            mutableStateOf(GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Sender))
         val options =
             GlobalSearchFilterOptions(
                 senders = List(1000) { WhiteNoisePickerItem("key-$it", "Person ${it.toString().padStart(4, '0')}") },
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalSearchFilterPicker(state.value, options, { state.value = it(state.value) })
-            }
+        composeRule.setUiOtherContent {
+            GlobalSearchFilterPicker(state.value, options, { state.value = it(state.value) })
         }
         assertResultCount(1000)
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTER_SEARCH_TAG).performTextInput("Person 0999")
@@ -81,8 +75,7 @@ class GlobalSearchChatSenderPickerTest {
     }
 
     /** An absent selected member never broadens the query; the same-name replacement is distinct. */
-    @Test
-    fun pendingAndMissingMemberRemainsExplicitlyRemovable() {
+    @Test fun pendingAndMissingMemberRemainsExplicitlyRemovable() {
         val selected = GlobalSearchSenderFilter("old-key", "Alice")
         val state =
             mutableStateOf(
@@ -93,10 +86,8 @@ class GlobalSearchChatSenderPickerTest {
                 ),
             )
         val options = mutableStateOf(GlobalSearchFilterOptions(loading = true))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalSearchFilterPicker(state.value, options.value, { state.value = it(state.value) })
-            }
+        composeRule.setUiOtherContent {
+            GlobalSearchFilterPicker(state.value, options.value, { state.value = it(state.value) })
         }
         composeRule.onNodeWithText("Alice").assertIsOn()
         composeRule.onNodeWithText(context.getString(R.string.search_filter_members_pending)).assertExists()
@@ -115,8 +106,7 @@ class GlobalSearchChatSenderPickerTest {
     }
 
     /** A deleted folder remains a selected unavailable row, rather than silently turning into all chats. */
-    @Test
-    fun deletedFolderRemainsRemovableUntilUserClearsIt() {
+    @Test fun deletedFolderRemainsRemovableUntilUserClearsIt() {
         val state =
             mutableStateOf(
                 GlobalSearchState(
@@ -125,10 +115,8 @@ class GlobalSearchChatSenderPickerTest {
                     folderFilters = setOf("removed-folder"),
                 ),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalSearchFilterPicker(state.value, GlobalSearchFilterOptions(), { state.value = it(state.value) })
-            }
+        composeRule.setUiOtherContent {
+            GlobalSearchFilterPicker(state.value, GlobalSearchFilterOptions(), { state.value = it(state.value) })
         }
         composeRule.onNodeWithText(context.getString(R.string.search_filter_unavailable)).assertExists()
         composeRule.onNodeWithTag(globalSearchFilterOptionTag("removed-folder")).performClick()

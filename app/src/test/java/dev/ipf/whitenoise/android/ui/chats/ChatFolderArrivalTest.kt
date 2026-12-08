@@ -30,15 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The folder-arrival entrance for #3490: one downward start, then only upward motion to rest.
- *
- * On a device the destination list composes and draws a frame before the arrival effect runs, and the
- * effect's snap then pulled a list already drawn at rest down by 8dp. Robolectric runs the effect before
- * that first draw, so [theDestinationsFirstCompositionAlreadyDrawsDisplaced] reads the layer the
- * destination's first composition produces, before its effect. The pixel case is a smoke check that the
- * entrance then only moves up to rest.
- */
+/** The folder-arrival entrance for #3490: one downward start, then only upward motion to rest. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w200dp-h200dp-mdpi")
@@ -63,7 +55,6 @@ class ChatFolderArrivalTest {
         var folder by mutableStateOf<String?>(FOLDER_A)
         mount { folder }
         assertEquals("the settled list rests at the top", 0, contentTop(SOURCE))
-
         rule.mainClock.autoAdvance = false
         rule.runOnIdle { folder = FOLDER_B }
         // The source keeps drawing until the change is applied; the destination is the blue content.
@@ -93,7 +84,6 @@ class ChatFolderArrivalTest {
         }
         rule.runOnIdle { folder = FOLDER_B }
         rule.waitForIdle()
-
         assertEquals(listOf(ARRIVAL_PX.toFloat()), firstDestinationTranslation)
     }
 

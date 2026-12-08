@@ -1,16 +1,26 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.FollowAvailabilityFfi
 import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshPhaseFfi
@@ -26,7 +36,8 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.peopl
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -38,8 +49,7 @@ import org.robolectric.RobolectricTestRunner
 class FriendsOnMarmotScreenTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test
-    fun entryIsHiddenWhenTheAccountFollowsNobody() {
+    @Test fun entryIsHiddenWhenTheAccountFollowsNobody() {
         var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(null)
         rule.setContent {
             val scope = rememberCoroutineScope()
@@ -51,8 +61,7 @@ class FriendsOnMarmotScreenTest {
         assertNull(entry)
     }
 
-    @Test
-    fun entryShowsTheCachedReadyCount() {
+    @Test fun entryShowsTheCachedReadyCount() {
         var entry: FriendsOnMarmotEntry? = null
         val rows = listOf(row(0, FollowAvailabilityStateFfi.READY), row(1, FollowAvailabilityStateFfi.NOT_FOUND))
         rule.setContent {
@@ -65,8 +74,7 @@ class FriendsOnMarmotScreenTest {
         assertEquals(FriendsOnMarmotEntry(readyCount = 1), entry)
     }
 
-    @Test
-    fun entryUsesTheFollowListBeforeRowsAreRead() {
+    @Test fun entryUsesTheFollowListBeforeRowsAreRead() {
         var entry: FriendsOnMarmotEntry? = null
         rule.setContent {
             CompositionLocalProvider(LocalFollowedPeople provides FollowedPeople(setOf(hex(0)))) {
@@ -79,96 +87,79 @@ class FriendsOnMarmotScreenTest {
         assertEquals(FriendsOnMarmotEntry(readyCount = null), entry)
     }
 
-    @Test
-    fun entryRowShowsTheCountAndOpensTheScreen() {
+    @Test fun entryRowShowsTheCountAndOpensTheScreen() {
         var opened = 0
         val actions =
             NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, friends = { opened++ })
-        rule.setContent {
-            WhiteNoiseTheme {
-                NewMessageContent(
-                    TextFieldState(""),
-                    emptyList(),
-                    RecipientUserSearchState(),
-                    resolvingIdentifier = false,
-                    connectQrEnabled = true,
-                    creatingHex = null,
-                    error = null,
-                    actions = actions,
-                    isValidNpub = { true },
-                    friendsEntry = FriendsOnMarmotEntry(readyCount = 3),
-                )
-            }
+        rule.setUiOtherContent {
+            NewMessageContent(
+                TextFieldState(""),
+                emptyList(),
+                RecipientUserSearchState(),
+                resolvingIdentifier = false,
+                connectQrEnabled = true,
+                creatingHex = null,
+                error = null,
+                actions = actions,
+                isValidNpub = { true },
+                friendsEntry = FriendsOnMarmotEntry(readyCount = 3),
+            )
         }
         rule.onNodeWithText("3 ready to chat").assertExists()
         rule.onNodeWithTag("new_message.friends").performClick()
         assertEquals(1, opened)
     }
 
-    @Test
-    fun entryRowIsAbsentWithoutAnEntry() {
-        rule.setContent {
-            WhiteNoiseTheme {
-                NewMessageContent(
-                    TextFieldState(""),
-                    emptyList(),
-                    RecipientUserSearchState(),
-                    resolvingIdentifier = false,
-                    connectQrEnabled = true,
-                    creatingHex = null,
-                    error = null,
-                    actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
-                    isValidNpub = { true },
-                )
-            }
+    @Test fun entryRowIsAbsentWithoutAnEntry() {
+        rule.setUiOtherContent {
+            NewMessageContent(
+                TextFieldState(""),
+                emptyList(),
+                RecipientUserSearchState(),
+                resolvingIdentifier = false,
+                connectQrEnabled = true,
+                creatingHex = null,
+                error = null,
+                actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                isValidNpub = { true },
+            )
         }
         rule.onNodeWithTag("new_message.friends").assertDoesNotExist()
     }
 
-    @Test
-    fun tappingAReadyFollowStartsTheirChat() {
+    @Test fun tappingAReadyFollowStartsTheirChat() {
         val chats = mutableListOf<RecipientSearch.Candidate>()
         val profiles = mutableListOf<RecipientSearch.Candidate>()
         setScreen(actions(chat = { chats += it }, profile = { profiles += it }))
-
         rule.onNodeWithTag("friends_on_marmot.person.${hex(2)}").performClick()
-
         assertEquals(listOf(hex(2)), chats.map { it.accountIdHex })
         assertEquals(true, chats.single().isFollowing)
         assertEquals(emptyList<RecipientSearch.Candidate>(), profiles)
     }
 
-    @Test
-    fun longPressingAReadyFollowOpensTheirProfile() {
+    @Test fun longPressingAReadyFollowOpensTheirProfile() {
         val chats = mutableListOf<RecipientSearch.Candidate>()
         val profiles = mutableListOf<RecipientSearch.Candidate>()
         setScreen(actions(chat = { chats += it }, profile = { profiles += it }))
-
         rule.onNodeWithTag("friends_on_marmot.person.${hex(1)}").performTouchInput { longClick() }
-
         assertEquals(listOf(hex(1)), profiles.map { it.accountIdHex })
         assertEquals(emptyList<RecipientSearch.Candidate>(), chats)
     }
 
-    @Test
-    fun tryAgainRestartsThePartialCheck() {
+    @Test fun tryAgainRestartsThePartialCheck() {
         var retries = 0
         setScreen(actions(retry = { retries++ }), state(FriendsOnMarmotPhase.Done, total = 40, ready = 3, failed = 2))
-
         rule.onNodeWithText("Couldn't check 2 people.").assertExists()
         rule.onNodeWithTag("friends_on_marmot.retry").performClick()
-
         assertEquals(1, retries)
     }
 
-    @Test
-    fun unansweredFollowsOfferTryAgainInsteadOfNoneReady() {
+    @Test fun unansweredFollowsOfferTryAgainInsteadOfNoneReady() {
         var retries = 0
         setScreen(
             actions(retry = { retries++ }),
             state(FriendsOnMarmotPhase.Done, total = 12, ready = 0, failed = 9, unchecked = 3),
         )
-
         rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
         rule.onNodeWithTag("friends_on_marmot.status").assertDoesNotExist()
         rule.onNodeWithText("Couldn't check 12 people.").assertExists()
@@ -176,70 +167,56 @@ class FriendsOnMarmotScreenTest {
         assertEquals(1, retries)
     }
 
-    @Test
-    fun completeCheckWithNobodyReadyShowsTheInvitePage() {
+    @Test fun completeCheckWithNobodyReadyShowsTheInvitePage() {
         setScreen(actions(), state(FriendsOnMarmotPhase.Done, total = 12, ready = 0))
-
         rule.onNodeWithTag("friends_on_marmot.none_ready").assertExists()
         rule.onNodeWithTag("friends_on_marmot.retry").assertDoesNotExist()
     }
 
-    @Test
-    fun chatFailureStaysVisibleWhenNobodyIsReadyAnyMore() {
+    @Test fun chatFailureStaysVisibleWhenNobodyIsReadyAnyMore() {
         setScreen(
             actions(),
             state(FriendsOnMarmotPhase.Done, total = 12, ready = 0),
             error = StartChatErrorUiState("npub", hex(0), AppText.Plain("Relay unavailable")),
         )
-
         rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
         rule.onNodeWithText("Couldn't start chat").assertExists()
     }
 
-    @Test
-    fun errorBannerRetriesAndKeepsCachedRows() {
+    @Test fun errorBannerRetriesAndKeepsCachedRows() {
         var retries = 0
         setScreen(
             actions(retry = { retries++ }),
             state(FriendsOnMarmotPhase.Failed, total = 40, ready = 3, error = true),
         )
-
         rule.onNodeWithTag("friends_on_marmot.person.${hex(0)}").assertExists()
         rule.onNodeWithText("Retry").performClick()
-
         assertEquals(1, retries)
     }
 
-    @Test
-    fun checkingShowsTheProgressInTheReadyHeading() {
+    @Test fun checkingShowsTheProgressInTheReadyHeading() {
         setScreen(
             actions(),
             state(FriendsOnMarmotPhase.Checking, total = 240, ready = 2, checked = 100, unchecked = 140),
         )
-
         rule.onNodeWithText("Ready to chat (2)").assertExists()
         rule.onNodeWithText("100 of 240 checked").assertExists()
     }
 
-    @Test
-    fun checkingWithNobodyReadyYetKeepsTheHeading() {
+    @Test fun checkingWithNobodyReadyYetKeepsTheHeading() {
         setScreen(
             actions(),
             state(FriendsOnMarmotPhase.Waiting, total = 240, ready = 0, checked = 100, unchecked = 140),
         )
-
         rule.onNodeWithText("Ready to chat").assertExists()
         rule.onNodeWithText("100 of 240 checked").assertExists()
     }
 
-    @Test
-    fun finishedWithNobodyReadyOffersInvite() {
+    @Test fun finishedWithNobodyReadyOffersInvite() {
         var invites = 0
         setScreen(actions(invite = { invites++ }), state(FriendsOnMarmotPhase.Done, total = 12, ready = 0), 0)
-
         rule.onNodeWithText("No one you follow is ready yet").assertExists()
         rule.onNodeWithTag("friends_on_marmot.invite").performClick()
-
         assertEquals(1, invites)
     }
 
@@ -249,10 +226,8 @@ class FriendsOnMarmotScreenTest {
         count: Int = state.readyIds.size,
         error: StartChatErrorUiState? = null,
     ) {
-        rule.setContent {
-            WhiteNoiseTheme {
-                FriendsOnMarmotContent(state, people(count), creatingHex = null, error = error, actions = actions)
-            }
+        rule.setUiOtherContent {
+            FriendsOnMarmotContent(state, people(count), creatingHex = null, error = error, actions = actions)
         }
     }
 
@@ -288,4 +263,127 @@ class FriendsOnMarmotScreenTest {
         index: Int,
         state: FollowAvailabilityStateFfi,
     ) = FollowAvailabilityFfi(hex(index), state, 1uL, null, null, FollowAvailabilitySourceFfi.NETWORK)
+
+    /** Backgrounding the app or leaving the page cancels MDK's refresh; returning starts a fresh visit. */
+    @Test fun visitStopsInTheBackgroundAndWhenLeftAndStartsAgainOnReturn() {
+        val owner = TestLifecycleOwner()
+        val reader = RunningReader()
+        var shown by mutableStateOf(true)
+        lateinit var discovery: FriendsOnMarmotDiscovery
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                val scope = rememberCoroutineScope()
+                discovery = remember { FriendsOnMarmotDiscovery(reader, scope, cleanup(scope)) }
+                if (shown) FriendsOnMarmotVisit(discovery, ready = true, creatingHex = null, back = {})
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(1, reader.refreshes)
+        rule.runOnUiThread {
+            owner.handle(Lifecycle.Event.ON_PAUSE)
+            owner.handle(Lifecycle.Event.ON_STOP)
+        }
+        rule.waitForIdle()
+        assertEquals(listOf(1uL), reader.cancelled)
+        assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
+        rule.runOnUiThread {
+            owner.handle(Lifecycle.Event.ON_START)
+            owner.handle(Lifecycle.Event.ON_RESUME)
+        }
+        rule.waitForIdle()
+        assertEquals(2, reader.refreshes)
+        rule.runOnUiThread {
+            shown = false
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertEquals(listOf(1uL, 2uL), reader.cancelled)
+        assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
+    }
+
+    /** Back is ignored while a tapped person's chat is being created, as on New message. */
+    @Test fun backReturnsToNewMessageUnlessAChatIsBeingCreated() {
+        var backs = 0
+        var creatingHex by mutableStateOf<String?>(hex(0))
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            val scope = rememberCoroutineScope()
+            val discovery = remember { FriendsOnMarmotDiscovery(RunningReader(), scope, cleanup(scope)) }
+            FriendsOnMarmotVisit(discovery, ready = false, creatingHex = creatingHex, back = { backs++ })
+        }
+        rule.waitForIdle()
+        rule.runOnUiThread { checkNotNull(dispatcher).onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(0, backs)
+        creatingHex = null
+        rule.waitForIdle()
+        rule.runOnUiThread { checkNotNull(dispatcher).onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(1, backs)
+    }
+
+    /** One unchecked follow; each refresh stays running until the visit's cleanup cancels it. */
+    private class RunningReader : FollowAvailabilityReader {
+        var refreshes = 0
+        val cancelled = mutableListOf<ULong>()
+        private var running: ULong? = null
+
+        override suspend fun page(
+            after: String?,
+            limit: UInt,
+        ) = FollowAvailabilityPageFfi(
+            listOf(
+                FollowAvailabilityFfi(
+                    hex(0),
+                    FollowAvailabilityStateFfi.UNKNOWN,
+                    null,
+                    null,
+                    null,
+                    FollowAvailabilitySourceFfi.NETWORK,
+                ),
+            ),
+            null,
+        )
+
+        override suspend fun status(): FollowAvailabilityRefreshStatusFfi {
+            val phase =
+                if (running != null) {
+                    FollowAvailabilityRefreshPhaseFfi.RUNNING
+                } else {
+                    FollowAvailabilityRefreshPhaseFfi.IDLE
+                }
+            return FollowAvailabilityRefreshStatusFfi(running, phase, 1u, 0u, 0u, 0u, 0u, 0u, false)
+        }
+
+        override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi {
+            running = (++refreshes).toULong()
+            awaitCancellation()
+        }
+
+        override suspend fun cancel(operationId: ULong): Boolean {
+            cancelled += operationId
+            running = null
+            return true
+        }
+    }
+
+    /** A resumed lifecycle the test moves by hand. */
+    private class TestLifecycleOwner : LifecycleOwner {
+        private val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle = registry
+
+        init {
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+
+        /** Dispatches [event] to every observer. */
+        fun handle(event: Lifecycle.Event) {
+            registry.handleLifecycleEvent(event)
+        }
+    }
 }

@@ -1,13 +1,17 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -15,8 +19,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +31,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -36,9 +44,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
+import dev.ipf.whitenoise.android.ui.common.LocalAvatarLoadsAllowed
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.PushPin
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,8 +67,7 @@ class ChatListPinnedBoundaryTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun boundaryAppearsOnlyWhenBothPinnedAndUnpinnedRowsAreVisible() {
+    @Test fun boundaryAppearsOnlyWhenBothPinnedAndUnpinnedRowsAreVisible() {
         assertEquals(2, pinnedBoundaryIndex(listOf(true, true, false, false), showArchived = false))
         assertEquals(1, pinnedBoundaryIndex(listOf(true, false), showArchived = false))
         assertNull(pinnedBoundaryIndex(listOf(false, false), showArchived = false))
@@ -67,8 +77,7 @@ class ChatListPinnedBoundaryTest {
         assertNull(pinnedBoundaryIndex(listOf(true, false), showArchived = true))
     }
 
-    @Test
-    fun pinnedBoundaryLight() {
+    @Test fun pinnedBoundaryLight() {
         captureRows(
             darkTheme = false,
             amoled = false,
@@ -78,8 +87,7 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun pinnedBoundaryDark() {
+    @Test fun pinnedBoundaryDark() {
         captureRows(
             darkTheme = true,
             amoled = false,
@@ -89,8 +97,7 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun pinnedBoundaryAmoled() {
+    @Test fun pinnedBoundaryAmoled() {
         captureRows(
             darkTheme = true,
             amoled = true,
@@ -100,8 +107,7 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun unpinnedHeadSettledLight() {
+    @Test fun unpinnedHeadSettledLight() {
         captureRows(
             darkTheme = false,
             amoled = false,
@@ -111,8 +117,7 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun pinningMovesTheRetainedBoundaryWithTheRowsBeneathTheCrossingRow() {
+    @Test fun pinningMovesTheRetainedBoundaryWithTheRowsBeneathTheCrossingRow() {
         assertBoundaryTravels(
             start = listOf("A", "B", "C", "D", "E", "F"),
             startPinned = 2,
@@ -122,8 +127,7 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun unpinningMovesTheRetainedBoundaryWithTheRowsInDarkTheme() {
+    @Test fun unpinningMovesTheRetainedBoundaryWithTheRowsInDarkTheme() {
         assertBoundaryTravels(
             start = listOf("A", "B", "C", "D", "E", "F"),
             startPinned = 3,
@@ -134,8 +138,7 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun boundaryTravelHoldsInAmoledRtlWithLargeText() {
+    @Test fun boundaryTravelHoldsInAmoledRtlWithLargeText() {
         assertBoundaryTravels(
             start = listOf("A", "B", "C", "D", "E"),
             startPinned = 2,
@@ -149,26 +152,21 @@ class ChatListPinnedBoundaryTest {
         )
     }
 
-    @Test
-    fun boundaryAppearsOnceAndLeavesWithoutAStrandedLine() {
+    @Test fun boundaryAppearsOnceAndLeavesWithoutAStrandedLine() {
         val ids = listOf("A", "B", "C", "D")
         var pinned by mutableStateOf(0)
         mountRealRows(ids = { ids }, pinned = { pinned })
         composeRule.waitForIdle()
         assertEquals(0, boundaryCount())
-
         composeRule.runOnUiThread { pinned = 1 }
         composeRule.waitForIdle()
         assertEquals(1, boundaryCount())
         assertBoundaryBetween("A", "B")
-
         assertBoundaryGoneOnEveryFrame(movingRow = "B") { pinned = ids.size }
-
         composeRule.runOnUiThread { pinned = 2 }
         composeRule.waitForIdle()
         assertEquals(1, boundaryCount())
         assertBoundaryBetween("B", "C")
-
         assertBoundaryGoneOnEveryFrame(movingRow = "C") { pinned = 0 }
     }
 
@@ -217,7 +215,6 @@ class ChatListPinnedBoundaryTest {
             "settled boundary drew its line on only $settledLine of $settledWidth pixels",
             settledLine > settledWidth / 2,
         )
-
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnUiThread {
             ids = end
@@ -241,7 +238,6 @@ class ChatListPinnedBoundaryTest {
         composeRule.runOnIdle { }
         val to = boundary().top
         assertBoundaryBetween(end[endPinned - 1], end[endPinned])
-
         val direction = Math.signum(to - from)
         assertTrue("boundary must change slot", direction != 0f)
         samples.zipWithNext().forEachIndexed { frame, (previous, next) ->
@@ -268,37 +264,35 @@ class ChatListPinnedBoundaryTest {
         val appState = ChatRowPortFixtures.state(context)
         val rows = listOf("A", "B", "C", "D", "E", "F").associateWith(::realChatListMotionRow)
         var lineColor = 0
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
-                lineColor = MaterialTheme.colorScheme.outlineVariant.toArgb()
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface(Modifier.fillMaxSize()) {
-                        val currentIds = ids()
-                        ChatListHeadReorderMotionHarness(
-                            itemIds = currentIds,
-                            listState = rememberLazyListState(),
-                            rowHeight = 48.dp,
-                            pinnedCount =
-                                pinnedBoundaryIndex(
-                                    pinnedStates = currentIds.indices.map { it < pinned() },
-                                    showArchived = false,
-                                ),
-                            rowContent = { id, modifier, enabled ->
-                                Box(modifier) {
-                                    ChatRow(
-                                        item = rows.getValue(id),
-                                        appState = appState,
-                                        onClick = {},
-                                        onOpenProfile = {},
-                                        interactionsEnabled = enabled,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            },
-                        )
-                    }
+        composeRule.setUiOtherContent(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+            lineColor = MaterialTheme.colorScheme.outlineVariant.toArgb()
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                Surface(Modifier.fillMaxSize()) {
+                    val currentIds = ids()
+                    ChatListHeadReorderMotionHarness(
+                        itemIds = currentIds,
+                        listState = rememberLazyListState(),
+                        rowHeight = 48.dp,
+                        pinnedCount =
+                            pinnedBoundaryIndex(
+                                pinnedStates = currentIds.indices.map { it < pinned() },
+                                showArchived = false,
+                            ),
+                        rowContent = { id, modifier, enabled ->
+                            Box(modifier) {
+                                ChatRow(
+                                    item = rows.getValue(id),
+                                    appState = appState,
+                                    onClick = {},
+                                    onOpenProfile = {},
+                                    interactionsEnabled = enabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -311,10 +305,7 @@ class ChatListPinnedBoundaryTest {
         lineColor: Int,
     ) {
         val (drawn, width) = linePixels(line, lineColor)
-        assertTrue(
-            "boundary painted through the crossing row on $drawn of $width pixels",
-            drawn < width / 2,
-        )
+        assertTrue("boundary painted through the crossing row on $drawn of $width pixels", drawn < width / 2)
     }
 
     /** Pixels on the line's top row that exactly match [lineColor], and the row's inset width. */
@@ -366,25 +357,20 @@ class ChatListPinnedBoundaryTest {
         pinnedTitles: List<String>,
         unpinnedTitles: List<String>,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().testTag(SCREENSHOT_TAG),
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    Column {
-                        pinnedTitles.forEach { PreviewRow(it, pinned = true) }
-                        ChatListPinnedBoundary()
-                        unpinnedTitles.forEach { PreviewRow(it, pinned = false) }
-                    }
+        composeRule.setUiOtherContent(darkTheme = darkTheme, amoled = amoled) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag(SCREENSHOT_TAG),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column {
+                    pinnedTitles.forEach { PreviewRow(it, pinned = true) }
+                    ChatListPinnedBoundary()
+                    unpinnedTitles.forEach { PreviewRow(it, pinned = false) }
                 }
             }
         }
-
         composeRule.onNodeWithTag(CHAT_LIST_PINNED_BOUNDARY_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/$snapshotName.png")
+        composeRule.onNodeWithTag(SCREENSHOT_TAG).captureRoboImage("src/test/snapshots/$snapshotName.png")
     }
 
     private companion object {
@@ -392,6 +378,39 @@ class ChatListPinnedBoundaryTest {
         const val FRAMES = 30
         const val SETTLE_MILLIS = 1_000L
         const val CROSSING_INSET = 12f
+    }
+
+    @Test fun visibleSearchKeysAllowLoadsWhileRetainedRowsStayPassive() {
+        val fixture = ChatRowPortFixtures.item()
+        val rows = List(20) { index -> fixture.copy(group = fixture.group.copy(groupIdHex = "CHAT-$index")) }
+        val loadsAllowed = mutableMapOf<String, Boolean>()
+        lateinit var viewport: LazyListState
+        lateinit var scrollTwoRows: () -> Unit
+        composeRule.setContent {
+            val listState = rememberChatAvatarListState()
+            val visibleKeys = rememberChatAvatarVisibleKeys(listState)
+            val scope = rememberCoroutineScope()
+            val distance = with(LocalDensity.current) { 80.dp.toPx() }
+            viewport = listState
+            scrollTwoRows = { scope.launch { listState.scrollBy(distance) } }
+            LazyColumn(state = listState, modifier = Modifier.height(120.dp)) {
+                chatListRows(rows, { canonicalChatListGroupId(it.id) }, visibleKeys) { row, _ ->
+                    val allowed = LocalAvatarLoadsAllowed.current
+                    DisposableEffect(row.id) { onDispose { loadsAllowed.remove(row.id) } }
+                    SideEffect { loadsAllowed[row.id] = allowed }
+                    Spacer(Modifier.height(40.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(true, loadsAllowed["CHAT-0"])
+            scrollTwoRows()
+        }
+        composeRule.runOnIdle {
+            assertEquals(2, viewport.firstVisibleItemIndex)
+            assertEquals(true, loadsAllowed["CHAT-3"])
+            assertEquals(false, loadsAllowed["CHAT-0"])
+        }
     }
 }
 
@@ -404,11 +423,7 @@ private fun PreviewRow(
         modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Text(text = title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         if (pinned) {
             Icon(
                 imageVector = Icons.Default.PushPin,

@@ -51,15 +51,12 @@ import org.robolectric.annotation.Config
 class ChatListBodyFrameInsetTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var view: View
 
     /** Under landscape side insets the strip is padded once and the banner lines up with it on both sides. */
-    @Test
-    fun theBannerLinesUpWithThePlaybackStripUnderSideInsets() {
+    @Test fun theBannerLinesUpWithThePlaybackStripUnderSideInsets() {
         render()
         dispatchSideInsets()
-
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val strip = composeRule.onNodeWithTag(STRIP_TAG).getUnclippedBoundsInRoot()
         val region = composeRule.onNodeWithTag(TOP_NOTICE_REGION_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -104,9 +101,7 @@ class ChatListBodyFrameInsetTest {
                         ) {
                             ChatListBodyFrame(
                                 ttsTransport = { Box(Modifier.fillMaxWidth().height(STRIP_HEIGHT).testTag(STRIP_TAG)) },
-                            ) {
-                                Box(Modifier.fillMaxSize())
-                            }
+                            ) { Box(Modifier.fillMaxSize()) }
                         }
                     }
                 }

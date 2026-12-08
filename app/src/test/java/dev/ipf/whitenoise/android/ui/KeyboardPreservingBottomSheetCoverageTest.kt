@@ -8,11 +8,9 @@ import java.io.File
 
 class KeyboardPreservingBottomSheetCoverageTest {
     /** The sheet reuses KeyboardSafePopup's overlay and Back handling, ending above the keyboard or a given y. */
-    @Test
-    fun bottomSheetDelegatesOverlayPlumbingToKeyboardSafePopup() {
+    @Test fun bottomSheetDelegatesOverlayPlumbingToKeyboardSafePopup() {
         val source = appSheetsSource().readText()
         val body = source.functionBody("KeyboardPreservingBottomSheet")
-
         assertTrue("sheet must use the shared non-focusable overlay", "KeyboardSafePopup(" in body)
         assertTrue(
             "sheet must anchor above the visible-window bottom, including an open IME",
@@ -26,10 +24,8 @@ class KeyboardPreservingBottomSheetCoverageTest {
         assertFalse("sheet wrapper must not duplicate Back handling", "BackHandler(" in body || "OnBackInvoked" in body)
     }
 
-    @Test
-    fun bottomSheetAddsVisualAndAccessibleModalSemantics() {
+    @Test fun bottomSheetAddsVisualAndAccessibleModalSemantics() {
         val body = appSheetsSource().readText().functionBody("KeyboardPreservingBottomSheet")
-
         assertTrue(
             "shared dismissal scrim must remain visible and accessible",
             "scrimModifier" in body &&
@@ -57,8 +53,7 @@ class KeyboardPreservingBottomSheetCoverageTest {
      * the hold hands the host that edge's reader, and an explanation with an edge opens this sheet, not the focusable
      * modal one.
      */
-    @Test
-    fun composerExplanationsUseTheKeyboardPreservingSheet() {
+    @Test fun composerExplanationsUseTheKeyboardPreservingSheet() {
         val explanation = source("ui/common/LongPressExplanation.kt").readText()
         val sheet = explanation.functionBody("ExplanationSheet")
         assertTrue(

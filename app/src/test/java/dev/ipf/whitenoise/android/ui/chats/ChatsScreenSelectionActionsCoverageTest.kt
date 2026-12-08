@@ -13,8 +13,7 @@ class ChatsScreenSelectionActionsCoverageTest {
      * Behavioral coverage also lives in GlobalSearchAnchorRestorationTest and GlobalSearchStagedViewportTest, which
      * owns committed loading retiring the restoration.
      */
-    @Test
-    fun pendingBodySearchProtectsDeepAnchorsWithoutHidingFreshLocalNames() {
+    @Test fun pendingBodySearchProtectsDeepAnchorsWithoutHidingFreshLocalNames() {
         val source = chatsScreenSource().readText()
         assertTrue("the viewport uses the staged loading fence", "blockLocalSearchRows(" in source)
         assertTrue(
@@ -45,8 +44,7 @@ class ChatsScreenSelectionActionsCoverageTest {
      * A failed message batch keeps names and loaded results and retries at the list boundary, and a failed
      * attachment batch offers a retry that pages the account library again.
      */
-    @Test
-    fun lookupFailureRetainsLocalRowsAndOffersRequestOnlyRetry() {
+    @Test fun lookupFailureRetainsLocalRowsAndOffersRequestOnlyRetry() {
         val source = chatsScreenSource().readText()
         assertTrue(
             "message results own their failure at the list boundary, never a full-screen error",
@@ -91,9 +89,7 @@ class ChatsScreenSelectionActionsCoverageTest {
     @Test fun selectionCapturesExplicitTargetsAndDirections() {
         val source = chatsScreenSource().motionOwnerSource()
         val controls =
-            source
-                .requiredSection("ChatListSelectionControls(", "\n    }\n}\n")
-                .replace(Regex("\\s+"), " ")
+            source.requiredSection("ChatListSelectionControls(", "\n    }\n}\n").replace(Regex("\\s+"), " ")
         assertTrue(
             "fixed scope captured before launch",
             "PendingChatListBatch( selectedChatIds.toList(), command, owner," in source.replace(Regex("\\s+"), " "),
@@ -132,10 +128,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
     }
 
-    /**
-     * #2925: Select all claims the complete native view, never only the loaded window. Late reads are fenced, every
-     * command revalidates natively first and destructive actions stay hidden while unloaded chats are selected.
-     */
+    /** #2925: Select all claims the complete native view, never only the loaded window. */
     @Test fun selectAllUsesCompleteNativeViewWithFencedRevalidation() {
         val source = chatsScreenSource().motionOwnerSource()
         val flat = source.replace(Regex("\\s+"), " ")
@@ -214,18 +207,10 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue("single callbacks retain their selection dismissal", "clearSelection()" in helper)
     }
 
-    /**
-     * The batch runner keeps its stale-owner admission, native projection, copied targets and per-target results.
-     * Shared single-flight admission is owned by
-     * `ChatsControllerBatchActionsTest#otherBatchActionsAreRejectedWhileNativeLookupIsSuspended`.
-     */
+    /** The batch runner keeps its stale-owner admission, native projection, copied targets and per-target results. */
     @Test fun batchRunnerRetainsNativeAuthorityAndSingleFlightAcrossFilterRemoval() {
         val source = File(chatsScreenSource().parentFile, "../../state/ChatListBatchActions.kt").readText()
-        val batch =
-            source.requiredSection(
-                "suspend fun runChatListBatch(",
-                "suspend fun reconcileChatListBatch(",
-            )
+        val batch = source.requiredSection("suspend fun runChatListBatch(", "suspend fun reconcileChatListBatch(")
         val admissionStart = source.indexOf("private inline fun <T> runExclusive(")
         require(admissionStart >= 0) { "Missing batch admission helper" }
         val admission = source.kotlinBlockFrom(admissionStart, "runExclusive body", searchForOpening = true)
@@ -242,9 +227,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue("retired owners stop the batch", "if (!controller.chatListActionIsCurrent(owner)) break" in batch)
     }
 
-    /** Long press sheet reuses pin and manual order mutations. */
-    @Test
-    fun longPressSheetReusesPinAndManualOrderMutations() {
+    @Test fun longPressSheetReusesPinAndManualOrderMutations() {
         val source = chatsScreenSource().motionOwnerSource()
         val row = source.functionBody("ChatListRowContent")
         val menu = row.indexOf("ChatContextMenu(")
@@ -274,26 +257,14 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
     }
 
-    /** Selection bar wires add to folder picker and create handoff. */
-    @Test
-    fun selectionBarWiresAddToFolderPickerAndCreateHandoff() {
+    @Test fun selectionBarWiresAddToFolderPickerAndCreateHandoff() {
         val source = chatsScreenSource().motionOwnerSource()
         val selectionBar =
-            source.requiredSection(
-                start = "ChatListSelectionControls(",
-                end = "\n            )\n        }\n    }\n}\n",
-            )
+            source.requiredSection(start = "ChatListSelectionControls(", end = "\n            )\n        }\n    }\n}\n")
         val addToFolderHandler =
-            selectionBar.requiredSection(
-                start = "onAddToFolder = {",
-                end = "\n                onMarkRead = {",
-            )
+            selectionBar.requiredSection(start = "onAddToFolder = {", end = "\n                onMarkRead = {")
         val folderPickerHelper =
-            source.requiredSection(
-                start = "fun openFolderPicker(",
-                end = "\n    fun markChatRead(",
-            )
-
+            source.requiredSection(start = "fun openFolderPicker(", end = "\n    fun markChatRead(")
         assertTrue(
             "add-to-folder must capture the selected chats as picker targets",
             "openFolderPicker(selectedVisibleItems)" in addToFolderHandler &&
@@ -313,8 +284,7 @@ class ChatsScreenSelectionActionsCoverageTest {
      * Folder editing preserves the chat-list state and returns before the list Scaffold, including its playback
      * wrapper.
      */
-    @Test
-    fun folderEditorHandoffPreservesChatListState() {
+    @Test fun folderEditorHandoffPreservesChatListState() {
         val source = chatsScreenSource().readText()
         val handoffStart = source.indexOf("// Folder editor handoff:")
         val handoff =
@@ -322,7 +292,6 @@ class ChatsScreenSelectionActionsCoverageTest {
                 start = "// Folder editor handoff:",
                 end = "\n\n    fun otherSheetOpen(): Boolean",
             )
-
         listOf(
             "globalSearchState:",
             "onGlobalSearchStateChange:",
@@ -368,11 +337,9 @@ class ChatsScreenSelectionActionsCoverageTest {
     }
 
     /** Chat details and the timer editor refuse protocol changes for groups the person can no longer change. */
-    @Test
-    fun groupDetailsGatesProtocolMutationsForTerminalGroups() {
+    @Test fun groupDetailsGatesProtocolMutationsForTerminalGroups() {
         val source = groupDetailsSource().motionOwnerSource()
         val editor = sourceFile("ui/group/DisappearingTimerEditor.kt").readText()
-
         assertTrue(
             "disbanding/disbanded groups must not advertise protocol mutations; leave is engine-refused too",
             "val groupTerminal = controller.group.disbanding || controller.group.disbanded" in source &&
@@ -386,8 +353,7 @@ class ChatsScreenSelectionActionsCoverageTest {
      * Chat drag selection resets on the account and runtime keys its state always used, and every caller passes the
      * values of the composition that built it: a row its own callback's inputs, the edge-scroll loop its launch inputs.
      */
-    @Test
-    fun chatDragSelectionKeepsResetKeysAndComposedInputs() {
+    @Test fun chatDragSelectionKeepsResetKeysAndComposedInputs() {
         val screen = chatsScreenSource().readText()
         val row = sourceFile("ui/chats/ChatListRowContent.kt").readText()
         val drag = sourceFile("ui/chats/ChatListDragSelection.kt").readText()

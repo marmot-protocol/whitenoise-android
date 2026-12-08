@@ -17,11 +17,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +60,7 @@ class ChatListTopBarColdStartSelfProfileFirstFrameTest {
         val fixture =
             NotificationBootstrapTestFixture(
                 context = context,
-                accounts = listOf(AccountSummaryFfi("self", SELF, true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account("self", SELF)),
                 emitStartupNotification = false,
                 onUserProfile = {
                     localReadStarted.countDown()

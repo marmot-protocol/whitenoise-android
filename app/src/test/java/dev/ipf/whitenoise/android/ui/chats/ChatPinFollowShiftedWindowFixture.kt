@@ -69,7 +69,6 @@ internal class ChatPinFollowShiftedWindowFixture {
     fun initialRowId(index: Int): String = "%02x".format(index + 0x10).repeat(32)
 
     val window = ShiftedPinWindow(this)
-
     val appState: WhiteNoiseAppState =
         conversationTimelineTestAppState(
             ScriptedConversationLiveSubscriptions(

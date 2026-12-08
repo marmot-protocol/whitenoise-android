@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
@@ -27,6 +26,8 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,7 +48,6 @@ class ChatRelayFeedbackTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Failed native restore shows persistent copyable feedback above relays. */
     @Test fun failedNativeRestoreShowsPersistentCopyableFeedbackAboveRelays() {
         val writes = AtomicInteger()
         val app = nativeFailureApp(writes)
@@ -97,27 +97,22 @@ class ChatRelayFeedbackTest {
         composeRule.onNodeWithTag("relays.restore").assertIsDisplayed()
     }
 
-    /** Non copyable native notice never exposes its report. */
     @Test fun nonCopyableNativeNoticeNeverExposesItsReport() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatRelayFeedbackDialog(
-                    ToastMessage(
-                        AppText.Plain("Native relay result"),
-                        copyable = false,
-                        diagnosticReport = "not-authorized-for-copy",
-                    ),
-                    {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatRelayFeedbackDialog(
+                ToastMessage(
+                    AppText.Plain("Native relay result"),
+                    copyable = false,
+                    diagnosticReport = "not-authorized-for-copy",
+                ),
+                {},
+            )
         }
         composeRule.onNodeWithTag("chat-relay-feedback-copy").assertDoesNotExist()
         composeRule.onNodeWithTag("chat-relay-feedback-dismiss").assertIsDisplayed()
     }
 
-    /**
-     * Sync native methods use their actual return types, and Restore's one native relay-list publish fails.
-     */
+    /** Sync native methods use their actual return types, and Restore's one native relay-list publish fails. */
     private fun nativeFailureApp(writes: AtomicInteger): WhiteNoiseAppState {
         val native =
             Proxy.newProxyInstance(
@@ -148,18 +143,7 @@ class ChatRelayFeedbackTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "alice",
-                        accountIdHex = "a".repeat(64),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(UiOtherFixtures.account("alice", "a".repeat(64))),
             activeAccountRef = "alice",
             initialMarmotRuntime = AppMarmotRuntime(context.cacheDir.resolve("chat-relay-feedback").path, native),
         )

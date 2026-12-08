@@ -14,8 +14,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -23,8 +21,9 @@ import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.topBarTestAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,28 +42,22 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ChatListFirstRunInviteTest {
-    @get:Rule val fileProviderCache = FileProviderStrategyCacheRule()
-
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** A queued action waits for ownership before it can run on Chats. */
-    @Test
-    fun welcomeRunsAQueuedActionOnlyOnceTheCreatedAccountOpens() {
+    @Test fun welcomeRunsAQueuedActionOnlyOnceTheCreatedAccountOpens() {
         val appState = topBarTestAppState(composeRule.activity.applicationContext, "first-run", "ab".repeat(32))
         val opened = mutableListOf<WelcomeAction>()
         // A row tapped on first launch before the account existed waits for the account setup created.
         appState.firstRunChats.queue(WelcomeAction.ShareProfile.name)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                FirstRunTapEffect(appState, { opened.add(it) }, { true }, {}, {})
-                EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            FirstRunTapEffect(appState, { opened.add(it) }, { true }, {}, {})
+            EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
         }
         composeRule.runOnIdle {
             assertEquals(emptyList<WelcomeAction>(), opened)
             assertEquals(WelcomeAction.ShareProfile.name, appState.firstRunChats.pendingAction)
         }
-
         runBlocking { appState.firstRunChats.recordCreated("first-run", "Apricot Heron") }
         composeRule.runOnIdle {
             assertEquals(listOf(WelcomeAction.ShareProfile), opened)
@@ -75,11 +68,10 @@ class ChatListFirstRunInviteTest {
     }
 
     /** A populated list still opens the saved contact when the restored account's Chats becomes available. */
-    @Test
-    fun coldStartOpensTheSavedContactEvenWhenAChatHasArrived() {
+    @Test fun coldStartOpensTheSavedContactEvenWhenAChatHasArrived() {
         val context = composeRule.activity.applicationContext
         val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-        val created = AccountSummaryFfi("first-run", "ab".repeat(32), true, false, false, true, false)
+        val created = UiOtherFixtures.account("first-run", "ab".repeat(32))
         val contact = "npub1friend"
         val contactHex = "cd".repeat(32)
         val group = "ef".repeat(32)
@@ -132,17 +124,15 @@ class ChatListFirstRunInviteTest {
         controller: ChatsController,
         chatsActive: () -> Boolean,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                ChatsScreen(
-                    app,
-                    controller,
-                    onOpenSettings = {},
-                    onOpenGroup = { _, _, _, _ -> },
-                    onWelcome = {},
-                    chatsActive = chatsActive,
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            ChatsScreen(
+                app,
+                controller,
+                onOpenSettings = {},
+                onOpenGroup = { _, _, _, _ -> },
+                onWelcome = {},
+                chatsActive = chatsActive,
+            )
         }
     }
 
@@ -163,8 +153,7 @@ class ChatListFirstRunInviteTest {
         )
     }
 
-    @Test
-    fun welcomeRowsInviteOpenAndSearchFocusesOnce() {
+    @Test fun welcomeRowsInviteOpenAndSearchFocusesOnce() {
         val activity = composeRule.activity
         val sharePackage = "test.invite.target"
         shadowOf(activity.packageManager).addResolveInfoForIntent(
@@ -183,17 +172,14 @@ class ChatListFirstRunInviteTest {
         val opened = mutableListOf<WelcomeAction>()
         var searches = 0
         var launch: NewMessageFlowLaunch? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                EmptyChats(
-                    appState = appState,
-                    onCreate = { searches++ },
-                    onWelcome = { opened.add(it) },
-                    onLaunch = { launch = it },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            EmptyChats(
+                appState = appState,
+                onCreate = { searches++ },
+                onWelcome = { opened.add(it) },
+                onLaunch = { launch = it },
+            )
         }
-
         composeRule.onNodeWithText(activity.getString(R.string.new_message_invite_friend)).performClick()
         val activityShadow = shadowOf(activity)
         composeRule.waitUntil(10_000) { activityShadow.peekNextStartedActivity() != null }
@@ -204,14 +190,12 @@ class ChatListFirstRunInviteTest {
         assertEquals("image/png", send.type)
         assertEquals(activity.getString(R.string.invite_message), send.getStringExtra(Intent.EXTRA_TEXT))
         assertNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
-
         listOf(R.string.first_run_share_profile, R.string.first_run_edit_profile, R.string.first_run_connect_agent)
             .forEach { composeRule.onNodeWithText(activity.getString(it)).performClick() }
         composeRule.runOnIdle {
             val rows = listOf(WelcomeAction.ShareProfile, WelcomeAction.EditProfile, WelcomeAction.ConnectAgent)
             assertEquals(rows, opened)
         }
-
         composeRule.onNodeWithTag("welcome.search").performClick()
         composeRule.runOnIdle {
             assertEquals(1, searches)

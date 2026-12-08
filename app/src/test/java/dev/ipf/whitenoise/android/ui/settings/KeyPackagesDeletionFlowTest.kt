@@ -12,12 +12,11 @@ import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.marmotkit.AccountKeyPackageLocalStateFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -32,18 +31,15 @@ import java.util.concurrent.atomic.AtomicInteger
 class KeyPackagesDeletionFlowTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Drives confirmation through acknowledgement and verifies the refreshed inventory removes the event. */
-    @Test
-    fun acknowledgedDeletionReloadsAndRemovesRelayRecord() {
+    @Test fun acknowledgedDeletionReloadsAndRemovesRelayRecord() {
         val target = relayPackage()
         var inventory = listOf(target)
         val loads = AtomicInteger()
         var deletedEvent: String? = null
         var deletedRelays: List<String>? = null
-
         render(
             load = {
                 loads.incrementAndGet()
@@ -58,21 +54,17 @@ class KeyPackagesDeletionFlowTest {
             },
         )
         waitForLoads(1, loads)
-
         confirmDeletion()
         waitForLoads(2, loads)
-
         composeRule.onNodeWithText(IdentityFormatter.short(target.keyPackageId)).assertDoesNotExist()
         assertEquals(target.eventIdHex, deletedEvent)
         assertEquals(target.sourceRelays, deletedRelays)
     }
 
     /** Keeps the existing inventory when deletion is cancelled before acknowledgement. */
-    @Test
-    fun cancelledDeletionDoesNotReportSuccessOrReloadStaleInventory() {
+    @Test fun cancelledDeletionDoesNotReportSuccessOrReloadStaleInventory() {
         val target = relayPackage()
         val loads = AtomicInteger()
-
         render(
             load = {
                 loads.incrementAndGet()
@@ -81,20 +73,15 @@ class KeyPackagesDeletionFlowTest {
             delete = { _, _, _ -> throw CancellationException("cancel deletion") },
         )
         waitForLoads(1, loads)
-
         confirmDeletion()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(IdentityFormatter.short(target.keyPackageId)).assertExists()
         assertEquals(1, loads.get())
     }
 
     /** An explicit network failure leaves the already rendered local inventory intact. */
-    @Test
-    fun refreshFailurePreservesLocalInventoryAndShowsAnErrorState() {
+    @Test fun refreshFailurePreservesLocalInventoryAndShowsAnErrorState() {
         val target = relayPackage()
         val loads = AtomicInteger()
-
         render(
             load = { refresh ->
                 loads.incrementAndGet()
@@ -103,22 +90,18 @@ class KeyPackagesDeletionFlowTest {
             delete = { _, _, _ -> false },
         )
         waitForLoads(1, loads)
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
         waitForLoads(2, loads)
-
         composeRule.onNodeWithText(IdentityFormatter.short(target.keyPackageId)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
     }
 
     /** A relay-history failure cannot discard inventory fetched earlier in the same refresh. */
-    @Test
-    fun relayHistoryFailureKeepsTheNewInventory() {
+    @Test fun relayHistoryFailureKeepsTheNewInventory() {
         val initial = relayPackage()
         val refreshed = initial.copy(keyPackageId = "refreshed-key-package", keyPackageRefHex = "56".repeat(32))
         var inventory = listOf(initial)
         var failRelayHistory = false
-
         render(
             load = { inventory },
             loadRelayEvents = {
@@ -128,11 +111,9 @@ class KeyPackagesDeletionFlowTest {
             delete = { _, _, _ -> false },
         )
         composeRule.onNodeWithText(IdentityFormatter.short(initial.keyPackageId)).assertExists()
-
         inventory = listOf(refreshed)
         failRelayHistory = true
         composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
-
         composeRule.onNodeWithText(IdentityFormatter.short(refreshed.keyPackageId)).assertExists()
         composeRule.onNodeWithText(IdentityFormatter.short(initial.keyPackageId)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
@@ -145,31 +126,25 @@ class KeyPackagesDeletionFlowTest {
         loadRelayEvents: suspend (Boolean) -> List<AccountKeyPackageRelayEventFfi> = { emptyList() },
     ) {
         val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
+            UiOtherFixtures.appState(
+                context,
+                ACCOUNT_REF,
                 accounts = listOf(activeAccount()),
-                activeAccountRef = ACCOUNT_REF,
+                draftStore = DraftStore.forContext(context),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    KeyPackagesScreen(
-                        appState = appState,
-                        onBack = {},
-                        loadKeyPackages = { refresh ->
-                            load(refresh).map { record ->
-                                AccountKeyPackageInventoryEntryFfi(
-                                    record,
-                                    AccountKeyPackageLocalStateFfi.CURRENT,
-                                )
-                            }
-                        },
-                        deleteKeyPackage = delete,
-                        loadRelayEvents = loadRelayEvents,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                KeyPackagesScreen(
+                    appState = appState,
+                    onBack = {},
+                    loadKeyPackages = { refresh ->
+                        load(refresh).map { record ->
+                            AccountKeyPackageInventoryEntryFfi(record, AccountKeyPackageLocalStateFfi.CURRENT)
+                        }
+                    },
+                    deleteKeyPackage = delete,
+                    loadRelayEvents = loadRelayEvents,
+                )
             }
         }
     }
@@ -192,16 +167,7 @@ class KeyPackagesDeletionFlowTest {
     }
 
     /** Supplies the signed-in owner used by both inventory and deletion callbacks. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = "12".repeat(32),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACCOUNT_REF, "12".repeat(32))
 
     /** Models a relay-discovered package whose provenance is bound by the screen's account generation. */
     private fun relayPackage() =

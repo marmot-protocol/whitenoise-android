@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -32,8 +31,10 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -283,11 +284,7 @@ class ChatPinFollowToTopCoverageTest {
         val model = PinFollowFixture(scope, prePinned)
         fixture = model
         model.state.swipePreferences.set(SwipeBinding.ChatRight, action)
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> })
-            }
-        }
+        rule.setUiOtherContent { ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }) }
         settle()
         rule.onNodeWithTag("chat.row.${rowId(0)}").assertIsDisplayed()
         return model
@@ -349,7 +346,7 @@ class ChatPinFollowToTopCoverageTest {
                     context = context,
                     draftStore = DraftStore.forContext(context),
                     accountIdHexResolver = { ACCOUNT_ID },
-                    accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false)),
+                    accounts = listOf(UiOtherFixtures.account(ACCOUNT, ACCOUNT_ID)),
                     activeAccountRef = ACCOUNT,
                     initialMarmotRuntime = AppMarmotRuntime("pin-follow-test", native()),
                     marmotIoDispatcher = StandardTestDispatcher(scope.testScheduler),

@@ -14,8 +14,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class StoredVideoPosterProbeTest {
     /** Called from the main thread, as the row's producer is, the probe still runs on a worker thread. */
-    @Test
-    fun theCachedFileProbeRunsOffTheMainThread() =
+    @Test fun theCachedFileProbeRunsOffTheMainThread() =
         runTest {
             val probeThreads = mutableListOf<Boolean>()
             val poster =

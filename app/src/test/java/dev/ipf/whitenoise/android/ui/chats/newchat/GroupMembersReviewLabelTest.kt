@@ -12,8 +12,7 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 class GroupMembersReviewLabelTest {
     /** Count-free action text follows the selection size, including locales where 21 has category one. */
-    @Test
-    fun singularLabelIsReservedForExactlyOneSelectedPerson() {
+    @Test fun singularLabelIsReservedForExactlyOneSelectedPerson() {
         listOf(
             Triple(Locale.ENGLISH, "Add member", "Add members"),
             Triple(Locale.FRENCH, "Ajouter un membre", "Ajouter des membres"),

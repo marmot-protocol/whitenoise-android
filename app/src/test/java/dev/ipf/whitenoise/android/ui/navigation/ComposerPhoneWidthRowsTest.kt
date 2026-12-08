@@ -28,8 +28,7 @@ internal class ComposerPhoneWidthRowsTest : DictationNavigationRenderFixture() {
     fun releaseVoiceFixture() = releasePreviewVoiceController()
 
     /** A 360 dp phone gives the editor its own line above the shortcut row. */
-    @Test
-    fun fourShortcutsPutTheEditorAboveThemOnA360DpPhone() {
+    @Test fun fourShortcutsPutTheEditorAboveThemOnA360DpPhone() {
         render(configured = true, startImmediately = false)
         val (editor, shortcuts) = editorAndShortcuts()
         shortcuts.forEach { group ->

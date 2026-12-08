@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,8 +35,7 @@ class GlobalSearchReturnFocusTest {
     @get:Rule val composeRule = createComposeRule()
     private lateinit var inputModeManager: InputModeManager
 
-    @Test
-    fun returnedFocusTargetsTheActualClickableChatRow() {
+    @Test fun returnedFocusTargetsTheActualClickableChatRow() {
         val selected = mutableStateOf(false)
         composeRule.setContent {
             inputModeManager = LocalInputModeManager.current
@@ -60,8 +60,7 @@ class GlobalSearchReturnFocusTest {
         composeRule.onNodeWithTag("result-row").assertIsFocused()
     }
 
-    @Test
-    fun quickBackRefreshesSelectionWithoutDisposingSearch() {
+    @Test fun quickBackRefreshesSelectionWithoutDisposingSearch() {
         val owner = GlobalSearchSelectionOwner(mutableStateOf(GlobalSearchSelectedResult()))
         var restored: GlobalSearchSelectedResult? = null
         composeRule.setContent {
@@ -75,8 +74,7 @@ class GlobalSearchReturnFocusTest {
         composeRule.runOnIdle { assertEquals(selected, restored) }
     }
 
-    @Test
-    fun visibleReturnedResultReceivesFocusWithoutTrappingIt() {
+    @Test fun visibleReturnedResultReceivesFocusWithoutTrappingIt() {
         val selected = mutableStateOf(false)
         composeRule.setContent {
             inputModeManager = LocalInputModeManager.current
@@ -86,10 +84,7 @@ class GlobalSearchReturnFocusTest {
                         onClick = {},
                         modifier = globalSearchReturnFocusModifier(selected.value) { true }.testTag("returned"),
                     ) { Text("Returned result") }
-                    Button(
-                        onClick = {},
-                        modifier = Modifier.testTag("next"),
-                    ) { Text("Next result") }
+                    Button(onClick = {}, modifier = Modifier.testTag("next")) { Text("Next result") }
                 }
             }
         }
@@ -105,8 +100,7 @@ class GlobalSearchReturnFocusTest {
         composeRule.onNodeWithTag("returned").assertIsNotFocused()
     }
 
-    @Test
-    fun remountedRowCannotStealFocusUntilAnotherExplicitReturn() {
+    @Test fun remountedRowCannotStealFocusUntilAnotherExplicitReturn() {
         val mounted = mutableStateOf(false)
         val owner = GlobalSearchSelectionOwner(mutableStateOf(GlobalSearchSelectedResult("group", "message")))
         composeRule.setContent {
@@ -143,8 +137,7 @@ class GlobalSearchReturnFocusTest {
         composeRule.onNodeWithTag("recycled").assertIsFocused()
     }
 
-    @Test
-    fun focusConsumptionRejectsRepeatedAndSupersededReturns() {
+    @Test fun focusConsumptionRejectsRepeatedAndSupersededReturns() {
         val owner = GlobalSearchSelectionOwner(mutableStateOf(GlobalSearchSelectedResult()))
         assertTrue(owner.consumeReturnFocus(0L))
         assertFalse(owner.consumeReturnFocus(0L))
@@ -154,8 +147,7 @@ class GlobalSearchReturnFocusTest {
         assertFalse(owner.consumeReturnFocus(1L))
     }
 
-    @Test
-    fun neverComposedReturnedRowCannotAcquireFocusWhenScrolledIntoViewLater() {
+    @Test fun neverComposedReturnedRowCannotAcquireFocusWhenScrolledIntoViewLater() {
         val mounted = mutableStateOf(false)
         val ready = mutableStateOf(false)
         val owner = GlobalSearchSelectionOwner(mutableStateOf(GlobalSearchSelectedResult("group", "message")))
@@ -183,20 +175,16 @@ class GlobalSearchReturnFocusTest {
             assertTrue(inputModeManager.requestInputMode(InputMode.Keyboard))
             ready.value = true
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("current").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         composeRule.runOnIdle { mounted.value = true }
         composeRule.onNodeWithTag("current").assertIsFocused()
         composeRule.onNodeWithTag("late-row").assertIsNotFocused()
     }
 
-    @Test
-    fun offscreenSelectionDoesNotRequestFocusOrScroll() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(globalSearchReturnFocusModifier(true) { false }) {
-                    Button(onClick = {}, modifier = Modifier.testTag("offscreen")) { Text("Old result") }
-                }
+    @Test fun offscreenSelectionDoesNotRequestFocusOrScroll() {
+        composeRule.setUiOtherContent {
+            Box(globalSearchReturnFocusModifier(true) { false }) {
+                Button(onClick = {}, modifier = Modifier.testTag("offscreen")) { Text("Old result") }
             }
         }
         composeRule.onNodeWithTag("offscreen").assertIsNotFocused()

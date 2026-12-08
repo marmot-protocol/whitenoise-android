@@ -3,16 +3,11 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,13 +32,11 @@ class PersonSharedGroupsLiveControllerTest {
             controller.applyLocalGroupUpdate(known.group)
             val frozen = controller.items
             assertEquals(setOf("group"), app.personSharedGroupsForProfile(target).unresolvedGroupIds)
-
             controller.applyLocalGroupDetails(known.group, checkNotNull(known.memberSnapshot).members)
             assertEquals(frozen, controller.items)
             assertEquals(listOf("group"), app.personSharedGroupsForProfile(target).groups.map { it.group.groupIdHex })
             assertTrue(app.personSharedGroupsForProfile(target).unresolvedGroupIds.isEmpty())
             assertTrue(app.profileGroupPickerRevision > 0L)
-
             val withoutTarget = personTestGroup("group", "Group", members = listOf(self, third))
             controller.applyLocalGroupDetails(withoutTarget.group, checkNotNull(withoutTarget.memberSnapshot).members)
             assertEquals(frozen, controller.items)
@@ -61,11 +54,7 @@ class PersonSharedGroupsLiveControllerTest {
             )
             val direct = personTestGroup("direct", "", members = listOf(self, target))
             controller.applyChatListRow(
-                row("direct").copy(
-                    groupName = "",
-                    title = "",
-                    conversationKind = ChatConversationKindFfi.DIRECT,
-                ),
+                row("direct").copy(groupName = "", title = "", conversationKind = ChatConversationKindFfi.DIRECT),
             )
             controller.applyLocalGroupDetails(direct.group, checkNotNull(direct.memberSnapshot).members)
             assertFalse(controller.items.any { it.group.groupIdHex == "archived" })
@@ -78,23 +67,10 @@ class PersonSharedGroupsLiveControllerTest {
     /** Uses the same actual account-bound controller and public local-detail application as production consumers. */
     private fun withController(check: (WhiteNoiseAppState, ChatsController) -> Unit) {
         val app =
-            WhiteNoiseAppState(
+            UiOtherFixtures.appState(
                 ApplicationProvider.getApplicationContext<Context>(),
-                DraftStore(
-                    object : DraftPersistence {
-                        /** In-memory draft persistence: returns the stored values. */
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        /** In-memory draft persistence: stores or clears one value. */
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
-                { null },
-                listOf(AccountSummaryFfi("alice", self, true, false, false, true, false)),
                 "alice",
+                accounts = listOf(UiOtherFixtures.account("alice", self)),
             )
         val controller = ChatsController(app, "alice") { _, _ -> emptyList() }
         composeRule.setContent {}
@@ -114,37 +90,10 @@ class PersonSharedGroupsLiveControllerTest {
 
     /** Native projected-row fixture with a confirmed group and no fabricated roster. */
     private fun row(id: String) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
-            groupIdHex = id,
-            archived = false,
-            pendingConfirmation = false,
-            title = "Group",
+        UiOtherFixtures.chatListRow(id, "Group").copy(
             groupName = "Group",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = 1uL,
             activitySortAt = 1uL,
             updatedAt = 1uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 }

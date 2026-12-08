@@ -11,61 +11,35 @@ import org.junit.Test
 import java.io.File
 
 class KeyboardSafePopupCoverageTest {
-    @Test
-    fun bottomAnchoredPopupPositionProviderPinsContentToWindowBottom() {
-        val offset =
-            bottomAnchoredPosition(
-                windowSize = IntSize(360, 800),
-                popupContentSize = IntSize(360, 240),
-            )
-
+    @Test fun bottomAnchoredPopupPositionProviderPinsContentToWindowBottom() {
+        val offset = bottomAnchoredPosition(windowSize = IntSize(360, 800), popupContentSize = IntSize(360, 240))
         assertEquals(0, offset.x)
         assertEquals(560, offset.y)
     }
 
-    @Test
-    fun bottomAnchoredPopupPositionProviderUsesImeShrunkVisibleFrame() {
+    @Test fun bottomAnchoredPopupPositionProviderUsesImeShrunkVisibleFrame() {
         // windowSize comes from the host visible display frame, which already
         // excludes the IME under adjustResize; do not subtract IME insets again.
-        val offset =
-            bottomAnchoredPosition(
-                windowSize = IntSize(360, 400),
-                popupContentSize = IntSize(360, 240),
-            )
-
+        val offset = bottomAnchoredPosition(windowSize = IntSize(360, 400), popupContentSize = IntSize(360, 240))
         assertEquals(0, offset.x)
         assertEquals(160, offset.y)
     }
 
-    @Test
-    fun bottomAnchoredPopupPositionProviderKeepsBottomPinnedWhenContentIsOversized() {
-        val offset =
-            bottomAnchoredPosition(
-                windowSize = IntSize(360, 400),
-                popupContentSize = IntSize(360, 520),
-            )
-
+    @Test fun bottomAnchoredPopupPositionProviderKeepsBottomPinnedWhenContentIsOversized() {
+        val offset = bottomAnchoredPosition(windowSize = IntSize(360, 400), popupContentSize = IntSize(360, 520))
         assertEquals(0, offset.x)
         assertEquals(-120, offset.y)
     }
 
-    @Test
-    fun bottomAnchoredPopupPositionProviderCentersHorizontallyWhenNarrowerThanWindow() {
-        val offset =
-            bottomAnchoredPosition(
-                windowSize = IntSize(360, 800),
-                popupContentSize = IntSize(280, 200),
-            )
-
+    @Test fun bottomAnchoredPopupPositionProviderCentersHorizontallyWhenNarrowerThanWindow() {
+        val offset = bottomAnchoredPosition(windowSize = IntSize(360, 800), popupContentSize = IntSize(280, 200))
         assertEquals(40, offset.x)
         assertEquals(600, offset.y)
     }
 
     /** The overlay stays one zero-size Box child, sized only by its optional caller anchor modifier. */
-    @Test
-    fun keyboardSafePopupUsesZeroSizeBoxWrapper() {
+    @Test fun keyboardSafePopupUsesZeroSizeBoxWrapper() {
         val body = keyboardSafePopupSource().readText().functionBody("KeyboardSafePopup")
-
         assertTrue("overlay must stay in a single zero-size Box wrapper", "Box(modifier) {" in body)
         assertTrue(
             "a fully hidden overlay must not emit popup siblings into the caller layout",
@@ -73,10 +47,8 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
-    @Test
-    fun keyboardSafePopupScrimAndContentAreNonFocusableWithManualDismiss() {
+    @Test fun keyboardSafePopupScrimAndContentAreNonFocusableWithManualDismiss() {
         val body = keyboardSafePopupSource().readText()
-
         assertTrue("shared popup properties must disable focus stealing", "focusable = false" in body)
         assertTrue(
             "full-window popups must not claim the system Back-gesture edges",
@@ -99,10 +71,8 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
-    @Test
-    fun keyboardSafePopupDismissesBeforeTheImeBackCallback() {
+    @Test fun keyboardSafePopupDismissesBeforeTheImeBackCallback() {
         val body = keyboardSafePopupSource().readText().functionBody("KeyboardSafePopup")
-
         assertTrue(
             "Back must use overlay priority so the sheet closes before the IME",
             "OnBackInvokedDispatcher.PRIORITY_OVERLAY" in body,
@@ -114,21 +84,17 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
-    @Test
-    fun keyboardSafePopupAcceptsCallerScrimStylingAndSemantics() {
+    @Test fun keyboardSafePopupAcceptsCallerScrimStylingAndSemantics() {
         val source = keyboardSafePopupSource().readText()
         val body = source.functionBody("KeyboardSafePopup")
-
         assertTrue("scrim customization must remain optional", "scrimModifier: Modifier = Modifier" in source)
         assertTrue("the full-window dismissal scrim must apply caller decoration", ".then(scrimModifier)" in body)
     }
 
     /** The popup passes the caller's position provider through to the platform popup. */
-    @Test
-    fun keyboardSafePopupAcceptsCallerPositionProvider() {
+    @Test fun keyboardSafePopupAcceptsCallerPositionProvider() {
         val source = keyboardSafePopupSource().readText()
         val body = source.functionBody("KeyboardSafePopup")
-
         assertTrue(
             "positioning must stay caller-controlled",
             "popupPositionProvider: PopupPositionProvider" in source &&
@@ -136,15 +102,12 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
-    /** Message action menu uses keyboard safe popup. */
-    @Test
-    fun messageActionMenuUsesKeyboardSafePopup() {
+    @Test fun messageActionMenuUsesKeyboardSafePopup() {
         val body = messageActionsSource().readText().functionBody("MessageActionMenu")
         val focusedSource = focusedMessageActionsSource().readText()
         val focusedBody = focusedSource.functionBody("FocusedMessageActions")
         val scrollSource = sourceFile("ui/common/WhiteNoiseScrollContainers.kt").readText()
         val scrollBinding = ".verticalScroll(state, overscrollEffect, enabled, flingBehavior, reverseScrolling)"
-
         assertTrue("Native commands must reach the focused presentation", "FocusedMessageActions(" in body)
         listOf(
             "sourceBounds = pressedBounds",
@@ -193,8 +156,7 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
-    @Test
-    fun hiddenMessageStackRemainsInvisibleInaccessibleAndInert() {
+    @Test fun hiddenMessageStackRemainsInvisibleInaccessibleAndInert() {
         val focusedBody = focusedMessageActionsSource().readText().functionBody("FocusedMessageActions")
         val visibilitySource = messageActionsSource().resolveSibling("FocusedMessageStackVisibility.kt").readText()
         assertTrue(
@@ -209,10 +171,8 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
-    @Test
-    fun reactionDetailsSheetUsesKeyboardSafePopup() {
+    @Test fun reactionDetailsSheetUsesKeyboardSafePopup() {
         val body = reactionsSource().readText().functionBody("ReactionDetailsSheet")
-
         assertTrue("ReactionDetailsSheet should use the shared keyboard-safe overlay", "KeyboardSafePopup(" in body)
         assertTrue(
             "ReactionDetailsSheet should open beside the tapped reactions like the long-press menu",
@@ -225,29 +185,21 @@ class KeyboardSafePopupCoverageTest {
         assertFalse("ReactionDetailsSheet must not use focus-stealing ModalBottomSheet", "ModalBottomSheet(" in body)
     }
 
-    @Test
-    fun forwardMessagePickerUsesItsOwnFullScreenDialog() {
+    @Test fun forwardMessagePickerUsesItsOwnFullScreenDialog() {
         val body = forwardPickerSource().readText().functionBody("ForwardMessagePickerFullScreen")
-
         assertTrue(
             "ForwardMessagePicker must own a full-screen modal window",
             "Dialog(" in body && "usePlatformDefaultWidth = false" in body,
         )
-        assertFalse(
-            "ForwardMessagePicker must not use a popup overlay",
-            "KeyboardSafePopup(" in body,
-        )
+        assertFalse("ForwardMessagePicker must not use a popup overlay", "KeyboardSafePopup(" in body)
     }
 
     private fun keyboardSafePopupSource(): File = sourceFile("ui/design/KeyboardSafePopup.kt")
 
-    /** Message actions source. */
     private fun messageActionsSource(): File = sourceFile("ui/conversation/messages/MessageActions.kt")
 
-    /** Forward picker source. */
     private fun forwardPickerSource(): File = sourceFile("ui/conversation/messages/ForwardMessagePicker.kt")
 
-    /** Focused message actions source. */
     private fun focusedMessageActionsSource(): File = sourceFile("ui/conversation/messages/FocusedMessageActions.kt")
 
     private fun focusedActionMenuBody(): String =
@@ -262,7 +214,6 @@ class KeyboardSafePopupCoverageTest {
         ).firstOrNull { it.exists() }
             ?: error("Missing source file $relativePath")
 
-    /** Bottom anchored position. */
     private fun bottomAnchoredPosition(
         windowSize: IntSize,
         popupContentSize: IntSize,

@@ -59,8 +59,7 @@ class ShellActivityRecreationContractTest {
      * Chat details and the conversation controller survive the Activity being destroyed and created again, and
      * Back on the new Activity still returns to that conversation first.
      */
-    @Test
-    fun activityRecreationKeepsChatDetailsOpenOnTheSameController() {
+    @Test fun activityRecreationKeepsChatDetailsOpenOnTheSameController() {
         val message =
             timelineRecord("ab".repeat(32), 1uL)
                 .copy(groupIdHex = ConversationTimelineTestIds.GROUP_ID, plaintext = CONVERSATION_MESSAGE)
@@ -83,8 +82,7 @@ class ShellActivityRecreationContractTest {
      * A launch that Android delivers after the Application has started holds the interrupted push-wake check, a
      * configuration change before the first frame keeps it held, and only the screen really leaving releases it.
      */
-    @Test
-    fun aLaunchAfterApplicationStartHoldsThePushWakeCheckThroughRecreation() {
+    @Test fun aLaunchAfterApplicationStartHoldsThePushWakeCheckThroughRecreation() {
         val fixture = ReturnFixture()
         val seededBootstrap = CompletableDeferred<Unit>()
         seedReadyStartup(fixture.appState, seededBootstrap)
@@ -133,17 +131,14 @@ class ShellActivityRecreationContractTest {
             awaitCondition { detailsShown() }
             assertFalse("details must cover the transcript", messageShown())
             val opened = fixture.appState.attachedConversationControllers().single()
-
             scenario.recreate()
             var second: MainActivity? = null
             scenario.onActivity { second = it }
             awaitCondition { detailsShown() }
-
             assertNotSame("recreation must build a new Activity", first, second)
             assertTrue("chat details must survive Activity recreation", detailsShown())
             assertSame(opened, fixture.appState.attachedConversationControllers().single())
             assertEquals(fixture.target.groupIdHex, process.selectedChat.value?.id)
-
             Espresso.pressBack()
             awaitCondition { !detailsShown() }
             assertEquals(fixture.target.groupIdHex, process.selectedChat.value?.id)

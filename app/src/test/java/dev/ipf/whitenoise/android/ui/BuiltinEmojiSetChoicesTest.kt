@@ -16,30 +16,25 @@ import org.robolectric.annotation.Config
 class BuiltinEmojiSetChoicesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun hiddenSetsPersistAcrossProcesses() =
+    @Test fun hiddenSetsPersistAcrossProcesses() =
         runTest {
             val first = BuiltinEmojiSetChoices(context)
             first.load()
             first.setHidden(BuiltinEmojiSet.Marmot, hide = true)
-
             val restarted = BuiltinEmojiSetChoices(context)
             restarted.load()
             assertEquals(setOf(BuiltinEmojiSet.Marmot), restarted.hidden)
-
             restarted.setHidden(BuiltinEmojiSet.Marmot, hide = false)
             val restored = BuiltinEmojiSetChoices(context)
             restored.load()
             assertTrue(restored.hidden.isEmpty())
         }
 
-    @Test
-    fun changeBeforeLoadKeepsStoredChoice() =
+    @Test fun changeBeforeLoadKeepsStoredChoice() =
         runTest {
             val first = BuiltinEmojiSetChoices(context)
             first.load()
             first.setHidden(BuiltinEmojiSet.Marmot, hide = true)
-
             val restarted = BuiltinEmojiSetChoices(context)
             restarted.setHidden(BuiltinEmojiSet.WhiteNoise, hide = true)
             restarted.load()
@@ -47,13 +42,11 @@ class BuiltinEmojiSetChoicesTest {
         }
 
     /** A removed set cannot appear in the picker while the stored choice is still being read. */
-    @Test
-    fun pickerHidesEverySetUntilLoaded() =
+    @Test fun pickerHidesEverySetUntilLoaded() =
         runTest {
             val first = BuiltinEmojiSetChoices(context)
             first.load()
             first.setHidden(BuiltinEmojiSet.Marmot, hide = true)
-
             val restarted = BuiltinEmojiSetChoices(context)
             assertEquals(BuiltinEmojiSet.entries.toSet(), restarted.pickerHidden)
             restarted.load()
@@ -61,8 +54,7 @@ class BuiltinEmojiSetChoicesTest {
         }
 
     /** An id from a retired or future set is skipped without dropping the known ones beside it. */
-    @Test
-    fun unknownStoredIdsAreIgnored() =
+    @Test fun unknownStoredIdsAreIgnored() =
         runTest {
             context
                 .getSharedPreferences("whitenoise_ui", Context.MODE_PRIVATE)

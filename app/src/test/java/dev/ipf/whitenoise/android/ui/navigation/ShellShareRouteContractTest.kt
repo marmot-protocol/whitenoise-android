@@ -23,10 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Who answers an inbound share, and how often. The Activity drops its share intent on the first acknowledgement, so
- * a second one for the same request, or none, is what these tests would catch.
- */
+/** Who answers an inbound share, and how often. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellShareRouteContractTest {
@@ -36,7 +33,6 @@ class ShellShareRouteContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
     private val acknowledged = CopyOnWriteArrayList<String>()
 
@@ -44,15 +40,12 @@ class ShellShareRouteContractTest {
      * A share aimed at one chat's shortcut opens that chat without showing the picker, and the request is
      * acknowledged exactly once.
      */
-    @Test
-    fun aShareToAChatShortcutOpensThatChatAndIsAcknowledgedOnce() {
+    @Test fun aShareToAChatShortcutOpensThatChatAndIsAcknowledgedOnce() {
         withShareRoutedShell { fixture, holder ->
             val shortcut = conversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcut)) }
-
             shell.awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
             shell.settle()
-
             assertEquals(listOf(REQUEST_ID), acknowledged.toList())
             assertNull("a direct share never shows the picker", holder.pendingShareRequest.value)
             assertNull(holder.inboundShareRequest.value)
@@ -60,22 +53,15 @@ class ShellShareRouteContractTest {
         }
     }
 
-    /**
-     * A share with no shortcut becomes the picker's request and is acknowledged exactly once, with no chat opened.
-     * Closing the picker afterwards does not acknowledge it again.
-     */
-    @Test
-    fun aShareWithoutAShortcutBecomesThePickerRequestAndIsAcknowledgedOnce() {
+    /** A share with no shortcut becomes the picker's request and is acknowledged exactly once, with no chat opened. */
+    @Test fun aShareWithoutAShortcutBecomesThePickerRequestAndIsAcknowledgedOnce() {
         withShareRoutedShell { _, holder ->
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
-
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
             shell.settle()
-
             assertEquals(listOf(REQUEST_ID), acknowledged.toList())
             assertNull(holder.selectedChat.value)
             assertNull(holder.inboundShareRequest.value)
-
             Espresso.pressBack()
             shell.awaitCondition { holder.pendingShareRequest.value == null }
             shell.settle()
@@ -87,13 +73,11 @@ class ShellShareRouteContractTest {
      * An account switch closes the open picker, whose chats belong to the account being left, and does not
      * acknowledge its request a second time.
      */
-    @Test
-    fun anAccountSwitchClosesTheOpenPicker() {
+    @Test fun anAccountSwitchClosesTheOpenPicker() {
         withShareRoutedShell { fixture, holder ->
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
             shell.settle()
-
             composeRule.runOnIdle {
                 WhiteNoiseAppState::class.java
                     .getDeclaredMethod("setActiveAccountRef", String::class.java)
@@ -102,7 +86,6 @@ class ShellShareRouteContractTest {
             }
             shell.awaitCondition { holder.pendingShareRequest.value == null }
             shell.settle()
-
             assertEquals(listOf(REQUEST_ID), acknowledged.toList())
             assertNull(holder.selectedChat.value)
         }

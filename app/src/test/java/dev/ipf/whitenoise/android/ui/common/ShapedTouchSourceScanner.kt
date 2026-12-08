@@ -18,7 +18,6 @@ internal const val MISSING_TOUCH_FEEDBACK = "shapedTouchTarget without matching 
 
 /** The package whose icon buttons sit in slots narrower than they are tall. */
 private const val COMPOSER_PACKAGE = "conversation/composer/"
-
 private val clickModifier =
     Regex("""\.(clickable|combinedClickable|toggleable|selectable|triStateToggleable)\s*([({])""")
 private val thenOpen = Regex("""\.\s*then\s*$""")

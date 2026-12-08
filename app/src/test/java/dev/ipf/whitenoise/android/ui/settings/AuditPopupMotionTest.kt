@@ -30,8 +30,7 @@ class AuditPopupMotionTest {
     private var completed = 0
     private var finishExport: (() -> Unit)? = null
 
-    @Test
-    fun cancelRetainsTheDialogUntilItsExitFinishes() {
+    @Test fun cancelRetainsTheDialogUntilItsExitFinishes() {
         render()
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Cancel").performClick()
@@ -43,8 +42,7 @@ class AuditPopupMotionTest {
         assertEquals(1, dismissed)
     }
 
-    @Test
-    fun completedExportDispatchesOnceAfterExit() {
+    @Test fun completedExportDispatchesOnceAfterExit() {
         render()
         rule.onNodeWithText("audit-segment-01-v5.jsonl").performClick()
         rule.onNodeWithText("Export").performClick()
@@ -61,8 +59,7 @@ class AuditPopupMotionTest {
         assertEquals(1, completed)
     }
 
-    @Test
-    fun ownerReplacementCancelsAnAcceptedExportCompletion() {
+    @Test fun ownerReplacementCancelsAnAcceptedExportCompletion() {
         render()
         rule.onNodeWithText("audit-segment-01-v5.jsonl").performClick()
         rule.onNodeWithText("Export").performClick()
@@ -77,8 +74,7 @@ class AuditPopupMotionTest {
         rule.onNode(isDialog()).assertExists()
     }
 
-    @Test
-    fun busyExportKeepsBothTerminalButtonsDisabled() {
+    @Test fun busyExportKeepsBothTerminalButtonsDisabled() {
         render()
         rule.onNodeWithText("audit-segment-01-v5.jsonl").performClick()
         rule.runOnIdle { exporting.value = true }

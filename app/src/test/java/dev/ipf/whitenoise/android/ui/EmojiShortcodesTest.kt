@@ -18,8 +18,7 @@ import org.junit.Test
 
 class EmojiShortcodesTest {
     /** Notification artwork skips the same code literals and fenced blocks as in-app rendering. */
-    @Test
-    fun notificationPresentationUsesTheSameLiteralExclusions() {
+    @Test fun notificationPresentationUsesTheSameLiteralExclusions() {
         assertEquals(
             listOf(":wn:", ":marmot:"),
             EmojiShortcodes.presentationShortcodes(":wn: `:hidden:` :wn: :marmot:"),
@@ -28,8 +27,7 @@ class EmojiShortcodesTest {
     }
 
     /** Padded Marmot canvases are cropped, the full-bleed mark is not, and only built-ins have a product name. */
-    @Test
-    fun builtinArtworkRegionsAndNames() {
+    @Test fun builtinArtworkRegionsAndNames() {
         val marmot = checkNotNull(EmojiShortcodes.builtinArtworkRegion(R.drawable.builtin_emoji_marmot_classic))
         assertEquals(11, marmot.left)
         assertEquals(10, marmot.top)
@@ -45,8 +43,7 @@ class EmojiShortcodesTest {
     }
 
     /** A fence closes only on a matching or longer marker, so later shortcodes render again. */
-    @Test
-    fun closingFenceBoundaries() {
+    @Test fun closingFenceBoundaries() {
         val fencedBodies =
             listOf(
                 "```\n:wn:\n``` trailing text\n:marmot:\n```",
@@ -67,8 +64,7 @@ class EmojiShortcodesTest {
         }
     }
 
-    @Test
-    fun everyShortcodeKeepsTextStylesLinksAndOffsets() {
+    @Test fun everyShortcodeKeepsTextStylesLinksAndOffsets() {
         val source =
             buildAnnotatedString {
                 withLink(LinkAnnotation.Url("https://example.com/:wn:")) {
@@ -87,8 +83,7 @@ class EmojiShortcodesTest {
         assertEquals(rendered, EmojiShortcodes.annotate(rendered))
     }
 
-    @Test
-    fun shortcodeAlphabetAndLength() {
+    @Test fun shortcodeAlphabetAndLength() {
         assertTrue(EmojiShortcodes.isShortcode(":party-parrot_2:"))
         assertTrue(EmojiShortcodes.isShortcode(":${"a".repeat(64)}:"))
         assertFalse(EmojiShortcodes.isShortcode(":${"a".repeat(65)}:"))
@@ -99,8 +94,7 @@ class EmojiShortcodesTest {
     }
 
     /** Bundled shortcodes retain canonical artwork when a message supplies a conflicting definition. */
-    @Test
-    fun builtinArtworkWinsOverAReceivedDefinition() {
+    @Test fun builtinArtworkWinsOverAReceivedDefinition() {
         val received = EmojiArt.Bundled(R.drawable.ic_image)
         assertEquals(
             EmojiArt.Bundled(R.drawable.builtin_emoji_wn),
@@ -115,8 +109,7 @@ class EmojiShortcodesTest {
         assertNull(EmojiShortcodes.art(":WN:", CustomEmojiSet.Empty, emptyMap()))
     }
 
-    @Test
-    fun markdownCodeRemainsLiteralEvenWithoutCodeStyle() {
+    @Test fun markdownCodeRemainsLiteralEvenWithoutCodeStyle() {
         val rendered =
             markdownInlinesToAnnotatedString(
                 listOf(MarkdownInlineFfi.Text(":wn:"), MarkdownInlineFfi.Code(":marmot:")),
@@ -127,8 +120,7 @@ class EmojiShortcodesTest {
         assertEquals(listOf(0 to 4), rendered.getStringAnnotations(0, rendered.length).map { it.start to it.end })
     }
 
-    @Test
-    fun plaintextCodeSpansAndFencesStayLiteral() {
+    @Test fun plaintextCodeSpansAndFencesStayLiteral() {
         val source = ":wn: `:wn:`\n```\n:marmot:\n```\n:wn:\n~~~\n:wn:\n~~~"
         val rendered = EmojiShortcodes.annotate(AnnotatedString(source))
         assertEquals(source, rendered.text)
@@ -138,8 +130,7 @@ class EmojiShortcodesTest {
     }
 
     /** A fence keeps its shortcodes literal even when an earlier backtick could pair with one inside it. */
-    @Test
-    fun fencesTakePrecedenceOverInlineRuns() {
+    @Test fun fencesTakePrecedenceOverInlineRuns() {
         val source = "`:wn:\n~~~\n`x\n:wn:\n~~~\n:wn:"
         val rendered = EmojiShortcodes.annotate(AnnotatedString(source))
         val starts = rendered.getStringAnnotations(0, source.length).map { it.start }

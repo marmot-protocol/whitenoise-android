@@ -7,9 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,7 +23,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PendingStagedShareOpenRestorationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val app = WhiteNoiseAppState(context, DraftStore(NoDrafts), { null }, emptyList(), "share-account")
+    private val app =
+        UiOtherFixtures.appState(context, "share-account")
     private val holders = mutableListOf<MainShellStateHolder>()
 
     /** Releases every holder and the app-owned coroutines this test created. */
@@ -36,8 +35,7 @@ class PendingStagedShareOpenRestorationTest {
     }
 
     /** A fresh token round-trips through a holder rebuilt from the same saved state. */
-    @Test
-    fun freshTokenRoundTripsThroughARebuiltHolder() {
+    @Test fun freshTokenRoundTripsThroughARebuiltHolder() {
         val saved = SavedStateHandle()
         val token = token(stagedAt = SystemClock.elapsedRealtime())
         holder(saved).pendingStagedShareOpen = token
@@ -45,8 +43,7 @@ class PendingStagedShareOpenRestorationTest {
     }
 
     /** A token restored after the handoff window is dropped and removed from saved state. */
-    @Test
-    fun expiredTokenIsDroppedOnRestore() {
+    @Test fun expiredTokenIsDroppedOnRestore() {
         val saved = SavedStateHandle()
         val stagedAt = SystemClock.elapsedRealtime() - STAGED_SHARE_OPEN_MAX_AGE_MILLIS - 1L
         holder(saved).pendingStagedShareOpen = token(stagedAt = stagedAt)
@@ -55,16 +52,14 @@ class PendingStagedShareOpenRestorationTest {
     }
 
     /** A token from a later boot clock (a reboot reset elapsed time) is never trusted. */
-    @Test
-    fun tokenFromTheFutureIsDroppedOnRestore() {
+    @Test fun tokenFromTheFutureIsDroppedOnRestore() {
         val saved = SavedStateHandle()
         holder(saved).pendingStagedShareOpen = token(stagedAt = SystemClock.elapsedRealtime() + 60_000L)
         assertNull(holder(saved).pendingStagedShareOpen)
     }
 
     /** A saved token without its share request identity (an older build's format) is discarded. */
-    @Test
-    fun tokenWithoutRequestIdentityIsDiscarded() {
+    @Test fun tokenWithoutRequestIdentityIsDiscarded() {
         val legacy =
             Bundle().apply {
                 putString("account", "share-account")
@@ -75,8 +70,7 @@ class PendingStagedShareOpenRestorationTest {
     }
 
     /** A newer share request retires the older share's deferred chat open, while the same request keeps it. */
-    @Test
-    fun newerShareRequestRetiresTheOlderToken() {
+    @Test fun newerShareRequestRetiresTheOlderToken() {
         val holder = holder(SavedStateHandle())
         val token = token(stagedAt = SystemClock.elapsedRealtime())
         holder.pendingStagedShareOpen = token
@@ -87,8 +81,7 @@ class PendingStagedShareOpenRestorationTest {
     }
 
     /** The live freshness check that the shell effect applies before opening the chat. */
-    @Test
-    fun freshnessBoundsTheHandoffWindow() {
+    @Test fun freshnessBoundsTheHandoffWindow() {
         val token = token(stagedAt = 1_000L)
         assertEquals(true, token.isFresh(1_000L + STAGED_SHARE_OPEN_MAX_AGE_MILLIS))
         assertEquals(false, token.isFresh(1_000L + STAGED_SHARE_OPEN_MAX_AGE_MILLIS + 1L))
@@ -112,17 +105,5 @@ class PendingStagedShareOpenRestorationTest {
     private fun request(requestId: String): ShareRequest {
         val payload = SharePayload("shared text", emptyList(), null, true)
         return ShareRequest(payload, null, requestId)
-    }
-
-    /** No persisted drafts for this fixture. */
-    private object NoDrafts : DraftPersistence {
-        /** Returns no saved drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

@@ -12,7 +12,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ToastMessage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -46,11 +46,7 @@ class PersonProfileFeedbackTest {
                 copyable = true,
                 diagnosticReport = "safe-report: PROFILE_GROUP_INVITE",
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                PersonProfileFeedbackDialog(feedback, {}, SecureFlagPolicy.SecureOn)
-            }
-        }
+        composeRule.setUiOtherContent { PersonProfileFeedbackDialog(feedback, {}, SecureFlagPolicy.SecureOn) }
         composeRule.onNodeWithText("Could not update group").assertExists()
         composeRule.onNodeWithTag("person-profile-feedback-copy").performClick()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -74,16 +70,11 @@ class PersonProfileFeedbackTest {
     /** The native noncopyable flag suppresses Copy even if a diagnostic string exists. */
     @Test fun noncopyableNoticeHasNoCopyAction() {
         var dismissed = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                PersonProfileFeedbackDialog(
-                    ToastMessage(
-                        AppText.Plain("Follow failed"),
-                        diagnosticReport = "not-authorized-for-copy",
-                    ),
-                    { dismissed = true },
-                )
-            }
+        composeRule.setUiOtherContent {
+            PersonProfileFeedbackDialog(
+                ToastMessage(AppText.Plain("Follow failed"), diagnosticReport = "not-authorized-for-copy"),
+                { dismissed = true },
+            )
         }
         composeRule.onNodeWithTag("person-profile-feedback-copy").assertDoesNotExist()
         composeRule.onNodeWithTag("person-profile-feedback-dismiss").performClick()

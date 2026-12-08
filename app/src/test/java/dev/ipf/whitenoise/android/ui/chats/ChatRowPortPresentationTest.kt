@@ -12,7 +12,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -74,8 +74,7 @@ class ChatRowPortPresentationTest {
     }
 
     /** A removed device copy names this device, never a removal of the account, which stays in elsewhere. */
-    @Test
-    fun deviceRemovedRowNamesThisDeviceRatherThanTheAccount() {
+    @Test fun deviceRemovedRowNamesThisDeviceRatherThanTheAccount() {
         assertEquals(
             R.string.chat_row_device_removed_description,
             chatRowMembershipStatus(
@@ -91,12 +90,8 @@ class ChatRowPortPresentationTest {
         muted: Boolean = false,
     ) {
         val state = ChatRowPortFixtures.state(context)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column(Modifier.fillMaxWidth()) {
-                    ChatRow(item, state, onClick = {}, onOpenProfile = {}, isMuted = muted)
-                }
-            }
+        composeRule.setUiOtherContent {
+            Column(Modifier.fillMaxWidth()) { ChatRow(item, state, onClick = {}, onOpenProfile = {}, isMuted = muted) }
         }
     }
 }

@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -42,27 +42,25 @@ class ImageSearchSuccessMotionCaptureTest {
         val shown = mutableStateOf(true)
         var completions = 0
         lateinit var terminal: SheetTerminalMotion
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    if (shown.value) {
-                        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        terminal = rememberSheetTerminalMotion(sheet)
-                        ImageSearchSheet(
-                            initialUrl = parentUrl.value,
-                            hasCurrentImage = parentUrl.value.isNotBlank(),
-                            header = "Edit image",
-                            title = "Test image",
-                            seed = "test",
-                            urlLabel = "Image URL",
-                            removeImageLabel = "Remove test image",
-                            applyInFlight = busy.value,
-                            onDismiss = {},
-                            onApply = {},
-                            suppliedSheetState = sheet,
-                            suppliedTerminal = terminal,
-                        )
-                    }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (shown.value) {
+                    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    terminal = rememberSheetTerminalMotion(sheet)
+                    ImageSearchSheet(
+                        initialUrl = parentUrl.value,
+                        hasCurrentImage = parentUrl.value.isNotBlank(),
+                        header = "Edit image",
+                        title = "Test image",
+                        seed = "test",
+                        urlLabel = "Image URL",
+                        removeImageLabel = "Remove test image",
+                        applyInFlight = busy.value,
+                        onDismiss = {},
+                        onApply = {},
+                        suppliedSheetState = sheet,
+                        suppliedTerminal = terminal,
+                    )
                 }
             }
         }

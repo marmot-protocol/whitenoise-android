@@ -11,11 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -34,45 +32,36 @@ class NewGroupImageFailureLifecycleTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Activity recreation restores the authored name but drops the old image failure. */
-    @Test
-    fun activityRecreationDropsImageFailureAndKeepsDraftName() {
+    @Test fun activityRecreationDropsImageFailureAndKeepsDraftName() {
         val state = appState()
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent { WhiteNoiseTheme { screen(state) } }
         composeRule.onNodeWithTag("group_setup.name").performTextReplacement("Release group")
         failWebImage(state)
-
         restoration.emulateSavedInstanceStateRestore()
-
         composeRule.runOnIdle { assertNull(state.toast) }
         composeRule.onNodeWithText(context.getString(R.string.group_photo_error)).assertDoesNotExist()
         composeRule.onNodeWithText("Release group").assertExists()
     }
 
     /** Removing the task's screen disposes its notice owner before another route appears. */
-    @Test
-    fun taskRemovalClearsOwnedImageFailure() {
+    @Test fun taskRemovalClearsOwnedImageFailure() {
         val state = appState()
         var inTask by mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { if (inTask) screen(state) } }
         failWebImage(state)
-
         composeRule.runOnIdle { inTask = false }
-
         composeRule.runOnIdle { assertNull(state.toast) }
     }
 
     /** A new process owner has no transient failure to replay from the prior owner. */
-    @Test
-    fun freshAppStateDoesNotReplayImageFailure() {
+    @Test fun freshAppStateDoesNotReplayImageFailure() {
         val oldState = appState()
         var currentState by mutableStateOf(oldState)
         composeRule.setContent { WhiteNoiseTheme { screen(currentState) } }
         failWebImage(oldState)
-
         val freshState = appState()
         composeRule.runOnIdle { currentState = freshState }
-
         composeRule.runOnIdle {
             assertNull(oldState.toast)
             assertNull(freshState.toast)
@@ -105,22 +94,12 @@ class NewGroupImageFailureLifecycleTest {
 
     /** Creates the same signed-in shell with a separate transient notice owner. */
     private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(NoDrafts),
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, ACCOUNT_ID, true, false, false, true, false)),
-            activeAccountRef = ACCOUNT_REF,
         )
-
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

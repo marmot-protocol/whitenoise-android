@@ -55,76 +55,61 @@ import org.robolectric.annotation.Config
 class ShellTransientNoticeImeLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var view: View
     private val notice = mutableStateOf<TransientNotice?>(null)
     private var noticeTitle = NOTICE_TITLE
 
     /** The banner sits directly under the status bar and the destination starts directly under the banner. */
-    @Test
-    fun noticeSitsBelowTheStatusBarAboveTheDestination() {
+    @Test fun noticeSitsBelowTheStatusBarAboveTheDestination() {
         renderWithFormBar()
         dispatchInsets(imeBottomPx = 0, navigationBottomPx = NAVIGATION_PX)
         showNotice()
-
         val notice = noticeBounds()
         assertEquals(STATUS_PX.dp.value, notice.top.value, TOLERANCE.value)
         assertEquals(notice.bottom.value, contentBounds().top.value, TOLERANCE.value)
     }
 
     /** A persistent strip such as playback keeps the status bar, and the banner follows it without a second gap. */
-    @Test
-    fun noticeFollowsThePersistentTopStrip() {
+    @Test fun noticeFollowsThePersistentTopStrip() {
         renderWithFormBar(persistentStrip = true)
         dispatchInsets(imeBottomPx = 0, navigationBottomPx = NAVIGATION_PX)
         showNotice()
-
         val strip = composeRule.onNodeWithTag(STRIP_TAG).getUnclippedBoundsInRoot()
         val notice = noticeBounds()
         assertEquals(strip.bottom.value, notice.top.value, TOLERANCE.value)
         assertEquals(notice.bottom.value, contentBounds().top.value, TOLERANCE.value)
     }
 
-    /** With the keyboard open, the form bar keeps its bounds while a banner appears and clears. */
-    @Test
-    fun aFormActionBarKeepsItsBoundsWhileANoticeAppearsAndClearsOverAnOpenKeyboard() {
+    @Test fun aFormActionBarKeepsItsBoundsWhileANoticeAppearsAndClearsOverAnOpenKeyboard() {
         renderWithFormBar()
         dispatchInsets(imeBottomPx = IME_PX, navigationBottomPx = NAVIGATION_PX)
         val before = barBounds()
-
         showNotice()
         assertEquals(before, barBounds())
         assertTrue(noticeBounds().bottom <= before.top)
-
         clearNotice()
         assertEquals(before, barBounds())
     }
 
     /** The bar follows the keyboard exactly once with a banner visible: no duplicate keyboard or navigation inset. */
-    @Test
-    fun theFormBarClearsTheKeyboardExactlyOnceWithANoticeVisible() {
+    @Test fun theFormBarClearsTheKeyboardExactlyOnceWithANoticeVisible() {
         renderWithFormBar()
         showNotice()
         dispatchInsets(imeBottomPx = IME_PX, navigationBottomPx = NAVIGATION_PX)
-
         val gap = rootBounds().bottom - barBounds().bottom
         assertEquals(IME_PX.dp.value, gap.value, TOLERANCE.value)
-
         dispatchInsets(imeBottomPx = 0, navigationBottomPx = NAVIGATION_PX)
         val restingGap = rootBounds().bottom - barBounds().bottom
         assertEquals(NAVIGATION_PX.dp.value, restingGap.value, TOLERANCE.value)
     }
 
     /** Clearing the banner returns the destination to its full height: no bottom spacer remains. */
-    @Test
-    fun clearingTheNoticeLeavesNoSpacerBehind() {
+    @Test fun clearingTheNoticeLeavesNoSpacerBehind() {
         renderWithFormBar()
         dispatchInsets(imeBottomPx = 0, navigationBottomPx = NAVIGATION_PX)
         val before = contentBounds()
-
         showNotice()
         clearNotice()
-
         assertEquals(before, contentBounds())
         composeRule.onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).assertDoesNotExist()
     }
@@ -136,9 +121,7 @@ class ShellTransientNoticeImeLayoutTest {
         renderWithFormBar()
         dispatchInsets(imeBottomPx = LANDSCAPE_IME_PX, navigationBottomPx = NAVIGATION_PX)
         val before = barBounds()
-
         showNotice()
-
         assertEquals(before, barBounds())
         assertTrue(noticeBounds().bottom <= before.top)
     }
@@ -150,9 +133,7 @@ class ShellTransientNoticeImeLayoutTest {
         renderWithFormBar(fontScale = 2f, longNotice = true)
         dispatchInsets(imeBottomPx = IME_PX, navigationBottomPx = NAVIGATION_PX)
         val before = barBounds()
-
         showNotice()
-
         val region = composeRule.onNodeWithTag(TOP_NOTICE_REGION_TAG).getUnclippedBoundsInRoot()
         val visibleHeight = SHORT_WINDOW_HEIGHT - IME_PX.dp
         val bound = maxOf(visibleHeight * TOP_NOTICE_MAX_HEIGHT_FRACTION, TOP_NOTICE_MIN_MAX_HEIGHT)

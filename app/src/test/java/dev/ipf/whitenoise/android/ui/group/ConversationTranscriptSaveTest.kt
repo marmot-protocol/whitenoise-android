@@ -26,9 +26,7 @@ class ConversationTranscriptSaveTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    /** Cancelled picker releases request without exporting. */
-    @Test
-    fun cancelledPickerReleasesRequestWithoutExporting() {
+    @Test fun cancelledPickerReleasesRequestWithoutExporting() {
         var exports = 0
         val owner =
             TranscriptSaveOwner(current = { true }, export = {
@@ -43,9 +41,7 @@ class ConversationTranscriptSaveTest {
         assertNotNull(requests.begin(owner))
     }
 
-    /** Stale picker cannot be rebound to a new owner or consumed twice. */
-    @Test
-    fun stalePickerCannotBeReboundToANewOwnerOrConsumedTwice() {
+    @Test fun stalePickerCannotBeReboundToANewOwnerOrConsumedTwice() {
         val old = fileOwner()
         val current = fileOwner()
         val requests = TranscriptSaveRequests()
@@ -63,9 +59,7 @@ class ConversationTranscriptSaveTest {
         assertFalse(requests.busy)
     }
 
-    /** Changed account runtime or controller rejects the pending result. */
-    @Test
-    fun changedAccountRuntimeOrControllerRejectsThePendingResult() {
+    @Test fun changedAccountRuntimeOrControllerRejectsThePendingResult() {
         for (changedField in 0..2) {
             val identity = mutableListOf("account-a", "runtime-1", "controller-a")
             val original = identity.toList()
@@ -78,9 +72,7 @@ class ConversationTranscriptSaveTest {
         }
     }
 
-    /** Saves exact native file off main and removes its temporary directory. */
-    @Test
-    fun savesExactNativeFileOffMainAndRemovesItsTemporaryDirectory() =
+    @Test fun savesExactNativeFileOffMainAndRemovesItsTemporaryDirectory() =
         runTest {
             val caller = Thread.currentThread()
             val output = ByteArrayOutputStream()
@@ -98,9 +90,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Owner change during native export never opens the destination. */
-    @Test
-    fun ownerChangeDuringNativeExportNeverOpensTheDestination() =
+    @Test fun ownerChangeDuringNativeExportNeverOpensTheDestination() =
         runTest {
             var opened = false
             lateinit var owner: TranscriptSaveOwner
@@ -118,9 +108,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Cancellation during native preparation cleans even an unreturned file. */
-    @Test
-    fun cancellationDuringNativePreparationCleansEvenAnUnreturnedFile() =
+    @Test fun cancellationDuringNativePreparationCleansEvenAnUnreturnedFile() =
         runTest {
             val prepared = CompletableDeferred<Unit>()
             val owner =
@@ -138,9 +126,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Null native export fails and cleans the destination without opening it. */
-    @Test
-    fun nullNativeExportFailsAndCleansTheDestinationWithoutOpeningIt() =
+    @Test fun nullNativeExportFailsAndCleansTheDestinationWithoutOpeningIt() =
         runTest {
             var discarded = false
             val owner = TranscriptSaveOwner(current = { true }, export = { null })
@@ -157,9 +143,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Null output stream fails and deletes temporary plaintext. */
-    @Test
-    fun nullOutputStreamFailsAndDeletesTemporaryPlaintext() =
+    @Test fun nullOutputStreamFailsAndDeletesTemporaryPlaintext() =
         runTest {
             var discarded = false
             expectIoFailure {
@@ -169,9 +153,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Failed write closes and discards partial output and temporary plaintext. */
-    @Test
-    fun failedWriteClosesAndDiscardsPartialOutputAndTemporaryPlaintext() =
+    @Test fun failedWriteClosesAndDiscardsPartialOutputAndTemporaryPlaintext() =
         runTest {
             var closed = false
             var discarded = false
@@ -180,7 +162,6 @@ class ConversationTranscriptSaveTest {
                     /** In-memory draft persistence: stores or clears one value. */
                     override fun write(value: Int): Unit = throw IOException("Provider write failed")
 
-                    /** Close. */
                     override fun close() {
                         closed = true
                     }
@@ -193,9 +174,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Owner change during write discards already written bytes and stops the next chunk. */
-    @Test
-    fun ownerChangeDuringWriteDiscardsAlreadyWrittenBytesAndStopsTheNextChunk() =
+    @Test fun ownerChangeDuringWriteDiscardsAlreadyWrittenBytesAndStopsTheNextChunk() =
         runTest {
             var written = 0
             var discarded = false
@@ -223,9 +202,7 @@ class ConversationTranscriptSaveTest {
             assertNoTemporaryFiles()
         }
 
-    /** Temporary cleanup failure after success is observable. */
-    @Test
-    fun temporaryCleanupFailureAfterSuccessIsObservable() {
+    @Test fun temporaryCleanupFailureAfterSuccessIsObservable() {
         try {
             cleanupTranscriptTemporaryDirectory(temporary.root, originalFailure = null, deleteDirectory = { false })
             error("Expected cleanup failure")
@@ -234,9 +211,7 @@ class ConversationTranscriptSaveTest {
         }
     }
 
-    /** Temporary cleanup failure preserves the original write or cancellation cause. */
-    @Test
-    fun temporaryCleanupFailurePreservesTheOriginalWriteOrCancellationCause() {
+    @Test fun temporaryCleanupFailurePreservesTheOriginalWriteOrCancellationCause() {
         val causes = listOf(IOException("Write failed"), CancellationException("Owner changed"))
         for (cause in causes) {
             cleanupTranscriptTemporaryDirectory(temporary.root, originalFailure = cause, deleteDirectory = { false })
@@ -245,13 +220,11 @@ class ConversationTranscriptSaveTest {
         }
     }
 
-    /** File owner. */
     private fun fileOwner(content: String = "native accepted transcript"): TranscriptSaveOwner =
         TranscriptSaveOwner(current = { true }, export = { directory ->
             File(directory, "native.json").apply { writeText(content) }
         })
 
-    /** Asserts no temporary files. */
     private fun assertNoTemporaryFiles() {
         assertTrue(
             File(temporary.root, MediaCacheDirs.TRANSCRIPT_SAVES)
@@ -261,7 +234,6 @@ class ConversationTranscriptSaveTest {
         )
     }
 
-    /** Expects io failure. */
     private suspend fun expectIoFailure(block: suspend () -> Unit) {
         try {
             block()
@@ -271,7 +243,6 @@ class ConversationTranscriptSaveTest {
         }
     }
 
-    /** Expects cancellation. */
     private suspend fun expectCancellation(block: suspend () -> Unit) {
         try {
             block()

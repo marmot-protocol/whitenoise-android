@@ -72,11 +72,8 @@ import kotlin.math.max
 abstract class ComposerExpansionTestBase {
     @get:Rule
     val composeRule = createComposeRule()
-
     protected val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-
     protected val keyboard = RecordingKeyboard()
-
     protected lateinit var focusManager: FocusManager
 
     /** Establishes a real full-to-compact resize with an end caret before exercising reading scroll. */
@@ -88,9 +85,7 @@ abstract class ComposerExpansionTestBase {
         performAccessibleResizeAction()
         composeRule.waitForIdle()
         val expandedHeight = composerHeight()
-        resizeGesture().performTouchInput {
-            swipe(center, Offset(center.x, center.y + 220f), durationMillis = 320)
-        }
+        resizeGesture().performTouchInput { swipe(center, Offset(center.x, center.y + 220f), durationMillis = 320) }
         composeRule.waitForIdle()
         assertTrue("the fixture must actually shrink the composer", composerHeight() < expandedHeight - 1f)
         val range = editor.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
@@ -262,11 +257,7 @@ abstract class ComposerExpansionTestBase {
     protected fun composerHeight() = composerBounds().height
 
     /** Uses the outer semantics bounds so height assertions include the full bottom cluster. */
-    protected fun composerBounds(): Rect =
-        composeRule
-            .onNodeWithTag(TAG)
-            .fetchSemanticsNode()
-            .boundsInRoot
+    protected fun composerBounds(): Rect = composeRule.onNodeWithTag(TAG).fetchSemanticsNode().boundsInRoot
 
     /** Captures outer, pill, and editor bounds in the same root coordinate space. */
     protected fun composerGeometry() =
@@ -281,18 +272,12 @@ abstract class ComposerExpansionTestBase {
         )
 
     protected fun assertTextFitsInsidePill(geometry: ComposerGeometry) {
-        assertTrue(
-            "editor must stay inside the pill's leading edge",
-            geometry.editor.left >= geometry.pill.left - 1f,
-        )
+        assertTrue("editor must stay inside the pill's leading edge", geometry.editor.left >= geometry.pill.left - 1f)
         assertTrue(
             "editor must stay inside the pill's trailing edge",
             geometry.editor.right <= geometry.pill.right + 1f,
         )
-        assertTrue(
-            "editor must stay inside the pill's top edge",
-            geometry.editor.top >= geometry.pill.top - 1f,
-        )
+        assertTrue("editor must stay inside the pill's top edge", geometry.editor.top >= geometry.pill.top - 1f)
         assertTrue(
             "editor must stay inside the pill's bottom edge",
             geometry.editor.bottom <= geometry.pill.bottom + 1f,
@@ -306,7 +291,6 @@ abstract class ComposerExpansionTestBase {
                 .fetchSemanticsNode()
                 .boundsInRoot
         val send = composerControlBounds(R.string.send)
-
         val sendNode = composeRule.onNodeWithContentDescription(app.getString(R.string.send)).fetchSemanticsNode()
         assertTrue(
             "Send keeps its accessible touch target around the visual disc",
@@ -439,7 +423,6 @@ abstract class ComposerExpansionTestBase {
         val points = blankComposerPoints()
         assertTrue("no blank toolbar gap was found", points.toolbarGaps.isNotEmpty())
         assertTrue("no blank editor padding was found", points.editorPadding.isNotEmpty())
-
         for (point in points.toolbarGaps + points.editorPadding) {
             composeRule.runOnIdle { focusManager.clearFocus(force = true) }
             editor.assertIsNotFocused()
@@ -448,13 +431,11 @@ abstract class ComposerExpansionTestBase {
             composeRule.waitForIdle()
             editor.assertIsFocused()
             assertTrue("blank tap at $point must show the keyboard", keyboard.shows > unfocusedShows)
-
             val focusedShows = keyboard.shows
             composeRule.onRoot().performTouchInput { click(point) }
             composeRule.waitForIdle()
             editor.assertIsFocused()
             assertTrue("repeat blank tap at $point must show the keyboard", keyboard.shows > focusedShows)
-
             assertResizeHandleToggleLabel(R.string.composer_collapse)
             assertTrue(
                 "blank tap at $point must keep the expanded height",

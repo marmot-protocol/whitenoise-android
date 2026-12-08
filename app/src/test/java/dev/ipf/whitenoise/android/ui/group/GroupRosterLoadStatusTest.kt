@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -19,33 +19,17 @@ class GroupRosterLoadStatusTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun loadingRosterDoesNotRenderAuthoritativeZeroCount() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupRosterLoadStatus(
-                    state = GroupRosterLoadState.LOADING,
-                    onRetry = {},
-                )
-            }
-        }
-
+    @Test fun loadingRosterDoesNotRenderAuthoritativeZeroCount() {
+        composeRule.setUiOtherContent { GroupRosterLoadStatus(state = GroupRosterLoadState.LOADING, onRetry = {}) }
         composeRule.onNodeWithText("Members").assertIsDisplayed()
         composeRule.onNodeWithText("0 members").assertDoesNotExist()
     }
 
-    @Test
-    fun failedRosterShowsRetryAction() {
+    @Test fun failedRosterShowsRetryAction() {
         var retried = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupRosterLoadStatus(
-                    state = GroupRosterLoadState.FAILED,
-                    onRetry = { retried = true },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GroupRosterLoadStatus(state = GroupRosterLoadState.FAILED, onRetry = { retried = true })
         }
-
         composeRule.onNodeWithText("Couldn't load conversation").assertIsDisplayed()
         composeRule.onNodeWithText("Retry").performClick()
         assertTrue(retried)

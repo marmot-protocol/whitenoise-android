@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.espresso.Espresso
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -24,13 +24,11 @@ import org.robolectric.annotation.GraphicsMode
 class DefaultDisappearingTimerDialogTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val picks = mutableListOf<Long>()
     private var dismissals = 0
 
     /** Set applies the edited custom duration. */
-    @Test
-    fun setAppliesTheEditedDraft() {
+    @Test fun setAppliesTheEditedDraft() {
         showDialog()
         openCustomAndEdit()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
@@ -41,8 +39,7 @@ class DefaultDisappearingTimerDialogTest {
     }
 
     /** The Back button discards the draft, so reopening Custom and pressing Set keeps the saved timer. */
-    @Test
-    fun backButtonDiscardsTheDraft() {
+    @Test fun backButtonDiscardsTheDraft() {
         showDialog()
         openCustomAndEdit()
         composeRule.onNodeWithText("Back").performClick()
@@ -50,8 +47,7 @@ class DefaultDisappearingTimerDialogTest {
     }
 
     /** System Back discards the draft the same way. */
-    @Test
-    fun systemBackDiscardsTheDraft() {
+    @Test fun systemBackDiscardsTheDraft() {
         showDialog()
         openCustomAndEdit()
         Espresso.pressBack()
@@ -60,15 +56,13 @@ class DefaultDisappearingTimerDialogTest {
 
     /** Shows the dialog with [SAVED_SECS] as the saved default, recording picks and dismissals. */
     private fun showDialog() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DefaultDisappearingTimerDialog(
-                    currentSecs = SAVED_SECS,
-                    explainer = "New chats start with this timer.",
-                    onDismiss = { dismissals++ },
-                    onPick = { picks += it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            DefaultDisappearingTimerDialog(
+                currentSecs = SAVED_SECS,
+                explainer = "New chats start with this timer.",
+                onDismiss = { dismissals++ },
+                onPick = { picks += it },
+            )
         }
         composeRule.waitForIdle()
     }
@@ -82,7 +76,6 @@ class DefaultDisappearingTimerDialogTest {
 
     /** Reopens Custom and presses Set: an unchanged duration closes without a pick. */
     private fun assertReopenedCustomStartsFromTheSavedTimer() {
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_PAGE_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performScrollTo().performClick()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()

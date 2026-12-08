@@ -9,14 +9,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Invariant gate for #3805: a secret copied to the clipboard is removed again on a deadline. Only
- * [copySensitiveToClipboard] may put a clip marked sensitive on the clipboard, and it schedules the clear.
- */
+/** Invariant gate for #3805: a secret copied to the clipboard is removed again on a deadline. */
 class SensitiveClipboardCoverageTest {
     /** No other production function builds a sensitive clip and writes it to the clipboard itself. */
-    @Test
-    fun onlyTheTimedHelperWritesSensitiveClips() {
+    @Test fun onlyTheTimedHelperWritesSensitiveClips() {
         val root = appModuleFile("src/main/java")
         val writers =
             root
@@ -37,8 +33,7 @@ class SensitiveClipboardCoverageTest {
      * A superseded attempt must not clear the clipboard, so the spent-link cleanup runs after the attempt-token
      * check. `RemoteSignerPairingTest` owns the cleanup's place after the connect and before the account handoff.
      */
-    @Test
-    fun pairingRetiresTheBunkerLinkOnlyForTheCurrentAttempt() {
+    @Test fun pairingRetiresTheBunkerLinkOnlyForTheCurrentAttempt() {
         val path = "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairing.kt"
         val pairing = appModuleSource(path).functionBody("pair")
         val tokenCheck = pairing.indexOf("if (token != attempt) return")
@@ -46,24 +41,16 @@ class SensitiveClipboardCoverageTest {
         assertTrue(pairing.indexOf("host.onBunkerLinkSpent(") > tokenCheck)
     }
 
-    /**
-     * The private key goes through the helper and the public key stays an ordinary copy.
-     * `AccountKeysExportDeliveryTest` owns the encrypted backup's sensitive, timed copy.
-     */
-    @Test
-    fun profileKeysSecretsUseTheTimedHelper() {
+    /** The private key goes through the helper and the public key stays an ordinary copy. */
+    @Test fun profileKeysSecretsUseTheTimedHelper() {
         val screen = appModuleSource(ACCOUNT_KEYS)
         assertTrue("copySensitiveToClipboard(context, privateKeyLabel, " in screen)
         assertTrue("copier.copy(npub, publicKeyLabel)" in screen)
         assertTrue("EXTRA_IS_SENSITIVE" !in appModuleSource(PUBLIC_COPY).functionBody("copyToClipboard"))
     }
 
-    /**
-     * Regression guard for #4151. The clipboard edge is confined to the public and sensitive writers
-     * and the Compose adapter that passes native selection clips to [ClipboardCopier].
-     */
-    @Test
-    fun onlyAllowlistedFilesWriteTheClipboardDirectly() {
+    /** Regression guard for #4151. */
+    @Test fun onlyAllowlistedFilesWriteTheClipboardDirectly() {
         val root = appModuleFile("src/main/java")
         val direct = Regex("""LocalClipboardManager|setClipEntry|setPrimaryClip|\bLocalClipboard\b""")
         val writers =
@@ -93,11 +80,7 @@ class SensitiveClipboardCoverageTest {
         const val PUBLIC_COPY = "src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt"
         const val ACCOUNT_KEYS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt"
         val DIRECT_WRITERS =
-            listOf(
-                "common/Clipboard.kt",
-                "common/ClipboardCopier.kt",
-                "conversation/messages/MessageBubble.kt",
-            )
+            listOf("common/Clipboard.kt", "common/ClipboardCopier.kt", "conversation/messages/MessageBubble.kt")
         const val HELPER = "dev/ipf/whitenoise/android/ui/common/Clipboard.kt#copySensitiveToClipboard"
     }
 }

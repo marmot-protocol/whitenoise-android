@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.profileMembershipController
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,11 +36,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en")
 class PersonGroupsMembershipAuthorityTest {
-    /**
-     * Queues effect continuations back onto the composition thread, as production's UI dispatcher does.
-     * The deprecated v1 rule resumed each row on its native I/O worker, so rows that returned together
-     * raced on the shared visit maps and one row's authority could be overwritten.
-     */
+    /** Queues effect continuations back onto the composition thread, as production's UI dispatcher does. */
     @get:Rule val rule = createComposeRule()
 
     /** A pending first row cannot hide a later row's already verified admin menu. */
@@ -130,7 +126,6 @@ class PersonGroupsMembershipAuthorityTest {
                 val updatedSibling = fixture.slow.copy(group = fixture.slow.group.copy(name = "Updated"))
                 groups.value = listOf(fixture.fast, updatedSibling)
             }
-            rule.waitForIdle()
             rule.onNodeWithText("Remove River from Fast group").assertIsDisplayed()
             assertEquals(fastReads, fixture.reads.count { it == fixture.fast.id })
         } finally {
@@ -181,7 +176,6 @@ class PersonGroupsMembershipAuthorityTest {
             fixture.failures.clear()
             rule.runOnIdle { retry() }
             awaitAuthority { fixture.reads.count { it == fixture.slow.id } >= 2 }
-            rule.waitForIdle()
             rule.onNodeWithText("Remove River from Fast group").assertIsDisplayed()
             assertEquals(fastReads, fixture.reads.count { it == fixture.fast.id })
         } finally {
@@ -307,27 +301,25 @@ class PersonGroupsMembershipAuthorityTest {
         onFeedback: (ToastMessage?) -> Unit = {},
         onMembershipChanged: suspend () -> Unit = {},
     ) {
-        rule.setContent {
-            WhiteNoiseTheme {
-                if (mounted.value) {
-                    PersonGroupsMembershipContent(
-                        appState = fixture.state,
-                        account = fixture.account,
-                        personHex = fixture.person,
-                        personName = "River",
-                        groups = groups.value,
-                        ownerIsCurrent = { true },
-                        onFeedback = onFeedback,
-                        onMembershipChanged = onMembershipChanged,
-                        rows = groups.value.map { PersonSharedGroupRow(it.id, it.group.name.orEmpty()) },
-                        unresolved = false,
-                        onBack = {},
-                        onOpen = {},
-                        onAdd = {},
-                        onRetry = {},
-                        avatar = { null },
-                    )
-                }
+        rule.setUiOtherContent {
+            if (mounted.value) {
+                PersonGroupsMembershipContent(
+                    appState = fixture.state,
+                    account = fixture.account,
+                    personHex = fixture.person,
+                    personName = "River",
+                    groups = groups.value,
+                    ownerIsCurrent = { true },
+                    onFeedback = onFeedback,
+                    onMembershipChanged = onMembershipChanged,
+                    rows = groups.value.map { PersonSharedGroupRow(it.id, it.group.name.orEmpty()) },
+                    unresolved = false,
+                    onBack = {},
+                    onOpen = {},
+                    onAdd = {},
+                    onRetry = {},
+                    avatar = { null },
+                )
             }
         }
     }

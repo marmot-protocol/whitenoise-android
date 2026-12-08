@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
@@ -68,8 +69,7 @@ class TextFieldEmojiArtworkTest {
     val composeRule = createComposeRule()
 
     /** Text-only surfaces read built-in and device emoji by name; unknown codes and code spans stay as written. */
-    @Test
-    fun plainTextNamesEveryDrawableShortcode() {
+    @Test fun plainTextNamesEveryDrawableShortcode() {
         val resources = ApplicationProvider.getApplicationContext<Context>().resources
         val custom = localEmoji()
         assertEquals(
@@ -82,11 +82,9 @@ class TextFieldEmojiArtworkTest {
     }
 
     /** A folder name field draws the artwork in place of the code and keeps the stored value canonical. */
-    @Test
-    fun emojiFieldDrawsArtworkAndKeepsCanonicalValue() {
+    @Test fun emojiFieldDrawsArtworkAndKeepsCanonicalValue() {
         val state = TextFieldState("Work :party:")
         setField(state)
-
         val node = composeRule.onNodeWithTag(FIELD).fetchSemanticsNode()
         val spoken = node.config[SemanticsProperties.EditableText]
         assertEquals("Work :party:", spoken.text)
@@ -96,8 +94,7 @@ class TextFieldEmojiArtworkTest {
     }
 
     /** Android's text menu must be able to query the platform clipboard when selecting text. */
-    @Test
-    fun emojiFieldClipboardExposesThePlatformManager() {
+    @Test fun emojiFieldClipboardExposesThePlatformManager() {
         composeRule.setContent {
             val platform = LocalClipboard.current.nativeClipboardManager
             CompositionLocalProvider(emojiFieldClipboard(enabled = true)) {
@@ -108,15 +105,13 @@ class TextFieldEmojiArtworkTest {
         composeRule.waitForIdle()
     }
 
-    @Test
-    fun copyingAndCuttingArtworkLeavesTheCanonicalTextOnTheClipboard() {
+    @Test fun copyingAndCuttingArtworkLeavesTheCanonicalTextOnTheClipboard() {
         val state = TextFieldState("Work :party:")
         setField(state)
         val clipboard =
             ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
         val field = composeRule.onNodeWithTag(FIELD)
         field.performClick()
-
         composeRule.runOnIdle { state.edit { selection = TextRange(5, length) } }
         field.performKeyInput { pressKey(Key.Copy) }
         composeRule.waitUntil(5_000) { clipboard.hasPrimaryClip() }
@@ -129,7 +124,6 @@ class TextFieldEmojiArtworkTest {
                     ?.toString(),
             )
         }
-
         composeRule.runOnIdle {
             clipboard.clearPrimaryClip()
             state.edit { selection = TextRange(5, length) }
@@ -148,43 +142,34 @@ class TextFieldEmojiArtworkTest {
         }
     }
 
-    @Test
-    fun emojiArtworkFollowsTheCaretInAnOverflowingRtlField() {
+    @Test fun emojiArtworkFollowsTheCaretInAnOverflowingRtlField() {
         val state = TextFieldState("مرحبا ".repeat(20) + ":party:")
         setField(state, LayoutDirection.Rtl)
-
         composeRule.onNodeWithTag(FIELD).performClick()
         composeRule.runOnIdle { state.edit { placeCursorAtEnd() } }
-
         assertArtworkVisible()
     }
 
-    @Test
-    fun customAndUnicodeEmojiHaveTheSamePositionInBidirectionalText() {
+    @Test fun customAndUnicodeEmojiHaveTheSamePositionInBidirectionalText() {
         val custom = ":party:"
         val unicode = "🙂"
         val layouts =
-            mapOf(
-                custom to AtomicReference<TextLayoutResult>(),
-                unicode to AtomicReference<TextLayoutResult>(),
-            )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalCustomEmoji provides localEmoji(),
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                ) {
-                    Column {
-                        for ((emoji, layout) in layouts) {
-                            val state = rememberTextFieldState("אב A $emoji אב")
-                            val artwork = rememberTextFieldEmojiArtwork(state, enabled = true)
-                            BasicTextField(
-                                state = state,
-                                outputTransformation = artwork.output,
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                onTextLayout = { result -> layout.set(result()) },
-                            )
-                        }
+            mapOf(custom to AtomicReference<TextLayoutResult>(), unicode to AtomicReference<TextLayoutResult>())
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(
+                LocalCustomEmoji provides localEmoji(),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                Column {
+                    for ((emoji, layout) in layouts) {
+                        val state = rememberTextFieldState("אב A $emoji אב")
+                        val artwork = rememberTextFieldEmojiArtwork(state, enabled = true)
+                        BasicTextField(
+                            state = state,
+                            outputTransformation = artwork.output,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            onTextLayout = { result -> layout.set(result()) },
+                        )
                     }
                 }
             }
@@ -203,8 +188,7 @@ class TextFieldEmojiArtworkTest {
         }
     }
 
-    @Test
-    fun accessibilitySelectionUsesCanonicalOffsets() {
+    @Test fun accessibilitySelectionUsesCanonicalOffsets() {
         val authored = "Work :party: there"
         val state = TextFieldState(authored)
         setField(state)
@@ -219,14 +203,12 @@ class TextFieldEmojiArtworkTest {
         field.performSemanticsAction(SemanticsActions.SetSelection) { action ->
             assertTrue(action(lineEnd, lineEnd, true))
         }
-
         val caret = TextRange(authored.length)
         composeRule.runOnIdle { assertEquals(caret, state.selection) }
         assertEquals(caret, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
     }
 
-    @Test
-    fun copyingPreservesAuthoredIsolatesAndShortcodesInsideCode() {
+    @Test fun copyingPreservesAuthoredIsolatesAndShortcodesInsideCode() {
         val authored = "`\u2066\u2060:party:\u2069` :party:"
         val state = TextFieldState(authored)
         setField(state)
@@ -247,8 +229,7 @@ class TextFieldEmojiArtworkTest {
         }
     }
 
-    @Test
-    fun accessibilityCutKeepsOnlyTheSelectedAuthoredControl() {
+    @Test fun accessibilityCutKeepsOnlyTheSelectedAuthoredControl() {
         val authored = "A\u2066\u2060B\u2069 :party:"
         val state = TextFieldState(authored)
         setField(state)
@@ -258,7 +239,6 @@ class TextFieldEmojiArtworkTest {
         field.performClick()
         field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(1, 2, true)) }
         field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
-
         composeRule.runOnIdle {
             val copied =
                 clipboard.primaryClip
@@ -271,8 +251,7 @@ class TextFieldEmojiArtworkTest {
     }
 
     /** A selection edge inside a rendered emoji takes the whole shortcode, like a Unicode emoji. */
-    @Test
-    fun accessibilityCopyAndCutNeverSplitARenderedEmoji() {
+    @Test fun accessibilityCopyAndCutNeverSplitARenderedEmoji() {
         val authored = "Hi :party: there"
         val state = TextFieldState(authored)
         setField(state)
@@ -286,14 +265,12 @@ class TextFieldEmojiArtworkTest {
                 ?.toString()
         val field = composeRule.onNodeWithTag(FIELD)
         field.performClick()
-
         field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(5, 7, true)) }
         field.performSemanticsAction(SemanticsActions.CopyText) { action -> assertTrue(action()) }
         composeRule.runOnIdle {
             assertEquals(":party:", copied())
             assertEquals(authored, state.text.toString())
         }
-
         field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(1, 4, true)) }
         field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
         composeRule.runOnIdle {
@@ -302,7 +279,6 @@ class TextFieldEmojiArtworkTest {
             assertEquals(TextRange(1), state.selection)
             state.edit { replace(0, length, authored) }
         }
-
         field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(9, 13, true)) }
         field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
         composeRule.runOnIdle {
@@ -312,34 +288,28 @@ class TextFieldEmojiArtworkTest {
         }
     }
 
-    @Test
-    fun aFailedAccessibilityCutPreservesTextAndSelection() {
+    @Test fun aFailedAccessibilityCutPreservesTextAndSelection() {
         val authored = "Work :party:"
         val state = TextFieldState(authored)
         val selection = TextRange(7, authored.length)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val context = LocalContext.current
-                val clipboardUnavailable =
-                    object : ContextWrapper(context) {
-                        override fun getSystemService(name: String): Any? {
-                            if (name == Context.CLIPBOARD_SERVICE) return null
-                            return super.getSystemService(name)
-                        }
+        composeRule.setUiOtherContent {
+            val context = LocalContext.current
+            val clipboardUnavailable =
+                object : ContextWrapper(context) {
+                    override fun getSystemService(name: String): Any? {
+                        if (name == Context.CLIPBOARD_SERVICE) return null
+                        return super.getSystemService(name)
                     }
-                CompositionLocalProvider(
-                    LocalContext provides clipboardUnavailable,
-                    LocalCustomEmoji provides localEmoji(),
-                ) {
-                    WhiteNoiseTextField(state = state, modifier = Modifier.testTag(FIELD), emojiAction = true)
                 }
-            }
+            CompositionLocalProvider(
+                LocalContext provides clipboardUnavailable,
+                LocalCustomEmoji provides localEmoji(),
+            ) { WhiteNoiseTextField(state = state, modifier = Modifier.testTag(FIELD), emojiAction = true) }
         }
         val field = composeRule.onNodeWithTag(FIELD)
         field.performClick()
         composeRule.runOnIdle { state.edit { this.selection = selection } }
         field.performSemanticsAction(SemanticsActions.CutText) { action -> assertFalse(action()) }
-
         composeRule.runOnIdle {
             assertEquals(authored, state.text.toString())
             assertEquals(selection, state.selection)
@@ -347,11 +317,9 @@ class TextFieldEmojiArtworkTest {
     }
 
     /** One Backspace removes the whole custom emoji, as it removes a Unicode emoji. */
-    @Test
-    fun backspaceRemovesTheWholeEmoji() {
+    @Test fun backspaceRemovesTheWholeEmoji() {
         val state = TextFieldState("Hi :party:")
         setField(state)
-
         composeRule.onNodeWithTag(FIELD).performClick()
         composeRule.runOnIdle { state.edit { placeCursorAtEnd() } }
         composeRule.onNodeWithTag(FIELD).performKeyInput { pressKey(Key.Backspace) }
@@ -391,14 +359,11 @@ class TextFieldEmojiArtworkTest {
     }
 
     /** Fields without the emoji action keep shortcodes as text, so codes typed into keys or searches stay literal. */
-    @Test
-    fun plainFieldsKeepShortcodesAsText() {
+    @Test fun plainFieldsKeepShortcodesAsText() {
         val state = TextFieldState("Work :party:")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalCustomEmoji provides localEmoji()) {
-                    WhiteNoiseTextField(state = state, modifier = Modifier.testTag(FIELD))
-                }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalCustomEmoji provides localEmoji()) {
+                WhiteNoiseTextField(state = state, modifier = Modifier.testTag(FIELD))
             }
         }
         val node = composeRule.onNodeWithTag(FIELD).fetchSemanticsNode()
@@ -417,19 +382,14 @@ class TextFieldEmojiArtworkTest {
         state: TextFieldState,
         direction: LayoutDirection = LayoutDirection.Ltr,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalCustomEmoji provides localEmoji(),
-                    LocalLayoutDirection provides direction,
-                ) {
-                    WhiteNoiseTextField(
-                        state = state,
-                        modifier = Modifier.testTag(FIELD),
-                        emojiAction = true,
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalCustomEmoji provides localEmoji(), LocalLayoutDirection provides direction) {
+                WhiteNoiseTextField(
+                    state = state,
+                    modifier = Modifier.testTag(FIELD),
+                    emojiAction = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                )
             }
         }
     }

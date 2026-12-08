@@ -87,11 +87,9 @@ internal abstract class DictationNavigationRenderFixture {
 
     @get:Rule
     val composeRule = createComposeRule(effectContext = StandardTestDispatcher(scheduler))
-
     protected lateinit var renderedFixture: Fixture
     protected lateinit var renderedView: View
     protected var observedImeBottom = 0
-
     private var previewVoice: VoiceRecordingController? = null
     private var previewVoiceScope: CoroutineScope? = null
     private var previewVoiceDirectory: File? = null
@@ -211,11 +209,7 @@ internal abstract class DictationNavigationRenderFixture {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings =
             ComposerToolbarSettings(
-                listOf(
-                    ComposerShortcut.Emoji,
-                    ComposerShortcut.Dictation,
-                    ComposerShortcut.VoiceNote,
-                ),
+                listOf(ComposerShortcut.Emoji, ComposerShortcut.Dictation, ComposerShortcut.VoiceNote),
                 rightShortcuts =
                     setOf(
                         ComposerShortcut.Emoji,
@@ -444,10 +438,7 @@ internal abstract class DictationNavigationRenderFixture {
             assertEquals("Incoming grip uses the same zero-alpha first frame", 0f, motion.renderedContentAlpha, 0f)
             val left = (target.center.x - grip.width / 2).toInt()
             val right =
-                minOf(
-                    (target.center.x + grip.width / 2).toInt(),
-                    renderedFixture.incomingCapsuleLeft.toInt() - 1,
-                )
+                minOf((target.center.x + grip.width / 2).toInt(), renderedFixture.incomingCapsuleLeft.toInt() - 1)
             val top = (target.top + renderedFixture.gripTopOffset).toInt()
             assertTrue("Fixture must expose the old detached-grip fragment", right > left)
             for (y in top until top + grip.height.toInt()) {
@@ -488,7 +479,6 @@ internal abstract class DictationNavigationRenderFixture {
                     bitmap.getPixel(x, y) and 0x00ffffff != 0
                 }
             }
-
         val center = bounds.center.x.toInt()
         val top = bounds.top.toInt()
         assertTrue(

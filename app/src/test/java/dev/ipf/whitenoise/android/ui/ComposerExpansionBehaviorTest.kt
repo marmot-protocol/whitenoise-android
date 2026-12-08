@@ -44,8 +44,7 @@ import kotlin.math.abs
 @Suppress("LargeClass") // Expansion scenarios share one composer fixture; split by topic from a larger suite.
 class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     /** A stationary resize-strip tap leaves expansion, draft, selection, and focus unchanged. */
-    @Test
-    fun stationaryResizeTapDoesNotExpandOrFocusTheComposer() {
+    @Test fun stationaryResizeTapDoesNotExpandOrFocusTheComposer() {
         val draft = longDraft()
         val selection = TextRange(draft.indexOf("controls"))
         render(draft)
@@ -57,10 +56,8 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
                 .onNodeWithTag(TAG)
                 .fetchSemanticsNode()
                 .boundsInRoot.height
-
         resizeGesture().performTouchInput { click(center) }
         composeRule.waitForIdle()
-
         val finalHeight =
             composeRule
                 .onNodeWithTag(TAG)
@@ -75,56 +72,45 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** Short taps on unused padding and toolbar gaps of an empty expanded composer open the keyboard (#3857). */
-    @Test
-    fun emptyExpandedComposerBlankTapsOpenKeyboard() = assertBlankTapsOpenKeyboard()
+    @Test fun emptyExpandedComposerBlankTapsOpenKeyboard() = assertBlankTapsOpenKeyboard()
 
     /** Mirrored geometry keeps the same blank-surface contract. */
-    @Test
-    fun emptyExpandedComposerBlankTapsOpenKeyboardInRtl() {
+    @Test fun emptyExpandedComposerBlankTapsOpenKeyboardInRtl() {
         assertBlankTapsOpenKeyboard(layoutDirection = LayoutDirection.Rtl)
     }
 
     /** Larger text moves the editor and toolbar without opening dead zones. */
-    @Test
-    fun emptyExpandedComposerBlankTapsOpenKeyboardAtLargeFont() = assertBlankTapsOpenKeyboard(fontScale = 1.5f)
+    @Test fun emptyExpandedComposerBlankTapsOpenKeyboardAtLargeFont() = assertBlankTapsOpenKeyboard(fontScale = 1.5f)
 
     /** A narrow window packs controls closer without hiding the remaining gaps. */
-    @Test
-    fun emptyExpandedComposerBlankTapsOpenKeyboardInNarrowWindow() = assertBlankTapsOpenKeyboard(width = 280)
+    @Test fun emptyExpandedComposerBlankTapsOpenKeyboardInNarrowWindow() = assertBlankTapsOpenKeyboard(width = 280)
 
     /** The dedicated resize strip stays drag-only for an empty draft too. */
-    @Test
-    fun emptyComposerResizeStripTapDoesNotFocusOrShowKeyboard() {
+    @Test fun emptyComposerResizeStripTapDoesNotFocusOrShowKeyboard() {
         render("")
         expandEmptyComposer()
         val editor = composeRule.onNode(hasSetTextAction())
-
         resizeGesture().performTouchInput { click(center) }
         composeRule.waitForIdle()
-
         editor.assertIsNotFocused()
         assertEquals("the resize strip must never request the keyboard", 0, keyboard.shows)
         assertResizeHandleToggleLabel(R.string.composer_collapse)
     }
 
     /** Holding a blank gap stays a hold: no focus and no keyboard (#2563). */
-    @Test
-    fun blankSurfaceHoldDoesNotFocusOrShowKeyboard() {
+    @Test fun blankSurfaceHoldDoesNotFocusOrShowKeyboard() {
         render("")
         expandEmptyComposer()
         val editor = composeRule.onNode(hasSetTextAction())
         val point = blankComposerPoints().toolbarGaps.first()
-
         composeRule.onRoot().performTouchInput { longClick(point) }
         composeRule.waitForIdle()
-
         editor.assertIsNotFocused()
         assertEquals("a held finger is not a request to type", 0, keyboard.shows)
     }
 
     /** A draft keeps its caret, selection and expansion when a toolbar gap is tapped. */
-    @Test
-    fun nonEmptyDraftBlankTapKeepsSelection() {
+    @Test fun nonEmptyDraftBlankTapKeepsSelection() {
         val draft = longDraft()
         val selection = TextRange(draft.indexOf("controls"), draft.indexOf("controls") + "controls".length)
         render(draft)
@@ -135,18 +121,15 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         composeRule.waitForIdle()
         assertResizeHandleToggleLabel(R.string.composer_collapse)
         val shows = keyboard.shows
-
         composeRule.onRoot().performTouchInput { click(blankComposerPoints().toolbarGaps.first()) }
         composeRule.waitForIdle()
-
         assertEditorState(editor, draft, selection)
         assertEquals("a draft is outside the empty-surface contract", shows, keyboard.shows)
         assertResizeHandleToggleLabel(R.string.composer_collapse)
     }
 
     /** The named accessibility resize action still expands and collapses monotonically. */
-    @Test
-    fun accessibleResizeActionAnimatesExpansionAndCollapseMonotonically() {
+    @Test fun accessibleResizeActionAnimatesExpansionAndCollapseMonotonically() {
         val draft = longDraft()
         val selection = TextRange(draft.indexOf("controls"))
         render(draft)
@@ -157,7 +140,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         val automaticBounds = composerBounds()
         val automaticHeight = automaticBounds.height
         val fixedBottom = automaticBounds.bottom
-
         val expansionFrames =
             withManualClock {
                 performAccessibleResizeAction()
@@ -167,14 +149,12 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         composeRule.waitForIdle()
         val fullHeight = composerHeight()
         assertComposerBottom(fixedBottom)
-
         assertMonotonic(expansionFrames + fullHeight, increasing = true)
         assertTrue(
             "accessible full-screen expansion must expose an intermediate animated height",
             expansionFrames.any { it > automaticHeight + 1f && it < fullHeight - 1f },
         )
         assertEditorState(editor, draft, selection)
-
         val collapseFrames =
             withManualClock {
                 performAccessibleResizeAction()
@@ -184,7 +164,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         composeRule.waitForIdle()
         val collapsedHeight = composerHeight()
         assertComposerBottom(fixedBottom)
-
         assertMonotonic(collapseFrames + collapsedHeight, increasing = false)
         assertTrue(
             "full-screen collapse must expose an intermediate animated height",
@@ -201,20 +180,17 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
      * start, the middle, and the end of the draft. A measure-time caret
      * correction that re-fires per frame surfaces here as alternation.
      */
-    @Test
-    fun collapseSettlesWithoutAlternatingFramesForStartMiddleAndEndSelections() {
+    @Test fun collapseSettlesWithoutAlternatingFramesForStartMiddleAndEndSelections() {
         val draft = longDraft()
         render(draft)
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
         composeRule.waitForIdle()
-
         listOf(TextRange(0), TextRange(draft.length / 2), TextRange(draft.length)).forEach { selection ->
             editor.performTextInputSelection(selection)
             composeRule.waitForIdle()
             performAccessibleResizeAction()
             composeRule.waitForIdle()
-
             withManualClock {
                 performAccessibleResizeAction()
                 composeRule.runOnIdle { }
@@ -239,16 +215,12 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         }
     }
 
-    /** Multiline controls share the bottom edge in reading order. */
-    @Test
-    fun multilineControlsShareTheBottomEdgeInReadingOrder() {
+    @Test fun multilineControlsShareTheBottomEdgeInReadingOrder() {
         render(longDraft())
-
         val emoji = composerControlBounds(R.string.open_emoji_picker)
         val attach = composerControlBounds(R.string.attach_options)
         val send = composerControlBounds(R.string.send)
         val resize = composerControlBounds(R.string.composer_resize)
-
         assertTrue(attach.center.x < emoji.center.x)
         assertTrue(emoji.center.x < send.center.x)
         assertEquals(emoji.center.y, send.center.y, 1f)
@@ -260,8 +232,7 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** The dedicated accessibility leaf keeps a large target without adding a visible handle. */
-    @Test
-    fun resizeAccessibilityUsesADedicatedTopEdgeLeafWithoutVisibleHandle() {
+    @Test fun resizeAccessibilityUsesADedicatedTopEdgeLeafWithoutVisibleHandle() {
         render(longDraft())
         val target = composerControlBounds(R.string.composer_resize)
         val surface = pillSurface().fetchSemanticsNode().boundsInRoot
@@ -274,14 +245,10 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         assertTrue(actions.any { it.label == app.getString(R.string.composer_expand_full_screen) })
     }
 
-    /** The resize action owns a dedicated semantics leaf without an ordinary click action. */
-    @Test
-    fun resizeAccessibilityActionOwnsADedicatedLeafWithoutClickBehavior() {
+    @Test fun resizeAccessibilityActionOwnsADedicatedLeafWithoutClickBehavior() {
         render(longDraft())
         val node =
-            composeRule
-                .onNodeWithTag(COMPOSER_RESIZE_ACCESSIBILITY_TAG, useUnmergedTree = true)
-                .fetchSemanticsNode()
+            composeRule.onNodeWithTag(COMPOSER_RESIZE_ACCESSIBILITY_TAG, useUnmergedTree = true).fetchSemanticsNode()
         assertTrue("the resize target must remain a leaf", node.children.isEmpty())
         assertTrue(
             "the resize leaf must own the named expand action",
@@ -295,8 +262,7 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** The dedicated border gesture stays above the first editable line with no outside reservation. */
-    @Test
-    fun resizeBorderDoesNotCoverTheEditorOrAddAnExpandedHeader() {
+    @Test fun resizeBorderDoesNotCoverTheEditorOrAddAnExpandedHeader() {
         val draft = longDraft()
         render(draft)
         val strip = resizeGesture().fetchSemanticsNode().boundsInRoot
@@ -309,25 +275,19 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         assertTrue(editor.top >= strip.bottom)
     }
 
-    @Test
-    fun expandedSendKeepsCornerSafeInsetInLtr() {
+    @Test fun expandedSendKeepsCornerSafeInsetInLtr() {
         render(longDraft())
-
         assertExpandedSendInset(LayoutDirection.Ltr)
     }
 
-    @Test
-    fun expandedSendKeepsCornerSafeInsetInRtl() {
+    @Test fun expandedSendKeepsCornerSafeInsetInRtl() {
         render(longDraft(), layoutDirection = LayoutDirection.Rtl)
-
         assertExpandedSendInset(LayoutDirection.Rtl)
     }
 
     /** A short draft keeps its natural control row despite the higher automatic ceiling. */
-    @Test
-    fun twoLinesKeepTheExistingCompactComposer() {
+    @Test fun twoLinesKeepTheExistingCompactComposer() {
         render("First line\nSecond line")
-
         val surface = pillSurface().fetchSemanticsNode().boundsInRoot
         val resize = resizeHandle().fetchSemanticsNode().boundsInRoot
         assertEquals(surface.top, resize.top, 1f)
@@ -336,9 +296,7 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         assertResizeHandleToggleLabel(R.string.composer_expand_full_screen)
     }
 
-    /** Line thresholds animate monotonically and preserve focus draft and selection. */
-    @Test
-    fun lineThresholdsAnimateMonotonicallyAndPreserveFocusDraftAndSelection() {
+    @Test fun lineThresholdsAnimateMonotonicallyAndPreserveFocusDraftAndSelection() {
         val twoLines = "First line\nSecond line"
         val threeLines = "$twoLines\nThird line"
         render(twoLines)
@@ -346,7 +304,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         editor.performClick()
         editor.assertIsFocused()
         val compactHeight = composerHeight()
-
         val growthFrames =
             withManualClock {
                 editor.performTextInputSelection(TextRange(twoLines.length))
@@ -357,7 +314,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             }
         composeRule.waitForIdle()
         val expandedHeight = composerHeight()
-
         assertMonotonic(growthFrames + expandedHeight, increasing = true)
         assertTrue("three-line activation must grow over multiple frames", expandedHeight > compactHeight + 16f)
         assertTrue(
@@ -371,12 +327,10 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             TextRange(threeLines.length),
             editor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
         )
-
         editor.performTextReplacement(twoLines)
         composeRule.waitForIdle()
         resizeHandle().assertExists()
         val expandedTwoLineHeight = composerHeight()
-
         val shrinkFrames =
             withManualClock {
                 editor.performTextReplacement("First line")
@@ -385,7 +339,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             }
         composeRule.waitForIdle()
         val collapsedHeight = composerHeight()
-
         assertMonotonic(shrinkFrames + collapsedHeight, increasing = false)
         assertTrue(
             "one-line deactivation must shrink over multiple frames",
@@ -404,9 +357,7 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         )
     }
 
-    /** One to two line growth keeps text inside the composer on every frame. */
-    @Test
-    fun oneToTwoLineGrowthKeepsTextInsideTheComposerOnEveryFrame() {
+    @Test fun oneToTwoLineGrowthKeepsTextInsideTheComposerOnEveryFrame() {
         val oneLine = "First line"
         val twoLines = "$oneLine\nSecond line"
         render(oneLine)
@@ -414,7 +365,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         editor.performClick()
         val oneLineGeometry = composerGeometry()
         val fixedBottom = oneLineGeometry.composer.bottom
-
         val frames =
             withManualClock {
                 editor.performTextReplacement(twoLines)
@@ -430,7 +380,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
                     }
                 }
             }
-
         frames.forEach { geometry ->
             assertTextFitsInsidePill(geometry)
             assertTrue(
@@ -454,15 +403,13 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** A wrapping bulk replacement keeps both outer and pill heights monotonic on every frame. */
-    @Test
-    fun bulkReplacementKeepsEveryFrameVisibleAndHeightMonotonic() {
+    @Test fun bulkReplacementKeepsEveryFrameVisibleAndHeightMonotonic() {
         val initialDraft = "Short draft"
         val replacement = (1..24).joinToString("\n") { "Bulk paste caret frame $it stays visible." }
         render(initialDraft)
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
         val initialGeometry = composerGeometry()
-
         val frames =
             withManualClock {
                 editor.performTextReplacement(replacement)
@@ -480,7 +427,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             }
         composeRule.waitForIdle()
         val allFrames = listOf(initialGeometry) + frames + composerGeometry()
-
         allFrames.drop(1).forEach { geometry ->
             assertTrue("bulk replacement must retain non-zero composer bounds", geometry.composer.height > 0f)
             assertTrue("bulk replacement must retain non-zero editor bounds", geometry.editor.height > 0f)
@@ -492,15 +438,13 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** A newer compact replacement prevents an unsettled long value from restoring expansion. */
-    @Test
-    fun supersedingBulkReplacementCannotRestoreStaleExpandedMode() {
+    @Test fun supersedingBulkReplacementCannotRestoreStaleExpandedMode() {
         val initialDraft = "Short draft"
         val staleReplacement = (1..24).joinToString("\n") { "Stale bulk line $it" }
         val committedReplacement = "Newest short draft"
         render(initialDraft)
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
-
         withManualClock {
             editor.performTextReplacement(staleReplacement)
             composeRule.mainClock.advanceTimeByFrame()
@@ -517,20 +461,17 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             }
         }
         composeRule.waitForIdle()
-
         resizeHandle().assertIsDisplayed()
         assertEditorState(editor, committedReplacement, TextRange(committedReplacement.length))
     }
 
     /** A second long replacement supersedes the first while retaining an expanded final layout. */
-    @Test
-    fun supersedingBulkReplacementCanCommitANewerExpandedMode() {
+    @Test fun supersedingBulkReplacementCanCommitANewerExpandedMode() {
         val staleReplacement = (1..24).joinToString("\n") { "Stale bulk line $it" }
         val committedReplacement = (1..18).joinToString("\n") { "Committed bulk line $it" }
         render("Short draft")
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
-
         val frames =
             withManualClock {
                 editor.performTextReplacement(staleReplacement)
@@ -550,7 +491,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
                 }
             }
         composeRule.waitForIdle()
-
         frames.forEach { geometry ->
             assertTrue("superseding expanded edit must keep the editor visible", geometry.editor.height > 0f)
             assertTextFitsInsidePill(geometry)
@@ -560,20 +500,13 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** Large-font RTL threshold growth remains bottom-anchored and monotonic on every frame. */
-    @Test
-    fun largeFontRtlThresholdReplacementStaysVisibleAndMonotonic() {
+    @Test fun largeFontRtlThresholdReplacementStaysVisibleAndMonotonic() {
         val compact = "First line\nSecond line"
         val expanded = "$compact\nThird line"
-        render(
-            draft = compact,
-            width = 300,
-            layoutDirection = LayoutDirection.Rtl,
-            fontScale = 1.45f,
-        )
+        render(draft = compact, width = 300, layoutDirection = LayoutDirection.Rtl, fontScale = 1.45f)
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
         val initial = composerGeometry()
-
         val frames =
             withManualClock {
                 editor.performTextReplacement(expanded)
@@ -587,7 +520,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             }
         composeRule.waitForIdle()
         val allFrames = listOf(initial) + frames + composerGeometry()
-
         allFrames.drop(1).forEach { geometry ->
             assertTrue("large-font RTL replacement must keep non-zero editor bounds", geometry.editor.height > 0f)
             assertTrue(
@@ -601,15 +533,12 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         assertEditorState(editor, expanded, TextRange(expanded.length))
     }
 
-    /** Wide threshold keeps editor and pill anchored on every frame. */
-    @Test
-    fun wideThresholdKeepsEditorAndPillAnchoredOnEveryFrame() {
+    @Test fun wideThresholdKeepsEditorAndPillAnchoredOnEveryFrame() {
         val twoLines = "First line\nSecond line"
         render(twoLines)
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
         val compact = composerGeometry()
-
         val frames =
             withManualClock {
                 editor.performTextInputSelection(TextRange(twoLines.length))
@@ -628,7 +557,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
             }
         composeRule.waitForIdle()
         val allFrames = listOf(compact) + frames + composerGeometry()
-
         allFrames.forEach { geometry ->
             assertTextFitsInsidePill(geometry)
             assertTrue(
@@ -651,27 +579,17 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         assertEditorState(editor, "$twoLines\nThird line", TextRange("$twoLines\nThird line".length))
     }
 
-    /** Threshold draft with dictation and attachments settles without layout oscillation. */
-    @Test
-    fun thresholdDraftWithDictationAndAttachmentsSettlesWithoutLayoutOscillation() {
+    @Test fun thresholdDraftWithDictationAndAttachmentsSettlesWithoutLayoutOscillation() {
         val draft = "#938 close as done\nwin obtained\nthird line"
-
-        render(
-            draft = draft,
-            dictationController = idleDictationController(TextFieldValue(draft)),
-            width = 300,
-        )
-
+        render(draft = draft, dictationController = idleDictationController(TextFieldValue(draft)), width = 300)
         resizeHandle().assertExists()
         val settledHeight =
             composeRule
                 .onNodeWithTag(TAG)
                 .fetchSemanticsNode()
                 .boundsInRoot.height
-
         repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
         composeRule.waitForIdle()
-
         resizeHandle().assertExists()
         val finalHeight =
             composeRule
@@ -682,23 +600,18 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** Removing most of a long draft restores the compact action layout without a manual resize. */
-    @Test
-    fun deletingAnAutomaticLongDraftBackToOneLineRestoresCompactControls() {
+    @Test fun deletingAnAutomaticLongDraftBackToOneLineRestoresCompactControls() {
         val draft = longDraft()
         render(draft)
         resizeHandle().assertExists()
-
         composeRule.onNodeWithText(draft).performTextReplacement("Short draft")
         composeRule.waitForIdle()
-
         resizeHandle().assertIsDisplayed()
     }
 
     /** The longer automatic draft uses the new allowance without consuming the reading viewport. */
-    @Test
-    fun automaticGrowthAddsCapacityWhilePreservingTheReadingViewport() {
+    @Test fun automaticGrowthAddsCapacityWhilePreservingTheReadingViewport() {
         render((1..40).joinToString("\n") { "Draft line $it" })
-
         val height =
             composeRule
                 .onNodeWithTag(TAG)
@@ -710,12 +623,10 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** An upward drag keeps its selected larger height. */
-    @Test
-    fun upwardDragRetainsItsChosenLargerHeight() {
+    @Test fun upwardDragRetainsItsChosenLargerHeight() {
         render(longDraft())
         val initialBounds = composerBounds()
         val initialHeight = initialBounds.height
-
         composeRule
             .onNodeWithTag(COMPOSER_RESIZE_GESTURE_TAG, useUnmergedTree = true)
             .performTouchInput {
@@ -723,7 +634,6 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
                 swipe(start, Offset(start.x, start.y - 96f), durationMillis = 320)
             }
         composeRule.waitForIdle()
-
         val draggedHeight =
             composeRule
                 .onNodeWithTag(TAG)
@@ -736,18 +646,15 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     }
 
     /** A downward drag can shrink beneath a long draft's content-driven height. */
-    @Test
-    fun downwardDragCanReachOneEditorLineBelowTheContentHeight() {
+    @Test fun downwardDragCanReachOneEditorLineBelowTheContentHeight() {
         val draft = (1..40).joinToString("\n") { "Draft line $it" }
         render(draft)
         val automaticBounds = composerBounds()
-
         resizeGesture().performTouchInput {
             val start = center
             swipe(start, Offset(start.x, start.y + 220f), durationMillis = 320)
         }
         composeRule.waitForIdle()
-
         val manualBounds = composerBounds()
         assertTrue("manual can shrink below the content height", manualBounds.height < automaticBounds.height - 150f)
         assertResizeHandleToggleLabel(R.string.composer_expand_full_screen)
@@ -758,24 +665,15 @@ class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
         composeRule.onNodeWithText(draft).assertExists()
     }
 
-    /** Shrunk long draft can scroll back toward its first line. */
-    @Test
-    fun shrunkLongDraftCanScrollBackTowardItsFirstLine() {
+    @Test fun shrunkLongDraftCanScrollBackTowardItsFirstLine() {
         val draft = (1..40).joinToString("\n") { "Draft line $it" }
         prepareShrunkDraftAtEnd(draft)
-
         val before = editorScrollValue()
         assertTrue("the shrunk editor should sit at a nonzero end offset, was $before", before > 0f)
-
         pillSurface().performTouchInput {
-            swipe(
-                start = Offset(center.x, height * 0.35f),
-                end = Offset(center.x, height * 0.8f),
-                durationMillis = 320,
-            )
+            swipe(start = Offset(center.x, height * 0.35f), end = Offset(center.x, height * 0.8f), durationMillis = 320)
         }
         composeRule.waitForIdle()
-
         val after = editorScrollValue()
         assertTrue("a downward swipe must reveal earlier draft text: before=$before after=$after", after < before)
     }

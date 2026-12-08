@@ -38,7 +38,6 @@ class ChatsNewMessageFabTest {
     private val app = chatOrganizationAppState(context)
     private var opens = 0
 
-    /** Configured keeps the existing new message callback and performance tag. */
     @Test fun configuredKeepsTheExistingNewMessageCallbackAndPerformanceTag() {
         show { chatOrganizationRelays(configured = true) }
         composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
@@ -51,14 +50,12 @@ class ChatsNewMessageFabTest {
         }
     }
 
-    /** Failed read does not invent a missing relay gate. */
     @Test fun failedReadDoesNotInventAMissingRelayGate() {
         show { error("local native fixture failure") }
         fab().performClick()
         assertEquals(1, opens)
     }
 
-    /** Known missing opens actual relays only after explicit tap. */
     @Test fun knownMissingOpensActualRelaysOnlyAfterExplicitTap() {
         show { chatOrganizationRelays(configured = false) }
         composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
@@ -69,25 +66,19 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
-    /** Old account result cannot change the new accounts fab. */
     @Test fun oldAccountResultCannotChangeTheNewAccountsFab() {
         val held = CompletableDeferred<AccountRelayListsFfi?>()
         show { if (it == "alice") held.await() else awaitCancellation() }
         composeRule.runOnIdle { replaceChatOrganizationAccount(app, "bob") }
         held.complete(chatOrganizationRelays(configured = false))
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
     }
 
-    /** Captured callback cannot open after same frame account replacement. */
     @Test fun capturedCallbackCannotOpenAfterSameFrameAccountReplacement() {
         show { null }
         val action =
-            fab()
-                .fetchSemanticsNode()
-                .config[SemanticsActions.OnClick]
-                .action!!
+            fab().fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
         composeRule.runOnIdle {
             replaceChatOrganizationAccount(app, "bob")
             action()
@@ -95,14 +86,10 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
-    /** Captured callback cannot open during wipe. */
     @Test fun capturedCallbackCannotOpenDuringWipe() {
         show { null }
         val action =
-            fab()
-                .fetchSemanticsNode()
-                .config[SemanticsActions.OnClick]
-                .action!!
+            fab().fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
         composeRule.runOnIdle {
             app.wipeInProgress = true
             action()
@@ -110,15 +97,12 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
-    /** Unavailable unsafe and missing publication follow actual inbox evidence. */
     @Test fun unavailableUnsafeAndMissingPublicationFollowActualInboxEvidence() {
         assertFalse(chatsFabNeedsRelays(null))
         assertFalse(chatsFabNeedsRelays(chatOrganizationRelays(true)))
         assertTrue(chatsFabNeedsRelays(chatOrganizationRelays(false)))
         assertTrue(
-            chatsFabNeedsRelays(
-                chatOrganizationRelays(true).copy(missing = listOf(MissingRelayListKindFfi.INBOX)),
-            ),
+            chatsFabNeedsRelays(chatOrganizationRelays(true).copy(missing = listOf(MissingRelayListKindFfi.INBOX))),
         )
         assertTrue(
             chatsFabNeedsRelays(

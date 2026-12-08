@@ -26,6 +26,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,42 +43,36 @@ import java.io.File
 class ChatActionSheetTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Resolves a string resource in the test context. */
     private fun string(res: Int): String = context.getString(res)
 
-    /** Renders inverse actions and routes selection after dismissing. */
-    @Test
-    fun rendersInverseActionsAndRoutesSelectionAfterDismissing() {
+    @Test fun rendersInverseActionsAndRoutesSelectionAfterDismissing() {
         var dismisses = 0
         var selects = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatContextMenu(
-                    hasUnread = true,
-                    canMarkUnread = true,
-                    archived = true,
-                    muted = true,
-                    pinned = false,
-                    showPinToggle = false,
-                    showMovePinnedUp = false,
-                    showMovePinnedDown = false,
-                    onMarkRead = {},
-                    onMarkUnread = {},
-                    onAddToFolder = {},
-                    onArchiveToggle = {},
-                    onMuteToggle = {},
-                    onPinToggle = {},
-                    onMovePinned = {},
-                    onSelect = { selects++ },
-                    onDelete = {},
-                    onDismiss = { dismisses++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatContextMenu(
+                hasUnread = true,
+                canMarkUnread = true,
+                archived = true,
+                muted = true,
+                pinned = false,
+                showPinToggle = false,
+                showMovePinnedUp = false,
+                showMovePinnedDown = false,
+                onMarkRead = {},
+                onMarkUnread = {},
+                onAddToFolder = {},
+                onArchiveToggle = {},
+                onMuteToggle = {},
+                onPinToggle = {},
+                onMovePinned = {},
+                onSelect = { selects++ },
+                onDelete = {},
+                onDismiss = { dismisses++ },
+            )
         }
-
         composeRule.onNodeWithText(string(R.string.chat_row_action_mark_read)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.chat_row_action_mark_unread)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.chat_list_action_add_to_folder)).assertIsDisplayed()
@@ -87,78 +82,67 @@ class ChatActionSheetTest {
         composeRule.onNodeWithText(string(R.string.chat_row_action_unmute)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_from_device)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.select)).performClick()
-
         assertEquals(1, dismisses)
         assertEquals(1, selects)
     }
 
     /** The envelope icons leave the read-state callbacks as they were: each command fires its own once. */
-    @Test
-    fun readStateCommandsKeepTheirCallbacks() {
+    @Test fun readStateCommandsKeepTheirCallbacks() {
         var hasUnread by mutableStateOf(true)
         var reads = 0
         var unreads = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatContextMenu(
-                    hasUnread = hasUnread,
-                    canMarkUnread = true,
-                    archived = false,
-                    muted = false,
-                    pinned = false,
-                    showPinToggle = false,
-                    showMovePinnedUp = false,
-                    showMovePinnedDown = false,
-                    onMarkRead = { reads++ },
-                    onMarkUnread = { unreads++ },
-                    onAddToFolder = {},
-                    onArchiveToggle = {},
-                    onMuteToggle = {},
-                    onPinToggle = {},
-                    onMovePinned = {},
-                    onSelect = {},
-                    onDelete = {},
-                    onDismiss = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatContextMenu(
+                hasUnread = hasUnread,
+                canMarkUnread = true,
+                archived = false,
+                muted = false,
+                pinned = false,
+                showPinToggle = false,
+                showMovePinnedUp = false,
+                showMovePinnedDown = false,
+                onMarkRead = { reads++ },
+                onMarkUnread = { unreads++ },
+                onAddToFolder = {},
+                onArchiveToggle = {},
+                onMuteToggle = {},
+                onPinToggle = {},
+                onMovePinned = {},
+                onSelect = {},
+                onDelete = {},
+                onDismiss = {},
+            )
         }
-
         composeRule.onNodeWithText(string(R.string.chat_row_action_mark_read)).performClick()
         hasUnread = false
         composeRule.onNodeWithText(string(R.string.chat_row_action_mark_unread)).performClick()
-
         assertEquals(1, reads)
         assertEquals(1, unreads)
     }
 
-    /** Omits unread action when membership cannot persist it. */
-    @Test
-    fun omitsUnreadActionWhenMembershipCannotPersistIt() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatContextMenu(
-                    hasUnread = false,
-                    canMarkUnread = false,
-                    archived = false,
-                    muted = false,
-                    pinned = false,
-                    showPinToggle = true,
-                    showMovePinnedUp = false,
-                    showMovePinnedDown = false,
-                    onMarkRead = {},
-                    onMarkUnread = {},
-                    onAddToFolder = {},
-                    onArchiveToggle = {},
-                    onMuteToggle = {},
-                    onPinToggle = {},
-                    onMovePinned = {},
-                    onSelect = {},
-                    onDelete = {},
-                    onDismiss = {},
-                )
-            }
+    @Test fun omitsUnreadActionWhenMembershipCannotPersistIt() {
+        composeRule.setUiOtherContent {
+            ChatContextMenu(
+                hasUnread = false,
+                canMarkUnread = false,
+                archived = false,
+                muted = false,
+                pinned = false,
+                showPinToggle = true,
+                showMovePinnedUp = false,
+                showMovePinnedDown = false,
+                onMarkRead = {},
+                onMarkUnread = {},
+                onAddToFolder = {},
+                onArchiveToggle = {},
+                onMuteToggle = {},
+                onPinToggle = {},
+                onMovePinned = {},
+                onSelect = {},
+                onDelete = {},
+                onDismiss = {},
+            )
         }
-
         composeRule.onNodeWithText(string(R.string.chat_row_action_mark_read)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.chat_row_action_mark_unread)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.chat_row_action_archive)).assertIsDisplayed()
@@ -166,131 +150,108 @@ class ChatActionSheetTest {
         composeRule.onNodeWithText(string(R.string.chat_row_action_pin)).assertIsDisplayed()
     }
 
-    /** Renders pinned actions and routes move after dismissing. */
-    @Test
-    fun rendersPinnedActionsAndRoutesMoveAfterDismissing() {
+    @Test fun rendersPinnedActionsAndRoutesMoveAfterDismissing() {
         var dismisses = 0
         var moveDelta = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatContextMenu(
-                    hasUnread = false,
-                    canMarkUnread = true,
-                    archived = false,
-                    muted = false,
-                    pinned = true,
-                    showPinToggle = true,
-                    showMovePinnedUp = true,
-                    showMovePinnedDown = true,
-                    onMarkRead = {},
-                    onMarkUnread = {},
-                    onAddToFolder = {},
-                    onArchiveToggle = {},
-                    onMuteToggle = {},
-                    onPinToggle = {},
-                    onMovePinned = { moveDelta = it },
-                    onSelect = {},
-                    onDelete = {},
-                    onDismiss = { dismisses++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatContextMenu(
+                hasUnread = false,
+                canMarkUnread = true,
+                archived = false,
+                muted = false,
+                pinned = true,
+                showPinToggle = true,
+                showMovePinnedUp = true,
+                showMovePinnedDown = true,
+                onMarkRead = {},
+                onMarkUnread = {},
+                onAddToFolder = {},
+                onArchiveToggle = {},
+                onMuteToggle = {},
+                onPinToggle = {},
+                onMovePinned = { moveDelta = it },
+                onSelect = {},
+                onDelete = {},
+                onDismiss = { dismisses++ },
+            )
         }
-
         composeRule.onNodeWithText(string(R.string.chat_row_action_unpin)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.chat_row_action_move_up)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.chat_row_action_move_down)).performScrollTo().performClick()
-
         assertEquals(1, dismisses)
         assertEquals(1, moveDelta)
     }
 
-    /** Routes pin after dismissing. */
-    @Test
-    fun routesPinAfterDismissing() {
+    @Test fun routesPinAfterDismissing() {
         var dismisses = 0
         var pins = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatContextMenu(
-                    hasUnread = false,
-                    canMarkUnread = true,
-                    archived = false,
-                    muted = false,
-                    pinned = false,
-                    showPinToggle = true,
-                    showMovePinnedUp = false,
-                    showMovePinnedDown = false,
-                    onMarkRead = {},
-                    onMarkUnread = {},
-                    onAddToFolder = {},
-                    onArchiveToggle = {},
-                    onMuteToggle = {},
-                    onPinToggle = { pins++ },
-                    onMovePinned = {},
-                    onSelect = {},
-                    onDelete = {},
-                    onDismiss = { dismisses++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatContextMenu(
+                hasUnread = false,
+                canMarkUnread = true,
+                archived = false,
+                muted = false,
+                pinned = false,
+                showPinToggle = true,
+                showMovePinnedUp = false,
+                showMovePinnedDown = false,
+                onMarkRead = {},
+                onMarkUnread = {},
+                onAddToFolder = {},
+                onArchiveToggle = {},
+                onMuteToggle = {},
+                onPinToggle = { pins++ },
+                onMovePinned = {},
+                onSelect = {},
+                onDelete = {},
+                onDismiss = { dismisses++ },
+            )
         }
-
         composeRule.onNodeWithText(string(R.string.chat_row_action_pin)).performClick()
-
         assertEquals(1, dismisses)
         assertEquals(1, pins)
     }
 
-    /** Compact large text sheet can scroll to the destructive action. */
     @Test
     @Config(qualifiers = "w360dp-h320dp-mdpi")
     fun compactLargeTextSheetCanScrollToTheDestructiveAction() {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                Box(Modifier.fillMaxWidth().height(240.dp)) {
-                    Box {
-                        ChatContextMenu(
-                            hasUnread = false,
-                            canMarkUnread = true,
-                            archived = false,
-                            muted = false,
-                            pinned = true,
-                            showPinToggle = true,
-                            showMovePinnedUp = true,
-                            showMovePinnedDown = true,
-                            onMarkRead = {},
-                            onMarkUnread = {},
-                            onAddToFolder = {},
-                            onArchiveToggle = {},
-                            onMuteToggle = {},
-                            onPinToggle = {},
-                            onMovePinned = {},
-                            onSelect = {},
-                            onDelete = {},
-                            onDismiss = {},
-                        )
-                    }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            Box(Modifier.fillMaxWidth().height(240.dp)) {
+                Box {
+                    ChatContextMenu(
+                        hasUnread = false,
+                        canMarkUnread = true,
+                        archived = false,
+                        muted = false,
+                        pinned = true,
+                        showPinToggle = true,
+                        showMovePinnedUp = true,
+                        showMovePinnedDown = true,
+                        onMarkRead = {},
+                        onMarkUnread = {},
+                        onAddToFolder = {},
+                        onArchiveToggle = {},
+                        onMuteToggle = {},
+                        onPinToggle = {},
+                        onMovePinned = {},
+                        onSelect = {},
+                        onDelete = {},
+                        onDismiss = {},
+                    )
                 }
             }
         }
-
-        composeRule
-            .onNodeWithText(string(R.string.delete_from_device))
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.delete_from_device)).performScrollTo().assertIsDisplayed()
     }
 
-    /** Action sheet light screenshot. */
-    @Test
-    fun actionSheetLightScreenshot() {
+    @Test fun actionSheetLightScreenshot() {
         renderScreenshotSheet(darkTheme = false)
         composeRule
             .onNode(isPopup(), useUnmergedTree = true)
             .captureRoboImage("src/test/snapshots/chat_action_sheet_light.png")
     }
 
-    /** Action sheet dark screenshot. */
-    @Test
-    fun actionSheetDarkScreenshot() {
+    @Test fun actionSheetDarkScreenshot() {
         renderScreenshotSheet(darkTheme = true)
         composeRule
             .onNode(isPopup(), useUnmergedTree = true)
@@ -298,29 +259,25 @@ class ChatActionSheetTest {
     }
 
     /** Mark read shows the open envelope beside Select's checkmark in the light theme (#3566). */
-    @Test
-    fun actionSheetMarkReadLightScreenshot() {
+    @Test fun actionSheetMarkReadLightScreenshot() {
         renderScreenshotSheet(darkTheme = false, hasUnread = true)
         captureSheet("chat_action_sheet_mark_read_light")
     }
 
     /** Mark read and Select stay distinct in the dark theme. */
-    @Test
-    fun actionSheetMarkReadDarkScreenshot() {
+    @Test fun actionSheetMarkReadDarkScreenshot() {
         renderScreenshotSheet(darkTheme = true, hasUnread = true)
         captureSheet("chat_action_sheet_mark_read_dark")
     }
 
     /** Mark read and Select stay distinct in the AMOLED theme. */
-    @Test
-    fun actionSheetMarkReadAmoledScreenshot() {
+    @Test fun actionSheetMarkReadAmoledScreenshot() {
         renderScreenshotSheet(darkTheme = true, hasUnread = true, amoled = true)
         captureSheet("chat_action_sheet_mark_read_amoled")
     }
 
     /** The envelope outline stays legible at double font scale in RTL. */
-    @Test
-    fun actionSheetMarkReadRtlLargeScreenshot() {
+    @Test fun actionSheetMarkReadRtlLargeScreenshot() {
         renderScreenshotSheet(darkTheme = false, hasUnread = true, rtl = true, fontScale = 2f)
         captureSheet("chat_action_sheet_mark_read_rtl_large")
     }
@@ -378,32 +335,30 @@ class ChatActionSheetTest {
     @Test fun capturePopupFrames() {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val shown = mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black))
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    ChatContextMenu(
-                        expanded = shown.value,
-                        hasUnread = false,
-                        canMarkUnread = true,
-                        archived = false,
-                        muted = false,
-                        pinned = false,
-                        showPinToggle = true,
-                        showMovePinnedUp = false,
-                        showMovePinnedDown = false,
-                        onMarkRead = {},
-                        onMarkUnread = {},
-                        onAddToFolder = {},
-                        onArchiveToggle = {},
-                        onMuteToggle = {},
-                        onPinToggle = {},
-                        onMovePinned = {},
-                        onSelect = {},
-                        onDelete = {},
-                        onDismiss = { shown.value = false },
-                    )
-                }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                ChatContextMenu(
+                    expanded = shown.value,
+                    hasUnread = false,
+                    canMarkUnread = true,
+                    archived = false,
+                    muted = false,
+                    pinned = false,
+                    showPinToggle = true,
+                    showMovePinnedUp = false,
+                    showMovePinnedDown = false,
+                    onMarkRead = {},
+                    onMarkUnread = {},
+                    onAddToFolder = {},
+                    onArchiveToggle = {},
+                    onMuteToggle = {},
+                    onPinToggle = {},
+                    onMovePinned = {},
+                    onSelect = {},
+                    onDelete = {},
+                    onDismiss = { shown.value = false },
+                )
             }
         }
         captureTransitionFrames("popup/forward") { composeRule.runOnIdle { shown.value = true } }

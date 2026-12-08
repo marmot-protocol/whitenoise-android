@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverridePreferences
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,22 +46,20 @@ class ProfileNotificationExitTest {
         val notificationPage = mutableStateOf(true)
         val entry = mutableStateOf(Any())
         val author = "a".repeat(64)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AnimatedContent(notificationPage.value, label = "profile-page") { shown ->
-                    if (shown) {
-                        key(entry.value) {
-                            val capturedEntry = entry.value
-                            ProfileNotificationOverrideRoot(
-                                preferences,
-                                "personal",
-                                author,
-                                "Alice",
-                                ownerIsCurrent = { notificationPage.value && entry.value === capturedEntry },
-                                onBack = { notificationPage.value = false },
-                                ioDispatcher = io,
-                            )
-                        }
+        composeRule.setUiOtherContent {
+            AnimatedContent(notificationPage.value, label = "profile-page") { shown ->
+                if (shown) {
+                    key(entry.value) {
+                        val capturedEntry = entry.value
+                        ProfileNotificationOverrideRoot(
+                            preferences,
+                            "personal",
+                            author,
+                            "Alice",
+                            ownerIsCurrent = { notificationPage.value && entry.value === capturedEntry },
+                            onBack = { notificationPage.value = false },
+                            ioDispatcher = io,
+                        )
                     }
                 }
             }

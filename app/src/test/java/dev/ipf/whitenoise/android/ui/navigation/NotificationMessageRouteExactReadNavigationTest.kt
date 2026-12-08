@@ -10,28 +10,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsSubscriptionHandle
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.FfiChatListWindowHandle
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notifiedMessagePreview
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -56,30 +52,19 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
-/**
- * A bound, finished chat list that does not carry the tapped conversation is not proof the
- * conversation is gone. These start from exactly that snapshot on the already-active account and
- * bind each outcome of the exact per-group read to what the shell then does.
- *
- * Scope boundary: Robolectric with a fake engine. It cannot reproduce a real device's projection
- * timing — only which branch the shell takes for each answer the read gives.
- */
+/** A bound, finished chat list that does not carry the tapped conversation is not proof the conversation is gone. */
 @RunWith(RobolectricTestRunner::class)
 class NotificationMessageRouteExactReadNavigationTest {
     private val effectJobs = MainLooperEffectJobs()
 
     @get:Rule
     val composeRule = createComposeRule(effectContext = effectJobs)
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** A row the broad list never carried still opens the conversation, once, with its message id. */
-    @Test
-    fun anExactReadThatFindsTheRowOpensAndConsumesTheTapOnce() {
+    @Test fun anExactReadThatFindsTheRowOpensAndConsumesTheTapOnce() {
         val fixture = render(RowAnswer.FOUND)
-
         awaitCondition("the tap was never consumed") { fixture.handled.get() }
-
         assertTrue("the exact per-group read was never invoked", fixture.exactReads.get() >= 1)
         assertEquals(1, fixture.handledCount.get())
         assertEquals(MESSAGE_ID, fixture.handledMessageId)
@@ -91,14 +76,11 @@ class NotificationMessageRouteExactReadNavigationTest {
      * and group it was issued for. It is neither the oldest unread row nor the newest message, so a landing
      * on either of those could not be mistaken for it, and the durable read-through cursor stays separate.
      */
-    @Test
-    fun theCapturedMessageIsNeitherTheOldestUnreadNorTheNewestAndCarriesItsAccountAndGroup() {
+    @Test fun theCapturedMessageIsNeitherTheOldestUnreadNorTheNewestAndCarriesItsAccountAndGroup() {
         val fixture = render(RowAnswer.FOUND, withHolder = true)
         val holder = requireNotNull(fixture.holder)
-
         try {
             awaitCondition("the tap was never consumed") { fixture.handled.get() }
-
             val chat = requireNotNull(holder.selectedChat.value)
             assertEquals(OLDEST_UNREAD_ID, chat.projection?.firstUnreadMessageIdHex)
             assertEquals(NEWEST_ID, chat.projection?.lastMessage?.messageIdHex)
@@ -116,60 +98,44 @@ class NotificationMessageRouteExactReadNavigationTest {
     }
 
     /** A missing row is inconclusive: the tap stays pending with no toast and no handled callback. */
-    @Test
-    fun aMissingRowKeepsTheTapPendingWithoutClaimingTheConversationIsGone() {
+    @Test fun aMissingRowKeepsTheTapPendingWithoutClaimingTheConversationIsGone() {
         val fixture = render(RowAnswer.MISSING)
-
         awaitCondition("the exact read never ran") { fixture.exactReads.get() >= 1 }
         composeRule.waitForIdle()
-
         assertFalse("an inconclusive read must not consume the tap", fixture.handled.get())
         assertNull("an inconclusive read must not claim the conversation is gone", fixture.appState.toast)
     }
 
     /** A thrown exact read is inconclusive in exactly the same way as a missing row. */
-    @Test
-    fun aThrownExactReadKeepsTheTapPendingWithoutClaimingTheConversationIsGone() {
+    @Test fun aThrownExactReadKeepsTheTapPendingWithoutClaimingTheConversationIsGone() {
         val fixture = render(RowAnswer.THROWS)
-
         awaitCondition("the exact read never ran") { fixture.exactReads.get() >= 1 }
         composeRule.waitForIdle()
-
         assertFalse("a storage failure must not consume the tap", fixture.handled.get())
         assertNull("a storage failure must not claim the conversation is gone", fixture.appState.toast)
     }
 
-    /**
-     * A newer tap for another message replaces the pending one while its exact read is still held. The newer read
-     * opens the conversation and is acknowledged once. Releasing the retired read afterwards must neither consume
-     * nor reopen anything, so the selection keeps the newer request's open context (#3309).
-     */
-    @Test
-    fun aHeldExactReadReleasedAfterANewerTapNeitherConsumesNorReopensIt() {
+    /** A newer tap for another message replaces the pending one while its exact read is still held (#3309). */
+    @Test fun aHeldExactReadReleasedAfterANewerTapNeitherConsumesNorReopensIt() {
         val held = HeldRouteReads(effectJobs)
         val exactReads = AtomicInteger(0)
-        val appState =
-            appState(
-                fakeMarmot(RowAnswer.FOUND, exactReads, beforeRead = held::awaitRelease),
-            )
+        val appState = appState(fakeMarmot(RowAnswer.FOUND, exactReads, beforeRead = held::awaitRelease))
         val holder = MainShellStateHolder(appState, SavedStateHandle())
         val inbound = mutableStateOf<NotificationTarget?>(null)
         val requestId = mutableLongStateOf(REQUEST_ID)
         val handled = CopyOnWriteArrayList<Pair<Long, String?>>()
         appState.setAppInForeground(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MainShell(
-                    appState = appState,
-                    stateHolder = holder,
-                    inboundNotificationTarget = inbound.value,
-                    inboundNotificationRequestId = requestId.longValue,
-                    onNotificationTargetHandled = { target, handledRequestId ->
-                        handled += handledRequestId to target.messageIdHex
-                        if (handledRequestId == requestId.longValue) inbound.value = null
-                    },
-                )
-            }
+        composeRule.setUiOtherContent {
+            MainShell(
+                appState = appState,
+                stateHolder = holder,
+                inboundNotificationTarget = inbound.value,
+                inboundNotificationRequestId = requestId.longValue,
+                onNotificationTargetHandled = { target, handledRequestId ->
+                    handled += handledRequestId to target.messageIdHex
+                    if (handledRequestId == requestId.longValue) inbound.value = null
+                },
+            )
         }
         try {
             awaitBoundChatList(holder, appState)
@@ -185,9 +151,7 @@ class NotificationMessageRouteExactReadNavigationTest {
                 handled.any { it.first == REQUEST_ID + 1L && it.second == NEWEST_ID }
             }
             val openedContext = holder.selectedChatOpenContext.value
-
             settleReleasedReads(held)
-
             assertEquals(listOf((REQUEST_ID + 1L) to NEWEST_ID), handled.toList())
             assertEquals(openedContext, holder.selectedChatOpenContext.value)
             assertEquals(REQUEST_ID + 1L, openedContext.notificationRouteTraceRequestId)
@@ -219,9 +183,7 @@ class NotificationMessageRouteExactReadNavigationTest {
         /** Holds each accepted read until release, preserving its actual routing job for a completion barrier. */
         fun awaitRelease() {
             val held =
-                synchronized(lock) {
-                    holding.also { if (it) jobs += effectJobs.currentMainOwner() }
-                }
+                synchronized(lock) { holding.also { if (it) jobs += effectJobs.currentMainOwner() } }
             if (held) {
                 started.countDown()
                 check(release.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
@@ -287,10 +249,7 @@ class NotificationMessageRouteExactReadNavigationTest {
         }
     }
 
-    /**
-     * Renders MainShell over a ready, empty chat list with one pending message notification. With
-     * [withHolder] the shell shares a state holder the test can read the committed open context from.
-     */
+    /** Renders MainShell over a ready, empty chat list with one pending message notification. */
     private fun render(
         answer: RowAnswer,
         withHolder: Boolean = false,
@@ -301,7 +260,6 @@ class NotificationMessageRouteExactReadNavigationTest {
         val handledCount = AtomicInteger(0)
         val fixture = Fixture(appState, exactReads, handled, handledCount)
         fixture.holder = if (withHolder) MainShellStateHolder(appState, SavedStateHandle()) else null
-
         appState.setAppInForeground(true)
         composeRule.setContent {
             var inboundTarget by remember { mutableStateOf<NotificationTarget?>(messageTarget()) }
@@ -357,10 +315,7 @@ class NotificationMessageRouteExactReadNavigationTest {
         throw AssertionError(failureMessage)
     }
 
-    /**
-     * An engine whose broad list is empty and whose per-group read answers as the case requires. [beforeRead] runs
-     * on the read's worker thread first, so a case can hold reads there.
-     */
+    /** An engine whose broad list is empty and whose per-group read answers as the case requires. */
     @Suppress("CyclomaticComplexMethod")
     private fun fakeMarmot(
         answer: RowAnswer,
@@ -400,30 +355,19 @@ class NotificationMessageRouteExactReadNavigationTest {
 
     /** One signed-in account, already active, with the engine above behind it. */
     private fun appState(marmot: MarmotInterface): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(NoopDraftPersistence),
-            accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
-        ).also { state ->
-            state.liveSubscriptionOverrides.chatList = quietEmptyChatList()
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("marmotRuntime")
-                .apply { isAccessible = true }
-                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
-        }
+        UiOtherFixtures
+            .appState(
+                context,
+                ACCOUNT_REF,
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
+                accountIdHexResolver = { ACCOUNT_ID },
+            ).also { state ->
+                state.liveSubscriptionOverrides.chatList = quietEmptyChatList()
+                WhiteNoiseAppState::class.java
+                    .getDeclaredField("marmotRuntime")
+                    .apply { isAccessible = true }
+                    .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+            }
 
     /** Keeps the broad projection ready and empty without an absent native subscription causing rebinding. */
     private fun quietEmptyChatList() =
@@ -450,53 +394,20 @@ class NotificationMessageRouteExactReadNavigationTest {
 
     /** The row the exact read returns when the conversation is in fact still there. */
     private fun chatListRow() =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
-            groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
-            title = "Still here",
+        UiOtherFixtures.chatListRow(GROUP_ID, "Still here").copy(
             groupName = "Still here",
-            avatarUrl = null,
-            avatar = null,
             lastMessage = notifiedMessagePreview().copy(messageIdHex = NEWEST_ID),
             unreadCount = 3uL,
             hasUnread = true,
             firstUnreadMessageIdHex = OLDEST_UNREAD_ID,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = 1uL,
             activitySortAt = 2uL,
             updatedAt = 2uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     /** How the exact per-group read answers for one case. */
     private enum class RowAnswer { FOUND, MISSING, THROWS }
-
-    private object NoopDraftPersistence : DraftPersistence {
-        /** No persisted drafts participate in notification routing. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards writes; drafts are irrelevant to this suite. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

@@ -17,8 +17,7 @@ class SmartFolderSummaryLocalizationTest {
     val composeRule = createComposeRule()
 
     /** English keeps "NOT · " before the rule and a colon and space between its label and value. */
-    @Test
-    fun englishNegatedRuleReadsWithEnglishPunctuation() {
+    @Test fun englishNegatedRuleReadsWithEnglishPunctuation() {
         assertEquals("NOT · Title contains: Garden", negatedTitleSummary())
     }
 

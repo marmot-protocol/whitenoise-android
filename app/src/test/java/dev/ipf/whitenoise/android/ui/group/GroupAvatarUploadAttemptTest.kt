@@ -31,8 +31,7 @@ class GroupAvatarUploadAttemptTest {
     private val url = "https://blossom.example/image.jpg"
 
     /** Real JPEG and PNG picks prepare to the same bytes upload receives, survive a refusal and retry to success. */
-    @Test
-    fun realJpegAndPngPreparationReachUploadUnchangedAfterRefusal() =
+    @Test fun realJpegAndPngPreparationReachUploadUnchangedAfterRefusal() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
             for (format in listOf(Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.PNG)) {
@@ -120,8 +119,7 @@ class GroupAvatarUploadAttemptTest {
     }
 
     /** A refused upload leaves the saved avatar untouched and a deliberate retry can still complete. */
-    @Test
-    fun rejectedUploadNeverPublishesAndDeliberateRetryWorks() =
+    @Test fun rejectedUploadNeverPublishesAndDeliberateRetryWorks() =
         runTest {
             var uploads = 0
             var avatar = "previous avatar"
@@ -160,9 +158,7 @@ class GroupAvatarUploadAttemptTest {
             assertEquals(url, avatar)
         }
 
-    /** Leaving or switching account during preparation stops the attempt before upload. */
-    @Test
-    fun leavingOrSwitchingAccountDuringPreparationDoesNotUpload() =
+    @Test fun leavingOrSwitchingAccountDuringPreparationDoesNotUpload() =
         runTest {
             var current = true
             var uploads = 0
@@ -183,8 +179,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** An upload that finishes after the editor was left never publishes its late result. */
-    @Test
-    fun leavingDuringUploadDoesNotPublishItsLateResult() =
+    @Test fun leavingDuringUploadDoesNotPublishItsLateResult() =
         runTest {
             var current = true
             assertFalse(
@@ -200,8 +195,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** An unsafe returned URL fails at validation and never reaches the avatar update. */
-    @Test
-    fun unsafeDescriptorDoesNotChangeAvatar() =
+    @Test fun unsafeDescriptorDoesNotChangeAvatar() =
         runTest {
             val failure =
                 expectFailure {
@@ -216,8 +210,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** Preparation and commit failures carry their own stages, and a declined commit returns false. */
-    @Test
-    fun preparationAndCommitFailuresHaveTheirOwnStages() =
+    @Test fun preparationAndCommitFailuresHaveTheirOwnStages() =
         runTest {
             val attempt = GroupAvatarUploadAttempt({ true }, { 0 })
             assertEquals(
@@ -232,8 +225,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** Cancellation during upload propagates unchanged rather than becoming an upload failure. */
-    @Test
-    fun cancellationIsPropagatedWithoutReportingFailure() =
+    @Test fun cancellationIsPropagatedWithoutReportingFailure() =
         runTest {
             val cancelled = CancellationException("left")
             try {
@@ -245,8 +237,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** Cancellation at preparation or native publication cannot be converted to an upload error. */
-    @Test
-    fun cancellationAtPreparationAndPublicationPreservesTheOriginalException() =
+    @Test fun cancellationAtPreparationAndPublicationPreservesTheOriginalException() =
         runTest {
             for (duringPreparation in listOf(true, false)) {
                 val cancelled = CancellationException("editor closed")
@@ -269,8 +260,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** The error report carries only phase, timing and fixed categories, never URL or token detail. */
-    @Test
-    fun diagnosticReportContainsOnlyPhaseTimingAndFixedCategories() =
+    @Test fun diagnosticReportContainsOnlyPhaseTimingAndFixedCategories() =
         runTest {
             var now = 0L
             val failure =
@@ -304,8 +294,7 @@ class GroupAvatarUploadAttemptTest {
         }
 
     /** A preparation failure never reaches upload or the avatar update, and still ends the attempt. */
-    @Test
-    fun preparationFailureNeverCallsUploadOrPublish() =
+    @Test fun preparationFailureNeverCallsUploadOrPublish() =
         runTest {
             var uploads = 0
             var publishes = 0
@@ -336,8 +325,7 @@ class GroupAvatarUploadAttemptTest {
      * Transport, HTTP and descriptor failures are MDK `BlobStore`, which crosses the FFI as `Runtime` at the
      * pinned MarmotKit: they never update the avatar and are never reported as a refused destination.
      */
-    @Test
-    fun runtimeUploadFailureNeverPublishesOrClaimsRefusal() =
+    @Test fun runtimeUploadFailureNeverPublishesOrClaimsRefusal() =
         runTest {
             for (detail in listOf("upload returned HTTP 500", "upload descriptor hash mismatch")) {
                 var avatar = "previous avatar"
@@ -365,8 +353,7 @@ class GroupAvatarUploadAttemptTest {
      * resolved address), and every other upload failure crosses as `Runtime`. The type alone marks a
      * refused destination at the upload stage, whatever the detail says, and nowhere else.
      */
-    @Test
-    fun invalidMediaReferenceAtUploadIsADestinationRefusalWhateverItsDetail() {
+    @Test fun invalidMediaReferenceAtUploadIsADestinationRefusalWhateverItsDetail() {
         for (detail in listOf("", "unsafe Blossom URL: x", "a future reworded refusal")) {
             val cause = MarmotKitException.InvalidMediaReference(detail)
             assertTrue(GroupAvatarUploadFailure(GroupAvatarUploadStage.Upload, 0, cause).destinationRefused)
@@ -377,8 +364,7 @@ class GroupAvatarUploadAttemptTest {
     }
 
     /** An uploaded photo whose group commit fails or is declined is never reported as a saved avatar. */
-    @Test
-    fun uploadedPhotoWithFailedGroupCommitIsNotSuccess() =
+    @Test fun uploadedPhotoWithFailedGroupCommitIsNotSuccess() =
         runTest {
             var uploads = 0
             val attempt = GroupAvatarUploadAttempt({ true }, { 0 })
@@ -410,8 +396,7 @@ class GroupAvatarUploadAttemptTest {
      * Every outcome ends the attempt exactly once — so the editor clears saved crop evidence — while a
      * cancellation does not, leaving that evidence for the post-recreation "interrupted" notice.
      */
-    @Test
-    fun finishedRunsOnceForEveryOutcomeButNotForCancellation() =
+    @Test fun finishedRunsOnceForEveryOutcomeButNotForCancellation() =
         runTest {
             val outcomes: List<suspend (() -> Unit) -> Unit> =
                 listOf(
@@ -466,8 +451,7 @@ class GroupAvatarUploadAttemptTest {
      * The editor wires the attempt's end to crop recovery and clears loading in `finally`, so neither a
      * stale owner nor an unreported `false` leaks an "interrupted" notice or a stuck spinner.
      */
-    @Test
-    fun editorSettlesCropRecoveryAndLoadingOnEveryOutcome() {
+    @Test fun editorSettlesCropRecoveryAndLoadingOnEveryOutcome() {
         val source =
             listOf(
                 File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),

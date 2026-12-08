@@ -40,7 +40,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerExpansionMode
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerPill
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSelectionLayout
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerCaretScrollTarget
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,19 +56,15 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerCaretVisibilityTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 
     /** A settled bulk replacement must scroll its final selection into view. */
-    @Test
-    fun clipboardStyleBulkReplacementKeepsTheFinalCaretVisible() {
+    @Test fun clipboardStyleBulkReplacementKeepsTheFinalCaretVisible() {
         val harness = render(TextFieldValue("Short"))
         val field = composeRule.onNode(hasSetTextAction())
-
         field.performClick()
         field.performTextReplacement(longDraft())
         composeRule.waitForIdle()
-
         val scroll = field.verticalScroll()
         assertTrue("a clipped bulk replacement must scroll to its end caret", scroll.value() > 0f)
         assertEquals(scroll.maxValue(), scroll.value(), 1f)
@@ -77,13 +72,11 @@ class ComposerCaretVisibilityTest {
     }
 
     /** Proves a bulk replacement keeps its terminal caret visible on every resize frame. */
-    @Test
-    fun clipboardBulkReplacementKeepsSelectionAndCaretVisibleOnEveryExpansionFrame() {
+    @Test fun clipboardBulkReplacementKeepsSelectionAndCaretVisibleOnEveryExpansionFrame() {
         val harness = renderComposerBar(TextFieldValue("Short"))
         val field = composeRule.onNode(hasSetTextAction())
         // The larger automatic allowance must still hand a much longer draft to internal scrolling.
         val replacement = (1..48).joinToString("\n", transform = ::longDraftLine)
-
         field.performClick()
         composeRule.mainClock.autoAdvance = false
         try {
@@ -91,7 +84,6 @@ class ComposerCaretVisibilityTest {
             repeat(20) { frame ->
                 composeRule.mainClock.advanceTimeByFrame()
                 composeRule.runOnIdle { }
-
                 field.assertIsFocused()
                 assertEquals(
                     "replacement changed at frame $frame",
@@ -109,19 +101,13 @@ class ComposerCaretVisibilityTest {
             composeRule.mainClock.autoAdvance = true
         }
         composeRule.waitForIdle()
-
         assertEquals(replacement, harness.value.text)
         assertEquals(TextRange(replacement.length), harness.value.selection)
         field.assertActiveCaretVisible()
     }
 
-    /**
-     * Proves profile hydration cannot reuse caret geometry from an older mention transformation. The
-     * mention is followed by a separator so its label is actually displayed (a terminal mention stays
-     * untransformed), and the label change must reflow the layout while the caret stays visible (#3728).
-     */
-    @Test
-    fun mentionTransformationChangeWithUnchangedDraftKeepsTheTerminalCaretVisible() {
+    /** Proves profile hydration cannot reuse caret geometry from an older mention transformation (#3728). */
+    @Test fun mentionTransformationChangeWithUnchangedDraftKeepsTheTerminalCaretVisible() {
         val npub = "npub1" + "q".repeat(58)
         val longLabel = "Alice Long Profile Name Reflowing The Mention Across Multiple Visual Lines"
         val draft = longDraft() + "\n@$npub "
@@ -136,7 +122,6 @@ class ComposerCaretVisibilityTest {
         assertTrue("the short label is displayed", "@A " in before.layoutInput.text.text)
         assertFalse("the mention is transformed, not raw", npub in before.layoutInput.text.text)
         field.assertTerminalCaretVisible()
-
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.runOnIdle { candidate.value = candidate.value.copy(displayName = longLabel) }
@@ -158,90 +143,71 @@ class ComposerCaretVisibilityTest {
         field.assertTerminalCaretVisible()
     }
 
-    @Test
-    fun mentionCompositionWithCollapsedVisualRangeUsesIdentityMapping() {
+    @Test fun mentionCompositionWithCollapsedVisualRangeUsesIdentityMapping() {
         val npub = "npub1" + "q".repeat(58)
         val canonicalDraft = "@$npub "
-        val candidate =
-            MentionComposer.Candidate(
-                accountIdHex = "aa".repeat(32),
-                npub = npub,
-                displayName = "Alice",
-            )
+        val candidate = MentionComposer.Candidate(accountIdHex = "aa".repeat(32), npub = npub, displayName = "Alice")
         val focusRequester = FocusRequester()
         var value by
             mutableStateOf(
-                TextFieldValue(
-                    text = canonicalDraft,
-                    selection = TextRange(3),
-                    composition = TextRange(2, 3),
-                ),
+                TextFieldValue(text = canonicalDraft, selection = TextRange(3), composition = TextRange(2, 3)),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ComposerPill(
-                        actionColors = accountActionColors(appState = null),
-                        textFieldValue = value,
-                        composerFocus = focusRequester,
-                        emojiPickerOpen = false,
-                        onValueChange = { value = it },
-                        onEmojiPickerToggle = {},
-                        onAttachmentsToggle = {},
-                        attachmentSheetOpen = false,
-                        onPickFromGallery = null,
-                        onPickDocument = null,
-                        highlightMentionChips = true,
-                        mentionCandidates = listOf(candidate),
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ComposerPill(
+                    actionColors = accountActionColors(appState = null),
+                    textFieldValue = value,
+                    composerFocus = focusRequester,
+                    emojiPickerOpen = false,
+                    onValueChange = { value = it },
+                    onEmojiPickerToggle = {},
+                    onAttachmentsToggle = {},
+                    attachmentSheetOpen = false,
+                    onPickFromGallery = null,
+                    onPickDocument = null,
+                    highlightMentionChips = true,
+                    mentionCandidates = listOf(candidate),
+                )
             }
         }
-
         val field = composeRule.onNode(hasSetTextAction())
         composeRule.runOnIdle { focusRequester.requestFocus() }
         composeRule.waitForIdle()
         assertEquals(canonicalDraft, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-
         composeRule.runOnIdle { value = value.copy(composition = null) }
         composeRule.waitForIdle()
         assertEquals("@Alice ", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
     /** A conversation-key draft restore cancels the prior bulk edit's layout and scroll work. */
-    @Test
-    fun conversationDraftRestoreSupersedesAnUnsettledBulkReplacement() {
+    @Test fun conversationDraftRestoreSupersedesAnUnsettledBulkReplacement() {
         val focusRequester = FocusRequester()
         val restored = TextFieldValue("Restored\nconversation draft", TextRange(3))
         var draftKey by mutableStateOf("first-conversation")
         var initialDraft by mutableStateOf(TextFieldValue("Short"))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).height(720.dp)) {
-                    Box(contentAlignment = Alignment.BottomCenter) {
-                        ComposerBar(
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            initialDraft = initialDraft,
-                            onDraftChange = { draftValue, _ -> initialDraft = draftValue },
-                            draftKey = draftKey,
-                            composerFocus = focusRequester,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface(Modifier.width(360.dp).height(720.dp)) {
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    ComposerBar(
+                        replyingTo = null,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        initialDraft = initialDraft,
+                        onDraftChange = { draftValue, _ -> initialDraft = draftValue },
+                        draftKey = draftKey,
+                        composerFocus = focusRequester,
+                    )
                 }
             }
         }
         composeRule.waitForIdle()
         val field = composeRule.onNode(hasSetTextAction())
         field.performClick()
-
         composeRule.mainClock.autoAdvance = false
         try {
             field.performTextReplacement(longDraft())
             composeRule.mainClock.advanceTimeByFrame()
-            composeRule.runOnIdle { }
             composeRule.runOnIdle {
                 initialDraft = restored
                 draftKey = "second-conversation"
@@ -249,10 +215,7 @@ class ComposerCaretVisibilityTest {
             repeat(3) {
                 composeRule.mainClock.advanceTimeByFrame()
                 composeRule.runOnIdle { }
-                assertEquals(
-                    restored.text,
-                    field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
-                )
+                assertEquals(restored.text, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                 assertEquals(
                     restored.selection,
                     field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
@@ -262,105 +225,81 @@ class ComposerCaretVisibilityTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
-
         assertEquals(0f, field.verticalScroll().value(), 0f)
     }
 
-    @Test
-    fun midTextInsertionMovesToItsResultCaretInsteadOfForcingTheEnd() {
+    @Test fun midTextInsertionMovesToItsResultCaretInsteadOfForcingTheEnd() {
         val draft = longDraft()
         val harness = render(TextFieldValue(draft, TextRange(draft.length)))
         val field = composeRule.onNode(hasSetTextAction())
-
         composeRule.waitForIdle()
         assertTrue(field.verticalScroll().value() > 0f)
-
         val insertionOffset = draft.indexOf("Line 3")
         field.performTextInputSelection(TextRange(insertionOffset))
         field.performTextInput("Dictated middle insertion\nwith another inserted line\n")
         composeRule.waitForIdle()
-
         val scroll = field.verticalScroll()
         assertTrue("mid-text caret must move the viewport away from the final line", scroll.value() < scroll.maxValue())
         assertEquals(harness.value.selection, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         field.assertActiveCaretVisible()
     }
 
-    @Test
-    fun bulkTextAddedAfterAnAlreadyVisibleCaretDoesNotMoveTheViewport() {
+    @Test fun bulkTextAddedAfterAnAlreadyVisibleCaretDoesNotMoveTheViewport() {
         val harness = render(TextFieldValue("Line 1\nLine 2", TextRange(2)))
         val field = composeRule.onNode(hasSetTextAction())
         composeRule.waitForIdle()
         val before = field.verticalScroll().value()
-
         composeRule.runOnIdle {
-            harness.value =
-                TextFieldValue(
-                    text = harness.value.text + "\n" + longDraft(),
-                    selection = TextRange(2),
-                )
+            harness.value = TextFieldValue(text = harness.value.text + "\n" + longDraft(), selection = TextRange(2))
         }
         composeRule.waitForIdle()
-
         assertEquals("an already-visible caret must not jump", before, field.verticalScroll().value(), 0f)
         field.assertActiveCaretVisible()
     }
 
-    @Test
-    fun scrollPolicyUsesMinimumDeltaAndActiveEdgeForOversizedSelections() {
+    @Test fun scrollPolicyUsesMinimumDeltaAndActiveEdgeForOversizedSelections() {
         val fitting = ComposerSelectionLayout(20f, 40f, 20f, 40f)
         assertEquals(10, composerCaretScrollTarget(10, 50, 200, fitting))
         assertEquals(20, composerCaretScrollTarget(30, 50, 200, fitting))
         assertEquals(30, composerCaretScrollTarget(0, 50, 200, ComposerSelectionLayout(60f, 80f, 60f, 80f)))
-
         val oversized = ComposerSelectionLayout(0f, 160f, 140f, 160f)
         assertEquals(110, composerCaretScrollTarget(0, 50, 200, oversized))
         val reversedOversized = ComposerSelectionLayout(0f, 160f, 0f, 20f)
         assertEquals(0, composerCaretScrollTarget(110, 50, 200, reversedOversized))
     }
 
-    /** Reply appearance and expansion toggle reanchor without losing the caret. */
-    @Test
-    fun replyAppearanceAndExpansionToggleReanchorWithoutLosingTheCaret() {
+    @Test fun replyAppearanceAndExpansionToggleReanchorWithoutLosingTheCaret() {
         val draft = longDraft()
         val selection = TextRange(draft.indexOf("Line 8"))
         var value by mutableStateOf(TextFieldValue(draft, selection))
         var replyingTo by mutableStateOf<AppMessageRecordFfi?>(null)
         var bottomInputChanges = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).height(720.dp)) {
-                    ComposerBar(
-                        replyingTo = replyingTo,
-                        replyingToDisplay =
-                            replyingTo?.let {
-                                TimelineReplyDisplay(
-                                    sender = "alice",
-                                    body = "Parent message",
-                                )
-                            },
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        initialDraft = value,
-                        onDraftChange = { draftValue, _ -> value = draftValue },
-                        onBottomInputChanged = { bottomInputChanges++ },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface(Modifier.width(360.dp).height(720.dp)) {
+                ComposerBar(
+                    replyingTo = replyingTo,
+                    replyingToDisplay =
+                        replyingTo?.let {
+                            TimelineReplyDisplay(sender = "alice", body = "Parent message")
+                        },
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    initialDraft = value,
+                    onDraftChange = { draftValue, _ -> value = draftValue },
+                    onBottomInputChanged = { bottomInputChanges++ },
+                )
             }
         }
         composeRule.waitForIdle()
         val field = composeRule.onNode(hasSetTextAction())
         val initialChangeCount = bottomInputChanges
         field.assertActiveCaretVisible()
-
         composeRule.runOnIdle { replyingTo = replyRecord() }
         composeRule.waitForIdle()
-
         assertEquals(initialChangeCount + 1, bottomInputChanges)
         assertEquals(selection, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         field.assertActiveCaretVisible()
-
         val resizeAction =
             composeRule
                 .onNodeWithContentDescription(app.getString(R.string.composer_resize))
@@ -369,7 +308,6 @@ class ComposerCaretVisibilityTest {
                 .single()
         composeRule.runOnIdle { assertTrue(resizeAction.action()) }
         composeRule.waitForIdle()
-
         assertEquals(initialChangeCount + 2, bottomInputChanges)
         assertEquals(selection, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         field.assertActiveCaretVisible()
@@ -377,25 +315,23 @@ class ComposerCaretVisibilityTest {
 
     private fun render(initial: TextFieldValue): Harness {
         val harness = Harness(initial)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    Box(Modifier.width(300.dp).height(140.dp)) {
-                        ComposerPill(
-                            actionColors = accountActionColors(appState = null),
-                            textFieldValue = harness.value,
-                            composerFocus = harness.focusRequester,
-                            emojiPickerOpen = false,
-                            onValueChange = { harness.value = it },
-                            onEmojiPickerToggle = {},
-                            onAttachmentsToggle = {},
-                            attachmentSheetOpen = false,
-                            onPickFromGallery = null,
-                            onPickDocument = null,
-                            expansionMode = ComposerExpansionMode.Manual,
-                            modifier = Modifier.height(140.dp),
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface {
+                Box(Modifier.width(300.dp).height(140.dp)) {
+                    ComposerPill(
+                        actionColors = accountActionColors(appState = null),
+                        textFieldValue = harness.value,
+                        composerFocus = harness.focusRequester,
+                        emojiPickerOpen = false,
+                        onValueChange = { harness.value = it },
+                        onEmojiPickerToggle = {},
+                        onAttachmentsToggle = {},
+                        attachmentSheetOpen = false,
+                        onPickFromGallery = null,
+                        onPickDocument = null,
+                        expansionMode = ComposerExpansionMode.Manual,
+                        modifier = Modifier.height(140.dp),
+                    )
                 }
             }
         }
@@ -406,20 +342,18 @@ class ComposerCaretVisibilityTest {
     /** Renders the production composer in a fixed phone viewport for frame-controlled assertions. */
     private fun renderComposerBar(initial: TextFieldValue): Harness {
         val harness = Harness(initial)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).height(720.dp)) {
-                    Box(contentAlignment = Alignment.BottomCenter) {
-                        ComposerBar(
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            initialDraft = harness.value,
-                            onDraftChange = { draftValue, _ -> harness.value = draftValue },
-                            composerFocus = harness.focusRequester,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface(Modifier.width(360.dp).height(720.dp)) {
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    ComposerBar(
+                        replyingTo = null,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        initialDraft = harness.value,
+                        onDraftChange = { draftValue, _ -> harness.value = draftValue },
+                        composerFocus = harness.focusRequester,
+                    )
                 }
             }
         }
@@ -429,20 +363,14 @@ class ComposerCaretVisibilityTest {
 
     private fun SemanticsNodeInteraction.verticalScroll() = fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
 
-    /**
-     * Asserts the caret lies inside the field's scrolled viewport. [terminalCaretOffset] overrides the
-     * canonical selection offset for a terminal caret in a transformed layout, whose text length differs.
-     */
+    /** Asserts the caret lies inside the field's scrolled viewport. */
     private fun SemanticsNodeInteraction.assertActiveCaretVisible(terminalCaretOffset: Int? = null) {
         val node = fetchSemanticsNode()
         val selection = node.config[SemanticsProperties.TextSelectionRange]
         val caret = textLayout().getCursorRect(terminalCaretOffset ?: selection.end)
         val scrollTop = verticalScroll().value()
         val scrollBottom = scrollTop + node.boundsInRoot.height
-        assertTrue(
-            "active caret top ${caret.top} must stay below viewport top $scrollTop",
-            caret.top >= scrollTop - 1f,
-        )
+        assertTrue("active caret top ${caret.top} must stay below viewport top $scrollTop", caret.top >= scrollTop - 1f)
         assertTrue(
             "active caret bottom ${caret.bottom} must stay above viewport bottom $scrollBottom",
             caret.bottom <= scrollBottom + 1f,
@@ -460,27 +388,25 @@ class ComposerCaretVisibilityTest {
         candidate: MutableState<MentionComposer.Candidate>,
         focusRequester: FocusRequester,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    Box(Modifier.width(300.dp).height(140.dp)) {
-                        ComposerPill(
-                            actionColors = accountActionColors(appState = null),
-                            textFieldValue = value.value,
-                            composerFocus = focusRequester,
-                            emojiPickerOpen = false,
-                            onValueChange = { value.value = it },
-                            onEmojiPickerToggle = {},
-                            onAttachmentsToggle = {},
-                            attachmentSheetOpen = false,
-                            onPickFromGallery = null,
-                            onPickDocument = null,
-                            highlightMentionChips = true,
-                            mentionCandidates = listOf(candidate.value),
-                            expansionMode = ComposerExpansionMode.Manual,
-                            modifier = Modifier.height(140.dp),
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface {
+                Box(Modifier.width(300.dp).height(140.dp)) {
+                    ComposerPill(
+                        actionColors = accountActionColors(appState = null),
+                        textFieldValue = value.value,
+                        composerFocus = focusRequester,
+                        emojiPickerOpen = false,
+                        onValueChange = { value.value = it },
+                        onEmojiPickerToggle = {},
+                        onAttachmentsToggle = {},
+                        attachmentSheetOpen = false,
+                        onPickFromGallery = null,
+                        onPickDocument = null,
+                        highlightMentionChips = true,
+                        mentionCandidates = listOf(candidate.value),
+                        expansionMode = ComposerExpansionMode.Manual,
+                        modifier = Modifier.height(140.dp),
+                    )
                 }
             }
         }
@@ -514,11 +440,7 @@ class ComposerCaretVisibilityTest {
             sender = "alice",
             plaintext = "Parent message",
             contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
+                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
             kind = 9uL,
             tags = emptyList(),
             sourceEpoch = null,

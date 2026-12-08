@@ -4,8 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ProfileSheetContactEditorCoverageTest {
-    @Test
-    fun rowValuePrefersNicknameThenNotesLabelThenTheAddPrompt() {
+    @Test fun rowValuePrefersNicknameThenNotesLabelThenTheAddPrompt() {
         val addLabel = "Add nickname & notes"
         val notesLabel = "Notes"
         listOf(

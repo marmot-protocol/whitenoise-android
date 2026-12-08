@@ -36,8 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "en-w360dp-h640dp-mdpi")
 internal class ComposerFabTallSourceTest : DictationNavigationRenderFixture() {
     /** A synthetic 160dp source measured through the real endpoint cannot raise the home pen. */
-    @Test
-    fun tallComposerReturnsToCompactBaseline() = assertTallComposerReturn(48)
+    @Test fun tallComposerReturnsToCompactBaseline() = assertTallComposerReturn(48)
 
     @Test
     @Config(qualifiers = "en-w640dp-h360dp-mdpi")
@@ -92,7 +91,6 @@ internal class ComposerFabTallSourceTest : DictationNavigationRenderFixture() {
                     .build(),
             )
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { composer = false }
         composeRule.waitForIdle()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

@@ -20,13 +20,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +90,6 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                 val app = fixture.appState
                 app.updateQuickAccountSwitching(true)
                 composeRule.setContent { RecordingTopBar(app, frames) }
-
                 // Account A is on screen with B and C beside it: the app itself reads
                 // those profiles and decodes their avatars, so nothing below depends on
                 // a hand-primed image cache.
@@ -103,7 +102,6 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                 assertTrue("the source account must already paint its neighbours", sourceFrame.contains(Color.RED))
                 val downloadsBeforeSwitch = downloads.get()
                 frames.clear()
-
                 // Every profile read that starts once the target account is published is
                 // blocked, so only what the switch preloaded can reach this first frame.
                 var switched = false
@@ -120,7 +118,6 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                     switched && app.activeAccountRef == B_REF
                 }
                 val targetFrame = drawTopBar()
-
                 val recorded = frames.filter { it.activeAccountRef == B_REF }
                 assertTrue("the target account must have drawn a frame", recorded.isNotEmpty())
                 recorded.forEach { frame ->
@@ -144,8 +141,7 @@ class QuickAccountSwitchFirstFrameAvatarTest {
         }
 
     /** An account with no persisted profile keeps the stable fallback instead of blocking the switch. */
-    @Test
-    fun missingLocalProfileStillActivatesTheTargetAccount() =
+    @Test fun missingLocalProfileStillActivatesTheTargetAccount() =
         runTest {
             val reads = RecordedProfileReads(profiles = mapOf(A_ID to A_AVATAR, B_ID to B_AVATAR))
             val downloads = AtomicInteger()
@@ -159,7 +155,6 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                         label = B_REF,
                         preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
                     )
-
                 assertTrue("a missing local profile must not fail the switch", switched)
                 assertEquals(B_REF, app.activeAccountRef)
                 assertEquals(A_AVATAR, app.avatarUrl(A_ID))
@@ -173,8 +168,7 @@ class QuickAccountSwitchFirstFrameAvatarTest {
         }
 
     /** A switch back to the source account discards the superseded target's preloaded handoff. */
-    @Test
-    fun switchingBackDiscardsTheSupersededTargetSnapshot() =
+    @Test fun switchingBackDiscardsTheSupersededTargetSnapshot() =
         runTest {
             val reads = RecordedProfileReads()
             val downloads = AtomicInteger()
@@ -211,7 +205,6 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                     shadowOf(Looper.getMainLooper()).idle()
                     switchedToTarget != null && switchedBack != null
                 }
-
                 assertEquals("the account that was switched back to must stay active", A_REF, app.activeAccountRef)
                 assertNull(
                     "a superseded switch must not leave its handoff behind",
@@ -228,8 +221,7 @@ class QuickAccountSwitchFirstFrameAvatarTest {
         }
 
     /** An account removed before the switch is never preloaded, so its profile cannot leak into the new top bar. */
-    @Test
-    fun removedAccountIsNotPreloadedByTheSwitch() =
+    @Test fun removedAccountIsNotPreloadedByTheSwitch() =
         runTest {
             val reads = RecordedProfileReads()
             val downloads = AtomicInteger()
@@ -244,7 +236,6 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                     .invoke(app, listOf(account(A_REF, A_ID), account(B_REF, B_ID)))
                 reads.observed.clear()
                 app.setActiveAccount(B_REF, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
-
                 assertEquals(B_REF, app.activeAccountRef)
                 assertTrue("the remaining account must still be seeded", A_ID in reads.observed)
                 assertTrue("a removed account must not be preloaded", C_ID !in reads.observed)
@@ -325,15 +316,7 @@ class QuickAccountSwitchFirstFrameAvatarTest {
     private fun account(
         label: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = UiOtherFixtures.account(label, accountIdHex)
 
     /**
      * Local profile store that records who was read and can be sealed: once sealed,

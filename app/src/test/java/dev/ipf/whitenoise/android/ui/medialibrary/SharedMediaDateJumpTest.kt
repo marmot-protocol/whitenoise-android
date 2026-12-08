@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -45,8 +46,7 @@ class SharedMediaDateJumpTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** A day resolves to its first tile, or to its month header when it opens the section, without reordering. */
-    @Test
-    fun dayResolvesToFirstTileAndRepeatedMonthKeepsNativeOrder() {
+    @Test fun dayResolvesToFirstTileAndRepeatedMonthKeepsNativeOrder() {
         val rows = listOf(entry(1, NOV), entry(2, NOV_10), entry(3, SEP), entry(4, NOV_10), entry(5, JUN))
         val sections = attachmentLibraryTiles(rows, null).visualSections
         assertEquals(rows.map { it.messageIdHex }, sections.flatMap { it.items }.map { it.messageIdHex })
@@ -62,8 +62,7 @@ class SharedMediaDateJumpTest {
     }
 
     /** Each filter offers only the days its own grid contains, and a loaded page adds its days. */
-    @Test
-    fun filtersAndPagesChangeTheSelectableDays() =
+    @Test fun filtersAndPagesChangeTheSelectableDays() =
         runTest {
             val video = AttachmentCategoryFfi.VIDEO
             val tiles = attachmentLibraryTiles(listOf(entry(1, NOV), entry(2, SEP, video), entry(3, MAY_2022)), null)
@@ -82,8 +81,7 @@ class SharedMediaDateJumpTest {
         }
 
     /** The calendar opens on the viewed day, refuses empty days, and Show moves the grid with no history read. */
-    @Test
-    fun chosenDayIsShownWithoutHistoryRead() =
+    @Test fun chosenDayIsShownWithoutHistoryRead() =
         runTest {
             val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) } + entry(41, SEP)
             val source = GroupAttachmentFixture(rows, size = 60)
@@ -92,10 +90,7 @@ class SharedMediaDateJumpTest {
             lateinit var grid: LazyGridState
             var loadMoreRequests = 0
             composeRule.setContent { WhiteNoiseTheme { grid = DateJumpHarness(pager.state) { loadMoreRequests++ } } }
-            composeRule
-                .onNodeWithTag("shared.date.jump")
-                .assertContentDescriptionEquals("Jump to date")
-                .performClick()
+            composeRule.onNodeWithTag("shared.date.jump").assertContentDescriptionEquals("Jump to date").performClick()
             composeRule.onNode(hasText("November 12, 2023", substring = true)).assertIsNotEnabled()
             val reads = source.calls
             composeRule.onNode(hasText("November 10, 2023", substring = true)).performClick()
@@ -108,20 +103,17 @@ class SharedMediaDateJumpTest {
         }
 
     /** A day too close to the end to reach the top still ends with its tiles on screen. */
-    @Test
-    fun shortOldestDayStaysOnScreen() {
+    @Test fun shortOldestDayStaysOnScreen() {
         val rows = (1..30).map { entry(it, NOV) } + entry(31, NOV_10)
         composeRule.setContent { WhiteNoiseTheme { DateJumpHarness(loaded(rows)) } }
         composeRule.onNodeWithTag("shared.date.jump").performClick()
         composeRule.onNode(hasText("November 10, 2023", substring = true)).performClick()
         composeRule.onNodeWithTag("shared.date.show").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("message-31").assertIsDisplayed()
     }
 
     /** A chosen day that a refresh removes can no longer be confirmed. */
-    @Test
-    fun removedDayCannotBeConfirmed() {
+    @Test fun removedDayCannotBeConfirmed() {
         val kept = (1..10).map { entry(it, NOV) } + entry(12, SEP)
         var state by mutableStateOf(loaded(kept + entry(11, NOV_10)))
         composeRule.setContent { WhiteNoiseTheme { DateJumpHarness(state) } }
@@ -133,8 +125,7 @@ class SharedMediaDateJumpTest {
     }
 
     /** A day chosen while a refresh briefly replaces the grid is applied once the grid returns. */
-    @Test
-    fun choiceDuringRefreshStillJumps() {
+    @Test fun choiceDuringRefreshStillJumps() {
         val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) }
         var projecting by mutableStateOf(false)
         lateinit var grid: LazyGridState
@@ -153,8 +144,7 @@ class SharedMediaDateJumpTest {
     }
 
     /** A day chosen while a refresh restores its pages one at a time waits for its page to come back. */
-    @Test
-    fun choiceDuringPagedRestoreWaitsForItsPage() {
+    @Test fun choiceDuringPagedRestoreWaitsForItsPage() {
         val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) }
         var state by mutableStateOf(loaded(rows))
         lateinit var grid: LazyGridState
@@ -173,8 +163,7 @@ class SharedMediaDateJumpTest {
     }
 
     /** An open calendar keeps an older year's choice while a refresh restores the pages holding it. */
-    @Test
-    fun openCalendarKeepsItsChoiceThroughPagedRestore() {
+    @Test fun openCalendarKeepsItsChoiceThroughPagedRestore() {
         val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, MAY_2022) }
         var state by mutableStateOf(loaded(rows))
         lateinit var grid: LazyGridState
@@ -185,15 +174,13 @@ class SharedMediaDateJumpTest {
         state = GroupAttachmentState(rows.take(10), loading = true, initialized = true)
         composeRule.waitForIdle()
         state = loaded(rows)
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("shared.date.show").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertInTopRow(grid, 11)
     }
 
     /** Month and year follow the locale's own order and stay Gregorian. */
-    @Test
-    fun monthLabelFollowsLocaleOrder() {
+    @Test fun monthLabelFollowsLocaleOrder() {
         assertEquals("November 2023", monthLabel(NOV_KEY, Locale.US))
         assertEquals("2023年11月", monthLabel(NOV_KEY, Locale.JAPAN))
         assertTrue(monthLabel(NOV_KEY, Locale.forLanguageTag("zh-CN-u-ca-chinese")).startsWith("2023年"))
@@ -202,20 +189,17 @@ class SharedMediaDateJumpTest {
     }
 
     /** A choice waiting on the grid is dropped when a refresh removes its day, leaving the grid in place. */
-    @Test
-    fun pendingJumpIsDiscardedWhenItsDayDisappears() {
+    @Test fun pendingJumpIsDiscardedWhenItsDayDisappears() {
         val before = attachmentLibraryTiles((1..30).map { entry(it, NOV) } + entry(31, SEP), null).visualSections
         val after = attachmentLibraryTiles((1..30).map { entry(it, NOV) }, null).visualSections
         var sections by mutableStateOf(before)
         var ready by mutableStateOf(false)
         var pending by mutableStateOf<LocalDate?>(DAY_SEP)
         lateinit var grid: LazyGridState
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                grid = rememberLazyGridState()
-                MediaDateJumpEffect(pending, sections, grid, ready) { pending = null }
-                MediaTileGrid(sections, grid, "No media") { Text(it.messageIdHex) }
-            }
+        composeRule.setUiOtherContent {
+            grid = rememberLazyGridState()
+            MediaDateJumpEffect(pending, sections, grid, ready) { pending = null }
+            MediaTileGrid(sections, grid, "No media") { Text(it.messageIdHex) }
         }
         composeRule.waitForIdle()
         assertEquals(DAY_SEP, pending)

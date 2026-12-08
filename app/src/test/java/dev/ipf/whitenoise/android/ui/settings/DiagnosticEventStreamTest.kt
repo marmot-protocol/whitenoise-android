@@ -20,8 +20,7 @@ class DiagnosticEventStreamTest {
     }
 
     /** Leaving the screen while the stream waits for an event releases the subscription. */
-    @Test
-    fun cancellingWhileWaitingReleasesOnce() =
+    @Test fun cancellingWhileWaitingReleasesOnce() =
         runTest {
             val subscription = FakeSubscription()
             val waiting = CompletableDeferred<Unit>()
@@ -39,13 +38,11 @@ class DiagnosticEventStreamTest {
                 }
             waiting.await()
             job.cancelAndJoin()
-
             assertEquals(1, subscription.releases)
         }
 
     /** A cancellation after the subscription was acquired, before its acquisition returned, still releases it. */
-    @Test
-    fun cancellationDuringAcquisitionReturnStillReleases() =
+    @Test fun cancellationDuringAcquisitionReturnStillReleases() =
         runTest {
             val subscription = FakeSubscription()
             val acquired = CompletableDeferred<Unit>()
@@ -64,34 +61,29 @@ class DiagnosticEventStreamTest {
                 }
             acquired.await()
             job.cancelAndJoin()
-
             assertEquals(1, subscription.releases)
         }
 
     /** A stream that ends normally delivers its events and releases once. */
-    @Test
-    fun normalEndDeliversEventsAndReleasesOnce() =
+    @Test fun normalEndDeliversEventsAndReleasesOnce() =
         runTest {
             val subscription = FakeSubscription()
             subscription.events.trySend("first")
             subscription.events.trySend("second")
             subscription.events.trySend(null)
             val seen = mutableListOf<String>()
-
             streamDiagnosticEvents(
                 acquire = { keep -> keep(subscription) },
                 next = { it.events.receive() },
                 release = { it.releases++ },
                 onEvent = seen::add,
             )
-
             assertEquals(listOf("first", "second"), seen)
             assertEquals(1, subscription.releases)
         }
 
     /** A failed receive propagates to the screen after releasing the subscription once. */
-    @Test
-    fun receiveFailureReleasesOnceAndPropagates() =
+    @Test fun receiveFailureReleasesOnceAndPropagates() =
         runTest {
             val subscription = FakeSubscription()
             val failure =
@@ -103,7 +95,6 @@ class DiagnosticEventStreamTest {
                         onEvent = {},
                     )
                 }.exceptionOrNull()
-
             assertEquals("stream closed", failure?.message)
             assertEquals(1, subscription.releases)
         }

@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
@@ -33,9 +32,11 @@ import dev.ipf.whitenoise.android.state.asTestInviteResult
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -54,8 +55,7 @@ class GroupInviteRetrySelectionTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Retains the selected recipient and admin role through a pending invitation failure. */
-    @Test
-    fun pendingThenFailedInvitationKeepsTheRecipientAndAdminRoleForRetry() {
+    @Test fun pendingThenFailedInvitationKeepsTheRecipientAndAdminRoleForRetry() {
         val fixture = Fixture()
         val peerName =
             dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -64,10 +64,8 @@ class GroupInviteRetrySelectionTest {
         val reply = fixture.reply
         val calls = fixture.calls
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    GroupDetailsScreen(fixture.state, controller, onBack = {}, onLeft = {}, autoOpenAddMember = true)
-                }
+            composeRule.setUiOtherContent {
+                GroupDetailsScreen(fixture.state, controller, onBack = {}, onLeft = {}, autoOpenAddMember = true)
             }
             selectAdmin(peerName)
             val adminLabel = context.getString(R.string.admin)
@@ -77,12 +75,9 @@ class GroupInviteRetrySelectionTest {
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
                 .assertIsNotEnabled()
-
             composeRule.runOnIdle { reply.complete(Unit) }
             awaitController { !controller.mutationInFlight }
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-                .performClick()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
             composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
             awaitController { calls.size == 2 && !controller.mutationInFlight }
@@ -93,9 +88,7 @@ class GroupInviteRetrySelectionTest {
         }
     }
 
-    /** Closes a restored picker after its pending native invitation succeeds. */
-    @Test
-    fun restoredPickerClosesAfterThePendingNativeInvitationSucceeds() {
+    @Test fun restoredPickerClosesAfterThePendingNativeInvitationSucceeds() {
         val fixture = Fixture(succeed = true)
         val peerName =
             dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -103,9 +96,7 @@ class GroupInviteRetrySelectionTest {
         val restoration = StateRestorationTester(composeRule)
         try {
             restoration.setContent {
-                WhiteNoiseTheme {
-                    GroupDetailsScreen(fixture.state, fixture.controller, onBack = {}, onLeft = {})
-                }
+                WhiteNoiseTheme { GroupDetailsScreen(fixture.state, fixture.controller, onBack = {}, onLeft = {}) }
             }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
             selectAdmin(peerName)
@@ -167,18 +158,7 @@ class GroupInviteRetrySelectionTest {
                 context = context,
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                 accountIdHexResolver = { if (it == "alice") ConversationTimelineTestIds.ACCOUNT_ID else it },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            "alice",
-                            ConversationTimelineTestIds.ACCOUNT_ID,
-                            true,
-                            false,
-                            false,
-                            true,
-                            false,
-                        ),
-                    ),
+                accounts = listOf(UiOtherFixtures.account("alice", ConversationTimelineTestIds.ACCOUNT_ID)),
                 activeAccountRef = "alice",
                 profileReader = { null },
             )

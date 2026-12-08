@@ -10,13 +10,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.TtsAutoReadPreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.TextToSpeechScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -38,7 +37,6 @@ import org.robolectric.annotation.GraphicsMode
 class TtsAutoReadScreenIntegrationTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val accountA = "account-a"
     private val accountB = "account-b"
@@ -54,27 +52,16 @@ class TtsAutoReadScreenIntegrationTest {
     }
 
     /** Verifies the uniquely tagged global toggle persists through app state. */
-    @Test
-    fun textToSpeechScreenTogglePersistsGlobalDefaultThroughAppState() {
+    @Test fun textToSpeechScreenTogglePersistsGlobalDefaultThroughAppState() {
         val appState = appState(activeAccountRef = accountA)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TextToSpeechScreen(appState = appState, onBack = {})
-            }
-        }
-        composeRule.waitForIdle()
-
+        composeRule.setUiOtherContent { TextToSpeechScreen(appState = appState, onBack = {}) }
         composeRule.onNodeWithTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG).assertIsOff()
         composeRule.onNodeWithTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG).performClick()
-        composeRule.runOnIdle {
-            assertTrue(appState.ttsAutoReadPreferences.state.value.globalDefaultEnabled)
-        }
+        composeRule.runOnIdle { assertTrue(appState.ttsAutoReadPreferences.state.value.globalDefaultEnabled) }
         composeRule.onNodeWithTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG).assertIsOn()
     }
 
-    @Test
-    fun groupDetailsStylePickerUsesActiveAccountForOverrides() {
+    @Test fun groupDetailsStylePickerUsesActiveAccountForOverrides() {
         val appState = appState(activeAccountRef = accountA)
         composeRule.setContent {
             val prefs by appState.ttsAutoReadPreferences.state.collectAsState()
@@ -89,71 +76,30 @@ class TtsAutoReadScreenIntegrationTest {
                 )
             }
         }
-
-        composeRule
-            .onNodeWithText(context.getString(R.string.tts_auto_read_override_on))
-            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.tts_auto_read_override_on)).performClick()
         composeRule.runOnIdle {
-            assertEquals(
-                TtsAutoReadOverride.ON,
-                appState.ttsAutoReadPreferences.overrideFor(accountA, groupId),
-            )
+            assertEquals(TtsAutoReadOverride.ON, appState.ttsAutoReadPreferences.overrideFor(accountA, groupId))
             assertNull(appState.ttsAutoReadPreferences.overrideFor(accountB, groupId))
         }
-
         composeRule.runOnIdle { runBlocking { appState.setActiveAccount(accountB) } }
+        composeRule.runOnIdle { assertFalse(appState.isConversationAutoRead(groupId)) }
+        composeRule.onNodeWithText(context.getString(R.string.tts_auto_read_override_off)).performClick()
         composeRule.runOnIdle {
-            assertFalse(appState.isConversationAutoRead(groupId))
-        }
-
-        composeRule
-            .onNodeWithText(context.getString(R.string.tts_auto_read_override_off))
-            .performClick()
-        composeRule.runOnIdle {
-            assertEquals(
-                TtsAutoReadOverride.OFF,
-                appState.ttsAutoReadPreferences.overrideFor(accountB, groupId),
-            )
-            assertEquals(
-                TtsAutoReadOverride.ON,
-                appState.ttsAutoReadPreferences.overrideFor(accountA, groupId),
-            )
+            assertEquals(TtsAutoReadOverride.OFF, appState.ttsAutoReadPreferences.overrideFor(accountB, groupId))
+            assertEquals(TtsAutoReadOverride.ON, appState.ttsAutoReadPreferences.overrideFor(accountA, groupId))
         }
     }
 
     private fun appState(activeAccountRef: String): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    accountSummary(accountA, "id-a"),
-                    accountSummary(accountB, "id-b"),
-                ),
-            activeAccountRef = activeAccountRef,
+        UiOtherFixtures.appState(
+            context,
+            activeAccountRef,
+            accounts = listOf(accountSummary(accountA, "id-a"), accountSummary(accountB, "id-b")),
         )
 
     /** Builds a running local-signing account summary with the given label and id. */
     private fun accountSummary(
         label: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
-
-    private object InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    ) = UiOtherFixtures.account(label, accountIdHex)
 }

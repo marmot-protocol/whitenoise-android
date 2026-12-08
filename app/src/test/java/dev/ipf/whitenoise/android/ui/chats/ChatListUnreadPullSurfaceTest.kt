@@ -28,7 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,24 +55,20 @@ class ChatListUnreadPullSurfaceTest {
         val unread = mutableStateOf(false)
         var haptics = 0
         var toggles = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalHapticFeedback provides
-                        object : HapticFeedback {
-                            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                                haptics++
-                            }
-                        },
-                ) {
-                    Box(Modifier.size(300.dp, 500.dp)) {
-                        ChatListUnreadPullSurface(unread.value, true, true, { true }, {
-                            unread.value = it
-                            toggles++
-                        }) {
-                            PinnedRows(unread.value)
+        rule.setUiOtherContent {
+            CompositionLocalProvider(
+                LocalHapticFeedback provides
+                    object : HapticFeedback {
+                        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                            haptics++
                         }
-                    }
+                    },
+            ) {
+                Box(Modifier.size(300.dp, 500.dp)) {
+                    ChatListUnreadPullSurface(unread.value, true, true, { true }, {
+                        unread.value = it
+                        toggles++
+                    }) { PinnedRows(unread.value) }
                 }
             }
         }
@@ -130,13 +126,9 @@ class ChatListUnreadPullSurfaceTest {
 
     @Test fun belowThresholdPullReturnsRowsAndBoundaryTogether() {
         var toggles = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.size(300.dp, 500.dp)) {
-                    ChatListUnreadPullSurface(false, true, true, { true }, { toggles++ }) {
-                        PinnedRows(unreadOnly = false)
-                    }
-                }
+        rule.setUiOtherContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(false, true, true, { true }, { toggles++ }) { PinnedRows(unreadOnly = false) }
             }
         }
         val rowStart = top("row.0")
@@ -167,9 +159,7 @@ class ChatListUnreadPullSurfaceTest {
         LazyColumn {
             visible.forEachIndexed { targetIndex, id ->
                 if (targetIndex == boundary) chatListPinnedBoundaryItem(CHAT_LIST_ROW_PLACEMENT_MILLIS)
-                item(key = id) {
-                    Text("Chat $id", chatListRowMotion(targetIndex).size(48.dp).testTag("row.$id"))
-                }
+                item(key = id) { Text("Chat $id", chatListRowMotion(targetIndex).size(48.dp).testTag("row.$id")) }
             }
         }
     }
@@ -213,23 +203,21 @@ class ChatListUnreadPullSurfaceTest {
     @Test fun scrolledUnreadListPassesDownwardDragToTheList() {
         var toggles = 0
         lateinit var listState: LazyListState
-        rule.setContent {
-            WhiteNoiseTheme {
-                listState = rememberLazyListState(initialFirstVisibleItemIndex = 10)
-                Box(Modifier.size(300.dp, 500.dp)) {
-                    ChatListUnreadPullSurface(true, true, true, {
-                        chatListUnreadPullArmed(
-                            unreadOnly = true,
-                            listEmpty = false,
-                            hasEarlierChats = false,
-                            scrollInProgress = listState.isScrollInProgress,
-                            firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
-                        )
-                    }, { toggles++ }) {
-                        LazyColumn(Modifier.testTag("chats.list"), state = listState) {
-                            items(30) { Text("Chat $it", Modifier.size(48.dp).testTag("row.$it")) }
-                        }
+        rule.setUiOtherContent {
+            listState = rememberLazyListState(initialFirstVisibleItemIndex = 10)
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(true, true, true, {
+                    chatListUnreadPullArmed(
+                        unreadOnly = true,
+                        listEmpty = false,
+                        hasEarlierChats = false,
+                        scrollInProgress = listState.isScrollInProgress,
+                        firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                        firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+                    )
+                }, { toggles++ }) {
+                    LazyColumn(Modifier.testTag("chats.list"), state = listState) {
+                        items(30) { Text("Chat $it", Modifier.size(48.dp).testTag("row.$it")) }
                     }
                 }
             }
@@ -243,14 +231,12 @@ class ChatListUnreadPullSurfaceTest {
     @Test fun accessibleActionAndWholePillClearAnEmptyBodyEvenWithGestureDisabled() {
         val unread = mutableStateOf(false)
         var changes = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatListUnreadPullSurface(unread.value, true, false, { true }, {
-                    assertEquals(Looper.getMainLooper(), Looper.myLooper())
-                    unread.value = it
-                    changes++
-                }) { Text("No chats") }
-            }
+        rule.setUiOtherContent {
+            ChatListUnreadPullSurface(unread.value, true, false, { true }, {
+                assertEquals(Looper.getMainLooper(), Looper.myLooper())
+                unread.value = it
+                changes++
+            }) { Text("No chats") }
         }
         rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)
         rule.onNodeWithTag("chats.unread_filter").assertHeightIsAtLeast(48.dp).performClick()
@@ -262,30 +248,26 @@ class ChatListUnreadPullSurfaceTest {
     @Test fun scrolledEmptyStateReturnsToTheTopBeforeTheUnreadPullCanToggle() {
         var toggles = 0
         lateinit var scroll: ScrollState
-        rule.setContent {
-            WhiteNoiseTheme {
-                val density = Density(LocalDensity.current.density, fontScale = 2f)
-                CompositionLocalProvider(LocalDensity provides density) {
-                    scroll = rememberScrollState()
-                    val listState = rememberLazyListState()
-                    Box(Modifier.size(300.dp, 200.dp)) {
-                        ChatListUnreadPullSurface(
-                            unreadOnly = true,
-                            actionsAvailable = true,
-                            gestureEnabled = true,
-                            atTop = {
-                                listState.unreadPullArmed(
-                                    unreadOnly = true,
-                                    listEmpty = true,
-                                    hasEarlierChats = false,
-                                    emptyPageScroll = scroll,
-                                )
-                            },
-                            onUnreadOnlyChange = { toggles++ },
-                        ) {
-                            WelcomeChats(name = null, onAction = { _, _ -> }, scrollState = scroll)
-                        }
-                    }
+        rule.setUiOtherContent {
+            val density = Density(LocalDensity.current.density, fontScale = 2f)
+            CompositionLocalProvider(LocalDensity provides density) {
+                scroll = rememberScrollState()
+                val listState = rememberLazyListState()
+                Box(Modifier.size(300.dp, 200.dp)) {
+                    ChatListUnreadPullSurface(
+                        unreadOnly = true,
+                        actionsAvailable = true,
+                        gestureEnabled = true,
+                        atTop = {
+                            listState.unreadPullArmed(
+                                unreadOnly = true,
+                                listEmpty = true,
+                                hasEarlierChats = false,
+                                emptyPageScroll = scroll,
+                            )
+                        },
+                        onUnreadOnlyChange = { toggles++ },
+                    ) { WelcomeChats(name = null, onAction = { _, _ -> }, scrollState = scroll) }
                 }
             }
         }

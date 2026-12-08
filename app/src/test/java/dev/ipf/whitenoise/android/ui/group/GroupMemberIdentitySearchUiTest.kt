@@ -27,12 +27,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -40,10 +37,10 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -72,8 +69,7 @@ class GroupMemberIdentitySearchUiTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var focusManager: FocusManager
 
-    @Test
-    fun seeAllFindsPublicIdentityWithoutMetadataAndClearRestoresRoster() {
+    @Test fun seeAllFindsPublicIdentityWithoutMetadataAndClearRestoresRoster() {
         render(fixture())
         openSearch()
         composeRule.onNodeWithTag(SEARCH).performTextReplacement("nostr:$MEMBER_NPROFILE")
@@ -88,8 +84,7 @@ class GroupMemberIdentitySearchUiTest {
         composeRule.onNodeWithTag("chat_info.member.$MEMBER_HEX").assertDoesNotExist()
     }
 
-    @Test
-    fun trailingPastePassesNprofileToDecoderOffMainThread() {
+    @Test fun trailingPastePassesNprofileToDecoderOffMainThread() {
         val decoded = mutableListOf<String>()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("public", "nostr:$MEMBER_NPROFILE"))
@@ -107,8 +102,7 @@ class GroupMemberIdentitySearchUiTest {
         assertTrue(decoded.all { it == MEMBER_NPROFILE })
     }
 
-    @Test
-    fun malformedIdentityNeverMatchesNamesAndUnavailableDecoderCanRetry() {
+    @Test fun malformedIdentityNeverMatchesNamesAndUnavailableDecoderCanRetry() {
         val available = AtomicBoolean(false)
         val decoded = mutableListOf<String>()
         render(
@@ -135,8 +129,7 @@ class GroupMemberIdentitySearchUiTest {
         composeRule.onNodeWithTag("chat_info.member.$MEMBER_HEX").assertDoesNotExist()
     }
 
-    @Test
-    fun unknownIdentityAndIncompleteIdentityHaveSafeEmptyStateAtLargeRtlText() {
+    @Test fun unknownIdentityAndIncompleteIdentityHaveSafeEmptyStateAtLargeRtlText() {
         render(fixture(), dark = true, rtl = true, fontScale = 2f)
         openSearch()
         composeRule.onNodeWithTag(SEARCH).performTextReplacement(OTHER_HEX.uppercase())
@@ -152,8 +145,7 @@ class GroupMemberIdentitySearchUiTest {
         composeRule.onNodeWithTag("chat_info.member.$MEMBER_HEX").assertDoesNotExist()
     }
 
-    @Test
-    fun groupSwitchCancelsInFlightSearch() {
+    @Test fun groupSwitchCancelsInFlightSearch() {
         val pending = CompletableDeferred<String?>()
         val started = CompletableDeferred<Unit>()
         val secondPending = CompletableDeferred<String?>()
@@ -181,16 +173,13 @@ class GroupMemberIdentitySearchUiTest {
         composeRule.onNodeWithTag(SEARCH).performTextReplacement(MEMBER_NPUB)
         composeRule.waitUntil(5_000) { secondStarted.isCompleted }
         pending.complete(MEMBER_HEX)
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.recipient_preview_resolving))
-            .assertExists()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.recipient_preview_resolving)).assertExists()
         composeRule.onNodeWithTag("chat_info.member.$MEMBER_HEX").assertDoesNotExist()
         secondPending.complete(MEMBER_HEX)
         awaitMatch()
     }
 
-    @Test
-    fun aLaterRosterUpdateRemovesThePreviouslyMatchedMember() {
+    @Test fun aLaterRosterUpdateRemovesThePreviouslyMatchedMember() {
         val current = fixture()
         render(current)
         openSearch()
@@ -206,8 +195,7 @@ class GroupMemberIdentitySearchUiTest {
      * Switching accounts hides the old owner's search and drops its late result, and a replacement owner keeps its own
      * query.
      */
-    @Test
-    fun accountSwitchHidesForeignOwnerAndReplacementKeepsItsOwnQuery() {
+    @Test fun accountSwitchHidesForeignOwnerAndReplacementKeepsItsOwnQuery() {
         val pending = CompletableDeferred<String?>()
         val started = CompletableDeferred<Unit>()
         val current =
@@ -238,16 +226,14 @@ class GroupMemberIdentitySearchUiTest {
         composeRule.onNodeWithTag("chat_info.member.$MEMBER_HEX").assertDoesNotExist()
     }
 
-    @Test
-    fun failedRosterKeepsItsRetryInsteadOfClaimingNoSearchMatches() {
+    @Test fun failedRosterKeepsItsRetryInsteadOfClaimingNoSearchMatches() {
         render(fixture(rosterFailure = true))
         composeRule.onNodeWithText("Couldn't load conversation").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertExists()
         composeRule.onNodeWithText("No matches").assertDoesNotExist()
     }
 
-    @Test
-    fun interruptedRuntimeDiscardsTheOldResultAndRestartsWhenAvailable() {
+    @Test fun interruptedRuntimeDiscardsTheOldResultAndRestartsWhenAvailable() {
         val pending = CompletableDeferred<String?>()
         val started = CompletableDeferred<Unit>()
         val attempts = AtomicInteger()
@@ -287,7 +273,6 @@ class GroupMemberIdentitySearchUiTest {
     private fun captureSearch(snapshot: String) {
         // The search state is the subject, not the focused cursor's blink phase.
         composeRule.runOnIdle { focusManager.clearFocus() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(SEARCH).assertIsNotFocused()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
     }
@@ -327,17 +312,7 @@ class GroupMemberIdentitySearchUiTest {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore =
-                    DraftStore(
-                        object : DraftPersistence {
-                            override fun read(): Map<String, String> = emptyMap()
-
-                            override fun write(
-                                key: String,
-                                value: String?,
-                            ) = Unit
-                        },
-                    ),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = decode,
                 accounts = accounts(),
                 activeAccountRef = activeAccountRef,
@@ -357,9 +332,7 @@ class GroupMemberIdentitySearchUiTest {
                 appState = state,
                 initialGroup = group,
                 initialMemberSnapshot =
-                    GroupMemberSnapshot(
-                        members.map { AppGroupMemberRecordFfi(it, null, it == OTHER_HEX) },
-                    ),
+                    GroupMemberSnapshot(members.map { AppGroupMemberRecordFfi(it, null, it == OTHER_HEX) }),
                 groupRosterReader = { _, id ->
                     check(!rosterFailure) { "Roster unavailable" }
                     GroupRosterFfi(
@@ -404,24 +377,8 @@ class GroupMemberIdentitySearchUiTest {
     /** Builds the local account summaries used by the member search tests. */
     private fun accounts(): List<AccountSummaryFfi> =
         listOf(
-            AccountSummaryFfi(
-                label = "account-a",
-                accountIdHex = OTHER_HEX,
-                localSigning = true,
-                externalSigning = false,
-                signedOut = false,
-                running = true,
-                unlinked = false,
-            ),
-            AccountSummaryFfi(
-                label = "account-b",
-                accountIdHex = NON_MEMBER_HEX,
-                localSigning = true,
-                externalSigning = false,
-                signedOut = false,
-                running = true,
-                unlinked = false,
-            ),
+            UiOtherFixtures.account("account-a", OTHER_HEX),
+            UiOtherFixtures.account("account-b", NON_MEMBER_HEX),
         )
 
     private fun memberDetails(memberHex: String): GroupMemberDetailsFfi =
@@ -442,51 +399,14 @@ class GroupMemberIdentitySearchUiTest {
     )
 
     private fun group(groupId: String): AppGroupRecordFfi =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = groupId,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
+        UiOtherFixtures.groupRecord(groupId, "nostr-$groupId").copy(
             name = "Member search",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-$groupId",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     private fun encryptedMedia(): AppGroupEncryptedMediaComponentFfi =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
+        UiOtherFixtures.encryptedMedia(
+            "https://blossom.primal.net",
         )
 
     private companion object {

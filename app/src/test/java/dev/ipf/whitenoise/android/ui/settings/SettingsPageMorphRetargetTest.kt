@@ -174,16 +174,8 @@ class SettingsPageMorphRetargetTest {
                                 }
                             // Distinct opaque marks in both cells expose crop/translation discontinuities.
                             for (y in listOf(rect.top + 28f, rect.center.y + 28f)) {
-                                drawRect(
-                                    ink,
-                                    Offset(70f, y),
-                                    Size(37f, 9f),
-                                )
-                                drawRect(
-                                    ink,
-                                    Offset(70f, y + 14f),
-                                    Size(61f, 7f),
-                                )
+                                drawRect(ink, Offset(70f, y), Size(37f, 9f))
+                                drawRect(ink, Offset(70f, y + 14f), Size(61f, 7f))
                             }
                         }
                     },
@@ -380,10 +372,7 @@ class SettingsPageMorphRetargetTest {
         }
         rule.onRoot().captureToImage()
         rule.runOnIdle {
-            val moved =
-                source.translate(
-                    Offset(0f, -60f),
-                )
+            val moved = source.translate(Offset(0f, -60f))
             report(moved)
             if (changeInputs) inputs++
             page.pendingOrigin = source

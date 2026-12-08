@@ -39,15 +39,13 @@ class ShellRestoreContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /**
      * After process death the saved Settings screen comes back at once and the saved conversation reopens over it once
      * the account's chat list is loaded. Back closes the conversation onto that Settings screen, not onto Chats.
      */
-    @Test
-    fun processDeathRestoresTheSettingsScreenAndTheConversationAboveIt() {
+    @Test fun processDeathRestoresTheSettingsScreenAndTheConversationAboveIt() {
         val fixture = messageFixture()
         val saved = savedRoute(fixture.target.groupIdHex)
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture, { MainShell(fixture.appState, it) }, saved) {
@@ -60,7 +58,6 @@ class ShellRestoreContractTest {
             assertEquals(SettingsDetail.Appearance.name, holder.sectionState.settingsDetailName)
             assertEquals(ConversationOpenContext(), holder.selectedChatOpenContext.value)
             shell.awaitCondition { reads(MESSAGE) }
-
             Espresso.pressBack()
             shell.awaitCondition { holder.selectedChat.value == null }
             shell.settle()
@@ -77,11 +74,9 @@ class ShellRestoreContractTest {
      * Process death in a new process, with the same account active again: the saved Settings screen comes back and the
      * saved conversation reopens above it, on screen.
      */
-    @Test
-    fun processDeathInANewProcessRestoresTheSameAccountsRoute() {
+    @Test fun processDeathInANewProcessRestoresTheSameAccountsRoute() {
         shell.withRestartableShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder, restart ->
             openSettingsAndTheConversation(fixture, holder)
-
             val restored = composeRule.runOnIdle { restart() }
             shell.awaitCondition { restored.selectedChat.value?.id == fixture.target.groupIdHex }
             shell.awaitCondition { reads(MESSAGE) }
@@ -96,11 +91,9 @@ class ShellRestoreContractTest {
      * Process death in a new process while another account becomes active: nothing of the previous account's saved
      * route comes back, neither its Settings screen nor its conversation.
      */
-    @Test
-    fun processDeathRestoresNothingOfAnotherAccountsRoute() {
+    @Test fun processDeathRestoresNothingOfAnotherAccountsRoute() {
         shell.withRestartableShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder, restart ->
             openSettingsAndTheConversation(fixture, holder)
-
             val restored =
                 composeRule.runOnIdle {
                     fixture.appState.setActiveAccountForContract(OTHER_ACCOUNT_REF)
@@ -108,7 +101,6 @@ class ShellRestoreContractTest {
                 }
             shell.awaitCondition { reads("Return chat 0") }
             shell.settle()
-
             assertEquals(CHATS_ROOT, restored.shellNavigator.stack)
             assertFalse("the previous account's Settings screen must not come back", reads(appearance()))
             assertFalse("the previous account's conversation must not reopen", reads(MESSAGE))
@@ -153,15 +145,13 @@ class ShellRestoreContractTest {
     }
 
     /** A same-process runtime replacement for the same account closes the open conversation and leaves Settings. */
-    @Test
-    fun aRuntimeReplacementRetiresTheRouteForTheSameAccount() {
+    @Test fun aRuntimeReplacementRetiresTheRouteForTheSameAccount() {
         shell.withMountedShell(mutableStateOf(TWO_PANE_WIDTH)) { fixture, holder ->
             shell.openTarget(fixture, holder)
             composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance) }
             shell.settle()
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
             assertEquals(SettingsDetail.Appearance.name, holder.sectionState.settingsDetailName)
-
             val replacedRuntime = composeRule.runOnIdle { fixture.appState.replaceRuntime() }
             shell.settle()
             assertEquals(replacedRuntime, fixture.appState.runtimeGeneration)

@@ -33,21 +33,19 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.ReadyPeople
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.publicKeyDisplayGroups
 import dev.ipf.whitenoise.android.ui.settings.publicKeyShortForm
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -198,7 +196,6 @@ class PersonProfileRouteTest {
         assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
     }
 
-    /** A private nickname over a nameless profile titles the person, and the key fallback is not repeated. */
     @Test fun nicknameOverANamelessProfileOmitsTheKeyFallbackLine() {
         show(initialNickname = "Local name", metadata = profile.copy(name = null))
         composeRule.onNodeWithTag("person_profile.name").assertExists()
@@ -393,45 +390,32 @@ class PersonProfileRouteTest {
         metadata: UserProfileMetadataFfi = profile,
     ): WhiteNoiseAppState {
         val app =
-            WhiteNoiseAppState(
+            UiOtherFixtures.appState(
                 context,
-                DraftStore(
-                    object : DraftPersistence {
-                        /** In-memory draft persistence: returns the stored values. */
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        /** In-memory draft persistence: stores or clears one value. */
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
-                { target },
-                listOf(
-                    AccountSummaryFfi("alice", "11".repeat(32), true, false, false, true, false),
-                    AccountSummaryFfi("carol", "33".repeat(32), true, false, false, true, false),
-                ),
                 "alice",
+                accounts =
+                    listOf(
+                        UiOtherFixtures.account("alice", "11".repeat(32)),
+                        UiOtherFixtures.account("carol", "33".repeat(32)),
+                    ),
+                accountIdHexResolver = { target },
             )
         initialNickname?.let { app.setContactNickname(target, it) }
         app.presentDiscoveredProfile(publicKey, metadata)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (shown.value) {
-                    CompositionLocalProvider(LocalReadyPeople provides readyPeople.value) {
-                        ProfileSheet(
-                            app,
-                            publicKey,
-                            { _, _ -> },
-                            onStartGroup,
-                            {
-                                dismissals++
-                                shown.value = false
-                            },
-                            securePolicy = SecureFlagPolicy.SecureOn,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            if (shown.value) {
+                CompositionLocalProvider(LocalReadyPeople provides readyPeople.value) {
+                    ProfileSheet(
+                        app,
+                        publicKey,
+                        { _, _ -> },
+                        onStartGroup,
+                        {
+                            dismissals++
+                            shown.value = false
+                        },
+                        securePolicy = SecureFlagPolicy.SecureOn,
+                    )
                 }
             }
         }

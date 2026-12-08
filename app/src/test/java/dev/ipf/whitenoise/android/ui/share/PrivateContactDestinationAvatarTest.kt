@@ -16,7 +16,7 @@ import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -39,20 +39,17 @@ class PrivateContactDestinationAvatarTest {
     private val contact = "40".repeat(32)
 
     /** A cached active-account picture cannot appear in another account's rows with no override. */
-    @Test
-    fun activeAccountOnlyPictureCannotLeakIntoDestinationRows() = assertPickerOwners(hasA = true, hasB = false)
+    @Test fun activeAccountOnlyPictureCannotLeakIntoDestinationRows() = assertPickerOwners(hasA = true, hasB = false)
 
     /** A destination account can display its own picture while the globally active account remains unchanged. */
-    @Test
-    fun destinationAccountOnlyPictureAppearsInBothRows() = assertPickerOwners(hasA = false, hasB = true)
+    @Test fun destinationAccountOnlyPictureAppearsInBothRows() = assertPickerOwners(hasA = false, hasB = true)
 
     /** Distinct records for the same contact always select the destination account's pixels. */
     @Test
     fun bothAccountsWithPicturesStillDisplayOnlyTheDestinationOwner() = assertPickerOwners(hasA = true, hasB = true)
 
     /** The shared group renderer rejects a mismatched private handle even if a caller supplies one. */
-    @Test
-    fun groupAvatarRejectsAnActiveAccountHandleForAnotherOwner() =
+    @Test fun groupAvatarRejectsAnActiveAccountHandleForAnotherOwner() =
         runTest {
             val appState = emptyAppState(accounts = accounts(), activeAccountRef = "a")
             appState.contactPictureStore.save(
@@ -61,16 +58,12 @@ class PrivateContactDestinationAvatarTest {
                 "",
                 "",
                 ContactPictureChange.Replace(contactPicturePng(Color.RED)),
-            ) {
-                true
-            }
+            ) { true }
             val source = checkNotNull(appState.contactAvatarSource(contact, "a"))
             AvatarImageLoader.load(source)
-            rule.setContent {
-                WhiteNoiseTheme {
-                    Box(Modifier.testTag("wrong-owner")) {
-                        GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
-                    }
+            rule.setUiOtherContent {
+                Box(Modifier.testTag("wrong-owner")) {
+                    GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
                 }
             }
             rule.waitForIdle()
@@ -78,8 +71,7 @@ class PrivateContactDestinationAvatarTest {
         }
 
     /** A captured handle loses display authority when its selected local account is signed out. */
-    @Test
-    fun signedOutDestinationRejectsItsCapturedPrivateHandle() =
+    @Test fun signedOutDestinationRejectsItsCapturedPrivateHandle() =
         runTest {
             val owners = accounts().map { if (it.label == "b") it.copy(signedOut = true) else it }
             val appState = emptyAppState(accounts = owners, activeAccountRef = "a")
@@ -89,20 +81,16 @@ class PrivateContactDestinationAvatarTest {
                 "",
                 "",
                 ContactPictureChange.Replace(contactPicturePng(Color.BLUE)),
-            ) {
-                true
-            }
+            ) { true }
             val source =
                 PrivateContactAvatarLoader.source(
                     checkNotNull(appState.contactPictureStore.reference("b", contact)),
                     null,
                 )
             PrivateContactAvatarLoader.load(source, "b")
-            rule.setContent {
-                WhiteNoiseTheme {
-                    Box(Modifier.testTag("signed-out-owner")) {
-                        GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
-                    }
+            rule.setUiOtherContent {
+                Box(Modifier.testTag("signed-out-owner")) {
+                    GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
                 }
             }
             rule.waitForIdle()
@@ -129,17 +117,13 @@ class PrivateContactDestinationAvatarTest {
                 "",
                 "",
                 ContactPictureChange.Replace(contactPicturePng(color)),
-            ) {
-                true
-            }
+            ) { true }
         }
         if (hasA) runBlocking { AvatarImageLoader.load(checkNotNull(appState.contactAvatarSource(contact, "a"))) }
         val item = ChatListItem(group("group"), null, contact, 2, null)
-        rule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.testTag("destination-owner")) {
-                    ChatPickerRow(appState, item, false, {}, "Contact", "b", "self-b")
-                }
+        rule.setUiOtherContent {
+            Box(Modifier.testTag("destination-owner")) {
+                ChatPickerRow(appState, item, false, {}, "Contact", "b", "self-b")
             }
         }
         if (hasB) {

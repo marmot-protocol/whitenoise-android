@@ -16,8 +16,7 @@ class MarkdownTimestampProjectionTest {
     private val timestamp = MarkdownInlineFfi.Timestamp(-1, MarkdownTimestampStyleFfi.SHORT_DATE_TIME)
 
     /** Each nested timestamp keeps its own annotated range, clock prefix and surrounding emphasis. */
-    @Test
-    fun nestedTimestampKeepsIndividualRangeAndEmphasis() {
+    @Test fun nestedTimestampKeepsIndividualRangeAndEmphasis() {
         val rendered =
             markdownInlinesToAnnotatedString(
                 listOf(
@@ -45,8 +44,7 @@ class MarkdownTimestampProjectionTest {
     }
 
     /** A link around a timestamp still navigates from its label, but not from the clock glyph. */
-    @Test
-    fun surroundingLinkKeepsNavigationButDoesNotCoverTimestampClock() {
+    @Test fun surroundingLinkKeepsNavigationButDoesNotCoverTimestampClock() {
         val rendered =
             markdownInlinesToAnnotatedString(
                 listOf(
@@ -68,8 +66,7 @@ class MarkdownTimestampProjectionTest {
     }
 
     /** Timestamp markup inside inline code stays literal text with no disclosure range. */
-    @Test
-    fun literalCodeDoesNotAcquireTimestampDisclosure() {
+    @Test fun literalCodeDoesNotAcquireTimestampDisclosure() {
         val rendered =
             markdownInlinesToAnnotatedString(listOf(MarkdownInlineFfi.Code("<t:-1:R>")), SpanStyle(), SpanStyle())
         assertEquals("<t:-1:R>", rendered.text)
@@ -77,8 +74,7 @@ class MarkdownTimestampProjectionTest {
     }
 
     /** A clipped preview keeps the timestamp range only over its visible characters, with no link. */
-    @Test
-    fun clippedPreviewCarriesOnlyItsVisibleTokenRangeAndNoLink() {
+    @Test fun clippedPreviewCarriesOnlyItsVisibleTokenRangeAndNoLink() {
         val document =
             MarkdownDocumentFfi(
                 blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(timestamp))),

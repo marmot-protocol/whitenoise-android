@@ -45,48 +45,37 @@ class ShellBoundaryFrameSampleContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
     private val app = MountedContractApp(composeRule)
 
     /** No frame after the lock shows composes the open conversation's message. */
-    @Test
-    fun noFrameUnderTheLockComposesTheConversation() {
+    @Test fun noFrameUnderTheLockComposesTheConversation() {
         app.withMountedApp(messageFixture()) { fixture, holder ->
             app.openTarget(fixture, holder)
             app.awaitCondition { composed(hasText(MESSAGE, substring = true)) }
-
             val lock = { fixture.appState.setAppLockScreenVisibleForTest(true) }
             val leaked = framesAfter(lock) { conversationComposed() }
-
             assertEquals("frames under the lock that composed the conversation", emptyList<Int>(), leaked)
             app.unlock(fixture.appState)
         }
     }
 
-    /** No frame after the lock shows composes chat details. */
-    @Test
-    fun noFrameUnderTheLockComposesChatDetails() {
+    @Test fun noFrameUnderTheLockComposesChatDetails() {
         app.withMountedApp(messageFixture()) { fixture, holder ->
             app.openTarget(fixture, holder)
             openDetails(app::awaitCondition)
-
             val leaked = framesAfter({ fixture.appState.setAppLockScreenVisibleForTest(true) }) { detailsComposed() }
-
             assertEquals("frames under the lock that composed chat details", emptyList<Int>(), leaked)
             app.unlock(fixture.appState)
         }
     }
 
     /** No frame after the lock shows composes the chat-details screen open above the conversation. */
-    @Test
-    fun noFrameUnderTheLockComposesALiftedChatDetailsScreen() {
+    @Test fun noFrameUnderTheLockComposesALiftedChatDetailsScreen() {
         app.withMountedApp(messageFixture()) { fixture, holder ->
             app.openTarget(fixture, holder)
             openRelays(app::awaitCondition)
-
             val leaked = framesAfter({ fixture.appState.setAppLockScreenVisibleForTest(true) }) { relaysComposed() }
-
             assertEquals("frames under the lock that composed the relays screen", emptyList<Int>(), leaked)
             app.unlock(fixture.appState)
         }
@@ -96,19 +85,16 @@ class ShellBoundaryFrameSampleContractTest {
      * No frame after an account switch composes the previous account's chat-details screen, its details or its
      * conversation, and the route stack is the chat list from the first frame on.
      */
-    @Test
-    fun noFrameAfterAnAccountSwitchComposesALiftedChatDetailsScreen() {
+    @Test fun noFrameAfterAnAccountSwitchComposesALiftedChatDetailsScreen() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             shell.openTarget(fixture, holder)
             openRelays(shell::awaitCondition)
-
             val stacks = mutableListOf<List<ShellRoute>>()
             val leaked =
                 framesAfter({ fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }) {
                     stacks += holder.shellNavigator.stack
                     relaysComposed() || detailsComposed() || conversationComposed()
                 }
-
             assertEquals("frames after the switch that composed the previous chat", emptyList<Int>(), leaked)
             val first = shell.firstCommitFor(OTHER_ACCOUNT_REF)
             assertEquals("the first composition after the switch composed only the list", CHATS_ROOT, first.stack)
@@ -116,22 +102,15 @@ class ShellBoundaryFrameSampleContractTest {
         }
     }
 
-    /**
-     * The previous account's Settings screen is not in the first composition committed after a switch. Sampling
-     * frames alone cannot tell this apart from a reset done by an effect just before the first sample, so the
-     * assertion is on the first committed composition with the new account active.
-     */
-    @Test
-    fun theFirstCompositionAfterAnAccountSwitchHasNoSettingsScreen() {
+    /** The previous account's Settings screen is not in the first composition committed after a switch. */
+    @Test fun theFirstCompositionAfterAnAccountSwitchHasNoSettingsScreen() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance) }
             shell.awaitCondition { composed(hasTestTag(APPEARANCE_COLORS_TAG)) }
-
             val leaked =
                 framesAfter({ fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }) {
                     composed(hasTestTag(APPEARANCE_COLORS_TAG))
                 }
-
             val first = shell.firstCommitFor(OTHER_ACCOUNT_REF)
             assertEquals("the first composition after the switch composed only the list", CHATS_ROOT, first.stack)
             assertEquals("frames after the switch that composed the previous Settings screen", emptyList<Int>(), leaked)
@@ -143,18 +122,15 @@ class ShellBoundaryFrameSampleContractTest {
      * notification re-land) replaces the content in its one slot and never leaves an outgoing copy of the same chat
      * that could close the screen the live copy shows. The relays screen stays composed on every frame.
      */
-    @Test
-    fun aSameChatReLandKeepsTheLiftedChatDetailsScreenOnEveryFrame() {
+    @Test fun aSameChatReLandKeepsTheLiftedChatDetailsScreenOnEveryFrame() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             shell.openTarget(fixture, holder)
             openRelays(shell::awaitCondition)
             val root = requireNotNull(conversationRoot(holder.shellNavigator.stack))
             val id = RELAND_ID
             val fresh = ConversationOpenContext(notificationOpenRequestId = id, notificationRouteTraceRequestId = id)
-
             val relanded = { holder.dispatchShellNav(ShellNavEvent.CommitNotificationRoute(root.copy(open = fresh))) }
             val gone = framesAfter(relanded) { !relaysComposed() }
-
             assertEquals("frames after the re-land without the relays screen", emptyList<Int>(), gone)
             assertEquals(fresh, holder.selectedChatOpenContext.value)
             val relays = ShellRoute.ChatDetailsScreen(ChatDetailsDestination.Relays)

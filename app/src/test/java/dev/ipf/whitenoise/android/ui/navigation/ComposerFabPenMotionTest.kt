@@ -98,7 +98,6 @@ class ComposerFabPenMotionTest {
         settle()
         assertPenAt(pen)
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-
         commit(ComposerFabEndpoint.Composer)
         assertPenAt(pen)
         advance(80)

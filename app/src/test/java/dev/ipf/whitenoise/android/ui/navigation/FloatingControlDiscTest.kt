@@ -56,8 +56,7 @@ class FloatingControlDiscTest {
      * The disc keeps the 42 dp slot the jump controls always had in their stack, so the visible 34 dp disc does
      * not move, while its 48 dp touch target reaches past the slot and takes the tap, even outside the slot.
      */
-    @Test
-    fun discKeepsItsSlotWhileA48DpTargetOverhangsIt() {
+    @Test fun discKeepsItsSlotWhileA48DpTargetOverhangsIt() {
         var clicks = 0
         show {
             FloatingControlDisc(
@@ -82,8 +81,7 @@ class FloatingControlDiscTest {
     }
 
     /** The mention pill keeps its 34 dp height in the stack while its touch target is 48 dp tall. */
-    @Test
-    fun mentionPillKeepsItsHeightWhileTheTargetOverhangs() {
+    @Test fun mentionPillKeepsItsHeightWhileTheTargetOverhangs() {
         show { Box(Modifier.testTag("slot")) { ConversationJumpToMentionButton(count = 2) {} } }
         composeRule.onNodeWithTag("slot").assertHeightIsEqualTo(FloatingControlPillHeight)
         composeRule
@@ -92,22 +90,19 @@ class FloatingControlDiscTest {
     }
 
     /** Jump to newest takes the shared 48 dp target, badge included. */
-    @Test
-    fun jumpToNewestHasA48DpTarget() {
+    @Test fun jumpToNewestHasA48DpTarget() {
         show { ConversationJumpToNewestButton(unreadIncomingCount = 3, onClick = {}) }
         composeRule.onNodeWithContentDescription("Jump to newest, 3 unread messages").assertMinimumTouchTarget()
     }
 
     /** The chat list's jump-to-top control takes the shared 48 dp target. */
-    @Test
-    fun chatListJumpToTopHasA48DpTarget() {
+    @Test fun chatListJumpToTopHasA48DpTarget() {
         show { ChatListJumpToTopButton(onClick = {}) }
         composeRule.onNodeWithContentDescription("Scroll to top").assertMinimumTouchTarget()
     }
 
     /** The chat list's jump-to-top control keeps the button role of the FAB it replaced. */
-    @Test
-    fun chatListJumpToTopIsAButton() {
+    @Test fun chatListJumpToTopIsAButton() {
         show { ChatListJumpToTopButton(onClick = {}) }
         composeRule
             .onNodeWithContentDescription("Scroll to top")
@@ -115,22 +110,19 @@ class FloatingControlDiscTest {
     }
 
     /** Resume following keeps the full 48 dp slot it always had in the stack, so its disc does not move. */
-    @Test
-    fun ttsResumeFollowKeepsItsSlot() {
+    @Test fun ttsResumeFollowKeepsItsSlot() {
         show { TtsResumeFollowButton(onClick = {}, modifier = Modifier.testTag("slot")) }
         composeRule.onNodeWithTag("slot").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
     }
 
     /** The read-aloud resume-follow control takes the shared 48 dp target. */
-    @Test
-    fun ttsResumeFollowHasA48DpTarget() {
+    @Test fun ttsResumeFollowHasA48DpTarget() {
         show { TtsResumeFollowButton(onClick = {}) }
         composeRule.onNodeWithContentDescription("Resume following", substring = true).assertMinimumTouchTarget()
     }
 
     /** The 34 dp mention pill sits inside a 48 dp target, which a tap reaches even above the pill. */
-    @Test
-    fun mentionPillHasA48DpTarget() {
+    @Test fun mentionPillHasA48DpTarget() {
         var clicks = 0
         show { ConversationJumpToMentionButton(count = 2) { clicks++ } }
         val target = composeRule.onNodeWithContentDescription("mention", substring = true, ignoreCase = true)
@@ -141,8 +133,7 @@ class FloatingControlDiscTest {
     }
 
     /** The search retry pill is 34 dp inside a 48 dp target, which a tap reaches even below the pill. */
-    @Test
-    fun retryChipHasA48DpTarget() {
+    @Test fun retryChipHasA48DpTarget() {
         var retries = 0
         show { SearchTargetRetryChip(onRetry = { retries++ }) }
         val target = composeRule.onNodeWithTag(SEARCH_TARGET_RETRY_CHIP_TAG)

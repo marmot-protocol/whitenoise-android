@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -375,16 +375,8 @@ class ChatsScreenOffWindowActionsTest {
         model.state.swipePreferences.set(SwipeBinding.ChatRight, action)
         drainBeforeContent()
         assertOffWindow(model)
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(
-                    model.state,
-                    model.controller,
-                    {},
-                    { _, _, _, _ -> },
-                    selectedFolderId = folder.value,
-                )
-            }
+        rule.setUiOtherContent {
+            ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }, selectedFolderId = folder.value)
         }
         rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertDoesNotExist()
         rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)

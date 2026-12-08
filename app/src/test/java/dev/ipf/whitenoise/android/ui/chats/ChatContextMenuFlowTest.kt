@@ -45,7 +45,7 @@ import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.common.dispatchNativePopupBack
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -89,8 +89,7 @@ class ChatContextMenuFlowTest {
             assertEquals(0, opens())
         }
 
-    @Test
-    fun leftCenterAndRightPressesKeepPhysicalPlacementInRtl() =
+    @Test fun leftCenterAndRightPressesKeepPhysicalPlacementInRtl() =
         withScreen(layoutDirection = LayoutDirection.Rtl) { _, _, _ ->
             val row = composeRule.onNodeWithTag("chat.row.a")
             val frame = screenBounds(composeRule.onRoot())
@@ -126,7 +125,6 @@ class ChatContextMenuFlowTest {
                     bounds.left
                 }
             assertTrue(positions[0] < positions[1] && positions[1] < positions[2])
-
             openMenu()
             assertEquals(accessibleLeft, screenBounds(menu).left, 2f)
         }
@@ -339,24 +337,15 @@ class ChatContextMenuFlowTest {
                     ready = true,
                     sessionId = 10,
                     source =
-                        VoicePlaybackSource(
-                            checkNotNull(app.activeAccountRef),
-                            "group",
-                            "message",
-                            "Playback source",
-                        ),
+                        VoicePlaybackSource(checkNotNull(app.activeAccountRef), "group", "message", "Playback source"),
                 )
         }
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    CompositionLocalProvider(
-                        LocalShellPlaybackHost provides host.takeIf { playback },
-                        LocalLayoutDirection provides layoutDirection,
-                    ) {
-                        if (visible) ChatsScreen(app, controller, {}, { _, _, _, _ -> opens++ })
-                    }
-                }
+            composeRule.setUiOtherContent {
+                CompositionLocalProvider(
+                    LocalShellPlaybackHost provides host.takeIf { playback },
+                    LocalLayoutDirection provides layoutDirection,
+                ) { if (visible) ChatsScreen(app, controller, {}, { _, _, _, _ -> opens++ }) }
             }
             assertions({ opens }, { visible = it }, app)
         } finally {

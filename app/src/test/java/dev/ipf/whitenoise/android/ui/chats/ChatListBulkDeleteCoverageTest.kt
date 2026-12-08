@@ -15,8 +15,7 @@ class ChatListBulkDeleteCoverageTest {
     /**
      * Bulk delete confirmation wipes locally, never leaves first or gates sole admins, and keeps its recovery guards.
      */
-    @Test
-    fun bulkDeleteConfirmUsesPureLocalWipePath() {
+    @Test fun bulkDeleteConfirmUsesPureLocalWipePath() {
         val confirmBlock = localDeleteConfirmationSource()
         assertTrue(
             "bulk delete confirm must call the pure local wipe helper",
@@ -74,8 +73,7 @@ class ChatListBulkDeleteCoverageTest {
      * session and failure fences. Delegation, the recovering cleanup, the optimistic row and its restore are owned by
      * `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
      */
-    @Test
-    fun localWipeNeverLeavesAndKeepsItsBindingFences() {
+    @Test fun localWipeNeverLeavesAndKeepsItsBindingFences() {
         val departure = File(controllersSource().parentFile, "ChatsControllerDeparture.kt").readText()
         val removal =
             departure.requiredSection(
@@ -111,8 +109,7 @@ class ChatListBulkDeleteCoverageTest {
     }
 
     /** The screen keeps native eligibility, captured origin and concurrent deletion separate. */
-    @Test
-    fun departureWiringRetainsItsEligibilityAndOriginGuards() {
+    @Test fun departureWiringRetainsItsEligibilityAndOriginGuards() {
         val source = chatsScreenSource().readText()
         val row = File(chatsScreenSource().parentFile, "ChatListRowContent.kt").readText()
         val menu = row.requiredSection("onLeaveAndDelete =", "onDismiss =")

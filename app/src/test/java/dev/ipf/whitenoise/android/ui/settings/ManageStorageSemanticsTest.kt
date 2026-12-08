@@ -28,17 +28,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.ExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -59,11 +60,9 @@ class ManageStorageSemanticsTest {
         lateinit var dialogs: StorageDialogs
         val actions = mutableListOf<dev.ipf.whitenoise.android.state.StorageAction>()
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                dialogs = rememberStorageDialogs(owner)
-                StorageOverviewDialogs(ManageStorageUiState(), dialogs, { actions.add(it) })
-            }
+        composeRule.setUiOtherContent {
+            dialogs = rememberStorageDialogs(owner)
+            StorageOverviewDialogs(ManageStorageUiState(), dialogs, { actions.add(it) })
         }
         composeRule.runOnIdle { dialogs.clearCache.value = true }
         advanceTimeBy(400)
@@ -85,17 +84,15 @@ class ManageStorageSemanticsTest {
         val appState = appState()
         val actions = mutableListOf<dev.ipf.whitenoise.android.state.StorageAction>()
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StoredAttachmentsContent(
-                    appState = appState,
-                    storage = ManageStorageUiState(),
-                    list = list,
-                    groupIdHex = null,
-                    onBack = {},
-                    actions = StoredAttachmentsActions({}, {}, {}, {}, { actions.add(it) }),
-                )
-            }
+        composeRule.setUiOtherContent {
+            StoredAttachmentsContent(
+                appState = appState,
+                storage = ManageStorageUiState(),
+                list = list,
+                groupIdHex = null,
+                onBack = {},
+                actions = StoredAttachmentsActions({}, {}, {}, {}, { actions.add(it) }),
+            )
         }
         advanceTimeBy(400)
         composeRule.onNodeWithTag("storage.selection.remove").performClick()
@@ -130,7 +127,6 @@ class ManageStorageSemanticsTest {
 
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /**
@@ -139,9 +135,7 @@ class ManageStorageSemanticsTest {
      */
     @Test fun usagePanelReadsTotalAndEachCategory() {
         val usage = StorageUsage(2_000_000, 3, 500_000, 0, 100_000, 50_000)
-        composeRule.setContent {
-            WhiteNoiseTheme { StorageUsagePanel(usage) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { StorageUsagePanel(usage) } }
         val size = { bytes: Long -> formatFileSize(context, bytes) }
         val header = description(composeRule.onNodeWithTag("storage.usage"))
         assert(header.contains("Storage used: ${size(usage.profileBytes)}.")) { header }
@@ -158,9 +152,7 @@ class ManageStorageSemanticsTest {
     /** Tapping a legend row highlights it and the header announces its share, a second tap clears it. */
     @Test fun legendRowTogglesHighlight() {
         val usage = StorageUsage(2_000_000, 3, 500_000, 0, 100_000, 50_000)
-        composeRule.setContent {
-            WhiteNoiseTheme { StorageUsagePanel(usage) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { StorageUsagePanel(usage) } }
         val size = { bytes: Long -> formatFileSize(context, bytes) }
         val attachments = composeRule.onAllNodesWithTag("storage.legend")[0]
         attachments.assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
@@ -175,9 +167,7 @@ class ManageStorageSemanticsTest {
 
     /** On a profile with nothing stored yet, a highlighted profile category reads 0%, never as shared. */
     @Test fun emptyProfileHighlightIsNotShared() {
-        composeRule.setContent {
-            WhiteNoiseTheme { StorageUsagePanel(StorageUsage(0, 0, 0, 0, 0, 0)) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { StorageUsagePanel(StorageUsage(0, 0, 0, 0, 0, 0)) } }
         composeRule.onAllNodesWithTag("storage.legend")[0].performClick()
         val header = description(composeRule.onNodeWithTag("storage.usage"))
         assert(header.contains("Attachments · 0% of") && !header.contains("shared")) { header }
@@ -186,9 +176,7 @@ class ManageStorageSemanticsTest {
     /** A highlighted category that a refresh leaves out stays cleared when it comes back. */
     @Test fun highlightDoesNotReturnAfterItsCategoryLeaves() {
         var usage by mutableStateOf(StorageUsage(2_000_000, 3, 500_000, 40_000, 100_000, 50_000))
-        composeRule.setContent {
-            WhiteNoiseTheme { StorageUsagePanel(usage) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { StorageUsagePanel(usage) } }
         composeRule.onAllNodesWithTag("storage.legend")[2].performClick()
         assert(description(composeRule.onNodeWithTag("storage.usage")).contains("Unused database space"))
         usage = usage.copy(unusedDatabaseBytes = 0)
@@ -204,7 +192,6 @@ class ManageStorageSemanticsTest {
         return config[SemanticsProperties.ContentDescription].single()
     }
 
-    /** A chosen attachment row reports itself checked, and select-all names its effect. */
     @Test fun attachmentRowsReportSelectionAndSelectAllNamesItsEffect() {
         val rows = listOf(attachment("a", 9_000_000), attachment("b", 4_000_000))
         renderList(StoredAttachmentsUiState(items = rows, complete = true, selected = setOf(rows.first().key)))
@@ -261,31 +248,28 @@ class ManageStorageSemanticsTest {
         val opened = mutableListOf<String>()
         val toggled = mutableListOf<String>()
         val appState = appState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StoredAttachmentsContent(
-                    appState = appState,
-                    storage = ManageStorageUiState(),
-                    list = StoredAttachmentsUiState(items = rows, complete = true, selected = setOf(rows[1].key)),
-                    groupIdHex = null,
-                    onBack = {},
-                    actions =
-                        StoredAttachmentsActions(
-                            onToggle = { toggled += it },
-                            onSelectAll = {},
-                            onLoadMore = {},
-                            onRetry = {},
-                            onAction = {},
-                            onOpen = { opened += it.key },
-                        ),
-                )
-            }
+        composeRule.setUiOtherContent {
+            StoredAttachmentsContent(
+                appState = appState,
+                storage = ManageStorageUiState(),
+                list = StoredAttachmentsUiState(items = rows, complete = true, selected = setOf(rows[1].key)),
+                groupIdHex = null,
+                onBack = {},
+                actions =
+                    StoredAttachmentsActions(
+                        onToggle = { toggled += it },
+                        onSelectAll = {},
+                        onLoadMore = {},
+                        onRetry = {},
+                        onAction = {},
+                        onOpen = { opened += it.key },
+                    ),
+            )
         }
         composeRule.onAllNodesWithTag("storage.attachment")[0].performClick()
         composeRule.runOnIdle { assertEquals(emptyList<String>() to listOf(rows[0].key), opened to toggled.toList()) }
     }
 
-    /** Tapping a row opens its attachment without selecting it; its check mark selects it without opening. */
     @Test fun rowOpensAndCheckMarkSelects() {
         val rows = listOf(attachment("a", 9_000_000))
         val opened = mutableListOf<String>()
@@ -343,22 +327,19 @@ class ManageStorageSemanticsTest {
         val selected = StoredAttachmentsUiState(items = rows, complete = true, selected = setOf(rows.first().key))
         var list by mutableStateOf(selected)
         val appState = appState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StoredAttachmentsContent(
-                    appState = appState,
-                    storage = ManageStorageUiState(),
-                    list = list,
-                    groupIdHex = null,
-                    onBack = {},
-                    actions = StoredAttachmentsActions({}, {}, {}, {}, {}),
-                )
-            }
+        composeRule.setUiOtherContent {
+            StoredAttachmentsContent(
+                appState = appState,
+                storage = ManageStorageUiState(),
+                list = list,
+                groupIdHex = null,
+                onBack = {},
+                actions = StoredAttachmentsActions({}, {}, {}, {}, {}),
+            )
         }
         composeRule.onNodeWithTag("storage.selection.remove").performClick()
         composeRule.onNodeWithText("Remove 1 attachment?").assertExists()
         list = list.copy(selected = emptySet())
-        composeRule.waitForIdle()
         composeRule.onAllNodesWithText("Remove 1 attachment?").assertCountEquals(0)
         composeRule.onAllNodesWithText("Remove 0 attachments?").assertCountEquals(0)
     }
@@ -377,17 +358,15 @@ class ManageStorageSemanticsTest {
         onRetry: () -> Unit = {},
     ) {
         val appState = appState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StoredAttachmentsContent(
-                    appState = appState,
-                    storage = ManageStorageUiState(),
-                    list = list,
-                    groupIdHex = null,
-                    onBack = {},
-                    actions = StoredAttachmentsActions({}, {}, {}, onRetry, {}),
-                )
-            }
+        composeRule.setUiOtherContent {
+            StoredAttachmentsContent(
+                appState = appState,
+                storage = ManageStorageUiState(),
+                list = list,
+                groupIdHex = null,
+                onBack = {},
+                actions = StoredAttachmentsActions({}, {}, {}, onRetry, {}),
+            )
         }
     }
 
@@ -399,18 +378,7 @@ class ManageStorageSemanticsTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "account-a",
-                        accountIdHex = "ab".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(UiOtherFixtures.account("account-a", "ab".repeat(32))),
             activeAccountRef = "account-a",
             preferences = preferences,
         )

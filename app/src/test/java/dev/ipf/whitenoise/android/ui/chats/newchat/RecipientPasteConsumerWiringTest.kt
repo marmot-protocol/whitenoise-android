@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
@@ -65,16 +66,14 @@ class RecipientPasteConsumerWiringTest {
     }
 
     /** New message's search, opened from the chat list, pastes through the recipient policy. */
-    @Test
-    fun newMessageSearchRefusesAnAmbiguousPaste() =
+    @Test fun newMessageSearchRefusesAnAmbiguousPaste() =
         withNewMessageFlow { app ->
             pasteInto("new_message.searchField")
             assertRefused(app, "new_message.searchField")
         }
 
     /** New group's member search, opened from New message, pastes through the recipient policy. */
-    @Test
-    fun newGroupSearchRefusesAnAmbiguousPaste() =
+    @Test fun newGroupSearchRefusesAnAmbiguousPaste() =
         withNewMessageFlow { app ->
             composeRule.onNodeWithText(context.getString(R.string.new_group)).performClick()
             pasteInto("new_group.search")
@@ -82,20 +81,17 @@ class RecipientPasteConsumerWiringTest {
         }
 
     /** The contact picker that adds people to an existing chat pastes through the recipient policy. */
-    @Test
-    fun contactPickerSearchRefusesAnAmbiguousPaste() {
+    @Test fun contactPickerSearchRefusesAnAmbiguousPaste() {
         val app = emptyAppState()
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ContactPickerScreen(
-                        appState = app,
-                        title = "Choose people",
-                        selected = mutableStateListOf(),
-                        onBack = {},
-                        onConfirm = {},
-                    )
-                }
+            composeRule.setUiOtherContent {
+                ContactPickerScreen(
+                    appState = app,
+                    title = "Choose people",
+                    selected = mutableStateListOf(),
+                    onBack = {},
+                    onConfirm = {},
+                )
             }
             composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
             composeRule.waitForIdle()
@@ -107,10 +103,8 @@ class RecipientPasteConsumerWiringTest {
     }
 
     /** The generic flow search field, used for non-recipient searches, keeps ordinary paste. */
-    @Test
-    fun genericSearchFieldRemainsOutsideTheRecipientPastePolicy() {
+    @Test fun genericSearchFieldRemainsOutsideTheRecipientPastePolicy() {
         val genericField = source("ui/chats/newchat/ChatFlowComponents.kt")
-
         assertFalse(genericField.contains("RecipientPastePolicy"))
         assertFalse(genericField.contains("RecipientSearchField("))
     }

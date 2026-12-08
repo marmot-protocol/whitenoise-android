@@ -14,15 +14,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.ProfileQrGalleryProvider
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -72,8 +72,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** A successful publication through the menu entry presents the saved notice once the write completes. */
-    @Test
-    fun realGalleryPublicationPresentsSavedNotice() {
+    @Test fun realGalleryPublicationPresentsSavedNotice() {
         mount()
         composeRule.runOnIdle { assertFalse(appState.notificationAskMoment.reached) }
         saveAndWait()
@@ -87,8 +86,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** A rejected gallery write presents the existing save error and no success notice. */
-    @Test
-    fun realGalleryFailurePresentsTheExistingError() {
+    @Test fun realGalleryFailurePresentsTheExistingError() {
         provider.updateResult = 0
         mount()
         saveAndWait()
@@ -99,8 +97,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** Losing screen ownership before the insert leaves no notice behind. */
-    @Test
-    fun replacedOriginDoesNotReceiveCompletion() {
+    @Test fun replacedOriginDoesNotReceiveCompletion() {
         provider.beforeInsert = { current.set(false) }
         mount()
         saveAndWait()
@@ -111,8 +108,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** Cancelled gallery work is not reported as a save failure. */
-    @Test
-    fun cancelledGalleryWorkPresentsNoError() {
+    @Test fun cancelledGalleryWorkPresentsNoError() {
         provider.beforeInsert = { throw CancellationException("cancelled") }
         mount()
         saveAndWait()
@@ -123,8 +119,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** Without a parsed profile link the entry is disabled, and activating it never reaches the gallery. */
-    @Test
-    fun productionScreenDisablesSaveWithoutAProfileLink() {
+    @Test fun productionScreenDisablesSaveWithoutAProfileLink() {
         mount(validLink = false)
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).assertIsNotEnabled().performClick()
@@ -132,13 +127,11 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** Closing the menu by choosing the entry must not cancel the save that the entry started. */
-    @Test
-    fun closingTheMenuWhileSavingDoesNotCancelTheSave() {
+    @Test fun closingTheMenuWhileSavingDoesNotCancelTheSave() {
         val gate = holdInsert()
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
         composeRule.waitUntil(10_000) { provider.insertCount == 1 }
         composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
@@ -152,8 +145,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** While the save runs the trigger cannot reopen the menu, and the finished save leaves the menu closed. */
-    @Test
-    fun menuCannotReopenWhileSavingAndStaysClosedAfterwards() {
+    @Test fun menuCannotReopenWhileSavingAndStaysClosedAfterwards() {
         val gate = holdInsert()
         mount()
         openShareMenu()
@@ -170,8 +162,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** Two activations of one captured menu action, as in a same-frame double tap, save exactly once. */
-    @Test
-    fun rapidDoubleActivationSavesOnce() {
+    @Test fun rapidDoubleActivationSavesOnce() {
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performSemanticsAction(SemanticsActions.OnClick) {
@@ -190,8 +181,7 @@ class ShareConnectGalleryRouteTest {
     }
 
     /** Leaving the screen mid-save presents no completion feedback, and a write already begun may finish. */
-    @Test
-    fun leavingTheScreenWhileSavingPresentsNoFeedback() {
+    @Test fun leavingTheScreenWhileSavingPresentsNoFeedback() {
         val gate = holdInsert()
         mount()
         openShareMenu()
@@ -263,26 +253,13 @@ class ShareConnectGalleryRouteTest {
                 context = context,
                 draftStore = DraftStore.forContext(context),
                 accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            "gallery-screen",
-                            "ab".repeat(32),
-                            true,
-                            false,
-                            false,
-                            true,
-                            false,
-                        ),
-                    ),
+                accounts = listOf(UiOtherFixtures.account("gallery-screen", "ab".repeat(32))),
                 activeAccountRef = "gallery-screen",
                 preferences = context.getSharedPreferences("gallery-route-${UUID.randomUUID()}", Context.MODE_PRIVATE),
                 initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (screenVisible) ShareConnectScreen(appState, onBack = {}, isCurrent = current::get)
-            }
+        composeRule.setUiOtherContent {
+            if (screenVisible) ShareConnectScreen(appState, onBack = {}, isCurrent = current::get)
         }
     }
 

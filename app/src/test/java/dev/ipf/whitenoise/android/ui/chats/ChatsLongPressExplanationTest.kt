@@ -19,7 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.group.QuickInfoAction
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,32 +38,28 @@ class ChatsLongPressExplanationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var calls = 0
 
-    @Test
-    fun holdingQuickInfoActionExplainsItWithoutRunningIt() {
+    @Test fun holdingQuickInfoActionExplainsItWithoutRunningIt() {
         renderQuickInfo()
         composeRule.onNodeWithContentDescription(context.getString(R.string.mute)).performTouchInput { longClick() }
         assertExplanation(R.string.mute, R.string.explanation_chat_info_mute)
         assertEquals(0, calls)
     }
 
-    @Test
-    fun tappingQuickInfoActionStillRunsIt() {
+    @Test fun tappingQuickInfoActionStillRunsIt() {
         renderQuickInfo()
         composeRule.onNodeWithContentDescription(context.getString(R.string.mute)).performClick()
         assertEquals(1, calls)
         composeRule.onNodeWithTag("explanation.sheet").assertDoesNotExist()
     }
 
-    @Test
-    fun quickInfoActionOffersTalkBackExplain() {
+    @Test fun quickInfoActionOffersTalkBackExplain() {
         renderQuickInfo()
         explainViaTalkBack(composeRule.onNodeWithContentDescription(context.getString(R.string.mute)))
         assertExplanation(R.string.mute, R.string.explanation_chat_info_mute)
         assertEquals(0, calls)
     }
 
-    @Test
-    fun holdingTheRelayWarningFabExplainsItWithoutOpeningRelays() {
+    @Test fun holdingTheRelayWarningFabExplainsItWithoutOpeningRelays() {
         renderFab(missingRelays = true)
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.chats_check_relays))
@@ -72,15 +68,13 @@ class ChatsLongPressExplanationTest {
         assertEquals(0, calls)
     }
 
-    @Test
-    fun tappingTheRelayWarningFabStillRunsIt() {
+    @Test fun tappingTheRelayWarningFabStillRunsIt() {
         renderFab(missingRelays = true)
         composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).performClick()
         assertEquals(1, calls)
     }
 
-    @Test
-    fun holdingTheNormalNewMessageFabDoesNotExplain() {
+    @Test fun holdingTheNormalNewMessageFabDoesNotExplain() {
         renderFab(missingRelays = false)
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.new_message))
@@ -109,28 +103,24 @@ class ChatsLongPressExplanationTest {
     }
 
     private fun renderQuickInfo() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ExplanationHost {
-                    Surface {
-                        QuickInfoAction(
-                            label = context.getString(R.string.mute),
-                            icon = R.drawable.ic_notifications_off,
-                            onClick = { calls++ },
-                            explanation = chatsExplanation(R.string.mute, R.string.explanation_chat_info_mute),
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            ExplanationHost {
+                Surface {
+                    QuickInfoAction(
+                        label = context.getString(R.string.mute),
+                        icon = R.drawable.ic_notifications_off,
+                        onClick = { calls++ },
+                        explanation = chatsExplanation(R.string.mute, R.string.explanation_chat_info_mute),
+                    )
                 }
             }
         }
     }
 
     private fun renderFab(missingRelays: Boolean) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ExplanationHost {
-                    Surface { ChatsNewMessageFabContent(missingRelays = missingRelays, onClick = { calls++ }) }
-                }
+        composeRule.setUiOtherContent {
+            ExplanationHost {
+                Surface { ChatsNewMessageFabContent(missingRelays = missingRelays, onClick = { calls++ }) }
             }
         }
     }

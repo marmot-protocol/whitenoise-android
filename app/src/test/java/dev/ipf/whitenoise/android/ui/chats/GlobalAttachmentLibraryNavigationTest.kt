@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,19 +51,16 @@ class GlobalAttachmentLibraryNavigationTest {
      * Leaving for a chat from deep in the library and coming back keeps the scroll position while the session
      * rereads, then lands on the opened item, selected and focused.
      */
-    @Test
-    fun returnFromAChatLandsOnTheOpenedItem() {
+    @Test fun returnFromAChatLandsOnTheOpenedItem() {
         val grid = LazyGridState()
         val owner = GlobalSearchSelectionOwner(mutableStateOf(GlobalSearchSelectedResult()))
         var screen by mutableStateOf(Screen.LIBRARY)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.fillMaxSize()) {
-                    when (screen) {
-                        Screen.LIBRARY -> Browser(ITEMS, loading = false, grid, owner)
-                        Screen.CHAT -> Text("chat")
-                        Screen.RESUMING -> Browser(emptyList(), loading = true, grid, owner)
-                    }
+        composeRule.setUiOtherContent {
+            Surface(Modifier.fillMaxSize()) {
+                when (screen) {
+                    Screen.LIBRARY -> Browser(ITEMS, loading = false, grid, owner)
+                    Screen.CHAT -> Text("chat")
+                    Screen.RESUMING -> Browser(emptyList(), loading = true, grid, owner)
                 }
             }
         }
@@ -72,17 +70,14 @@ class GlobalAttachmentLibraryNavigationTest {
         composeRule.waitForIdle()
         val position = grid.firstVisibleItemIndex
         assertTrue("the test opens an item past the first batch", position > 30)
-
         screen = Screen.CHAT
         composeRule.waitForIdle()
         screen = Screen.RESUMING
         composeRule.waitForIdle()
         assertEquals("rereading does not move the grid", position, grid.firstVisibleItemIndex)
-
         owner.onConversationReturned()
         screen = Screen.LIBRARY
         composeRule.waitForIdle()
-
         // Focus scrolls the opened item fully into view, so the grid may settle up to one row (3 tiles) higher.
         assertTrue("the return lands within a row of where it left", position - grid.firstVisibleItemIndex in 0..3)
         composeRule
@@ -94,14 +89,11 @@ class GlobalAttachmentLibraryNavigationTest {
     }
 
     /** View in chat names the exact item, and that item is the one the return lands on. */
-    @Test
-    fun viewInChatNamesTheExactItem() {
+    @Test fun viewInChatNamesTheExactItem() {
         val owner = GlobalSearchSelectionOwner(mutableStateOf(GlobalSearchSelectedResult()))
         composeRule.setContent { WhiteNoiseTheme { Browser(ITEMS.take(6), loading = false, LazyGridState(), owner) } }
         val target = ITEMS[4]
-
         composeRule.onNodeWithTag(globalLibraryItemTag(target)).performTouchInput { longClick() }
-
         assertEquals(listOf(target), viewed)
         assertTrue(owner.selected.matches(target.groupIdHex, target.messageIdHex, target.attachmentIndex))
     }
@@ -110,19 +102,13 @@ class GlobalAttachmentLibraryNavigationTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun keyboardFocusReachesItemsAndEnterOpensThem() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Browser(ITEMS.take(6), loading = false, LazyGridState(), null)
-            }
-        }
-
+        composeRule.setUiOtherContent { Browser(ITEMS.take(6), loading = false, LazyGridState(), null) }
         val focused = ITEMS[2]
         val node = composeRule.onNodeWithTag(globalLibraryItemTag(focused))
         node.performSemanticsAction(SemanticsActions.RequestFocus)
         node.assertIsFocused()
         node.performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
-
         assertEquals(listOf(focused), opened)
     }
 
@@ -130,8 +116,7 @@ class GlobalAttachmentLibraryNavigationTest {
      * A selective filter whose bounded batch admitted nothing reads a few more batches on its own, showing
      * progress, then stops and offers Load more instead of walking the whole history.
      */
-    @Test
-    fun emptyBatchesReadOnBrieflyThenOfferLoadMore() {
+    @Test fun emptyBatchesReadOnBrieflyThenOfferLoadMore() {
         var reads = 0
         var empty by mutableStateOf(1)
         val paging = {
@@ -140,22 +125,19 @@ class GlobalAttachmentLibraryNavigationTest {
                 empty++
             })
         }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalAttachmentBrowser(
-                    items = emptyList(),
-                    kinds = setOf(GlobalSearchContentKind.FILES_DOCUMENTS),
-                    loading = false,
-                    bottomPadding =
-                        androidx.compose.ui.unit
-                            .Dp(0f),
-                    actions = GlobalAttachmentCardActions(),
-                    paging = paging(),
-                )
-            }
+        composeRule.setUiOtherContent {
+            GlobalAttachmentBrowser(
+                items = emptyList(),
+                kinds = setOf(GlobalSearchContentKind.FILES_DOCUMENTS),
+                loading = false,
+                bottomPadding =
+                    androidx.compose.ui.unit
+                        .Dp(0f),
+                actions = GlobalAttachmentCardActions(),
+                paging = paging(),
+            )
         }
         composeRule.waitForIdle()
-
         // Each fast batch relaunches the read, up to the bound.
         assertEquals(LIBRARY_AUTO_EMPTY_BATCHES - 1, reads)
         composeRule.onNodeWithText("No files or media found").assertIsDisplayed()
@@ -167,32 +149,28 @@ class GlobalAttachmentLibraryNavigationTest {
      * A sparse filter whose rows do not fill the screen keeps paging even when every batch loads within one
      * frame, so loading never visibly flips: the batch sequence relaunches the read each time.
      */
-    @Test
-    fun gridKeepsPagingWhenBatchesLoadWithinOneFrame() {
+    @Test fun gridKeepsPagingWhenBatchesLoadWithinOneFrame() {
         var shown by mutableStateOf(ITEMS.take(2))
         var batch by mutableStateOf(0)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalAttachmentBrowser(
-                    items = shown,
-                    kinds = setOf(GlobalSearchContentKind.IMAGES_VIDEO),
-                    loading = false,
-                    bottomPadding =
-                        androidx.compose.ui.unit
-                            .Dp(0f),
-                    actions = GlobalAttachmentCardActions(),
-                    paging =
-                        GlobalAttachmentPaging(hasMore = shown.size < 6, batch = batch, onLoadMore = {
-                            shown = ITEMS.take(shown.size + 1)
-                            batch++
-                        }),
-                    zoneId = ZoneOffset.UTC,
-                    today = TODAY,
-                )
-            }
+        composeRule.setUiOtherContent {
+            GlobalAttachmentBrowser(
+                items = shown,
+                kinds = setOf(GlobalSearchContentKind.IMAGES_VIDEO),
+                loading = false,
+                bottomPadding =
+                    androidx.compose.ui.unit
+                        .Dp(0f),
+                actions = GlobalAttachmentCardActions(),
+                paging =
+                    GlobalAttachmentPaging(hasMore = shown.size < 6, batch = batch, onLoadMore = {
+                        shown = ITEMS.take(shown.size + 1)
+                        batch++
+                    }),
+                zoneId = ZoneOffset.UTC,
+                today = TODAY,
+            )
         }
         composeRule.waitForIdle()
-
         assertEquals(6, shown.size)
         assertEquals(4, batch)
     }

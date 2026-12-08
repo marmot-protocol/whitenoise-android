@@ -17,12 +17,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -64,10 +64,8 @@ class NotificationRevocationTest {
     }
 
     /** Permission loss preserves an existing local-delivery choice without issuing native writes. */
-    @Test
-    fun deniedPermissionPreservesLocalDelivery() {
+    @Test fun deniedPermissionPreservesLocalDelivery() {
         val owner = show(local = true, push = false, background = true)
-
         composeRule.onNodeWithTag("notification-delivery.local").assertIsSelected().assertIsNotEnabled()
         assertTrue(owner.notificationSettings(ACCOUNT).localNotificationsEnabled)
         assertTrue(owner.appState.backgroundConnectionEnabled)
@@ -77,10 +75,8 @@ class NotificationRevocationTest {
     }
 
     /** Permission loss preserves an existing native-push choice and its registration. */
-    @Test
-    fun deniedPermissionPreservesNativePushDelivery() {
+    @Test fun deniedPermissionPreservesNativePushDelivery() {
         val owner = show(local = true, push = true, background = false)
-
         composeRule.onNodeWithTag("notification-delivery.fcm").assertIsSelected().assertIsNotEnabled()
         composeRule.onNodeWithTag("notification-delivery.local").assertIsNotSelected().assertIsNotEnabled()
         assertTrue(owner.notificationSettings(ACCOUNT).nativePushEnabled)
@@ -90,10 +86,8 @@ class NotificationRevocationTest {
     }
 
     /** A legacy all-off state stays unchanged while the permission gate prevents choosing a mode. */
-    @Test
-    fun deniedPermissionDoesNotRepairLegacyAllOffState() {
+    @Test fun deniedPermissionDoesNotRepairLegacyAllOffState() {
         val owner = show(local = false, push = false, background = false)
-
         composeRule.onNodeWithTag("notification-delivery.local").assertIsSelected().assertIsNotEnabled()
         assertFalse(owner.notificationSettings(ACCOUNT).localNotificationsEnabled)
         assertFalse(owner.notificationSettings(ACCOUNT).nativePushEnabled)
@@ -103,19 +97,15 @@ class NotificationRevocationTest {
     }
 
     /** Both delivery choices remain disabled until Android permission is available. */
-    @Test
-    fun deniedPermissionDisablesEveryAvailableDeliveryChoice() {
+    @Test fun deniedPermissionDisablesEveryAvailableDeliveryChoice() {
         show(local = true, push = false, background = true)
-
         composeRule.onNodeWithTag("notification-delivery.fcm").assertIsNotSelected().assertIsNotEnabled()
         composeRule.onNodeWithTag("notification-delivery.local").assertIsSelected().assertIsNotEnabled()
     }
 
     /** A grant through the screen cannot turn an account's disabled notification rendering back on. */
-    @Test
-    fun permissionGrantPreservesRenderingOptOut() {
+    @Test fun permissionGrantPreservesRenderingOptOut() {
         val owner = show(local = false, push = false, background = false)
-
         composeRule.onNodeWithText(app.getString(R.string.allow_notifications)).performClick()
         composeRule.runOnIdle {
             shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -123,7 +113,6 @@ class NotificationRevocationTest {
         }
         composeRule.waitUntil(5_000) { owner.appState.localNotificationPermissionGranted }
         composeRule.waitForIdle()
-
         assertFalse(owner.notificationSettings(ACCOUNT).localNotificationsEnabled)
         assertFalse(owner.notificationSettings(ACCOUNT).nativePushEnabled)
         assertTrue(owner.nativePushSettingWrites.isEmpty())
@@ -140,7 +129,7 @@ class NotificationRevocationTest {
         val owner =
             NotificationBootstrapTestFixture(
                 context = app,
-                accounts = listOf(AccountSummaryFfi(ACCOUNT, "a".repeat(64), true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT, "a".repeat(64))),
                 initialNotificationSettings = NotificationSettingsFfi(ACCOUNT, "a".repeat(64), local, push),
                 emitStartupNotification = false,
                 nativePushCapabilityResolver = { NativePushCapability.Available },

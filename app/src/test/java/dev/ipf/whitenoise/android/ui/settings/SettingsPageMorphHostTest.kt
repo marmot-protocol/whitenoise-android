@@ -215,9 +215,7 @@ class SettingsPageMorphHostTest {
                     morph,
                     SettingsMorphColors(Color.Black, Color.Black, Color.Unspecified),
                 ),
-            ) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.99f }.background(color.value))
-            }
+            ) { Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.99f }.background(color.value)) }
         }
         val before = rule.onRoot().captureToImage().toPixelMap()
         rule.runOnIdle {
@@ -241,9 +239,7 @@ class SettingsPageMorphHostTest {
                     morph,
                     SettingsMorphColors(Color.Black, Color.Black, Color.Unspecified),
                 ),
-            ) {
-                Box(Modifier.fillMaxSize().background(color.value))
-            }
+            ) { Box(Modifier.fillMaxSize().background(color.value)) }
         }
         rule.onRoot().captureToImage()
         rule.runOnIdle {
@@ -387,11 +383,7 @@ class SettingsPageMorphHostTest {
                     }.drawWithContent {
                         drawRect(Color.Black)
                         // Toolbar ink crosses both the clipped full-row top and the offscreen seam.
-                        drawRect(
-                            if (child.value) Color.Blue else Color.Green,
-                            Offset(100f, 20f),
-                            Size(160f, 70f),
-                        )
+                        drawRect(if (child.value) Color.Blue else Color.Green, Offset(100f, 20f), Size(160f, 70f))
                         val bounds = if (child.value) target.value else source
                         clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom) {
                             drawPath(
@@ -503,13 +495,7 @@ class SettingsPageMorphHostTest {
                         drawRect(Color.Black)
                         val bounds = if (child.value) target else source
                         drawPath(
-                            connectedRowBorderPath(
-                                bounds,
-                                RoundRect(bounds, 20f, 20f),
-                                true,
-                                true,
-                                1f,
-                            ),
+                            connectedRowBorderPath(bounds, RoundRect(bounds, 20f, 20f), true, true, 1f),
                             Color.White,
                             style =
                                 Stroke(1f),
@@ -795,7 +781,6 @@ class SettingsPageMorphHostTest {
             rule.runOnIdle { child.value = false }
             rule.onRoot().captureToImage()
             assertTrue((nativeHeader + nativeParent + nativeChild).all { it.isNotEmpty() })
-
             rule.runOnIdle {
                 page.pendingOrigin = source
                 assertTrue(page.begin(true, true, true, host))
@@ -963,11 +948,7 @@ class SettingsPageMorphHostTest {
                         with(page) { drawExternal(sourceContour, host, 0.5f, Color.Black) }
                     }.drawWithContent {
                         drawRect(Color.Black)
-                        drawRect(
-                            Color.Green,
-                            Offset(100f, 30f),
-                            Size(20f, 10f),
-                        )
+                        drawRect(Color.Green, Offset(100f, 30f), Size(20f, 10f))
                         drawRect(
                             Color.White,
                             destination.topLeft,
@@ -988,13 +969,7 @@ class SettingsPageMorphHostTest {
     private fun outlinedContour(
         bounds: Rect,
         host: Rect,
-    ) = SettingsContour(
-        bounds,
-        RoundRect(bounds),
-        host,
-        Color.White,
-        2f,
-    )
+    ) = SettingsContour(bounds, RoundRect(bounds), host, Color.White, 2f)
 
     private fun SettingsPageMorph.reportOutlinedDestination(
         token: Any,
@@ -1029,11 +1004,7 @@ class SettingsPageMorphHostTest {
                 Stroke(2f),
         )
         if (closing) {
-            drawRect(
-                Color.Green,
-                Offset(100f, 680f),
-                Size(20f, 10f),
-            )
+            drawRect(Color.Green, Offset(100f, 680f), Size(20f, 10f))
         }
     }
 
@@ -1050,9 +1021,7 @@ class SettingsPageMorphHostTest {
                     morph,
                     SettingsMorphColors(Color.Black, Color.Black, Color.Unspecified),
                 ),
-            ) {
-                Box(Modifier.fillMaxSize().background(color.value))
-            }
+            ) { Box(Modifier.fillMaxSize().background(color.value)) }
         }
         rule.onRoot().captureToImage()
         rule.runOnIdle {

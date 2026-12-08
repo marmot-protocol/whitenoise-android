@@ -11,13 +11,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,12 +39,10 @@ import org.robolectric.annotation.Config
 class ChatListProductionReorderTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val original = listOf("A", "B", "C", "D", "E", "F")
 
     /** Real preview/metadata measurement must not reverse a middle promotion's path. */
-    @Test
-    fun realMiddleRowAndDisplacedRowsMoveMonotonically() {
+    @Test fun realMiddleRowAndDisplacedRowsMoveMonotonically() {
         var ids by mutableStateOf(original)
         val state = mountRows { ids }
         composeRule.waitForIdle()
@@ -62,8 +67,7 @@ class ChatListProductionReorderTest {
     }
 
     /** A second promotion supersedes a running correction without losing the newest head. */
-    @Test
-    fun burstPromotionsSettleAtTheNewestRealRowWithoutAnotherSnap() {
+    @Test fun burstPromotionsSettleAtTheNewestRealRowWithoutAnotherSnap() {
         var ids by mutableStateOf(original)
         val state = mountRows { ids }
         composeRule.waitForIdle()
@@ -98,30 +102,28 @@ class ChatListProductionReorderTest {
         val appState = ChatRowPortFixtures.state(context)
         val rows = original.associateWith(::realChatListMotionRow)
         var listState: LazyListState? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.fillMaxSize()) {
-                    val currentListState = rememberLazyListState()
-                    listState = currentListState
-                    ChatListHeadReorderMotionHarness(
-                        itemIds = ids(),
-                        listState = currentListState,
-                        rowHeight = 48.dp,
-                        rowContent = { id, modifier, enabled ->
-                            // Measure the whole lazy item, outside Material's internal content padding.
-                            Box(modifier) {
-                                ChatRow(
-                                    item = rows.getValue(id),
-                                    appState = appState,
-                                    onClick = {},
-                                    onOpenProfile = {},
-                                    interactionsEnabled = enabled,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface(Modifier.fillMaxSize()) {
+                val currentListState = rememberLazyListState()
+                listState = currentListState
+                ChatListHeadReorderMotionHarness(
+                    itemIds = ids(),
+                    listState = currentListState,
+                    rowHeight = 48.dp,
+                    rowContent = { id, modifier, enabled ->
+                        // Measure the whole lazy item, outside Material's internal content padding.
+                        Box(modifier) {
+                            ChatRow(
+                                item = rows.getValue(id),
+                                appState = appState,
+                                onClick = {},
+                                onOpenProfile = {},
+                                interactionsEnabled = enabled,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    },
+                )
             }
         }
         return { checkNotNull(listState) }
@@ -135,6 +137,42 @@ class ChatListProductionReorderTest {
             .coordinates
             .boundsInRoot()
             .top
+    }
+
+    /** Input is admitted on the first frame; Back retires it without clearing caller-owned query. */
+    @Test fun rapidSearchBackKeepsOneFieldAndTheExistingQueryOwner() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appState = ChatRowPortFixtures.state(context)
+        val open = mutableStateOf(false)
+        val query = mutableStateOf("existing")
+        val requester = FocusRequester()
+        composeRule.setUiOtherContent {
+            ChatListTopBar(
+                appState = appState,
+                searchOpen = open.value,
+                searchQuery = query.value,
+                searchFocusRequester = requester,
+                onSearchQueryChange = { query.value = it },
+                onSearchOpen = { open.value = true },
+                onSearchClose = { open.value = false },
+                onMic = {},
+                onOpenSettings = {},
+                onSwitchAccount = {},
+            )
+        }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chat_list_search_open)).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        composeRule.onNodeWithTag("chats.searchField").performTextReplacement("retained query")
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        assertEquals("retained query", query.value)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chat_list_search_open)).performClick()
+        composeRule.mainClock.advanceTimeBy(240)
+        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        assertEquals("retained query", query.value)
     }
 }
 

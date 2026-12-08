@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.SystemFolderKind
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,26 +72,21 @@ class ChatFolderPillsBehaviorTest {
         val chips = listOf(homeChip) + folders()
         var selected by mutableStateOf<String?>(null)
         var conversationOpen by mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    if (!conversationOpen) {
-                        ChatFolderPills(chips, selected, { selected = it }, {}, {})
-                    }
+        composeRule.setUiOtherContent {
+            Surface {
+                if (!conversationOpen) {
+                    ChatFolderPills(chips, selected, { selected = it }, {}, {})
                 }
             }
         }
-
         val home = composeRule.onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG)
         val folder = composeRule.onNodeWithTag(chatListFilterChipTag("folder-0"))
         folder.performClick().assertIsSelected()
         val homeLeftBefore = home.assertIsDisplayed().getUnclippedBoundsInRoot().left
         val folderLeftBefore = folder.getUnclippedBoundsInRoot().left
-
         composeRule.runOnIdle { conversationOpen = true }
         home.assertDoesNotExist()
         composeRule.runOnIdle { conversationOpen = false }
-
         val strip = composeRule.onNodeWithTag("chats.folders").getUnclippedBoundsInRoot()
         val homeBounds = home.assertIsDisplayed().getUnclippedBoundsInRoot()
         val folderBounds = folder.assertIsDisplayed().assertIsSelected().getUnclippedBoundsInRoot()
@@ -103,14 +99,11 @@ class ChatFolderPillsBehaviorTest {
     /** A long folder name at large text size leaves room for the capped count on its first baseline. */
     @Test fun cappedCountAlignsWithLongFolderName() {
         val label = "Long folder name ".repeat(5).trimEnd()
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                Surface {
-                    ChatFolderPill(label, selected = true, tag = "counted-folder", onClick = {}, trailingCount = 125)
-                }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            Surface {
+                ChatFolderPill(label, selected = true, tag = "counted-folder", onClick = {}, trailingCount = 125)
             }
         }
-
         val name = composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
         val count = composeRule.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
         val nameBaseline = name.getUnclippedBoundsInRoot().top + name.getAlignmentLinePosition(FirstBaseline)
@@ -119,7 +112,6 @@ class ChatFolderPillsBehaviorTest {
         assertEquals(nameBaseline.value, countBaseline.value, 1f)
     }
 
-    /** Initially selected distant folder is revealed and explicit chats resets selection. */
     @Test fun distantFolderIsRevealedAndChatsResetsSelection() = checkDistantSelection(rtl = false)
 
     /** Selected folder is revealed at the logical trailing edge in RTL. */
@@ -168,7 +160,6 @@ class ChatFolderPillsBehaviorTest {
         assertEquals(1, selections)
     }
 
-    /** Reordered selected folder remains visible and retap does not toggle off. */
     @Test fun reorderedSelectedFolderRemainsVisibleAndRetapDoesNotToggleOff() {
         var chips by mutableStateOf(folders())
         var selected by mutableStateOf<String?>("folder-1")
@@ -184,23 +175,20 @@ class ChatFolderPillsBehaviorTest {
         assertEquals("folder-1", selected)
     }
 
-    /** Current edit and manage callbacks keep exact folder selection, and the manage button is full size. */
     @Test fun currentEditAndManageCallbacksKeepExactFolderSelection() {
         var latest by mutableStateOf(false)
         var selected: String? = "folder-0"
         val edits = mutableListOf<String>()
         var managed = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatFolderPills(
-                        folders().take(1),
-                        selected,
-                        { selected = it },
-                        onEditFolder = if (latest) ({ edits += "current:$it" }) else ({ edits += "old:$it" }),
-                        onFolders = { managed++ },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFolderPills(
+                    folders().take(1),
+                    selected,
+                    { selected = it },
+                    onEditFolder = if (latest) ({ edits += "current:$it" }) else ({ edits += "old:$it" }),
+                    onFolders = { managed++ },
+                )
             }
         }
         composeRule.runOnIdle { latest = true }

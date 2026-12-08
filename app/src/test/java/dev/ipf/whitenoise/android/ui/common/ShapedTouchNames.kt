@@ -171,7 +171,6 @@ private data class ScopedParameters(
 
 /** The characters after which a multiline `^` can match: Java's line terminators. */
 private val lineTerminators = charArrayOf('\n', '\r', '\u0085', '\u2028', '\u2029')
-
 private val importDirective =
     Regex("""^\s*import\s+([\w.]+(?:\.\*)?)(?:\s+as\s+(\w+))?\s*$""", RegexOption.MULTILINE)
 

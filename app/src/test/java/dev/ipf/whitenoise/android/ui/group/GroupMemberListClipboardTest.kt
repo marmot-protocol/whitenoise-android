@@ -10,15 +10,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.ConversationOpenContext
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.ShellChatDetailsSubScreens
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavEvent
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,8 +31,7 @@ class GroupMemberListClipboardTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun changingChatsPreventsTheRetainedScreenFromCopying() {
+    @Test fun changingChatsPreventsTheRetainedScreenFromCopying() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         val holder = MainShellStateHolder(appState(context), SavedStateHandle())
@@ -42,27 +39,23 @@ class GroupMemberListClipboardTest {
         val destination = ChatDetailsDestination.GroupInfo
         val buildStarted = CompletableDeferred<Unit>()
         val result = CompletableDeferred<String>()
-
         holder.shellNavigator.dispatch(openChat("first"))
         subScreens.open(destination)
         assertEquals(destination, subScreens.current)
         clipboard.setPrimaryClip(ClipData.newPlainText("existing", "Keep this"))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupInfoScreen(
-                    groupIdHex = "first",
-                    nostrGroupIdHex = "nostr",
-                    memberCount = 2,
-                    buildMemberList = {
-                        buildStarted.complete(Unit)
-                        result.await()
-                    },
-                    onBack = subScreens::close,
-                    canCopyMemberList = { subScreens.isActive(destination) },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GroupInfoScreen(
+                groupIdHex = "first",
+                nostrGroupIdHex = "nostr",
+                memberCount = 2,
+                buildMemberList = {
+                    buildStarted.complete(Unit)
+                    result.await()
+                },
+                onBack = subScreens::close,
+                canCopyMemberList = { subScreens.isActive(destination) },
+            )
         }
-
         val copy = composeRule.onNodeWithTag(GROUP_INFO_COPY_MEMBER_LIST_TAG)
         copy.performClick()
         composeRule.waitUntil { buildStarted.isCompleted }
@@ -87,21 +80,5 @@ class GroupMemberListClipboardTest {
             ShellRoute.Conversation("account", id, ConversationOpenContext()),
         )
 
-    private fun appState(context: Context) =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = null,
-        )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun appState(context: Context) = UiOtherFixtures.appState(context, null)
 }

@@ -14,26 +14,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListAvatarFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -41,8 +37,9 @@ import dev.ipf.whitenoise.android.state.emptyChatRowPreview
 import dev.ipf.whitenoise.android.state.emptyGroupRecord
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.account.otherAccountAvatarTag
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,12 +55,10 @@ import org.robolectric.annotation.Config
 class AccountSwitchFirstFrameTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** A populated local snapshot is visible before live convergence replaces its row. */
-    @Test
-    fun targetSnapshotIsTheFirstFrameAndLiveConvergenceUpdatesItInPlace() {
+    @Test fun targetSnapshotIsTheFirstFrameAndLiveConvergenceUpdatesItInPlace() {
         val appState = testAppState()
         val controller =
             ChatsController(
@@ -73,21 +68,17 @@ class AccountSwitchFirstFrameTest {
                 initialLocalSnapshot = snapshot(row(title = CACHED_TITLE)),
             )
         appState.attachChatsController(controller)
-
         assertFalse("the target controller must be locally ready before composition", controller.isLoading)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatsScreen(
-                        appState = appState,
-                        controller = controller,
-                        onOpenSettings = {},
-                        onOpenGroup = { _, _, _, _ -> },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatsScreen(
+                    appState = appState,
+                    controller = controller,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                )
             }
         }
-
         composeRule.onNodeWithText(CACHED_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.connectivity_connecting)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.connectivity_connected)).assertDoesNotExist()
@@ -95,10 +86,7 @@ class AccountSwitchFirstFrameTest {
         composeRule
             .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertCountEquals(0)
-
-        composeRule.runOnIdle {
-            controller.applyChatListRow(row(title = CONVERGED_TITLE, updatedAt = 2uL))
-        }
+        composeRule.runOnIdle { controller.applyChatListRow(row(title = CONVERGED_TITLE, updatedAt = 2uL)) }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(CONVERGED_TITLE).fetchSemanticsNodes().isNotEmpty()
         }
@@ -107,13 +95,11 @@ class AccountSwitchFirstFrameTest {
         composeRule
             .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertCountEquals(0)
-
         controller.onCleared()
     }
 
     /** The atomic 0.9.20 presentation is visible before live convergence can emit. */
-    @Test
-    fun selectedPresentationOwnsTheFirstAccountSwitchFrame() {
+    @Test fun selectedPresentationOwnsTheFirstAccountSwitchFrame() {
         val appState = testAppState()
         val rawRow = row(title = "").copy(groupName = "")
         val presentation =
@@ -146,29 +132,23 @@ class AccountSwitchFirstFrameTest {
                     ),
             )
         appState.attachChatsController(controller)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatsScreen(
-                        appState = appState,
-                        controller = controller,
-                        onOpenSettings = {},
-                        onOpenGroup = { _, _, _, _ -> },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatsScreen(
+                    appState = appState,
+                    controller = controller,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                )
             }
         }
-
         composeRule.onNodeWithText(PRESENTED_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.unknown)).assertDoesNotExist()
-
         controller.onCleared()
     }
 
     /** The target account's complete cached identity owns its first composition. */
-    @Test
-    fun completeTargetIdentitySnapshotOwnsTheFirstComposition() =
+    @Test fun completeTargetIdentitySnapshotOwnsTheFirstComposition() =
         runBlocking {
             val appState = identityAppState()
             val snapshot = completeIdentitySnapshot()
@@ -184,7 +164,6 @@ class AccountSwitchFirstFrameTest {
                     initialLocalSnapshot = snapshot,
                 )
             appState.attachChatsController(controller)
-
             val firstItems = controller.items.associateBy { it.id }
             assertFalse("the complete target snapshot must publish synchronously", controller.isLoading)
             org.junit.Assert.assertEquals(TARGET_NAMED_AVATAR, firstItems.getValue(NAMED_GROUP_ID).group.avatarUrl)
@@ -194,43 +173,7 @@ class AccountSwitchFirstFrameTest {
             )
             org.junit.Assert.assertEquals(PEER_ID, chatListItemAvatarAccount(firstItems.getValue(DIRECT_GROUP_ID)))
             org.junit.Assert.assertEquals(PEER_AVATAR, appState.avatarUrl(PEER_ID))
-
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    Surface {
-                        ChatsScreen(
-                            appState = appState,
-                            controller = controller,
-                            onOpenSettings = {},
-                            onOpenGroup = { _, _, _, _ -> },
-                        )
-                    }
-                }
-            }
-
-            composeRule.onNodeWithText(TARGET_NAMED_TITLE).assertIsDisplayed()
-            composeRule.onNodeWithText(PEER_NAME).assertIsDisplayed()
-            composeRule.onNodeWithTag("chats.switchProfile").assertIsDisplayed()
-            composeRule.onNodeWithContentDescription(ACCOUNT_A_NAME, substring = true).assertIsDisplayed()
-            composeRule.onNodeWithText(OLD_ACCOUNT_CHAT_TITLE).assertDoesNotExist()
-            composeRule.onNodeWithText(context.getString(R.string.chat_rows_no_chats_title)).assertDoesNotExist()
-
-            controller.onCleared()
-        }
-
-    /** A missing snapshot keeps truthful loading and error states instead of a false empty list. */
-    @Test
-    fun missingTargetSnapshotShowsRealLoadingThenErrorFallbacks() {
-        val appState = testAppState()
-        val controller =
-            ChatsController(
-                appState = appState,
-                initialAccountRef = TARGET_ACCOUNT,
-                memberSnapshotLoader = { _, _ -> emptyList() },
-            )
-        appState.attachChatsController(controller)
-        composeRule.setContent {
-            WhiteNoiseTheme {
+            composeRule.setUiOtherContent {
                 Surface {
                     ChatsScreen(
                         appState = appState,
@@ -240,13 +183,39 @@ class AccountSwitchFirstFrameTest {
                     )
                 }
             }
+            composeRule.onNodeWithText(TARGET_NAMED_TITLE).assertIsDisplayed()
+            composeRule.onNodeWithText(PEER_NAME).assertIsDisplayed()
+            composeRule.onNodeWithTag("chats.switchProfile").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(ACCOUNT_A_NAME, substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText(OLD_ACCOUNT_CHAT_TITLE).assertDoesNotExist()
+            composeRule.onNodeWithText(context.getString(R.string.chat_rows_no_chats_title)).assertDoesNotExist()
+            controller.onCleared()
         }
 
+    /** A missing snapshot keeps truthful loading and error states instead of a false empty list. */
+    @Test fun missingTargetSnapshotShowsRealLoadingThenErrorFallbacks() {
+        val appState = testAppState()
+        val controller =
+            ChatsController(
+                appState = appState,
+                initialAccountRef = TARGET_ACCOUNT,
+                memberSnapshotLoader = { _, _ -> emptyList() },
+            )
+        appState.attachChatsController(controller)
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatsScreen(
+                    appState = appState,
+                    controller = controller,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                )
+            }
+        }
         composeRule
             .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertCountEquals(1)
         composeRule.onNodeWithText(context.getString(R.string.chat_rows_no_chats_title)).assertDoesNotExist()
-
         composeRule.runOnIdle {
             controller.publishInitialLoadFailureForTest(
                 ErrorPresentation(
@@ -255,20 +224,17 @@ class AccountSwitchFirstFrameTest {
                 ),
             )
         }
-
         composeRule.onNodeWithText(context.getString(R.string.couldnt_load_chats)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.error_try_again)).assertIsDisplayed()
         composeRule
             .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertCountEquals(0)
         composeRule.onNodeWithText(context.getString(R.string.chat_rows_no_chats_title)).assertDoesNotExist()
-
         controller.onCleared()
     }
 
     /** A completed zero-row snapshot paints the target empty state on its first composition. */
-    @Test
-    fun locallyReadyEmptyTargetOwnsTheFirstFrameWithoutLoadingOrSourceRows() {
+    @Test fun locallyReadyEmptyTargetOwnsTheFirstFrameWithoutLoadingOrSourceRows() {
         val appState = testAppState()
         val emptyTarget =
             AccountSwitchLocalSnapshot(
@@ -287,20 +253,16 @@ class AccountSwitchFirstFrameTest {
                 initialLocalSnapshot = emptyTarget,
             )
         appState.attachChatsController(controller)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatsScreen(
-                        appState = appState,
-                        controller = controller,
-                        onOpenSettings = {},
-                        onOpenGroup = { _, _, _, _ -> },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatsScreen(
+                    appState = appState,
+                    controller = controller,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                )
             }
         }
-
         composeRule.onNodeWithText(context.getString(R.string.chat_rows_no_chats_title)).assertIsDisplayed()
         composeRule.onNodeWithText(OLD_ACCOUNT_CHAT_TITLE).assertDoesNotExist()
         composeRule
@@ -311,13 +273,11 @@ class AccountSwitchFirstFrameTest {
             assertEquals(true, controller.hasLoadedLocalSnapshot)
             assertEquals(0, controller.items.size)
         }
-
         controller.onCleared()
     }
 
     /** The chat-list toggle delegates to the shell's request-owned account handoff. */
-    @Test
-    fun homeQuickToggleDelegatesToTheRequestOwnedTransitionHandoff() =
+    @Test fun homeQuickToggleDelegatesToTheRequestOwnedTransitionHandoff() =
         runBlocking {
             val appState = identityAppState()
             val snapshot = completeIdentitySnapshot()
@@ -331,21 +291,17 @@ class AccountSwitchFirstFrameTest {
                 )
             appState.attachChatsController(controller)
             var requestedAccount: String? = null
-
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    Surface {
-                        ChatsScreen(
-                            appState = appState,
-                            controller = controller,
-                            onOpenSettings = {},
-                            onOpenGroup = { _, _, _, _ -> },
-                            onQuickSwitchToAccount = { requestedAccount = it },
-                        )
-                    }
+            composeRule.setUiOtherContent {
+                Surface {
+                    ChatsScreen(
+                        appState = appState,
+                        controller = controller,
+                        onOpenSettings = {},
+                        onOpenGroup = { _, _, _, _ -> },
+                        onQuickSwitchToAccount = { requestedAccount = it },
+                    )
                 }
             }
-
             composeRule
                 .onNodeWithTag(otherAccountAvatarTag(ACCOUNT_A), useUnmergedTree = true)
                 .performTouchInput { click() }
@@ -353,7 +309,6 @@ class AccountSwitchFirstFrameTest {
                 assertEquals(ACCOUNT_A, requestedAccount)
                 assertEquals(TARGET_ACCOUNT, appState.activeAccountRef)
             }
-
             controller.onCleared()
         }
 
@@ -383,20 +338,13 @@ class AccountSwitchFirstFrameTest {
             rows = listOf(named, direct, memberDerived),
             groups =
                 listOf(
-                    emptyGroupRecord(named).copy(
-                        name = TARGET_NAMED_TITLE,
-                        avatarUrl = TARGET_NAMED_AVATAR,
-                    ),
+                    emptyGroupRecord(named).copy(name = TARGET_NAMED_TITLE, avatarUrl = TARGET_NAMED_AVATAR),
                     emptyGroupRecord(direct),
                     emptyGroupRecord(memberDerived).copy(imageHashHex = TARGET_MEMBER_AVATAR_HASH),
                 ),
             memberIds =
                 listOf(
-                    AppGroupMemberIdsFfi(
-                        DIRECT_GROUP_ID,
-                        listOf(TARGET_ACCOUNT_HEX, PEER_ID),
-                        emptyList(),
-                    ),
+                    AppGroupMemberIdsFfi(DIRECT_GROUP_ID, listOf(TARGET_ACCOUNT_HEX, PEER_ID), emptyList()),
                     AppGroupMemberIdsFfi(
                         MEMBER_GROUP_ID,
                         listOf(TARGET_ACCOUNT_HEX, PEER_ID, MEMBER_OTHER_ID),
@@ -414,55 +362,31 @@ class AccountSwitchFirstFrameTest {
 
     /** Builds the app state fixture with the given number of accounts. */
     private fun testAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
+        UiOtherFixtures.appState(
+            context,
+            TARGET_ACCOUNT,
             accounts = listOf(activeAccount()),
-            activeAccountRef = TARGET_ACCOUNT,
         )
 
-    /** Builds an app state with one signed-in identity. */
     private fun identityAppState() =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { TARGET_ACCOUNT_HEX },
             accounts =
-                listOf(
-                    activeAccount(),
-                    account(ACCOUNT_A, ACCOUNT_A_HEX),
-                    account(WORK_ACCOUNT, WORK_ACCOUNT_HEX),
-                ),
+                listOf(activeAccount(), account(ACCOUNT_A, ACCOUNT_A_HEX), account(WORK_ACCOUNT, WORK_ACCOUNT_HEX)),
             activeAccountRef = TARGET_ACCOUNT,
             profileRefreshRequest = {},
         ).also { it.updateQuickAccountSwitching(true) }
 
     /** Returns the running target account the switch lands on. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = TARGET_ACCOUNT,
-            accountIdHex = TARGET_ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(TARGET_ACCOUNT, TARGET_ACCOUNT_HEX)
 
     /** Builds a running local-signing account summary with the given label and id. */
     private fun account(
         label: String,
         id: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = id,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = UiOtherFixtures.account(label, id)
 
     private fun profile(
         displayName: String,
@@ -496,48 +420,13 @@ class AccountSwitchFirstFrameTest {
         title: String,
         updatedAt: ULong = 1uL,
         groupId: String = GROUP_ID,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
-        title = title,
+    ) = UiOtherFixtures.chatListRow(groupId, title).copy(
         groupName = title,
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
         conversationCreatedAt = 1uL,
         activitySortAt = updatedAt,
         updatedAt = updatedAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val TARGET_ACCOUNT = "account-b"

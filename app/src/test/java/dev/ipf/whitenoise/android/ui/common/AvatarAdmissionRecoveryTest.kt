@@ -21,8 +21,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class AvatarAdmissionRecoveryTest {
     /** A decode refused for a busy admission group parks and retries only after the ownership generation changes. */
-    @Test
-    fun busyGroupRecoversOnlyAfterAnOwnershipChange() =
+    @Test fun busyGroupRecoversOnlyAfterAnOwnershipChange() =
         runTest {
             val generation = MutableStateFlow(0L)
             val drawable = ColorDrawable()
@@ -46,8 +45,7 @@ class AvatarAdmissionRecoveryTest {
      * A source that decodes to null counts as corrupt and returns after one attempt, without entering contention
      * recovery.
      */
-    @Test
-    fun corruptSourceDoesNotEnterContentionRecovery() =
+    @Test fun corruptSourceDoesNotEnterContentionRecovery() =
         runTest {
             var attempts = 0
             assertNull(
@@ -60,8 +58,7 @@ class AvatarAdmissionRecoveryTest {
         }
 
     /** Cancelling a decode parked on a busy group prevents any later decode attempt when ownership changes. */
-    @Test
-    fun cancellingParkedGroupPreventsLaterDecode() =
+    @Test fun cancellingParkedGroupPreventsLaterDecode() =
         runTest {
             val generation = MutableStateFlow(0L)
             var attempts = 0

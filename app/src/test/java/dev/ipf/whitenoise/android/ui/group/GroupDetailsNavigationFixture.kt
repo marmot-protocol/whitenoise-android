@@ -1,23 +1,18 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 
@@ -85,51 +80,18 @@ internal fun detailsGroup(
     disbanded: Boolean = false,
     relays: List<String> = emptyList(),
 ): AppGroupRecordFfi =
-    AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        groupIdHex = groupId,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
-        endpoint = "endpoint",
+    UiOtherFixtures.groupRecord(groupId, "nostr-$groupId").copy(
         name = name,
-        description = "",
         admins = if (admin) listOf(DETAILS_SELF_HEX) else listOf("member-b"),
         relays = relays,
-        nostrGroupIdHex = "nostr-$groupId",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia = encryptedMedia(),
-        archived = false,
         pendingConfirmation = pendingConfirmation,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
         disbanded = disbanded,
-        disbandRequest = null,
     )
 
 private fun encryptedMedia(): AppGroupEncryptedMediaComponentFfi =
-    AppGroupEncryptedMediaComponentFfi(
-        componentId = 0x8008u,
-        component = "marmot.group.encrypted-media.v1",
-        required = true,
-        version = EncryptedMediaVersionFfi.V1,
-        mediaFormat = "encrypted-media-v1",
-        allowedLocatorKinds = listOf("blossom-v1"),
-        defaultBlobEndpoints =
-            listOf(
-                AppBlobEndpointFfi(
-                    locatorKind = "blossom-v1",
-                    baseUrl = "https://blossom.primal.net",
-                ),
-            ),
+    UiOtherFixtures.encryptedMedia(
+        "https://blossom.primal.net",
     )
 
 internal fun detailsMember(
@@ -149,26 +111,13 @@ private fun testAppState(
 ): WhiteNoiseAppState =
     WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(GroupDetailsDraftPersistence()),
+        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
         accountIdHexResolver = { DETAILS_SELF_HEX },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = DETAILS_ACCOUNT_REF,
-                    accountIdHex = DETAILS_SELF_HEX,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(UiOtherFixtures.account(DETAILS_ACCOUNT_REF, DETAILS_SELF_HEX)),
         activeAccountRef = DETAILS_ACCOUNT_REF,
         initialMarmotRuntime = marmotRuntime,
         profileReader = { hex ->
-            memberNames[hex]?.let {
-                dev.ipf.marmotkit.UserProfileMetadataFfi(it, null, null, null, null, null, null)
-            }
+            memberNames[hex]?.let { dev.ipf.marmotkit.UserProfileMetadataFfi(it, null, null, null, null, null, null) }
         },
     )
 
@@ -176,15 +125,6 @@ internal data class GroupDetailsTestController(
     val appState: WhiteNoiseAppState,
     val controller: ConversationController,
 )
-
-private class GroupDetailsDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
 
 internal const val DETAILS_ACCOUNT_REF = "account-a"
 internal const val DETAILS_SELF_HEX = "self-a"

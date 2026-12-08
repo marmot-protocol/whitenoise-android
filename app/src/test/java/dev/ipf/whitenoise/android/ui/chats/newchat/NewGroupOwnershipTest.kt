@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.TestNip19
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
 import dev.ipf.whitenoise.android.ui.share.PEER_A
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChat
@@ -87,14 +88,12 @@ class NewGroupOwnershipTest {
     @Test fun submissionCallbackAccountChangeBlocksNativeCreate() {
         val state = state()
         var submitted = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewGroupSetupScreen(state, emptyList(), {}, { _, _ -> }, onCreateSubmitted = {
-                    submitted++
-                    state.replaceActiveAccountForTest("second")
-                    9L
-                })
-            }
+        composeRule.setUiOtherContent {
+            NewGroupSetupScreen(state, emptyList(), {}, { _, _ -> }, onCreateSubmitted = {
+                submitted++
+                state.replaceActiveAccountForTest("second")
+                9L
+            })
         }
         composeRule.onNodeWithTag("group_setup.name").performTextReplacement("Team")
         val action =
@@ -117,13 +116,11 @@ class NewGroupOwnershipTest {
         val selected = mutableStateListOf<RecipientSearch.Candidate>()
         var dismiss: (() -> Unit)? = null
         var scan: ((String) -> Unit)? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewGroupRecipientPickerScreen(state, selected, {}, {}, scannerContent = { close, deliver ->
-                    dismiss = close
-                    scan = deliver
-                })
-            }
+        composeRule.setUiOtherContent {
+            NewGroupRecipientPickerScreen(state, selected, {}, {}, scannerContent = { close, deliver ->
+                dismiss = close
+                scan = deliver
+            })
         }
         val scanLabel = context.getString(R.string.scan_qr_code)
         composeRule.onNodeWithContentDescription(scanLabel).performClick()

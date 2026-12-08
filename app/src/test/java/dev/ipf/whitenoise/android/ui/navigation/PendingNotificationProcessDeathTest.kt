@@ -38,7 +38,6 @@ import org.robolectric.annotation.Config
 class PendingNotificationProcessDeathTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
-
     private val application: WhiteNoiseApplication = ApplicationProvider.getApplicationContext()
     private val taskLaunch = Intent(application, MainActivity::class.java)
     private val activities = mutableListOf<ActivityController<MainActivity>>()
@@ -51,8 +50,7 @@ class PendingNotificationProcessDeathTest {
         )
 
     /** Restores a tap delivered to a running Activity once, without saving its unfinished reply. */
-    @Test
-    fun pendingWarmTapOpensItsChatOnceAfterProcessDeathWithoutReplyText() {
+    @Test fun pendingWarmTapOpensItsChatOnceAfterProcessDeathWithoutReplyText() {
         val fixture = ReturnFixture()
         val bootstrap = CompletableDeferred<Unit>()
         val app = fixture.appState
@@ -64,9 +62,7 @@ class PendingNotificationProcessDeathTest {
                 try {
                     exerciseTapWaitingForStartup(app)
                 } finally {
-                    activities
-                        .filterNot { it.get().isDestroyed }
-                        .forEach { it.pause().stop().destroy() }
+                    activities.filterNot { it.get().isDestroyed }.forEach { it.pause().stop().destroy() }
                 }
             }
         } finally {
@@ -84,14 +80,12 @@ class PendingNotificationProcessDeathTest {
         assertEquals("the live tap carries the reply", REPLY_TEXT, inbound(activity).target?.replyDraft?.text)
         val process = application.mainShellProcessState
         assertNull("the tap has not opened the conversation yet", process.selectedChat.value)
-
         val firstRestore = restoreAfterProcessDeath(activity)
         assertEquals("the pending tap must survive without reply text", destination, inbound(firstRestore).target)
         val restored = restoreAfterProcessDeath(firstRestore)
         assertEquals("a second restore still owes the pending tap", destination, inbound(restored).target)
         composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
         awaitCondition { process.selectedChat.value?.id == destination.groupIdHex && inbound(restored).target == null }
-
         Espresso.pressBack()
         awaitCondition { process.selectedChat.value == null && chatRowShown() }
         val again = restoreAfterProcessDeath(restored)

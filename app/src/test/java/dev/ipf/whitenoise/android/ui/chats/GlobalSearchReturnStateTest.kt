@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,9 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.StoreReader
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.keys
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
@@ -21,6 +24,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -36,8 +40,7 @@ class GlobalSearchReturnStateTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Back reattaches to the held session: loaded pages, cursor and query are there without another read. */
-    @Test
-    fun backReattachesToTheHeldSessionWithoutRereading() {
+    @Test fun backReattachesToTheHeldSessionWithoutRereading() {
         val store = StoreReader((0 until 60).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) })
         val holder = GlobalSearchResultsHolder()
         val query = GlobalSearchResultsQuery(needle = "hello")
@@ -49,12 +52,10 @@ class GlobalSearchReturnStateTest {
         val reads = store.queries.size
         val loaded = keys(opened)
         val cursor = opened.state.nextCursor
-
         // Opening a result disposes the chat list; Back composes it again for the same account and query.
         val returned = holder.obtain(ACCOUNT_A) { scope -> controller(store, scope) }
         returned.search(query)
         idleMain()
-
         assertSame(opened, returned)
         assertEquals(loaded, keys(returned))
         assertEquals(cursor, returned.state.nextCursor)
@@ -63,8 +64,7 @@ class GlobalSearchReturnStateTest {
     }
 
     /** A row deleted while the reader was in the opened chat never shows on Back: rows wait for the recheck. */
-    @Test
-    fun deletedRowNeverShowsOnBackBeforeItsRecheck() {
+    @Test fun deletedRowNeverShowsOnBackBeforeItsRecheck() {
         val store = StoreReader((0 until 3).map { record("g", "m$it", at = 100uL + it.toULong()) })
         val holder = GlobalSearchResultsHolder()
         val query = GlobalSearchResultsQuery(needle = "hello")
@@ -73,12 +73,10 @@ class GlobalSearchReturnStateTest {
         idleMain()
         holder.detach()
         store.replace("m1") { it.copy(deleted = true) }
-
         val returned = holder.obtain(ACCOUNT_A) { scope -> controller(store, scope) }
         assertEquals("unverified rows are not presented", null, returned.shownState(query))
         returned.refresh()
         idleMain()
-
         val shown = requireNotNull(returned.shownState(query)).results.map { it.key }
         assertEquals(listOf("g:m2", "g:m0"), shown)
         holder.close()
@@ -88,8 +86,7 @@ class GlobalSearchReturnStateTest {
      * A refresh that read the store before the reader left must not clear the stale mark: the reader may delete
      * the opened message meanwhile, and only a recheck launched after the return can confirm the rows.
      */
-    @Test
-    fun aRefreshInFlightAtDetachCannotConfirmTheRows() {
+    @Test fun aRefreshInFlightAtDetachCannotConfirmTheRows() {
         val store = StoreReader((0 until 3).map { record("g", "m$it", at = 100uL + it.toULong()) })
         val gate = CompletableDeferred<Unit>()
         var holdNext = false
@@ -110,12 +107,10 @@ class GlobalSearchReturnStateTest {
         holdNext = true
         session.refresh()
         idleMain()
-
         holder.detach()
         store.replace("m1") { it.copy(deleted = true) }
         gate.complete(Unit)
         idleMain()
-
         assertTrue("the earlier refresh did not confirm the rows", session.stale)
         assertEquals(null, session.shownState(query))
         session.refresh()
@@ -124,12 +119,8 @@ class GlobalSearchReturnStateTest {
         holder.close()
     }
 
-    /**
-     * A blocking native read cannot be cancelled. When it returns after the reader came back and a new recheck
-     * started, it must neither clear that recheck nor let a rejected recheck confirm the rows.
-     */
-    @Test
-    fun anUncancellableReadReturningLateCannotConfirmOrVoidTheRecheck() {
+    /** A blocking native read cannot be cancelled. */
+    @Test fun anUncancellableReadReturningLateCannotConfirmOrVoidTheRecheck() {
         val store = StoreReader((0 until 3).map { record("g", "m$it", at = 100uL + it.toULong()) })
         val gates = ArrayDeque<CompletableDeferred<Unit>>()
         val reader =
@@ -148,7 +139,6 @@ class GlobalSearchReturnStateTest {
         gates += oldRead
         session.refresh()
         idleMain()
-
         holder.detach()
         store.replace("m1") { it.copy(deleted = true) }
         gates += newRead
@@ -159,19 +149,13 @@ class GlobalSearchReturnStateTest {
         assertTrue("the late old read did not confirm the rows", session.stale)
         newRead.complete(Unit)
         idleMain()
-
         assertEquals(false, session.stale)
         assertEquals(listOf("g:m2", "g:m0"), requireNotNull(session.shownState(query)).results.map { it.key })
         holder.close()
     }
 
-    /**
-     * A recheck on Back is capped at a few batches, so in a long scrolled session it cannot reach every loaded row.
-     * Rows it did not reread are never shown unconfirmed: they return only as fresh pages, read before the stale
-     * mark clears, so a message deleted far down the list stays gone and the rest come back once each.
-     */
-    @Test
-    fun aCappedRecheckNeverShowsUnconfirmedRowsBeyondItsReach() {
+    /** A recheck on Back is capped at a few batches, so in a long scrolled session it cannot reach every loaded row. */
+    @Test fun aCappedRecheckNeverShowsUnconfirmedRowsBeyondItsReach() {
         val store = StoreReader((0 until 400).map { record("g", "m%03d".format(it), at = 1_000uL + it.toULong()) })
         val holder = GlobalSearchResultsHolder()
         val query = GlobalSearchResultsQuery(needle = "hello")
@@ -186,11 +170,9 @@ class GlobalSearchReturnStateTest {
         holder.detach()
         // The oldest rows sit far beyond what a capped recheck rereads from the head.
         store.replace("m005") { it.copy(deleted = true) }
-
         val returned = holder.obtain(ACCOUNT_A) { scope -> controller(store, scope) }
         returned.refresh()
         idleMain()
-
         val shown = requireNotNull(returned.shownState(query)).results.map { it.key }
         assertTrue("g:m005" !in shown)
         assertEquals(399, shown.size)
@@ -203,8 +185,7 @@ class GlobalSearchReturnStateTest {
      * A held session that never reached MDK's end stays hidden, read by read, until verification reaches its old
      * continuation, and then shows every surviving loaded row once without the row deleted beyond the cap.
      */
-    @Test
-    fun aCappedRecheckShortOfTheEndStaysHiddenUntilVerificationReachesTheOldContinuation() {
+    @Test fun aCappedRecheckShortOfTheEndStaysHiddenUntilVerificationReachesTheOldContinuation() {
         val store = StoreReader((0 until 600).map { record("g", "m%03d".format(it), at = 1_000uL + it.toULong()) })
         val permits = Channel<Unit>(Channel.UNLIMITED)
         var gated = false
@@ -227,7 +208,6 @@ class GlobalSearchReturnStateTest {
         holder.detach()
         // The oldest loaded rows sit beyond what a capped recheck rereads from the head.
         store.replace(loaded[390].removePrefix("g:")) { it.copy(deleted = true) }
-
         gated = true
         session.refresh()
         idleMain()
@@ -248,7 +228,6 @@ class GlobalSearchReturnStateTest {
             reads++
             assertTrue("verification never finished", reads < 100)
         }
-
         // Returning again must still verify through the original continuation, beyond the shortened loaded range.
         assertTrue(detachedDuringVerification)
         assertTrue(reads > GLOBAL_SEARCH_REFRESH_MAX_BATCHES)
@@ -261,8 +240,7 @@ class GlobalSearchReturnStateTest {
     }
 
     /** Retry after a failed verification page resumes where verification stopped instead of rereading the head. */
-    @Test
-    fun retryAfterAFailedVerificationPageResumesWhereItStopped() {
+    @Test fun retryAfterAFailedVerificationPageResumesWhereItStopped() {
         val store = StoreReader((0 until 600).map { record("g", "m%03d".format(it), at = 1_000uL + it.toULong()) })
         var failDeep = false
         val reader =
@@ -286,7 +264,6 @@ class GlobalSearchReturnStateTest {
         }
         val loaded = session.state.results.map { it.key }
         holder.detach()
-
         failDeep = true
         session.refresh()
         idleMain()
@@ -297,7 +274,6 @@ class GlobalSearchReturnStateTest {
         val readsBeforeRetry = store.queries.size
         session.retry()
         idleMain()
-
         assertTrue(store.queries[readsBeforeRetry].before != null)
         assertEquals(false, session.stale)
         assertEquals(loaded, requireNotNull(session.shownState(query)).results.map { it.key })
@@ -305,8 +281,7 @@ class GlobalSearchReturnStateTest {
     }
 
     /** A refresh queued behind a page in flight at detach is dropped with it, so it cannot confirm the rows. */
-    @Test
-    fun aQueuedRefreshAtDetachIsDropped() {
+    @Test fun aQueuedRefreshAtDetachIsDropped() {
         val store = StoreReader((0 until 60).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) })
         val gate = CompletableDeferred<Unit>()
         var holdNext = false
@@ -328,11 +303,9 @@ class GlobalSearchReturnStateTest {
         session.loadMore()
         idleMain()
         session.refresh()
-
         holder.detach()
         gate.complete(Unit)
         idleMain()
-
         assertTrue(session.stale)
         assertEquals(null, session.shownState(query))
         holder.close()
@@ -342,8 +315,7 @@ class GlobalSearchReturnStateTest {
      * A first page in flight at detach leaves no rows to recheck, so it is dropped and Back searches again from
      * the start instead of waiting on a session that never shows results.
      */
-    @Test
-    fun aFirstPageInFlightAtDetachSearchesAgainOnReturn() {
+    @Test fun aFirstPageInFlightAtDetachSearchesAgainOnReturn() {
         val store = StoreReader((0 until 3).map { record("g", "m$it", at = 100uL + it.toULong()) })
         val (reader, gate) = GlobalSearchTestFixtures.holdingFirstRead(store)
         val holder = GlobalSearchResultsHolder()
@@ -351,25 +323,21 @@ class GlobalSearchReturnStateTest {
         val session = holder.obtain(ACCOUNT_A) { scope -> controller(reader, scope) }
         session.search(query)
         idleMain()
-
         holder.detach()
         store.replace("m1") { it.copy(deleted = true) }
         gate.complete(Unit)
         idleMain()
         assertEquals("the dropped page shows nothing", null, session.shownState(query))
-
         val returned = holder.obtain(ACCOUNT_A) { scope -> controller(reader, scope) }
         returned.search(query)
         idleMain()
-
         assertSame(session, returned)
         assertEquals(listOf("g:m2", "g:m0"), requireNotNull(returned.shownState(query)).results.map { it.key })
         holder.close()
     }
 
     /** A failed recheck after Back shows a failure boundary with no rows, and Retry rechecks again. */
-    @Test
-    fun failedRecheckShowsNoUnverifiedRowsAndRetries() {
+    @Test fun failedRecheckShowsNoUnverifiedRowsAndRetries() {
         var failing = false
         val store = StoreReader((0 until 2).map { record("g", "m$it", at = 100uL + it.toULong()) })
         val reader =
@@ -384,13 +352,11 @@ class GlobalSearchReturnStateTest {
         idleMain()
         holder.detach()
         failing = true
-
         session.refresh()
         idleMain()
         val failed = requireNotNull(session.shownState(query))
         assertTrue(failed.failed)
         assertTrue("no unverified row is shown", failed.results.isEmpty())
-
         failing = false
         session.retry()
         idleMain()
@@ -399,16 +365,13 @@ class GlobalSearchReturnStateTest {
     }
 
     /** An account or runtime switch replaces the held session, and the old one can no longer publish. */
-    @Test
-    fun accountSwitchReplacesTheHeldSession() {
+    @Test fun accountSwitchReplacesTheHeldSession() {
         val store = StoreReader(listOf(record("g", "m", at = 1uL)))
         val holder = GlobalSearchResultsHolder()
         val first = holder.obtain(ACCOUNT_A) { scope -> controller(store, scope) }
         first.search(GlobalSearchResultsQuery(needle = "hello"))
         idleMain()
-
         val second = holder.obtain(ACCOUNT_B) { scope -> controller(store, scope) }
-
         assertNotSame(first, second)
         assertEquals(null, first.query)
         assertTrue(second.state.results.isEmpty())
@@ -416,25 +379,21 @@ class GlobalSearchReturnStateTest {
     }
 
     /** Leaving message results closes the held session, so the next search starts fresh. */
-    @Test
-    fun closingTheHolderEndsTheSession() {
+    @Test fun closingTheHolderEndsTheSession() {
         val store = StoreReader(listOf(record("g", "m", at = 1uL)))
         val holder = GlobalSearchResultsHolder()
         val first = holder.obtain(ACCOUNT_A) { scope -> controller(store, scope) }
         first.search(GlobalSearchResultsQuery(needle = "hello"))
         idleMain()
-
         holder.close()
         val next = holder.obtain(ACCOUNT_A) { scope -> controller(store, scope) }
-
         assertNotSame(first, next)
         assertEquals(null, first.query)
         holder.close()
     }
 
     /** The query and filters survive process recreation through the saved search state. */
-    @Test
-    fun queryAndFiltersSurviveProcessRecreation() {
+    @Test fun queryAndFiltersSurviveProcessRecreation() {
         val state =
             GlobalSearchState(
                 isOpen = true,
@@ -444,13 +403,10 @@ class GlobalSearchReturnStateTest {
                 dateFilterSelection = GlobalSearchDateFilterSelection.Last7Days,
                 contentFilterSelection = GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.TEXT)),
             )
-
         assertEquals(state, decodeGlobalSearchState(encodeGlobalSearchState(state)))
     }
 
-    /** An account switch keeps the query and account-independent filters and drops account-scoped ones. */
-    @Test
-    fun accountSwitchKeepsQueryAndDropsAccountScopedFilters() {
+    @Test fun accountSwitchKeepsQueryAndDropsAccountScopedFilters() {
         val state =
             GlobalSearchState(
                 isOpen = true,
@@ -459,17 +415,14 @@ class GlobalSearchReturnStateTest {
                 senderFilters = setOf(GlobalSearchSenderFilter("aa".repeat(32), "Alice")),
                 dateFilterSelection = GlobalSearchDateFilterSelection.Today,
             )
-
         val switched = GlobalSearchTransitions.reconcileAccountScope(state, GlobalSearchAccountScope.from("b", 1))
-
         assertEquals("gm", switched.query)
         assertEquals(GlobalSearchDateFilterSelection.Today, switched.dateFilterSelection)
         assertTrue(switched.senderFilters.isEmpty())
     }
 
     /** The result list's scroll anchor and the selected result survive saved-state restoration and rotation. */
-    @Test
-    fun scrollAnchorAndSelectedResultSurviveRestoration() {
+    @Test fun scrollAnchorAndSelectedResultSurviveRestoration() {
         val restoration = StateRestorationTester(composeRule)
         var viewport: GlobalSearchViewport? = null
         restoration.setContent {
@@ -484,9 +437,7 @@ class GlobalSearchReturnStateTest {
             current.listState(showArchived = false).requestScrollToItem(12, 30)
         }
         composeRule.waitForIdle()
-
         restoration.emulateSavedInstanceStateRestore()
-
         composeRule.runOnIdle {
             val restored = requireNotNull(viewport)
             assertEquals(GlobalSearchSelectedResult("group", "message"), restored.selection.selected)
@@ -513,5 +464,25 @@ class GlobalSearchReturnStateTest {
     private companion object {
         val ACCOUNT_A = "account-a" to 1
         val ACCOUNT_B = "account-b" to 1
+        const val ACCOUNT = "startup-account"
+    }
+
+    /** The session and its recheck effects compose while no runtime exists, and simply wait for one. */
+    @Test fun resultsSessionComposesBeforeTheRuntimeExists() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appState = UiOtherFixtures.appState(context, ACCOUNT)
+        assertEquals(null, appState.marmotOrNull())
+        var session: GlobalSearchResultsController? = null
+        composeRule.setContent {
+            session =
+                rememberGlobalSearchResults(
+                    appState = appState,
+                    account = ACCOUNT,
+                    query = GlobalSearchResultsQuery(needle = "gm"),
+                    enabled = true,
+                )
+        }
+        composeRule.waitForIdle()
+        assertNotNull("the session exists even without a runtime", session)
     }
 }

@@ -27,8 +27,7 @@ class ChatListFadeContinuityTest {
     val composeRule = createComposeRule()
 
     /** Folder keys retire gesture ownership without rebuilding the already-visible edge animation. */
-    @Test
-    fun folderKeyKeepsVisibleFadeAndFittingDestinationClearsIt() {
+    @Test fun folderKeyKeepsVisibleFadeAndFittingDestinationClearsIt() {
         val folder = mutableStateOf("all")
         val count = mutableStateOf(20)
         lateinit var motion: ScrollEdgeFadeMotion
@@ -36,10 +35,7 @@ class ChatListFadeContinuityTest {
             val list = rememberLazyListState()
             motion = rememberScrollEdgeFadeMotion("account-runtime")
             key(folder.value) {
-                LazyColumn(
-                    Modifier.size(240.dp, 160.dp).chatListEdgeFade(list, motion = motion),
-                    state = list,
-                ) {
+                LazyColumn(Modifier.size(240.dp, 160.dp).chatListEdgeFade(list, motion = motion), state = list) {
                     items(count.value) { Text("Row $it", Modifier.height(48.dp)) }
                 }
             }

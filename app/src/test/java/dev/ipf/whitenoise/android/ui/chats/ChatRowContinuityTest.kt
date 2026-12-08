@@ -32,6 +32,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,17 +72,14 @@ class ChatRowContinuityTest {
     }
 
     /** A read incoming row must retain the motion host and expose the latest count at its first frame. */
-    @Test
-    fun unreadArrivalRapidReplacementAndMarkReadKeepAuthoritativeSemantics() {
+    @Test fun unreadArrivalRapidReplacementAndMarkReadKeepAuthoritativeSemantics() {
         val item = mutableStateOf(ChatRowPortFixtures.item())
         var committedItem = item.value
         val appState = ChatRowPortFixtures.state(context)
         composeRule.setContent {
             val currentItem = item.value
             SideEffect { committedItem = currentItem }
-            WhiteNoiseTheme {
-                ChatRow(currentItem, appState, onClick = {}, onOpenProfile = {})
-            }
+            WhiteNoiseTheme { ChatRow(currentItem, appState, onClick = {}, onOpenProfile = {}) }
         }
         composeRule.mainClock.autoAdvance = false
         publishChange {
@@ -118,8 +116,7 @@ class ChatRowContinuityTest {
     }
 
     /** The row becomes the sole selection target before its leading column reaches the settled width. */
-    @Test
-    fun selectionReversalKeepsOneTargetAndMetadataWhileWidthMoves() {
+    @Test fun selectionReversalKeepsOneTargetAndMetadataWhileWidthMoves() {
         val selecting = mutableStateOf(false)
         var committedSelection = false
         val appState = ChatRowPortFixtures.state(context)
@@ -174,31 +171,28 @@ class ChatRowContinuityTest {
     }
 
     /** Real count, mention, delivery and timestamp slots remain within a selected RTL row at double text scale. */
-    @Test
-    fun selectedRtlProductionMetadataRetainsItsMeasuredTrailingBounds() {
+    @Test fun selectedRtlProductionMetadataRetainsItsMeasuredTrailingBounds() {
         val appState = ChatRowPortFixtures.state(context)
         val original = ChatRowPortFixtures.item(unread = true, delivery = ChatListMessageDeliveryStateFfi.DELIVERED)
         val item =
             original.copy(
                 projection = requireNotNull(original.projection).copy(unreadCount = 1_001uL, unreadMention = true),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val density = LocalDensity.current
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, 2f),
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                ) {
-                    ChatRow(
-                        item,
-                        appState,
-                        onClick = {},
-                        onOpenProfile = {},
-                        selectionMode = true,
-                        selected = true,
-                        modifier = Modifier.width(280.dp).testTag("row"),
-                    )
-                }
+        composeRule.setUiOtherContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                ChatRow(
+                    item,
+                    appState,
+                    onClick = {},
+                    onOpenProfile = {},
+                    selectionMode = true,
+                    selected = true,
+                    modifier = Modifier.width(280.dp).testTag("row"),
+                )
             }
         }
         val row = composeRule.onNodeWithTag("row").fetchSemanticsNode().boundsInRoot
@@ -233,8 +227,7 @@ class ChatRowContinuityTest {
     }
 
     /** Changing the live system policy settles the leading strip immediately, including a subsequent exit. */
-    @Test
-    fun liveReducedMotionSettlesSelectionWithoutWaitingForItsOldAnimation() {
+    @Test fun liveReducedMotionSettlesSelectionWithoutWaitingForItsOldAnimation() {
         val selecting = mutableStateOf(false)
         var committedSelection = false
         var observedAnimationsEnabled = true
@@ -248,13 +241,7 @@ class ChatRowContinuityTest {
                 observedAnimationsEnabled = animationsEnabled
             }
             WhiteNoiseTheme {
-                ChatRow(
-                    item,
-                    appState,
-                    onClick = {},
-                    onOpenProfile = {},
-                    selectionMode = currentSelection,
-                )
+                ChatRow(item, appState, onClick = {}, onOpenProfile = {}, selectionMode = currentSelection)
             }
         }
         val initial = titleLeft()
@@ -276,8 +263,7 @@ class ChatRowContinuityTest {
     }
 
     /** A manual unread mark exposes its current description immediately and removes it at mark-read. */
-    @Test
-    fun manualUnreadDotRetainsAuthoritativeSemanticsDuringExit() {
+    @Test fun manualUnreadDotRetainsAuthoritativeSemanticsDuringExit() {
         val original = ChatRowPortFixtures.item()
         val item = mutableStateOf(original)
         var committedItem = original
@@ -293,10 +279,7 @@ class ChatRowContinuityTest {
             item.value =
                 original.copy(
                     projection =
-                        requireNotNull(original.projection).copy(
-                            hasUnread = true,
-                            manuallyMarkedUnread = true,
-                        ),
+                        requireNotNull(original.projection).copy(hasUnread = true, manuallyMarkedUnread = true),
                 )
         }
         assertEquals(item.value, committedItem)
@@ -327,10 +310,7 @@ class ChatRowContinuityTest {
     private fun badge(count: Int): SemanticsNodeInteraction {
         val label = if (count > 999) "999+" else count.toString()
         val description = context.resources.getQuantityString(R.plurals.unread_messages_count, count, count)
-        return composeRule.onNode(
-            hasText(label) and hasContentDescription(description),
-            useUnmergedTree = true,
-        )
+        return composeRule.onNode(hasText(label) and hasContentDescription(description), useUnmergedTree = true)
     }
 
     /** Notify the same observer used by production; this fixture never touches a physical device. */

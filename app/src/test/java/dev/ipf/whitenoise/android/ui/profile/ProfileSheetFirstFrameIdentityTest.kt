@@ -6,41 +6,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The profile sheet must know its identity on its first composed frame (#1432).
- *
- * `ModalBottomSheet` animates toward the height it measures, so content that
- * only appears after a suspend resolver returns moves that target mid-animation
- * and reads as a stutter on open.
- *
- * These assert against the production source rather than a re-implementation of
- * the resolution order. `ProfileSheet` takes a concrete `WhiteNoiseAppState`
- * with no interface to fake and no injectable resolver seam, so a behavioural
- * test would have to reconstruct the ordering it is meant to be checking — and
- * would then pass even if the composable still initialised `hex` to null. The
- * repository already uses this pattern where no seam exists
- * (`ChatsScreenSelectionActionsCoverageTest`, `TtsMarkdownCallSiteCoverageTest`).
- */
+/** The profile sheet must know its identity on its first composed frame (#1432). */
 class ProfileSheetFirstFrameIdentityTest {
     private val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt")
-
     private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
-
     private val profileReaders = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
 
     /** The `hex` declaration, which is what decides the first frame. */
     private val hexDeclaration =
-        source
-            .lineSequence()
-            .first { it.contains("var hex by remember(npub)") }
+        source.lineSequence().first { it.contains("var hex by remember(npub)") }
 
-    /**
-     * The whole block introduced by [header], brace-balanced.
-     *
-     * Naive truncation at the first `}` would stop inside a nested lambda such
-     * as `?.also { hex = it }`, so anything added after it — a second resolver
-     * call, a retry — would escape these assertions.
-     */
+    /** The whole block introduced by [header], brace-balanced. */
     private fun balancedBlock(
         text: String,
         header: String,
@@ -62,16 +38,14 @@ class ProfileSheetFirstFrameIdentityTest {
 
     private val identityEffect get() = balancedBlock(source, "LaunchedEffect(npub) {")
 
-    @Test
-    fun identityIsSeededSynchronouslySoTheFirstFrameMeasuresTheSettledHeight() {
+    @Test fun identityIsSeededSynchronouslySoTheFirstFrameMeasuresTheSettledHeight() {
         assertTrue(
             "hex must be seeded from the synchronous decode; found: $hexDeclaration",
             hexDeclaration.contains("profileReferenceAccountIdHex(npub)"),
         )
     }
 
-    @Test
-    fun identityIsNotInitialisedToNull() {
+    @Test fun identityIsNotInitialisedToNull() {
         // The pre-fix form. Restoring it reintroduces the mid-animation height
         // change that #1432 is about, so pin it explicitly.
         assertFalse(
@@ -80,10 +54,8 @@ class ProfileSheetFirstFrameIdentityTest {
         )
     }
 
-    @Test
-    fun theSuspendResolverRunsOnlyWhenTheLocalDecodeFailed() {
+    @Test fun theSuspendResolverRunsOnlyWhenTheLocalDecodeFailed() {
         val effect = identityEffect
-
         // `hex ?:` is what stops the IO hop re-resolving an identity the local
         // decode already produced, and stops it reassigning identical state.
         assertTrue(
@@ -92,10 +64,8 @@ class ProfileSheetFirstFrameIdentityTest {
         )
     }
 
-    @Test
-    fun exactlyOneFallbackResolutionIsAttempted() {
+    @Test fun exactlyOneFallbackResolutionIsAttempted() {
         val effect = identityEffect
-
         // Keyed on npub with a single call site inside the effect, so an
         // unresolvable reference settles at null instead of retrying in a loop.
         assertEquals(
@@ -111,32 +81,23 @@ class ProfileSheetFirstFrameIdentityTest {
         )
     }
 
-    @Test
-    fun theExtractorSurvivesTheNestedLambdaInTheEffect() {
+    @Test fun theExtractorSurvivesTheNestedLambdaInTheEffect() {
         // Guards the assertions above: truncating at the first `}` would stop
         // inside `?.also { hex = it }` and hide anything added after it.
         val effect = identityEffect
-
         assertTrue("must span past the nested lambda", effect.contains("?.also { hex = it }"))
         assertTrue("must close the effect block", effect.trimEnd().endsWith("}"))
-        assertTrue(
-            "must reach the refreshProfile call at the end of the effect",
-            effect.contains("refreshProfile("),
-        )
+        assertTrue("must reach the refreshProfile call at the end of the effect", effect.contains("refreshProfile("))
     }
 
-    @Test
-    fun theSeedResolverIsThePureLocalDecodeAndNotASuspendCall() {
+    @Test fun theSeedResolverIsThePureLocalDecodeAndNotASuspendCall() {
         val reader = "fun AppProfilePresentations.profileReferenceAccountIdHex"
         val declaration =
             profileReaders
                 .substring(profileReaders.lastIndexOf('\n', profileReaders.indexOf(reader)) + 1)
                 .substringBefore("\n\n")
         val delegate =
-            appState
-                .lineSequence()
-                .first { it.contains("fun profileReferenceAccountIdHex") }
-
+            appState.lineSequence().first { it.contains("fun profileReferenceAccountIdHex") }
         assertFalse(
             "the seed must not suspend — it runs during composition; found: $declaration",
             declaration.contains("suspend"),

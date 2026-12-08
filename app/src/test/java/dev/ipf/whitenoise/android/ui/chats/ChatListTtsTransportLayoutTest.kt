@@ -56,32 +56,23 @@ class ChatListTtsTransportLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun transportOwnsSpaceAboveTheFirstClickableChatRow() {
+    @Test fun transportOwnsSpaceAboveTheFirstClickableChatRow() {
         var opened = 0
         render(onFirstRowClick = { opened += 1 })
-
         val transportBounds = composeRule.onNodeWithTag(TRANSPORT_TAG).getUnclippedBoundsInRoot()
         val firstRow = composeRule.onNodeWithTag(FIRST_ROW_TAG)
         val firstRowBounds = firstRow.getUnclippedBoundsInRoot()
-
         assertTrue(transportBounds.bottom <= firstRowBounds.top)
         firstRow.assertIsDisplayed().performClick()
         assertEquals(1, opened)
     }
 
-    @Test
-    fun activeTransportRemainsInFlowInDarkChatList() {
+    @Test fun activeTransportRemainsInFlowInDarkChatList() {
         render(darkTheme = true)
-
-        composeRule
-            .onNodeWithTag(ROOT_TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_tts_transport_dark.png")
+        composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/chat_list_tts_transport_dark.png")
     }
 
-    /** Active transport and newest row remain usable at large text in rtl. */
-    @Test
-    fun activeTransportAndNewestRowRemainUsableAtLargeTextInRtl() {
+    @Test fun activeTransportAndNewestRowRemainUsableAtLargeTextInRtl() {
         var opened = 0
         render(fontScale = 1.5f, layoutDirection = LayoutDirection.Rtl, onFirstRowClick = { opened++ })
         val transport = composeRule.onNodeWithTag(TRANSPORT_TAG).getUnclippedBoundsInRoot()
@@ -91,40 +82,28 @@ class ChatListTtsTransportLayoutTest {
         assertTrue(rowBounds.bottom <= composeRule.onNodeWithTag(ROOT_TAG).getUnclippedBoundsInRoot().bottom)
         firstRow.assertIsDisplayed().performClick()
         assertEquals(1, opened)
-
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/chat_list_tts_transport_large_rtl_light.png")
     }
 
-    @Test
-    fun activeTransportRemainsInFlowWhileChatsLoad() {
+    @Test fun activeTransportRemainsInFlowWhileChatsLoad() {
         render(state = ChatListFixtureState.Loading)
-
         capture("chat_list_tts_transport_loading_light.png")
     }
 
-    @Test
-    fun activeTransportRemainsInFlowAboveEmptyStateAtLargeTextInRtl() {
-        render(
-            state = ChatListFixtureState.Empty,
-            fontScale = 1.5f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
+    @Test fun activeTransportRemainsInFlowAboveEmptyStateAtLargeTextInRtl() {
+        render(state = ChatListFixtureState.Empty, fontScale = 1.5f, layoutDirection = LayoutDirection.Rtl)
         capture("chat_list_tts_transport_empty_large_rtl.png")
     }
 
-    @Test
-    fun activeTransportRemainsInFlowAboveLoadErrorInDarkTheme() {
+    @Test fun activeTransportRemainsInFlowAboveLoadErrorInDarkTheme() {
         render(state = ChatListFixtureState.Error, darkTheme = true)
-
         capture("chat_list_tts_transport_error_dark.png")
     }
 
     /** The notice remains visible above the empty state at large RTL text. */
-    @Test
-    fun historyNoticeAppearsAboveEmptyList() {
+    @Test fun historyNoticeAppearsAboveEmptyList() {
         render(
             state = ChatListFixtureState.Empty,
             showNotice = true,
@@ -136,8 +115,7 @@ class ChatListTtsTransportLayoutTest {
     }
 
     /** Scrolling chat rows cannot move the account-wide notice out of view. */
-    @Test
-    fun historyNoticeStaysVisibleWhenRowsScroll() {
+    @Test fun historyNoticeStaysVisibleWhenRowsScroll() {
         render(showNotice = true)
         composeRule.onNodeWithTag(CHAT_ROWS_TAG).performScrollToIndex(10)
         composeRule.onNodeWithTag(HISTORY_NOTICE_TAG).assertIsDisplayed()
@@ -153,9 +131,7 @@ class ChatListTtsTransportLayoutTest {
         showNotice: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides layoutDirection,
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 WhiteNoiseTheme(darkTheme = darkTheme, fontScale = fontScale) {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                         ChatListFixture(state, onFirstRowClick, showNotice)
@@ -166,9 +142,7 @@ class ChatListTtsTransportLayoutTest {
     }
 
     private fun capture(fileName: String) {
-        composeRule
-            .onNodeWithTag(ROOT_TAG)
-            .captureRoboImage("src/test/snapshots/$fileName")
+        composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$fileName")
     }
 }
 
@@ -228,10 +202,7 @@ private fun LoadedChatList(
             if (includeExtraRows) addAll((4..20).map { "Chat $it" })
         }
     LazyColumn(Modifier.fillMaxSize().testTag(CHAT_ROWS_TAG)) {
-        items(
-            items = chatTitles,
-            key = { it },
-        ) { title ->
+        items(items = chatTitles, key = { it }) { title ->
             ListItem(
                 headlineContent = { Text(title) },
                 supportingContent = { Text("A recent message preview") },
@@ -244,9 +215,7 @@ private fun LoadedChatList(
                 },
                 modifier =
                     if (title == "Design team") {
-                        Modifier
-                            .testTag(FIRST_ROW_TAG)
-                            .clickable(onClick = onFirstRowClick)
+                        Modifier.testTag(FIRST_ROW_TAG).clickable(onClick = onFirstRowClick)
                     } else {
                         Modifier
                     },

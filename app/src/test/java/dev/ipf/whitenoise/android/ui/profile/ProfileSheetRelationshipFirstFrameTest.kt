@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.BlockedUserFfi
@@ -22,9 +21,9 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -51,7 +50,6 @@ class ProfileSheetRelationshipFirstFrameTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var app: WhiteNoiseAppState? = null
-
     private val io = QueuedIo()
 
     @After
@@ -60,10 +58,8 @@ class ProfileSheetRelationshipFirstFrameTest {
     }
 
     /** A followed person's sheet offers Remove contact, enabled and without a spinner, on its first frame. */
-    @Test
-    fun followedPersonOpensOnRemoveContact() {
+    @Test fun followedPersonOpensOnRemoveContact() {
         show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
         // The next frame runs the confirmation effect; a seeded row must not turn into a spinner while it reads.
@@ -75,12 +71,10 @@ class ProfileSheetRelationshipFirstFrameTest {
     }
 
     /** While the confirmation read is still inside the binding, the seeded row stays usable and spinner-free. */
-    @Test
-    fun followedPersonKeepsRemoveContactWhileTheReadIsOut() {
+    @Test fun followedPersonKeepsRemoveContactWhileTheReadIsOut() {
         val runtime = FollowReadRuntime()
         val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION)
         show(followed = followed, native = runtime)
-
         composeRule.mainClock.advanceTimeByFrame()
         shadowOf(Looper.getMainLooper()).idle()
         check(io.hasPending) { "The confirmation read never left the main thread" }
@@ -94,19 +88,15 @@ class ProfileSheetRelationshipFirstFrameTest {
     }
 
     /** A read list that does not hold the person answers "not followed" at once, so Add contact is usable. */
-    @Test
-    fun unfollowedPersonOpensOnEnabledAddContact() {
+    @Test fun unfollowedPersonOpensOnEnabledAddContact() {
         show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
     }
 
     /** Another account's list must not answer for the active one: the row waits for the binding read instead. */
-    @Test
-    fun anotherAccountsFollowListDoesNotSeedTheRow() {
+    @Test fun anotherAccountsFollowListDoesNotSeedTheRow() {
         show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, "bob", CURRENT_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
     }
 
@@ -114,18 +104,14 @@ class ProfileSheetRelationshipFirstFrameTest {
      * A list read under another relationship revision, such as one read before a follow change whose refresh is still
      * out, must not offer the action that change replaced: the row waits for the binding read instead.
      */
-    @Test
-    fun followListFromAnotherRelationshipRevisionDoesNotSeedTheRow() {
+    @Test fun followListFromAnotherRelationshipRevisionDoesNotSeedTheRow() {
         show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, STALE_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
     }
 
     /** A blocked person's sheet offers Unblock, enabled, on its first frame. */
-    @Test
-    fun blockedPersonOpensOnUnblock() {
+    @Test fun blockedPersonOpensOnUnblock() {
         show(followed = FollowedPeople.None, blocked = true)
-
         assertRow(PROFILE_BLOCK_ACTION_TAG, R.string.profile_unblock)
         assertNoSpinner(PROFILE_BLOCK_ACTION_TAG)
         settle()
@@ -133,17 +119,12 @@ class ProfileSheetRelationshipFirstFrameTest {
     }
 
     /** A mirrored list that does not hold the person offers Block, enabled, on its first frame. */
-    @Test
-    fun unblockedPersonOpensOnEnabledBlock() {
+    @Test fun unblockedPersonOpensOnEnabledBlock() {
         show(followed = FollowedPeople.None, blocked = false)
-
         assertRow(PROFILE_BLOCK_ACTION_TAG, R.string.profile_block)
     }
 
-    /**
-     * Asserts the row tagged [rowTag] reads [label] and is [enabled]. The unmerged tree is read because the sheet's
-     * first frame merges the rows into an ancestor that the settled sheet does not.
-     */
+    /** Asserts the row tagged [rowTag] reads [label] and is [enabled]. */
     private fun assertRow(
         rowTag: String,
         label: Int,
@@ -186,9 +167,9 @@ class ProfileSheetRelationshipFirstFrameTest {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { TARGET_HEX },
-                accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, SELF_HEX, true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = native?.let { AppMarmotRuntime("profile-follow-read-test", it.marmot) },
                 marmotIoDispatcher = io,
@@ -233,7 +214,6 @@ class ProfileSheetRelationshipFirstFrameTest {
      */
     private class QueuedIo : CoroutineDispatcher() {
         private val tasks = ArrayDeque<Runnable>()
-
         val hasPending get() = tasks.isNotEmpty()
 
         override fun dispatch(
@@ -271,15 +251,6 @@ class ProfileSheetRelationshipFirstFrameTest {
                     else -> throw IllegalArgumentException("Marmot is not initialized")
                 }
             } as MarmotInterface
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

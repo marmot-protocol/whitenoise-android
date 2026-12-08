@@ -155,7 +155,6 @@ class QrScannerRouteTest {
     @Test fun disposedScannerRejectsLateScanCallback() {
         show(granted = true)
         composeRule.runOnIdle { visible.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             requireNotNull(scan)("late test payload")
             assertEquals(0, scans)
@@ -170,7 +169,6 @@ class QrScannerRouteTest {
         composeRule.runOnIdle {
             (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(QR_SCANNER_CONTENT_TAG).assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(false, visible.value)
@@ -189,7 +187,6 @@ class QrScannerRouteTest {
         }
     }
 
-    /** An accepted scan retires the camera at once and reaches the caller exactly once, after the exit motion. */
     @Test fun acceptedScanRetiresCameraBeforeDeliveringExactlyOnceAfterHide() {
         show(granted = true)
         composeRule.waitForIdle()

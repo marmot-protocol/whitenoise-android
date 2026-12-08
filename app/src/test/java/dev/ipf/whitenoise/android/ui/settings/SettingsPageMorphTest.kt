@@ -98,7 +98,6 @@ class SettingsPageMorphTest {
         page.reportRow(group, row, rowEndpoint)
         page.reportViewport(viewport, host)
         assertSame(original, page.presentedContours(host, 1f))
-
         page.reportRow(group, row, rowEndpoint.copy(bounds = first.copy(bottom = 180f)))
         val moved = requireNotNull(page.presentedContours(host, 1f))
         assertNotSame(original, moved)
@@ -123,7 +122,6 @@ class SettingsPageMorphTest {
             0f,
         )
         assertEquals(original.single().key, moved.single().key)
-
         val clipped = host.copy(top = 150f)
         page.reportViewport(viewport, clipped)
         assertEquals(clipped, page.presentedContours(host, 1f)?.single()?.viewport)

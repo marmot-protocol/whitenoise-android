@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signInTestAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -153,13 +153,11 @@ class AddProfileNativeEntryTest {
 
     /** Models the real caller removing the window on dismissal; no native readiness or account is fabricated. */
     private fun show(app: WhiteNoiseAppState) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (shown.value) {
-                    AddIdentitySheet(app) {
-                        dismissals++
-                        shown.value = false
-                    }
+        composeRule.setUiOtherContent {
+            if (shown.value) {
+                AddIdentitySheet(app) {
+                    dismissals++
+                    shown.value = false
                 }
             }
         }

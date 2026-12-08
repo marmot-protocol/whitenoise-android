@@ -81,7 +81,6 @@ class NotificationWholeAppRouteTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val harnesses = mutableListOf<Harness>()
 
@@ -96,36 +95,27 @@ class NotificationWholeAppRouteTest {
      * never draws a loading or chat-list surface between the tap and the conversation. A route that waits
      * for the bind, or one that deadlocks behind it, leaves the transcript hidden for as long as the bind is.
      */
-    @Test
-    fun conversationFirstFrameDoesNotWaitForTheHeldBroadBindAndNoIntermediateSurfaceDraws() {
+    @Test fun conversationFirstFrameDoesNotWaitForTheHeldBroadBindAndNoIntermediateSurfaceDraws() {
         val harness = Harness()
         harness.mount()
-
         harness.awaitCondition("the route never reached the conversation while the broad bind was held") {
             harness.handled.get() && harness.transcriptVisible()
         }
-
         assertEquals(NotificationScenario.TARGET_ACCOUNT_REF, harness.app.activeAccountRef)
         assertTrue("the broad bind must still be held", harness.gate.releaseActivation.count == 1L)
         harness.assertNoIntermediateSurface()
     }
 
     /** Releasing the held bind afterwards completes it without moving the reader off the conversation. */
-    @Test
-    fun releasingTheBroadBindAfterTheFirstFrameKeepsTheConversationAndLoadsTheChatList() {
+    @Test fun releasingTheBroadBindAfterTheFirstFrameKeepsTheConversationAndLoadsTheChatList() {
         val harness = Harness()
         harness.mount()
         harness.awaitCondition("the route never reached the conversation") {
             harness.handled.get() && harness.transcriptVisible()
         }
-
         harness.gate.releaseActivation.countDown()
-
         harness.awaitCondition("the chat list never finished its deferred bind") {
-            harness.shell.localProjectionAvailable(
-                harness.app.activeAccountRef,
-                harness.app.runtimeGeneration,
-            )
+            harness.shell.localProjectionAvailable(harness.app.activeAccountRef, harness.app.runtimeGeneration)
         }
         assertTrue("the conversation must stay selected", harness.shell.selectedChat.value != null)
         assertTrue(harness.transcriptVisible())
@@ -137,8 +127,7 @@ class NotificationWholeAppRouteTest {
      * deferred chat-list bind runs once the engine answers, and the app lands on the chat list instead of
      * a loading surface that never ends.
      */
-    @Test
-    fun backBeforeTheFirstFrameReleasesTheWindowAndLandsOnTheChatList() {
+    @Test fun backBeforeTheFirstFrameReleasesTheWindowAndLandsOnTheChatList() {
         val harness = Harness(holdTimeline = true)
         harness.mount()
         harness.awaitCondition("the conversation never opened behind the held timeline") {
@@ -149,13 +138,11 @@ class NotificationWholeAppRouteTest {
             "the priority window is held until the first frame",
             harness.shell.notificationFirstFrame.gate != null,
         )
-
         harness.pressBack()
         harness.awaitCondition("Back never released the priority window") {
             harness.shell.notificationFirstFrame.gate == null
         }
         harness.gate.releaseActivation.countDown()
-
         harness.awaitCondition("the chat list never appeared after Back") {
             WarmResumeTrace.renderedSurfaceFrames().lastOrNull()?.surface == WarmResumeRenderedSurface.ChatList
         }
@@ -163,16 +150,13 @@ class NotificationWholeAppRouteTest {
     }
 
     /** A repeated tap on the same message advances the request and keeps the conversation, with no loading frame. */
-    @Test
-    fun repeatedSameTargetTapKeepsTheConversationWithoutAnIntermediateSurface() {
+    @Test fun repeatedSameTargetTapKeepsTheConversationWithoutAnIntermediateSurface() {
         val harness = Harness()
         harness.mount()
         harness.awaitCondition("the first tap never reached the conversation") {
             harness.handled.get() && harness.transcriptVisible()
         }
-
         harness.tap(NotificationScenario.TARGET_ACCOUNT_REF)
-
         harness.awaitCondition("the repeated tap was never consumed") { harness.handledTargets.size >= 2 }
         harness.awaitCondition("the conversation left the screen after the repeated tap") {
             harness.transcriptVisible()
@@ -189,15 +173,12 @@ class NotificationWholeAppRouteTest {
      * A, then B, then A again before B can land: the newer request supersedes, B's priority window is
      * released, and the app ends on A's conversation instead of a loading surface owned by a dead request.
      */
-    @Test
-    fun aSupersedingTapForTheSourceAccountReleasesTheTargetsWindow() {
+    @Test fun aSupersedingTapForTheSourceAccountReleasesTheTargetsWindow() {
         val harness = Harness(preloadFinishesFirst = false)
         harness.mount()
         harness.awaitCondition("the target route never started") { harness.gate.preloadStarted.count == 0L }
-
         harness.tap(NotificationScenario.SOURCE_ACCOUNT_REF)
         harness.gate.releasePreload.countDown()
-
         harness.awaitCondition("the superseding tap never reached the conversation") {
             harness.handledTargets.any { it.startsWith(NotificationScenario.SOURCE_ACCOUNT_REF) } &&
                 harness.transcriptVisible()
@@ -208,17 +189,11 @@ class NotificationWholeAppRouteTest {
         assertEquals(NotificationScenario.SOURCE_ACCOUNT_REF, harness.app.activeAccountRef)
     }
 
-    /**
-     * The older target tap's exact preload is held while a newer tap for the source account opens its conversation.
-     * Releasing the retired read afterwards must not reopen the target, consume another acknowledgement, move the
-     * selection or claim a first-frame window: the newer route's state stays exactly as it was (#3309).
-     */
-    @Test
-    fun aHeldTargetPreloadReleasedAfterANewerTapLeavesTheNewerRouteUnchanged() {
+    /** The older target tap's exact preload is held while a newer tap for the source account opens its conversation. */
+    @Test fun aHeldTargetPreloadReleasedAfterANewerTapLeavesTheNewerRouteUnchanged() {
         val harness = Harness(preloadFinishesFirst = false)
         harness.mount()
         harness.awaitCondition("the target route never started") { harness.gate.preloadStarted.count == 0L }
-
         harness.tap(NotificationScenario.SOURCE_ACCOUNT_REF)
         harness.awaitCondition("the newer tap never reached its conversation and released its window") {
             harness.handledTargets.any { it.startsWith(NotificationScenario.SOURCE_ACCOUNT_REF) } &&
@@ -226,10 +201,8 @@ class NotificationWholeAppRouteTest {
                 harness.shell.notificationFirstFrame.gate == null
         }
         val before = harness.routeSnapshot()
-
         harness.gate.releasePreload.countDown()
         harness.awaitCondition("the retired preload never completed") { harness.gate.preloadCompleted.count == 0L }
-
         repeat(SETTLE_FRAMES) {
             harness.pumpFrame()
             assertEquals("a retired callback changed the newer route", before, harness.routeSnapshot())
@@ -239,14 +212,11 @@ class NotificationWholeAppRouteTest {
     }
 
     /** A tap for an account that does not exist fails the route: it says so and releases the priority window. */
-    @Test
-    fun aTapForAnUnknownAccountFailsTheRouteAndReleasesTheWindow() {
+    @Test fun aTapForAnUnknownAccountFailsTheRouteAndReleasesTheWindow() {
         val harness = Harness()
         harness.mount()
         harness.awaitCondition("the first route never settled") { harness.handled.get() && harness.transcriptVisible() }
-
         harness.tap("account-z")
-
         harness.awaitCondition("the failed tap was never consumed") { harness.handledTargets.size >= 2 }
         harness.awaitCondition("the failed route kept its priority window") {
             harness.shell.notificationFirstFrame.gate == null
@@ -259,8 +229,7 @@ class NotificationWholeAppRouteTest {
      * owns it, and that unmount is not what ends the priority window: the same window is still held under the
      * lock and after it, and only the conversation's first frame releases it.
      */
-    @Test
-    fun aLockBeforeTheFirstFrameUnmountsTheShellAndKeepsThePriorityWindow() {
+    @Test fun aLockBeforeTheFirstFrameUnmountsTheShellAndKeepsThePriorityWindow() {
         val harness = Harness(holdTimeline = true)
         harness.mount()
         harness.awaitCondition("the conversation never opened behind the held timeline") {
@@ -268,18 +237,15 @@ class NotificationWholeAppRouteTest {
         }
         val held = harness.heldWindow()
         assertTrue("the priority window is held until the first frame", held != null)
-
         composeRule.runOnIdle { harness.app.setAppLockScreenVisibleForTest(true) }
         harness.awaitCondition("the lock screen never showed") { harness.lockScreenShown() }
         repeat(SETTLE_FRAMES) { harness.pumpFrame() }
         assertFalse("the route may not keep the shell composed under the lock", harness.shellComposed())
         assertTrue("unmounting the shell must not release the window", harness.heldWindow() === held)
-
         composeRule.runOnIdle { harness.app.setAppLockScreenVisibleForTest(false) }
         harness.awaitCondition("the shell never returned after the lock") { harness.shellComposed() }
         assertTrue("the remount keeps the same window", harness.heldWindow() === held)
         assertFalse(harness.transcriptVisible())
-
         harness.releaseTimeline()
         harness.awaitCondition("the conversation never reached its first frame after the lock") {
             harness.transcriptVisible() && harness.heldWindow() == null
@@ -343,11 +309,7 @@ class NotificationWholeAppRouteTest {
             app.setAppInForeground(true)
         }
 
-        /**
-         * Mounts the whole app with the tap pending. The test clock is advanced one frame at a time by
-         * [pumpFrame], so each composition pass is one draw and a surface that exists for a single frame
-         * is still recorded, which is the granularity a device's draw listener has.
-         */
+        /** Mounts the whole app with the tap pending. */
         fun mount() {
             WarmResumeTrace.resetRenderedSurfaceFrames()
             composeRule.mainClock.autoAdvance = false
@@ -375,9 +337,7 @@ class NotificationWholeAppRouteTest {
         fun pressBack() {
             composeRule.mainClock.autoAdvance = true
             try {
-                composeRule
-                    .onNodeWithContentDescription(context.getString(R.string.back))
-                    .performClick()
+                composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
             } finally {
                 composeRule.mainClock.autoAdvance = false
             }
@@ -431,10 +391,7 @@ class NotificationWholeAppRouteTest {
             )
         }
 
-        /**
-         * Runs one frame of composition, then the draw callbacks the root registered. Robolectric never
-         * schedules the window's own traversal, so the draw dispatch is issued here, once per frame.
-         */
+        /** Runs one frame of composition, then the draw callbacks the root registered. */
         fun pumpFrame() {
             composeRule.mainClock.advanceTimeByFrame()
             ShadowLooper.idleMainLooper()
@@ -467,12 +424,7 @@ class NotificationWholeAppRouteTest {
             )
         }
 
-        /**
-         * The engine's chat-list seam: the target account's broad bind answers only once the test releases it.
-         * The wait runs on a worker thread, as the production seam's engine calls do through `marmotIo`. A bind
-         * that the shell launches from the main thread would otherwise block the test's own frame pump for the
-         * whole timeout, and the held bind is never released in some tests.
-         */
+        /** The engine's chat-list seam: the target account's broad bind answers only once the test releases it. */
         private fun chatListSeam() =
             ChatListLiveSubscriptions(
                 openChatListWindow = { account, view ->
@@ -548,7 +500,6 @@ class NotificationWholeAppRouteTest {
         override fun close() = Unit
     }
 
-    /** A group-record stream with no groups and no updates. */
     private object NoGroupRecords : ChatsSubscriptionHandle {
         /** No group records. */
         override fun snapshot(): List<AppGroupRecordFfi> = emptyList()

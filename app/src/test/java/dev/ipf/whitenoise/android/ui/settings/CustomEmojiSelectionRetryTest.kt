@@ -19,9 +19,8 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
@@ -54,8 +53,7 @@ class CustomEmojiSelectionRetryTest {
     @Test fun undecodableSelectionCanRetryTheSameUriAfterFileRecovery() = exercise(unreadable = false)
 
     /** Replacing the account while a selection read is blocked neither restarts nor publishes the old selection. */
-    @Test
-    fun accountReplacementDoesNotRestartOrPublishTheOldBlockedSelection() {
+    @Test fun accountReplacementDoesNotRestartOrPublishTheOldBlockedSelection() {
         val uri = Uri.parse("content://emoji-retry/blocked.png")
         val reads = AtomicInteger()
         val unblock = CountDownLatch(1)
@@ -72,7 +70,8 @@ class CustomEmojiSelectionRetryTest {
                 }
             }
         }
-        val app = WhiteNoiseAppState(context, DraftStore(EmptyDrafts), { null }, emptyList(), "emoji-account")
+        val app =
+            UiOtherFixtures.appState(context, "emoji-account")
         val picker = Picker()
         try {
             composeRule.setContent {
@@ -94,7 +93,6 @@ class CustomEmojiSelectionRetryTest {
             composeRule.waitForIdle()
             unblock.countDown()
             waitForSelection("blocked stream close", reads, app) { closed.get() }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("custom_emoji.name").assertDoesNotExist()
             composeRule.runOnIdle {
                 assertEquals("old URI must not restart under its replacement owner", 1, reads.get())
@@ -122,7 +120,8 @@ class CustomEmojiSelectionRetryTest {
                 ByteArrayInputStream(byteArrayOf(1, 2, 3))
             }
         }
-        val app = WhiteNoiseAppState(context, DraftStore(EmptyDrafts), { null }, emptyList(), "emoji-account")
+        val app =
+            UiOtherFixtures.appState(context, "emoji-account")
         val picker = Picker()
         try {
             composeRule.setContent {
@@ -141,7 +140,6 @@ class CustomEmojiSelectionRetryTest {
             waitForSelection("failed-selection notice", reads, app) {
                 app.toast?.title == AppText.Resource(R.string.custom_emoji_not_image)
             }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("custom_emoji.name").assertDoesNotExist()
             composeRule.runOnIdle { available.set(true) }
             composeRule.onNodeWithText(files).performClick()
@@ -160,12 +158,7 @@ class CustomEmojiSelectionRetryTest {
         }
     }
 
-    /**
-     * Waits for [condition], failing with the read count and app state at [boundary] on timeout. Every boundary
-     * here is reached on `Dispatchers.IO` or `Dispatchers.Default`, outside the Compose clock, so the bound is a
-     * liveness limit rather than the 1 s default — a loaded CI runner took longer than that to start the first read.
-     * The main looper is idled in the condition too, since `waitUntil` never idles it itself.
-     */
+    /** Waits for [condition], failing with the read count and app state at [boundary] on timeout. */
     private fun waitForSelection(
         boundary: String,
         reads: AtomicInteger,
@@ -198,17 +191,6 @@ class CustomEmojiSelectionRetryTest {
     private companion object {
         /** Bounds waits for work on background dispatchers, which the Compose test clock cannot advance. */
         const val BACKGROUND_WORK_TIMEOUT_MILLIS = 10_000L
-    }
-
-    private object EmptyDrafts : DraftPersistence {
-        /** Starts every run with no persisted drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes, the test never reads them back. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private class Picker :

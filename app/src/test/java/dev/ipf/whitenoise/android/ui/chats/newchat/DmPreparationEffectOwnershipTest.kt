@@ -24,8 +24,7 @@ class DmPreparationEffectOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Key replacement records the old unfinished ordinal even when its Deferreds are already cancelled. */
-    @Test
-    fun composeScopeCancellationBeforeReplacementKeepsOwnerAttribution() {
+    @Test fun composeScopeCancellationBeforeReplacementKeepsOwnerAttribution() {
         val records = mutableListOf<Map<String, Any>>()
         val interaction = DmCreationInteraction(records::add)
         val coordinator = NewMessageRecipientPreparationCoordinator()
@@ -61,13 +60,11 @@ class DmPreparationEffectOwnershipTest {
                 }
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(2, records.count { it["attempt"] == 0L && it["outcome"] == "start" })
             key.value = key.value.copy(retryKey = 1)
             Snapshot.sendApplyNotifications()
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             val ownerRecords = records.filter { it["phase"] == "owner" }
             assertEquals(1, ownerRecords.size)
@@ -78,7 +75,6 @@ class DmPreparationEffectOwnershipTest {
             mounted.value = false
             Snapshot.sendApplyNotifications()
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertTrue(disposed)
             assertEquals(1, records.count { it["phase"] == "owner" })

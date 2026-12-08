@@ -40,19 +40,15 @@ import java.io.OutputStream
 class MediaLibraryFileShareTest {
     @get:Rule
     val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** A file over the 32 MiB preview budget is streamed whole to the share sheet under its own name. */
-    @Test
-    fun fileLargerThanThePreviewBudgetIsStreamedWholeToTheShareSheet() =
+    @Test fun fileLargerThanThePreviewBudgetIsStreamedWholeToTheShareSheet() =
         runTest {
             clearSharedFiles()
             registerShareTarget(PDF)
             val source = PatternedPlaintext(ATTACHMENT_PRESENTATION_MAX_BYTES + CHUNK_BYTES + 7)
-
             shareLibraryFile(context, "account", row("report.pdf", PDF), "Share", currentRow = ::currentRow) { source }
-
             val uri = sharedStream(PDF)
             assertEquals("report.pdf", displayName(uri))
             assertEquals(source.size, streamedLengthMatchingPattern(uri))
@@ -61,31 +57,25 @@ class MediaLibraryFileShareTest {
         }
 
     /** An own pending item still held for upload shares its retained bytes. */
-    @Test
-    fun ownPendingRowSharesItsRetainedBytes() =
+    @Test fun ownPendingRowSharesItsRetainedBytes() =
         runTest {
             clearSharedFiles()
             registerShareTarget(PDF)
             val bytes = "retained upload bytes".encodeToByteArray()
-
             shareLibraryFile(
                 context,
                 "account",
                 row("draft.pdf", PDF, mine = true),
                 "Share",
                 currentRow = ::currentRow,
-            ) {
-                AttachmentPlaintext.Bytes(bytes)
-            }
-
+            ) { AttachmentPlaintext.Bytes(bytes) }
             val uri = sharedStream(PDF)
             assertEquals("draft.pdf", displayName(uri))
             assertArrayEquals(bytes, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
         }
 
     /** A row rebound to another attachment while its file is staged opens no share sheet and leaves no copy behind. */
-    @Test
-    fun rowReboundDuringStagingSharesNothingAndDeletesTheStagedFile() =
+    @Test fun rowReboundDuringStagingSharesNothingAndDeletesTheStagedFile() =
         runTest {
             clearSharedFiles()
             registerShareTarget(PDF)
@@ -93,7 +83,6 @@ class MediaLibraryFileShareTest {
             var mounted = sharedRow
             val staging = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-
             val sharing =
                 async {
                     runCatching {
@@ -108,15 +97,13 @@ class MediaLibraryFileShareTest {
             mounted = row("other.pdf", PDF, attachmentIndex = 1)
             release.complete(Unit)
             val failure = sharing.await()
-
             assertTrue("$failure", failure is CancellationException)
             assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
             assertTrue(sharedFiles().isEmpty())
         }
 
     /** A file removed from attachment history while it is staged opens no share sheet and leaves no copy behind. */
-    @Test
-    fun aFileRemovedFromHistoryDuringStagingSharesNothing() =
+    @Test fun aFileRemovedFromHistoryDuringStagingSharesNothing() =
         runTest {
             clearSharedFiles()
             registerShareTarget("image/png")
@@ -125,7 +112,6 @@ class MediaLibraryFileShareTest {
             val resolve = GroupAttachmentPager(history).libraryFileResolver { "account" }
             val shared = attachmentLibraryTiles(listOf(entry), "account").files.single()
             assertEquals(shared, resolve(shared))
-
             val failure =
                 runCatching {
                     shareLibraryFile(context, "account", shared, "Share", currentRow = { resolve(shared) }) {
@@ -134,25 +120,20 @@ class MediaLibraryFileShareTest {
                         AttachmentPlaintext.Bytes("secret".encodeToByteArray())
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is CancellationException)
             assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /** A row recomposed with fresh data for the same attachment still shares it. */
-    @Test
-    fun rowRecomposedForTheSameAttachmentStillShares() =
+    @Test fun rowRecomposedForTheSameAttachmentStillShares() =
         runTest {
             clearSharedFiles()
             registerShareTarget(PDF)
             val sharedRow = row("report.pdf", PDF)
             val recomposed = sharedRow.copy(recordedAt = 2uL)
-
             shareLibraryFile(context, "account", sharedRow, "Share", currentRow = { recomposed }) {
                 AttachmentPlaintext.Bytes("bytes".encodeToByteArray())
             }
-
             assertEquals("report.pdf", displayName(sharedStream(PDF)))
         }
 
@@ -181,25 +162,19 @@ class MediaLibraryFileShareTest {
     }
 
     /** The row's Share reads the streamed attachment source, never the budgeted whole-file byte transfer. */
-    @Test
-    fun fileRowShareUsesTheStreamedSourceInsteadOfTheBudgetedByteTransfer() {
+    @Test fun fileRowShareUsesTheStreamedSourceInsteadOfTheBudgetedByteTransfer() {
         val source = mediaLibrarySource()
         val start = "internal fun FileLibraryRow("
         val end = "internal fun rememberRelativeTimestamp("
         assertTrue(start in source)
         assertTrue(end in source.substringAfter(start))
         val row =
-            source
-                .substringAfter(start)
-                .substringBefore(end)
-                .replace(Regex("\\s+"), " ")
-
+            source.substringAfter(start).substringBefore(end).replace(Regex("\\s+"), " ")
         val share =
             librarySource("LibraryFileShare.kt")
                 .substringAfter("internal fun rememberLibraryFileShares(")
                 .substringBefore("internal suspend fun shareLibraryFile(")
                 .replace(Regex("\\s+"), " ")
-
         assertTrue("shares.start(row)" in row)
         assertTrue("shareLibraryFile(" in share)
         assertTrue("attachmentSource(controller, row.messageIdHex," in share)

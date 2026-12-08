@@ -16,26 +16,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -55,7 +47,6 @@ import java.util.concurrent.TimeUnit
 class ChatsScreenFolderSelectionRecompositionTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Before
@@ -75,17 +66,15 @@ class ChatsScreenFolderSelectionRecompositionTest {
         val folder = appState.chatFolderPreferences.createFolder(ACCOUNT_REF, "Work")!!
         appState.chatFolderPreferences.setChatInFolder(ACCOUNT_REF, folder.id, "g1", true)
         var selected by mutableStateOf<String?>(folder.id)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(
-                    appState,
-                    controller,
-                    {},
-                    { _, _, _, _ -> },
-                    selectedFolderId = selected,
-                    onSelectFolder = { selected = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatsScreen(
+                appState,
+                controller,
+                {},
+                { _, _, _, _ -> },
+                selectedFolderId = selected,
+                onSelectFolder = { selected = it },
+            )
         }
         composeRule.runOnIdle {
             val dispatcher = composeRule.activity.onBackPressedDispatcher
@@ -96,7 +85,6 @@ class ChatsScreenFolderSelectionRecompositionTest {
             dispatcher.onBackPressed()
             assertEquals(null, selected)
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertFalse(composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks()) }
         controller.onCleared()
     }
@@ -111,17 +99,15 @@ class ChatsScreenFolderSelectionRecompositionTest {
         val second = store.createFolder(ACCOUNT_REF, "Second")!!
         listOf(first, second).forEach { store.setChatInFolder(ACCOUNT_REF, it.id, "g1", true) }
         var selected by mutableStateOf<String?>(first.id)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(
-                    appState,
-                    controller,
-                    {},
-                    { _, _, _, _ -> },
-                    selectedFolderId = selected,
-                    onSelectFolder = { selected = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatsScreen(
+                appState,
+                controller,
+                {},
+                { _, _, _, _ -> },
+                selectedFolderId = selected,
+                onSelectFolder = { selected = it },
+            )
         }
         composeRule.onNodeWithTag("chat.row.g1").performSemanticsAction(SemanticsActions.OnLongClick) { it() }
         val old = composeRule.onNodeWithTag("chat.action.ExcludeFolder").captureClickCallbackForReplay()
@@ -136,8 +122,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
         controller.onCleared()
     }
 
-    @Test
-    fun selectingAndClearingEmptyFolderRecomputesChipVisibility() {
+    @Test fun selectingAndClearingEmptyFolderRecomputesChipVisibility() {
         val appState = testAppState()
         val controller = ChatsController(appState)
         appState.attachChatsController(controller)
@@ -145,48 +130,38 @@ class ChatsScreenFolderSelectionRecompositionTest {
         val folder = appState.chatFolderPreferences.createFolder(ACCOUNT_REF, "Work")!!
         val folderTag = chatListFilterChipTag(folder.id)
         var selectedFolderId by mutableStateOf<String?>(null)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatsScreen(
-                        appState = appState,
-                        controller = controller,
-                        onOpenSettings = {},
-                        onOpenGroup = { _, _, _, _ -> },
-                        selectedFolderId = selectedFolderId,
-                        onSelectFolder = { selectedFolderId = it },
-                    )
-                }
-            }
-        }
-
-        composeRule.onNodeWithTag(folderTag).assertDoesNotExist()
-
-        composeRule.runOnIdle { selectedFolderId = folder.id }
-        composeRule.onNodeWithTag(folderTag).assertExists()
-
-        composeRule.runOnIdle { selectedFolderId = null }
-        composeRule.onNodeWithTag(folderTag).assertDoesNotExist()
-
-        controller.onCleared()
-    }
-
-    /** A deferred consent slot is reachable on Chats and removed while New chat owns the screen. */
-    @Test
-    fun consentWaitsForChatsWhenNewMessageFlowIsOpen() {
-        val appState = testAppState()
-        val controller = ChatsController(appState)
-        composeRule.setContent {
-            WhiteNoiseTheme {
+        composeRule.setUiOtherContent {
+            Surface {
                 ChatsScreen(
                     appState = appState,
                     controller = controller,
                     onOpenSettings = {},
                     onOpenGroup = { _, _, _, _ -> },
-                    diagnosticsPrompt = { Text("Pending consent") },
+                    selectedFolderId = selectedFolderId,
+                    onSelectFolder = { selectedFolderId = it },
                 )
             }
+        }
+        composeRule.onNodeWithTag(folderTag).assertDoesNotExist()
+        composeRule.runOnIdle { selectedFolderId = folder.id }
+        composeRule.onNodeWithTag(folderTag).assertExists()
+        composeRule.runOnIdle { selectedFolderId = null }
+        composeRule.onNodeWithTag(folderTag).assertDoesNotExist()
+        controller.onCleared()
+    }
+
+    /** A deferred consent slot is reachable on Chats and removed while New chat owns the screen. */
+    @Test fun consentWaitsForChatsWhenNewMessageFlowIsOpen() {
+        val appState = testAppState()
+        val controller = ChatsController(appState)
+        composeRule.setUiOtherContent {
+            ChatsScreen(
+                appState = appState,
+                controller = controller,
+                onOpenSettings = {},
+                onOpenGroup = { _, _, _, _ -> },
+                diagnosticsPrompt = { Text("Pending consent") },
+            )
         }
         composeRule.onNodeWithText("Pending consent").assertExists()
         composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).performClick()
@@ -216,15 +191,12 @@ class ChatsScreenFolderSelectionRecompositionTest {
             ChatFolderRule(includeAll = true, includeMuted = true),
         )
         setControllerItems(controller, listOf(chatItem(native.row.groupIdHex)))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(appState, controller, {}, { _, _, _, _ -> }, selectedFolderId = folder.id)
-            }
+        composeRule.setUiOtherContent {
+            ChatsScreen(appState, controller, {}, { _, _, _, _ -> }, selectedFolderId = folder.id)
         }
         composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
         // The prepared read, then the reconciling read the opening starts, held here.
         composeRule.waitUntil { reads == 2 }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             appState.chatFolderPreferences.setFolderRule(
                 ACCOUNT_REF,
@@ -259,17 +231,12 @@ class ChatsScreenFolderSelectionRecompositionTest {
         val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         try {
             val retained =
-                chatItem(id).let {
-                    it.copy(projection = checkNotNull(it.projection).copy(manuallyMarkedUnread = true))
-                }
+                chatItem(id).let { it.copy(projection = checkNotNull(it.projection).copy(manuallyMarkedUnread = true)) }
             setControllerItems(controller, listOf(retained))
-            composeRule.setContent {
-                WhiteNoiseTheme { ChatsScreen(appState, controller, {}, { _, _, _, _ -> }) }
-            }
+            composeRule.setContent { WhiteNoiseTheme { ChatsScreen(appState, controller, {}, { _, _, _, _ -> }) } }
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
             // The prepared read, then the reconciling read the opening starts, held on the replacement.
             composeRule.waitUntil { reads == 2 }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$id").assertExists()
             val revisionBeforeUpdate =
                 composeRule.runOnIdle {
@@ -290,7 +257,6 @@ class ChatsScreenFolderSelectionRecompositionTest {
                 .onNodeWithTag(dev.ipf.whitenoise.android.ui.common.FULL_SCREEN_LOADING_TEST_TAG)
                 .assertDoesNotExist()
             composeRule.runOnIdle { replacement.complete(listOf(native)) }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chats.unread_refresh").assertDoesNotExist()
         } finally {
             composeRule.runOnIdle {
@@ -323,13 +289,10 @@ class ChatsScreenFolderSelectionRecompositionTest {
         try {
             native.forEach { controller.applyChatListRow(it.row) }
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-            composeRule.setContent {
-                WhiteNoiseTheme { ChatsScreen(appState, controller, {}, { _, _, _, _ -> }) }
-            }
+            composeRule.setContent { WhiteNoiseTheme { ChatsScreen(appState, controller, {}, { _, _, _, _ -> }) } }
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
             // The prepared read, then the reconciling read the opening starts, held on the replacement.
             composeRule.waitUntil { reads == 2 }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$deleted").assertExists()
             composeRule.onNodeWithTag("chat.row.$surviving").assertExists()
             val revisionBeforeRemoval =
@@ -350,7 +313,6 @@ class ChatsScreenFolderSelectionRecompositionTest {
             composeRule.onNodeWithTag("chat.row.$surviving").assertExists()
             composeRule.onNodeWithTag("chats.unread_refresh").assertExists()
             composeRule.runOnIdle { replacement.completeExceptionally(IllegalStateException("read failed")) }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$deleted").assertDoesNotExist()
             composeRule.onNodeWithTag("chat.row.$surviving").assertExists()
             composeRule.onNodeWithText(context.getString(R.string.pull_unread_retry)).assertExists()
@@ -386,21 +348,18 @@ class ChatsScreenFolderSelectionRecompositionTest {
                 appState.chatFolderPreferences.setChatInFolder(ACCOUNT_REF, folder.id, it, true)
             }
             var search by mutableStateOf(GlobalSearchState())
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ChatsScreen(
-                        appState,
-                        controller,
-                        {},
-                        { _, _, _, _ -> },
-                        selectedFolderId = folder.id,
-                        globalSearchState = search,
-                        onGlobalSearchStateChange = { transform -> search = transform(search) },
-                    )
-                }
+            composeRule.setUiOtherContent {
+                ChatsScreen(
+                    appState,
+                    controller,
+                    {},
+                    { _, _, _, _ -> },
+                    selectedFolderId = folder.id,
+                    globalSearchState = search,
+                    onGlobalSearchStateChange = { transform -> search = transform(search) },
+                )
             }
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$unread").assertExists()
             composeRule.onNodeWithTag("chat.row.$read").assertDoesNotExist()
             composeRule.onNodeWithContentDescription(context.getString(R.string.chat_list_search_open)).performClick()
@@ -419,12 +378,10 @@ class ChatsScreenFolderSelectionRecompositionTest {
     }
 
     private fun testAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
             accounts = listOf(activeAccount()),
-            activeAccountRef = ACCOUNT_REF,
         )
 
     private fun setControllerItems(
@@ -435,16 +392,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
     }
 
     /** Returns the running active account summary for the chats screen. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     private fun chatItem(groupIdHex: String): ChatListItem =
         ChatListItem(
@@ -454,95 +402,14 @@ class ChatsScreenFolderSelectionRecompositionTest {
             memberCount = 2,
             memberSnapshot = null,
             projection =
-                ChatListRowFfi(
-                    selfMembership = SelfMembershipFfi.MEMBER,
-                    unreadMentionCount = 0uL,
-                    unreadMention = false,
-                    groupIdHex = groupIdHex,
-                    archived = false,
-                    pendingConfirmation = false,
-                    title = "Group $groupIdHex",
-                    groupName = "",
-                    avatarUrl = null,
-                    avatar = null,
-                    lastMessage = null,
-                    unreadCount = 0uL,
-                    hasUnread = false,
-                    firstUnreadMessageIdHex = null,
-                    lastReadMessageIdHex = null,
-                    lastReadTimelineAt = null,
-                    conversationCreatedAt = 0uL,
-                    activitySortAt = 0uL,
-                    updatedAt = 1uL,
-                    leaveRequestPending = false,
-                    leaveRequestedAtMs = null,
-                    leaveBlocked = false,
-                    manuallyMarkedUnread = false,
-                    conversationKind = ChatConversationKindFfi.UNKNOWN,
-                    muted = false,
-                    mutedUntilMs = null,
-                    pinned = false,
-                    pinnedPosition = null,
-                    lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-                    disbanding = false,
-                    disbandRequest = null,
-                ),
+                UiOtherFixtures.chatListRow(groupIdHex, "Group $groupIdHex").copy(updatedAt = 1uL),
         )
 
     private fun group(id: String) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = id,
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
+        UiOtherFixtures.groupRecord(id, "nostr-$id").copy(
             endpoint = "endpoint-$id",
-            name = "",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-$id",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.primal.net",
-                            ),
-                        ),
-                ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
+            encryptedMedia = UiOtherFixtures.encryptedMedia("https://blossom.primal.net"),
         )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "account"

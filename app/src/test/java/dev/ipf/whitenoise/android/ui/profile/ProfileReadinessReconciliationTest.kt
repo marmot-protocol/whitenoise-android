@@ -38,7 +38,6 @@ class ProfileReadinessReconciliationTest {
         composeRule.runOnIdle { account.value = "bob" }
         composeRule.onNodeWithText("Set up your profile").assertIsDisplayed()
         oldRead.complete(empty.copy(name = "Alice"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Set up your profile").assertIsDisplayed()
     }
 

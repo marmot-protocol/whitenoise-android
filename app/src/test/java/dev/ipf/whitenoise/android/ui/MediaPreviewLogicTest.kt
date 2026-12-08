@@ -23,13 +23,8 @@ class MediaPreviewLogicTest {
 
     private fun slot(n: Int): PendingMediaSlot = PendingMediaSlot("slot-$n", uri(n))
 
-    @Test
-    fun sendOrderIsMediaThenDocumentsInSelectionOrder() {
-        val items =
-            stagedPreviewItems(
-                mediaSlots = listOf(slot(1), slot(2)),
-                documentUris = listOf(uri(3)),
-            )
+    @Test fun sendOrderIsMediaThenDocumentsInSelectionOrder() {
+        val items = stagedPreviewItems(mediaSlots = listOf(slot(1), slot(2)), documentUris = listOf(uri(3)))
         assertEquals(
             listOf<StagedPreviewItem>(
                 StagedPreviewItem.Media(slot(1)),
@@ -40,8 +35,7 @@ class MediaPreviewLogicTest {
         )
     }
 
-    @Test
-    fun deselectingAnItemRenumbersTheRemainingOnes() {
+    @Test fun deselectingAnItemRenumbersTheRemainingOnes() {
         val before = stagedPreviewItems(listOf(slot(1), slot(2), slot(3)), emptyList())
         assertEquals(uri(2), before[1].uri)
         val after = stagedPreviewItems(listOf(slot(1), slot(3)), emptyList())
@@ -50,8 +44,7 @@ class MediaPreviewLogicTest {
         assertEquals(2, after.size)
     }
 
-    @Test
-    fun removalKeepsThePreviewCursorOnAValidNeighbour() {
+    @Test fun removalKeepsThePreviewCursorOnAValidNeighbour() {
         // removed, current, remaining -> expected
         val cases =
             listOf(

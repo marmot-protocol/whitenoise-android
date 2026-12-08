@@ -59,7 +59,6 @@ class ShellSettingsJumpContractTest(
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
@@ -70,11 +69,9 @@ class ShellSettingsJumpContractTest(
     }
 
     /** On a phone the jump opens the conversation, and Back from it shows the chat list, not Settings. */
-    @Test
-    fun onAPhoneBackFromTheConversationShowsTheChatList() {
+    @Test fun onAPhoneBackFromTheConversationShowsTheChatList() {
         withSettingsJumpShell(COMPACT_WIDTH) { fixture, holder ->
             jumpFromSettings(fixture, holder)
-
             Espresso.pressBack()
             shell.awaitCondition { holder.selectedChat.value == null }
             shell.settle()
@@ -85,11 +82,9 @@ class ShellSettingsJumpContractTest(
     }
 
     /** At two-pane width the jump leaves the chat list, not the Settings screen, in the list pane. */
-    @Test
-    fun besideTheConversationTheListPaneShowsTheChatList() {
+    @Test fun besideTheConversationTheListPaneShowsTheChatList() {
         withSettingsJumpShell(EXPANDED_WIDTH) { fixture, holder ->
             jumpFromSettings(fixture, holder)
-
             val inListPane = hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))
             assertTrue("the list pane shows the chat list", composed(hasText(FIRST_ROW) and inListPane))
             assertFalse("the list pane must not keep the Settings screen", composed(jump.settingsScreen()))
@@ -108,7 +103,6 @@ class ShellSettingsJumpContractTest(
         composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, jump.detail) }
         shell.awaitCondition { composed(jump.settingsScreen()) }
         assertEquals(null, holder.selectedChat.value)
-
         when (jump) {
             SettingsJump.Share -> composeRule.runOnIdle { holder.acceptInboundShareRequest(shareTo(fixture)) }
             SettingsJump.PlaybackReturn -> {

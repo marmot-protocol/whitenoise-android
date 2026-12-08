@@ -44,8 +44,7 @@ class GroupEditGifUploadTest {
     }
 
     /** Replaying callbacks from a cancelled selection cannot cancel or upload a same-URI reselection. */
-    @Test
-    fun cancellationAndSameUriReselectionFenceOldCallbacks() {
+    @Test fun cancellationAndSameUriReselectionFenceOldCallbacks() {
         render()
         val uri = fixture.uri("same-selection")
         pick(uri)
@@ -69,8 +68,7 @@ class GroupEditGifUploadTest {
     }
 
     /** A still photo also goes to a public server, so it needs the same consent before the crop editor opens. */
-    @Test
-    fun stillPhotoAsksBeforeCropAndCancelLeavesNothing() {
+    @Test fun stillPhotoAsksBeforeCropAndCancelLeavesNothing() {
         render()
         pick(fixture.uri("still-cancel", still = true), photoTitle())
         composeRule.onNodeWithText(fixture.context.getString(R.string.group_photo_upload_notice)).assertIsDisplayed()
@@ -81,8 +79,7 @@ class GroupEditGifUploadTest {
         assertEquals(0, fixture.uploads.get())
     }
 
-    @Test
-    fun confirmedStillPhotoOpensCropWithoutUploading() {
+    @Test fun confirmedStillPhotoOpensCropWithoutUploading() {
         render()
         pick(fixture.uri("still-confirm", still = true), photoTitle())
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
@@ -92,8 +89,7 @@ class GroupEditGifUploadTest {
     }
 
     /** Accepting the crop after consent uploads the cropped still exactly once, not the original file. */
-    @Test
-    fun acceptedCropUploadsTheStillPhotoOnce() {
+    @Test fun acceptedCropUploadsTheStillPhotoOnce() {
         render()
         pick(fixture.uri("still-crop", still = true), photoTitle())
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
@@ -107,8 +103,7 @@ class GroupEditGifUploadTest {
     }
 
     /** A GIF the provider could only read after the still-photo notice is never uploaded as an animation. */
-    @Test
-    fun gifReadableOnlyAfterStillNoticeIsNotUploadedAnimated() {
+    @Test fun gifReadableOnlyAfterStillNoticeIsNotUploadedAnimated() {
         render()
         pick(fixture.uri("late-gif", failedOpens = 3), photoTitle())
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
@@ -118,8 +113,7 @@ class GroupEditGifUploadTest {
     }
 
     /** Once the provider recovers in time, the uncroppable GIF gets the animation notice instead of uploading. */
-    @Test
-    fun gifReadableBeforeFallbackAsksBeforeUploading() {
+    @Test fun gifReadableBeforeFallbackAsksBeforeUploading() {
         render()
         pick(fixture.uri("recovered-gif", failedOpens = 2), photoTitle())
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
@@ -127,15 +121,12 @@ class GroupEditGifUploadTest {
         awaitSettledUploads(0)
     }
 
-    @Test
-    fun groupReplacementRetiresDialogAndCallbacksWithoutRemountingParent() = replacement(fixture.secondGroup)
+    @Test fun groupReplacementRetiresDialogAndCallbacksWithoutRemountingParent() = replacement(fixture.secondGroup)
 
-    @Test
-    fun sameGroupControllerReplacementRetiresDialogAndCallbacks() = replacement(fixture.firstGroup)
+    @Test fun sameGroupControllerReplacementRetiresDialogAndCallbacks() = replacement(fixture.firstGroup)
 
     /** A result delivered to an old registry registration cannot become a pick for a replacement editor. */
-    @Test
-    fun delayedDocumentResultCannotRetargetReplacementEditor() {
+    @Test fun delayedDocumentResultCannotRetargetReplacementEditor() {
         render()
         launchDocument()
         val oldRequest = fixture.registry.launches.last()
@@ -150,8 +141,7 @@ class GroupEditGifUploadTest {
     }
 
     /** Actual provider sniffing starts in the old editor and completes after its owner is retired. */
-    @Test
-    fun delayedDocumentReadCannotPublishDialogIntoReplacementEditor() {
+    @Test fun delayedDocumentReadCannotPublishDialogIntoReplacementEditor() {
         render()
         launchDocument()
         val held = fixture.uri("held-result", hold = true)
@@ -169,8 +159,7 @@ class GroupEditGifUploadTest {
     }
 
     /** Dialog dismissal on screen disposal retires the captured real production callbacks permanently. */
-    @Test
-    fun disposedEditorCannotUploadFromCapturedConfirmation() {
+    @Test fun disposedEditorCannotUploadFromCapturedConfirmation() {
         render()
         pick(fixture.uri("disposed"))
         val confirm = composeRule.onNodeWithTag("confirmation.confirm").captureClickCallbackForReplay()
@@ -180,8 +169,7 @@ class GroupEditGifUploadTest {
     }
 
     /** A previously enabled callback must re-read permission rather than trusting its captured UI state. */
-    @Test
-    fun demotionBeforeReplayedConfirmDoesNotUpload() {
+    @Test fun demotionBeforeReplayedConfirmDoesNotUpload() {
         render()
         pick(fixture.uri("demoted"))
         val confirm = composeRule.onNodeWithTag("confirmation.confirm").captureClickCallbackForReplay()
@@ -194,8 +182,7 @@ class GroupEditGifUploadTest {
     }
 
     /** Save waits while an uncroppable photo is prepared, so it cannot close the editor under the upload. */
-    @Test
-    fun saveIsHeldWhileFallbackPhotoIsPrepared() {
+    @Test fun saveIsHeldWhileFallbackPhotoIsPrepared() {
         render()
         // Opens: picker sniff and crop load fail, then the fallback's own sniff is held.
         pick(fixture.uri("save-during-fallback", still = true, failedOpens = 2, holdAtOpen = 2), photoTitle())

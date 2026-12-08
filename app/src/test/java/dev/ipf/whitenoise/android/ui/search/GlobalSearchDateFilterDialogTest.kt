@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,13 +36,10 @@ import java.util.Locale
 class GlobalSearchDateFilterDialogTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test
-    fun dialogShowsEveryRequestedPresetChoiceAndExposesSelectedStateForAccessibility() {
+    @Test fun dialogShowsEveryRequestedPresetChoiceAndExposesSelectedStateForAccessibility() {
         render(selection = GlobalSearchDateFilterSelection.Today)
-
         listOf(
             R.string.global_search_date_any_time,
             R.string.global_search_date_today,
@@ -51,13 +49,10 @@ class GlobalSearchDateFilterDialogTest {
         ).forEach { label ->
             composeRule.onNodeWithText(context.getString(label)).assertExists()
         }
-        composeRule
-            .onNodeWithTag(globalSearchDatePresetTag(GlobalSearchDateFilterSelection.Today))
-            .assertIsSelected()
+        composeRule.onNodeWithTag(globalSearchDatePresetTag(GlobalSearchDateFilterSelection.Today)).assertIsSelected()
     }
 
-    @Test
-    fun customPresetWalksFromAndToPickersUsingOneZoneSnapshot() {
+    @Test fun customPresetWalksFromAndToPickersUsingOneZoneSnapshot() {
         val snapshotZone = ZoneId.of("America/Los_Angeles")
         var zoneSnapshots = 0
         var customStage by mutableStateOf<GlobalSearchDateCustomStage?>(null)
@@ -71,7 +66,6 @@ class GlobalSearchDateFilterDialogTest {
             onCustomStageChange = { customStage = it },
             onApply = { applied = it },
         )
-
         val customTag =
             globalSearchDatePresetTag(
                 GlobalSearchDateFilterSelection.Custom(
@@ -81,16 +75,11 @@ class GlobalSearchDateFilterDialogTest {
                 ),
             )
         composeRule.onNodeWithTag(customTag).performClick()
-        composeRule.runOnIdle {
-            assertEquals(GlobalSearchDateCustomStage.FromDate(snapshotZone), customStage)
-        }
+        composeRule.runOnIdle { assertEquals(GlobalSearchDateCustomStage.FromDate(snapshotZone), customStage) }
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_FROM_CONFIRM_TAG).performClick()
         composeRule.runOnIdle {
             assertEquals(
-                GlobalSearchDateCustomStage.ToDate(
-                    from = LocalDate.of(2026, 8, 11),
-                    snapshottedZoneId = snapshotZone,
-                ),
+                GlobalSearchDateCustomStage.ToDate(from = LocalDate.of(2026, 8, 11), snapshottedZoneId = snapshotZone),
                 customStage,
             )
         }
@@ -106,7 +95,6 @@ class GlobalSearchDateFilterDialogTest {
             )
         }
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_APPLY_TAG).performClick()
-
         composeRule.runOnIdle {
             assertEquals(1, zoneSnapshots)
             assertEquals(
@@ -120,8 +108,7 @@ class GlobalSearchDateFilterDialogTest {
         }
     }
 
-    @Test
-    fun reversedCustomRangeShowsLocalizedCorrectionAndBlocksApply() {
+    @Test fun reversedCustomRangeShowsLocalizedCorrectionAndBlocksApply() {
         var applied: GlobalSearchDateFilterSelection? = null
         render(
             customStage =
@@ -132,72 +119,45 @@ class GlobalSearchDateFilterDialogTest {
                 ),
             onApply = { applied = it },
         )
-
         composeRule
             .onNodeWithText(context.getString(R.string.global_search_date_custom_reversed_error))
             .assertIsDisplayed()
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_APPLY_TAG).assertIsNotEnabled()
-
         composeRule.runOnIdle { assertNull(applied) }
     }
 
-    @Test
-    fun validCustomRangeAppliesInclusiveSelectionWithSnapshottedZone() {
+    @Test fun validCustomRangeAppliesInclusiveSelectionWithSnapshottedZone() {
         var applied: GlobalSearchDateFilterSelection? = null
         val from = LocalDate.of(2026, 8, 1)
         val to = LocalDate.of(2026, 8, 3)
         val zone = ZoneId.of("America/Los_Angeles")
         render(
-            customStage =
-                GlobalSearchDateCustomStage.Review(
-                    from = from,
-                    to = to,
-                    snapshottedZoneId = zone,
-                ),
+            customStage = GlobalSearchDateCustomStage.Review(from = from, to = to, snapshottedZoneId = zone),
             onApply = { applied = it },
         )
-
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_APPLY_TAG).performClick()
-
         composeRule.runOnIdle {
-            assertEquals(
-                GlobalSearchDateFilterSelection.Custom(from = from, to = to, zoneId = zone),
-                applied,
-            )
+            assertEquals(GlobalSearchDateFilterSelection.Custom(from = from, to = to, zoneId = zone), applied)
         }
     }
 
-    @Test
-    fun customRangeReviewShowsLocalizedDatesNotIsoStrings() {
+    @Test fun customRangeReviewShowsLocalizedDatesNotIsoStrings() {
         val from = LocalDate.of(2026, 8, 1)
         val to = LocalDate.of(2026, 8, 3)
         val formatter =
-            DateTimeFormatter
-                .ofLocalizedDate(FormatStyle.MEDIUM)
-                .withLocale(Locale.US)
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.US)
         val expectedSummary =
-            context.getString(
-                R.string.global_search_date_custom_summary,
-                from.format(formatter),
-                to.format(formatter),
-            )
-
+            context.getString(R.string.global_search_date_custom_summary, from.format(formatter), to.format(formatter))
         render(
             customStage =
-                GlobalSearchDateCustomStage.Review(
-                    from = from,
-                    to = to,
-                    snapshottedZoneId = ZoneId.of("UTC"),
-                ),
+                GlobalSearchDateCustomStage.Review(from = from, to = to, snapshottedZoneId = ZoneId.of("UTC")),
         )
-
         composeRule.onNodeWithText(expectedSummary).assertIsDisplayed()
         composeRule.onNodeWithText(from.toString()).assertDoesNotExist()
     }
 
     /** The next calendar stage replaces the current window only after its exit completes. */
-    @Test
-    fun customCalendarNextWaitsForExitAndDispatchesOnce() {
+    @Test fun customCalendarNextWaitsForExitAndDispatchesOnce() {
         val zone = ZoneId.of("UTC")
         val initial = GlobalSearchDateCustomStage.FromDate(zone)
         var stage by mutableStateOf<GlobalSearchDateCustomStage?>(initial)
@@ -243,19 +203,17 @@ class GlobalSearchDateFilterDialogTest {
         onCustomStageChange: (GlobalSearchDateCustomStage?) -> Unit,
         onApply: (GlobalSearchDateFilterSelection) -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    GlobalSearchDateFilterDialog(
-                        selection = GlobalSearchDateFilterSelection.AnyTime,
-                        customStage = customStage(),
-                        onDismiss = {},
-                        onApply = onApply,
-                        nowMillis = { FIXED_NOW_MILLIS },
-                        zoneId = zoneId,
-                        onCustomStageChange = onCustomStageChange,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                GlobalSearchDateFilterDialog(
+                    selection = GlobalSearchDateFilterSelection.AnyTime,
+                    customStage = customStage(),
+                    onDismiss = {},
+                    onApply = onApply,
+                    nowMillis = { FIXED_NOW_MILLIS },
+                    zoneId = zoneId,
+                    onCustomStageChange = onCustomStageChange,
+                )
             }
         }
     }
@@ -266,19 +224,17 @@ class GlobalSearchDateFilterDialogTest {
         zoneId: () -> ZoneId = { ZoneId.of("UTC") },
         onApply: (GlobalSearchDateFilterSelection) -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    GlobalSearchDateFilterDialog(
-                        selection = selection,
-                        customStage = customStage,
-                        onDismiss = {},
-                        onApply = onApply,
-                        nowMillis = { FIXED_NOW_MILLIS },
-                        zoneId = zoneId,
-                        onCustomStageChange = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                GlobalSearchDateFilterDialog(
+                    selection = selection,
+                    customStage = customStage,
+                    onDismiss = {},
+                    onApply = onApply,
+                    nowMillis = { FIXED_NOW_MILLIS },
+                    zoneId = zoneId,
+                    onCustomStageChange = {},
+                )
             }
         }
     }

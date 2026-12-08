@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.MutableIntState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountAttachmentQueryFfi
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
@@ -22,6 +21,7 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.emptyGroupRecord
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -82,18 +82,7 @@ internal class OffWindowActionFixture(
                 context = context,
                 draftStore = DraftStore.forContext(context),
                 accountIdHexResolver = { ACTION_ACCOUNT_ID },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            ACTION_ACCOUNT,
-                            ACTION_ACCOUNT_ID,
-                            true,
-                            false,
-                            false,
-                            true,
-                            false,
-                        ),
-                    ),
+                accounts = listOf(UiOtherFixtures.account(ACTION_ACCOUNT, ACTION_ACCOUNT_ID)),
                 activeAccountRef = ACTION_ACCOUNT,
                 initialMarmotRuntime = AppMarmotRuntime("unread-actions-test", native()),
                 marmotIoDispatcher = ioDispatcher,
@@ -162,9 +151,7 @@ internal class OffWindowActionFixture(
     /** Advance the actual runtime generation used by the production action owner. */
     fun replaceRuntimeGeneration() {
         val field =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("runtimeGeneration\$delegate")
-                .apply { isAccessible = true }
+            WhiteNoiseAppState::class.java.getDeclaredField("runtimeGeneration\$delegate").apply { isAccessible = true }
         (field.get(state) as MutableIntState).intValue++
     }
 

@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,11 +49,9 @@ import org.robolectric.RobolectricTestRunner
 class ProfileSheetAdminActionRowsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val progressMatcher = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
-    @Test
-    fun tappedGrantRowOwnsTheOnlyVisibleProgressAtLargeFontScaleInLongContent() {
+    @Test fun tappedGrantRowOwnsTheOnlyVisibleProgressAtLargeFontScaleInLongContent() {
         setActionRows(
             actions = listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember),
             fontScale = 2f,
@@ -61,7 +59,6 @@ class ProfileSheetAdminActionRowsTest {
         )
         val grantLabel = string(R.string.make_admin)
         val grantTag = adminActionRowTag(GroupMemberMenuAction.GrantAdmin)
-
         composeRule.onNodeWithText(grantLabel).performScrollTo()
         val idleBounds =
             composeRule.runOnIdle {
@@ -71,14 +68,9 @@ class ProfileSheetAdminActionRowsTest {
                     composeRule.onNode(hasTestTag(grantTag), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 labelBounds to rowBounds
             }
-
         composeRule.onNodeWithText(grantLabel).performClick()
-
         val progress =
-            composeRule.onNode(
-                progressMatcher and hasAnyAncestor(hasTestTag(grantTag)),
-                useUnmergedTree = true,
-            )
+            composeRule.onNode(progressMatcher and hasAnyAncestor(hasTestTag(grantTag)), useUnmergedTree = true)
         progress.assertIsDisplayed()
         composeRule.onAllNodes(progressMatcher, useUnmergedTree = true).assertCountEquals(1)
         composeRule.runOnIdle {
@@ -94,35 +86,28 @@ class ProfileSheetAdminActionRowsTest {
         }
     }
 
-    @Test
-    fun revokeProgressBelongsOnlyToRevokeRow() {
+    @Test fun revokeProgressBelongsOnlyToRevokeRow() {
         val pending =
             setActionRows(
                 actions = listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember),
                 initialPendingAction = GroupMemberMenuAction.RevokeAdmin,
             )
-
         assertProgressOwnedBy(GroupMemberMenuAction.RevokeAdmin)
         composeRule.onAllNodes(progressMatcher, useUnmergedTree = true).assertCountEquals(1)
-
         pending.value = null
-        composeRule.waitForIdle()
         composeRule.onAllNodes(progressMatcher, useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test
-    fun confirmedRemoveProgressBelongsOnlyToRemoveRow() {
+    @Test fun confirmedRemoveProgressBelongsOnlyToRemoveRow() {
         setActionRows(
             actions = listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember),
             initialPendingAction = GroupMemberMenuAction.RemoveMember,
         )
-
         assertProgressOwnedBy(GroupMemberMenuAction.RemoveMember)
         composeRule.onAllNodes(progressMatcher, useUnmergedTree = true).assertCountEquals(1)
     }
 
-    @Test
-    fun externalMutationDisablesRowsWithoutClaimingLocalProgress() {
+    @Test fun externalMutationDisablesRowsWithoutClaimingLocalProgress() {
         var grantClicks = 0
         var removeClicks = 0
         setActionRows(
@@ -131,7 +116,6 @@ class ProfileSheetAdminActionRowsTest {
             onGrantAdmin = { grantClicks++ },
             onRemoveMember = { removeClicks++ },
         )
-
         composeRule.onAllNodes(progressMatcher, useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithText(string(R.string.make_admin)).assertIsNotEnabled().performClick()
         composeRule.onNodeWithText(string(R.string.remove_from_group)).assertIsNotEnabled().performClick()
@@ -139,47 +123,38 @@ class ProfileSheetAdminActionRowsTest {
         assertEquals(0, removeClicks)
     }
 
-    @Test
-    fun moderationBlockKeepsBottomAnchoredBoundsStableAcrossRoleChangesAtAllFontScales() {
-        val actions =
-            mutableStateOf(
-                listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember),
-            )
+    @Test fun moderationBlockKeepsBottomAnchoredBoundsStableAcrossRoleChangesAtAllFontScales() {
+        val actions = mutableStateOf(listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember))
         val pendingAction = mutableStateOf<GroupMemberMenuAction?>(null)
         val fontScale = mutableStateOf(1f)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale.value)) {
-                    Box(Modifier.width(320.dp).height(360.dp)) {
-                        Box(Modifier.align(Alignment.BottomCenter)) {
-                            ProfileSheetAdminActionRows(
-                                actions = actions.value,
-                                pendingAction = pendingAction.value,
-                                busy = pendingAction.value != null,
-                                onGrantAdmin = {},
-                                onRevokeAdmin = {},
-                                onRemoveMember = {},
-                            )
-                        }
+        composeRule.setUiOtherContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale.value)) {
+                Box(Modifier.width(320.dp).height(360.dp)) {
+                    Box(Modifier.align(Alignment.BottomCenter)) {
+                        ProfileSheetAdminActionRows(
+                            actions = actions.value,
+                            pendingAction = pendingAction.value,
+                            busy = pendingAction.value != null,
+                            onGrantAdmin = {},
+                            onRevokeAdmin = {},
+                            onRemoveMember = {},
+                        )
                     }
                 }
             }
         }
-
         assertStableRoleTransitions(
             baseline = moderationBlockBounds(),
             actions = actions,
             pendingAction = pendingAction,
         )
-
         composeRule.runOnIdle {
             actions.value = listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember)
             pendingAction.value = null
             fontScale.value = 2f
         }
         composeRule.waitForIdle()
-
         assertStableRoleTransitions(
             baseline = moderationBlockBounds(),
             actions = actions,
@@ -187,13 +162,11 @@ class ProfileSheetAdminActionRowsTest {
         )
     }
 
-    @Test
-    fun failedMutationClearsPendingActionAndAllowsRetry() =
+    @Test fun failedMutationClearsPendingActionAndAllowsRetry() =
         runTest {
             var pendingAction: GroupMemberMenuAction? = null
             var launchedBlock: (suspend () -> Unit)? = null
             var launches = 0
-
             val firstStarted =
                 runProfileSheetAdminMutation(
                     action = GroupMemberMenuAction.GrantAdmin,
@@ -215,7 +188,6 @@ class ProfileSheetAdminActionRowsTest {
                     launchMutation = { launches++ },
                     mutation = {},
                 )
-
             assertTrue(firstStarted)
             assertFalse(duplicateStarted)
             assertEquals(GroupMemberMenuAction.GrantAdmin, pendingAction)
@@ -223,7 +195,6 @@ class ProfileSheetAdminActionRowsTest {
             val failure = runCatching { requireNotNull(launchedBlock).invoke() }
             assertTrue(failure.exceptionOrNull() is IllegalStateException)
             assertNull(pendingAction)
-
             val retryStarted =
                 runProfileSheetAdminMutation(
                     action = GroupMemberMenuAction.GrantAdmin,
@@ -238,10 +209,8 @@ class ProfileSheetAdminActionRowsTest {
         }
 
     /** Moderation carries its own heading and prototype wording, so group scope reads apart from profile scope. */
-    @Test
-    fun moderationRowsSitUnderTheGroupActionsHeading() {
+    @Test fun moderationRowsSitUnderTheGroupActionsHeading() {
         setActionRows(actions = listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember))
-
         composeRule.onNodeWithText(string(R.string.group_actions)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.remove_admin)).assertExists()
         composeRule.onNodeWithText(string(R.string.remove_from_group)).assertExists()
@@ -258,33 +227,31 @@ class ProfileSheetAdminActionRowsTest {
         onRemoveMember: () -> Unit = {},
     ): MutableState<GroupMemberMenuAction?> {
         val pendingAction = mutableStateOf(initialPendingAction)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                    Box(
-                        Modifier
-                            .width(320.dp)
-                            .height(if (longContent) 220.dp else 240.dp)
-                            .testTag("profile-actions-viewport"),
-                    ) {
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            if (longContent) Spacer(Modifier.height(600.dp))
-                            ProfileSheetAdminActionRows(
-                                actions = actions,
-                                pendingAction = pendingAction.value,
-                                busy = pendingAction.value != null || externallyBusy,
-                                onGrantAdmin = {
-                                    pendingAction.value = GroupMemberMenuAction.GrantAdmin
-                                    onGrantAdmin()
-                                },
-                                onRevokeAdmin = {
-                                    pendingAction.value = GroupMemberMenuAction.RevokeAdmin
-                                    onRevokeAdmin()
-                                },
-                                onRemoveMember = onRemoveMember,
-                            )
-                        }
+        composeRule.setUiOtherContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                Box(
+                    Modifier
+                        .width(320.dp)
+                        .height(if (longContent) 220.dp else 240.dp)
+                        .testTag("profile-actions-viewport"),
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (longContent) Spacer(Modifier.height(600.dp))
+                        ProfileSheetAdminActionRows(
+                            actions = actions,
+                            pendingAction = pendingAction.value,
+                            busy = pendingAction.value != null || externallyBusy,
+                            onGrantAdmin = {
+                                pendingAction.value = GroupMemberMenuAction.GrantAdmin
+                                onGrantAdmin()
+                            },
+                            onRevokeAdmin = {
+                                pendingAction.value = GroupMemberMenuAction.RevokeAdmin
+                                onRevokeAdmin()
+                            },
+                            onRemoveMember = onRemoveMember,
+                        )
                     }
                 }
             }
@@ -305,22 +272,16 @@ class ProfileSheetAdminActionRowsTest {
         actions: MutableState<List<GroupMemberMenuAction>>,
         pendingAction: MutableState<GroupMemberMenuAction?>,
     ) {
-        composeRule.runOnIdle {
-            pendingAction.value = GroupMemberMenuAction.RevokeAdmin
-        }
+        composeRule.runOnIdle { pendingAction.value = GroupMemberMenuAction.RevokeAdmin }
         composeRule.waitForIdle()
         assertModerationBoundsEqual(baseline, moderationBlockBounds())
-
         composeRule.runOnIdle {
             actions.value = listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember)
             pendingAction.value = null
         }
         composeRule.waitForIdle()
         assertModerationBoundsEqual(baseline, moderationBlockBounds())
-
-        composeRule.runOnIdle {
-            pendingAction.value = GroupMemberMenuAction.GrantAdmin
-        }
+        composeRule.runOnIdle { pendingAction.value = GroupMemberMenuAction.GrantAdmin }
         composeRule.waitForIdle()
         assertModerationBoundsEqual(baseline, moderationBlockBounds())
     }

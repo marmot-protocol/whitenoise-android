@@ -35,13 +35,9 @@ class TtsDestinationNavigationTest {
     private val request = TtsDestinationNavigationRequest(3L, "account-a", "group-a", 9L)
 
     /** A missing or replaced playback session cannot navigate a retained source request. */
-    @Test
-    fun staleOrReplacedSessionCancelsWithoutRouting() {
+    @Test fun staleOrReplacedSessionCancelsWithoutRouting() {
         assertEquals(TtsDestinationNavigationStep.Cancelled, resolve(current = null))
-        assertEquals(
-            TtsDestinationNavigationStep.Cancelled,
-            resolve(current = destination.copy(sessionId = 10L)),
-        )
+        assertEquals(TtsDestinationNavigationStep.Cancelled, resolve(current = destination.copy(sessionId = 10L)))
         assertEquals(
             TtsDestinationNavigationStep.Cancelled,
             resolve(current = destination.copy(groupIdHex = "group-b")),
@@ -49,28 +45,17 @@ class TtsDestinationNavigationTest {
     }
 
     /** Routing first proves account availability and waits for its owned account switch before opening the chat. */
-    @Test
-    fun sourceAccountIsValidatedAndSwitchedBeforeChatResolution() {
-        assertEquals(
-            TtsDestinationNavigationStep.MissingAccount,
-            resolve(knownAccounts = emptySet()),
-        )
-        assertEquals(
-            TtsDestinationNavigationStep.SwitchAccount("account-a"),
-            resolve(activeAccount = "account-b"),
-        )
+    @Test fun sourceAccountIsValidatedAndSwitchedBeforeChatResolution() {
+        assertEquals(TtsDestinationNavigationStep.MissingAccount, resolve(knownAccounts = emptySet()))
+        assertEquals(TtsDestinationNavigationStep.SwitchAccount("account-a"), resolve(activeAccount = "account-b"))
         assertEquals(
             TtsDestinationNavigationStep.AwaitAccountSwitch,
-            resolve(
-                activeAccount = "account-b",
-                navigationRequest = request.copy(accountSwitchRequested = true),
-            ),
+            resolve(activeAccount = "account-b", navigationRequest = request.copy(accountSwitchRequested = true)),
         )
     }
 
     /** Sentence advancement cannot steal or restart an already owned account transition. */
-    @Test
-    fun passageAdvanceWhileAccountSwitchIsPendingKeepsWaitingForTheOwnedSwitch() {
+    @Test fun passageAdvanceWhileAccountSwitchIsPendingKeepsWaitingForTheOwnedSwitch() {
         assertEquals(
             TtsDestinationNavigationStep.AwaitAccountSwitch,
             resolve(
@@ -82,8 +67,7 @@ class TtsDestinationNavigationTest {
     }
 
     /** Both loaded and direct-load routes use the latest source passage while retaining the request identity. */
-    @Test
-    fun latestPassageIsUsedForExistingAndDirectlyLoadedConversations() {
+    @Test fun latestPassageIsUsedForExistingAndDirectlyLoadedConversations() {
         assertEquals(
             TtsDestinationNavigationStep.OpenConversation(
                 groupIdHex = "group-a",
@@ -106,8 +90,7 @@ class TtsDestinationNavigationTest {
     }
 
     /** Only the currently retained request ID may apply a delayed navigation completion. */
-    @Test
-    fun onlyTheCurrentRequestOwnsAnAsyncCompletion() {
+    @Test fun onlyTheCurrentRequestOwnsAnAsyncCompletion() {
         assertTrue(request.ownsCompletion(requestId = 3L))
         assertFalse(request.ownsCompletion(requestId = 2L))
         assertFalse(request.copy(requestId = 4L).ownsCompletion(requestId = 3L))
@@ -115,15 +98,13 @@ class TtsDestinationNavigationTest {
     }
 
     /** Unrelated account changes and superseded requests cancel routing instead of retargeting it. */
-    @Test
-    fun onlyTheRequestOwnedAccountTransitionKeepsRoutingAlive() {
+    @Test fun onlyTheRequestOwnedAccountTransitionKeepsRoutingAlive() {
         val ownership =
             TtsDestinationAccountSwitchOwnership(
                 requestId = request.requestId,
                 sourceAccountRef = "account-b",
                 targetAccountRef = "account-a",
             )
-
         assertTrue(ownership.ownsAccountChange("account-b", "account-a", request))
         assertFalse(ownership.ownsAccountChange("account-b", "account-c", request))
         assertFalse(ownership.ownsAccountChange("account-b", "account-a", request.copy(requestId = 4L)))

@@ -15,7 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,64 +31,49 @@ import org.robolectric.annotation.Config
 class ChatRowDeliveryIndicatorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** A message still on its way shows the pending clock. */
-    @Test
-    fun pendingOutgoingMessageShowsTheSendingGlyph() {
+    @Test fun pendingOutgoingMessageShowsTheSendingGlyph() {
         render(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.PENDING))
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertIsDisplayed()
     }
 
     /** A delivered message shows the sent disc, the same one its bubble draws. */
-    @Test
-    fun deliveredOutgoingMessageShowsTheSentGlyph() {
+    @Test fun deliveredOutgoingMessageShowsTheSentGlyph() {
         render(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED))
         composeRule.onNodeWithContentDescription(context.getString(R.string.sent)).assertIsDisplayed()
     }
 
     /** An incoming message is nobody's delivery to track, so the row stays clean. */
-    @Test
-    fun incomingMessageShowsNoDeliveryGlyph() {
+    @Test fun incomingMessageShowsNoDeliveryGlyph() {
         render(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE))
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.sent)).assertDoesNotExist()
     }
 
     /** The glyph follows the message rather than the row it was first composed with. */
-    @Test
-    fun theGlyphFollowsTheMessageFromPendingToSent() {
+    @Test fun theGlyphFollowsTheMessageFromPendingToSent() {
         var item by mutableStateOf(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.PENDING))
         renderState { item }
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertIsDisplayed()
-
-        composeRule.runOnIdle {
-            item = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED)
-        }
-
+        composeRule.runOnIdle { item = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED) }
         composeRule.onNodeWithContentDescription(context.getString(R.string.sent)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertDoesNotExist()
     }
 
     /** A failed send is the one state that predates this row's other glyphs, so it is pinned too. */
-    @Test
-    fun failedOutgoingMessageShowsTheFailureBadge() {
+    @Test fun failedOutgoingMessageShowsTheFailureBadge() {
         render(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.FAILED))
         composeRule.onNodeWithContentDescription(context.getString(R.string.send_failed)).assertIsDisplayed()
     }
 
     /** MDK's recipient-evidence update replaces the latest message's failure badge without reopening the list. */
-    @Test
-    fun aFailedLatestMessageSettledByNativeEvidenceShowsOnlySent() {
+    @Test fun aFailedLatestMessageSettledByNativeEvidenceShowsOnlySent() {
         var item by mutableStateOf(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.FAILED))
         renderState { item }
         composeRule.onNodeWithContentDescription(context.getString(R.string.send_failed)).assertIsDisplayed()
-
-        composeRule.runOnIdle {
-            item = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED)
-        }
-
+        composeRule.runOnIdle { item = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED) }
         composeRule.onNodeWithContentDescription(context.getString(R.string.sent)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send_failed)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertDoesNotExist()
@@ -99,14 +84,8 @@ class ChatRowDeliveryIndicatorTest {
      * clock or a failure for something that is no longer there. Deletion is asserted against the failure
      * state because that is the loudest of the three and the one that already shipped.
      */
-    @Test
-    fun aDeletedLastMessageShowsNoDeliveryGlyph() {
-        render(
-            ChatRowPortFixtures.item(
-                delivery = ChatListMessageDeliveryStateFfi.FAILED,
-                deletedLastMessage = true,
-            ),
-        )
+    @Test fun aDeletedLastMessageShowsNoDeliveryGlyph() {
+        render(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.FAILED, deletedLastMessage = true))
         composeRule.onNodeWithContentDescription(context.getString(R.string.send_failed)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.sent)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertDoesNotExist()
@@ -116,16 +95,9 @@ class ChatRowDeliveryIndicatorTest {
 
     private fun renderState(item: () -> ChatListItem) {
         val state = ChatRowPortFixtures.state(context)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    ChatRow(
-                        item = item(),
-                        appState = state,
-                        onClick = {},
-                        onOpenProfile = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                ChatRow(item = item(), appState = state, onClick = {}, onOpenProfile = {})
             }
         }
         composeRule.waitForIdle()

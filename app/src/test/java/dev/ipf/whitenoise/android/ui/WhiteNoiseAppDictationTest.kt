@@ -11,8 +11,7 @@ import org.junit.Test
 
 class WhiteNoiseAppDictationTest {
     /** Verifies the origin composer is the sole control owner while its conversation is unobscured. */
-    @Test
-    fun `origin composer owns controls while it is visible`() {
+    @Test fun `origin composer owns controls while it is visible`() {
         assertFalse(
             shouldShowConversationDictationPersistentControl(
                 state = listening,
@@ -23,8 +22,7 @@ class WhiteNoiseAppDictationTest {
     }
 
     /** Verifies app-root controls take ownership after navigation hides the immutable origin. */
-    @Test
-    fun `persistent root control owns controls on other app surfaces`() {
+    @Test fun `persistent root control owns controls on other app surfaces`() {
         assertTrue(
             shouldShowConversationDictationPersistentControl(
                 state = listening,
@@ -49,8 +47,7 @@ class WhiteNoiseAppDictationTest {
     }
 
     /** Verifies privacy gates never expose dictation controls above lock or preflight surfaces. */
-    @Test
-    fun `privacy and preflight surfaces never expose the persistent root control`() {
+    @Test fun `privacy and preflight surfaces never expose the persistent root control`() {
         assertFalse(
             shouldShowConversationDictationPersistentControl(
                 state = listening,

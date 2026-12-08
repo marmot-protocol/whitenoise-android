@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,78 +34,63 @@ import org.robolectric.annotation.Config
 class ProfileImageActionsDeliveryTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** A photo-library result belongs to the account and target that opened its launcher. */
-    @Test
-    fun photosReturnToSameAccountDeliversBanner() = exercise(Source.Photos, Transition.None)
+    @Test fun photosReturnToSameAccountDeliversBanner() = exercise(Source.Photos, Transition.None)
 
     /** OpenDocument keeps the profile-picture target when delivering a same-account selection. */
-    @Test
-    fun filesReturnToSameAccountDeliversPicture() = exercise(Source.Files, Transition.None)
+    @Test fun filesReturnToSameAccountDeliversPicture() = exercise(Source.Files, Transition.None)
 
     /** A library result cannot start uploading into an account selected while the picker was open. */
-    @Test
-    fun photosReturnAfterAccountSwitchIsIgnored() = exercise(Source.Photos, Transition.AccountSwitch)
+    @Test fun photosReturnAfterAccountSwitchIsIgnored() = exercise(Source.Photos, Transition.AccountSwitch)
 
     /** A document result cannot start uploading into an account selected while the picker was open. */
-    @Test
-    fun filesReturnAfterAccountSwitchIsIgnored() = exercise(Source.Files, Transition.AccountSwitch)
+    @Test fun filesReturnAfterAccountSwitchIsIgnored() = exercise(Source.Files, Transition.AccountSwitch)
 
     /** Leaving editing disposes the launcher; its eventual photo selection is not a new draft. */
-    @Test
-    fun photosReturnAfterEditingCanceledIsIgnored() = exercise(Source.Photos, Transition.CancelEdit)
+    @Test fun photosReturnAfterEditingCanceledIsIgnored() = exercise(Source.Photos, Transition.CancelEdit)
 
     /** Leaving editing disposes the launcher; its eventual document selection is not a new draft. */
-    @Test
-    fun filesReturnAfterEditingCanceledIsIgnored() = exercise(Source.Files, Transition.CancelEdit)
+    @Test fun filesReturnAfterEditingCanceledIsIgnored() = exercise(Source.Files, Transition.CancelEdit)
 
     /** A direct Settings entry waits for profile readiness, then expands the existing picture menu once. */
-    @Test
-    fun directEntryExpandsPictureActionsOnlyWhenEnabled() {
+    @Test fun directEntryExpandsPictureActionsOnlyWhenEnabled() {
         val enabled = mutableStateOf(false)
         val editing = mutableStateOf(true)
         val expandOnEntry = mutableStateOf(true)
         var expansionCount = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (editing.value) {
-                    ProfileImageActions(
-                        owner = "account-a",
-                        target = ProfileImageTarget.Picture,
-                        hasImage = false,
-                        enabled = enabled.value,
-                        busy = false,
-                        onPick = { _, _ -> },
-                        onWeb = {},
-                        onRemove = {},
-                        expandOnEntry = expandOnEntry.value,
-                        onEntryExpanded = {
-                            expansionCount++
-                            expandOnEntry.value = false
-                        },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (editing.value) {
+                ProfileImageActions(
+                    owner = "account-a",
+                    target = ProfileImageTarget.Picture,
+                    hasImage = false,
+                    enabled = enabled.value,
+                    busy = false,
+                    onPick = { _, _ -> },
+                    onWeb = {},
+                    onRemove = {},
+                    expandOnEntry = expandOnEntry.value,
+                    onEntryExpanded = {
+                        expansionCount++
+                        expandOnEntry.value = false
+                    },
+                )
             }
         }
-
         composeRule.onNodeWithText(context.getString(R.string.choose_photos)).assertDoesNotExist()
         composeRule.runOnIdle { enabled.value = true }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.choose_photos)).assertExists()
         composeRule.runOnIdle {
             assertEquals(1, expansionCount)
             editing.value = false
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { editing.value = true }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.choose_photos)).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(1, expansionCount) }
     }
 
-    /** Exercise. */
     private fun exercise(
         source: Source,
         transition: Transition,
@@ -148,7 +134,6 @@ class ProfileImageActionsDeliveryTest {
         composeRule.waitForIdle()
         val selected = Uri.parse("content://profile-test/selected-image")
         composeRule.runOnIdle { registry.deliver(selected) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             if (transition == Transition.None) {
                 assertEquals(listOf(target to selected), delivered)
@@ -159,7 +144,6 @@ class ProfileImageActionsDeliveryTest {
         // A newly mounted edit session must not adopt a result returned to the disposed registration either.
         if (transition == Transition.CancelEdit) {
             composeRule.runOnIdle { editing.value = true }
-            composeRule.waitForIdle()
             composeRule.runOnIdle { assertTrue(delivered.isEmpty()) }
         }
     }

@@ -8,8 +8,7 @@ import org.junit.Test
 /** Settings retry must not convert stale availability plus a failed check into an update request. */
 class SettingsAppUpdateActionTest {
     /** Failed metadata remains a retry even when the previous successful check found a newer version. */
-    @Test
-    fun cachedNewerReleaseWithFailedRetryNeverStartsTheUpdater() =
+    @Test fun cachedNewerReleaseWithFailedRetryNeverStartsTheUpdater() =
         runTest {
             var checks = 0
             var updates = 0
@@ -23,8 +22,7 @@ class SettingsAppUpdateActionTest {
         }
 
     /** Only a successful explicit retry reaches the existing confirmation/trust flow. */
-    @Test
-    fun cachedNewerReleaseWithSuccessfulRetryDelegatesOnce() =
+    @Test fun cachedNewerReleaseWithSuccessfulRetryDelegatesOnce() =
         runTest {
             var checks = 0
             var updates = 0
@@ -41,8 +39,7 @@ class SettingsAppUpdateActionTest {
         }
 
     /** A current row tap performs a fresh check rather than leaving the preserved entry inert. */
-    @Test
-    fun currentReleaseIsRecheckedBeforeDelegation() =
+    @Test fun currentReleaseIsRecheckedBeforeDelegation() =
         runTest {
             var checks = 0
             var updates = 0
@@ -59,8 +56,7 @@ class SettingsAppUpdateActionTest {
         }
 
     /** A known valid newer release retains the original tap-to-confirm path without an extra metadata check. */
-    @Test
-    fun knownAvailableReleaseDelegatesWithoutAnotherCheck() =
+    @Test fun knownAvailableReleaseDelegatesWithoutAnotherCheck() =
         runTest {
             var updates = 0
             runSettingsAppUpdateAction(
@@ -71,7 +67,6 @@ class SettingsAppUpdateActionTest {
             assertEquals(1, updates)
         }
 
-    /** Available. */
     private fun available() =
         AppUpdateInfo(
             installedVersion = "2026.9.11",

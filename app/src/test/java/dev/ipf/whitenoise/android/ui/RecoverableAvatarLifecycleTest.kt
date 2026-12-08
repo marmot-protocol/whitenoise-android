@@ -34,8 +34,7 @@ class RecoverableAvatarLifecycleTest {
     val composeRule = createComposeRule()
 
     /** Only a new recovery revision, not elapsed time or STOP/START, retries a completed failure. */
-    @Test
-    fun failuresWaitForOneRecoveryEventWhileStarted() {
+    @Test fun failuresWaitForOneRecoveryEventWhileStarted() {
         lateinit var owner: AvatarLifecycleOwner
         val attempts = AtomicInteger()
         composeRule.runOnUiThread { owner = AvatarLifecycleOwner() }
@@ -54,7 +53,6 @@ class RecoverableAvatarLifecycleTest {
         composeRule.runOnIdle { owner.state = Lifecycle.State.STARTED }
         composeRule.waitForIdle()
         assertEquals(1, attempts.get())
-
         composeRule.runOnIdle { owner.state = Lifecycle.State.CREATED }
         composeRule.runOnIdle { AvatarLoadRecovery.onNetworkRestored() }
         composeRule.waitForIdle()
@@ -68,8 +66,7 @@ class RecoverableAvatarLifecycleTest {
     }
 
     /** A recovery received during a suspended failed attempt is not accidentally consumed by it. */
-    @Test
-    fun recoveryDuringLoadIsNotLostAndSuccessfulImageStopsRetrying() {
+    @Test fun recoveryDuringLoadIsNotLostAndSuccessfulImageStopsRetrying() {
         val attempts = AtomicInteger()
         val first = CompletableDeferred<ImageBitmap?>()
         val recovered = ImageBitmap(2, 2)
@@ -85,7 +82,6 @@ class RecoverableAvatarLifecycleTest {
             AvatarLoadRecovery.onNetworkRestored()
             first.complete(null)
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("loaded").assertExists()
         assertEquals(2, attempts.get())
         composeRule.runOnIdle { AvatarLoadRecovery.onNetworkRestored() }
@@ -94,8 +90,7 @@ class RecoverableAvatarLifecycleTest {
     }
 
     /** An off-screen composition owns no retry collector, even if its original request completes later. */
-    @Test
-    fun disposalCancelsTheWaiterAndIgnoresLaterRecovery() {
+    @Test fun disposalCancelsTheWaiterAndIgnoresLaterRecovery() {
         val visible = mutableStateOf(true)
         val attempts = AtomicInteger()
         val pending = CompletableDeferred<ImageBitmap?>()
@@ -110,7 +105,6 @@ class RecoverableAvatarLifecycleTest {
         composeRule.waitForIdle()
         assertEquals(1, attempts.get())
         composeRule.runOnIdle { visible.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             pending.complete(null)
             AvatarLoadRecovery.onNetworkRestored()
@@ -119,8 +113,7 @@ class RecoverableAvatarLifecycleTest {
         assertEquals(1, attempts.get())
     }
 
-    @Test
-    fun precomposedAvatarsAdoptPixelsAndWaitForVisibilityBeforeLoadingMisses() {
+    @Test fun precomposedAvatarsAdoptPixelsAndWaitForVisibilityBeforeLoadingMisses() {
         val visible = mutableStateOf(false)
         val attempts = AtomicInteger()
         val published = CompletableDeferred<ImageBitmap?>()
@@ -143,15 +136,13 @@ class RecoverableAvatarLifecycleTest {
         composeRule.runOnIdle { published.complete(ImageBitmap(2, 2)) }
         composeRule.onNodeWithText("cached").assertExists()
         assertEquals(0, attempts.get())
-
         composeRule.runOnIdle { visible.value = true }
         composeRule.onNodeWithText("loaded").assertExists()
         assertEquals(1, attempts.get())
     }
 
     /** An interrupted visible wait is rejoined when the lifecycle becomes STARTED again. */
-    @Test
-    fun interruptedAttemptCanResumeWithoutANewRecoveryEvent() {
+    @Test fun interruptedAttemptCanResumeWithoutANewRecoveryEvent() {
         lateinit var owner: AvatarLifecycleOwner
         val attempts = AtomicInteger()
         val pending = CompletableDeferred<ImageBitmap?>()
@@ -165,18 +156,15 @@ class RecoverableAvatarLifecycleTest {
                 Text(if (image == null) "missing" else "loaded")
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { owner.state = Lifecycle.State.CREATED }
         composeRule.runOnIdle { pending.complete(ImageBitmap(2, 2)) }
         composeRule.runOnIdle { owner.state = Lifecycle.State.STARTED }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("loaded").assertExists()
         assertEquals(2, attempts.get())
     }
 
     /** Cached pixels another consumer publishes are adopted while visible, with no new attempt or recovery (#3557). */
-    @Test
-    fun cachedPublicationIsAdoptedWithoutAnotherAttempt() {
+    @Test fun cachedPublicationIsAdoptedWithoutAnotherAttempt() {
         val attempts = AtomicInteger()
         val published = CompletableDeferred<ImageBitmap?>()
         val recompose = mutableStateOf(0)
@@ -187,11 +175,9 @@ class RecoverableAvatarLifecycleTest {
             }
             Text(if (image == null) "missing ${recompose.value}" else "loaded ${recompose.value}")
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { recompose.value = 1 }
         composeRule.onNodeWithText("missing 1").assertExists()
         composeRule.runOnIdle { published.complete(ImageBitmap(2, 2)) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { recompose.value = 2 }
         composeRule.onNodeWithText("loaded 2").assertExists()
         assertEquals(1, attempts.get())
@@ -201,8 +187,7 @@ class RecoverableAvatarLifecycleTest {
     }
 
     /** A wait that ends without pixels (a retired cache lifetime) leaves the recovery policy in charge. */
-    @Test
-    fun emptyAdoptionKeepsWaitingForRecovery() {
+    @Test fun emptyAdoptionKeepsWaitingForRecovery() {
         val attempts = AtomicInteger()
         composeRule.setContent {
             rememberRecoverableAvatar(null, awaitCached = { null }) {
@@ -218,8 +203,7 @@ class RecoverableAvatarLifecycleTest {
     }
 
     /** The wait is cancelled at STOP and re-registered at START, so a publication made while stopped is adopted. */
-    @Test
-    fun publicationWhileStoppedIsAdoptedOnStart() {
+    @Test fun publicationWhileStoppedIsAdoptedOnStart() {
         lateinit var owner: AvatarLifecycleOwner
         val registrations = AtomicInteger()
         val cancellations = AtomicInteger()
@@ -250,14 +234,12 @@ class RecoverableAvatarLifecycleTest {
         composeRule.mainClock.advanceTimeBy(120_000)
         composeRule.onNodeWithText("missing").assertExists()
         composeRule.runOnIdle { owner.state = Lifecycle.State.STARTED }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("loaded").assertExists()
         assertEquals(2, registrations.get())
     }
 
     /** Disposing a placeholder cancels its cache wait, so no observer outlives the composition. */
-    @Test
-    fun disposalCancelsTheCacheWait() {
+    @Test fun disposalCancelsTheCacheWait() {
         val visible = mutableStateOf(true)
         val cancelled = CompletableDeferred<Unit>()
         composeRule.setContent {
@@ -274,7 +256,6 @@ class RecoverableAvatarLifecycleTest {
                 ) { null }
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { visible.value = false }
         composeRule.waitForIdle()
         assertEquals(true, cancelled.isCompleted)

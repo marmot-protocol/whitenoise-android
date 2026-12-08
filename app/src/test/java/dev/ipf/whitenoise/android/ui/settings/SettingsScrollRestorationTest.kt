@@ -29,6 +29,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -46,7 +47,6 @@ import org.robolectric.annotation.GraphicsMode
 class SettingsScrollRestorationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val help = context.getString(R.string.settings_help_support)
     private val back = context.getString(R.string.back)
@@ -65,45 +65,33 @@ class SettingsScrollRestorationTest {
         assertTrue("$expected vs $actual", kotlin.math.abs(expected.top - actual.top) <= 1f)
     }
 
-    @Test
-    fun toolbarBackRestoresTheSameSettingsViewport() {
+    @Test fun toolbarBackRestoresTheSameSettingsViewport() {
         mountSettings()
         val originalBounds = scrollToAndOpenHelp()
-
         composeRule.onNodeWithContentDescription(back).performClick()
-
         assertRestoredHelpBounds(originalBounds)
     }
 
-    @Test
-    fun systemBackRestoresTheSameSettingsViewport() {
+    @Test fun systemBackRestoresTheSameSettingsViewport() {
         mountSettings()
         val originalBounds = scrollToAndOpenHelp()
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertTrue(composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
-
         assertRestoredHelpBounds(originalBounds)
     }
 
-    @Test
-    fun savedStateWhileOnDetailRestoresTheSettingsViewport() {
+    @Test fun savedStateWhileOnDetailRestoresTheSettingsViewport() {
         val restorationTester = StateRestorationTester(composeRule)
         mountSettings(restorationTester)
         val originalBounds = scrollToAndOpenHelp()
-
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithContentDescription(back).performClick()
-
         assertRestoredHelpBounds(originalBounds)
     }
 
-    /** Diagnostics and multi level details preserve the settings viewport. */
-    @Test
-    fun diagnosticsAndMultiLevelDetailsPreserveTheSettingsViewport() {
+    @Test fun diagnosticsAndMultiLevelDetailsPreserveTheSettingsViewport() {
         var stack by mutableStateOf(settingsChain(null))
         var diagnosticsOpen by mutableStateOf(false)
         val appState = testAppState().also { it.updateDeveloperMode(true) }
@@ -134,11 +122,9 @@ class SettingsScrollRestorationTest {
         val helpBounds = scrollToAndOpen(help)
         composeRule.onNodeWithText(context.getString(R.string.help)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.report_a_bug)).performClick()
-
         // Report a bug is a third level (Help & support, Help, Report a bug): three backs return home.
         repeat(3) { composeRule.onNodeWithContentDescription(back).performClick() }
         assertRestoredBounds(help, helpBounds)
-
         // Diagnostics leaves Settings entirely; returning must land on the same viewport.
         composeRule.onNodeWithText(help).performClick()
         val developerBounds = scrollToAndOpen(context.getString(R.string.developer_tools))
@@ -147,16 +133,12 @@ class SettingsScrollRestorationTest {
             .performScrollToNode(hasText(context.getString(R.string.diagnostics)))
         composeRule.onNodeWithText(context.getString(R.string.diagnostics)).performClick()
         composeRule.runOnIdle { diagnosticsOpen = false }
-
         // Developer tools sits under Help & support, so one back returns to that hub.
         composeRule.onNodeWithContentDescription(back).performClick()
-
         assertRestoredBounds(context.getString(R.string.developer_tools), developerBounds)
     }
 
-    /** About developer diagnostics preserves the settings viewport. */
-    @Test
-    fun aboutDeveloperDiagnosticsPreservesTheSettingsViewport() {
+    @Test fun aboutDeveloperDiagnosticsPreservesTheSettingsViewport() {
         var stack by mutableStateOf(settingsChain(null))
         var diagnosticsOpen by mutableStateOf(false)
         val appState = testAppState().also { it.updateDeveloperMode(true) }
@@ -195,64 +177,35 @@ class SettingsScrollRestorationTest {
             .performScrollToNode(hasText(context.getString(R.string.diagnostics)))
         composeRule.onNodeWithText(context.getString(R.string.diagnostics)).performClick()
         composeRule.runOnIdle { diagnosticsOpen = false }
-
         // Developer returns to About, the page that opened it (#4095), then Help and Help & support lead home.
         composeRule.onNodeWithContentDescription(back).performClick()
         composeRule.onNodeWithText(context.getString(R.string.about_and_licenses)).assertExists()
         repeat(3) { composeRule.onNodeWithContentDescription(back).performClick() }
-
         assertRestoredHelpBounds(helpBounds)
     }
 
-    /** A new settings visit starts at the top. */
-    @Test
-    fun aNewSettingsVisitStartsAtTheTop() {
+    @Test fun aNewSettingsVisitStartsAtTheTop() {
         var showSettings by mutableStateOf(true)
         var visitId by mutableStateOf(0)
         mountSettings(showSettings = { showSettings }, visitId = { visitId })
         scrollToAndOpenHelp()
-
         composeRule.runOnIdle { showSettings = false }
         composeRule.runOnIdle {
             visitId += 1
             showSettings = true
         }
-
         composeRule.onNodeWithText(context.getString(SettingsHomeRow.Notifications.titleRes)).fetchSemanticsNode()
     }
 
-    /** Keyed section wins when the section set changes. */
-    @Test
-    fun keyedSectionWinsWhenTheSectionSetChanges() {
-        val viewport =
-            SettingsHomeViewport(
-                section = SettingsHomeSection.Assist,
-                fallbackIndex = 3,
-                scrollOffset = 17,
-            )
-        val sections =
-            listOf(
-                SettingsHomeSection.Profile,
-                SettingsHomeSection.Assist,
-                SettingsHomeSection.Version,
-            )
-
+    @Test fun keyedSectionWinsWhenTheSectionSetChanges() {
+        val viewport = SettingsHomeViewport(section = SettingsHomeSection.Assist, fallbackIndex = 3, scrollOffset = 17)
+        val sections = listOf(SettingsHomeSection.Profile, SettingsHomeSection.Assist, SettingsHomeSection.Version)
         assertEquals(1, viewport.resolveIndex(sections))
     }
 
-    @Test
-    fun shellEventsPreserveOnlyTheCurrentDiagnosticsVisit() {
-        val viewport =
-            SettingsHomeViewport(
-                section = SettingsHomeSection.Assist,
-                fallbackIndex = 2,
-                scrollOffset = 17,
-            )
-
-        assertEquals(
-            viewport,
-            reduceSettingsHomeViewport(viewport, SettingsHomeViewportEvent.OpenDiagnostics),
-        )
+    @Test fun shellEventsPreserveOnlyTheCurrentDiagnosticsVisit() {
+        val viewport = SettingsHomeViewport(section = SettingsHomeSection.Assist, fallbackIndex = 2, scrollOffset = 17)
+        assertEquals(viewport, reduceSettingsHomeViewport(viewport, SettingsHomeViewportEvent.OpenDiagnostics))
         listOf(
             SettingsHomeViewportEvent.OpenNewSettingsVisit,
             SettingsHomeViewportEvent.ExitSettings,
@@ -263,7 +216,6 @@ class SettingsScrollRestorationTest {
         }
     }
 
-    /** Mounts settings. */
     private fun mountSettings(
         restorationTester: StateRestorationTester? = null,
         showSettings: () -> Boolean = { true },
@@ -303,7 +255,6 @@ class SettingsScrollRestorationTest {
         }
     }
 
-    /** Scrolls to and open help. */
     private fun scrollToAndOpenHelp(): Rect = scrollToAndOpen(help)
 
     /** Scrolls the home list to [label], records where that row sits, and opens it. */
@@ -316,7 +267,6 @@ class SettingsScrollRestorationTest {
         return bounds
     }
 
-    /** Asserts restored help bounds. */
     private fun assertRestoredHelpBounds(expected: Rect) = assertRestoredBounds(help, expected)
 
     /** The home list is restored when [label] sits within a pixel of where it was left. */
@@ -330,11 +280,9 @@ class SettingsScrollRestorationTest {
     }
 
     private fun testAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
+        UiOtherFixtures.appState(
+            context,
+            "no-such-account",
             draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "no-such-account",
         )
 }

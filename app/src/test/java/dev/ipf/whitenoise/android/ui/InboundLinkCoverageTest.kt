@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
@@ -22,7 +21,6 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.STARTUP_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.withGlobalSnapshotApply
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,8 +43,7 @@ import java.util.concurrent.TimeUnit
 class InboundLinkCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test
-    fun unknownAndMalformedLinksAreConsumedAndLeaveTheAppUsable() =
+    @Test fun unknownAndMalformedLinksAreConsumedAndLeaveTheAppUsable() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val fixture = readyAccountFixture(context)
@@ -58,28 +55,25 @@ class InboundLinkCoverageTest {
             val handled = mutableListOf<String>()
             val visible = mutableStateOf(true)
             try {
-                composeRule.setContent {
-                    WhiteNoiseTheme {
-                        if (visible.value) {
-                            WhiteNoiseApp(
-                                app,
-                                shell,
-                                0,
-                                0,
-                                inboundProfilePayload = pending.value,
-                                onProfilePayloadHandled = { link ->
-                                    handled += link
-                                    if (pending.value == link) pending.value = null
-                                },
-                            )
-                        }
+                composeRule.setUiOtherContent {
+                    if (visible.value) {
+                        WhiteNoiseApp(
+                            app,
+                            shell,
+                            0,
+                            0,
+                            inboundProfilePayload = pending.value,
+                            onProfilePayloadHandled = { link ->
+                                handled += link
+                                if (pending.value == link) pending.value = null
+                            },
+                        )
                     }
                 }
                 composeRule.runOnIdle { assertEquals(listOf("marmot://foo"), handled) }
                 composeRule.onNodeWithTag(STARTUP_LOADING_TEST_TAG).assertDoesNotExist()
                 composeRule.onNodeWithText(context.getString(R.string.toast_unsupported_link)).assertExists()
                 composeRule.onNodeWithText("Existing chat").assertExists()
-
                 composeRule.runOnIdle { pending.value = "marmot://profile/not-an-npub" }
                 composeRule.runOnIdle { assertEquals(listOf("marmot://foo", "marmot://profile/not-an-npub"), handled) }
                 composeRule.onNodeWithTag(STARTUP_LOADING_TEST_TAG).assertDoesNotExist()
@@ -97,8 +91,7 @@ class InboundLinkCoverageTest {
      * The same chat link delivered again while its first lookup is still reading opens the chat: the second delivery
      * restarts the lookup under its own ID instead of discarding the first as stale and losing both (#4186).
      */
-    @Test
-    fun aRepeatedDeliveryOfTheSameLinkStillOpensTheChat() =
+    @Test fun aRepeatedDeliveryOfTheSameLinkStillOpensTheChat() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val lookupStarted = CountDownLatch(1)
@@ -144,7 +137,6 @@ class InboundLinkCoverageTest {
                     }
                     releaseLookup.countDown()
                     awaitOrReport(state) { pending.value == null && opened.isNotEmpty() }
-
                     assertEquals(listOf(chatLinkTarget(FIXTURE_ACCOUNT, LINKED_GROUP)), opened)
                 }
             } finally {
@@ -157,8 +149,7 @@ class InboundLinkCoverageTest {
      * An account chooser offered for a chat link that only other accounts hold keeps the chat behind it from reading
      * until the user picks or cancels, although the link itself is already consumed (#4186).
      */
-    @Test
-    fun theAccountChooserHoldsReadsUntilItCloses() =
+    @Test fun theAccountChooserHoldsReadsUntilItCloses() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val fixture =
@@ -172,18 +163,16 @@ class InboundLinkCoverageTest {
             val pending = mutableStateOf<String?>(LINKED_CHAT)
             val visible = mutableStateOf(true)
             try {
-                composeRule.setContent {
-                    WhiteNoiseTheme {
-                        if (visible.value) {
-                            WhiteNoiseApp(
-                                app,
-                                shell,
-                                0,
-                                0,
-                                inboundProfilePayload = pending.value,
-                                onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
-                            )
-                        }
+                composeRule.setUiOtherContent {
+                    if (visible.value) {
+                        WhiteNoiseApp(
+                            app,
+                            shell,
+                            0,
+                            0,
+                            inboundProfilePayload = pending.value,
+                            onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
+                        )
                     }
                 }
                 val title = context.getString(R.string.chat_link_choose_account_title)
@@ -195,10 +184,7 @@ class InboundLinkCoverageTest {
                     assertNull(pending.value)
                     assertTrue(app.suppression.readsHeld)
                 }
-
                 composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
-                composeRule.waitForIdle()
-
                 composeRule.runOnIdle { assertFalse(app.suppression.readsHeld) }
             } finally {
                 composeRule.runOnIdle {
@@ -211,8 +197,7 @@ class InboundLinkCoverageTest {
         }
 
     /** A chat link from another app held only by an inactive account asks before switching instead of opening it. */
-    @Test
-    fun anExternalLinkHeldOnlyByAnInactiveAccountShowsTheChooserInsteadOfSwitching() =
+    @Test fun anExternalLinkHeldOnlyByAnInactiveAccountShowsTheChooserInsteadOfSwitching() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val fixture =
@@ -240,7 +225,6 @@ class InboundLinkCoverageTest {
                     awaitOrReport(state) { app.phase == AppPhase.Ready && app.accounts.isNotEmpty() }
                     composeRule.runOnIdle { pending.value = LINKED_CHAT }
                     awaitOrReport(state) { outcomes.isNotEmpty() && opened.isNotEmpty() }
-
                     val choice = ChatLinkAccountChoice(LINKED_GROUP, listOf("second"))
                     assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
                     // The link is consumed with no chat to open: the chooser owns any switch.
@@ -297,15 +281,7 @@ class InboundLinkCoverageTest {
     ): NotificationBootstrapTestFixture {
         val accounts =
             (listOf(FIXTURE_ACCOUNT) + extraAccounts).mapIndexed { index, label ->
-                AccountSummaryFfi(
-                    label = label,
-                    accountIdHex = ('a' + index).toString().repeat(64),
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                )
+                UiOtherFixtures.account(label, ('a' + index).toString().repeat(64))
             }
         val row = chatRow("b".repeat(64)).copy(title = "Existing chat", groupName = "Existing chat")
         return NotificationBootstrapTestFixture(

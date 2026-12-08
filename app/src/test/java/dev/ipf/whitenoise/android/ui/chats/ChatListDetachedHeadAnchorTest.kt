@@ -19,11 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * The mechanism behind #3529. ChatsScreen keeps its LazyListState while the New message flow
- * replaces the list, so a chat inserted above the old head lands above the viewport on return
- * unless the return snap moves the list back to index 0.
- */
+/** The mechanism behind #3529. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListDetachedHeadAnchorTest {
@@ -31,19 +27,15 @@ class ChatListDetachedHeadAnchorTest {
     val composeRule = createComposeRule()
 
     /** A row inserted while the list is off screen stays hidden above the retained keyed anchor. */
-    @Test
-    fun aRowInsertedWhileTheListIsDetachedReturnsAboveTheViewport() {
+    @Test fun aRowInsertedWhileTheListIsDetachedReturnsAboveTheViewport() {
         val harness = detachInsertAndReturn(snapOnReturn = false)
-
         assertEquals(1, harness.listState.firstVisibleItemIndex)
         assertEquals("old-head", harness.firstVisibleKey())
     }
 
     /** The return snap brings the inserted row into view as the first visible item. */
-    @Test
-    fun theReturnSnapShowsTheInsertedRowAtTheTop() {
+    @Test fun theReturnSnapShowsTheInsertedRowAtTheTop() {
         val harness = detachInsertAndReturn(snapOnReturn = true)
-
         assertEquals(0, harness.listState.firstVisibleItemIndex)
         assertEquals("new-group", harness.firstVisibleKey())
     }
@@ -62,7 +54,6 @@ class ChatListDetachedHeadAnchorTest {
         }
         composeRule.waitForIdle()
         assertEquals("old-head", harness.firstVisibleKey())
-
         harness.listShown = false
         composeRule.waitForIdle()
         harness.rows = listOf("new-group") + harness.rows

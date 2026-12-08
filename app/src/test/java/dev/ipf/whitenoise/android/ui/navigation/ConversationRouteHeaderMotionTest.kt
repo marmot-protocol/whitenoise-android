@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlHandoff
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,8 +42,7 @@ class ConversationRouteHeaderMotionTest {
     @get:Rule val rule = createComposeRule()
     private val origin = Rect(210f, 340f, 330f, 392f)
 
-    @Test
-    fun headersNeverOverlapAndReachRestWithTheClock() {
+    @Test fun headersNeverOverlapAndReachRestWithTheClock() {
         val steps = (0..100).map { it / 100f }
         steps.forEach { v ->
             val list = presence(v, conversationRoute = false, current = false)
@@ -64,8 +63,7 @@ class ConversationRouteHeaderMotionTest {
         }
     }
 
-    @Test
-    fun directSwitchShowsOnlyTheCurrentHeaderAndOnlyTheOwnerChatDrawsOne() {
+    @Test fun directSwitchShowsOnlyTheCurrentHeaderAndOnlyTheOwnerChatDrawsOne() {
         listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { v ->
             assertEquals(1f, presence(v, conversationRoute = true, current = true, direct = true))
             assertEquals(0f, presence(v, conversationRoute = true, current = false, direct = true))
@@ -74,8 +72,7 @@ class ConversationRouteHeaderMotionTest {
         }
     }
 
-    @Test
-    fun headerBandReachesTheBodyAndSettledFramesStayFixed() {
+    @Test fun headerBandReachesTheBodyAndSettledFramesStayFixed() {
         val header = Rect(0f, 0f, 360f, 64f)
         val body = Rect(0f, 112f, 360f, 700f)
         val band = motion(header, body, visibility = 1f, conversationRoute = true)
@@ -89,8 +86,7 @@ class ConversationRouteHeaderMotionTest {
         assertEquals(6f, rising?.offsetY)
     }
 
-    @Test
-    fun replacingAnOpeningChatAndGoingBackNeverDrawsTwoChatHeaders() {
+    @Test fun replacingAnOpeningChatAndGoingBackNeverDrawsTwoChatHeaders() {
         val route = mutableStateOf<String?>(null)
         rule.mainClock.autoAdvance = false
         setRouteContent(route) {
@@ -122,19 +118,16 @@ class ConversationRouteHeaderMotionTest {
         }
     }
 
-    @Test
-    fun conversationHeaderFadesAndRisesInsteadOfCuttingOnOpenAndBack() {
+    @Test fun conversationHeaderFadesAndRisesInsteadOfCuttingOnOpenAndBack() {
         val route = mutableStateOf<String?>(null)
         rule.mainClock.autoAdvance = false
         setRouteContent(route) { HeaderPage(conversation = it != null) }
         rule.mainClock.advanceTimeBy(400)
         val listRest = pixels()
         assertTrue("Fixture needs list header glyphs", ink(listRest, ::opaqueListHeader).size > 100)
-
         commit(route, "chat")
         val first = pixels()
         assertTrue("Conversation header is not drawn opaque on the first frame", ink(first, ::opaqueHeader).isEmpty())
-
         val frames = mutableListOf(first)
         repeat(24) {
             rule.mainClock.advanceTimeBy(16)
@@ -160,7 +153,6 @@ class ConversationRouteHeaderMotionTest {
         val fadingLeft = ink(fading, ::anyHeader).minOf { it.first }
         val restLeft = rest.minOf { it.first }
         assertTrue("Horizontal header geometry stays native", kotlin.math.abs(restLeft - fadingLeft) <= 1)
-
         commit(route, null)
         // The close curve starts slowly; by 96 ms the header is clearly below full opacity.
         rule.mainClock.advanceTimeBy(96)
@@ -177,19 +169,17 @@ class ConversationRouteHeaderMotionTest {
         route: androidx.compose.runtime.State<String?>,
         page: @Composable (String?) -> Unit,
     ) {
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val handoff = rememberMeasuredControlHandoff(Unit, route.value != null, morphSurface = true)
-                CompositionLocalProvider(LocalComposerFabHandoff provides handoff) {
-                    Box(Modifier.fillMaxSize().background(Color.Black)) {
-                        ConversationRouteAnimatedContent(
-                            rememberConversationRouteTransition(route.value, false),
-                            routeForwardDirection = 1,
-                            suppressMotion = false,
-                            contentKey = { it ?: "list" },
-                            activatingBounds = { if (it == null) null else origin },
-                        ) { page(it) }
-                    }
+        rule.setUiOtherContent(darkTheme = true, amoled = true) {
+            val handoff = rememberMeasuredControlHandoff(Unit, route.value != null, morphSurface = true)
+            CompositionLocalProvider(LocalComposerFabHandoff provides handoff) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    ConversationRouteAnimatedContent(
+                        rememberConversationRouteTransition(route.value, false),
+                        routeForwardDirection = 1,
+                        suppressMotion = false,
+                        contentKey = { it ?: "list" },
+                        activatingBounds = { if (it == null) null else origin },
+                    ) { page(it) }
                 }
             }
         }

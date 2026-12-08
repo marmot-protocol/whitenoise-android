@@ -21,19 +21,17 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -50,7 +48,6 @@ import org.robolectric.annotation.Config
 class ChatFolderEditScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
     @Before
@@ -62,8 +59,7 @@ class ChatFolderEditScreenTest {
             .commit()
     }
 
-    @Test
-    fun firstArchivedFilterReplacesTheDefaultScopeWithoutAnOppositeConstraint() {
+    @Test fun firstArchivedFilterReplacesTheDefaultScopeWithoutAnOppositeConstraint() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
         composeRule.onNodeWithTag("folder.name").performTextReplacement("Archive")
@@ -84,8 +80,7 @@ class ChatFolderEditScreenTest {
         assertEquals(FolderMode.PRESENT, archived.single().mode)
     }
 
-    @Test
-    fun clearingLastSavedFilterKeepsSimpleControlsEditable() {
+    @Test fun clearingLastSavedFilterKeepsSimpleControlsEditable() {
         val appState = appState()
         val store = appState.chatFolderPreferences
         val id = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
@@ -103,8 +98,7 @@ class ChatFolderEditScreenTest {
         assertEquals("After", store.folderRule(ACCOUNT_REF, id)?.keyword)
     }
 
-    @Test
-    fun turningOffLastSavedSwitchKeepsItAvailableToTurnOnAgain() {
+    @Test fun turningOffLastSavedSwitchKeepsItAvailableToTurnOnAgain() {
         val appState = appState()
         val store = appState.chatFolderPreferences
         val id = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
@@ -123,15 +117,12 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithText(label).assertIsOn()
     }
 
-    @Test
-    fun optionalDescriptionCanBeAddedAndSavedWithoutChangingManualRules() {
+    @Test fun optionalDescriptionCanBeAddedAndSavedWithoutChangingManualRules() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
         composeRule.onNodeWithTag("folder.name").performTextReplacement("Personal")
         composeRule.onNodeWithTag("folder.description").assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
-            .performScrollToNode(hasTestTag("folder.addDescription"))
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.addDescription"))
         composeRule.onNodeWithTag("folder.addDescription").performClick()
         composeRule.onNodeWithTag("folder.description").performTextReplacement("My notes")
         composeRule.onNodeWithTag("folder.save").performClick()
@@ -140,8 +131,7 @@ class ChatFolderEditScreenTest {
         assertEquals(null, appState.chatFolderPreferences.folderRule(ACCOUNT_REF, folder.id))
     }
 
-    @Test
-    fun cancellingFirstFilterKeepsManualFolderAndOrdinaryWindow() {
+    @Test fun cancellingFirstFilterKeepsManualFolderAndOrdinaryWindow() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
         composeRule.onNodeWithTag("folder.name").performTextReplacement("Personal")
@@ -154,12 +144,10 @@ class ChatFolderEditScreenTest {
         assertEquals(null, appState.chatFolderPreferences.folderRule(ACCOUNT_REF, folder.id))
     }
 
-    @Test
-    fun savingAnUntouchedDefaultKeepsItsStoredNameBlank() {
+    @Test fun savingAnUntouchedDefaultKeepsItsStoredNameBlank() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         var closed = false
-
         renderEditor(appState, onClose = { closed = true })
         // Leave with the prefilled localized label untouched after a rule tweak,
         // not a rename: the stored name must stay blank so the folder keeps
@@ -170,7 +158,6 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(label))
         composeRule.onNodeWithText(label).performClick()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
-
         assertTrue(closed)
         val unread =
             appState.chatFolderPreferences
@@ -179,17 +166,12 @@ class ChatFolderEditScreenTest {
         assertEquals("", unread.name)
     }
 
-    @Test
-    fun typingANewNamePersistsTheRename() {
+    @Test fun typingANewNamePersistsTheRename() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
-
         renderEditor(appState, onClose = {})
-        composeRule
-            .onNodeWithText(app.getString(R.string.chat_list_filter_unread))
-            .performTextReplacement("Catch up")
+        composeRule.onNodeWithText(app.getString(R.string.chat_list_filter_unread)).performTextReplacement("Catch up")
         composeRule.waitForIdle()
-
         val unread =
             appState.chatFolderPreferences
                 .foldersFor(ACCOUNT_REF)
@@ -197,16 +179,12 @@ class ChatFolderEditScreenTest {
         assertEquals("Catch up", unread.name)
     }
 
-    @Test
-    fun deleteFromEditorConfirmsExactFolder() {
+    @Test fun deleteFromEditorConfirmsExactFolder() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         var closed = false
         renderEditor(appState, onClose = { closed = true })
-
-        composeRule
-            .onNodeWithText(app.getString(R.string.chat_list_filter_unread))
-            .performTextReplacement("Renamed")
+        composeRule.onNodeWithText(app.getString(R.string.chat_list_filter_unread)).performTextReplacement("Renamed")
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.delete"))
         composeRule.onNodeWithTag("folder.delete").performClick()
         // The rename autosaved, so the confirmation names the folder as it now is.
@@ -219,7 +197,6 @@ class ChatFolderEditScreenTest {
                 it.id == ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
             }
         assertTrue(folderStillExists)
-
         composeRule.onNodeWithTag("folder.delete").performClick()
         composeRule.onNodeWithTag("folder.delete_confirm").performClick()
         composeRule.waitForIdle()
@@ -230,8 +207,7 @@ class ChatFolderEditScreenTest {
         assertTrue(remaining.none { it.name == "Renamed" })
     }
 
-    @Test
-    fun backWhileDeleteConfirmationOpenKeepsEdits() {
+    @Test fun backWhileDeleteConfirmationOpenKeepsEdits() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         var closed = false
@@ -241,9 +217,7 @@ class ChatFolderEditScreenTest {
             .performTextReplacement("Unsaved name")
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.delete"))
         composeRule.onNodeWithTag("folder.delete").performClick()
-
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
-
         composeRule.onNodeWithTag("folder.delete_dialog").assertDoesNotExist()
         composeRule.onNodeWithText("Unsaved name").assertExists()
         assertTrue(!closed)
@@ -254,8 +228,7 @@ class ChatFolderEditScreenTest {
         assertTrue(folderStillExists)
     }
 
-    @Test
-    fun attentionCategoriesSaveAndGroupDirectChoicesAreExclusive() {
+    @Test fun attentionCategoriesSaveAndGroupDirectChoicesAreExclusive() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         renderEditor(appState, onClose = {})
@@ -290,8 +263,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** Existing-folder edits persist without Save, and Back leaves directly with no discard prompt. */
-    @Test
-    fun existingFolderEditsAutosaveAndBackLeavesDirectly() {
+    @Test fun existingFolderEditsAutosaveAndBackLeavesDirectly() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         var closed = false
@@ -314,8 +286,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** A blank name shows inline validation, other edits still save, and leaving keeps the last valid name. */
-    @Test
-    fun blankNameKeepsLastSavedNameWhileOtherEditsSave() {
+    @Test fun blankNameKeepsLastSavedNameWhileOtherEditsSave() {
         val appState = appState()
         val store = appState.chatFolderPreferences
         val id = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
@@ -338,8 +309,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** New folders keep the explicit Save flow, so leaving a dirty new draft still asks before discarding. */
-    @Test
-    fun newFolderDraftStillAsksBeforeDiscarding() {
+    @Test fun newFolderDraftStillAsksBeforeDiscarding() {
         val appState = appState()
         var closed = false
         renderEditor(appState, onClose = { closed = true }, folderId = null)
@@ -354,8 +324,7 @@ class ChatFolderEditScreenTest {
         assertTrue(ChatFolderPreferences(app).foldersFor(ACCOUNT_REF).none { it.name == "Draft" })
     }
 
-    @Test
-    fun renamingFolderPreservesUnsupportedRulesAndManualMembership() {
+    @Test fun renamingFolderPreservesUnsupportedRulesAndManualMembership() {
         val appState = appState()
         val store = appState.chatFolderPreferences
         val id = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
@@ -374,8 +343,7 @@ class ChatFolderEditScreenTest {
         assertEquals(manual, reloaded.membershipFor(ACCOUNT_REF, id))
     }
 
-    @Test
-    fun newManualFolderPreservesOrdinaryWindowRulesAndIncludedChats() {
+    @Test fun newManualFolderPreservesOrdinaryWindowRulesAndIncludedChats() {
         val appState = appState()
         val manual = setOf("b".repeat(64))
         var closed = false
@@ -393,8 +361,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** Clearing and re-picking a saved quick choice reorders the rule but is not an edit, so Back just closes. */
-    @Test
-    fun reselectingAClearedQuickChoiceLeavesNothingToDiscard() {
+    @Test fun reselectingAClearedQuickChoiceLeavesNothingToDiscard() {
         val appState = appState()
         val store = appState.chatFolderPreferences
         val id = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
@@ -415,8 +382,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** An empty group added just before Back, with no recomposition between, keeps the last valid stored rule. */
-    @Test
-    fun invalidAdvancedEditBeforeBackKeepsLastValidRule() {
+    @Test fun invalidAdvancedEditBeforeBackKeepsLastValidRule() {
         val appState = appState()
         val saved = saveValidSmartRule(appState)
         var closed = false
@@ -428,8 +394,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** Leaving the screen in the same frame as an invalid advanced edit keeps the last valid stored rule. */
-    @Test
-    fun invalidAdvancedEditBeforeDisposalKeepsLastValidRule() {
+    @Test fun invalidAdvancedEditBeforeDisposalKeepsLastValidRule() {
         val appState = appState()
         val saved = saveValidSmartRule(appState)
         val shown = mutableStateOf(true)
@@ -446,8 +411,7 @@ class ChatFolderEditScreenTest {
      * Removing an incomplete group just before Back saves the complete draft it leaves, even though the last
      * composition still saw the incomplete one.
      */
-    @Test
-    fun validAdvancedEditBeforeBackStillSaves() {
+    @Test fun validAdvancedEditBeforeBackStillSaves() {
         val appState = appState()
         val saved = saveValidSmartRule(appState)
         var closed = false
@@ -455,7 +419,6 @@ class ChatFolderEditScreenTest {
         openAdvancedGroupOptions()
         // An incomplete draft, composed: an empty subgroup, then excluding matching chats.
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.not."))
         composeRule.onNodeWithTag("folder.not.").performClick()
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_not_hint)).performClick()
@@ -475,8 +438,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** Once a repaired rule is saved, putting back the invalid rule the editor opened with does not overwrite it. */
-    @Test
-    fun restoringTheOpeningInvalidRuleKeepsTheSavedRepair() {
+    @Test fun restoringTheOpeningInvalidRuleKeepsTheSavedRepair() {
         val appState = appState()
         val store = appState.chatFolderPreferences
         store.foldersFor(ACCOUNT_REF)
@@ -519,9 +481,7 @@ class ChatFolderEditScreenTest {
     }
 
     private fun openAdvancedGroupOptions() {
-        composeRule
-            .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
-            .performScrollToNode(hasTestTag("folder.quick.advanced"))
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.quick.advanced"))
         composeRule.onNodeWithTag("folder.quick.advanced").performClick()
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.options."))
         composeRule.onNodeWithTag("folder.options.").performClick()
@@ -537,8 +497,7 @@ class ChatFolderEditScreenTest {
     }
 
     /** A new folder's first filter opens quick controls, and the condition tree appears only behind Advanced. */
-    @Test
-    fun newFolderEntersAutomaticRulesOnlyAfterExplicitChoice() {
+    @Test fun newFolderEntersAutomaticRulesOnlyAfterExplicitChoice() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
         composeRule.onNodeWithTag("folder.name").performTextReplacement("Advanced")
@@ -548,9 +507,7 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithTag("folder.conditionDone").performClick()
         composeRule.onNodeWithTag("folder.quick.MENTIONS.PRESENT").assertIsSelected()
         composeRule.onNodeWithTag("folder.group.").assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
-            .performScrollToNode(hasTestTag("folder.quick.advanced"))
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.quick.advanced"))
         composeRule.onNodeWithTag("folder.quick.advanced").performClick()
         composeRule.onNodeWithTag("folder.group.").assertExists()
         composeRule.onNodeWithTag("folder.save").performClick()
@@ -572,53 +529,26 @@ class ChatFolderEditScreenTest {
         initialManualChatIds: Set<String> = emptySet(),
         shown: State<Boolean> = mutableStateOf(true),
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    if (shown.value) {
-                        ChatFolderEditScreen(
-                            appState = appState,
-                            accountRef = ACCOUNT_REF,
-                            folderId = folderId,
-                            onClose = onClose,
-                            initialManualChatIds = initialManualChatIds,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface {
+                if (shown.value) {
+                    ChatFolderEditScreen(
+                        appState = appState,
+                        accountRef = ACCOUNT_REF,
+                        folderId = folderId,
+                        onClose = onClose,
+                        initialManualChatIds = initialManualChatIds,
+                    )
                 }
             }
         }
         composeRule.waitForIdle()
     }
 
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = app,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
-            accounts = listOf(activeAccount()),
-            activeAccountRef = ACCOUNT_REF,
-        )
+    private fun appState() = UiOtherFixtures.appState(app, ACCOUNT_REF, accounts = listOf(activeAccount()))
 
     /** Builds the running local-signing active account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun activeAccount() = UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     private companion object {
         const val ACCOUNT_REF = "acct-a"

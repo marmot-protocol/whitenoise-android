@@ -15,7 +15,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,14 +31,12 @@ import org.robolectric.annotation.GraphicsMode
 class ConversationNotificationCategoryExplanationTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val channel = NotificationChannelSpec.MENTIONS
     private var opened = 0
     private var changed = 0
 
-    @Test
-    fun holdingAlertSwitchShowsAlertExplanation() {
+    @Test fun holdingAlertSwitchShowsAlertExplanation() {
         render()
         composeRule.onNodeWithTag("conversation-alert-${channel.id}").performTouchInput { longClick() }
         composeRule.waitForIdle()
@@ -46,8 +44,7 @@ class ConversationNotificationCategoryExplanationTest {
         assertEquals(0, opened + changed)
     }
 
-    @Test
-    fun holdingChevronShowsCategoryExplanation() {
+    @Test fun holdingChevronShowsCategoryExplanation() {
         render()
         composeRule
             .onNodeWithTag("conversation-category-chevron-${channel.id}", useUnmergedTree = true)
@@ -63,25 +60,23 @@ class ConversationNotificationCategoryExplanationTest {
     }
 
     private fun render() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ExplanationHost {
-                    Surface {
-                        ConversationNotificationCategoriesList(
-                            settings =
-                                listOf(
-                                    ConversationNotificationCategorySetting(
-                                        channel = channel,
-                                        scope = ConversationNotificationScope.USE_GLOBAL_DEFAULT,
-                                        canChangeScope = true,
-                                        settingsTarget = AndroidNotificationSettingsTarget.Global(channel),
-                                    ),
+        composeRule.setUiOtherContent {
+            ExplanationHost {
+                Surface {
+                    ConversationNotificationCategoriesList(
+                        settings =
+                            listOf(
+                                ConversationNotificationCategorySetting(
+                                    channel = channel,
+                                    scope = ConversationNotificationScope.USE_GLOBAL_DEFAULT,
+                                    canChangeScope = true,
+                                    settingsTarget = AndroidNotificationSettingsTarget.Global(channel),
                                 ),
-                            onOpen = { opened++ },
-                            alertEnabled = mapOf(channel to true),
-                            onAlertChange = { _, _ -> changed++ },
-                        )
-                    }
+                            ),
+                        onOpen = { opened++ },
+                        alertEnabled = mapOf(channel to true),
+                        onAlertChange = { _, _ -> changed++ },
+                    )
                 }
             }
         }

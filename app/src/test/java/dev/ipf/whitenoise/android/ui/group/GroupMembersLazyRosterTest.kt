@@ -24,12 +24,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -37,12 +33,12 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.countComposableRuns
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,15 +65,13 @@ class GroupMembersLazyRosterTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** The first frame of a 200-member Members page composes about a screenful of member cards. */
-    @Test
-    fun openingTwoHundredMembersComposesOnlyTheCardsOnScreen() {
+    @Test fun openingTwoHundredMembersComposesOnlyTheCardsOnScreen() {
         val fixture = fixture()
         val runs =
             countComposableRuns("ChatInfoMemberCard") {
                 render(fixture)
                 composeRule.waitForIdle()
             }
-
         composeRule.onNodeWithTag(MEMBERS_SCREEN).assertIsDisplayed()
         val placed = placedRowTags()
         assertTrue("the page must show member cards, got ${placed.size}", placed.isNotEmpty())
@@ -88,29 +82,22 @@ class GroupMembersLazyRosterTest {
     }
 
     /** An open but unfocused search field stays composed while the list scrolls it out of view. */
-    @Test
-    fun anOpenSearchFieldStaysComposedWhileTheListScrollsAway() {
+    @Test fun anOpenSearchFieldStaysComposedWhileTheListScrollsAway() {
         val fixture = fixture()
         val search = openSearch(fixture)
         search.assertIsNotFocused()
-
         scrollToEnd(fixture)
-
         search.assertExists("the open search field left composition").assertIsNotFocused()
     }
 
-    /** A focused search field keeps its text and focus while the list scrolls it out of view. */
-    @Test
-    fun aFocusedSearchFieldKeepsItsTextAndFocusWhileTheListScrollsAway() {
+    @Test fun aFocusedSearchFieldKeepsItsTextAndFocusWhileTheListScrollsAway() {
         val fixture = fixture()
         val search = openSearch(fixture)
         search.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         search.performTextReplacement(QUERY)
         composeRule.waitForIdle()
         search.assertIsFocused()
-
         scrollToEnd(fixture)
-
         search
             .assertExists("the open search field left composition")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(QUERY)))
@@ -120,7 +107,6 @@ class GroupMembersLazyRosterTest {
     /** Renders the Members page and opens its search field. */
     private fun openSearch(fixture: Fixture): SemanticsNodeInteraction {
         render(fixture)
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(context.getString(R.string.search_members)).performClick()
         composeRule.waitForIdle()
         return composeRule.onNodeWithTag(MEMBER_SEARCH)
@@ -134,17 +120,14 @@ class GroupMembersLazyRosterTest {
     }
 
     /** The placed cards at the top and after scrolling to the end follow the roster order with their titles. */
-    @Test
-    fun theLazyPageKeepsTheRosterOrderAndTitlesFromTopToBottom() {
+    @Test fun theLazyPageKeepsTheRosterOrderAndTitlesFromTopToBottom() {
         val fixture = fixture()
         render(fixture)
         composeRule.waitForIdle()
         val expected = expectedOrder(fixture)
-
         val head = placedRowTags()
         assertEquals(expected.take(head.size).map(::rowTag), head)
         head.indices.forEach { assertTitle(expected[it]) }
-
         composeRule.onNodeWithTag(MEMBERS_LIST).performScrollToKey(expected.last())
         composeRule.waitForIdle()
         val tail = placedRowTags()
@@ -179,16 +162,8 @@ class GroupMembersLazyRosterTest {
 
     /** Opens [fixture]'s group details directly on the Members page. */
     private fun render(fixture: Fixture) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                GroupDetailsScreen(
-                    fixture.state,
-                    fixture.controller,
-                    onBack = {},
-                    onLeft = {},
-                    autoOpenMembers = true,
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupDetailsScreen(fixture.state, fixture.controller, onBack = {}, onLeft = {}, autoOpenMembers = true)
         }
     }
 
@@ -197,17 +172,7 @@ class GroupMembersLazyRosterTest {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore =
-                    DraftStore(
-                        object : DraftPersistence {
-                            override fun read(): Map<String, String> = emptyMap()
-
-                            override fun write(
-                                key: String,
-                                value: String?,
-                            ) = Unit
-                        },
-                    ),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { it },
                 accounts = accounts(),
                 activeAccountRef = ACCOUNT_REF,
@@ -263,18 +228,7 @@ class GroupMembersLazyRosterTest {
     }
 
     /** The single running local-signing account the fixture signs in. */
-    private fun accounts(): List<AccountSummaryFfi> =
-        listOf(
-            AccountSummaryFfi(
-                label = ACCOUNT_REF,
-                accountIdHex = SELF_HEX,
-                localSigning = true,
-                externalSigning = false,
-                signedOut = false,
-                running = true,
-                unlinked = false,
-            ),
-        )
+    private fun accounts(): List<AccountSummaryFfi> = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX))
 
     /** Native member details for [memberHex], marking the signed-in account and admins. */
     private fun memberDetails(memberHex: String): GroupMemberDetailsFfi =
@@ -296,43 +250,10 @@ class GroupMembersLazyRosterTest {
 
     /** The large group record the Members page shows. */
     private fun group(): AppGroupRecordFfi =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = "large-group",
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
+        UiOtherFixtures.groupRecord("large-group", "nostr-large-group").copy(
             name = "Large group",
-            description = "",
             admins = ADMINS.toList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-large-group",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.primal.net")),
-                ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
+            encryptedMedia = UiOtherFixtures.encryptedMedia("https://blossom.primal.net"),
         )
 
     private companion object {
@@ -346,7 +267,6 @@ class GroupMembersLazyRosterTest {
         val MEMBERS = (1..MEMBER_COUNT).map { "%064x".format(it) }
         val SELF_HEX = MEMBERS[41]
         val ADMINS = setOf(MEMBERS[7], MEMBERS[120], MEMBERS[199])
-
         val memberRow =
             SemanticsMatcher("member row") {
                 it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(ROW_PREFIX) == true

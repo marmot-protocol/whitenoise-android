@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -24,22 +24,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * The chat row's preview is one line, and the row is 72 dp because of it. The two are one change: the
- * row used to take an 88 dp minimum whenever the preview was taller than the name, which a two-line
- * preview always is, so the tall variant was every populated row rather than an exception.
- */
+/** The chat row's preview is one line, and the row is 72 dp because of it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowPreviewLinesTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** A preview far longer than the row is ellipsised on one line rather than wrapping onto a second. */
-    @Test
-    fun aLongPreviewStaysOnOneLine() {
+    @Test fun aLongPreviewStaysOnOneLine() {
         render(LONG_PREVIEW)
         val results = mutableListOf<TextLayoutResult>()
         composeRule
@@ -62,8 +56,7 @@ class ChatRowPreviewLinesTest {
      * height now — `ChatRowMinimumHeight` bounds the text column inside it, not the row. Reaching 72 dp
      * means taking the row off `ListItem`, which is more than #2599 scopes.
      */
-    @Test
-    fun oneLinePreviewDoesNotPushTheRowPastTheListItemFloor() {
+    @Test fun oneLinePreviewDoesNotPushTheRowPastTheListItemFloor() {
         render(LONG_PREVIEW)
         val bounds = composeRule.onRoot().getUnclippedBoundsInRoot()
         val rowHeight = bounds.bottom.value - bounds.top.value
@@ -72,17 +65,15 @@ class ChatRowPreviewLinesTest {
 
     private fun render(preview: String) {
         val state = ChatRowPortFixtures.state(context)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Box(Modifier.width(360.dp)) {
-                        ChatRow(
-                            item = ChatRowPortFixtures.item(preview = preview),
-                            appState = state,
-                            onClick = {},
-                            onOpenProfile = {},
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Box(Modifier.width(360.dp)) {
+                    ChatRow(
+                        item = ChatRowPortFixtures.item(preview = preview),
+                        appState = state,
+                        onClick = {},
+                        onOpenProfile = {},
+                    )
                 }
             }
         }

@@ -9,9 +9,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +41,6 @@ class ChatOrganizationOwnerTest {
         app = chatOrganizationAppState(context)
     }
 
-    /** Selecting mixed folder does not write until save. */
     @Test fun selectingMixedFolderDoesNotWriteUntilSave() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         app.chatFolderPreferences.setChatInFolder("alice", folder.id, "g1", true)
@@ -54,7 +53,6 @@ class ChatOrganizationOwnerTest {
         assertEquals(1, dismissed)
     }
 
-    /** Actual saved state restoration keeps pending intent without writing. */
     @Test fun actualSavedStateRestorationKeepsPendingIntentWithoutWriting() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         val restoration = StateRestorationTester(composeRule)
@@ -69,7 +67,6 @@ class ChatOrganizationOwnerTest {
         assertEquals(setOf("g1", "g2"), app.chatFolderPreferences.membershipFor("alice", folder.id))
     }
 
-    /** Captured save after cancel in same frame does not write. */
     @Test fun capturedSaveAfterCancelInSameFrameDoesNotWrite() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         show()
@@ -92,7 +89,6 @@ class ChatOrganizationOwnerTest {
         assertTrue(app.chatFolderPreferences.membershipFor("alice", folder.id).isEmpty())
     }
 
-    /** Captured save after account switch cannot write either account. */
     @Test fun capturedSaveAfterAccountSwitchCannotWriteEitherAccount() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         show()
@@ -106,13 +102,10 @@ class ChatOrganizationOwnerTest {
         assertTrue(app.chatFolderPreferences.membershipFor("bob", folder.id).isEmpty())
     }
 
-    /** Native new folder handoff cancels uncommitted picker choices. */
     @Test fun nativeNewFolderHandoffCancelsUncommittedPickerChoices() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         var creates = 0
-        composeRule.setContent {
-            WhiteNoiseTheme { ChatFolderPickerSheet(app, listOf("g1", "g2"), { creates++ }, {}) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ChatFolderPickerSheet(app, listOf("g1", "g2"), { creates++ }, {}) } }
         composeRule.onNodeWithTag("chat.folderChoice.${folder.id}").performClick()
         val save = click("chat.folderSave")
         composeRule.onNodeWithTag("chat.folderCreate").performClick()
@@ -139,23 +132,11 @@ class ChatOrganizationOwnerTest {
 
 /** Local account metadata fixture; no native identity, publication or user data is created. */
 internal fun chatOrganizationAppState(context: Context): WhiteNoiseAppState =
-    WhiteNoiseAppState(
-        context = context,
+    UiOtherFixtures.appState(
+        context,
+        "alice",
+        accounts = listOf(UiOtherFixtures.account("alice", "a".repeat(64))),
         draftStore = DraftStore.forContext(context),
-        accountIdHexResolver = { null },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = "alice",
-                    accountIdHex = "a".repeat(64),
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
-        activeAccountRef = "alice",
     )
 
 /**

@@ -17,9 +17,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -37,8 +37,7 @@ class GroupMemberRosterTest {
     val rule = createComposeRule()
 
     /** Folding each key once keeps the order the per-comparison fold produced, in any device locale. */
-    @Test
-    fun displayOrderMatchesThePerComparisonFoldUnderATurkishLocale() {
+    @Test fun displayOrderMatchesThePerComparisonFoldUnderATurkishLocale() {
         val previous = Locale.getDefault()
         Locale.setDefault(Locale.forLanguageTag("tr-TR"))
         try {
@@ -62,9 +61,7 @@ class GroupMemberRosterTest {
                         { it.memberIdHex.lowercase(Locale.ROOT) },
                     ),
                 )
-
             val ordered = groupMembersInDisplayOrder(shuffled, titles, { it == self }, { it in admins })
-
             assertEquals(legacy, ordered)
             assertEquals(self, ordered.first())
         } finally {
@@ -73,68 +70,54 @@ class GroupMemberRosterTest {
     }
 
     /** A repeated member record gets a numbered lazy key, so the list never sees duplicate keys. */
-    @Test
-    fun repeatedMembersGetDistinctLazyKeysAndTheFirstKeepsItsId() {
+    @Test fun repeatedMembersGetDistinctLazyKeysAndTheFirstKeepsItsId() {
         val a = AppGroupMemberRecordFfi("aa", null, false)
         val b = AppGroupMemberRecordFfi("bb", null, false)
-
         val keys = groupMemberRowKeys(listOf(a, b, a, a))
-
         assertEquals(listOf("aa", "bb", "aa#2", "aa#3"), keys)
     }
 
-    /**
-     * Off-screen rows are not composed, so the route morph's roster outline is extended from the placed cards. It
-     * keeps the full roster's height, so its rounded ends never land inside the viewport mid-list.
-     */
-    @Test
-    fun lazyRosterOutlineKeepsTheWholeRosterSpanWhileScrolling() {
+    /** Off-screen rows are not composed, so the route morph's roster outline is extended from the placed cards. */
+    @Test fun lazyRosterOutlineKeepsTheWholeRosterSpanWhileScrolling() {
         val morph = SettingsCardMorph(fullScreen = true)
         val page = checkNotNull(morph.page)
         var memberCount by mutableIntStateOf(MEMBERS)
         lateinit var state: LazyListState
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
-                    state = rememberLazyListState()
-                    val roster = rememberMembersPageRoster(Unit, membersExpanded = true, state, memberCount)
-                    // A feedback banner above the list moves the list's viewport below the page's.
-                    val banner = @Composable { Box(Modifier.fillMaxWidth().height(BANNER.dp)) }
-                    GroupMembersScreen(onBack = {}, listState = state, roster = roster, feedback = banner) {
-                        item(key = "header") { Box(Modifier.fillMaxWidth().height(HEADER.dp)) }
-                        items(memberCount, key = { it }, contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE }) {
-                            Box(Modifier.fillMaxWidth().height(ROW.dp))
-                        }
+        rule.setUiOtherContent(darkTheme = false) {
+            CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
+                state = rememberLazyListState()
+                val roster = rememberMembersPageRoster(Unit, membersExpanded = true, state, memberCount)
+                // A feedback banner above the list moves the list's viewport below the page's.
+                val banner = @Composable { Box(Modifier.fillMaxWidth().height(BANNER.dp)) }
+                GroupMembersScreen(onBack = {}, listState = state, roster = roster, feedback = banner) {
+                    item(key = "header") { Box(Modifier.fillMaxWidth().height(HEADER.dp)) }
+                    items(memberCount, key = { it }, contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE }) {
+                        Box(Modifier.fillMaxWidth().height(ROW.dp))
                     }
                 }
             }
         }
         rule.waitForIdle()
         val list = listBounds()
-
         assertContourViewport(page, list)
         val opened = roster(page)
         assertEquals("the roster starts under the header", list.top + HEADER, opened.top, 1f)
         assertEquals("the outline spans every card", MEMBERS * ROW.toFloat(), opened.height, 1f)
-
         rule.onNodeWithTag(LIST).performScrollToIndex(MEMBERS / 2)
         rule.waitForIdle()
         val middle = roster(page)
         assertEquals("cards above the viewport extend the top", list.top - (MEMBERS / 2 - 1) * ROW, middle.top, 1f)
         assertEquals(MEMBERS * ROW.toFloat(), middle.height, 1f)
-
         // A sub-row drag moves the placed cards without remeasuring the list; the outline must still follow.
         rule.runOnIdle { state.dispatchRawDelta(NUDGE) }
         rule.waitForIdle()
         assertEquals("the outline follows a sub-row scroll", middle.top - NUDGE, roster(page).top, 1f)
-
         rule.onNodeWithTag(LIST).performScrollToIndex(MEMBERS)
         rule.waitForIdle()
         val end = roster(page)
         assertContourViewport(page, list)
         assertEquals("the roster ends above the list's bottom padding", list.bottom - BOTTOM_PADDING, end.bottom, 1f)
         assertEquals(MEMBERS * ROW.toFloat(), end.height, 1f)
-
         memberCount = 0
         rule.waitForIdle()
         assertFalse(
@@ -158,11 +141,7 @@ class GroupMemberRosterTest {
     }
 
     /** Window bounds of the Members list. */
-    private fun listBounds(): Rect =
-        rule
-            .onNodeWithTag(LIST)
-            .fetchSemanticsNode()
-            .boundsInWindow
+    private fun listBounds(): Rect = rule.onNodeWithTag(LIST).fetchSemanticsNode().boundsInWindow
 
     /** Bounds of the roster outline registered on [page]. */
     private fun roster(page: dev.ipf.whitenoise.android.ui.settings.SettingsPageMorph): Rect =

@@ -35,68 +35,53 @@ class ChatsNewMessageFabShortcutTest {
     private var opens = 0
 
     /** Ctrl+N waits for the relay check, then opens New message once through the button's own callback. */
-    @Test
-    fun newMessageWaitsForTheRelayCheck() {
+    @Test fun newMessageWaitsForTheRelayCheck() {
         val relays = CompletableDeferred<AccountRelayListsFfi?>()
         show { relays.await() }
-
         assertFalse(dispatchNewMessage())
         relays.complete(chatOrganizationRelays(configured = true))
         composeRule.waitForIdle()
         assertTrue(dispatchNewMessage())
-
         assertEquals(1, opens)
     }
 
     /** While the button shows Check relays, Ctrl+N is unavailable and opens nothing. */
-    @Test
-    fun checkRelaysStateWithholdsNewMessage() {
+    @Test fun checkRelaysStateWithholdsNewMessage() {
         show { chatOrganizationRelays(configured = false) }
-
         assertFalse(dispatchNewMessage())
         assertEquals(emptyList<HardwareShortcutCommand>(), composeRule.runOnIdle { router.availableCommands() })
         assertEquals(0, opens)
     }
 
     /** A leaving button withdraws Ctrl+N with it. */
-    @Test
-    fun hiddenButtonWithholdsNewMessage() {
+    @Test fun hiddenButtonWithholdsNewMessage() {
         var shown by mutableStateOf(true)
         show(shown = { shown }) { chatOrganizationRelays(configured = true) }
-
         assertTrue(dispatchNewMessage())
         shown = false
         composeRule.waitForIdle()
         assertFalse(dispatchNewMessage())
-
         assertEquals(1, opens)
     }
 
     /** A key that arrives after the account changed in the same frame opens nothing, as a captured tap does. */
-    @Test
-    fun keyAfterSameFrameAccountReplacementOpensNothing() {
+    @Test fun keyAfterSameFrameAccountReplacementOpensNothing() {
         show { chatOrganizationRelays(configured = true) }
-        composeRule.waitForIdle()
-
         composeRule.runOnIdle {
             replaceChatOrganizationAccount(app, "bob")
             router.dispatch(HardwareShortcutCommand.NewMessage)
         }
         composeRule.waitForIdle()
-
         assertEquals(0, opens)
     }
 
     /** Ctrl+N carried out of a compact conversation during the relay check opens New message once the check returns. */
-    @Test
-    fun carriedNewMessageWaitsForTheRelayCheck() {
+    @Test fun carriedNewMessageWaitsForTheRelayCheck() {
         val relays = CompletableDeferred<AccountRelayListsFfi?>()
         show { relays.await() }
-
         carryNewMessageFromConversation()
         relays.complete(chatOrganizationRelays(configured = true))
         composeRule.waitForIdle()
-
         assertEquals(1, opens)
     }
 
@@ -104,16 +89,13 @@ class ChatsNewMessageFabShortcutTest {
      * A selector sheet that opens during the relay check takes window focus, so the carried Ctrl+N is cancelled and
      * New message never opens behind it when the check returns.
      */
-    @Test
-    fun carriedNewMessageIsCancelledWhenASheetTakesFocusDuringTheRelayCheck() {
+    @Test fun carriedNewMessageIsCancelledWhenASheetTakesFocusDuringTheRelayCheck() {
         val relays = CompletableDeferred<AccountRelayListsFfi?>()
         show { relays.await() }
-
         carryNewMessageFromConversation()
         composeRule.runOnIdle { router.onWindowFocusChanged(hasFocus = false) }
         relays.complete(chatOrganizationRelays(configured = true))
         composeRule.waitForIdle()
-
         assertEquals(0, opens)
     }
 
@@ -144,9 +126,7 @@ class ChatsNewMessageFabShortcutTest {
             CompositionLocalProvider(
                 LocalHardwareShortcutRouter provides router,
                 LocalFloatingControlShown provides shown(),
-            ) {
-                WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load) }
-            }
+            ) { WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load) } }
         }
     }
 }

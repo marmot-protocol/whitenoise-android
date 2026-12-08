@@ -14,8 +14,7 @@ import java.io.File
  */
 class FullPublicKeyPresentationCoverageTest {
     /** Each identity-verification surface renders its own public key through a whole-key presentation. */
-    @Test
-    fun everyIdentitySurfaceShowsTheWholeKey() {
+    @Test fun everyIdentitySurfaceShowsTheWholeKey() {
         SURFACES.forEach { (path, value) ->
             val call = Regex("""(?:Copyable|Full)PublicKey\(\s*npub = ${Regex.escape(value)},""")
             assertTrue("$path no longer shows the whole key for $value", call.containsMatchIn(source(path)))
@@ -23,8 +22,7 @@ class FullPublicKeyPresentationCoverageTest {
     }
 
     /** An expanding key is the only key on its screen: no short capsule or second full block beside it. */
-    @Test
-    fun expandingKeySurfacesShowTheKeyOnce() {
+    @Test fun expandingKeySurfacesShowTheKeyOnce() {
         SURFACES.map { it.first }.filter { "CopyablePublicKey(" in source(it) }.forEach { path ->
             val text = source(path)
             val presentations = Regex("""CopyablePublicKey\(""").findAll(text).count()
@@ -36,35 +34,19 @@ class FullPublicKeyPresentationCoverageTest {
     }
 
     /** Account & Keys shows the public key in full and keeps every secret value on its own ellipsized line. */
-    @Test
-    fun accountKeysGroupsOnlyThePublicKey() {
+    @Test fun accountKeysGroupsOnlyThePublicKey() {
         val keys = source(ACCOUNT_KEYS)
-
         val parts = ACCOUNT_KEYS_PARTS.joinToString("\n") { source(it) }
         assertEquals(1, Regex("""fullPublicKey = true""").findAll(parts).count())
         val publicRow = keys.substringAfter("""row("public_key")""").substringBefore("""row(""")
         assertTrue("the public key row lost its full display", "fullPublicKey = true" in publicRow)
     }
 
-    /**
-     * Only full-width identity components group a key; copy, share and QR paths keep the contiguous value. List rows,
-     * chips, menus and dialogs have no room for a grouped key, so a copy there leaves the short form in place.
-     */
-    @Test
-    fun groupingStaysDisplayOnly() {
+    /** Only full-width identity components group a key; copy, share and QR paths keep the contiguous value. */
+    @Test fun groupingStaysDisplayOnly() {
         val grouping =
-            mainSources()
-                .filter { "publicKeyDisplayGroups(" in it.motionOwnerSource() }
-                .map { it.name }
-                .toSet()
-
-        assertEquals(
-            setOf(
-                "FullPublicKey.kt",
-                "SettingsProfileKey.kt",
-            ),
-            grouping,
-        )
+            mainSources().filter { "publicKeyDisplayGroups(" in it.motionOwnerSource() }.map { it.name }.toSet()
+        assertEquals(setOf("FullPublicKey.kt", "SettingsProfileKey.kt"), grouping)
     }
 
     /** One main source file by its path below the app package. */

@@ -47,8 +47,7 @@ class ProfileQrGallerySaveTest {
     fun resetResolver() = ShadowContentResolver.reset()
 
     /** Decode the actual MediaStore output, including an avatar, instead of checking a callback payload. */
-    @Test
-    fun publishedGalleryPngContainsTheProfileQrAndAvatar() =
+    @Test fun publishedGalleryPngContainsTheProfileQrAndAvatar() =
         runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
@@ -83,8 +82,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** Only the first tap owns the suspended render; losing the origin prevents gallery insertion. */
-    @Test
-    fun duplicateTapsAndReplacedOriginDoNotSave() =
+    @Test fun duplicateTapsAndReplacedOriginDoNotSave() =
         runTest {
             val pending = CompletableDeferred<ByteArray>()
             val action = ProfileQrGallerySave()
@@ -108,8 +106,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** Revocation while the storage dispatcher is queued must still prevent the irreversible insert. */
-    @Test
-    fun queuedStorageRechecksOwnershipBeforeInsertion() =
+    @Test fun queuedStorageRechecksOwnershipBeforeInsertion() =
         runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
@@ -127,8 +124,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** A skipped write stays silent even if ownership returns before its result is delivered. */
-    @Test
-    fun brieflyReplacedOriginDoesNotReportAWriteFailure() =
+    @Test fun brieflyReplacedOriginDoesNotReportAWriteFailure() =
         runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
@@ -142,8 +138,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** Cancelled rendering releases the busy guard and does not turn cancellation into save feedback. */
-    @Test
-    fun cancellationAndFailedWritesReleaseTheAction() =
+    @Test fun cancellationAndFailedWritesReleaseTheAction() =
         runTest {
             val pending = CompletableDeferred<ByteArray>()
             val action = ProfileQrGallerySave()
@@ -156,17 +151,14 @@ class ProfileQrGallerySaveTest {
             assertEquals(false, action.save(context, spec, { true }, { byteArrayOf(1) }, { false }))
             assertFalse(action.inProgress)
             val failed =
-                runCatching {
-                    action.save(context, spec, { true }, { byteArrayOf(1) }, { throw IOException("full") })
-                }
+                runCatching { action.save(context, spec, { true }, { byteArrayOf(1) }, { throw IOException("full") }) }
             assertTrue(failed.exceptionOrNull() is IOException)
             assertFalse(action.inProgress)
             assertEquals(true, action.save(context, spec, { true }, { byteArrayOf(1) }, { true }))
         }
 
     /** A completed write can survive dismissal, but its old sheet must not report completion in a new account. */
-    @Test
-    fun dismissedDuringStorageSuppressesStaleFeedback() =
+    @Test fun dismissedDuringStorageSuppressesStaleFeedback() =
         runTest {
             val action = ProfileQrGallerySave()
             var current = true

@@ -36,7 +36,6 @@ import org.robolectric.RobolectricTestRunner
 class ChatRowSelectionIndicatorCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val nowText by lazy { context.getString(R.string.relative_time_now) }
     private val invitedText by lazy { context.getString(R.string.invitation_pending) }
@@ -44,82 +43,57 @@ class ChatRowSelectionIndicatorCoverageTest {
     private val selectDescription by lazy { context.getString(R.string.select) }
     private val selectedDescription by lazy { context.getString(R.string.selected) }
 
-    @Test
-    fun selectionIndicatorUsesOutlinedAndFilledIcons() {
+    @Test fun selectionIndicatorUsesOutlinedAndFilledIcons() {
         assertSame(Icons.Default.RadioButtonUnchecked, chatRowSelectionIcon(selected = false))
         assertSame(Icons.Default.CheckCircle, chatRowSelectionIcon(selected = true))
     }
 
     /** Selection belongs to the row; its decorative indicator must not duplicate timestamp or badge announcements. */
-    @Test
-    fun selectedAndUnselectedRowsKeepMetadataVisibleWithoutDuplicateAnnouncements() {
+    @Test fun selectedAndUnselectedRowsKeepMetadataVisibleWithoutDuplicateAnnouncements() {
         val selectionMode = mutableStateOf(true)
         val selected = mutableStateOf(false)
         render(selectionMode, selected, unreadCount = 3uL)
-
         composeRule.onNode(hasClickAction()).assertIsNotSelected()
         assertSelectionMetadataVisible(unreadCount = 3uL)
-
         selected.value = true
-        composeRule.waitForIdle()
-
         composeRule.onNode(hasClickAction()).assertIsSelected()
         assertSelectionMetadataVisible(unreadCount = 3uL)
-
         selected.value = false
-        composeRule.waitForIdle()
-
         composeRule.onNode(hasClickAction()).assertIsNotSelected()
         assertSelectionMetadataVisible(unreadCount = 3uL)
     }
 
     /** Exiting selection retains current unread and mention metadata instead of replacing the row content. */
-    @Test
-    fun leavingSelectionModeKeepsUnreadTimestampAndBadge() {
+    @Test fun leavingSelectionModeKeepsUnreadTimestampAndBadge() {
         val selectionMode = mutableStateOf(true)
         val selected = mutableStateOf(false)
         render(selectionMode, selected, unreadCount = 3uL, unreadMention = true)
-
         assertSelectionMetadataVisible(unreadCount = 3uL, mentions = 1)
-
         selectionMode.value = false
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(nowText).assertExists()
         composeRule.onNodeWithText("3").assertExists()
         composeRule.onNodeWithContentDescription(mentionDescription).assertExists()
     }
 
-    /** Selection mode preserves invited timestamp and badge. */
-    @Test
-    fun selectionModePreservesInvitedTimestampAndBadge() {
+    @Test fun selectionModePreservesInvitedTimestampAndBadge() {
         val selectionMode = mutableStateOf(false)
         val selected = mutableStateOf(false)
         render(selectionMode, selected, pendingConfirmation = true)
-
         composeRule.onNodeWithText(nowText).assertExists()
         composeRule.onNodeWithContentDescription(invitedText).assertExists()
-
         selectionMode.value = true
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(nowText).assertExists()
         composeRule.onNodeWithContentDescription(invitedText).assertExists()
         composeRule.onNode(hasClickAction()).assertIsNotSelected()
     }
 
     /** Read rows retain their timestamp while gaining the same selection owner as unread rows. */
-    @Test
-    fun selectionModePreservesTimestampForReadRows() {
+    @Test fun selectionModePreservesTimestampForReadRows() {
         val selectionMode = mutableStateOf(false)
         val selected = mutableStateOf(false)
         render(selectionMode, selected)
-
         composeRule.onNodeWithText(nowText).assertExists()
-
         selectionMode.value = true
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(nowText).assertExists()
         composeRule.onNode(hasClickAction()).assertIsNotSelected()
     }

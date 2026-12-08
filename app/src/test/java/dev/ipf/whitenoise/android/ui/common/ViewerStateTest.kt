@@ -8,8 +8,7 @@ import org.junit.Test
 
 class ViewerStateTest {
     /** Compares the avatar default gesture policy with the chat viewer center-anchor opt-in on the same geometry. */
-    @Test
-    fun defaultGesturePreservesAvatarPanWhileExplicitChatCenterAnchorsZoom() {
+    @Test fun defaultGesturePreservesAvatarPanWhileExplicitChatCenterAnchorsZoom() {
         val current = ViewerTransform(2f, Offset(50f, 0f))
         val avatar = applyViewerTransformGesture(current, 2f, Offset.Zero, 400f, 400f, 4000, 4000)
         val chat =
@@ -30,8 +29,7 @@ class ViewerStateTest {
     }
 
     /** Supplies invalid dimensions and transform samples, requiring every published coordinate to remain finite. */
-    @Test
-    fun corruptGeometryNeverPublishesNonFiniteCoordinates() {
+    @Test fun corruptGeometryNeverPublishesNonFiniteCoordinates() {
         /**
          * Applies supplied corrupt or valid geometry through the production transform helper for finiteness
          * assertions.
@@ -66,8 +64,7 @@ class ViewerStateTest {
     }
 
     /** Compares explicit deep-image admission with the unchanged avatar zoom cap. */
-    @Test
-    fun deepViewerOptInDoesNotRaiseTheAvatarLimit() {
+    @Test fun deepViewerOptInDoesNotRaiseTheAvatarLimit() {
         assertEquals(5f, applyViewerPinchZoom(4f, 4f))
         assertEquals(16f, applyViewerPinchZoom(4f, 4f, 1024f))
         assertEquals(1024f, applyViewerPinchZoom(1000f, 4f, 1024f))
@@ -78,8 +75,7 @@ class ViewerStateTest {
      * Tracks an off-center source point through zoom, then checks that excess pan is constrained at the image
      * boundary.
      */
-    @Test
-    fun zoomPreservesAnOffCenterFocalPointAndClampsAtTheImageEdge() {
+    @Test fun zoomPreservesAnOffCenterFocalPointAndClampsAtTheImageEdge() {
         val current = ViewerTransform(2f, Offset(10f, 20f))
         val next =
             applyViewerTransformGesture(
@@ -102,63 +98,52 @@ class ViewerStateTest {
     }
 
     /** Compares actual-size scale against the source dimensions when the displayed bitmap has already been sampled. */
-    @Test
-    fun actualSizeUsesOriginalDimensionsRatherThanTheSampledPreview() {
+    @Test fun actualSizeUsesOriginalDimensionsRatherThanTheSampledPreview() {
         assertEquals(20f, viewerOneToOneScale(400f, 400f, 8000, 4000, 1024f))
         assertEquals(5f, viewerOneToOneScale(400f, 400f, 8000, 4000))
         assertEquals(1f, viewerOneToOneScale(0f, 0f, 8000, 4000, 1024f))
     }
 
-    @Test
-    fun clampViewerPageIndexCoercesBelowLowerBound() {
+    @Test fun clampViewerPageIndexCoercesBelowLowerBound() {
         assertEquals(0, clampViewerPageIndex(-3, pageCount = 5))
     }
 
-    @Test
-    fun clampViewerPageIndexCoercesAboveUpperBound() {
+    @Test fun clampViewerPageIndexCoercesAboveUpperBound() {
         assertEquals(4, clampViewerPageIndex(9, pageCount = 5))
     }
 
-    @Test
-    fun clampViewerPageIndexPreservesInRangeIndex() {
+    @Test fun clampViewerPageIndexPreservesInRangeIndex() {
         assertEquals(2, clampViewerPageIndex(2, pageCount = 5))
     }
 
-    @Test
-    fun clampViewerPageIndexReturnsZeroWhenAlbumEmpty() {
+    @Test fun clampViewerPageIndexReturnsZeroWhenAlbumEmpty() {
         assertEquals(0, clampViewerPageIndex(3, pageCount = 0))
     }
 
-    @Test
-    fun applyViewerPinchZoomClampsAtMinimumScale() {
+    @Test fun applyViewerPinchZoomClampsAtMinimumScale() {
         assertEquals(VIEWER_MIN_SCALE, applyViewerPinchZoom(1f, zoomFactor = 0.5f))
     }
 
-    @Test
-    fun applyViewerPinchZoomClampsAtMaximumScale() {
+    @Test fun applyViewerPinchZoomClampsAtMaximumScale() {
         assertEquals(VIEWER_MAX_SCALE, applyViewerPinchZoom(4f, zoomFactor = 2f))
     }
 
-    @Test
-    fun applyViewerPinchZoomPreservesMidRangeScale() {
+    @Test fun applyViewerPinchZoomPreservesMidRangeScale() {
         assertEquals(2.5f, applyViewerPinchZoom(2f, zoomFactor = 1.25f))
     }
 
-    @Test
-    fun viewerPagerScrollEnabledOnlyAtIdentityScale() {
+    @Test fun viewerPagerScrollEnabledOnlyAtIdentityScale() {
         assertTrue(viewerPagerScrollEnabled(VIEWER_MIN_SCALE))
         assertFalse(viewerPagerScrollEnabled(VIEWER_MIN_SCALE + 0.01f))
     }
 
-    @Test
-    fun resetViewerTransformReturnsIdentityScaleAndZeroOffset() {
+    @Test fun resetViewerTransformReturnsIdentityScaleAndZeroOffset() {
         val reset = resetViewerTransform()
         assertEquals(VIEWER_MIN_SCALE, reset.scale)
         assertEquals(Offset.Zero, reset.offset)
     }
 
-    @Test
-    fun applyViewerTransformGestureClampsPanWithinZoomExtents() {
+    @Test fun applyViewerTransformGestureClampsPanWithinZoomExtents() {
         val result =
             applyViewerTransformGesture(
                 current = ViewerTransform(scale = 2f, offset = Offset(40f, 0f)),
@@ -175,8 +160,7 @@ class ViewerStateTest {
         assertEquals(2f, result.scale)
     }
 
-    @Test
-    fun applyViewerTransformGestureClampsVerticalPanWithinZoomExtents() {
+    @Test fun applyViewerTransformGestureClampsVerticalPanWithinZoomExtents() {
         val result =
             applyViewerTransformGesture(
                 current = ViewerTransform(scale = 2f, offset = Offset(0f, 40f)),
@@ -193,8 +177,7 @@ class ViewerStateTest {
         assertEquals(2f, result.scale)
     }
 
-    @Test
-    fun applyViewerTransformGestureClearsOffsetWhenZoomReturnsToIdentity() {
+    @Test fun applyViewerTransformGestureClearsOffsetWhenZoomReturnsToIdentity() {
         val result =
             applyViewerTransformGesture(
                 current = ViewerTransform(scale = 1.1f, offset = Offset(12f, -8f)),
@@ -209,8 +192,7 @@ class ViewerStateTest {
         assertEquals(Offset.Zero, result.offset)
     }
 
-    @Test
-    fun applyAvatarDownwardDragTracksBelowDismissThreshold() {
+    @Test fun applyAvatarDownwardDragTracksBelowDismissThreshold() {
         val result =
             applyAvatarDownwardDrag(
                 scale = VIEWER_MIN_SCALE,
@@ -222,8 +204,7 @@ class ViewerStateTest {
         assertEquals(40f, (result as AvatarDragDismissResult.Tracking).state.draggedDownPx)
     }
 
-    @Test
-    fun applyAvatarDownwardDragDismissesAtThreshold() {
+    @Test fun applyAvatarDownwardDragDismissesAtThreshold() {
         val result =
             applyAvatarDownwardDrag(
                 scale = VIEWER_MIN_SCALE,
@@ -235,8 +216,7 @@ class ViewerStateTest {
         assertEquals(0f, (result as AvatarDragDismissResult.Dismiss).state.draggedDownPx)
     }
 
-    @Test
-    fun applyAvatarDownwardDragIgnoresWhileZoomed() {
+    @Test fun applyAvatarDownwardDragIgnoresWhileZoomed() {
         val result =
             applyAvatarDownwardDrag(
                 scale = 2f,
@@ -247,8 +227,7 @@ class ViewerStateTest {
         assertEquals(AvatarDragDismissResult.Ignored, result)
     }
 
-    @Test
-    fun applyAvatarDownwardDragIgnoresUpwardMotionUntilDragAlreadyStarted() {
+    @Test fun applyAvatarDownwardDragIgnoresUpwardMotionUntilDragAlreadyStarted() {
         val result =
             applyAvatarDownwardDrag(
                 scale = VIEWER_MIN_SCALE,

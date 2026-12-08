@@ -30,72 +30,49 @@ class QrScanResultTest {
             else -> null
         }
 
-    @Test
-    fun viewProfile_acceptsBareNpub() {
-        assertEquals(
-            QrScanOutcome.OpenProfileNpub(validNpub),
-            viewProfile(validNpub),
-        )
+    @Test fun viewProfile_acceptsBareNpub() {
+        assertEquals(QrScanOutcome.OpenProfileNpub(validNpub), viewProfile(validNpub))
     }
 
-    @Test
-    fun viewProfile_acceptsNostrPrefixedNpub() {
-        assertEquals(
-            QrScanOutcome.OpenProfileNpub(validNpub),
-            viewProfile("nostr:$validNpub"),
-        )
-        assertEquals(
-            QrScanOutcome.OpenProfileNpub(validNpub),
-            viewProfile("NOSTR:$validNpub"),
-        )
+    @Test fun viewProfile_acceptsNostrPrefixedNpub() {
+        assertEquals(QrScanOutcome.OpenProfileNpub(validNpub), viewProfile("nostr:$validNpub"))
+        assertEquals(QrScanOutcome.OpenProfileNpub(validNpub), viewProfile("NOSTR:$validNpub"))
     }
 
-    @Test
-    fun viewProfile_acceptsProfileLinks() {
+    @Test fun viewProfile_acceptsProfileLinks() {
         assertEquals(
             QrScanOutcome.OpenProfileNpub(validNpub),
             viewProfile("marmot://profile/$validNpub?from=qr"),
         )
     }
 
-    @Test
-    fun viewProfile_acceptsBareNprofile() {
-        assertEquals(
-            QrScanOutcome.OpenProfileNprofile(sampleNprofile, sampleNprofileHex),
-            viewProfile(sampleNprofile),
-        )
+    @Test fun viewProfile_acceptsBareNprofile() {
+        assertEquals(QrScanOutcome.OpenProfileNprofile(sampleNprofile, sampleNprofileHex), viewProfile(sampleNprofile))
     }
 
-    @Test
-    fun viewProfile_acceptsNostrPrefixedNprofile() {
+    @Test fun viewProfile_acceptsNostrPrefixedNprofile() {
         assertEquals(
             QrScanOutcome.OpenProfileNprofile(sampleNprofile, sampleNprofileHex),
             viewProfile("nostr:$sampleNprofile"),
         )
     }
 
-    @Test
-    fun viewProfile_acceptsUppercaseBech32Payloads() {
-        assertEquals(
-            QrScanOutcome.OpenProfileNpub(validNpub),
-            viewProfile(validNpub.uppercase()),
-        )
+    @Test fun viewProfile_acceptsUppercaseBech32Payloads() {
+        assertEquals(QrScanOutcome.OpenProfileNpub(validNpub), viewProfile(validNpub.uppercase()))
         assertEquals(
             QrScanOutcome.OpenProfileNprofile(sampleNprofile, sampleNprofileHex),
             viewProfile("NOSTR:${sampleNprofile.uppercase()}"),
         )
     }
 
-    @Test
-    fun viewProfile_rejectsMalformedInput() {
+    @Test fun viewProfile_rejectsMalformedInput() {
         assertEquals(QrScanOutcome.Invalid, viewProfile(""))
         assertEquals(QrScanOutcome.Invalid, viewProfile("npub1abc"))
         assertEquals(QrScanOutcome.Invalid, viewProfile("https://example.com"))
         assertEquals(QrScanOutcome.Invalid, viewProfile(validNsec))
     }
 
-    @Test
-    fun viewProfile_rejectsChecksumInvalidNpubAndNprofile() {
+    @Test fun viewProfile_rejectsChecksumInvalidNpubAndNprofile() {
         assertEquals(QrScanOutcome.Invalid, viewProfile(shapeOnlyNpub))
         assertEquals(QrScanOutcome.Invalid, viewProfile(invalidNpubChecksum))
         assertEquals(
@@ -103,43 +80,22 @@ class QrScanResultTest {
             viewProfile("marmot://profile/$invalidNpubChecksum?from=qr"),
         )
         assertEquals(QrScanOutcome.Invalid, viewProfile(invalidNprofileChecksum))
-        assertEquals(
-            QrScanOutcome.Invalid,
-            viewProfile("nostr:$invalidNprofileChecksum"),
-        )
+        assertEquals(QrScanOutcome.Invalid, viewProfile("nostr:$invalidNprofileChecksum"))
     }
 
-    @Test
-    fun pickRecipient_acceptsNpubProfileLinksAndHex() {
+    @Test fun pickRecipient_acceptsNpubProfileLinksAndHex() {
         val hex = "a".repeat(64)
-        assertEquals(
-            QrScanOutcome.FillRecipientQuery(validNpub),
-            pickRecipient(validNpub),
-        )
-        assertEquals(
-            QrScanOutcome.FillRecipientQuery(validNpub),
-            pickRecipient("nostr:$validNpub"),
-        )
-        assertEquals(
-            QrScanOutcome.FillRecipientQuery(hex),
-            pickRecipient(hex.uppercase()),
-        )
+        assertEquals(QrScanOutcome.FillRecipientQuery(validNpub), pickRecipient(validNpub))
+        assertEquals(QrScanOutcome.FillRecipientQuery(validNpub), pickRecipient("nostr:$validNpub"))
+        assertEquals(QrScanOutcome.FillRecipientQuery(hex), pickRecipient(hex.uppercase()))
     }
 
-    @Test
-    fun pickRecipient_acceptsNprofileAsHexPubkey() {
-        assertEquals(
-            QrScanOutcome.FillRecipientQuery(sampleNprofileHex),
-            pickRecipient(sampleNprofile),
-        )
-        assertEquals(
-            QrScanOutcome.FillRecipientQuery(sampleNprofileHex),
-            pickRecipient("nostr:$sampleNprofile"),
-        )
+    @Test fun pickRecipient_acceptsNprofileAsHexPubkey() {
+        assertEquals(QrScanOutcome.FillRecipientQuery(sampleNprofileHex), pickRecipient(sampleNprofile))
+        assertEquals(QrScanOutcome.FillRecipientQuery(sampleNprofileHex), pickRecipient("nostr:$sampleNprofile"))
     }
 
-    @Test
-    fun pickRecipient_rejectsMalformedInput() {
+    @Test fun pickRecipient_rejectsMalformedInput() {
         assertEquals(QrScanOutcome.Invalid, pickRecipient("not-a-key"))
         assertEquals(QrScanOutcome.Invalid, pickRecipient(validNsec))
         assertEquals(QrScanOutcome.Invalid, pickRecipient(shapeOnlyNpub))

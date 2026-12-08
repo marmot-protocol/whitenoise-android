@@ -30,15 +30,13 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VideoAttachmentCacheStateTest {
-    @Test
-    fun cachedVideoFileIsFoundOnEntry() {
+    @Test fun cachedVideoFileIsFoundOnEntry() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-cache-hit"
         val reference = mediaReference(mediaType = "video/mp4")
         val expected =
             File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-1-1.mp4")
         expected.writeBytes(byteArrayOf(1, 2, 3))
-
         assertEquals(expected, cachedVideoAttachmentFile(context, messageId, 1, reference))
         assertTrue(
             shouldStartVideoAttachmentDownload(
@@ -51,8 +49,7 @@ class VideoAttachmentCacheStateTest {
     }
 
     /** An own video still being sent from its staged file never fetches itself, whatever else would allow it. */
-    @Test
-    fun ownVideoSendingFromItsStagedFileNeverMaterializes() {
+    @Test fun ownVideoSendingFromItsStagedFileNeverMaterializes() {
         assertTrue(
             shouldStartVideoAttachmentDownload(
                 mine = true,
@@ -72,19 +69,16 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
-    @Test
-    fun emptyVideoFileIsNotTreatedAsCached() {
+    @Test fun emptyVideoFileIsNotTreatedAsCached() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-empty-cache"
         val reference = mediaReference(mediaType = "video/webm")
         File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-2-1.webm")
             .writeBytes(byteArrayOf())
-
         assertNull(cachedVideoAttachmentFile(context, messageId, 2, reference))
     }
 
-    @Test
-    fun plaintextCacheHitStartsMaterializationWhenAutoDownloadIsOff() {
+    @Test fun plaintextCacheHitStartsMaterializationWhenAutoDownloadIsOff() {
         assertTrue(
             shouldStartVideoAttachmentDownload(
                 mine = false,
@@ -95,8 +89,7 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
-    @Test
-    fun uncachedIncomingVideoStillWaitsForUserOptInWhenAutoDownloadIsOff() {
+    @Test fun uncachedIncomingVideoStillWaitsForUserOptInWhenAutoDownloadIsOff() {
         assertFalse(
             shouldStartVideoAttachmentDownload(
                 mine = false,
@@ -107,8 +100,7 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
-    @Test
-    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_deletesDiskBeforeEvictingPlaintext() =
+    @Test fun invalidateVideoAttachmentCacheAfterPlaybackFailure_deletesDiskBeforeEvictingPlaintext() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
             val messageId = "video-invalidate-success"
@@ -118,7 +110,6 @@ class VideoAttachmentCacheStateTest {
             cached.writeBytes(byteArrayOf(1, 2, 3))
             var evictCalled = false
             var diskGoneBeforeEvict = false
-
             invalidateVideoAttachmentCacheAfterPlaybackFailure(
                 attachmentKey = AttachmentCachePublication.attachmentKey(messageId, 6, reference.sourceEpoch),
                 file = cached,
@@ -126,14 +117,12 @@ class VideoAttachmentCacheStateTest {
                 diskGoneBeforeEvict = cachedVideoAttachmentFile(context, messageId, 6, reference) == null
                 evictCalled = true
             }
-
             assertTrue(evictCalled)
             assertTrue(diskGoneBeforeEvict)
             assertNull(cachedVideoAttachmentFile(context, messageId, 6, reference))
         }
 
-    @Test
-    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_stillEvictsAndFailsWhenDeleteFails() =
+    @Test fun invalidateVideoAttachmentCacheAfterPlaybackFailure_stillEvictsAndFailsWhenDeleteFails() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
             val messageId = "video-invalidate-delete-fail"
@@ -143,17 +132,13 @@ class VideoAttachmentCacheStateTest {
             blocked.mkdirs()
             File(blocked, "child").writeBytes(byteArrayOf(1))
             var evictCalled = false
-
             val failed =
                 runCatching {
                     invalidateVideoAttachmentCacheAfterPlaybackFailure(
                         attachmentKey = AttachmentCachePublication.attachmentKey(messageId, 7, reference.sourceEpoch),
                         file = blocked,
-                    ) {
-                        evictCalled = true
-                    }
+                    ) { evictCalled = true }
                 }
-
             assertTrue(failed.isFailure)
             assertTrue(failed.exceptionOrNull() is IOException)
             // A failed delete still evicts plaintext (and still surfaces the failure).
@@ -161,8 +146,7 @@ class VideoAttachmentCacheStateTest {
             assertTrue(blocked.exists())
         }
 
-    @Test
-    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_completesEvictionWhenParentCoroutineCancelled() =
+    @Test fun invalidateVideoAttachmentCacheAfterPlaybackFailure_completesEvictionWhenParentCoroutineCancelled() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
             val messageId = "video-invalidate-noncancellable"
@@ -173,7 +157,6 @@ class VideoAttachmentCacheStateTest {
             val evictStarted = CompletableDeferred<Unit>()
             val evictContinue = CompletableDeferred<Unit>()
             var evictFinished = false
-
             val job =
                 launch {
                     invalidateVideoAttachmentCacheAfterPlaybackFailure(
@@ -189,25 +172,21 @@ class VideoAttachmentCacheStateTest {
             job.cancel(CancellationException("composer disposed"))
             evictContinue.complete(Unit)
             job.join()
-
             assertTrue(evictFinished)
             assertNull(cachedVideoAttachmentFile(context, messageId, 8, reference))
         }
 
-    @Test
-    fun quicktimeVideoUsesStableMovCacheSlot() {
+    @Test fun quicktimeVideoUsesStableMovCacheSlot() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-quicktime-cache"
         val reference = mediaReference(mediaType = "video/quicktime")
         val expected =
             File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-3-1.mov")
         expected.writeBytes(byteArrayOf(1, 2, 3))
-
         assertEquals(expected, cachedVideoAttachmentFile(context, messageId, 3, reference))
     }
 
-    @Test
-    fun sourceEpochIsPartOfVideoCacheDestinationIdentity() {
+    @Test fun sourceEpochIsPartOfVideoCacheDestinationIdentity() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-epoch-identity"
         val epochOne = mediaReference(mediaType = "video/mp4", sourceEpoch = 1uL)
@@ -216,7 +195,6 @@ class VideoAttachmentCacheStateTest {
             videoAttachmentCacheFileForTests(context, messageId, 1, epochOne)
         epochOneFile.parentFile?.mkdirs()
         epochOneFile.writeBytes(byteArrayOf(1, 2, 3))
-
         assertEquals(epochOneFile, cachedVideoAttachmentFile(context, messageId, 1, epochOne))
         assertNull(cachedVideoAttachmentFile(context, messageId, 1, epochTwo))
         assertEquals(
@@ -226,8 +204,7 @@ class VideoAttachmentCacheStateTest {
     }
 
     /** A video bubble that already has a cached poster reads only duration metadata and extracts no poster frame. */
-    @Test
-    fun cachedPosterSkipsPosterFrameExtraction() {
+    @Test fun cachedPosterSkipsPosterFrameExtraction() {
         val mediaDirectory =
             listOf(
                 File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
@@ -243,7 +220,6 @@ class VideoAttachmentCacheStateTest {
         val bubble = source.substring(bubbleStart, bubbleEnd)
         val needsPoster = bubble.indexOf("val needsPoster = posterBitmap == null")
         val posterExtraction = bubble.indexOf("withContext(Dispatchers.IO)", startIndex = needsPoster)
-
         assertTrue(
             "MediaVideoBubble must decide whether it needs a poster before leaving the Compose thread",
             needsPoster >= 0 && posterExtraction > needsPoster,
@@ -266,8 +242,7 @@ class VideoAttachmentCacheStateTest {
      * The in-chat video bubble keys its local-availability probe on the source epoch, as the grid tile and voice
      * bubble do, so a probe made before MDK retained the bytes is asked again once a newer epoch arrives.
      */
-    @Test
-    fun videoBubbleProbesLocalAvailabilityPerSourceEpoch() {
+    @Test fun videoBubbleProbesLocalAvailabilityPerSourceEpoch() {
         val source =
             listOf(
                 File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
@@ -284,8 +259,7 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
-    @Test
-    fun staleEpochInvalidationDoesNotDeleteNewerEpochCacheFile() =
+    @Test fun staleEpochInvalidationDoesNotDeleteNewerEpochCacheFile() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
             val messageId = "video-stale-epoch-callback"
@@ -295,18 +269,15 @@ class VideoAttachmentCacheStateTest {
             val currentFile = videoAttachmentCacheFileForTests(context, messageId, 4, newEpoch)
             staleFile.parentFile?.mkdirs()
             currentFile.writeBytes(byteArrayOf(4, 5, 6))
-
             invalidateVideoAttachmentCacheAfterPlaybackFailure(
                 attachmentKey = AttachmentCachePublication.attachmentKey(messageId, 4, oldEpoch.sourceEpoch),
                 file = staleFile,
             ) {}
-
             assertFalse(staleFile.exists())
             assertEquals(currentFile, cachedVideoAttachmentFile(context, messageId, 4, newEpoch))
         }
 
-    @Test
-    fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile() =
+    @Test fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
             val messageId = "video-single-flight-waiter"
@@ -316,12 +287,10 @@ class VideoAttachmentCacheStateTest {
                 videoAttachmentCacheFileForTests(context, messageId, attachmentIndex, reference)
             cacheFile.parentFile?.mkdirs()
             cacheFile.delete()
-
             val fullBytes = ByteArray(128) { (it + 1).toByte() }
             val partialBytes = fullBytes.copyOfRange(0, 16)
             val downloadEntered = CompletableDeferred<Unit>()
             val releaseDownload = CompletableDeferred<Unit>()
-
             val owner =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     materializeVideoAttachment(
@@ -338,11 +307,9 @@ class VideoAttachmentCacheStateTest {
                 }
             try {
                 downloadEntered.await()
-
                 cacheFile.writeBytes(partialBytes)
                 assertEquals(partialBytes.size.toLong(), cacheFile.length())
                 assertEquals(cacheFile, cachedVideoAttachmentFile(context, messageId, attachmentIndex, reference))
-
                 val waiter =
                     async(start = CoroutineStart.UNDISPATCHED) {
                         materializeVideoAttachment(
@@ -353,12 +320,10 @@ class VideoAttachmentCacheStateTest {
                             resolveBytes = { error("waiter must join the owner's flight") },
                         )
                     }
-
                 assertFalse(
                     "same-path waiter must not return a partial cache file while materialization is in flight",
                     waiter.isCompleted,
                 )
-
                 releaseDownload.complete(Unit)
                 val ownerFile = owner.await()
                 val waiterFile = waiter.await()

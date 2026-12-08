@@ -24,7 +24,8 @@ import dev.ipf.whitenoise.android.state.chatBubbleColorArgb
 import dev.ipf.whitenoise.android.state.globalBubbleColorArgb
 import dev.ipf.whitenoise.android.state.updateChatBubbleColor
 import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -40,7 +41,6 @@ import org.robolectric.annotation.Config
 class ChatBubbleColorsScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var appState: WhiteNoiseAppState
     private var backCount = 0
 
@@ -54,19 +54,12 @@ class ChatBubbleColorsScreenBehaviorTest {
             .clear()
             .commit()
         appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "alice",
-            )
+            UiOtherFixtures.appState(context, "alice", draftStore = DraftStore.forContext(context))
         appState.updateThemeMode(AppThemeMode.Light)
     }
 
     /** Both previews render, Save waits for a change, and saving writes both sides for the theme and returns. */
-    @Test
-    fun saveWritesBothSidesForTheTheme() {
+    @Test fun saveWritesBothSidesForTheTheme() {
         show()
         composeRule.onNodeWithText("Their message").assertExists()
         composeRule.onNodeWithText("Your message").assertExists()
@@ -82,8 +75,7 @@ class ChatBubbleColorsScreenBehaviorTest {
     }
 
     /** The inline Reset below the pickers clears both drafts; Save then removes the stored colours. */
-    @Test
-    fun inlineResetClearsBothSides() {
+    @Test fun inlineResetClearsBothSides() {
         appState.updateGlobalBubbleColor(BubbleTheme.Light, BubbleSide.Mine, 0xFFB91C1CL)
         appState.updateGlobalBubbleColor(BubbleTheme.Light, BubbleSide.Other, 0xFF6D28D9L)
         show()
@@ -97,8 +89,7 @@ class ChatBubbleColorsScreenBehaviorTest {
     }
 
     /** A chat override starts from the account defaults with no Reset; a draft brings the per-chat Reset. */
-    @Test
-    fun chatOverrideInheritsDefaultsAndShowsResetOnlyWithADraft() {
+    @Test fun chatOverrideInheritsDefaultsAndShowsResetOnlyWithADraft() {
         appState.updateGlobalBubbleColor(BubbleTheme.Light, BubbleSide.Mine, 0xFFB91C1CL)
         show(groupIdHex = "group-1")
         composeRule.onNode(swatch("#B91C1C", "mine")).assertIsSelected()
@@ -114,8 +105,7 @@ class ChatBubbleColorsScreenBehaviorTest {
     }
 
     /** Saving a chat override writes only the changed side for that chat and leaves the account defaults alone. */
-    @Test
-    fun chatOverrideSavesOnlyTheChatColours() {
+    @Test fun chatOverrideSavesOnlyTheChatColours() {
         appState.updateGlobalBubbleColor(BubbleTheme.Light, BubbleSide.Mine, 0xFFB91C1CL)
         show(groupIdHex = "group-1")
         composeRule.onNode(swatch("#0E7490", "other")).performScrollTo().performClick()
@@ -129,19 +119,16 @@ class ChatBubbleColorsScreenBehaviorTest {
     }
 
     /** AMOLED exposes the same editor and saves its choices in the theme-specific account defaults. */
-    @Test
-    fun amoledEditorSavesOutlineColors() {
+    @Test fun amoledEditorSavesOutlineColors() {
         appState.updateGlobalBubbleColor(BubbleTheme.Light, BubbleSide.Mine, 0xFF6D28D9L)
         appState.updateThemeMode(AppThemeMode.Amoled)
         show(darkTheme = true, amoled = true)
-
         composeRule.onNodeWithText("Their message").assertExists()
         composeRule.onNodeWithText("Your message").assertExists()
         composeRule.onNodeWithText("AMOLED action buttons stay white", substring = true).assertDoesNotExist()
         composeRule.onNode(swatch("#B91C1C", "mine")).performScrollTo().performClick()
         composeRule.onNode(swatch("#15803D", "other")).performScrollTo().performClick()
         composeRule.onNodeWithTag("bubble_colors.save").assertIsEnabled().performClick()
-
         composeRule.runOnIdle {
             assertEquals(0xFFB91C1CL, appState.globalBubbleColorArgb(BubbleTheme.Amoled, BubbleSide.Mine))
             assertEquals(0xFF15803DL, appState.globalBubbleColorArgb(BubbleTheme.Amoled, BubbleSide.Other))
@@ -151,14 +138,12 @@ class ChatBubbleColorsScreenBehaviorTest {
     }
 
     /** Leaving the global AMOLED editor without Save preserves the stored outline choices. */
-    @Test
-    fun amoledBackDiscardsUnsavedOutlineChanges() {
+    @Test fun amoledBackDiscardsUnsavedOutlineChanges() {
         appState.updateThemeMode(AppThemeMode.Amoled)
         appState.updateGlobalBubbleColor(BubbleTheme.Amoled, BubbleSide.Mine, 0xFFB91C1CL)
         show(darkTheme = true, amoled = true)
         composeRule.onNode(swatch("#15803D", "mine")).performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("Back").performClick()
-
         composeRule.runOnIdle {
             assertEquals(0xFFB91C1CL, appState.globalBubbleColorArgb(BubbleTheme.Amoled, BubbleSide.Mine))
             assertNull(appState.globalBubbleColorArgb(BubbleTheme.Amoled, BubbleSide.Other))
@@ -167,18 +152,15 @@ class ChatBubbleColorsScreenBehaviorTest {
     }
 
     /** An AMOLED chat override inherits account outlines and Reset removes only the chat values. */
-    @Test
-    fun amoledChatOverrideInheritsAndResetsToAccountOutlines() {
+    @Test fun amoledChatOverrideInheritsAndResetsToAccountOutlines() {
         appState.updateThemeMode(AppThemeMode.Amoled)
         appState.updateGlobalBubbleColor(BubbleTheme.Amoled, BubbleSide.Mine, 0xFFB91C1CL)
         appState.updateChatBubbleColor("group-1", BubbleSide.Other, 0xFF15803DL)
         show(groupIdHex = "group-1", darkTheme = true, amoled = true)
-
         composeRule.onNode(swatch("#B91C1C", "mine")).assertIsSelected()
         composeRule.onNode(swatch("#15803D", "other")).assertIsSelected()
         composeRule.onNodeWithTag("bubble_colors.reset").performScrollTo().performClick()
         composeRule.onNodeWithTag("bubble_colors.save").assertIsEnabled().performClick()
-
         composeRule.runOnIdle {
             assertNull(appState.chatBubbleColorArgb("group-1", BubbleSide.Mine))
             assertNull(appState.chatBubbleColorArgb("group-1", BubbleSide.Other))
@@ -192,10 +174,8 @@ class ChatBubbleColorsScreenBehaviorTest {
         darkTheme: Boolean = false,
         amoled: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                ChatBubbleColorsScreen(appState = appState, onBack = { backCount++ }, groupIdHex = groupIdHex)
-            }
+        composeRule.setUiOtherContent(darkTheme = darkTheme, amoled = amoled) {
+            ChatBubbleColorsScreen(appState = appState, onBack = { backCount++ }, groupIdHex = groupIdHex)
         }
     }
 

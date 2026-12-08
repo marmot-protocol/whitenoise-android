@@ -10,24 +10,20 @@ import org.junit.Test
 class FloatingControlStackTest {
     private val jump = Rect(300f, 700f, 348f, 748f)
 
-    @Test
-    fun jumpControlRestsOnTheBottomWhenNothingIsBelowIt() {
+    @Test fun jumpControlRestsOnTheBottomWhenNothingIsBelowIt() {
         assertEquals(0, floatingControlStackClearancePx(jump, capsule = null, obstacleTop = null, gapPx = GAP))
     }
 
-    @Test
-    fun jumpControlStacksAboveTheCapsuleWhenItIsPresent() {
+    @Test fun jumpControlStacksAboveTheCapsuleWhenItIsPresent() {
         val capsule = Rect(200f, 720f, 360f, 760f)
         assertEquals(36, floatingControlStackClearancePx(jump, capsule, obstacleTop = 770f, gapPx = GAP))
     }
 
-    @Test
-    fun jumpControlDropsToThePenWhenTheCapsuleLeaves() {
+    @Test fun jumpControlDropsToThePenWhenTheCapsuleLeaves() {
         assertEquals(26, floatingControlStackClearancePx(jump, capsule = null, obstacleTop = 730f, gapPx = GAP))
     }
 
-    @Test
-    fun shrinkingCapsuleHandsTheJumpControlToThePenWithoutAStep() {
+    @Test fun shrinkingCapsuleHandsTheJumpControlToThePenWithoutAStep() {
         val penTop = 740f
         val capsuleBottom = penTop - GAP
 
@@ -44,14 +40,12 @@ class FloatingControlStackTest {
         assertEquals(16, floatingControlStackClearancePx(jump, capsule = null, obstacleTop = penTop, gapPx = GAP))
     }
 
-    @Test
-    fun capsuleInAnotherColumnDoesNotLiftTheJumpControl() {
+    @Test fun capsuleInAnotherColumnDoesNotLiftTheJumpControl() {
         val capsule = Rect(0f, 720f, 120f, 760f)
         assertEquals(0, floatingControlStackClearancePx(jump, capsule, obstacleTop = null, gapPx = GAP))
     }
 
-    @Test
-    fun liftNeverCarriesTheControlAboveItsParent() {
+    @Test fun liftNeverCarriesTheControlAboveItsParent() {
         val capsule = Rect(200f, 100f, 360f, 760f)
         assertEquals(
             50,
@@ -59,8 +53,7 @@ class FloatingControlStackTest {
         )
     }
 
-    @Test
-    fun columnObstacleReadIgnoresOtherColumnsAndCountsOnlyAppearAndLeave() {
+    @Test fun columnObstacleReadIgnoresOtherColumnsAndCountsOnlyAppearAndLeave() {
         val anchor = FloatingDictationAnchor()
         val pen = Any()
         val notice = Any()

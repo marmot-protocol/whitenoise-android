@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.SystemFolderKind
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -33,18 +33,9 @@ class ChatFolderPillsUnreadTest {
         var count by mutableStateOf<ULong?>(0uL)
         val chip = ChatFolderChipModel("work", null, "Work", 2)
         val home = ChatFolderChipModel("home", SystemFolderKind.CHATS, "", 0, unfilteredHome = true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatFolderPills(
-                        listOf(home, chip),
-                        selected,
-                        { selected = it },
-                        {},
-                        {},
-                        chatsUnreadCount = count,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFolderPills(listOf(home, chip), selected, { selected = it }, {}, {}, chatsUnreadCount = count)
             }
         }
         composeRule.onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG).assertContentDescriptionEquals("Chats")

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -20,6 +19,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -82,14 +83,12 @@ class ChatListInvitePinnedSectionCoverageTest {
         assertEquals(INVITE_A, model.controller.items[2].id)
     }
 
-    /** A Name-sorted folder keeps the same pinned prefix and divider as an invite arrives. */
     @Test fun aNameSortedFolderKeepsThePinnedPrefix() {
         val model = mount(folderSort = ChatFolderSort.NAME)
         model.deliver(invite(INVITE_A, activity = NEWEST))
         assertSections(pins = listOf(PIN_0, PIN_1), invites = listOf(INVITE_A), inFolder = true)
     }
 
-    /** An Unread-sorted folder keeps the same pinned prefix and divider as an invite arrives. */
     @Test fun anUnreadSortedFolderKeepsThePinnedPrefix() {
         val model = mount(folderSort = ChatFolderSort.UNREAD)
         model.deliver(invite(INVITE_A, activity = NEWEST))
@@ -158,14 +157,10 @@ class ChatListInvitePinnedSectionCoverageTest {
                     .id
             }
         if (folderId == null) {
-            rule.setContent {
-                WhiteNoiseTheme { ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }) }
-            }
+            rule.setContent { WhiteNoiseTheme { ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }) } }
         } else {
-            rule.setContent {
-                WhiteNoiseTheme {
-                    ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }, selectedFolderId = folderId)
-                }
+            rule.setUiOtherContent {
+                ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }, selectedFolderId = folderId)
             }
         }
         settle()
@@ -209,7 +204,7 @@ class ChatListInvitePinnedSectionCoverageTest {
                     context = context,
                     draftStore = DraftStore.forContext(context),
                     accountIdHexResolver = { ACCOUNT_ID },
-                    accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false)),
+                    accounts = listOf(UiOtherFixtures.account(ACCOUNT, ACCOUNT_ID)),
                     activeAccountRef = ACCOUNT,
                     initialMarmotRuntime = AppMarmotRuntime("invite-pinned-test", native()),
                     marmotIoDispatcher = StandardTestDispatcher(scope.testScheduler),

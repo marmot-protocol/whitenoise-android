@@ -77,29 +77,22 @@ class NotificationOpenRouteSeamTest {
     }
 
     /** A newer tap owns the shell and its own window before the retired preload is released. */
-    @Test
-    fun aHeldPreloadReleasedAfterANewerTapChangesNothingTheNewerRouteOwns() {
+    @Test fun aHeldPreloadReleasedAfterANewerTapChangesNothingTheNewerRouteOwns() {
         startRetiredSwitch()
         val newer = NotificationRouteHarness.routedTarget(NotificationRouteHarness.SOURCE_ACCOUNT, current = routed)
         val newerAccount = NotificationRouteHarness.SOURCE_ACCOUNT
         val newerGate = NotificationRouteFirstFrameGate(newer.notificationRequestId, newerAccount)
         request.value = NotificationOpenRequest(newer.notificationTarget, newer.notificationRequestId)
         firstFrame.begin(newerGate)
-
         releaseRetiredPreloadAndAssertUnchanged(newerGate)
     }
 
-    /**
-     * A runtime replacement re-runs the same request, so its successor window carries the same request id. Only
-     * an identity-fenced release keeps that window, and only the live runtime fence keeps the overlay up.
-     */
-    @Test
-    fun aHeldPreloadReleasedAfterARuntimeReplacementChangesNothingTheReplacementOwns() {
+    /** A runtime replacement re-runs the same request, so its successor window carries the same request id. */
+    @Test fun aHeldPreloadReleasedAfterARuntimeReplacementChangesNothingTheReplacementOwns() {
         startRetiredSwitch()
         replaceRuntime()
         val successorGate = NotificationRouteFirstFrameGate(requestId, NotificationRouteHarness.TARGET_ACCOUNT)
         firstFrame.begin(successorGate)
-
         releaseRetiredPreloadAndAssertUnchanged(successorGate)
     }
 
@@ -109,14 +102,11 @@ class NotificationOpenRouteSeamTest {
      * only what it owns, so it must not fall back over the explicit selection, reopen the routed conversation
      * or acknowledge the consumed tap as the Activity's current one.
      */
-    @Test
-    fun aRetiredSwitchFailingAfterExplicitNavigationLeavesTheExplicitSelectionAlone() {
+    @Test fun aRetiredSwitchFailingAfterExplicitNavigationLeavesTheExplicitSelectionAlone() {
         val retiredWork = openEarlyWhileActivationIsHeld()
         firstFrame.release(requestId)
         shell.openExplicitly(EXPLICIT_CHAT)
-
         releaseRetiredActivationAndAssertUnchanged(retiredWork, fails = true)
-
         assertEquals(EXPLICIT_CHAT, shell.selectedChatId)
         assertEquals(listOf(requestId), shell.droppedAcknowledgements.toList())
         assertNull(firstFrame.gate)
@@ -128,15 +118,12 @@ class NotificationOpenRouteSeamTest {
      * reopen the conversation, fall back over the chat list the reader is already on, or acknowledge the
      * consumed tap as the Activity's current one.
      */
-    @Test
-    fun aRetiredSwitchFailingAfterBackDoesNotReopenOrFallBack() {
+    @Test fun aRetiredSwitchFailingAfterBackDoesNotReopenOrFallBack() {
         val retiredWork = openEarlyWhileActivationIsHeld()
         shell.backOut()
         firstFrame.release(requestId)
         NotificationRouteTrace.finishRequest(requestId)
-
         releaseRetiredActivationAndAssertUnchanged(retiredWork, fails = true)
-
         assertNull(shell.selectedChatId)
         assertEquals(listOf(requestId), shell.droppedAcknowledgements.toList())
         assertNull(firstFrame.gate)
@@ -148,16 +135,13 @@ class NotificationOpenRouteSeamTest {
      * only what a never-landed switch always did, leave that conversation for the chat list, and must not reopen
      * it, acknowledge the consumed tap as a current one or touch a window it no longer holds.
      */
-    @Test
-    fun aRetiredSwitchReleasedAfterItsAccountWasRemovedOnlyLeavesTheConversation() {
+    @Test fun aRetiredSwitchReleasedAfterItsAccountWasRemovedOnlyLeavesTheConversation() {
         val retiredWork = openEarlyWhileActivationIsHeld()
         firstFrame.release(requestId)
         removeAccount(NotificationRouteHarness.TARGET_ACCOUNT)
         val before = shell.calls.toList()
-
         activationHold.read(0).release.countDown()
         awaitCompletion(retiredWork)
-
         assertEquals(before + "fallBack", shell.calls.toList())
         assertNull(shell.selectedChatId)
         assertEquals(listOf(requestId), shell.droppedAcknowledgements.toList())
@@ -174,8 +158,7 @@ class NotificationOpenRouteSeamTest {
      * switch may not fall back, consume the still-offered target the successor owns or end the successor's
      * window, and the successor must still reach the conversation.
      */
-    @Test
-    fun aRetiredSwitchFailingAfterAShellRemountLeavesTheSuccessorRouteIntact() {
+    @Test fun aRetiredSwitchFailingAfterAShellRemountLeavesTheSuccessorRouteIntact() {
         gate.releasePreload.countDown()
         val retired = routerWithFrozenReaders()
         val retiredWork = mutationsLaunchedBy { runBlocking { retired.route(target, requestId) } }
@@ -189,9 +172,7 @@ class NotificationOpenRouteSeamTest {
         awaitCondition("the successor preload never published") {
             state.preloadSlot.preload?.state is NotificationMessagePreloadState.Ready
         }
-
         releaseRetiredActivationAndAssertUnchanged(retiredWork, fails = true)
-
         assertSame(successorGate, firstFrame.gate)
         assertFalse(successorGate.isReleased)
         assertEquals(NotificationOpenRequest(target, requestId), request.value)
@@ -209,8 +190,7 @@ class NotificationOpenRouteSeamTest {
      * the retired switch from its same-request successor. The retired failure must not fall back or consume the
      * invite tap the successor still owns, and once the successor lands the tap stays pending for the chat list.
      */
-    @Test
-    fun anInviteSwitchRetiredByAShellRemountLeavesTheSameRequestToItsSuccessor() {
+    @Test fun anInviteSwitchRetiredByAShellRemountLeavesTheSameRequestToItsSuccessor() {
         val invite = NotificationScenario.target(messageIdHex = null, kind = NotificationTargetKind.INVITE)
         request.value = NotificationOpenRequest(invite, requestId)
         val retired = routerWithFrozenReaders(invite, requestId)
@@ -220,9 +200,7 @@ class NotificationOpenRouteSeamTest {
         val live = liveRouter(invite, requestId)
         runBlocking { live.route(invite, requestId) }
         awaitHeldActivationRead(1)
-
         releaseRetiredActivationAndAssertUnchanged(retiredWork, fails = true, live = live.state)
-
         assertEquals(NotificationOpenRequest(invite, requestId), request.value)
         activationHold.read(1).release.countDown()
         awaitCondition("the successor never activated its account") {
@@ -239,8 +217,7 @@ class NotificationOpenRouteSeamTest {
      * only the route claim can retire it: released, it must neither activate its account under the newer
      * conversation nor fall back over it.
      */
-    @Test
-    fun aRetiredSwitchOutlivingItsShellCannotActivateUnderANewerActiveAccountTap() {
+    @Test fun aRetiredSwitchOutlivingItsShellCannotActivateUnderANewerActiveAccountTap() {
         gate.releasePreload.countDown()
         val retired = routerWithFrozenReaders()
         val retiredWork = mutationsLaunchedBy { runBlocking { retired.route(target, requestId) } }
@@ -253,9 +230,7 @@ class NotificationOpenRouteSeamTest {
         runBlocking { live.route(newerTarget, newerId) }
         val open = "open:${newerTarget.groupIdHex}"
         assertEquals(listOf("arm", "close", "arm", open, "handled:$newerId"), shell.calls.toList())
-
         releaseRetiredActivationAndAssertUnchanged(retiredWork, fails = false, live = live.state)
-
         assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
         assertEquals(newerTarget.groupIdHex, shell.selectedChatId)
         assertEquals(newerId, shell.selectedOpenContext.notificationRouteTraceRequestId)
@@ -439,11 +414,7 @@ class NotificationOpenRouteSeamTest {
         throw AssertionError(failureMessage)
     }
 
-    /**
-     * Records every shell write the route asks for, in order, over the retained selection the port would write.
-     * Acknowledgements are answered as the Activity answers them: only a tap that is still offered under the
-     * same request id is consumed, any other one is dropped and recorded apart.
-     */
+    /** Records every shell write the route asks for, in order, over the retained selection the port would write. */
     private class RecordingShell(
         private val request: MutableState<NotificationOpenRequest>,
     ) : NotificationOpenShell {

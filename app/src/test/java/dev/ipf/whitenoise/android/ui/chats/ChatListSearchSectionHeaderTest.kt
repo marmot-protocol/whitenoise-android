@@ -38,10 +38,8 @@ class ChatListSearchSectionHeaderTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun groupsAndMessagesHeadersExposeHeadingSemantics() {
+    @Test fun groupsAndMessagesHeadersExposeHeadingSemantics() {
         setSearchSections()
-
         listOf(CHAT_LIST_SEARCH_GROUPS_HEADER_TAG, CHAT_LIST_SEARCH_MESSAGES_HEADER_TAG).forEach { tag ->
             composeRule
                 .onNodeWithTag(tag)
@@ -50,17 +48,13 @@ class ChatListSearchSectionHeaderTest {
         }
     }
 
-    @Test
-    fun groupsAndMessagesSectionsLight() {
+    @Test fun groupsAndMessagesSectionsLight() {
         setSearchSections()
-
         capture("chat_list_search_groups_messages_light")
     }
 
-    @Test
-    fun groupsAndMessagesSectionsRtlAmoledLargeText() {
+    @Test fun groupsAndMessagesSectionsRtlAmoledLargeText() {
         setSearchSections(darkTheme = true, amoled = true, rtl = true, fontScale = 1.5f)
-
         capture("chat_list_search_groups_messages_rtl_amoled_large_text")
     }
 
@@ -95,9 +89,7 @@ class ChatListSearchSectionHeaderTest {
     }
 
     private fun capture(snapshotName: String) {
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/$snapshotName.png")
+        composeRule.onNodeWithTag(SCREENSHOT_TAG).captureRoboImage("src/test/snapshots/$snapshotName.png")
     }
 
     private companion object {

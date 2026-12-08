@@ -12,20 +12,17 @@ import org.junit.Test
  * can be exercised on the JVM without Robolectric.
  */
 class UriListSaverCodecTest {
-    @Test
-    fun emptyListRoundTripsToTheNoPreviewSentinel() {
+    @Test fun emptyListRoundTripsToTheNoPreviewSentinel() {
         assertEquals("", encodeUriListTokens(emptyList()))
         assertEquals(emptyList<String>(), decodeUriListTokens(""))
     }
 
-    @Test
-    fun singleTokenRoundTrips() {
+    @Test fun singleTokenRoundTrips() {
         val tokens = listOf("content://media/external/images/media/42")
         assertEquals(tokens, decodeUriListTokens(encodeUriListTokens(tokens)))
     }
 
-    @Test
-    fun multipleTokensRoundTripInOrder() {
+    @Test fun multipleTokensRoundTripInOrder() {
         val tokens =
             listOf(
                 "content://media/external/images/media/1",
@@ -37,8 +34,7 @@ class UriListSaverCodecTest {
         assertEquals(tokens, decodeUriListTokens(encoded))
     }
 
-    @Test
-    fun decodeDropsBlankTokensFromDoubledOrTrailingSeparators() {
+    @Test fun decodeDropsBlankTokensFromDoubledOrTrailingSeparators() {
         assertEquals(listOf("a", "b"), decodeUriListTokens("a\n\nb\n"))
         assertEquals(listOf("a"), decodeUriListTokens("\na"))
     }

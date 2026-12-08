@@ -20,17 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.window.DialogProperties
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatsNewMessageFab
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPenDialogMotion
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -51,37 +48,31 @@ import java.util.concurrent.TimeUnit
 class NewChatFlowMotionCaptureTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    @Test
-    fun realHomePenTransfersToTheActionGroupAndReturnsOnTheDialogClock() {
+    @Test fun realHomePenTransfersToTheActionGroupAndReturnsOnTheDialogClock() {
         val state = fixture()
         val show = mutableStateOf(false)
         val launch = mutableStateOf<MeasuredPenDialogMotion?>(null)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    Surface(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-                            ChatsNewMessageFab(
-                                state,
-                                onNewMessage = { show.value = true },
-                                loadRelays = { null },
-                                onNewMessageOrigin = { launch.value = it },
-                                hidePen = { show.value && launch.value?.drawsSource?.invoke() == true },
-                            )
-                        }
-                        if (show.value) {
-                            MeasuredPlaybackDialog(
-                                origin = launch.value?.origin,
-                                penMotion = launch.value,
-                                onDismissRequest = { show.value = false },
-                                properties = fullWindowDialog,
-                            ) {
-                                NewChatFlowHost(state, onOpenConversation = { _, _ -> }, onClose = dismiss)
-                            }
-                        }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                        ChatsNewMessageFab(
+                            state,
+                            onNewMessage = { show.value = true },
+                            loadRelays = { null },
+                            onNewMessageOrigin = { launch.value = it },
+                            hidePen = { show.value && launch.value?.drawsSource?.invoke() == true },
+                        )
+                    }
+                    if (show.value) {
+                        MeasuredPlaybackDialog(
+                            origin = launch.value?.origin,
+                            penMotion = launch.value,
+                            onDismissRequest = { show.value = false },
+                            properties = fullWindowDialog,
+                        ) { NewChatFlowHost(state, onOpenConversation = { _, _ -> }, onClose = dismiss) }
                     }
                 }
             }
@@ -123,21 +114,14 @@ class NewChatFlowMotionCaptureTest {
         }
     }
 
-    private val fullWindowDialog =
-        DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        )
+    private val fullWindowDialog = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 
-    @Test
-    fun captureNewMessageToNewGroupAndBack() {
+    @Test fun captureNewMessageToNewGroupAndBack() {
         assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val state = fixture()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    NewChatFlowHost(state, onOpenConversation = { _, _ -> }, onClose = {})
-                }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                NewChatFlowHost(state, onOpenConversation = { _, _ -> }, onClose = {})
             }
         }
         try {
@@ -155,23 +139,20 @@ class NewChatFlowMotionCaptureTest {
         }
     }
 
-    @Test
-    fun captureSelectedMembersToSetupAndBack() {
+    @Test fun captureSelectedMembersToSetupAndBack() {
         assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val state = fixture()
         // Existing production profile-start-group entry contract supplies a selected member.
         // This does not claim to exercise native recipient discovery.
         val member = RecipientSearch.Candidate("a".repeat(64), "Profile Alice", "npub-test-alice")
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    NewGroupFlow(
-                        appState = state,
-                        onCreateCompletedOpen = { _, _ -> },
-                        onClose = {},
-                        initialMembers = listOf(member),
-                    )
-                }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                NewGroupFlow(
+                    appState = state,
+                    onCreateCompletedOpen = { _, _ -> },
+                    onClose = {},
+                    initialMembers = listOf(member),
+                )
             }
         }
         try {
@@ -211,32 +192,10 @@ class NewChatFlowMotionCaptureTest {
     }
 
     private fun fixture() =
-        WhiteNoiseAppState(
-            context = app,
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+        UiOtherFixtures.appState(
+            app,
+            "active",
+            accounts = listOf(UiOtherFixtures.account("active", "b".repeat(64))),
             accountIdHexResolver = { ref -> "a".repeat(64).takeIf { ref == "npub-test-alice" } },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "active",
-                        accountIdHex = "b".repeat(64),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = "active",
         )
 }

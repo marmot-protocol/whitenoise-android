@@ -59,15 +59,12 @@ class ComposerPrototypeGeometryTest {
     private var accepted: (() -> Unit)? = null
     private var sentText: String? = null
 
-    /** Reading row keeps add, emoji, and Send aligned below the visible grip. */
-    @Test
-    fun readingRowKeepsAddEmojiAndSendBelowTheGrip() {
+    @Test fun readingRowKeepsAddEmojiAndSendBelowTheGrip() {
         render(ComposerTextState(TextFieldValue()))
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
         val add = actionBounds(R.string.attach_options)
         val emoji = actionBounds(R.string.open_emoji_picker)
         val send = actionBounds(R.string.send)
-
         assertEquals(16f, surface.left, 1f)
         assertEquals(328f, surface.width, 1f)
         // One 24 dp line with the 12 dp grip inset above and the same inset below, matching the 48 dp controls.
@@ -82,20 +79,16 @@ class ComposerPrototypeGeometryTest {
     }
 
     /** The empty placeholder shares the controls' vertical center and starts clear of the emoji control. */
-    @Test
-    fun emptyPlaceholderIsCenteredWithTheControlsAndStartsBesideTheEmoji() {
+    @Test fun emptyPlaceholderIsCenteredWithTheControlsAndStartsBesideTheEmoji() {
         render(ComposerTextState(TextFieldValue()))
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
         val placeholder = placeholderBounds()
-
         assertEquals(actionBounds(R.string.open_emoji_picker).center.y, placeholder.center.y, 1f)
         assertEquals(placeholder.top - surface.top, surface.bottom - placeholder.bottom, 1f)
         assertTrue(placeholder.left >= actionBounds(R.string.open_emoji_picker).right - 1f)
     }
 
-    /** Editing row uses full width above actions and only clears after acceptance. */
-    @Test
-    fun editingRowUsesFullWidthAboveActionsAndOnlyClearsAfterAcceptance() {
+    @Test fun editingRowUsesFullWidthAboveActionsAndOnlyClearsAfterAcceptance() {
         val draft = TextFieldValue("Ready to send", TextRange(2, 7))
         val state = ComposerTextState(draft)
         render(state, dark = true)
@@ -107,7 +100,6 @@ class ComposerPrototypeGeometryTest {
         assertTrue(editor.boundsInRoot.bottom < actionBounds(R.string.send).center.y)
         assertEquals(draft.selection, editor.config[SemanticsProperties.TextSelectionRange])
         capture("composer_prototype_editing_dark")
-
         composeRule.onNodeWithContentDescription(app.getString(R.string.send)).performClick()
         composeRule.runOnIdle {
             assertEquals(draft.text, sentText)
@@ -115,13 +107,11 @@ class ComposerPrototypeGeometryTest {
             assertNotNull(accepted)
         }
         composeRule.runOnIdle { accepted?.invoke() }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals("", state.valueState.value.text) }
     }
 
     /** Accepted text clears immediately while its presentation height eases down to the empty composer. */
-    @Test
-    fun acceptedSendWithoutAnAdmittedFlightClearsAndSnapsThePill() {
+    @Test fun acceptedSendWithoutAnAdmittedFlightClearsAndSnapsThePill() {
         val draft =
             TextFieldValue("Ready to send a draft long enough to wrap onto a second line here", TextRange(10))
         val state = ComposerTextState(draft)
@@ -131,7 +121,6 @@ class ComposerPrototypeGeometryTest {
                 .onNodeWithTag(COMPOSER_PILL_SURFACE_TAG)
                 .fetchSemanticsNode()
                 .boundsInRoot.height
-
         composeRule.onNodeWithContentDescription(app.getString(R.string.send)).performClick()
         composeRule.runOnIdle { assertNotNull(accepted) }
         // This fixture has no flight owner. Drive only the acceptance composition and zero-duration layout.
@@ -148,7 +137,6 @@ class ComposerPrototypeGeometryTest {
                 .fetchSemanticsNode()
                 .boundsInRoot.height
         capture("composer_prototype_accepted_send_collapsed_dark")
-
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         val settled =
@@ -163,8 +151,7 @@ class ComposerPrototypeGeometryTest {
     }
 
     /** Two-line drafts keep the persistent grip and fit their measured text above the tools. */
-    @Test
-    fun fullWidthTwoLineDraftDoesNotReserveTheMultilineResizeHeader() {
+    @Test fun fullWidthTwoLineDraftDoesNotReserveTheMultilineResizeHeader() {
         render(ComposerTextState(TextFieldValue("This full width draft should use two lines and no resize handle.")))
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
@@ -182,9 +169,7 @@ class ComposerPrototypeGeometryTest {
         assertEquals(108f, surface.height, 1f)
     }
 
-    /** Narrow large text rtl preserves draft and mirrors control order. */
-    @Test
-    fun narrowLargeTextRtlPreservesDraftAndMirrorsControlOrder() {
+    @Test fun narrowLargeTextRtlPreservesDraftAndMirrorsControlOrder() {
         val draft = TextFieldValue("Draft", TextRange(2))
         val state = ComposerTextState(draft)
         render(state, width = 240, fontScale = 2f, direction = LayoutDirection.Rtl)
@@ -201,8 +186,7 @@ class ComposerPrototypeGeometryTest {
     }
 
     /** A compact two-line draft expands through the dedicated accessibility action. */
-    @Test
-    fun compactSurfaceCanExpandAndCollapseWithoutChangingTheDraftOrSelection() {
+    @Test fun compactSurfaceCanExpandAndCollapseWithoutChangingTheDraftOrSelection() {
         val value = TextFieldValue("Short draft\nsecond line", TextRange(2, 5))
         val state = ComposerTextState(value)
         render(state)

@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AuditDeliveryStatusV5Ffi
 import dev.ipf.marmotkit.AuditLogFileFfi
 import dev.ipf.marmotkit.AuditLogRetentionFfi
@@ -16,9 +15,9 @@ import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import java.lang.reflect.Proxy
 
 /** Creates a state whose only native reads are fixed device-privacy values, on its own cleared preferences. */
@@ -42,11 +41,11 @@ internal fun privacyAppState(
     val marmot = privacyMarmot(decision, beforeSave, audit)
     return WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(EmptyDraftPersistence),
+        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
         accountIdHexResolver = { null },
         accounts =
             if (hasAccount) {
-                listOf(AccountSummaryFfi("account", "aa".repeat(32), true, false, false, true, false))
+                listOf(UiOtherFixtures.account("account", "aa".repeat(32)))
             } else {
                 emptyList()
             },
@@ -107,10 +106,7 @@ internal fun privacyMarmot(
                     failedBatches = 0uL,
                 )
             "relayTelemetrySettings" ->
-                RelayTelemetrySettingsFfi(
-                    exportEnabled = false,
-                    exportIntervalSeconds = 60uL,
-                )
+                RelayTelemetrySettingsFfi(exportEnabled = false, exportIntervalSeconds = 60uL)
             "toString" -> "DevicePrivacyScreenshotMarmotFake"
             "hashCode" -> System.identityHashCode(proxy)
             "equals" -> proxy === arguments?.firstOrNull()
@@ -134,7 +130,6 @@ internal class PrivacyAuditFixture(
     @Volatile var deliveryReads = 0
 
     @Volatile var resumeCalls = 0
-
     private var auditSettings = AuditLogSettingsFfi(enabled = enabled)
 
     /** Handles the audit subset of the fixture's Marmot interface. */
@@ -164,9 +159,7 @@ internal class PrivacyAuditFixture(
                 resumeCalls++
                 if (clearPauseOnResume) {
                     statuses =
-                        statuses.map {
-                            it.copy(paused = false, consecutiveFailures = 0uL, lastFailure = null)
-                        }
+                        statuses.map { it.copy(paused = false, consecutiveFailures = 0uL, lastFailure = null) }
                 }
                 AuditLogTrackerUpdateResultV5Ffi(true, null)
             }
@@ -177,16 +170,4 @@ internal class PrivacyAuditFixture(
             }
             else -> error("Unexpected Marmot call: $method")
         }
-}
-
-/** Draft storage that never persists, so fixtures start clean. */
-private object EmptyDraftPersistence : DraftPersistence {
-    /** In-memory draft persistence: returns the stored values. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** In-memory draft persistence: stores or clears one value. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

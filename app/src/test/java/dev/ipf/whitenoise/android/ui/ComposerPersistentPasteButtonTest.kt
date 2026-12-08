@@ -237,7 +237,6 @@ class ComposerPersistentPasteButtonTest {
                 stale = checkNotNull(toolbar.paste)
                 switch()
             }
-            composeRule.waitForIdle()
             composeRule.runOnIdle {
                 val before = state.valueState.value
                 clip("must not insert")
@@ -248,8 +247,7 @@ class ComposerPersistentPasteButtonTest {
     }
 
     /** A Paste fallback opened from Plus cannot write to another account's draft. */
-    @Test
-    fun overflowSystemPasteCannotCrossAccounts() {
+    @Test fun overflowSystemPasteCannotCrossAccounts() {
         clipboard.clearPrimaryClip()
         render(listOf(ComposerShortcut.More))
         composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()

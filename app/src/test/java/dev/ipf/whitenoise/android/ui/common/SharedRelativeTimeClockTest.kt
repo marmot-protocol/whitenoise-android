@@ -49,8 +49,7 @@ class SharedRelativeTimeClockTest {
         return SharedRelativeTimeClock(resume, backgroundScope, now)
     }
 
-    @Test
-    fun ticksOncePerMinuteBoundaryForAnyNumberOfHolders() =
+    @Test fun ticksOncePerMinuteBoundaryForAnyNumberOfHolders() =
         runTest {
             val clock = clock(FakeResume())
             repeat(50) { clock.acquire() }
@@ -65,8 +64,7 @@ class SharedRelativeTimeClockTest {
             assertEquals(Instant.parse("2026-01-01T00:02:00Z"), clock.now.value)
         }
 
-    @Test
-    fun sharesOneObserverAndDetachesWhenLastHolderReleases() =
+    @Test fun sharesOneObserverAndDetachesWhenLastHolderReleases() =
         runTest {
             val resume = FakeResume()
             val clock = clock(resume)
@@ -79,8 +77,7 @@ class SharedRelativeTimeClockTest {
             assertEquals(0, resume.observers)
         }
 
-    @Test
-    fun idleClockDoesNotTick() =
+    @Test fun idleClockDoesNotTick() =
         runTest {
             val clock = clock(FakeResume())
             clock.acquire()
@@ -90,8 +87,7 @@ class SharedRelativeTimeClockTest {
             assertEquals(base, clock.now.value)
         }
 
-    @Test
-    fun pausedClockDoesNotTickAndResumeRefreshesImmediately() =
+    @Test fun pausedClockDoesNotTickAndResumeRefreshesImmediately() =
         runTest {
             val resume = FakeResume()
             val clock = clock(resume)
@@ -111,8 +107,7 @@ class SharedRelativeTimeClockTest {
             assertEquals(Instant.parse("2026-01-01T00:04:00Z"), clock.now.value)
         }
 
-    @Test
-    fun acquireWhilePausedStaysStopped() =
+    @Test fun acquireWhilePausedStaysStopped() =
         runTest {
             val resume = FakeResume(isResumed = false)
             val clock = clock(resume)
@@ -124,8 +119,7 @@ class SharedRelativeTimeClockTest {
             assertEquals(base.plusMillis(120_000), clock.now.value)
         }
 
-    @Test
-    fun reacquireCatchesUpOnlyWhenTheMinuteChanged() =
+    @Test fun reacquireCatchesUpOnlyWhenTheMinuteChanged() =
         runTest {
             val clock = clock(FakeResume())
             clock.acquire()
@@ -140,8 +134,7 @@ class SharedRelativeTimeClockTest {
             clock.release()
         }
 
-    @Test
-    fun idleReadUsesTheCurrentMinuteBeforeAcquireCatchesUp() =
+    @Test fun idleReadUsesTheCurrentMinuteBeforeAcquireCatchesUp() =
         runTest {
             val clock = clock(FakeResume())
             advanceTimeBy(20_000)
@@ -154,8 +147,7 @@ class SharedRelativeTimeClockTest {
             clock.release()
         }
 
-    @Test
-    fun pausedHolderReadsTheCurrentMinuteForNewRows() =
+    @Test fun pausedHolderReadsTheCurrentMinuteForNewRows() =
         runTest {
             val resume = FakeResume()
             val clock = clock(resume)
@@ -168,8 +160,7 @@ class SharedRelativeTimeClockTest {
             clock.release()
         }
 
-    @Test
-    fun newLabelFormatsAgainstItsCompositionUntilTheSharedClockPassesIt() {
+    @Test fun newLabelFormatsAgainstItsCompositionUntilTheSharedClockPassesIt() {
         val tick = Instant.parse("2026-01-01T00:00:00Z")
         val composed = Instant.parse("2026-01-01T00:00:40Z")
         assertEquals(composed, relativeLabelTime(composed, tick))
@@ -177,8 +168,7 @@ class SharedRelativeTimeClockTest {
         assertEquals(nextTick, relativeLabelTime(composed, nextTick))
     }
 
-    @Test
-    fun clockDoesNotKeepItsLifecycleOwnerAlive() {
+    @Test fun clockDoesNotKeepItsLifecycleOwnerAlive() {
         val ownerRef = attachAndDestroyOwner()
         repeat(GC_ATTEMPTS) {
             System.gc()

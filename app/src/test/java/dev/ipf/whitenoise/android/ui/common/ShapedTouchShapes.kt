@@ -233,7 +233,6 @@ private fun String.withMemberKeys(
 
 /** Marks a shared initializer's radius token that its own file resolved to a scanned object member's full key. */
 private const val RESOLVED_MEMBER = "@"
-
 private val memberToken = Regex("""(?<![\w.])[A-Z]\w*\.\w+(?![\w.(])""")
 
 /**

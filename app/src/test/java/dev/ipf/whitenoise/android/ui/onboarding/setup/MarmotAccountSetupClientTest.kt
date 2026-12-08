@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingSubscription
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -22,8 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Verifies the concrete adapter uses the native retry/approval APIs, rather than only testing a fake client. */
 class MarmotAccountSetupClientTest {
     /** A cancellation during the IO dispatch must release the native result that withContext cannot deliver. */
-    @Test
-    fun cancellationDuringSubscriptionAcquisitionClosesTheUndeliveredNativeHandle() =
+    @Test fun cancellationDuringSubscriptionAcquisitionClosesTheUndeliveredNativeHandle() =
         runTest {
             val closed = AtomicBoolean()
             val subscription =
@@ -56,8 +56,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** Native reads and cancellation cleanup must execute away from the UI-owning caller thread. */
-    @Test
-    fun subscriptionReadsAndCancelledCleanupRunOffTheCallerThread() =
+    @Test fun subscriptionReadsAndCancelledCleanupRunOffTheCallerThread() =
         runTest {
             val caller = Thread.currentThread()
             val nextOffCaller = AtomicBoolean()
@@ -106,8 +105,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** Requires signer reattachment before retrying the specific waiting native step. */
-    @Test
-    fun signerReconnectRetriesTheWaitingStepInsteadOfRunningAnUnchangedCheckpoint() =
+    @Test fun signerReconnectRetriesTheWaitingStepInsteadOfRunningAnUnchangedCheckpoint() =
         runTest {
             val calls = mutableListOf<String>()
             val marmot =
@@ -122,8 +120,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** Rechecks foreground eligibility after dispatching to IO and before entering native retry. */
-    @Test
-    fun automaticRetryChecksEligibilityOnTheNativeDispatcher() =
+    @Test fun automaticRetryChecksEligibilityOnTheNativeDispatcher() =
         runTest {
             val caller = Thread.currentThread()
             val failed = inboxDiscoveryIncompleteSnapshot()
@@ -131,7 +128,6 @@ class MarmotAccountSetupClientTest {
             val calls = mutableListOf<String>()
             val marmot = nativeBoundary(failed) { name, _ -> calls += name }
             val client = MarmotAccountSetupClient(marmot, SETUP_TEST_ACCOUNT) {}
-
             val result =
                 client.retryFailedCheck(request) {
                     assertTrue(Thread.currentThread() !== caller)
@@ -140,14 +136,12 @@ class MarmotAccountSetupClientTest {
             assertEquals(failed, result)
             assertEquals(listOf("onboardingSnapshot", "listAccounts"), calls)
             calls.clear()
-
             client.retryFailedCheck(request) { true }
             assertEquals(listOf("onboardingSnapshot", "listAccounts", "retryOnboardingStep"), calls)
         }
 
     /** A wake for either kind of failed check requires current proof the exact account signs locally. */
-    @Test
-    fun automaticRetryLeavesExternalAndUnknownSignersToExplicitRetry() =
+    @Test fun automaticRetryLeavesExternalAndUnknownSignersToExplicitRetry() =
         runTest {
             for (failed in listOf(inboxDiscoveryIncompleteSnapshot(), keyPackageFailureSnapshot())) {
                 val request = checkNotNull(AccountSetupState(snapshot = failed).retryableCheckRequest())
@@ -162,11 +156,9 @@ class MarmotAccountSetupClientTest {
                 for (accounts in possibleAccounts) {
                     val marmot = nativeBoundary(failed, accounts = { accounts }) { name, _ -> calls += name }
                     val client = MarmotAccountSetupClient(marmot, SETUP_TEST_ACCOUNT) {}
-
                     assertEquals(failed, client.retryFailedCheck(request) { true })
                     assertEquals(listOf("onboardingSnapshot", "listAccounts"), calls)
                     calls.clear()
-
                     client.execute(request)
                     assertEquals(listOf("retryOnboardingStep"), calls)
                     calls.clear()
@@ -175,8 +167,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** An omitted account summary blocks one wake. A later wake can retry the same local checkpoint. */
-    @Test
-    fun automaticRetryRecoversWhenNativeAccountSummaryReturns() =
+    @Test fun automaticRetryRecoversWhenNativeAccountSummaryReturns() =
         runTest {
             val failed = inboxDiscoveryIncompleteSnapshot()
             val request = checkNotNull(AccountSetupState(snapshot = failed).retryableCheckRequest())
@@ -184,10 +175,8 @@ class MarmotAccountSetupClientTest {
             var accounts = emptyList<AccountSummaryFfi>()
             val marmot = nativeBoundary(failed, accounts = { accounts }) { name, _ -> calls += name }
             val client = MarmotAccountSetupClient(marmot, SETUP_TEST_ACCOUNT) {}
-
             assertEquals(failed, client.retryFailedCheck(request) { true })
             assertEquals(listOf("onboardingSnapshot", "listAccounts"), calls)
-
             calls.clear()
             accounts = listOf(localAccount)
             client.retryFailedCheck(request) { true }
@@ -195,8 +184,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** Checks that native approval receives the revision the user actually reviewed. */
-    @Test
-    fun approvalForwardsTheRenderedProposalRevision() =
+    @Test fun approvalForwardsTheRenderedProposalRevision() =
         runTest {
             val calls = mutableListOf<String>()
             val marmot =
@@ -212,8 +200,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** Both grant APIs retain the reviewed epoch and revision, including legacy checkpoints without an epoch. */
-    @Test
-    fun consentForwardsTheDisplayedRecoveryEpoch() =
+    @Test fun consentForwardsTheDisplayedRecoveryEpoch() =
         runTest {
             val grants =
                 mapOf(
@@ -248,8 +235,7 @@ class MarmotAccountSetupClientTest {
         }
 
     /** Discarding a relay draft must not immediately run an automatic publication policy. */
-    @Test
-    fun discardingRelayDraftReturnsWithoutAdvancingDefaults() =
+    @Test fun discardingRelayDraftReturnsWithoutAdvancingDefaults() =
         runTest {
             val calls = mutableListOf<String>()
             val client = MarmotAccountSetupClient(nativeBoundary { name, _ -> calls += name }, SETUP_TEST_ACCOUNT) {}
@@ -283,15 +269,7 @@ class MarmotAccountSetupClientTest {
         }
 
     private val localAccount =
-        AccountSummaryFfi(
-            label = "local",
-            accountIdHex = SETUP_TEST_ACCOUNT,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+        UiOtherFixtures.account("local", SETUP_TEST_ACCOUNT)
     private val unrelatedLocalAccount = localAccount.copy(accountIdHex = "b".repeat(64))
 
     /** Builds a strict proxy that records the native method and arguments under test. */

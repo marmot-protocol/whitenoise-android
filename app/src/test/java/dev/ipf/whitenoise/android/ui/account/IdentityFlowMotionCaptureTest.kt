@@ -16,13 +16,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -67,7 +67,6 @@ class IdentityFlowMotionCaptureTest {
             composeRule.onNodeWithTag("profile_switcher.add_profile").performClick()
         }
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ACCOUNT_SELECTOR_CONTENT_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").assertExists()
         assertEquals("a", app.activeAccountRef)
@@ -77,7 +76,6 @@ class IdentityFlowMotionCaptureTest {
             }
         }
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").assertDoesNotExist()
         composeRule.onNodeWithTag("chats.switchProfile").assertExists()
         assertEquals("a", app.activeAccountRef)
@@ -114,34 +112,29 @@ class IdentityFlowMotionCaptureTest {
                 context,
                 DraftStore.forContext(context),
                 { null },
-                listOf(
-                    AccountSummaryFfi("a", "aa".repeat(32), true, false, false, true, false),
-                    AccountSummaryFfi("b", "bb".repeat(32), true, false, false, true, false),
-                ),
+                listOf(UiOtherFixtures.account("a", "aa".repeat(32)), UiOtherFixtures.account("b", "bb".repeat(32))),
                 "a",
                 profileReader = { null },
                 profileRefreshRequest = {},
                 preferences = prefs,
             )
         app.updateQuickAccountSwitching(false)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black))
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    ChatListTopBar(
-                        app,
-                        false,
-                        "",
-                        remember { FocusRequester() },
-                        {},
-                        {},
-                        {},
-                        {},
-                        onSettings,
-                        {},
-                        selfUpdateEnabled = false,
-                    )
-                }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                ChatListTopBar(
+                    app,
+                    false,
+                    "",
+                    remember { FocusRequester() },
+                    {},
+                    {},
+                    {},
+                    {},
+                    onSettings,
+                    {},
+                    selfUpdateEnabled = false,
+                )
             }
         }
         return app

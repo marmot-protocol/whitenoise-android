@@ -55,7 +55,6 @@ class ComposerFabBaselineTest {
     /** Compares the resting pen and composer painted edges. */
     @Test fun restingEdgesMatch() = assertBaseline(name = "default")
 
-    /** Keeps the pen on the composer action baseline with doubled text scale. */
     @Test fun largeTextKeepsPenOnBottomActionBaseline() = assertBaseline(name = "large", fontScale = 2f)
 
     /** Preserves that baseline with doubled text scale in RTL. */
@@ -76,8 +75,7 @@ class ComposerFabBaselineTest {
         assertBaseline(name = "short_rtl", fontScale = 2f, rtl = true, navigationBottomPx = 24)
     }
 
-    @Test
-    fun relayWarningKeepsMaterialGap() {
+    @Test fun relayWarningKeepsMaterialGap() {
         assertBaseline(name = "relay_warning", missingRelays = true, navigationBottomPx = 48)
     }
 
@@ -109,9 +107,7 @@ class ComposerFabBaselineTest {
                     rootView = LocalView.current.rootView
                     density = LocalDensity.current.density
                     actualNavigationBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
-                    CompositionLocalProvider(
-                        LocalFloatingDictationAnchor provides anchor,
-                    ) {
+                    CompositionLocalProvider(LocalFloatingDictationAnchor provides anchor) {
                         Box(Modifier.fillMaxSize().testTag(VIEWPORT)) {
                             if (composer) {
                                 ComposerBar(
@@ -133,7 +129,6 @@ class ComposerFabBaselineTest {
                 }
             }
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             val insets =
                 WindowInsetsCompat
@@ -143,7 +138,6 @@ class ComposerFabBaselineTest {
                     .build()
             ViewCompat.dispatchApplyWindowInsets(rootView, insets)
         }
-        rule.waitForIdle()
         rule.onRoot().captureRoboImage("src/test/snapshots/composer_fab_baseline_${name}_fab.png")
         assertEquals("The production inset source must receive the fixture", navigationBottomPx, actualNavigationBottom)
         val description = if (missingRelays) R.string.chats_check_relays else R.string.new_message
@@ -152,12 +146,7 @@ class ComposerFabBaselineTest {
         assertTrue("Touch target must clear navigation", fab.bottom <= viewport.bottom - actualNavigationBottom + 1)
         assertTrue(fab.height >= 48 * density)
         val obstacleTop = rule.runOnIdle { requireNotNull(anchor.topInWindow) }
-        assertEquals(
-            "Dictation follows the visible pen in the same window coordinates",
-            fab.top,
-            obstacleTop,
-            1.1f,
-        )
+        assertEquals("Dictation follows the visible pen in the same window coordinates", fab.top, obstacleTop, 1.1f)
         if (missingRelays) {
             assertEquals(
                 "Relay recovery keeps its Material placement",
@@ -179,7 +168,6 @@ class ComposerFabBaselineTest {
         assertEquals("Pen edge must use the theme outline in every theme", outline, penEdge.first())
         assertEquals("The outline occupies one pixel at mdpi", fill, penEdge.last())
         rule.runOnIdle { composer = true }
-        rule.waitForIdle()
         rule.onRoot().captureRoboImage("src/test/snapshots/composer_fab_baseline_${name}_composer.png")
         val pillNode = rule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG, useUnmergedTree = true)
         val pill = pillNode.fetchSemanticsNode().boundsInWindow
@@ -191,7 +179,6 @@ class ComposerFabBaselineTest {
             assertEquals("Normal resting outlines share the exact top edge", pill.top, fab.top, 1.1f)
         }
         rule.runOnIdle { composer = false }
-        rule.waitForIdle()
         rule.onRoot().captureRoboImage("src/test/snapshots/composer_fab_baseline_${name}_returning_pen.png")
         val returningPen =
             rule.onNodeWithContentDescription(context.getString(description)).fetchSemanticsNode().boundsInWindow

@@ -23,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.ui.conversation.composer.insertEmojiAtSelection
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,8 +40,7 @@ class TextEntryEmojiFieldTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun stateModelInsertionPreservesGraphemesAndObeysInputLimit() {
+    @Test fun stateModelInsertionPreservesGraphemesAndObeysInputLimit() {
         val family = "👨‍👩‍👧"
         val state = TextFieldState("A${family}B")
         val inserted = insertEmojiAtSelection(TextFieldValue(state.text.toString(), TextRange(2, 5)), "😀")
@@ -51,8 +51,7 @@ class TextEntryEmojiFieldTest {
         assertEquals("A😀B", state.text.toString())
     }
 
-    @Test
-    fun prosePickerReplacesTheSelectionInsteadOfAppending() {
+    @Test fun prosePickerReplacesTheSelectionInsteadOfAppending() {
         val state = TextFieldState("ABCD")
         composeRule.setContent { WhiteNoiseTheme { ProseTextField(state, Modifier.testTag("field")) } }
         composeRule.onNodeWithTag("field").performTextInputSelection(TextRange(1, 3))
@@ -62,8 +61,7 @@ class TextEntryEmojiFieldTest {
         assertEquals("A😀D", state.text.toString())
     }
 
-    @Test
-    fun externalEditCannotReceiveThePickerResultFromItsPreviousValue() {
+    @Test fun externalEditCannotReceiveThePickerResultFromItsPreviousValue() {
         val state = TextFieldState("old")
         composeRule.setContent { WhiteNoiseTheme { ProseTextField(state, Modifier.testTag("field")) } }
         openPicker()
@@ -74,8 +72,7 @@ class TextEntryEmojiFieldTest {
         assertEquals("still editable", state.text.toString())
     }
 
-    @Test
-    fun becomingDisabledClosesThePickerWithoutChangingText() {
+    @Test fun becomingDisabledClosesThePickerWithoutChangingText() {
         var enabled by mutableStateOf(true)
         val state = TextFieldState("draft")
         composeRule.setContent { WhiteNoiseTheme { ProseTextField(state, enabled = enabled) } }
@@ -86,8 +83,7 @@ class TextEntryEmojiFieldTest {
         assertEquals("draft", state.text.toString())
     }
 
-    @Test
-    fun rejectedOverLimitEmojiLeavesTextAndRecentsUnchanged() {
+    @Test fun rejectedOverLimitEmojiLeavesTextAndRecentsUnchanged() {
         val state = TextFieldState("1234")
         val recents = (context.applicationContext as WhiteNoiseApplication).recentEmojiRecentsOwner
         val before = recents.recents.toList()
@@ -98,16 +94,11 @@ class TextEntryEmojiFieldTest {
         assertEquals(before, recents.recents)
     }
 
-    @Test
-    fun replacingTheEditorClosesItsPickerEvenWhenTheTextIsIdentical() {
+    @Test fun replacingTheEditorClosesItsPickerEvenWhenTheTextIsIdentical() {
         val first = TextFieldState("same")
         val second = TextFieldState("same")
         var showFirst by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProseTextField(if (showFirst) first else second)
-            }
-        }
+        composeRule.setUiOtherContent { ProseTextField(if (showFirst) first else second) }
         openPicker()
         composeRule.runOnIdle { showFirst = false }
         composeRule.waitForIdle()

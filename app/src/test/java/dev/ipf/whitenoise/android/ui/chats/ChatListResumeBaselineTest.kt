@@ -34,7 +34,6 @@ import org.robolectric.annotation.Config
 class ChatListResumeBaselineTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val rowHeight = 48.dp
     private val lifecycleOwner = ResumeTestLifecycleOwner()
 
@@ -123,20 +122,16 @@ class ChatListResumeBaselineTest {
         expected.forEachIndexed { index, id -> assertEquals(48f * index, rowTop(id), 0.5f) }
     }
 
-    @Test
-    fun headPromotedInTheBackgroundIsPlacedAndTappableOnTheFirstResumedFrame() {
+    @Test fun headPromotedInTheBackgroundIsPlacedAndTappableOnTheFirstResumedFrame() {
         setHarness()
-
         resumeWith(order("C", "A", "B"))
         advanceFrames(1)
-
         assertFlushResumedOrder()
         tapListTop()
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun listFirstComposedWhileStoppedGetsABaselineWhenItStarts() {
+    @Test fun listFirstComposedWhileStoppedGetsABaselineWhenItStarts() {
         // The observer is added after the stop, so only the seeded state knows the list is hidden.
         lifecycleOwner.currentState = Lifecycle.State.CREATED
         setHarness()
@@ -144,46 +139,38 @@ class ChatListResumeBaselineTest {
         advanceFrames(1)
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.RESUMED }
         advanceFrames(1)
-
         assertFlushResumedOrder()
         tapListTop()
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun headPromotionComposedWhileStoppedIsTappableOnTheFirstResumedFrame() {
+    @Test fun headPromotionComposedWhileStoppedIsTappableOnTheFirstResumedFrame() {
         setHarness()
-
         // A stopped window keeps recomposing; only its animation clock pauses.
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.CREATED }
         composeRule.runOnUiThread { itemIds = order("C", "A", "B") }
         advanceFrames(2)
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.RESUMED }
         advanceFrames(1)
-
         assertFlushResumedOrder()
         tapListTop()
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun liveHeadMotionInterruptedByTheBackgroundDoesNotHoldInputAfterResume() {
+    @Test fun liveHeadMotionInterruptedByTheBackgroundDoesNotHoldInputAfterResume() {
         setHarness()
         composeRule.runOnUiThread { itemIds = order("C", "A", "B") }
         advanceFrames(1)
-
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.CREATED }
         advanceFrames(1)
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.RESUMED }
         advanceFrames(1)
-
         composeRule.runOnIdle { assertEquals(0, listState.firstVisibleItemIndex) }
         tap("C")
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun headCorrectionInterruptedWithoutAStoppedFrameIsSettledOnTheFirstResumedFrame() {
+    @Test fun headCorrectionInterruptedWithoutAStoppedFrameIsSettledOnTheFirstResumedFrame() {
         setHarness()
         composeRule.runOnUiThread { itemIds = order("C", "A", "B") }
         advanceFrames(1)
@@ -192,64 +179,51 @@ class ChatListResumeBaselineTest {
             assertTrue("the correction must still be running when the app stops", listState.isScrollInProgress)
             assertFalse(interactionsEnabled)
         }
-
         // Stop and start before the stopped window composes again.
         stopAndResume()
         advanceFrames(1)
-
         assertFlushResumedOrder()
         tapListTop()
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun placementStillRunningWhenStoppedIsSettledOnTheFirstResumedFrame() {
+    @Test fun placementStillRunningWhenStoppedIsSettledOnTheFirstResumedFrame() {
         setHarness()
         composeRule.runOnUiThread { itemIds = order("A", "C", "B") }
         advanceFrames(1)
-
         stopAndResume()
         advanceFrames(1)
-
         assertEquals(48f, rowTop("C"), 0.5f)
         assertEquals(96f, rowTop("B"), 0.5f)
         tapListAt(72f)
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun rowInsertedWhileStoppedIsInPlaceAndTappableOnTheFirstResumedFrame() {
+    @Test fun rowInsertedWhileStoppedIsInPlaceAndTappableOnTheFirstResumedFrame() {
         setHarness()
-
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.CREATED }
         composeRule.runOnUiThread { itemIds = order("A", "N", "B", "C") }
         advanceFrames(1)
         composeRule.runOnUiThread { lifecycleOwner.currentState = Lifecycle.State.RESUMED }
         advanceFrames(1)
-
         assertEquals(48f, rowTop("N"), 0.5f)
         tapListAt(72f)
         composeRule.runOnIdle { assertEquals(listOf("N"), openedIds) }
     }
 
-    @Test
-    fun sameHeadReorderInTheBackgroundIsTappableOnTheFirstResumedFrame() {
+    @Test fun sameHeadReorderInTheBackgroundIsTappableOnTheFirstResumedFrame() {
         setHarness()
-
         resumeWith(order("A", "C", "B"))
         advanceFrames(1)
-
         assertEquals(48f, rowTop("C"), 0.5f)
         tap("C")
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun liveReorderAfterTheResumedFrameKeepsTheMotionGate() {
+    @Test fun liveReorderAfterTheResumedFrameKeepsTheMotionGate() {
         setHarness()
         resumeWith(order("B", "A", "C"))
         advanceFrames(2)
-
         composeRule.runOnUiThread { itemIds = order("C", "B", "A") }
         advanceFrames(1)
         // Live motion starts from the snapped slot (index 2), not from a list edge.
@@ -261,7 +235,6 @@ class ChatListResumeBaselineTest {
         // Read the gate rather than tapping: a press on the scrolling list would catch the
         // head correction like a user drag.
         composeRule.runOnIdle { assertFalse("live motion must close row input", interactionsEnabled) }
-
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
         composeRule.runOnIdle { assertTrue(interactionsEnabled) }
         assertFlushResumedOrder(listOf("C", "B", "A"))
@@ -269,10 +242,8 @@ class ChatListResumeBaselineTest {
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun reorderWithoutABackgroundTripKeepsTheMotionGate() {
+    @Test fun reorderWithoutABackgroundTripKeepsTheMotionGate() {
         setHarness()
-
         // ON_START without a preceding ON_STOP (initial registration replay) is not a resume.
         composeRule.runOnUiThread {
             itemIds = order("A", "C", "B")
@@ -282,13 +253,37 @@ class ChatListResumeBaselineTest {
         tap("C")
         composeRule.runOnIdle { assertEquals(emptyList<String>(), openedIds) }
     }
+
+    /** A real drag advances the viewport without invalidating the chat-list motion caller. */
+    @Test fun startingADragLeavesTheListMotionCallerComposed() {
+        val itemIds = List(30) { it.toString() }
+        var compositions = 0
+        lateinit var state: LazyListState
+        composeRule.setContent {
+            state = rememberLazyListState()
+            ChatListHeadReorderMotionHarness(
+                itemIds = itemIds,
+                listState = state,
+                rowHeight = 48.dp,
+                onRowsComposed = { _, _ -> compositions++ },
+            )
+        }
+        val before = composeRule.runOnIdle { compositions }
+        composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performTouchInput {
+            down(center)
+            moveTo(center - Offset(0f, height / 3f))
+            up()
+        }
+        composeRule.runOnIdle {
+            assertTrue(state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0)
+            assertEquals(before, compositions)
+        }
+    }
 }
 
 private class ResumeTestLifecycleOwner : LifecycleOwner {
     private val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
-
     override val lifecycle: Lifecycle = registry
-
     var currentState: Lifecycle.State
         get() = registry.currentState
         set(value) {

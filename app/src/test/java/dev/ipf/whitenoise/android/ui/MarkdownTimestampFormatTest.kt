@@ -12,8 +12,7 @@ import java.util.Locale
 
 class MarkdownTimestampFormatTest {
     /** Relative amounts switch units at the minute boundary and report past or future direction. */
-    @Test
-    fun relativeClockCrossesSecondsMinutesAndDirectionWithoutStoringLabels() {
+    @Test fun relativeClockCrossesSecondsMinutesAndDirectionWithoutStoringLabels() {
         assertEquals(TimestampRelativeAmount(59, 's', true), timestampRelativeAmount(60, 1))
         assertEquals(TimestampRelativeAmount(1, 'm', true), timestampRelativeAmount(60, 0))
         assertEquals(TimestampRelativeAmount(0, 's', false), timestampRelativeAmount(60, 60))
@@ -22,8 +21,7 @@ class MarkdownTimestampFormatTest {
     }
 
     /** Distances between the signed 64-bit extremes are computed without overflow. */
-    @Test
-    fun relativeDistanceBetweenSignedExtremesDoesNotOverflow() {
+    @Test fun relativeDistanceBetweenSignedExtremesDoesNotOverflow() {
         val expected =
             BigInteger
                 .valueOf(Long.MAX_VALUE)
@@ -46,8 +44,7 @@ class MarkdownTimestampFormatTest {
     }
 
     /** A negative epoch formats in every absolute style, distinctly per locale and precision. */
-    @Test
-    fun negativeEpochUsesCurrentLocalCalendarAndAllAbsoluteStyles() {
+    @Test fun negativeEpochUsesCurrentLocalCalendarAndAllAbsoluteStyles() {
         val utc = ZoneId.of("UTC")
         for (style in "tTdDfFsS") {
             val label = markdownTimestampAbsolute(-1, style, Locale.US, utc)
@@ -70,8 +67,7 @@ class MarkdownTimestampFormatTest {
     }
 
     /** Labels follow the zone's daylight-saving transition and differ between zones. */
-    @Test
-    fun timezoneAndDaylightSavingAreResolvedForEachProjection() {
+    @Test fun timezoneAndDaylightSavingAreResolvedForEachProjection() {
         val seconds = Instant.parse("2026-03-08T09:59:00Z").epochSecond
         val losAngeles = ZoneId.of("America/Los_Angeles")
         assertEquals("1:59 AM", markdownTimestampAbsolute(seconds, 't', Locale.US, losAngeles).replace('\u202f', ' '))
@@ -86,8 +82,7 @@ class MarkdownTimestampFormatTest {
     }
 
     /** Each relative label waits only until its own count or unit next changes, in either direction. */
-    @Test
-    fun relativeChangeWaitsForTheNextLabelBoundary() {
+    @Test fun relativeChangeWaitsForTheNextLabelBoundary() {
         // Past: 59 s becomes "1 minute" next second, 61 s becomes "2 minutes" at 120 s.
         assertEquals(1, timestampRelativeChangeSeconds(0, 59))
         assertEquals(59, timestampRelativeChangeSeconds(0, 61))
@@ -102,8 +97,7 @@ class MarkdownTimestampFormatTest {
     }
 
     /** The refresh lands on the soonest label boundary's whole second and never sleeps past the hourly cap. */
-    @Test
-    fun relativeRefreshFollowsTheSoonestLabelAndIsCapped() {
+    @Test fun relativeRefreshFollowsTheSoonestLabelAndIsCapped() {
         assertEquals(1000, timestampRelativeRefreshMillis(listOf(0), 59_000))
         assertEquals(750, timestampRelativeRefreshMillis(listOf(0), 59_250))
         assertEquals(30_000, timestampRelativeRefreshMillis(listOf(0), 150_000))
@@ -113,8 +107,7 @@ class MarkdownTimestampFormatTest {
     }
 
     /** Instants beyond java.time's calendar range fall back to the exact canonical token. */
-    @Test
-    fun calendarRangeFailureRetainsExactCanonicalSignedToken() {
+    @Test fun calendarRangeFailureRetainsExactCanonicalSignedToken() {
         assertEquals("<t:${Long.MIN_VALUE}:F>", markdownTimestampAbsolute(Long.MIN_VALUE, 'F'))
         assertEquals("<t:${Long.MAX_VALUE}:s>", markdownTimestampAbsolute(Long.MAX_VALUE, 's'))
     }

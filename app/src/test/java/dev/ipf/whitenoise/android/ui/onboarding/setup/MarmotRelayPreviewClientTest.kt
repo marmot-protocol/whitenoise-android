@@ -97,8 +97,7 @@ class MarmotRelayPreviewClientTest {
         }
 
     /** Actual controller close drains the concrete native preview cleanup through the production lifetime. */
-    @Test
-    fun closedMountStillDrainsOnlyItsOwnedNativePreview() =
+    @Test fun closedMountStillDrainsOnlyItsOwnedNativePreview() =
         runBlocking {
             val fixture = ClosedMountPreviewFixture()
             with(fixture) {
@@ -129,8 +128,7 @@ class MarmotRelayPreviewClientTest {
         }
 
     /** The native owned-cleanup path keeps replacement revisions and proposals intact. */
-    @Test
-    fun ownedCleanupRejectsReplacementProposal() =
+    @Test fun ownedCleanupRejectsReplacementProposal() =
         runTest {
             val preview = relayPreviewSnapshot()
             val newer = preview.copy(revision = preview.revision + 1uL)

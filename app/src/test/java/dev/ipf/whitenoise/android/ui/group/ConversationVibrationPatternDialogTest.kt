@@ -22,14 +22,11 @@ import org.robolectric.annotation.Config
 class ConversationVibrationPatternDialogTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Every pattern is listed with its own labelled preview button. */
-    @Test
-    fun pickerShowsEveryChoiceAndAccessiblePreviewActions() {
+    @Test fun pickerShowsEveryChoiceAndAccessiblePreviewActions() {
         render()
-
         ConversationVibrationPattern.entries.forEach { pattern ->
             val label = label(pattern)
             composeRule.onNodeWithText(label).assertIsDisplayed()
@@ -40,14 +37,11 @@ class ConversationVibrationPatternDialogTest {
     }
 
     /** Choosing a pattern and pressing Save returns that pattern. */
-    @Test
-    fun saveReturnsTheNewSelection() {
+    @Test fun saveReturnsTheNewSelection() {
         var selected: ConversationVibrationPattern? = null
         render { selected = it }
-
         composeRule.onNodeWithText(label(ConversationVibrationPattern.DOUBLE)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
-
         composeRule.runOnIdle { assertEquals(ConversationVibrationPattern.DOUBLE, selected) }
     }
 
@@ -58,7 +52,6 @@ class ConversationVibrationPatternDialogTest {
         var selected: ConversationVibrationPattern? = null
         render(fontScale = 2f) { selected = it }
         val last = label(ConversationVibrationPattern.LONG)
-
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.preview_vibration_pattern, last))
             .performScrollTo()
@@ -69,7 +62,6 @@ class ConversationVibrationPatternDialogTest {
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
-
         composeRule.runOnIdle { assertEquals(ConversationVibrationPattern.LONG, selected) }
     }
 

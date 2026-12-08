@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.media.GroupEmojiImageException
 import dev.ipf.whitenoise.android.media.GroupEmojiImageRenderer
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -37,28 +37,22 @@ class GroupEmojiImagePickerTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun catalogSelectionPreviewsAndAppliesTheExactGeneratedDraft() {
+    @Test fun catalogSelectionPreviewsAndAppliesTheExactGeneratedDraft() {
         var applied: ImageUploadDraft? = null
         var rendered: ImageUploadDraft? = null
         val used = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupEmojiImagePickerSheet(
-                    applyInFlight = false,
-                    recentEmojis = listOf("😀"),
-                    onEmojiUsed = used::add,
-                    onApply = { applied = it },
-                    onDismiss = {},
-                    renderer = {
-                        GroupEmojiImageRenderer
-                            .render(it, hasGlyph = { _, _ -> true })
-                            .also { draft -> rendered = draft }
-                    },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = false,
+                recentEmojis = listOf("😀"),
+                onEmojiUsed = used::add,
+                onApply = { applied = it },
+                onDismiss = {},
+                renderer = {
+                    GroupEmojiImageRenderer.render(it, hasGlyph = { _, _ -> true }).also { draft -> rendered = draft }
+                },
+            )
         }
-
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("😀").fetchSemanticsNodes().isNotEmpty()
         }
@@ -70,12 +64,8 @@ class GroupEmojiImagePickerTest {
                     .fetchSemanticsNode()
             }.isSuccess
         }
-
-        composeRule
-            .onNodeWithContentDescription("Generated group image preview using 😀")
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Generated group image preview using 😀").assertIsDisplayed()
         composeRule.onNodeWithText("Use emoji image").assertIsEnabled().performClick()
-
         composeRule.runOnIdle {
             assertNotNull(applied)
             assertSame(rendered, applied)
@@ -83,8 +73,7 @@ class GroupEmojiImagePickerTest {
         }
     }
 
-    @Test
-    fun thirdSelectionShowsLimitThenRemovalAllowsReplacement() {
+    @Test fun thirdSelectionShowsLimitThenRemovalAllowsReplacement() {
         var applied: ImageUploadDraft? = null
         // Keyed by selection, not last-write-wins: a producer cancelled by a
         // newer selection still runs its non-suspending renderer to
@@ -94,78 +83,64 @@ class GroupEmojiImagePickerTest {
         // cancellation before publishing, and consumers gate on the current
         // selection — this is purely test-observation ordering.
         val renderedBySelection = ConcurrentHashMap<List<String>, ImageUploadDraft>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupEmojiImagePickerSheet(
-                    applyInFlight = false,
-                    recentEmojis = listOf("😀", "🚀", "🎉"),
-                    onEmojiUsed = {},
-                    onApply = { applied = it },
-                    onDismiss = {},
-                    renderer = { emojis ->
-                        GroupEmojiImageRenderer
-                            .render(emojis, hasGlyph = { _, _ -> true })
-                            .also { draft -> renderedBySelection[emojis] = draft }
-                    },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = false,
+                recentEmojis = listOf("😀", "🚀", "🎉"),
+                onEmojiUsed = {},
+                onApply = { applied = it },
+                onDismiss = {},
+                renderer = { emojis ->
+                    GroupEmojiImageRenderer
+                        .render(emojis, hasGlyph = { _, _ -> true })
+                        .also { draft -> renderedBySelection[emojis] = draft }
+                },
+            )
         }
-
         select("😀")
         select("🚀")
         select("🎉")
         composeRule.onNodeWithText("Choose at most two emoji.").assertIsDisplayed()
-
         composeRule.onNodeWithText("😀 ×").performClick()
         select("🎉")
         awaitPreview("Generated group image preview using 🚀 🎉")
         composeRule.onNodeWithText("Use emoji image").assertIsEnabled().performClick()
-
         composeRule.runOnIdle {
             assertNotNull(applied)
             assertSame(renderedBySelection[listOf("🚀", "🎉")], applied)
         }
     }
 
-    @Test
-    fun rejectedThirdSelectionIsNotRecordedAsRecentEmojiUsage() {
+    @Test fun rejectedThirdSelectionIsNotRecordedAsRecentEmojiUsage() {
         val used = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupEmojiImagePickerSheet(
-                    applyInFlight = false,
-                    recentEmojis = listOf("😀", "🚀", "🎉"),
-                    onEmojiUsed = used::add,
-                    onApply = {},
-                    onDismiss = {},
-                    renderer = { GroupEmojiImageRenderer.render(it, hasGlyph = { _, _ -> true }) },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = false,
+                recentEmojis = listOf("😀", "🚀", "🎉"),
+                onEmojiUsed = used::add,
+                onApply = {},
+                onDismiss = {},
+                renderer = { GroupEmojiImageRenderer.render(it, hasGlyph = { _, _ -> true }) },
+            )
         }
-
         select("😀")
         select("🚀")
         select("🎉")
         composeRule.onNodeWithText("Choose at most two emoji.").assertIsDisplayed()
-
         composeRule.runOnIdle { assertEquals(listOf("😀", "🚀"), used) }
     }
 
-    @Test
-    fun unsupportedGlyphExplainsFailureAndKeepsApplyDisabled() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupEmojiImagePickerSheet(
-                    applyInFlight = false,
-                    recentEmojis = listOf("🫨"),
-                    onEmojiUsed = {},
-                    onApply = {},
-                    onDismiss = {},
-                    renderer = { throw GroupEmojiImageException.UnsupportedGlyph },
-                )
-            }
+    @Test fun unsupportedGlyphExplainsFailureAndKeepsApplyDisabled() {
+        composeRule.setUiOtherContent {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = false,
+                recentEmojis = listOf("🫨"),
+                onEmojiUsed = {},
+                onApply = {},
+                onDismiss = {},
+                renderer = { throw GroupEmojiImageException.UnsupportedGlyph },
+            )
         }
-
         select("🫨")
         // The renderer failure surfaces from a Dispatchers.Default hop that
         // waitForIdle does not await — poll for the error like awaitPreview
@@ -184,17 +159,15 @@ class GroupEmojiImagePickerTest {
     @Config(qualifiers = "en-w360dp-h780dp-mdpi")
     fun cancelKeepsFooterGeometryAndDoesNotStartApplyProgress() {
         var dismissCalls = 0
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                GroupEmojiImagePickerSheet(
-                    applyInFlight = false,
-                    recentEmojis = listOf("😀"),
-                    onEmojiUsed = {},
-                    onApply = { error("Cancel must not apply") },
-                    onDismiss = { dismissCalls++ },
-                    renderer = { error("No selection") },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = false,
+                recentEmojis = listOf("😀"),
+                onEmojiUsed = {},
+                onApply = { error("Cancel must not apply") },
+                onDismiss = { dismissCalls++ },
+                renderer = { error("No selection") },
+            )
         }
         composeRule.waitForIdle()
         val label = composeRule.onNodeWithText("Use emoji image", useUnmergedTree = true)
@@ -209,31 +182,25 @@ class GroupEmojiImagePickerTest {
             .assertCountEquals(0)
         composeRule.runOnIdle { assertEquals(0, dismissCalls) }
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, dismissCalls) }
     }
 
-    @Test
-    fun inFlightApplyLocksSelectionRemovalActionsAndDismissal() {
+    @Test fun inFlightApplyLocksSelectionRemovalActionsAndDismissal() {
         val applyInFlight = androidx.compose.runtime.mutableStateOf(false)
         var dismissCalls = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupEmojiImagePickerSheet(
-                    applyInFlight = applyInFlight.value,
-                    recentEmojis = listOf("😀", "🚀"),
-                    onEmojiUsed = {},
-                    onApply = {},
-                    onDismiss = { dismissCalls++ },
-                    renderer = { GroupEmojiImageRenderer.render(it, hasGlyph = { _, _ -> true }) },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = applyInFlight.value,
+                recentEmojis = listOf("😀", "🚀"),
+                onEmojiUsed = {},
+                onApply = {},
+                onDismiss = { dismissCalls++ },
+                renderer = { GroupEmojiImageRenderer.render(it, hasGlyph = { _, _ -> true }) },
+            )
         }
-
         select("😀")
         awaitPreview("Generated group image preview using 😀")
         composeRule.runOnIdle { applyInFlight.value = true }
-
         composeRule.onNodeWithText("😀 ×").assertIsNotEnabled()
         composeRule.onAllNodesWithText("🚀").onFirst().assertIsNotEnabled()
         composeRule.onNodeWithText("Cancel").assertIsNotEnabled()
@@ -244,7 +211,6 @@ class GroupEmojiImagePickerTest {
                 androidx.compose.ui.test.SemanticsMatcher
                     .keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss),
             ).assertCountEquals(0)
-
         composeRule.onNodeWithTag(GROUP_EMOJI_IMAGE_PICKER_TAG).assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(0, dismissCalls) }
     }

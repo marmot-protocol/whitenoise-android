@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,8 +56,7 @@ class BoundedIntrinsicLayoutTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Huge reply text is measured safely even before its line cap can take effect. */
-    @Test
-    fun oversizedReplyBodyFitsAndCanReturnToNaturalWidth() {
+    @Test fun oversizedReplyBodyFitsAndCanReturnToNaturalWidth() {
         val body = mutableStateOf("W".repeat(OVERSIZED_LENGTH))
         composeRule.setContent { BoundedReplyFixture(body.value, "Quote") }
         assertWithinWidth("bubble", 300)
@@ -72,8 +72,7 @@ class BoundedIntrinsicLayoutTest {
     }
 
     /** The uncached quote path remains bounded before any native Markdown result exists. */
-    @Test
-    fun oversizedQuotedTextFitsOnTheFirstFrame() {
+    @Test fun oversizedQuotedTextFitsOnTheFirstFrame() {
         composeRule.setContent { BoundedReplyFixture("OK", "W".repeat(OVERSIZED_LENGTH)) }
         assertWithinWidth("bubble", 300)
         composeRule.onNodeWithText("W".repeat(200)).assertIsDisplayed()
@@ -81,15 +80,13 @@ class BoundedIntrinsicLayoutTest {
     }
 
     /** A remote sender name has its own text node and must not bypass the frame's width guard. */
-    @Test
-    fun oversizedQuoteSenderFits() {
+    @Test fun oversizedQuoteSenderFits() {
         composeRule.setContent { BoundedReplyFixture("OK", "Quote", senderTitle = "W".repeat(OVERSIZED_LENGTH)) }
         assertWithinWidth("bubble", 300)
     }
 
     /** Height guards clamp an overflowing intrinsic result before asking the child to measure. */
-    @Test
-    fun oversizedIntrinsicHeightFitsBeforeChildMeasurement() {
+    @Test fun oversizedIntrinsicHeightFitsBeforeChildMeasurement() {
         val measured = AtomicReference<Constraints>()
         composeRule.setContent {
             Box(Modifier.width(300.dp).height(400.dp)) {
@@ -122,36 +119,28 @@ class BoundedIntrinsicLayoutTest {
     }
 
     /** Font scale and RTL do not turn a bounded long quote or reply back into an intrinsic overflow. */
-    @Test
-    fun oversizedReplyAndQuoteFitNarrowLargeFontRtl() {
+    @Test fun oversizedReplyAndQuoteFitNarrowLargeFontRtl() {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, fontScale = 2f),
                 LocalLayoutDirection provides LayoutDirection.Rtl,
-            ) {
-                BoundedReplyFixture("W".repeat(OVERSIZED_LENGTH), "W".repeat(OVERSIZED_LENGTH), narrow = true)
-            }
+            ) { BoundedReplyFixture("W".repeat(OVERSIZED_LENGTH), "W".repeat(OVERSIZED_LENGTH), narrow = true) }
         }
         assertWithinWidth("bubble", 180)
     }
 
     /** Repeated intrinsic modifiers must answer ancestor queries instead of measuring a child twice. */
-    @Test
-    fun nestedIntrinsicPoliciesKeepNormalSizing() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.width(300.dp)) {
-                    Column(Modifier.boundedIntrinsicWidth(IntrinsicSize.Max)) {
-                        Column(
-                            Modifier
-                                .boundedIntrinsicWidth(IntrinsicSize.Min)
-                                .boundedIntrinsicHeight(IntrinsicSize.Min)
-                                .boundedIntrinsicHeight(IntrinsicSize.Max)
-                                .testTag("nested"),
-                        ) {
-                            Text("Normal text")
-                        }
-                    }
+    @Test fun nestedIntrinsicPoliciesKeepNormalSizing() {
+        composeRule.setUiOtherContent {
+            Box(Modifier.width(300.dp)) {
+                Column(Modifier.boundedIntrinsicWidth(IntrinsicSize.Max)) {
+                    Column(
+                        Modifier
+                            .boundedIntrinsicWidth(IntrinsicSize.Min)
+                            .boundedIntrinsicHeight(IntrinsicSize.Min)
+                            .boundedIntrinsicHeight(IntrinsicSize.Max)
+                            .testTag("nested"),
+                    ) { Text("Normal text") }
                 }
             }
         }

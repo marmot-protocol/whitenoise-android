@@ -27,8 +27,7 @@ import kotlin.coroutines.CoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeyExportProviderDispatchCoverageTest {
     /** Open, write, flush and close all run on the IO dispatcher; the caller only receives the result. */
-    @Test
-    fun providerWorkRunsOnlyOnTheIoDispatcher() =
+    @Test fun providerWorkRunsOnlyOnTheIoDispatcher() =
         runTest {
             val io = QueueDispatcher()
             val events = mutableListOf<String>()
@@ -60,9 +59,7 @@ class KeyExportProviderDispatchCoverageTest {
                 }
             runCurrent()
             assertTrue("the provider must not be touched before IO runs", events.isEmpty())
-
             io.drain()
-
             assertTrue(saved.await())
             assertEquals(CONTENT, output.toString(Charsets.UTF_8.name()))
             val calls = events.map { it.substringBefore(':') }
@@ -71,8 +68,7 @@ class KeyExportProviderDispatchCoverageTest {
         }
 
     /** A provider that cannot open or accept the document reports failure instead of throwing to the screen. */
-    @Test
-    fun providerFailureReturnsFalse() =
+    @Test fun providerFailureReturnsFalse() =
         runTest {
             assertFalse(writeKeyExport(CONTENT) { null })
             assertFalse(writeKeyExport(CONTENT) { throw IOException("Synthetic provider refusal") })
@@ -86,8 +82,7 @@ class KeyExportProviderDispatchCoverageTest {
         }
 
     /** A save cancelled before it reaches IO, as on stop, sign-out, wipe or dispose, never opens the provider. */
-    @Test
-    fun cancelledSaveNeverOpensTheProvider() =
+    @Test fun cancelledSaveNeverOpensTheProvider() =
         runTest {
             val opens = AtomicInteger()
             val saved =
@@ -120,8 +115,7 @@ class KeyExportProviderDispatchCoverageTest {
     }
 
     /** The returned-URI callback hands the provider only to [writeKeyExport] through the cancellable save operation. */
-    @Test
-    fun pickerCallbackReachesTheProviderOnlyThroughTheOffMainWriter() {
+    @Test fun pickerCallbackReachesTheProviderOnlyThroughTheOffMainWriter() {
         val screen = appModuleSource(FILE_EXPORT)
         val launcher =
             screen.kotlinBlockFrom(
@@ -131,7 +125,6 @@ class KeyExportProviderDispatchCoverageTest {
             )
         val save = screen.functionBody("saveExport")
         val parts = ACCOUNT_KEYS_PARTS.joinToString("\n") { appModuleSource(it) }
-
         assertFalse("the picker callback opens the provider itself", "contentResolver" in launcher)
         assertTrue("the picker callback retains the destination", "state.destination = uri" in launcher)
         assertTrue("saveExport must run through the save operation", "state.saveOperation.start(" in save)

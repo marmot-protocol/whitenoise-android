@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.RecoveryCall
 import dev.ipf.whitenoise.android.state.signInTestAppState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,13 +35,11 @@ import org.robolectric.annotation.GraphicsMode
 class AddIdentitySheetRecoveryTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val nsec = "nsec1" + "q".repeat(58)
 
     /** Closing pairing restores the Add profile sign-in without dismissing its dialog. */
-    @Test
-    fun closingRemoteSignerReturnsToAddProfileSignIn() {
+    @Test fun closingRemoteSignerReturnsToAddProfileSignIn() {
         val engine = RecordingIdentityLoginCalls(loginFails = { error("opening pairing must not import a key") })
         val appState = signInTestAppState(app, engine)
         composeRule.setContent {
@@ -55,8 +54,7 @@ class AddIdentitySheetRecoveryTest {
     }
 
     /** Adding an identity retains the sheet and existing account when staged setup fails before acceptance. */
-    @Test
-    fun stagedSetupFailureDoesNotDismissOrRunLegacyRecovery() {
+    @Test fun stagedSetupFailureDoesNotDismissOrRunLegacyRecovery() {
         val engine =
             RecordingIdentityLoginCalls(
                 loginFails = { error("preflight must retain ownership") },
@@ -80,26 +78,14 @@ class AddIdentitySheetRecoveryTest {
         composeRule.onNodeWithText(app.getString(R.string.identity_entry_error_import_failed)).assertExists()
     }
 
-    /** Adding an account never recovers an incomplete setup. */
-    @Test
-    fun addingAnAccountNeverRecoversAnIncompleteSetup() {
-        val engine =
-            RecordingIdentityLoginCalls(
-                loginFails = { MarmotKitException.AccountSetupRecoveryRequired() },
-            )
+    @Test fun addingAnAccountNeverRecoversAnIncompleteSetup() {
+        val engine = RecordingIdentityLoginCalls(loginFails = { MarmotKitException.AccountSetupRecoveryRequired() })
         val appState = signInTestAppState(app, engine)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AddIdentitySheet(appState = appState, onDismiss = {})
-            }
-        }
-
+        composeRule.setUiOtherContent { AddIdentitySheet(appState = appState, onDismiss = {}) }
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").performTextInput(nsec)
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
         composeRule.waitForIdle()
-
         assertEquals(1, engine.logins.size)
         assertEquals(emptyList<RecoveryCall>(), engine.recoveries)
         composeRule.onNodeWithText(app.getString(R.string.sign_in_recovery_title)).assertDoesNotExist()

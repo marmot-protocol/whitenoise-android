@@ -43,7 +43,6 @@ class ShellSectionMotionContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var originalAnimatorScale = 1f
@@ -63,11 +62,9 @@ class ShellSectionMotionContractTest {
     }
 
     /** Opening Settings from the chat list is mid-bubble a third of the way in, then settles on Settings home. */
-    @Test
-    fun openingSettingsFromTheChatListPlaysTheBubble() {
+    @Test fun openingSettingsFromTheChatListPlaysTheBubble() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { _, holder ->
             val (moving, settled) = midAndSettled { holder.dispatchShellNav(ShellNavEvent.OpenSettings(null)) }
-
             assertTrue("Settings home is shown once settled", composed(SETTINGS_HOME_CONTENT_TAG))
             val changed = changedShare(moving, settled)
             assertTrue("mid-bubble frame differs from the settled one by only $changed", changed > MIN_CHANGED_SHARE)
@@ -75,14 +72,11 @@ class ShellSectionMotionContractTest {
     }
 
     /** Opening Diagnostics from Developer is mid-slide a third of the way in, then settles on Diagnostics. */
-    @Test
-    fun openingDiagnosticsFromDeveloperSlidesItIn() {
+    @Test fun openingDiagnosticsFromDeveloperSlidesItIn() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { _, holder ->
             composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.Developer) }
             shell.settle()
-
             val (moving, settled) = midAndSettled { holder.dispatchShellNav(ShellNavEvent.OpenDiagnostics) }
-
             assertTrue("Diagnostics is shown once settled", composed(DIAGNOSTICS_CONTENT_TAG))
             val changed = changedShare(moving, settled)
             assertTrue("mid-slide frame differs from the settled one by only $changed", changed > MIN_CHANGED_SHARE)

@@ -17,11 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * Back from a Settings screen as a reader sees it, frame by frame with the clock held. On master (checked against
- * checkpoint C, before the list pane moved onto the route display) the Settings screen being left is gone from the
- * first frame composed after Back, so its Back handler and its editable state never outlive the step back.
- */
+/** Back from a Settings screen as a reader sees it, frame by frame with the clock held. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSettingsBackFrameContractTest {
@@ -31,18 +27,15 @@ class ShellSettingsBackFrameContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** After Back from Appearance no frame composes Appearance any more, and Settings home follows. */
-    @Test
-    fun theSettingsScreenLeftByBackIsGoneFromTheFirstFrame() {
+    @Test fun theSettingsScreenLeftByBackIsGoneFromTheFirstFrame() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { _, holder ->
             composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance) }
             shell.awaitCondition { appearanceComposed() }
             shell.settle()
             assertTrue(appearanceComposed())
-
             composeRule.mainClock.autoAdvance = false
             val composedAtFrame =
                 try {
@@ -56,7 +49,6 @@ class ShellSettingsBackFrameContractTest {
                     composeRule.mainClock.autoAdvance = true
                 }
             shell.settle()
-
             val lingering = composedAtFrame.withIndex().filter { it.value }.map { it.index + 1 }
             println("shell-settings-back lingering frames=$lingering")
             assertEquals("frames after Back still composing Appearance", emptyList<Int>(), lingering)

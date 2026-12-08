@@ -15,10 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A full-screen identity view shows the whole public key so its middle can be compared (#3321). The grouping is
- * display only: it keeps every character in order, and assistive technologies read the canonical contiguous value.
- */
+/** A full-screen identity view shows the whole public key so its middle can be compared (#3321). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PublicKeyDisplayTest {
@@ -26,10 +23,8 @@ class PublicKeyDisplayTest {
     val composeRule = createComposeRule()
 
     /** Joining the groups gives back the key; every group but the last holds five characters, the last the rest. */
-    @Test
-    fun groupsKeepEveryCharacterInOrder() {
+    @Test fun groupsKeepEveryCharacterInOrder() {
         val groups = publicKeyDisplayGroups(NPUB)
-
         assertEquals(NPUB, groups.joinToString(""))
         assertTrue(groups.dropLast(1).all { it.length == PUBLIC_KEY_GROUP_LENGTH })
         val tail = NPUB.length % PUBLIC_KEY_GROUP_LENGTH
@@ -40,11 +35,9 @@ class PublicKeyDisplayTest {
     }
 
     /** Keys that share their beginning and end differ visibly in the middle, where an abbreviation hides them. */
-    @Test
-    fun keysThatDifferOnlyInTheMiddleDisplayDifferently() {
+    @Test fun keysThatDifferOnlyInTheMiddleDisplayDifferently() {
         val first = NPUB.replaceRange(MIDDLE, MIDDLE + 1, "x")
         val second = NPUB.replaceRange(MIDDLE, MIDDLE + 1, "y")
-
         assertEquals(IdentityFormatter.short(first, 12, 8), IdentityFormatter.short(second, 12, 8))
         assertNotEquals(publicKeyDisplayGroups(first), publicKeyDisplayGroups(second))
         assertEquals(publicKeyDisplayGroups(first).first(), publicKeyDisplayGroups(second).first())
@@ -52,10 +45,8 @@ class PublicKeyDisplayTest {
     }
 
     /** The short form is exactly the first two and last two display groups, the ends the expanded key emphasizes. */
-    @Test
-    fun theShortFormKeepsTheOuterGroups() {
+    @Test fun theShortFormKeepsTheOuterGroups() {
         val groups = publicKeyDisplayGroups(NPUB)
-
         val outerGroups = groups.take(2).joinToString("") + "…" + groups.takeLast(2).joinToString("")
         assertEquals(outerGroups, publicKeyShortForm(NPUB))
         assertEquals(NPUB.take(10) + "…" + NPUB.takeLast(8), publicKeyShortForm(NPUB))
@@ -63,12 +54,8 @@ class PublicKeyDisplayTest {
     }
 
     /** The drawn key is grouped, but assistive technologies and tests read the canonical contiguous value. */
-    @Test
-    fun theKeyIsReadAsItsContiguousCanonicalValue() {
-        composeRule.setContent {
-            WhiteNoiseTheme { FullPublicKey(NPUB, testTag = KEY_TAG, label = "Public key") }
-        }
-
+    @Test fun theKeyIsReadAsItsContiguousCanonicalValue() {
+        composeRule.setContent { WhiteNoiseTheme { FullPublicKey(NPUB, testTag = KEY_TAG, label = "Public key") } }
         composeRule.onNodeWithTag(KEY_TAG, useUnmergedTree = true).assertTextEquals(NPUB)
         composeRule.onNodeWithText(NPUB).assertExists()
         // What accessibility reads, the merged tree, never carries the drawn grouping.

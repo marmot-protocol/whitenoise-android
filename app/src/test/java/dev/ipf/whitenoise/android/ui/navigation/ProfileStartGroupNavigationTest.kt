@@ -18,20 +18,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -48,7 +42,6 @@ import java.io.File
 class ProfileStartGroupNavigationTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     /**
@@ -61,48 +54,44 @@ class ProfileStartGroupNavigationTest {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val supportNpub = dev.ipf.whitenoise.android.core.SupportContact.NPUB
         val state =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore(EmptyDraftPersistence()),
-                accountIdHexResolver = { ref -> TARGET_HEX.takeIf { ref == supportNpub } },
+            UiOtherFixtures.appState(
+                app,
+                ACTIVE_ACCOUNT_REF,
                 accounts = listOf(activeAccount()),
-                activeAccountRef = ACTIVE_ACCOUNT_REF,
+                accountIdHexResolver = { ref -> TARGET_HEX.takeIf { ref == supportNpub } },
             )
         val foreground = ProfileGroupForegroundState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled provides true,
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled provides true,
+            ) {
+                ProfileGroupForegroundCoordinator(
+                    appState = state,
+                    conversationController = null,
+                    profileGroupForegroundState = foreground,
+                    secureWindowEnabled = null,
+                    profileSecurePolicy = SecureFlagPolicy.Inherit,
+                    onOpenConversation = { _, _ -> },
+                    onDismissProfile = state::clearPresentedProfile,
+                    onClosePicker = {},
                 ) {
-                    ProfileGroupForegroundCoordinator(
+                    dev.ipf.whitenoise.android.ui.settings.SupportScreen(
                         appState = state,
-                        conversationController = null,
-                        profileGroupForegroundState = foreground,
-                        secureWindowEnabled = null,
-                        profileSecurePolicy = SecureFlagPolicy.Inherit,
-                        onOpenConversation = { _, _ -> },
-                        onDismissProfile = state::clearPresentedProfile,
-                        onClosePicker = {},
-                    ) {
-                        dev.ipf.whitenoise.android.ui.settings.SupportScreen(
-                            appState = state,
-                            onBack = {},
-                            onOpenSupportChat = {},
-                            onRelays = {},
-                            loadRelayLists = {
-                                dev.ipf.whitenoise.android.ui.settings.relayLists(
-                                    emptyList(),
-                                    listOf("wss://inbox.example.com"),
-                                )
-                            },
-                            existingChat = { null },
-                        )
-                    }
+                        onBack = {},
+                        onOpenSupportChat = {},
+                        onRelays = {},
+                        loadRelayLists = {
+                            dev.ipf.whitenoise.android.ui.settings.relayLists(
+                                emptyList(),
+                                listOf("wss://inbox.example.com"),
+                            )
+                        },
+                        existingChat = { null },
+                    )
                 }
             }
         }
         try {
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("support.start").performScrollTo().assertIsEnabled()
             captureRemainingOwnerFrames("profile-sheet/forward") {
                 composeRule.onNodeWithTag("support.start").performClick()
@@ -156,8 +145,7 @@ class ProfileStartGroupNavigationTest {
         }
     }
 
-    @Test
-    fun replacementRetainsLaunchContourUntilCloseAndDoesNotReuseItForUnmeasuredEntry() {
+    @Test fun replacementRetainsLaunchContourUntilCloseAndDoesNotReuseItForUnmeasuredEntry() {
         val bounds =
             androidx.compose.ui.geometry
                 .Rect(20f, 100f, 340f, 180f)
@@ -182,11 +170,9 @@ class ProfileStartGroupNavigationTest {
         assertEquals(null, state.launchOrigin)
     }
 
-    @Test
-    fun shellProfileStartGroupPromotesPickerWithViewedMember() {
+    @Test fun shellProfileStartGroupPromotesPickerWithViewedMember() {
         val candidate = viewedCandidate()
         val state = ProfileGroupForegroundState().apply { open(candidate) }
-
         assertEquals(
             ProfileForegroundRoute.NewGroup(candidate),
             profileForegroundRoute(
@@ -197,11 +183,9 @@ class ProfileStartGroupNavigationTest {
         )
     }
 
-    @Test
-    fun conversationProfileStartGroupPromotesPickerAboveConversation() {
+    @Test fun conversationProfileStartGroupPromotesPickerAboveConversation() {
         val candidate = viewedCandidate()
         val state = ProfileGroupForegroundState().apply { open(candidate) }
-
         assertEquals(
             ProfileForegroundRoute.NewGroup(candidate),
             profileForegroundRoute(
@@ -212,201 +196,139 @@ class ProfileStartGroupNavigationTest {
         )
     }
 
-    @Test
-    fun closingPickerClearsShellForegroundRoute() {
+    @Test fun closingPickerClearsShellForegroundRoute() {
         val candidate = viewedCandidate()
         val state = ProfileGroupForegroundState().apply { open(candidate) }
-
         assertEquals(
             ProfileForegroundRoute.NewGroup(candidate),
             profileForegroundRoute(null, state.initialMember, conversationOpen = false),
         )
-
         state.close()
-
         assertEquals(
             ProfileForegroundRoute.None,
             profileForegroundRoute(null, state.initialMember, conversationOpen = false),
         )
     }
 
-    @Test
-    fun closingPickerClearsConversationForegroundRoute() {
+    @Test fun closingPickerClearsConversationForegroundRoute() {
         val candidate = viewedCandidate()
         val state = ProfileGroupForegroundState().apply { open(candidate) }
-
         assertEquals(
             ProfileForegroundRoute.NewGroup(candidate),
             profileForegroundRoute(null, state.initialMember, conversationOpen = true),
         )
-
         state.close()
-
         assertEquals(
             ProfileForegroundRoute.None,
             profileForegroundRoute(null, state.initialMember, conversationOpen = true),
         )
     }
 
-    @Test
-    fun notificationArmDismissesProfileNewGroupOverlay() {
+    @Test fun notificationArmDismissesProfileNewGroupOverlay() {
         val foregroundState = ProfileGroupForegroundState().apply { open(viewedCandidate()) }
         val fixture = profileFixture(CONVERSATION_SURFACE)
         val controller = conversationController(fixture.appState)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileGroupForegroundCoordinator(
-                    appState = fixture.appState,
-                    conversationController = controller,
-                    profileGroupForegroundState = foregroundState,
-                    secureWindowEnabled = null,
-                    profileSecurePolicy = SecureFlagPolicy.Inherit,
-                    onOpenConversation = { _, _ -> },
-                    onDismissProfile = fixture.appState::clearPresentedProfile,
-                    onClosePicker = {},
-                ) {
-                    Text(fixture.ownerSurface)
-                }
-            }
+        composeRule.setUiOtherContent {
+            ProfileGroupForegroundCoordinator(
+                appState = fixture.appState,
+                conversationController = controller,
+                profileGroupForegroundState = foregroundState,
+                secureWindowEnabled = null,
+                profileSecurePolicy = SecureFlagPolicy.Inherit,
+                onOpenConversation = { _, _ -> },
+                onDismissProfile = fixture.appState::clearPresentedProfile,
+                onClosePicker = {},
+            ) { Text(fixture.ownerSurface) }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(app.getString(R.string.new_group)).assertIsDisplayed()
         composeRule.onNodeWithText(fixture.ownerSurface).assertDoesNotExist()
-
-        composeRule.runOnIdle {
-            armShellNotificationRequest(ShellNavigationState(), foregroundState)
-        }
-        composeRule.waitForIdle()
-
+        composeRule.runOnIdle { armShellNotificationRequest(ShellNavigationState(), foregroundState) }
         composeRule.onNodeWithText(fixture.ownerSurface).assertIsDisplayed()
-        composeRule
-            .onNodeWithText(app.getString(R.string.new_group))
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.new_group)).assertDoesNotExist()
     }
 
-    /** Profile arm dismisses profile new group overlay. */
-    @Test
-    fun profileArmDismissesProfileNewGroupOverlay() {
+    @Test fun profileArmDismissesProfileNewGroupOverlay() {
         val foregroundState = ProfileGroupForegroundState().apply { open(viewedCandidate()) }
         val fixture = profileFixture(SHELL_SURFACE)
         fixture.appState.presentProfile(TARGET_NPROFILE)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileGroupForegroundCoordinator(
-                    appState = fixture.appState,
-                    conversationController = null,
-                    profileGroupForegroundState = foregroundState,
-                    secureWindowEnabled = null,
-                    profileSecurePolicy = SecureFlagPolicy.Inherit,
-                    onOpenConversation = { _, _ -> },
-                    onDismissProfile = fixture.appState::clearPresentedProfile,
-                    onClosePicker = {},
-                ) {
-                    Text(fixture.ownerSurface)
-                }
-            }
+        composeRule.setUiOtherContent {
+            ProfileGroupForegroundCoordinator(
+                appState = fixture.appState,
+                conversationController = null,
+                profileGroupForegroundState = foregroundState,
+                secureWindowEnabled = null,
+                profileSecurePolicy = SecureFlagPolicy.Inherit,
+                onOpenConversation = { _, _ -> },
+                onDismissProfile = fixture.appState::clearPresentedProfile,
+                onClosePicker = {},
+            ) { Text(fixture.ownerSurface) }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(app.getString(R.string.new_group)).assertIsDisplayed()
         composeRule.onNodeWithText(fixture.ownerSurface).assertDoesNotExist()
         assertProfileOverlayAbsent()
-
-        composeRule.runOnIdle {
-            armShellProfileForeground(ShellNavigationState(), foregroundState)
-        }
+        composeRule.runOnIdle { armShellProfileForeground(ShellNavigationState(), foregroundState) }
         composeRule.waitForIdle()
-
         assertProfileActionVisible(scrollToAction = false)
         assertOwnerSurfaceVisible(fixture)
-        composeRule
-            .onNodeWithText(app.getString(R.string.new_group))
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.new_group)).assertDoesNotExist()
     }
 
-    /** Profile replacement while new group active shows replacement profile. */
-    @Test
-    fun profileReplacementWhileNewGroupActive_showsReplacementProfile() {
+    @Test fun profileReplacementWhileNewGroupActive_showsReplacementProfile() {
         val foregroundState = ProfileGroupForegroundState().apply { open(viewedCandidate()) }
         val fixture = replacementProfileFixture()
         fixture.appState.presentProfile(TARGET_NPROFILE)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileGroupForegroundCoordinator(
-                    appState = fixture.appState,
-                    conversationController = null,
-                    profileGroupForegroundState = foregroundState,
-                    secureWindowEnabled = null,
-                    profileSecurePolicy = SecureFlagPolicy.Inherit,
-                    onOpenConversation = { _, _ -> },
-                    onDismissProfile = fixture.appState::clearPresentedProfile,
-                    onClosePicker = {},
-                ) {
-                    Text(fixture.ownerSurface)
-                }
-            }
+        composeRule.setUiOtherContent {
+            ProfileGroupForegroundCoordinator(
+                appState = fixture.appState,
+                conversationController = null,
+                profileGroupForegroundState = foregroundState,
+                secureWindowEnabled = null,
+                profileSecurePolicy = SecureFlagPolicy.Inherit,
+                onOpenConversation = { _, _ -> },
+                onDismissProfile = fixture.appState::clearPresentedProfile,
+                onClosePicker = {},
+            ) { Text(fixture.ownerSurface) }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(app.getString(R.string.new_group)).assertIsDisplayed()
         assertProfileOverlayAbsent()
-
         composeRule.runOnIdle {
             armShellProfileForeground(ShellNavigationState(), foregroundState)
             fixture.appState.presentProfile(REPLACEMENT_NPROFILE)
         }
-        composeRule.waitForIdle()
-
-        composeRule
-            .onNodeWithText(
-                app.getString(R.string.person_start_group),
-                substring = false,
-            ).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.person_start_group), substring = false).assertIsDisplayed()
         composeRule.onAllNodesWithText(fixture.replacementLabel!!).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText(fixture.targetLabel).assertDoesNotExist()
-        composeRule
-            .onNodeWithText(app.getString(R.string.new_group))
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.new_group)).assertDoesNotExist()
         assertOwnerSurfaceVisible(fixture)
     }
 
-    /** Shell profile handoff shows selected member and back clears overlays. */
-    @Test
-    fun shellProfileHandoffShowsSelectedMemberAndBackClearsOverlays() {
+    @Test fun shellProfileHandoffShowsSelectedMemberAndBackClearsOverlays() {
         val fixture = renderProfileHandoff(conversationController = null, ownerSurface = SHELL_SURFACE)
-
         assertOwnerSurfaceVisible(fixture)
         assertProfileActionVisible(scrollToAction = false)
         startGroupFromProfile()
-
         assertProfileOverlayAbsent()
         assertOwnerSurfaceAbsent(fixture)
         assertSelectedMemberPicker(fixture)
-
         closePicker()
-
         assertNoProfileOrPickerOverlay(fixture)
     }
 
-    /** Conversation profile handoff removes admin sheet and back clears overlays. */
-    @Test
-    fun conversationProfileHandoffRemovesAdminSheetAndBackClearsOverlays() {
+    @Test fun conversationProfileHandoffRemovesAdminSheetAndBackClearsOverlays() {
         val fixture = profileFixture(CONVERSATION_SURFACE)
         val controller = conversationController(fixture.appState)
         renderProfileHandoff(fixture, controller)
-
         assertOwnerSurfaceVisible(fixture)
         assertProfileActionVisible(scrollToAction = true)
         composeRule.onNodeWithText(app.getString(R.string.make_admin)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.remove_from_group)).assertExists()
         startGroupFromProfile()
-
         assertProfileOverlayAbsent()
         assertOwnerSurfaceAbsent(fixture)
         composeRule.onNodeWithText(app.getString(R.string.make_admin)).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.remove_from_group)).assertDoesNotExist()
         assertSelectedMemberPicker(fixture)
-
         closePicker()
-
         assertNoProfileOrPickerOverlay(fixture)
     }
 
@@ -424,42 +346,33 @@ class ProfileStartGroupNavigationTest {
         conversationController: ConversationController?,
     ) {
         fixture.appState.presentProfile(TARGET_NPROFILE)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileGroupForegroundCoordinator(
-                    appState = fixture.appState,
-                    conversationController = conversationController,
-                    profileGroupForegroundState = ProfileGroupForegroundState(),
-                    secureWindowEnabled = null,
-                    profileSecurePolicy = SecureFlagPolicy.Inherit,
-                    onOpenConversation = { _, _ -> },
-                    onDismissProfile = fixture.appState::clearPresentedProfile,
-                    onClosePicker = {},
-                ) {
-                    Text(fixture.ownerSurface)
-                }
-            }
+        composeRule.setUiOtherContent {
+            ProfileGroupForegroundCoordinator(
+                appState = fixture.appState,
+                conversationController = conversationController,
+                profileGroupForegroundState = ProfileGroupForegroundState(),
+                secureWindowEnabled = null,
+                profileSecurePolicy = SecureFlagPolicy.Inherit,
+                onOpenConversation = { _, _ -> },
+                onDismissProfile = fixture.appState::clearPresentedProfile,
+                onClosePicker = {},
+            ) { Text(fixture.ownerSurface) }
         }
         composeRule.waitForIdle()
     }
 
     private fun profileFixture(ownerSurface: String): HandoffFixture {
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore(EmptyDraftPersistence()),
-                accountIdHexResolver = { reference -> reference.takeIf { it == TARGET_NPROFILE }?.let { TARGET_HEX } },
+            UiOtherFixtures.appState(
+                app,
+                ACTIVE_ACCOUNT_REF,
                 accounts = listOf(activeAccount()),
-                activeAccountRef = ACTIVE_ACCOUNT_REF,
+                accountIdHexResolver = { reference -> reference.takeIf { it == TARGET_NPROFILE }?.let { TARGET_HEX } },
             )
         val targetLabel = appState.displayName(TARGET_HEX)
         return HandoffFixture(
             appState = appState,
-            candidate =
-                viewedCandidate().copy(
-                    displayName = targetLabel,
-                    npub = TARGET_NPROFILE,
-                ),
+            candidate = viewedCandidate().copy(displayName = targetLabel, npub = TARGET_NPROFILE),
             targetLabel = targetLabel,
             ownerSurface = ownerSurface,
             replacementLabel = null,
@@ -468,9 +381,10 @@ class ProfileStartGroupNavigationTest {
 
     private fun replacementProfileFixture(): HandoffFixture {
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+            UiOtherFixtures.appState(
+                app,
+                ACTIVE_ACCOUNT_REF,
+                accounts = listOf(activeAccount()),
                 accountIdHexResolver = { reference ->
                     when (reference) {
                         TARGET_NPROFILE -> TARGET_HEX
@@ -478,76 +392,50 @@ class ProfileStartGroupNavigationTest {
                         else -> null
                     }
                 },
-                accounts = listOf(activeAccount()),
-                activeAccountRef = ACTIVE_ACCOUNT_REF,
             )
         appState.setContactNickname(TARGET_HEX, TARGET_DISPLAY)
         appState.setContactNickname(REPLACEMENT_HEX, REPLACEMENT_DISPLAY)
         return HandoffFixture(
             appState = appState,
-            candidate =
-                viewedCandidate().copy(
-                    displayName = TARGET_DISPLAY,
-                    npub = TARGET_NPROFILE,
-                ),
+            candidate = viewedCandidate().copy(displayName = TARGET_DISPLAY, npub = TARGET_NPROFILE),
             targetLabel = TARGET_DISPLAY,
             ownerSurface = SHELL_SURFACE,
             replacementLabel = REPLACEMENT_DISPLAY,
         )
     }
 
-    /** Conversation controller. */
     private fun conversationController(appState: WhiteNoiseAppState): ConversationController =
         ConversationController(
             appState = appState,
             initialGroup = group(),
             initialMemberSnapshot =
                 GroupMemberSnapshot(
-                    listOf(
-                        member(ACTIVE_ACCOUNT_HEX, local = true),
-                        member(TARGET_HEX, local = false),
-                    ),
+                    listOf(member(ACTIVE_ACCOUNT_HEX, local = true), member(TARGET_HEX, local = false)),
                 ),
         )
 
-    /** Asserts profile action visible. */
     private fun assertProfileActionVisible(scrollToAction: Boolean) {
-        val action =
-            composeRule.onNodeWithText(
-                app.getString(R.string.person_start_group),
-            )
+        val action = composeRule.onNodeWithText(app.getString(R.string.person_start_group))
         if (scrollToAction) action.performScrollTo()
         action.assertIsDisplayed().assertIsEnabled()
     }
 
-    /** Starts group from profile. */
     private fun startGroupFromProfile() {
-        composeRule
-            .onNodeWithText(app.getString(R.string.person_start_group))
-            .assertIsEnabled()
-            .performClick()
+        composeRule.onNodeWithText(app.getString(R.string.person_start_group)).assertIsEnabled().performClick()
         composeRule.waitForIdle()
     }
 
-    /** Asserts selected member picker. */
     private fun assertSelectedMemberPicker(fixture: HandoffFixture) {
         composeRule.onNodeWithText(app.getString(R.string.new_group)).assertIsDisplayed()
-        composeRule
-            .onAllNodesWithText(app.getString(R.string.group_selected_people))
-            .onFirst()
-            .assertIsDisplayed()
+        composeRule.onAllNodesWithText(app.getString(R.string.group_selected_people)).onFirst().assertIsDisplayed()
         composeRule.onAllNodesWithText(fixture.targetLabel).onFirst().assertIsDisplayed()
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).assertIsEnabled()
     }
 
-    /** Asserts profile overlay absent. */
     private fun assertProfileOverlayAbsent() {
-        composeRule
-            .onNodeWithText(app.getString(R.string.person_start_group))
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.person_start_group)).assertDoesNotExist()
     }
 
-    /** Asserts owner surface visible. */
     private fun assertOwnerSurfaceVisible(fixture: HandoffFixture) {
         composeRule.onNodeWithText(fixture.ownerSurface).assertIsDisplayed()
     }
@@ -556,7 +444,6 @@ class ProfileStartGroupNavigationTest {
         composeRule.onNodeWithText(fixture.ownerSurface).assertDoesNotExist()
     }
 
-    /** Asserts no profile or picker overlay. */
     private fun assertNoProfileOrPickerOverlay(fixture: HandoffFixture) {
         assertProfileOverlayAbsent()
         composeRule
@@ -588,16 +475,7 @@ class ProfileStartGroupNavigationTest {
     )
 
     /** Builds the running, locally signing active account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACTIVE_ACCOUNT_REF,
-            accountIdHex = ACTIVE_ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACTIVE_ACCOUNT_REF, ACTIVE_ACCOUNT_HEX)
 
     private fun member(
         accountIdHex: String,
@@ -609,61 +487,13 @@ class ProfileStartGroupNavigationTest {
     )
 
     private fun group() =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = "group",
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
+        UiOtherFixtures.groupRecord("group", "nostr-group").copy(
             name = "Test Group",
-            description = "",
             admins = listOf(ACTIVE_ACCOUNT_HEX),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-group",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
-        )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun encryptedMedia() = UiOtherFixtures.encryptedMedia("https://blossom.primal.net")
 
     private companion object {
         const val ACTIVE_ACCOUNT_REF = "active"

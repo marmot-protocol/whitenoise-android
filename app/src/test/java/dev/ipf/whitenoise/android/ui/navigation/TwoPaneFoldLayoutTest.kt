@@ -38,34 +38,26 @@ class TwoPaneFoldLayoutTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** On a seamless fold the divider sits on the fold and each pane fills its own side. */
-    @Test
-    fun eachPaneFillsItsOwnSideOfTheFold() {
+    @Test fun eachPaneFillsItsOwnSideOfTheFold() {
         mountFrame(hinge(400.dp, 400.dp))
-
         assertPanes(list = 0.dp to 400.dp, conversation = 400.dp to 800.dp)
     }
 
     /** A hinge with a physical gap leaves the gap empty. */
-    @Test
-    fun neitherPaneIsDrawnUnderAHinge() {
+    @Test fun neitherPaneIsDrawnUnderAHinge() {
         mountFrame(hinge(390.dp, 410.dp))
-
         assertPanes(list = 0.dp to 390.dp, conversation = 410.dp to 800.dp)
     }
 
     /** Right to left, the list fills the right side of the fold, whatever its width. */
-    @Test
-    fun rightToLeftPutsTheListOnTheRightOfTheFold() {
+    @Test fun rightToLeftPutsTheListOnTheRightOfTheFold() {
         mountFrame(hinge(340.dp, 340.dp), LayoutDirection.Rtl)
-
         assertPanes(list = 340.dp to 800.dp, conversation = 0.dp to 340.dp)
     }
 
     /** Fold bounds are window coordinates; a frame inset from the window keeps the regular split. */
-    @Test
-    fun aFrameNarrowerThanTheWindowIgnoresTheFold() {
+    @Test fun aFrameNarrowerThanTheWindowIgnoresTheFold() {
         mountFrame(hinge(400.dp, 400.dp), frameWidth = 700.dp)
-
         assertPanes(list = 0.dp to 300.dp, conversation = 300.dp to 700.dp)
     }
 
@@ -101,9 +93,7 @@ class TwoPaneFoldLayoutTest {
         TwoPaneChatFrame(
             twoPane = listBesideConversation(LocalWindowLayout.current, LocalWindowFolds.current),
             listPane = { Text("list") },
-        ) {
-            Box(Modifier.fillMaxSize().testTag(CONVERSATION_TAG))
-        }
+        ) { Box(Modifier.fillMaxSize().testTag(CONVERSATION_TAG)) }
     }
 
     private fun assertPanes(

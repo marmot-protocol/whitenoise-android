@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationActivity
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,7 +39,6 @@ class ChatRowStartupFixtureSelectorTest {
 
     @Test fun emptyHeadingIsNotAPopulatedFixtureRow() {
         composeRule.setContent { WhiteNoiseTheme { EmptyChats(onCreate = {}) } }
-
         // A bare text match, as the benchmark used before, accepts the empty list.
         assertEquals(1, composeRule.onAllNodesWithText(emptyHeading, useUnmergedTree = true).fetchCount())
         for (unmerged in listOf(true, false)) {
@@ -50,21 +50,18 @@ class ChatRowStartupFixtureSelectorTest {
         val state = ChatRowPortFixtures.state(context)
         // Production rows are tagged with the hex group id; the shared fixture's "g1" would not match.
         val item = ChatRowPortFixtures.item().let { it.copy(group = it.group.copy(groupIdHex = "a".repeat(64))) }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column {
-                    ChatRow(
-                        item = item,
-                        appState = state,
-                        titleOverride = emptyHeading,
-                        onClick = {},
-                        onOpenProfile = {},
-                        dictationActivity = ConversationDictationActivity.Listening,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Column {
+                ChatRow(
+                    item = item,
+                    appState = state,
+                    titleOverride = emptyHeading,
+                    onClick = {},
+                    onOpenProfile = {},
+                    dictationActivity = ConversationDictationActivity.Listening,
+                )
             }
         }
-
         for (unmerged in listOf(true, false)) {
             assertEquals(1, composeRule.fixtureRowTitles(emptyHeading, unmerged).fetchCount())
         }

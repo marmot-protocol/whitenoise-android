@@ -10,8 +10,7 @@ import org.junit.Test
  */
 class ShapedTouchAppliedModifierTest {
     /** A target written in any form is checked: without feedback, each one is reported. */
-    @Test
-    fun everyTargetFormIsChecked() {
+    @Test fun everyTargetFormIsChecked() {
         val forms =
             listOf(
                 "Box(if (c) $TARGET else Modifier)",
@@ -41,8 +40,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** Feedback that might not be applied never proves the target: one arm, a lambda, a `var` or an extension. */
-    @Test
-    fun onlyAnUnconditionalChainProvesFeedback() {
+    @Test fun onlyAnUnconditionalChainProvesFeedback() {
         val forms =
             listOf(
                 "Box(if (c) $FEEDBACK else Modifier.size(1.dp))",
@@ -69,8 +67,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** Plain inline chains still prove feedback, and a conditional target is satisfied by unconditional feedback. */
-    @Test
-    fun plainInlineChainsStillProveFeedback() {
+    @Test fun plainInlineChainsStillProveFeedback() {
         val forms =
             listOf(
                 "Box(Modifier.size(4.dp).then($FEEDBACK))",
@@ -87,8 +84,7 @@ class ShapedTouchAppliedModifierTest {
      * A named modifier value is never expanded, so it can neither prove feedback or a clip nor deliver a target:
      * the gate asks for both to be written inline, because what a name holds at each use needs a parser to prove.
      */
-    @Test
-    fun namedModifierValuesProveNothing() {
+    @Test fun namedModifierValuesProveNothing() {
         val feedbackForms =
             listOf(
                 "val pulse = $FEEDBACK; Box(pulse)",
@@ -120,8 +116,7 @@ class ShapedTouchAppliedModifierTest {
      * A ripple that does not clip itself needs an earlier unconditional clip, or must be the first link on a direct
      * child of a Surface with a rounded shape, which passes its full size to that child. Cards wrap their content.
      */
-    @Test
-    fun unclippedRipplesNeedAClipOrAShapedContainer() {
+    @Test fun unclippedRipplesNeedAClipOrAShapedContainer() {
         val unclipped =
             listOf(
                 "Box(Modifier.pressFeedbackInsideClip(press))",
@@ -160,8 +155,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A nullable-source guard covers only the guarded arm's own chain, never a lambda or argument inside it. */
-    @Test
-    fun aSourceGuardDoesNotReachIntoLambdas() {
+    @Test fun aSourceGuardDoesNotReachIntoLambdas() {
         val layout =
             "fun TouchLayout(press: MutableInteractionSource?, modifier: Modifier) { Box(modifier) { Box(FEEDBACK) } }"
         val target = "TouchLayout(press = press, modifier = Modifier.shapedTouchTarget(press, go))\n"
@@ -174,8 +168,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A container clips only to a shape established as rounded; an unresolved or rectangular name is unproven. */
-    @Test
-    fun aContainerShapeMustBeEstablished() {
+    @Test fun aContainerShapeMustBeEstablished() {
         val child = "Box(Modifier.pressFeedbackInsideClip(press))"
         val rectangle = "val shape: Shape = RectangleShape\nBox($TARGET) { Surface(shape = shape) { $child } }"
         val parameter = "fun Tile(shape: Shape) { Box($TARGET) { Surface(shape = shape) { $child } } }"
@@ -188,8 +181,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** Grouping parentheses keep an applied chain applied, and feedback after `?:` is not always composed. */
-    @Test
-    fun groupingStaysAppliedAndElvisChildrenAreOptional() {
+    @Test fun groupingStaysAppliedAndElvisChildrenAreOptional() {
         assertEquals(emptyList<String>(), kinds("Box($TARGET) { Box(($FEEDBACK)) }"))
         assertEquals(emptyList<String>(), kinds("Box($TARGET) { Box(Modifier.then(($FEEDBACK))) }"))
         val elvis = "custom?.invoke() ?: Box($FEEDBACK)"
@@ -201,8 +193,7 @@ class ShapedTouchAppliedModifierTest {
      * The rest of the playbook's forms: `apply`, `takeIf`, `remember { }` blocks, comments and strings, feedback on
      * a sibling, and the same uncertain forms reached through the second entry point, a shaped Surface's click.
      */
-    @Test
-    fun playbookFormsFailAtBothEntryPoints() {
+    @Test fun playbookFormsFailAtBothEntryPoints() {
         val targets =
             listOf(
                 "Box(Modifier.apply { shapedTouchTarget(press, go) })",
@@ -233,8 +224,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A scope call that can replace the chain, after or around the feedback, leaves nothing in it certain. */
-    @Test
-    fun replacingScopeCallsMakeTheWholeChainUncertain() {
+    @Test fun replacingScopeCallsMakeTheWholeChainUncertain() {
         val forms =
             listOf(
                 "Box(Modifier.shapedPressFeedback(press, CircleShape).let { if (c) it else Modifier })",
@@ -248,8 +238,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** The guard applies only to a plain guarded arm, and a clip earlier in that same arm shapes its ripple. */
-    @Test
-    fun aGuardedArmMustBePlainAndCanCarryItsOwnClip() {
+    @Test fun aGuardedArmMustBePlainAndCanCarryItsOwnClip() {
         val layout =
             "fun TouchLayout(press: MutableInteractionSource?, modifier: Modifier) { Box(modifier) { Box(FEEDBACK) } }"
         val target = "TouchLayout(press = press, modifier = Modifier.shapedTouchTarget(press, go))\n"
@@ -268,8 +257,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** Every clip route uses one shape rule: a variable, a branch or a shadowed constant proves nothing. */
-    @Test
-    fun everyClipRouteNeedsAnEstablishedShape() {
+    @Test fun everyClipRouteNeedsAnEstablishedShape() {
         val rectangle = "val shape: Shape = RectangleShape\n"
         val child = "Box(Modifier.pressFeedbackInsideClip(press))"
         val unproven =
@@ -290,8 +278,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A target inside another call's arguments may be discarded, so it never counts as reaching the component. */
-    @Test
-    fun aTargetNestedInAnotherCallIsNotApplied() {
+    @Test fun aTargetNestedInAnotherCallIsNotApplied() {
         val discard = "fun discard(value: Modifier): Modifier = Modifier\n"
         assertEquals(listOf(MISSING_TOUCH_FEEDBACK), kinds("${discard}Box(discard($TARGET)) { Box($FEEDBACK) }"))
         val lambda = "Box(Modifier.pointerInput(Unit) { $TARGET }) { Box($FEEDBACK) }"
@@ -299,8 +286,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A stored or helper modifier can shrink a ripple before it or discard feedback after it, so neither proves. */
-    @Test
-    fun opaqueModifiersAroundFeedbackProveNothing() {
+    @Test fun opaqueModifiersAroundFeedbackProveNothing() {
         val inset = "val inset = Modifier.padding(12.dp)\n"
         val forms =
             listOf(
@@ -322,8 +308,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A shape constant must resolve, in scope, to an established shape; a prefix or a bare name is not enough. */
-    @Test
-    fun shapeConstantsResolveInScope() {
+    @Test fun shapeConstantsResolveInScope() {
         val named = "Box($TARGET) { Box(Modifier.shapedPressFeedback(press, TileShape)) }"
         val forms =
             listOf(
@@ -343,8 +328,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A branch nested anywhere inside a guarded arm drops the guard, so it never excuses uncertain feedback. */
-    @Test
-    fun aGuardStopsAtANestedBranch() {
+    @Test fun aGuardStopsAtANestedBranch() {
         val layout =
             "fun TouchLayout(press: MutableInteractionSource?, modifier: Modifier) { Box(modifier) { Box(FEEDBACK) } }"
         val target = "TouchLayout(press = press, modifier = Modifier.shapedTouchTarget(press, go))\n"
@@ -360,8 +344,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A child behind a safe call, or after a return that leaves an enclosing scope, is not always composed. */
-    @Test
-    fun safeCallsAndEnclosingReturnsMakeAChildOptional() {
+    @Test fun safeCallsAndEnclosingReturnsMakeAChildOptional() {
         val optional =
             listOf(
                 "scope?.Item(modifier = $FEEDBACK)",
@@ -379,8 +362,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** Shapes resolve only to whole stock names or to the nearest definition in scope, across comment lines. */
-    @Test
-    fun shapeNamesNeedAWholeInScopeDefinition() {
+    @Test fun shapeNamesNeedAWholeInScopeDefinition() {
         val named = "Box($TARGET) { Box(Modifier.shapedPressFeedback(press, TileShape)) }"
         val forms =
             listOf(
@@ -396,8 +378,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A grouped stored modifier, a reassignable shape and a value that is never drawn prove nothing either. */
-    @Test
-    fun groupedOpaquesMutableShapesAndStoredValuesProveNothing() {
+    @Test fun groupedOpaquesMutableShapesAndStoredValuesProveNothing() {
         val inset = "val inset = Modifier.padding(12.dp)\n"
         val forms =
             listOf(
@@ -415,8 +396,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A labeled return skips the feedback whenever the scope its label names encloses it, braces or not. */
-    @Test
-    fun labeledReturnsResolveToTheScopeTheyName() {
+    @Test fun labeledReturnsResolveToTheScopeTheyName() {
         val skipped =
             listOf(
                 "Box($TARGET) { if (c) { return@Box }\nBox($FEEDBACK) }",
@@ -432,8 +412,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** An infix `then`, an extension property or a zero or conditional radius proves nothing about the ripple. */
-    @Test
-    fun infixThenPropertiesAndFlatRadiiProveNothing() {
+    @Test fun infixThenPropertiesAndFlatRadiiProveNothing() {
         val forms =
             listOf(
                 "Box($TARGET) { " +
@@ -466,8 +445,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** Any bare name after the root is opaque, and a shape member anywhere in an enclosing block shadows. */
-    @Test
-    fun bareNamesAreOpaqueAndMembersShadowShapes() {
+    @Test fun bareNamesAreOpaqueAndMembersShadowShapes() {
         val forms =
             listOf(
                 "Box($TARGET) { Box(Modifier.clip(CircleShape) then(inset).pressFeedbackInsideClip(press)) }",
@@ -485,8 +463,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A shape constant needs one plain top-level `val`; any other binding of its name leaves it unproven. */
-    @Test
-    fun aShapeConstantNeedsItsOnlyBindingToBeAPlainVal() {
+    @Test fun aShapeConstantNeedsItsOnlyBindingToBeAPlainVal() {
         val use = "Box($TARGET) { Box(Modifier.shapedPressFeedback(press, TileShape)) }"
         val top = "val TileShape = CircleShape\n"
         val forms =
@@ -536,8 +513,7 @@ class ShapedTouchAppliedModifierTest {
     }
 
     /** A radius name must resolve to a positive literal here, or to a positive design token another file defines. */
-    @Test
-    fun radiusNamesMustResolveToPositiveValues() {
+    @Test fun radiusNamesMustResolveToPositiveValues() {
         val shape = { radius: String -> "Box($TARGET) { Box(Modifier.shapedPressFeedback(press, $radius)) }" }
         val forms =
             listOf(

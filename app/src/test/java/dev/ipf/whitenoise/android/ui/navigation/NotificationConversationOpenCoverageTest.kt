@@ -10,8 +10,7 @@ import java.io.File
 
 class NotificationConversationOpenCoverageTest {
     /** Queued work keeps the account that was used to decide whether notification hydration is deferred. */
-    @Test
-    fun queuedChatListBindUsesTheAccountThatOwnedItsDeferDecision() {
+    @Test fun queuedChatListBindUsesTheAccountThatOwnedItsDeferDecision() {
         val source = mainShellSource()
         val capture = source.indexOf("val chatListBindAccountRef = appState.activeAccountRef")
         assertTrue("capture account ownership before queuing the effect", capture >= 0)
@@ -23,8 +22,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** A pin tap waits for the App Lock decision instead of being armed, consumed or routed while it is pending. */
-    @Test
-    fun pinnedShortcutRouteWaitsForThePendingLockDecision() {
+    @Test fun pinnedShortcutRouteWaitsForThePendingLockDecision() {
         val route = routerSource().between("suspend fun route(", "private fun retireClearedTarget")
         val wait = route.indexOf("target.shortcutCapability != null && appState.appLock.evaluationPending -> Unit")
         val arm = route.indexOf("else -> routeArmed(")
@@ -34,8 +32,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** A lock that shows while accounts are still loading consumes the pin before a later unlock could route it. */
-    @Test
-    fun pinnedShortcutRouteFailsClosedWhenTheLockShowsBeforeAccountsLoad() {
+    @Test fun pinnedShortcutRouteFailsClosedWhenTheLockShowsBeforeAccountsLoad() {
         val router = routerSource()
         val armed = router.between("private suspend fun routeArmed(", "private fun awaitAccounts")
         assertTrue(
@@ -48,8 +45,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** Route state is published only after the awaited card cancellation has returned. */
-    @Test
-    fun routeCommitAwaitsDismissalBeforePublishingNavigationState() {
+    @Test fun routeCommitAwaitsDismissalBeforePublishingNavigationState() {
         val commit = commitSource()
         val dismiss = commit.indexOf("appState.dismissNotificationRouteCards(")
         val recheck = commit.indexOf("if (rejectUnavailablePin(attempt)) return", dismiss)
@@ -63,30 +59,21 @@ class NotificationConversationOpenCoverageTest {
         assertEquals("the open sends exactly one route event", 1, Regex("""\bshellNav\(""").findAll(shellOpen).count())
     }
 
-    @Test
-    fun notificationOpenClearsSearchFocusAndRequestsUnreadAnchor() {
-        val previous =
-            ConversationOpenContext(
-                focusMessageId = "search-hit",
-                notificationOpenRequestId = 0L,
-            )
-
+    @Test fun notificationOpenClearsSearchFocusAndRequestsUnreadAnchor() {
+        val previous = ConversationOpenContext(focusMessageId = "search-hit", notificationOpenRequestId = 0L)
         val opened = nextNotificationConversationOpenContext(previous)
-
         assertEquals(null, opened.focusMessageId)
         assertTrue(opened.notificationOpenRequestId > 0L)
     }
 
     /** The tapped card's message travels beside focus, never in it, and a later open cannot inherit it. */
-    @Test
-    fun notificationOpenCarriesTheCapturedTargetSeparatelyFromSearchFocus() {
+    @Test fun notificationOpenCarriesTheCapturedTargetSeparatelyFromSearchFocus() {
         val target = NotificationLandingTarget("account-a", "group-1", "notified")
         val opened =
             nextNotificationConversationOpenContext(
                 current = ConversationOpenContext(focusMessageId = "search-hit"),
                 notificationTarget = target,
             )
-
         assertEquals(null, opened.focusMessageId)
         assertEquals(target, opened.notificationTarget)
         assertEquals(null, nextNotificationConversationOpenContext(opened).notificationTarget)
@@ -94,11 +81,9 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** The route captures the card's message when it commits, and the screen is handed exactly that pairing. */
-    @Test
-    fun routeCommitCapturesTheTappedMessageAndHandsItToTheConversationScreen() {
+    @Test fun routeCommitCapturesTheTappedMessageAndHandsItToTheConversationScreen() {
         val source = mainShellSource().replace(Regex("\\s+"), " ")
         val commit = commitSource().replace(Regex("\\s+"), " ")
-
         assertTrue(
             "the commit must capture the card's message",
             "notificationTarget = target.toLandingTarget()" in commit,
@@ -113,18 +98,14 @@ class NotificationConversationOpenCoverageTest {
         )
     }
 
-    @Test
-    fun repeatedNotificationOpenRequestsFreshAnchorForMountedConversation() {
+    @Test fun repeatedNotificationOpenRequestsFreshAnchorForMountedConversation() {
         val first = nextNotificationConversationOpenContext(ConversationOpenContext())
-
         val repeated = nextNotificationConversationOpenContext(first)
-
         assertNotEquals(first.notificationOpenRequestId, repeated.notificationOpenRequestId)
     }
 
     /** A prior visible report cannot own a replacement request on the same retained controller. */
-    @Test
-    fun timelineVisibilityRequiresTheExactControllerRequestAndVisibleState() {
+    @Test fun timelineVisibilityRequiresTheExactControllerRequestAndVisibleState() {
         assertTrue(conversationTimelineReportIsCurrent(true, true, 7L, 7L))
         assertFalse(conversationTimelineReportIsCurrent(true, true, 7L, 8L))
         assertFalse(conversationTimelineReportIsCurrent(false, true, 7L, 7L))
@@ -132,8 +113,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** A same-controller request replacement invalidates its predecessor before the new report commits. */
-    @Test
-    fun timelineVisibilityOwnerInvalidatesAReplacedRequestSynchronously() {
+    @Test fun timelineVisibilityOwnerInvalidatesAReplacedRequestSynchronously() {
         val owner = ConversationTimelineVisibilityOwner<Any>()
         val controller = Any()
         val outgoingController = Any()
@@ -144,18 +124,15 @@ class NotificationConversationOpenCoverageTest {
         }
         val retainedRequestSevenCallback: (Boolean) -> Unit = { visible -> publish(controller, 7L, visible) }
         val retainedOutgoingCallback: (Boolean) -> Unit = { visible -> publish(outgoingController, 8L, visible) }
-
         retainedRequestSevenCallback(true)
         assertTrue(owner.isCurrent(controller, notificationOpenRequestId = 7L))
         selectedRequestId = 8L
         assertFalse(owner.isCurrent(controller, notificationOpenRequestId = 8L))
-
         publish(controller, 8L, true)
         assertTrue(owner.isCurrent(controller, notificationOpenRequestId = 8L))
         retainedRequestSevenCallback(false)
         retainedOutgoingCallback(false)
         assertTrue(owner.isCurrent(controller, notificationOpenRequestId = 8L))
-
         publish(controller, 8L, false)
         assertFalse(owner.isCurrent(controller, notificationOpenRequestId = 8L))
         selectedOwner = outgoingController
@@ -163,10 +140,8 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** A newly hidden request cannot inherit a visible report from the same retained controller. */
-    @Test
-    fun notificationVisibilityIsOwnedByTheExactOpenRequest() {
+    @Test fun notificationVisibilityIsOwnedByTheExactOpenRequest() {
         val source = mainShellSource().replace(Regex("\\s+"), " ")
-
         assertTrue(
             "the visibility owner must publish one request-scoped report",
             "ConversationTimelineVisibilityOwner<ConversationController>()" in source,
@@ -186,45 +161,36 @@ class NotificationConversationOpenCoverageTest {
         )
     }
 
-    @Test
-    fun notificationOpenCarriesProductionTraceOwnershipToFirstFrame() {
+    @Test fun notificationOpenCarriesProductionTraceOwnershipToFirstFrame() {
         val opened =
             nextNotificationConversationOpenContext(
                 current = ConversationOpenContext(),
                 notificationRouteTraceRequestId = 73L,
             )
-
         assertEquals(73L, opened.notificationRouteTraceRequestId)
     }
 
-    @Test
-    fun notificationOpenCarriesDurableReadThroughUntilUnreadBoundaryCapture() {
+    @Test fun notificationOpenCarriesDurableReadThroughUntilUnreadBoundaryCapture() {
         val opened =
             nextNotificationConversationOpenContext(
                 current = ConversationOpenContext(),
                 notificationReadThroughMessageId = "message-1",
             )
-
         assertEquals("message-1", opened.notificationReadThroughMessageId)
     }
 
     /** The inactive-account route holds its priority window from activation until the first conversation frame. */
-    @Test
-    fun inactiveAccountProductionRoutePrioritizesTargetUntilFirstFrame() {
+    @Test fun inactiveAccountProductionRoutePrioritizesTargetUntilFirstFrame() {
         val switch = sourceFile("NotificationAccountSwitchRoute.kt").readText()
         val gateCreated = switch.indexOf("NotificationRouteFirstFrameGate(")
         val prioritySwitch =
-            switch.indexOf(
-                "AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST",
-                startIndex = gateCreated,
-            )
+            switch.indexOf("AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST", startIndex = gateCreated)
         val targetFirstEligibility = switch.indexOf("val canUseTargetFirst =")
         val signedInPreloadEligibility = switch.indexOf("val canPreload =", startIndex = targetFirstEligibility)
         val signedOutGate = switch.indexOf("if (canUseTargetFirst) NotificationRouteFirstFrameGate(")
         val shell = mainShellSource()
         val firstFrameCallback = shell.indexOf("onFirstFrameCommitted = {")
         val release = shell.indexOf("releaseNotificationFirstFrameGate(requestId)", startIndex = firstFrameCallback)
-
         assertTrue("the production switch route must own a first-frame priority gate", gateCreated >= 0)
         assertTrue(
             "target-first gating must be decided independently of signed-in preload eligibility",
@@ -234,7 +200,6 @@ class NotificationConversationOpenCoverageTest {
         )
         assertTrue("notification activation must select target-first preload", prioritySwitch > gateCreated)
         assertTrue("the readable conversation frame must release deferred work", release > firstFrameCallback)
-
         val reads = readsSource()
         val load = reads.between("suspend fun loadMessage(", "private fun retryAfterActivation")
         val readyStep = "is NotificationMessagePreloadState.Ready -> completion.commit(attempt, preloadState.item)"
@@ -249,7 +214,6 @@ class NotificationConversationOpenCoverageTest {
         assertTrue("the ready preload must open the conversation", readyOpen in 0 until failedPreload)
         assertTrue("a failed inactive preload must retry after activation", activeRetry > failedPreload)
         assertTrue("a spent retry must release the routing overlay", spentRetry > retryCall)
-
         val retry = reads.between("private fun retryAfterActivation(", "private suspend fun readTarget")
         val retryDirectLoad = retry.indexOf("loadNotificationMessageDirectly {")
         val retryReady = retry.indexOf("NotificationMessagePreloadState.Ready(outcome.item)", retryDirectLoad)
@@ -259,10 +223,8 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** The shell's priority window is process-owned: a shell unmount cannot be what releases it (#586). */
-    @Test
-    fun theFirstFrameGateIsProcessOwnedAndNotReleasedByShellUnmount() {
+    @Test fun theFirstFrameGateIsProcessOwnedAndNotReleasedByShellUnmount() {
         val source = mainShellSource().replace(Regex("\\s+"), " ")
-
         assertTrue(
             "the gate must be read from the hoisted owner",
             "val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate" in source,
@@ -279,22 +241,18 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** The shell-ready bind stays ungated: gating it behind a conversation frame deadlocked the app on device. */
-    @Test
-    fun prepareMainShellFirstFrameStaysUngatedByTheNotificationWindow() {
+    @Test fun prepareMainShellFirstFrameStaysUngatedByTheNotificationWindow() {
         val holder = sourceFile("MainShellStateHolder.kt").readText()
         val prepare = holder.substringAfter("internal fun PrepareMainShellFirstFrame(")
-
         assertTrue("it must still bind the chat list", "controller.bind(" in prepare)
         assertFalse("it must never wait on the first-frame gate", "notificationFirstFrame" in prepare)
         assertFalse("it must never wait on the first-frame gate", "NotificationRouteFirstFrameGate" in prepare)
     }
 
     /** The root keeps the shell composed for the retained route, and only outside the lock branch. */
-    @Test
-    fun theRootKeepsTheShellComposedForTheRetainedRouteButNeverUnderLock() {
+    @Test fun theRootKeepsTheShellComposedForTheRetainedRouteButNeverUnderLock() {
         val root = rootSource().replace(Regex("\\s+"), " ")
         val locked = root.substringAfter("if (appState.appLock.screenVisible) {").substringBefore("} else {")
-
         assertTrue(
             "the retained route must count like a pending inbound route when choosing the surface",
             "inboundRoutePending = inboundRoutePending || notificationRouteOwnsShell" in root,
@@ -309,12 +267,10 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** A failed exact preload keeps broad work deferred until its one retry settles. */
-    @Test
-    fun failedPreloadDefersBroadWorkUntilExactRetrySettles() {
+    @Test fun failedPreloadDefersBroadWorkUntilExactRetrySettles() {
         val switch = sourceFile("NotificationAccountSwitchRoute.kt").readText()
         val preloadCallback = switch.substringAfter("onPreload = {").substringBefore("}")
         assertFalse("an initial preload failure must retain the gate", "release" in preloadCallback)
-
         val retry = readsSource().between("private fun retryAfterActivation(", "private suspend fun readTarget")
         val retryFallback = retry.substringAfter("NotificationMessageDirectLoadOutcome.AwaitChatList -> {")
         val retryRelease = "retryGate?.let(owners.firstFrame::releaseOwned)"
@@ -325,7 +281,6 @@ class NotificationConversationOpenCoverageTest {
                 0 until retry.indexOf("launchMutation"),
         )
         assertFalse("the retry must not release by request id", "owners.firstFrame.release(requestId)" in retry)
-
         val load = readsSource().between("suspend fun loadMessage(", "private fun retryAfterActivation")
         val directFallback = load.substringAfter("null ->")
         val directRelease = "AwaitChatList -> completion.releaseInconclusive(attempt)"
@@ -342,8 +297,7 @@ class NotificationConversationOpenCoverageTest {
      * Process-scoped switch work outlives the pass that started it, so it releases only the gate object it began:
      * a successor that reuses the request id, after a remount or a new task, keeps its own window (#3309).
      */
-    @Test
-    fun processScopedSwitchCompletionsReleaseOnlyTheirOwnGate() {
+    @Test fun processScopedSwitchCompletionsReleaseOnlyTheirOwnGate() {
         val switch = sourceFile("NotificationAccountSwitchRoute.kt").readText()
         assertFalse("no request-scoped release from the retired route", "firstFrame.release(" in switch)
         val ownedRelease = "ownedGate?.let(owners.firstFrame::releaseOwned)"
@@ -371,8 +325,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** Every process-scoped completion asks the live request and runtime fence before it writes shell state. */
-    @Test
-    fun processScopedCompletionsAskTheLiveFenceBeforeWriting() {
+    @Test fun processScopedCompletionsAskTheLiveFenceBeforeWriting() {
         val switch = sourceFile("NotificationAccountSwitchRoute.kt").readText().replace(Regex("\\s+"), " ")
         val preloadFence = "isCurrent = { currency.offers(requestId, target, routeRuntimeGeneration) }"
         assertTrue("the preload publishes only for the offered request", preloadFence in switch)
@@ -391,8 +344,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** The route's request and runtime fence sees a replaced runtime even after its composition stopped updating. */
-    @Test
-    fun aFrozenComposedReaderStillRejectsALiveRuntimeReplacement() {
+    @Test fun aFrozenComposedReaderStillRejectsALiveRuntimeReplacement() {
         val target =
             dev.ipf.whitenoise.android.notifications.NotificationScenario
                 .target(accountRef = "account-b", groupIdHex = "group")
@@ -410,17 +362,12 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** MainShell keeps no inline notification orchestration, and the seam writes shell state only through its port. */
-    @Test
-    fun notificationOrchestrationLivesInTheSeamAndWritesThroughTheInjectedShell() {
+    @Test fun notificationOrchestrationLivesInTheSeamAndWritesThroughTheInjectedShell() {
         val shell = mainShellSource()
         assertFalse("MainShell must not resolve notification steps inline", "resolveNotificationNav(" in shell)
         assertTrue("MainShell runs the seam", "NotificationOpenRouteEffect(" in shell)
         val seamFiles =
-            listOf(
-                "NotificationOpenRouter.kt",
-                "NotificationExactOpenReads.kt",
-                "NotificationAccountSwitchRoute.kt",
-            )
+            listOf("NotificationOpenRouter.kt", "NotificationExactOpenReads.kt", "NotificationAccountSwitchRoute.kt")
         seamFiles.forEach { name ->
             val source = sourceFile(name).readText()
             listOf("selectedChat =", "sectionName =", "shellNavState =", "selectedChatOpenContext =").forEach { write ->
@@ -430,8 +377,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** The seam's effect keeps every key the inline effect had, so the route re-fires exactly as before. */
-    @Test
-    fun theRouteEffectKeepsEveryInlineKey() {
+    @Test fun theRouteEffectKeepsEveryInlineKey() {
         val keys = routeEffectKeys().replace(Regex("\\s+"), " ")
         listOf(
             "inboundTarget,",
@@ -452,8 +398,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** The Activity holds a pin tap while the App Lock decision loads and re-parses it once the decision exists. */
-    @Test
-    fun pinnedShortcutTapIsHeldInTheActivityUntilTheLockDecisionExists() {
+    @Test fun pinnedShortcutTapIsHeldInTheActivityUntilTheLockDecisionExists() {
         val source = mainActivitySource()
         val hold = source.indexOf("if (pinTapGate.hold(intent)) {")
         val parse = source.indexOf("val pinTarget = pinTapGate.target(this, intent)")
@@ -494,10 +439,8 @@ class NotificationConversationOpenCoverageTest {
             .substringAfter("LaunchedEffect(")
             .substringBefore(") {")
 
-    /** The router's source. */
     private fun routerSource(): String = sourceFile("NotificationOpenRouter.kt").readText()
 
-    /** The exact-read source. */
     private fun readsSource(): String = sourceFile("NotificationExactOpenReads.kt").readText()
 
     /** The completion's commit, or the whole completion class with [whole]. */
