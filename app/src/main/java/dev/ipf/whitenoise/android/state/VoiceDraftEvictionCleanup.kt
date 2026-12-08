@@ -131,8 +131,10 @@ internal class VoiceDraftEvictionCleanup(
     ): Boolean = stageRequest(key, confirmed).persisted
 
     /**
-     * Like [stage], returning the request that owns the chat afterwards so its caller can finish only that one. Once
-     * the fence is up the write finishes even if the caller is cancelled.
+     * Like [stage], returning the request that owns the chat afterwards so its caller can finish only that one. A
+     * confirmed removal joins one already pending for the chat, so overlapping callers retire it together and none
+     * is left holding a request the other replaced. Once the fence is up the write finishes even if the caller is
+     * cancelled.
      */
     suspend fun stageRequest(
         key: VoiceNoteKey,
@@ -140,7 +142,10 @@ internal class VoiceDraftEvictionCleanup(
     ): Request =
         withContext(NonCancellable) {
             val previous = pending[key]
-            if (previous?.confirmed == true && !confirmed) return@withContext previous
+            if (previous?.confirmed == true) {
+                if (confirmed) persist(key, previous)
+                return@withContext previous
+            }
             val request = Request(confirmed, persisted = false)
             pending[key] = request
             persist(key, request)

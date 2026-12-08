@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -263,9 +264,12 @@ class VoiceDraftEvictionCleanupTest {
             assertEquals(VoiceDraftRecovery.Ready(replacement), cleanup.draftStore.recover(chat))
         }
 
-    /** A removal staged while the previous record is being deleted writes its own record, so it survives a restart. */
+    /**
+     * A removal staged while the previous one is finishing joins it: the fence has kept new takes out since the purge,
+     * so the clean directory needs no second record, and the late caller still sees the chat retired.
+     */
     @Test
-    fun aRemovalStagedDuringACompletionWritesItsOwnRecord() =
+    fun aRemovalStagedDuringACompletionJoinsIt() =
         runTest {
             val journalRoot = folder.newFolder("evictions")
             val worker = HeldDispatcher()
@@ -277,15 +281,19 @@ class VoiceDraftEvictionCleanupTest {
             val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.complete(chat) }
             assertTrue(cleanup.stage(chat, confirmed = false))
             assertFalse("a membership readback never lowers the confirmed fence", cleanup.draftStore.canRecord(chat))
-            val restaged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
-            assertFalse("the new record is not written yet", restaged.isCompleted)
+            val restaged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stageRequest(chat, confirmed = true) }
+            assertFalse("the join waits for the disk", restaged.isCompleted)
             runWorker(worker)
             runWorker(worker)
             completed.await()
 
-            assertTrue(restaged.await())
-            assertTrue(cleanup.contains(chat))
-            assertEquals(mapOf(chat to true), VoiceDraftEvictionJournal(journalRoot).pending())
+            val joined = restaged.await()
+            assertTrue(joined.persisted)
+            assertFalse(cleanup.contains(chat))
+            val isolated = async(start = CoroutineStart.UNDISPATCHED) { cleanup.isolate(chat, joined) }
+            runWorker(worker)
+            assertTrue("the late caller saw its removal fail", isolated.await())
+            assertTrue(VoiceDraftEvictionJournal(journalRoot).pending().isEmpty())
         }
 
     /** A retry's record write queued behind a completion finds its request gone and leaves no record to restore. */
@@ -309,36 +317,52 @@ class VoiceDraftEvictionCleanupTest {
             assertTrue(VoiceDraftEvictionJournal(journalRoot).pending().isEmpty())
         }
 
-    /** A removal that finishes after a later one for the same chat leaves the later fence and record in place. */
+    /**
+     * Two confirmed removals of the same chat that overlap share one request, so the caller that loses the race still
+     * reports the chat retired once the other finishes it.
+     */
     @Test
-    fun completingAnEarlierRemovalLeavesTheLaterOne() =
+    fun overlappingRemovalsOfOneChatBothReportItRetired() =
         runTest {
             val journalRoot = folder.newFolder("evictions")
-            val cleanup = rejoinedCleanup(journalRoot, folder.newFolder("voice"), backgroundScope, disk())
-            val earlier = cleanup.stageRequest(chat, confirmed = true)
-            assertTrue(cleanup.stage(chat, confirmed = true))
+            val worker = HeldDispatcher()
+            val cleanup = heldCleanup(journalRoot, worker)
+            val earlier = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stageRequest(chat, confirmed = true) }
+            val later = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stageRequest(chat, confirmed = true) }
+            runWorker(worker)
+            runWorker(worker)
+            val request = later.await()
+            assertSame(earlier.await(), request)
+            assertTrue(request.persisted)
 
-            cleanup.complete(chat, earlier)
+            val purged = async(start = CoroutineStart.UNDISPATCHED) {
+                cleanup.purgeActive(chat, request) { cleanup.draftStore.purge(chat) }
+            }
+            runWorker(worker)
+            assertTrue(purged.await())
+            cleanup.complete(chat, request)
+            runWorker(worker)
 
-            assertTrue(cleanup.contains(chat))
-            assertFalse(cleanup.draftStore.canRecord(chat))
-            assertEquals(mapOf(chat to true), VoiceDraftEvictionJournal(journalRoot).pending())
+            val superseded = async(start = CoroutineStart.UNDISPATCHED) { cleanup.isolate(chat, request) }
+            runWorker(worker)
+            assertTrue("the slower caller saw its removal fail", superseded.await())
+            assertFalse(cleanup.contains(chat))
+            assertTrue(VoiceDraftEvictionJournal(journalRoot).pending().isEmpty())
         }
 
-    /** A delete from an earlier removal that runs after a later removal lifted the fence leaves the rejoined take. */
+    /** A delete from a finished removal that runs after a rejoin recorded a new take leaves that take. */
     @Test
-    fun anEarlierRemovalNeverDeletesTheTakeOfARejoin() =
+    fun aFinishedRemovalNeverDeletesTheTakeOfARejoin() =
         runTest {
             val cleanup =
                 rejoinedCleanup(folder.newFolder("evictions"), folder.newFolder("voice"), backgroundScope, disk())
-            val earlier = cleanup.stageRequest(chat, confirmed = true)
-            val later = cleanup.stageRequest(chat, confirmed = true)
-            assertTrue(cleanup.purgeActive(chat, later) { cleanup.draftStore.purge(chat) })
-            cleanup.complete(chat, later)
+            val removal = cleanup.stageRequest(chat, confirmed = true)
+            assertTrue(cleanup.purgeActive(chat, removal) { cleanup.draftStore.purge(chat) })
+            cleanup.complete(chat, removal)
             assertTrue(cleanup.draftStore.canRecord(chat))
             val take = saveTake(cleanup.draftStore, "rejoined")
 
-            assertFalse(cleanup.purgeActive(chat, earlier) { cleanup.draftStore.purge(chat) })
+            assertFalse(cleanup.purgeActive(chat, removal) { cleanup.draftStore.purge(chat) })
 
             assertEquals(VoiceDraftRecovery.Ready(take), cleanup.draftStore.recover(chat))
         }

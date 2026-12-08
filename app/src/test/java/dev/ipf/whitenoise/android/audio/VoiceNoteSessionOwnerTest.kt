@@ -448,15 +448,12 @@ class VoiceNoteSessionOwnerTest {
                 val recorder = fixture.owner.bind(chat) { true }
                 runCurrent()
                 val startedDuringRecovery = recorder.start()
-                val removal =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex)
-                    }
+                // The purge finishes before the rejoin, so only the stale recovery can hold the rejoined chat back.
+                assertTrue(fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex) { it() })
                 val rejoined = fixture.owner.bind(chat) { true }
                 // The removed chat's recovery is stale, yet its disk work can still reach the rejoined directory.
                 val rejoinedDuringRecovery = rejoined.start()
                 drain(io)
-                assertTrue(removal.await())
 
                 assertFalse("recording started while recovery was pending", startedDuringRecovery)
                 assertFalse("the rejoined chat recorded beside a running recovery", rejoinedDuringRecovery)
