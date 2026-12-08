@@ -284,10 +284,14 @@ class ConversationMediaCacheSelectionTest {
         return conversation
     }
 
-    /** Advances until [QUIET_FRAMES] frames in a row recompose nothing in [source], ignoring late loads. */
+    /**
+     * Advances until [QUIET_FRAMES] frames in a row recompose nothing in [source]. Mount starts loads off the main
+     * thread that can land after `waitForIdle`; the short real pause lets them land before counting starts (#3886).
+     */
     private fun settleCompositions(source: String) {
         var quiet = 0
         repeat(MAX_SETTLE_FRAMES) {
+            Thread.sleep(SETTLE_PAUSE_MS)
             val runs =
                 countCompositions(source) {
                     composeRule.runOnIdle { }
@@ -344,6 +348,7 @@ class ConversationMediaCacheSelectionTest {
         const val ROW_SOURCE = "(ConversationTimelineItem.kt:"
         const val QUIET_FRAMES = 4
         const val MAX_SETTLE_FRAMES = 80
+        const val SETTLE_PAUSE_MS = 25L
         const val KEPT_ATTACHMENT_SOURCE = "(KeptAttachmentPresentations.kt:"
         val MEDIA_ID = "a2".repeat(32)
         val SENDER = "cc".repeat(32)

@@ -276,6 +276,8 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     onNativeCommitted = {
                         replacement = saveVoiceDraft(GROUP_ID)
                         appState.voiceNotes.bind(key) { true }
+                        // Publish before the deferred retry starts; a retry that sees recovery pending retires it.
+                        runBlocking { appState.awaitRestoredVoiceDraft(key) }
                     },
                 )
             assertEquals(1, fixture.calls.delete.get())
