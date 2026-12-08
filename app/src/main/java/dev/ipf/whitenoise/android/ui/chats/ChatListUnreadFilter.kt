@@ -233,7 +233,8 @@ private fun rememberUnreadFilterRows(
     unread: ChatListUnreadSnapshot,
     folderStoreState: Map<String, ChatFolderAccountState>,
 ): ChatListUnreadFilter {
-    val unreadRevision = controller.forwardTargetsRevision
+    // Only the filtered rows depend on row revisions; reading it while off would recompose ChatsScreen on every fold.
+    val unreadRevision = if (unreadOnly) controller.forwardTargetsRevision else 0L
     // Retained rows override the snapshot, so row revisions, new chats and local deletions keep it complete.
     // Only a removal of unknown cause withholds its off-window rows until the next read completes it again,
     // and a participant folder's unresolved rosters keep the result pending until a read resolves them.

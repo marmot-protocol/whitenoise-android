@@ -236,8 +236,8 @@ class WhiteNoiseAppState private constructor(
             marmotRuntimeFactory = ::openMarmotRuntime,
             initialMarmotRuntime = null,
             notificationSubscriber = ::subscribeToNotifications,
-            notificationDispatcher = Dispatchers.IO,
-            marmotIoDispatcher = Dispatchers.IO,
+            notificationDispatcher = MarmotDispatchers.notification,
+            marmotIoDispatcher = MarmotDispatchers.marmotIo,
             notificationCardCancellationDispatcher = processNotificationCardCancellationDispatcher,
             notificationReceiverTimeoutMillis = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
             pushWakeNowMs = System::currentTimeMillis,
@@ -274,8 +274,8 @@ class WhiteNoiseAppState private constructor(
         marmotRuntimeFactory: (Context) -> AppMarmotRuntime = ::openMarmotRuntime,
         initialMarmotRuntime: AppMarmotRuntime? = null,
         notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription = ::subscribeToNotifications,
-        notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        notificationDispatcher: CoroutineDispatcher = MarmotDispatchers.notification,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
         notificationCardCancellationDispatcher: CoroutineDispatcher = processNotificationCardCancellationDispatcher,
         notificationReceiverTimeoutMillis: () -> Long = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
         pushWakeNowMs: () -> Long = System::currentTimeMillis,
@@ -2481,23 +2481,9 @@ class WhiteNoiseAppState private constructor(
         block: suspend CoroutineScope.() -> ByteArray,
     ): Deferred<ByteArray> = downloads.memoizedDownload(cacheKey, request, priority, block)
 
-    /** Chooses and owns one network path per attachment; see [AppAttachmentDownloads]. */
-    @Suppress("MaxLineLength")
-    internal fun memoizedAttachmentAcquisition(
-        cacheKey: String,
-        request: AttachmentTransferRequest,
-        priority: AttachmentDownloadPriority,
-        foreground: Boolean = false,
-        block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
-    ): Deferred<AttachmentAcquisitionOutcome> = downloads.memoizedAttachmentAcquisition(cacheKey, request, priority, foreground, block)
-
     /** Exposes only active owner lifetime, never a second retained attachment record. */
     @Suppress("MaxLineLength")
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = downloads.hasActiveAttachmentAcquisition(cacheKey)
-
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
-    @Suppress("MaxLineLength")
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean = downloads.promoteAdmittedAttachmentAcquisition(cacheKey)
 
     /** Cancels one account-scoped memoized source attempt; see [AppAttachmentDownloads]. */
     @Suppress("MaxLineLength")
@@ -2563,6 +2549,7 @@ class WhiteNoiseAppState private constructor(
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
         cancelMemoizedAttachmentDownload(request)
         val cacheKey = request.cacheKey()
+        attachmentUserActions.fence(cacheKey)
         downloads.inFlightAttachmentAcquisitions.cancel(cacheKey, AttachmentTransferCancelledByUserException())
         attachmentUserActions.cancel(cacheKey, { cancelNativeAttachmentBounded(request) }, onNativeResult)
         attachmentDownloadPolicyRevision += 1

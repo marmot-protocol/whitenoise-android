@@ -117,7 +117,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
         node.captureRoboImage("src/test/snapshots/scroll_edges_native_menu_action_start.png")
     }
 
-    /** Dark popup colors retain readable painted actions while their fade render target stays stable. */
+    /** Dark popup colors retain readable painted actions under the edge fade. */
     @Test
     fun darkActionAnchorHasVisibleRows() {
         rowCount.intValue = 3

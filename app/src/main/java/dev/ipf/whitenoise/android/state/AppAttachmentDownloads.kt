@@ -153,16 +153,19 @@ internal class AppAttachmentDownloads(
     /**
      * Chooses and owns exactly one network path before any native or legacy acquisition starts. A later explicit tap
      * joins an automatic owner and promotes it instead of starting MarmotKit beside the already-running legacy
-     * download. A [foreground] request, one a visible bubble made, queues ahead of background automatic work.
+     * download. A [foreground] request, one a visible bubble made, queues ahead of background automatic work. Work
+     * [admissible] refuses, which a user Cancel superseded, neither joins nor registers an owner.
      */
+    @Suppress("LongParameterList") // The admission check joins the existing owner identity and priority inputs.
     internal fun memoizedAttachmentAcquisition(
         cacheKey: String,
         request: AttachmentTransferRequest,
         priority: AttachmentDownloadPriority,
         foreground: Boolean = false,
+        admissible: () -> Boolean = { true },
         block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
     ): Deferred<AttachmentAcquisitionOutcome> =
-        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground) {
+        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground, admissible) {
             val owner = this
             val queueAttempt = host.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_QUEUE_WAIT)
             try {
@@ -195,11 +198,21 @@ internal class AppAttachmentDownloads(
     @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isActive(cacheKey)
 
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean {
-        attachmentDownloadGate.promote(cacheKey)
+    /**
+     * Promotes a queued owner, marks it escalated so its own demand asks MDK explicitly once it runs, and reports
+     * whether native work is already admitted for that identity.
+     */
+    internal fun promoteAdmittedAttachmentAcquisition(
+        cacheKey: String,
+        admissible: () -> Boolean,
+    ): Boolean {
+        // Marked before the admission read, so an owner admitted in between still sees the tap when its demand runs.
+        inFlightAttachmentAcquisitions.escalate(cacheKey, admissible)
         return attachmentDownloadGate.isAdmitted(cacheKey)
     }
+
+    /** Whether a tap escalated the active acquisition of [cacheKey]. */
+    internal fun acquisitionEscalated(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isEscalated(cacheKey)
 
     /**
      * Cancels one account-scoped memoized source attempt after its forwarding

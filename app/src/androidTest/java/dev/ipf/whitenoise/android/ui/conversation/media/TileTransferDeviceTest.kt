@@ -274,11 +274,11 @@ private class TileDriver(
         return false
     }
 
-    /** The first description that contains [fragment] and reports real bytes, once one appears. */
+    /** The first description that contains [fragment] and reports more than zero bytes, once one appears. */
     suspend fun waitForDescription(fragment: String): String? {
         var found: String? = null
         waitFor {
-            found = descriptions().firstOrNull { fragment in it && !it.startsWith("0 B") }
+            found = descriptions().firstOrNull { fragment in it && !it.filterNot(Char::isIsolate).startsWith("0 ") }
             found != null
         }
         return found
@@ -374,3 +374,6 @@ private fun RealTile(tile: TransferTile) {
         }
     }
 }
+
+/** The Unicode directional isolates that wrap each localized size, which carry no number of their own. */
+private fun Char.isIsolate(): Boolean = this in '\u2066'..'\u2069'
