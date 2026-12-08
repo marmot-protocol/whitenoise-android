@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -881,13 +882,8 @@ internal fun MessageBubble(
     }
 
     val rowWidth = remember { MessageBubbleRowWidth() }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
-            .swipeRow(replySwipe)
-            .publishMessageBubbleRowWidth(rowWidth),
-    ) {
+    // A separate content lambda keeps the row body out of MessageBubble's own method; inline Box would exceed the JVM size limit.
+    val rowContent: @Composable BoxScope.() -> Unit = {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
         val longPressBlockedBySelection = selectionMode && !rangeDragActive
@@ -2399,6 +2395,14 @@ internal fun MessageBubble(
             )
         }
     }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
+            .swipeRow(replySwipe)
+            .publishMessageBubbleRowWidth(rowWidth),
+        content = rowContent,
+    )
 }
 
 // A body longer than this many rendered lines collapses to a Read More that

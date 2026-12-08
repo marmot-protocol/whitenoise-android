@@ -48,7 +48,7 @@ private class ConfigurationCopy<T : Any>(
 /** Reading both locals keeps the caller subscribed to configuration changes, as a stringResource read would. */
 @Composable
 @ReadOnlyComposable
-private fun <T : Any> ConfigurationCopy<T>.current(): T = get(LocalResources.current, LocalConfiguration.current)
+private fun <T : Any> currentCopy(copy: ConfigurationCopy<T>): T = copy.get(LocalResources.current, LocalConfiguration.current)
 
 private val groupTitleCopy =
     ConfigurationCopy { resources, _ ->
@@ -63,7 +63,7 @@ private val groupTitleCopy =
     }
 
 @Composable
-internal fun rememberGroupTitleCopy(): GroupTitleCopy = groupTitleCopy.current()
+internal fun rememberGroupTitleCopy(): GroupTitleCopy = currentCopy(groupTitleCopy)
 
 private val messageTextCopy =
     ConfigurationCopy { resources, configuration ->
@@ -93,7 +93,7 @@ private val messageTextCopy =
 
 /** Resolves localized message labels once for both conversation and chat-list projections. */
 @Composable
-internal fun rememberMessageTextCopy(): MessageTextCopy = messageTextCopy.current()
+internal fun rememberMessageTextCopy(): MessageTextCopy = currentCopy(messageTextCopy)
 
 private val groupSystemCopy =
     ConfigurationCopy { resources, _ ->
@@ -144,7 +144,7 @@ private val groupSystemCopy =
     }
 
 @Composable
-internal fun rememberGroupSystemCopy(): GroupSystemCopy = groupSystemCopy.current()
+internal fun rememberGroupSystemCopy(): GroupSystemCopy = currentCopy(groupSystemCopy)
 
 private val conversationControllerCopy =
     ConfigurationCopy { resources, _ ->
@@ -156,7 +156,7 @@ private val conversationControllerCopy =
 
 /** Resolves the localized copy the conversation controller formats into its own messages. */
 @Composable
-internal fun rememberConversationControllerCopy(): ConversationControllerCopy = conversationControllerCopy.current()
+internal fun rememberConversationControllerCopy(): ConversationControllerCopy = currentCopy(conversationControllerCopy)
 
 // Sub-day units resolve through getQuantityString so inflected locales render the correct grammatical form for the
 // count. Past 24h, IdentityFormatter switches to localized day/date labels with no time.
@@ -172,7 +172,7 @@ private val relativeTimeCopy =
     }
 
 @Composable
-private fun rememberRelativeTimeCopy(): RelativeTimeCopy = relativeTimeCopy.current()
+private fun rememberRelativeTimeCopy(): RelativeTimeCopy = currentCopy(relativeTimeCopy)
 
 /**
  * The user's date/time display choices (#3602) resolved against Android's 12/24-hour switch and
