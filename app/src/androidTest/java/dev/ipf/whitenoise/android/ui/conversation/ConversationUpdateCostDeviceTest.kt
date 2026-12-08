@@ -57,6 +57,7 @@ class ConversationUpdateCostDeviceTest {
     private val messageCount = arguments.getString("update_cost_messages")?.toInt() ?: DEFAULT_MESSAGES
     private val arrivals = arguments.getString("update_cost_arrivals")?.toInt() ?: DEFAULT_ARRIVALS
     private val swipes = arguments.getString("update_cost_swipes")?.toInt() ?: DEFAULT_SWIPES
+
     // "true" samples the main thread and times composable bodies; "sampler" samples only, without the tracer's own
     // per-body cost skewing the stacks.
     private val profileMode = arguments.getString("update_cost_profile")
