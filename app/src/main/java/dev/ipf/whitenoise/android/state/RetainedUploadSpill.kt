@@ -40,13 +40,16 @@ private fun WhiteNoiseAppState.stagedFileUploadSpiller() =
     RetainedUploadSpiller { attachments, done ->
         mutationsScope.launch(start = CoroutineStart.ATOMIC) {
             withContext(NonCancellable) {
+                // A spill that throws still answers, so its send never stays marked as spilling.
                 val spilled =
-                    withContext(Dispatchers.IO) {
-                        val batchCiphertextBytes = nativeFileBackedSendLimits()?.batchCiphertextBytes
-                        batchCiphertextBytes?.let {
-                            spillToStagedFiles(attachments, uploadSourcesDirectory(appContext.cacheDir), it)
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val batchCiphertextBytes = nativeFileBackedSendLimits()?.batchCiphertextBytes
+                            batchCiphertextBytes?.let {
+                                spillToStagedFiles(attachments, uploadSourcesDirectory(appContext.cacheDir), it)
+                            }
                         }
-                    }
+                    }.getOrNull()
                 done(spilled)
             }
         }
