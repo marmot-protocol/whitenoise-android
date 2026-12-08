@@ -13,9 +13,9 @@ Android `29242481114e71f680de75646fbc3a8af5a356c9` pins MarmotKit
 The [native policy default](https://github.com/marmot-protocol/mdk/blob/fa4920b2e62d11bc9a0f214602d224510b6d8dd3/crates/marmot-app/src/config.rs)
 allows 64 MiB of ciphertext per automatic transfer, subject to the account
 policy and free disk. The [native explicit file transfer](https://github.com/marmot-protocol/mdk/blob/fa4920b2e62d11bc9a0f214602d224510b6d8dd3/crates/marmot-app/src/media/file_transfer.rs)
-allows 900 MiB of ciphertext. The Android document picker and the fixture
-upload endpoint each cap the single attachment at 512 MiB of ciphertext,
-which is 512 MiB minus 16 bytes of plaintext. A transfer that hits an upload
+allows 900 MiB of ciphertext. The Android picker limits one document to
+512 MiB minus 16 plaintext bytes. The fixture upload endpoint limits the
+ciphertext to 512 MiB. A transfer that hits an upload
 cap provides no evidence about the receiving cap. A reduced-limit receive
 run must name the setting it exercised. Negotiated group policy remains
 tracked in [MDK #1355](https://github.com/marmot-protocol/mdk/issues/1355).
