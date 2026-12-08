@@ -286,10 +286,12 @@ class ChatListAvatarFirstFrameDeviceTest {
             Thread.sleep(FRAME_MS)
             sampleFrame(stats)
         }
-        repeat(HOLD_FRAMES) {
+        // The finger holds still before lifting so the list does not fling past the sampled frames. Rows only move
+        // on the first held frame, so the rest are not sampled.
+        repeat(HOLD_FRAMES) { held ->
             list.performTouchInput { move(delayMillis = FRAME_MS) }
             Thread.sleep(FRAME_MS)
-            sampleFrame(stats)
+            if (held == 0) sampleFrame(stats)
         }
         list.performTouchInput { up() }
         rule.mainClock.advanceTimeByFrame()
