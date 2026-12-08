@@ -256,6 +256,36 @@ class VoiceNoteSessionOwnerTest {
             fixture.release()
         }
 
+    /** A consumed restored draft and a purged account leave no per-chat bookkeeping; other accounts keep theirs. */
+    @Test
+    fun endedSessionsLeaveNoBookkeepingBehind() =
+        runTest {
+            val foreign = VoiceNoteKey("other-account", "cc".repeat(32))
+            val draft = leaveDraft(chat)
+            val fixture = Fixture(this)
+            fixture.owner.bind(chat) { true }
+            fixture.owner.bind(foreign) { true }
+            runCurrent()
+            assertEquals(draft, fixture.owner.draft(chat))
+            fixture.owner.activity(chat)
+            fixture.owner.activity(foreign)
+            val live = fixture.owner.retainedSessionEntries()
+            assertTrue("expected live bookkeeping", live > 0)
+
+            fixture.owner.consume(chat, draft.file)
+            fixture.owner.stopAccountCapture(chat.accountRef)
+            fixture.owner.purgeAccountDrafts(chat.accountRef)
+            runCurrent()
+
+            val remaining = fixture.owner.retainedSessionEntries()
+            assertTrue("purged account kept entries: $remaining of $live", remaining < live)
+            fixture.owner.stopAccountCapture(foreign.accountRef)
+            fixture.owner.purgeAccountDrafts(foreign.accountRef)
+            runCurrent()
+            assertEquals(0, fixture.owner.retainedSessionEntries())
+            fixture.release()
+        }
+
     /** A take still finalizing during a quick restart belongs to the removed chat as well. */
     @Test
     fun removingTheChatCancelsTheOldTailDuringRestart() =

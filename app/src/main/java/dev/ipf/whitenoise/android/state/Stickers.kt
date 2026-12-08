@@ -207,7 +207,7 @@ class StickerAssetCache<I : Any>(
 ) {
     private val capacity = maxBytes
     private val images = ByteSizeLruCache<StickerKey, LoadedSticker<I>>(maxBytes, sizeOf = { sizeOf(it.image) })
-    private val failures = HashSet<StickerKey>()
+    private val failures = LinkedHashSet<StickerKey>()
     private val inFlight = HashMap<StickerKey, Deferred<LoadedSticker<I>?>>()
 
     /** Downloads currently shared by callers; a finished or cancelled download leaves none behind. */
@@ -230,13 +230,23 @@ class StickerAssetCache<I : Any>(
         // Lazy, so the entry is in place before the download can finish and remove it.
         val download =
             scope.async(start = CoroutineStart.LAZY) {
-                loadOrNull(key).also { loaded -> if (loaded != null) images.put(key, loaded) else failures.add(key) }
+                loadOrNull(key).also { loaded -> if (loaded != null) images.put(key, loaded) else recordFailure(key) }
             }
         inFlight[key] = download
         // Also runs when the account's scope is cancelled before the download starts.
         download.invokeOnCompletion { inFlight.remove(key, download) }
         return download.await()
     }
+
+    /** Remembers a failure, forgetting the oldest beyond [MAX_FAILURES] so a long session cannot grow the set. */
+    private fun recordFailure(key: StickerKey) {
+        failures.remove(key)
+        failures.add(key)
+        while (failures.size > MAX_FAILURES) failures.remove(failures.first())
+    }
+
+    /** Failures currently remembered, for the retention tests. */
+    internal val failureCount: Int get() = failures.size
 
     /** Clears an earlier failure and downloads again, for an explicit tap. */
     suspend fun retry(key: StickerKey): LoadedSticker<I>? {
@@ -258,4 +268,9 @@ class StickerAssetCache<I : Any>(
             rethrowIfCancellation(throwable)
             null
         }
+
+    private companion object {
+        /** Enough for every broken sticker a reader scrolls past; an evicted one is simply tried again. */
+        const val MAX_FAILURES = 256
+    }
 }

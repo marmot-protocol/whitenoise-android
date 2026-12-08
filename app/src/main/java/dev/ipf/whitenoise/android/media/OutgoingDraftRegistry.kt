@@ -57,6 +57,17 @@ internal class OutgoingDraftRegistry(
         if (!account.isNullOrEmpty()) drafts(account, conversation).retain(picks)
     }
 
+    /**
+     * Drops every conversation of [account] once the account is signed out or wiped, so its entries do not outlive it.
+     * Nothing of the account decodes after that, so no draft needs retiring.
+     */
+    fun forgetAccount(account: String) {
+        conversations.keys.removeIf { (owner, _) -> owner == account }
+    }
+
+    /** How many conversations hold drafts, for the retention tests. */
+    internal val conversationCount: Int get() = conversations.size
+
     /** [conversation]'s drafts for [account], made on first use with retirement into that conversation's domain. */
     private fun drafts(
         account: String,

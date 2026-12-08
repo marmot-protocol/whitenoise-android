@@ -129,7 +129,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -1466,7 +1465,7 @@ class WhiteNoiseAppState private constructor(
     internal val attachmentUserActions = AttachmentUserActions(mutationsScope)
 
     /** Attachments whose download the reader started and MDK parked for storage, for this process only. */
-    internal val readerParkedDownloads: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    internal val readerParkedDownloads = ScopedSet<String>(accountScopedCaches, "readerParkedDownloads", 256)
 
     internal val attachmentOpens =
         AttachmentOpenCoordinator(

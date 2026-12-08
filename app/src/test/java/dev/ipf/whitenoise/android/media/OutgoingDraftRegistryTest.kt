@@ -38,6 +38,21 @@ class OutgoingDraftRegistryTest {
         assertEquals(listOf(sent), retired)
     }
 
+    /** Signing an account out drops only its conversations, and the ones that remain keep their drafts. */
+    @Test
+    fun forgettingAnAccountDropsOnlyItsConversations() {
+        val kept = registry.domain("other-account", GROUP, "slot-a")
+        registry.domain(ACCOUNT, GROUP, "slot-a")
+        registry.domain(ACCOUNT, "other-group", "slot-a")
+        assertEquals(3, registry.conversationCount)
+
+        registry.forgetAccount(ACCOUNT)
+
+        assertEquals(1, registry.conversationCount)
+        assertEquals(kept, registry.domain("other-account", GROUP, "slot-b"))
+        assertEquals(1, registry.conversationCount)
+    }
+
     private companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"
