@@ -120,6 +120,17 @@ class FocusedMessageLiftCoverageTest {
         composeRule.runOnIdle { assertEquals(1, dismissals) }
     }
 
+    /** Reduced motion snaps at both ends and still returns a drawn source to the transcript. */
+    @Test
+    fun reducedMotionSnapsToTheMenuAndReturnsToTheSource() {
+        mountLift(motionEnabled = false)
+        val original = pictureBounds()
+        composeRule.runOnIdle { previewReady = true }
+        assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
+        composeRule.runOnIdle { surface.dismiss() }
+        assertEquals(original, pictureBounds())
+    }
+
     private fun replyAction(): FocusedMessageAction =
         FocusedMessageAction(
             label = "Reply",
@@ -130,12 +141,12 @@ class FocusedMessageLiftCoverageTest {
             onClick = { error("A command must not run while its preview is pending") },
         )
 
-    private fun mountLift() {
+    private fun mountLift(motionEnabled: Boolean = true) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides motionEnabled) {
                 val press = remember { MessageBubblePressState() }
                 val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
-                val lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled = true) }
+                val lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled) }
                 surface = rememberFocusedMessagePopupMotion(lift, onDismiss = {})
                 PrepareFocusedLift(lift, stackVisible = previewReady, hasPreview = true)
                 Box(Modifier.size(240.dp, 280.dp).background(Color.Black).testTag("lift-fixture")) {

@@ -47,10 +47,11 @@ internal class FocusedMessageLift(
     fun dismiss(progress: Float) {
         val destination = target ?: return
         if (!ready || exit != null || progress <= 0f) return
+        val drawnSource = source?.takeIf { it.drawingWidth > 0 }
         exit =
             FocusedLiftExit(
                 start = frame(destination, progress),
-                landing = source?.bounds()?.takeIf { motionEnabled && origin != null },
+                landing = drawnSource?.bounds()?.takeIf { !motionEnabled || origin != null },
                 progress = progress,
             )
     }
