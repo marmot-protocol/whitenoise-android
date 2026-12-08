@@ -42,7 +42,7 @@ private fun WhiteNoiseAppState.stagedFileUploadSpiller() =
             withContext(NonCancellable) {
                 // A spill that throws still answers, so its send never stays marked as spilling.
                 val spilled =
-                    runCatching {
+                    runCatchingCancellable {
                         withContext(Dispatchers.IO) {
                             val batchCiphertextBytes = nativeFileBackedSendLimits()?.batchCiphertextBytes
                             batchCiphertextBytes?.let {
