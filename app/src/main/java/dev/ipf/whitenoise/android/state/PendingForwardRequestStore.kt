@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,79 +59,59 @@ internal interface PendingForwardRequestStore {
 }
 
 /**
- * Serializes store access before dispatching blocking encryption and disk
- * work, including first-use store creation, so a newer request or dismissal
- * always lands after an in-flight write instead of being overwritten by stale work.
+ * Runs blocking encryption and disk work, including first-use store creation, on [ioDispatcher], which must run
+ * one task at a time in dispatch order. A newer request or dismissal then always lands after an in-flight write
+ * instead of being overwritten by stale work. Nothing is held on the caller's dispatcher, so a caller whose
+ * dispatcher stops running cannot block later work.
  */
 internal class SerializedPendingForwardRequestStore(
     delegateProvider: () -> PendingForwardRequestStore,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcher: CoroutineDispatcher = processLane,
 ) {
     private val delegate by lazy(delegateProvider)
 
     /** Wraps an already-owned store without changing its existing lifetime. */
     constructor(
         delegate: PendingForwardRequestStore,
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ioDispatcher: CoroutineDispatcher = processLane,
     ) : this({ delegate }, ioDispatcher)
 
-    /** Serializes one save behind the process mutex on the IO dispatcher. */
+    /** Serializes one save on the process lane. */
     suspend fun save(
         request: PendingForwardRequest,
         requireExistingId: Boolean = false,
     ): Boolean =
-        serialized {
-            if (requireExistingId && delegate.load()?.requestId != request.requestId) return@serialized false
+        withContext(ioDispatcher) {
+            if (requireExistingId && delegate.load()?.requestId != request.requestId) return@withContext false
             delegate.save(request).also { saved ->
                 if (!saved) delegate.clear()
             }
         }
 
-    /** Serializes one load behind the process mutex on the IO dispatcher. */
-    suspend fun load(): PendingForwardRequest? = serialized { delegate.load() }
+    /** Serializes one load on the process lane. */
+    suspend fun load(): PendingForwardRequest? = withContext(ioDispatcher) { delegate.load() }
 
-    /** Serializes one id-matched removal behind the process mutex. */
+    /** Serializes one id-matched removal on the process lane. */
     suspend fun remove(requestId: String) {
-        serialized { delegate.remove(requestId) }
+        withContext(ioDispatcher) { delegate.remove(requestId) }
     }
 
-    /** Removes the still-current entry under the save lock only after its owner predicate authorizes deletion. */
+    /** Removes the still-current entry on the process lane only after its owner predicate authorizes deletion. */
     suspend fun removeIf(shouldRemove: (PendingForwardRequest) -> Boolean): Boolean =
-        serialized {
-            val request = delegate.load()?.takeIf(shouldRemove) ?: return@serialized false
+        withContext(ioDispatcher) {
+            val request = delegate.load()?.takeIf(shouldRemove) ?: return@withContext false
             delegate.remove(request.requestId)
             true
         }
 
-    /** Serializes an unconditional clear behind the process mutex. */
+    /** Serializes an unconditional clear on the process lane. */
     suspend fun clear() {
-        serialized { delegate.clear() }
-    }
-
-    /**
-     * Takes the process mutex in the caller's order, then runs [block] and releases the mutex on the IO
-     * dispatcher, so the release never waits for the caller's dispatcher to run again.
-     */
-    private suspend fun <T> serialized(block: () -> T): T {
-        processMutex.lock()
-        var held = true
-        try {
-            return withContext(ioDispatcher) {
-                try {
-                    block()
-                } finally {
-                    held = false
-                    processMutex.unlock()
-                }
-            }
-        } finally {
-            if (held) processMutex.unlock()
-        }
+        withContext(ioDispatcher) { delegate.clear() }
     }
 
     private companion object {
         /** Shared across Activity recreation because old cancelled I/O can outlive its wrapper. */
-        val processMutex = Mutex()
+        val processLane = Dispatchers.IO.limitedParallelism(1)
     }
 }
 

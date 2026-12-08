@@ -23,9 +23,9 @@ import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PendingForwardStoreInitializationTest {
-    /** A caller whose dispatcher stops running, like a dropped test looper, cannot strand the process lock. */
+    /** Callers whose dispatcher stops running, like a dropped test looper, cannot block later store work. */
     @Test
-    fun lockReleaseDoesNotWaitForTheCallersDispatcher() =
+    fun stalledCallersDoNotBlockLaterStoreWork() =
         runTest {
             val saved = AtomicReference<PendingForwardRequest?>()
             val delegate =
@@ -41,7 +41,9 @@ class PendingForwardStoreInitializationTest {
             val store = SerializedPendingForwardRequestStore(delegate, StandardTestDispatcher(testScheduler))
             val request = PendingForwardRequest("1", "alice", "chat", emptyList(), null, emptyList())
             val stalledCaller = TestCoroutineScheduler()
-            CoroutineScope(StandardTestDispatcher(stalledCaller)).launch { store.save(request) }
+            val stalledScope = CoroutineScope(StandardTestDispatcher(stalledCaller))
+            stalledScope.launch { store.save(request) }
+            stalledScope.launch { store.remove("queued behind the save") }
             stalledCaller.runCurrent()
             runCurrent()
             assertEquals(request, withTimeout(1_000) { store.load() })
