@@ -415,7 +415,7 @@ class ConversationMediaViewerProductionPathTest {
     @Test
     fun pendingImagePageCanRestoreHiddenChrome() {
         val fixture = fixture(DIRECT_MESSAGE_ID)
-        var chromeToggleCount = 0
+        var chromeToggleCount by mutableStateOf(0)
         composeRule.setContent {
             ViewerPage(
                 controller = fixture.controller,
@@ -427,15 +427,15 @@ class ConversationMediaViewerProductionPathTest {
                 onScaleChange = {},
                 onOffsetChange = {},
                 mine = false,
-                isCurrent = true,
+                isCurrent = chromeToggleCount == 0,
                 onChromeToggle = { chromeToggleCount++ },
+                imageBytes = { kotlinx.coroutines.awaitCancellation() },
             )
         }
 
         composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).performTouchInput { click() }
         composeRule.mainClock.advanceTimeBy(500L)
-        composeRule.waitForIdle()
-
+        composeRule.awaitViewerImageWorkIdle()
         composeRule.runOnIdle { assertEquals(1, chromeToggleCount) }
     }
 

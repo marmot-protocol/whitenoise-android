@@ -1796,13 +1796,8 @@ class WhiteNoiseAppState private constructor(
             refreshAccountUnreadCount(accountRef)
         }
 
-    // Single source of truth for notification suppression: whether an Activity
-    // is on screen, plus the conversation that will be suppressed only while it
-    // is foreground-visible. The active conversation is scoped to its account so
-    // viewing a shared group under one account doesn't mute the other account's
-    // alerts. Lifecycle transitions (foreground/background/task-removed) live
-    // on the value type so the foreground gate and active-chat reset cannot
-    // drift across the separate places that update them (issue #821).
+    // One snapshot owns app and chat visibility. The account scopes suppression to the viewed chat.
+    // Task removal clears ownership even when a background service keeps this state alive (#821).
     @Volatile
     internal var suppression = NotificationSuppression()
     private val conversationReadVisibilityState = mutableStateOf(suppression)
@@ -1811,9 +1806,19 @@ class WhiteNoiseAppState private constructor(
     internal val conversationReadVisibility: State<NotificationSuppression>
         get() = conversationReadVisibilityState
 
-    /** Publishes shared visibility to notifications, visible reads and dictation diagnostics. */
+    /** Publishes a foreground or route transition and retires posts captured under the old state. */
     private fun updateNotificationSuppression(next: NotificationSuppression) {
         if (next != suppression) notificationPostEpoch.advance()
+        publishNotificationSuppression(next)
+    }
+
+    /** Updates chat visibility while retaining the foreground session and queued posts for other chats. */
+    internal fun setConversationHostVisible(visible: Boolean) {
+        publishNotificationSuppression(suppression.copy(conversationHostStopped = !visible))
+    }
+
+    /** Publishes shared visibility to the platform write guard, visible reads and dictation diagnostics. */
+    private fun publishNotificationSuppression(next: NotificationSuppression) {
         suppression = next
         conversationReadVisibilityState.value = next
         dictationDiagnosticLifecycle.originVisibility({ conversationDictation }) {
@@ -4313,12 +4318,7 @@ class WhiteNoiseAppState private constructor(
         foreground: Boolean,
         dismissRetainedVisibleConversation: Boolean = true,
     ) {
-        // Backgrounding flips off suppression without forgetting the still-open
-        // chat; returning to the same Activity then resumes foreground
-        // suppression without waiting for an unchanged Compose effect to re-run.
-        // Task removal is the destructive lifecycle edge that clears the open
-        // chat entirely, via onTaskRemoved(), so a foreground-service-kept
-        // process cannot keep silencing that chat after the UI is gone (#821).
+        // Retain the open chat across backgrounding so visibility can resume without recomposition.
         updateNotificationSuppression(if (foreground) suppression.onForeground() else suppression.onBackground())
         AppUpdateForegroundState.isForeground = foreground
         if (!foreground) pushWakeRecovery.transferUnownedPushWakeRecovery()
@@ -4375,7 +4375,7 @@ class WhiteNoiseAppState private constructor(
     private fun dismissVisibleConversationNotifications() {
         val target =
             visibleConversationDismissalTarget(
-                appInForeground = appInForeground,
+                appInForeground = suppression.conversationHostInForeground,
                 appLockScreenVisible = appLock.screenVisible,
                 activeAccountRef = activeConversationAccountRef,
                 groupIdHex = activeConversationGroupIdHex,
