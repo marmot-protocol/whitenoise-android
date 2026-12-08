@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -158,11 +159,15 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
 
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnIdle { surface.dismiss() }
+        composeRule.runOnIdle {
+            surface.dismiss()
+            Snapshot.sendApplyNotifications()
+        }
         composeRule.mainClock.advanceTimeUntil(timeoutMillis = 500) { surface.presence.value <= 0f }
         composeRule.runOnIdle {
             assertFalse("dismissal waits for the return frame's handoff", dismissed)
             sourceTop = 168.dp
+            Snapshot.sendApplyNotifications()
         }
         repeat(10) {
             composeRule.mainClock.advanceTimeByFrame()
