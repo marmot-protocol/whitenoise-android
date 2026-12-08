@@ -120,8 +120,8 @@ class QuarantinedGroupsScreenTest {
         assertEquals(emptyList<String>(), actions)
     }
 
-    /** Retry stays for the five earlier reasons, a failed rewind restore withholds it. */
-    @Test fun onlyRewindRestoreFailureWithholdsRetry() {
+    /** Recovery is offered only when the current account session can retry validation. */
+    @Test fun retryAvailabilityMatchesEachReason() {
         val expected =
             mapOf(
                 AppGroupHydrationQuarantineReasonFfi.OPEN_MLS_LOAD_FAILED to true,
@@ -130,9 +130,20 @@ class QuarantinedGroupsScreenTest {
                 AppGroupHydrationQuarantineReasonFfi.GROUP_RECORD_LOAD_FAILED to true,
                 AppGroupHydrationQuarantineReasonFfi.PENDING_COMMIT_RECOVERY_FAILED to true,
                 AppGroupHydrationQuarantineReasonFfi.REWIND_RESTORE_FAILED to false,
+                AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE to false,
             )
         assertEquals(AppGroupHydrationQuarantineReasonFfi.entries.toSet(), expected.keys)
         expected.forEach { (reason, retryable) -> assertEquals(reason.name, retryable, quarantineRetryable(reason)) }
+    }
+
+    /** Unsupported encryption gets its own guidance on the screen without a recovery action. */
+    @Test fun unsupportedEncryptionShowsGuidanceWithoutRetry() {
+        val row = QuarantinedGroupRow("a".repeat(64), AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE)
+        content(QuarantinedGroupsUiState(loaded = true, rows = listOf(row)))
+        compose
+            .onNodeWithText("This version of White Noise does not support this group’s encryption.")
+            .assertIsDisplayed()
+        compose.onNodeWithTag("quarantine.recover").assertDoesNotExist()
     }
 
     @Test fun activeRecoveryDisablesBothRefreshAndAnotherRetry() {
