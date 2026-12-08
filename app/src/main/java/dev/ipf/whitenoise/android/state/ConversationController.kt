@@ -678,7 +678,7 @@ class ConversationController(
     internal suspend fun <T> withMutationLockResult(
         defaultValue: T,
         block: suspend () -> T,
-    ): T = mutationPresentation.runIfIdle(defaultValue, block)
+    ): T = mutationPresentation.runIfIdle(defaultValue, block = block)
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
