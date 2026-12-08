@@ -394,8 +394,8 @@ on:
 # Cancel superseded runs on the same ref so a force-push or rapid re-push does
 # not pile up redundant (and expensive) emulator runs.
 concurrency:
-  group: ${{ inputs.physical_fixture_sha && format('android-physical-attachment-apks-{0}', github.run_id) || github.event_name == 'workflow_dispatch' && inputs.media_startup_trace && 'android-media-startup-trace' || github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && 'android-maestro-pilot' || format('android-instrumented-{0}-{1}-{2}', github.workflow, github.ref, inputs.mdk_preview_qualification && 'mdk-signed-preview' || inputs.mdk_qualification && 'mdk-qualification' || inputs.outbound_share_only && format('outbound-share-{0}', inputs.outbound_share_api) || inputs.range_selection_only && 'range-selection' || inputs.connected_shards && 'sharded' || inputs.responsiveness_only && 'responsiveness' || 'standard') }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace || inputs.mdk_qualification || inputs.mdk_preview_qualification)) }}
+  group: ${{ inputs.physical_fixture_sha && format('android-physical-attachment-apks-{0}', github.ref) || github.event_name == 'workflow_dispatch' && inputs.media_startup_trace && 'android-media-startup-trace' || github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && 'android-maestro-pilot' || format('android-instrumented-{0}-{1}-{2}', github.workflow, github.ref, inputs.mdk_preview_qualification && 'mdk-signed-preview' || inputs.mdk_qualification && 'mdk-qualification' || inputs.outbound_share_only && format('outbound-share-{0}', inputs.outbound_share_api) || inputs.range_selection_only && 'range-selection' || inputs.connected_shards && 'sharded' || inputs.responsiveness_only && 'responsiveness' || 'standard') }}
+  cancel-in-progress: ${{ inputs.physical_fixture_sha != '' || !(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace || inputs.mdk_qualification || inputs.mdk_preview_qualification)) }}
 
 permissions:
   contents: read
@@ -430,9 +430,9 @@ jobs:
             :app:assembleDevZapstoreDebug :app:assembleDevZapstoreDebugAndroidTest --no-daemon
           shopt -s nullglob
           app_apks=(app/build/{outputs,intermediates}/apk/devZapstore/debug/*arm64-v8a*.apk)
-          test_apks=(app/build/outputs/apk/androidTest/devZapstore/debug/*.apk)
+          test_apks=(app/build/{outputs,intermediates}/apk/androidTest/devZapstore/debug/*.apk)
           [[ ${#app_apks[@]} == 1 && ${#test_apks[@]} == 1 ]]
-          mkdir build/physical-attachment-apks
+          mkdir -p build/physical-attachment-apks
           cp "${app_apks[0]}" build/physical-attachment-apks/app.apk
           cp "${test_apks[0]}" build/physical-attachment-apks/test.apk
           cp app/src/main/marmotkit/MARMOT_VERSION build/physical-attachment-apks/

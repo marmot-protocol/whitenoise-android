@@ -219,7 +219,7 @@ class HostedStartupTraceTests(unittest.TestCase):
         workflow=(ROOT/'.github/workflows/android-instrumented.yml').read_text()
         marker='      - name: Reject incompatible startup trace inputs\n'
         condition=workflow.split(marker,1)[1].splitlines()[0].strip().removeprefix('if: ')
-        defaults=dict(media_trace_target='healthy',range_selection_only=False,media_startup_trace=True,media_sandbox_only=True,media_sandbox_api='30',
+        defaults=dict(physical_fixture_sha='',media_trace_target='healthy',range_selection_only=False,media_startup_trace=True,media_sandbox_only=True,media_sandbox_api='30',
                       maestro_pilot=False,responsiveness_only=False,outbound_share_only=False,
                       mdk_adoption_only=False,mdk_qualification=False,mdk_preview_qualification=False,
                       review_demo_e2e=False,document_provider_matrix=False)
@@ -230,7 +230,7 @@ class HostedStartupTraceTests(unittest.TestCase):
                 """Normalize the selected workflow expression for comparison without replacing its admission conditions."""
                 text=text.strip().removeprefix('${{').removesuffix('}}').replace('&&',' and ').replace('||',' or ')
                 return re.sub(r'!(?!=)','not ',text).strip()
-            context=dict(github=SimpleNamespace(event_name=event),
+            context=dict(github=SimpleNamespace(event_name=event,ref='refs/heads/develop'),
                 inputs=SimpleNamespace(**{**values,'maestro_suite':'onboarding'}),job=SimpleNamespace(status=status),
                 always=lambda:True,startsWith=lambda text,prefix:text.startswith(prefix),
                 success=lambda:status=='success',failure=lambda:status=='failure',
@@ -618,7 +618,7 @@ ET.ElementTree(suite).write(out/'results.xml')
         self.assertIn("inputs.media_trace_target || 'healthy'",workflow)
         self.assertIn("RETAIN_STARTUP_TRACE: ${{ inputs.media_startup_trace && inputs.media_trace_target != 'av' }}",workflow)
         self.assertIn("inputs.media_startup_trace && 'android-media-startup-trace'",workflow)
-        self.assertIn("cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace",workflow)
+        self.assertIn("!(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace",workflow)
         # YAML and source contracts only; GitHub expression execution is not simulated.
 
 
@@ -667,7 +667,7 @@ ET.ElementTree(suite).write(out/'results.xml')
                                      '&& !inputs.mdk_preview_qualification'},
          'mdk-signed-preview': {'if': "github.event_name == 'workflow_dispatch' && "
                                       'inputs.mdk_preview_qualification'}}
-        defaults=dict(media_trace_target='healthy',media_startup_trace=False,media_sandbox_only=False,
+        defaults=dict(physical_fixture_sha='',media_trace_target='healthy',media_startup_trace=False,media_sandbox_only=False,
                       media_sandbox_api='30',range_selection_only=False,maestro_pilot=False,
                       responsiveness_only=False,outbound_share_only=False,mdk_adoption_only=False,
                       mdk_qualification=False,mdk_preview_qualification=False,review_demo_e2e=False,
@@ -684,7 +684,8 @@ ET.ElementTree(suite).write(out/'results.xml')
                 always=lambda:True,cancelled=lambda:cancelled,runtime_build_result=runtime_build_result,
                 startsWith=lambda text,prefix:text.startswith(prefix))
             if changes_output is None:
-                allowed=eval(normalized(current['changes']['steps'][0]['env']['TRACE_MODE_VALID']),{'__builtins__':{}},context)
+                allowed=not values.get('physical_fixture_sha') and eval(
+                    normalized(current['changes']['steps'][0]['env']['TRACE_MODE_VALID']),{'__builtins__':{}},context)
                 changes_output='true' if allowed else ''
             context['needs']=SimpleNamespace(changes=SimpleNamespace(outputs=SimpleNamespace(
                 connected='true',attachment_fixture='true',media_trace_allowed=changes_output,
@@ -706,7 +707,17 @@ ET.ElementTree(suite).write(out/'results.xml')
                         with self.subTest(event=event,draft=draft,target=target,values=values,job='instrumented-required-cases'):
                             self.assertEqual(evaluate(current['instrumented-required-cases']['if'],event,draft,media_trace_target=target,**values),
                                              event=='push' and evaluate(current['instrumented']['if'],event,draft,media_trace_target=target,**values))
-        self.assertEqual(set(current)-set(before),{'instrumented-required-cases'})
+        physical_job = 'physical-attachment-apks'
+        self.assertEqual(set(current)-set(before),{'instrumented-required-cases', physical_job})
+        self.assertNotIn('needs', current[physical_job])
+        for event in ('workflow_dispatch', 'pull_request', 'push', 'schedule'):
+            self.assertFalse(evaluate(current[physical_job]['if'], event))
+            self.assertEqual(evaluate(current[physical_job]['if'], event, physical_fixture_sha='a'*40),
+                             event == 'workflow_dispatch')
+        for selected in cases:
+            for job in current:
+                self.assertEqual(evaluate(current[job]['if'], physical_fixture_sha='a'*40, **selected),
+                                 job == physical_job, (job, selected))
         self.assertFalse(evaluate(current['instrumented-required-cases']['if'],'push',cancelled=True))
         valid=dict(media_trace_target='av',media_startup_trace=True,media_sandbox_only=True)
         for api in ['30','36']:
@@ -744,9 +755,9 @@ ET.ElementTree(suite).write(out/'results.xml')
                     'GITHUB_OUTPUT':str(output)},capture_output=True)
                 self.assertEqual(run.returncode,expected)
                 self.assertEqual(output.read_text() if output.exists() else '', 'allowed=true\n' if expected==0 else '')
-        # Every consumer names changes directly; the independent signed preview never consumes its output.
+        # Ordinary consumers name changes directly. Both isolated APK lanes are independent.
         for job in current:
-            if job in ('changes','mdk-signed-preview'):continue
+            if job in ('changes','mdk-signed-preview',physical_job):continue
             needs=current[job]['needs']
             self.assertIn('changes',[needs] if isinstance(needs,str) else needs)
             self.assertFalse(evaluate(current[job]['if'],changes_output=''))
