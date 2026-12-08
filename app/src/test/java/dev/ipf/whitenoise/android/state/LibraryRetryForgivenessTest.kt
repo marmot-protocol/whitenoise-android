@@ -5,7 +5,7 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import org.junit.After
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -16,8 +16,8 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 
 /**
- * A Retry from a viewer whose controller never loaded its timeline, as the media library's are, still lifts the
- * retried content's decode quarantine: the reference is found in MDK's attachment history instead (#4902).
+ * A Retry from a viewer whose controller never loaded its timeline, as the media library's are, lifts the retried
+ * content's decode quarantine before the viewer reloads it (#4902).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -36,7 +36,7 @@ class LibraryRetryForgivenessTest {
         fixture.close()
     }
 
-    /** The retried image decodes again at once, and content the Retry did not name stays quarantined. */
+    /** The retried image is forgiven by the time the viewer reloads it, and content the Retry did not name is not. */
     @Test
     fun aRetryFromAnUnloadedTimelineForgivesTheContent() {
         val controller =
@@ -52,13 +52,21 @@ class LibraryRetryForgivenessTest {
         try {
             assertTrue("the library controller has no loaded rows", controller.messageById.isEmpty())
 
-            controller.retryAttachmentTransfer(request(0).messageIdHex, 0, onAccepted = {}, onFailure = {})
+            var refusedAtReload: Boolean? = null
+            val admitted =
+                controller.retryAttachmentTransfer(
+                    request(0).messageIdHex,
+                    0,
+                    onAccepted = { refusedAtReload = ledger.refused(retried, 0L) },
+                    onFailure = {},
+                )
+            assertTrue("the Retry is admitted", admitted)
 
             val deadline = System.nanoTime() + Duration.ofSeconds(WAIT_SECONDS).toNanos()
-            while (ledger.refused(retried, 0L) && System.nanoTime() < deadline) {
+            while (refusedAtReload == null && System.nanoTime() < deadline) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(STEP_MILLIS))
             }
-            assertFalse("the retried content decodes again", ledger.refused(retried, 0L))
+            assertEquals("the retried content decodes again when the viewer reloads", false, refusedAtReload)
             assertTrue("other content stays quarantined", ledger.refused(other, 0L))
         } finally {
             controller.onCleared()

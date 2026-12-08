@@ -23,20 +23,16 @@ fun ConversationController.mediaReferencesFor(record: AppMessageRecordFfi): List
 }
 
 /**
- * Lifts the decode quarantine of the content a deliberate Retry targets, so it decodes again at once (#4902). A
- * controller that never loaded its timeline, such as the media library's, finds the reference in MDK's history.
+ * Lifts the decode quarantine of a loaded row's content a deliberate Retry targets, so it decodes again at once
+ * (#4902). A row this controller never loaded, such as the media library's, is forgiven by Retry admission instead,
+ * which finds it in MDK's history before the viewer reloads it.
  */
 internal fun ConversationController.forgiveRetriedAttachment(
     messageIdHex: String,
     attachmentIndex: Int,
-    request: AttachmentTransferRequest,
 ) {
-    val loaded = messageById[messageIdHex]?.let { attachmentsFor(it) }?.firstOrNull { it.index == attachmentIndex }
-    if (loaded != null) {
-        MediaRefusalLedger.forgive(loaded.value.plaintextSha256)
-    } else {
-        appState.launchMutation {
-            appState.resolveAttachmentReference(request)?.let { MediaRefusalLedger.forgive(it.plaintextSha256) }
-        }
-    }
+    messageById[messageIdHex]
+        ?.let { attachmentsFor(it) }
+        ?.firstOrNull { it.index == attachmentIndex }
+        ?.let { MediaRefusalLedger.forgive(it.value.plaintextSha256) }
 }

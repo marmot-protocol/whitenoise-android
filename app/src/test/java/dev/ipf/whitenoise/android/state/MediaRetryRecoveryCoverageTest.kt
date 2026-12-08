@@ -15,17 +15,23 @@ import org.junit.Test
  * `ConversationAttachmentRetryRecoveryTest` and `MediaViewerVideoControlsScreenshotTest` own the behavior.
  */
 class MediaRetryRecoveryCoverageTest {
-    /** The Retry action is the one production path that forgives a refused content, loaded or found in history. */
+    /**
+     * Only a deliberate Retry forgives a refused content: the action forgives a loaded row before admission, and Retry
+     * admission forgives a row it finds in MDK's history before the Retry is accepted and the viewer reloads.
+     */
     @Test
     fun onlyAnExplicitRetryForgivesARefusal() {
         val retry = appModuleSource(ACTIONS).functionBody("retryAttachmentTransfer")
-        assertTrue("Retry must lift the retried content's refusal", "forgiveRetriedAttachment(" in retry)
-        val forgivers = filesCalling("MediaRefusalLedger.forgive(")
-        assertEquals("only Retry's helper forgives", listOf("ConversationAttachments.kt"), forgivers)
+        assertTrue("Retry must lift a loaded row's refusal", "forgiveRetriedAttachment(" in retry)
+        val forgivers = listOf("ConversationAttachments.kt", "NativeAttachmentDemand.kt")
+        assertEquals("only Retry forgives", forgivers, filesCalling("MediaRefusalLedger.forgive("))
         val helperCallers = filesCalling("forgiveRetriedAttachment(")
         assertEquals("only Retry calls the helper", listOf("AttachmentControllerActions.kt"), helperCallers)
-        val helper = appModuleSource("$STATE/ConversationAttachments.kt").functionBody("forgiveRetriedAttachment")
-        assertTrue("an unloaded timeline resolves the reference", "resolveAttachmentReference(" in helper)
+        val admission = appModuleSource("$STATE/NativeAttachmentDemand.kt").functionBody("requestAttachmentRetry")
+        val forgive = admission.indexOf("MediaRefusalLedger.forgive(it.reference.plaintextSha256)")
+        assertTrue("admission must forgive a row found in history", forgive >= 0)
+        assertTrue("before the native demand", forgive < admission.indexOf("requestNativeInteractiveAttachment("))
+        assertEquals("only Retry admits", listOf("AppState.kt"), filesCalling("requestAttachmentRetry("))
     }
 
     /** A cached native state read expires with the media cache revision and is dropped by Retry and Cancel. */

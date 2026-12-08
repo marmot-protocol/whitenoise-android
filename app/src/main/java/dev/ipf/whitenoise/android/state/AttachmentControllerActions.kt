@@ -47,7 +47,7 @@ internal fun ConversationController.retryAttachmentTransfer(
     val token = appState.attachmentOpens.beginUserAction()
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
-    forgiveRetriedAttachment(messageIdHex, attachmentIndex, request)
+    forgiveRetriedAttachment(messageIdHex, attachmentIndex)
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
