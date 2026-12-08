@@ -1,0 +1,26 @@
+package dev.ipf.whitenoise.android.state
+
+import android.hardware.biometrics.BiometricManager
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+@PullRequestDeviceSmoke
+class AppLockCredentialAvailabilityDeviceTest {
+    @Test
+    fun credentialAvailabilityMatchesPlatform() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val platform = checkNotNull(context.getSystemService(BiometricManager::class.java))
+        val authenticators =
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
+        assertEquals(
+            platform.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS,
+            isAppLockCredentialAvailable(context),
+        )
+    }
+}
