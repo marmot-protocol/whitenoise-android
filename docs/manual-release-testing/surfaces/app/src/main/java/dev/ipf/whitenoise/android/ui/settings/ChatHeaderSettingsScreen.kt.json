@@ -54,7 +54,15 @@
       {
         "surface": "R.string.agent_session_title_default",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatHeaderSettingsScreen.kt",
-        "anchor": "R.string.agent_session_title_default)",
+        "anchor": "R.string.agent_session_title_default",
+        "test_ids": [
+          "CON-099"
+        ]
+      },
+      {
+        "surface": "R.string.agent_session_title_default_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatHeaderSettingsScreen.kt",
+        "anchor": "R.string.agent_session_title_default_subtitle",
         "test_ids": [
           "CON-099"
         ]

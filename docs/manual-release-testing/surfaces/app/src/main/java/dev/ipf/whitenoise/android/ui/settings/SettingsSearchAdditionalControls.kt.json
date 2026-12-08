@@ -867,6 +867,14 @@
         "test_ids": [
           "SET-042"
         ]
+      },
+      {
+        "surface": "setting:agent_session_title_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.agent_session_title_default",
+        "test_ids": [
+          "CON-099"
+        ]
       }
     ],
     "composable_surfaces": [
