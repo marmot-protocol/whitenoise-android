@@ -109,5 +109,11 @@ class ConversationAutoReadResumeTest {
         id: String,
         timelineOrder: ULong,
         recordedAt: ULong = timelineOrder,
-    ): TimelineMessage = ConversationCoreRecords.receivedRow(id, "text-$id", recordedAt = recordedAt, timelineOrder = timelineOrder)
+    ): TimelineMessage =
+        ConversationCoreRecords.receivedRow(
+            id,
+            "text-$id",
+            recordedAt = recordedAt,
+            timelineOrder = timelineOrder,
+        )
 }
