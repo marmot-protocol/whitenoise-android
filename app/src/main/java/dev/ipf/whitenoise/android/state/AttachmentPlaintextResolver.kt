@@ -55,7 +55,8 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
  *
  * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
  * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
- * [onCacheMiss] precedes acquisition, never a retained read.
+ * [onCacheMiss] precedes acquisition, never a retained read. The request's Cancel ticket is taken before the cache
+ * probes, so a Cancel made while they run also refuses every native admission and shared owner the request would use.
  */
 @Suppress(
     "UnusedParameter",
@@ -75,7 +76,6 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     val openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext? =
         { qualified -> openNativeAttachment(qualified, nativeReadBudget) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
-    // Taken before the cache probes, so a Cancel made while they run drops this request's native admissions too.
     val ticket = attachmentUserActions.ticket()
     promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent)
     return diagnostics.recordAttachmentFetchOutcome {
@@ -107,9 +107,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     }
                 }
             },
-            cacheMemory = { bytes ->
-                withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) }
-            },
+            cacheMemory = { bytes -> withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } },
             clearInteractiveIntent = {
                 clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
             },
@@ -227,17 +225,21 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
     promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent, ticket)
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
-        memoizedAttachmentAcquisition(cacheKey, request, asked, isForegroundAutomatic(asked, demandIntent)) {
-            val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
-            val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
-            if (!hasNativeAttachment(qualifiedRequest)) {
-                // A tap that lands as this owner registers counts too, though it found no owner to promote.
-                acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
-                    downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
+        val foreground = isForegroundAutomatic(asked, demandIntent)
+        val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
+        val owner =
+            downloads.memoizedAttachmentAcquisition(cacheKey, request, asked, foreground, admissible) {
+                val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
+                val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
+                if (!hasNativeAttachment(qualifiedRequest)) {
+                    // A tap that lands as this owner registers counts too, though it found no owner to promote.
+                    acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
+                        downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
+                    }
                 }
+                AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
             }
-            AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
-        }.await()
+        owner.await()
     }
     val resolved =
         acquireOrRecoverByTap(

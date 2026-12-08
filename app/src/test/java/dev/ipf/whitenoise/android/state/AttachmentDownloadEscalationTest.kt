@@ -11,6 +11,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -19,6 +21,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -79,7 +82,10 @@ class AttachmentDownloadEscalationTest {
 
             held.first().succeed(bytes(held.first().reference.fileName))
             val admitted = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
-            fixture.awaitExplicitDemands(1)
+            // The tap's own promotion asks again, harmlessly, when it reaches the owner after the slot was granted.
+            withContext(Dispatchers.IO) {
+                withTimeout(10_000L) { while (fixture.explicitDemands.get() < 1) delay(1) }
+            }
 
             assertEquals(reference(4), admitted.reference)
             assertEquals("only the four that never queued asked automatically", 4, fixture.automaticDemands.get())
@@ -203,13 +209,17 @@ class AttachmentDownloadEscalationTest {
                 fixture.onNativeSnapshot = {}
 
                 fixture.onExplicitDemand = {}
+                // Cancel's bounded wait runs on the test clock, which jumps ahead whenever this scheduler is idle, even
+                // while MDK answers on a real thread. Keeping one task always runnable holds the clock still, so the
+                // native cancel lands before its bound instead of racing it.
+                val clock = backgroundScope.launch { while (isActive) yield() }
                 release.countDown()
-                // Cancel's acknowledgement bounds run on virtual time here, so wait for the native outcome itself.
                 withContext(Dispatchers.Default) {
                     withTimeoutOrNull(5_000L) {
                         while (!startedDownloadCancelled()) delay(5)
                     }
                 }
+                clock.cancel()
                 val started = fixture.calls.single()
                 assertTrue("the download the request started was cancelled", started.result.isCancelled)
                 assertTrue("native cancellation followed the request", fixture.cancellationObserved.isCompleted)
@@ -251,6 +261,53 @@ class AttachmentDownloadEscalationTest {
                 assertArrayEquals(bytes(reference(0).fileName), fresh.await())
             } finally {
                 release.countDown()
+            }
+        }
+
+    /**
+     * A request a Cancel superseded while it probed the caches leaves no shared download behind. With every slot busy,
+     * a fresh request for the same attachment gets its own download once a slot frees, instead of joining one that
+     * ends cancelled with the old request (#4901).
+     */
+    @Test
+    fun aCancelledRequestLeavesNoQueuedDownloadForAFreshOne() =
+        runTest(dispatcher) {
+            (1..4).forEach { index -> async { download(index, AttachmentDownloadPriority.Interactive) } }
+            val busy =
+                List(4) { withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } } }
+            val probing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            fixture.onLocalAssetProbe = {
+                probing.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            try {
+                val stale = async { runCatching { download(0, AttachmentDownloadPriority.Interactive) } }
+                runCurrent()
+                withContext(Dispatchers.IO) { probing.await(5, TimeUnit.SECONDS) }
+                fixture.onLocalAssetProbe = {}
+                fixture.state.cancelAttachmentDownload(qualifiedRequest(0))
+                runCurrent()
+                release.countDown()
+                val key = qualifiedRequest(0).cacheKey()
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000L) {
+                        while (!stale.isCompleted && !fixture.state.hasActiveAttachmentAcquisition(key)) delay(5)
+                    }
+                }
+
+                val fresh = async { download(0, AttachmentDownloadPriority.Interactive) }
+                runCurrent()
+                busy.first().succeed(bytes(reference(1).fileName))
+                val running = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+                running.succeed(bytes(reference(0).fileName))
+
+                assertArrayEquals(bytes(reference(0).fileName), fresh.await())
+                val failure = stale.await().exceptionOrNull()
+                assertTrue("ended as cancelled: $failure", failure is AttachmentTransferCancelledByUserException)
+            } finally {
+                release.countDown()
+                busy.drop(1).forEach { it.succeed(bytes("busy")) }
             }
         }
 

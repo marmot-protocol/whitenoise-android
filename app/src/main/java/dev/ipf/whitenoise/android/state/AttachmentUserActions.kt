@@ -124,6 +124,23 @@ internal class AttachmentUserActions(
         if (!owner.isActive) throw AttachmentAdmissionCancelledException()
     }
 
+    /**
+     * Records a user Cancel of [key]: download work ticketed before it is refused from here on. Called before the
+     * Cancel stops any owner, so a superseded request cannot slip a new owner in after the stop (#4901).
+     */
+    fun fence(key: String) {
+        synchronized(lock) {
+            cancelStamp += 1
+            cancelledAt[key] = cancelStamp
+        }
+    }
+
+    /** Whether download work started under [ticket] may still act for [key], no Cancel of it having come since. */
+    fun admissible(
+        key: String,
+        ticket: Long,
+    ): Boolean = synchronized(lock) { (cancelledAt[key] ?: 0L) <= ticket }
+
     /** Fences pending handoffs immediately and executes native cancellation after any admitted retry. */
     fun cancel(
         key: String,
@@ -133,8 +150,6 @@ internal class AttachmentUserActions(
         synchronized(lock) {
             val lane = lanes.getOrPut(key, ::Lane)
             val token = lane.lifetime.advance()
-            cancelStamp += 1
-            cancelledAt[key] = cancelStamp
             val previous = lane.tail
             pending.value -= key
             lateinit var owner: Deferred<Boolean>

@@ -153,16 +153,19 @@ internal class AppAttachmentDownloads(
     /**
      * Chooses and owns exactly one network path before any native or legacy acquisition starts. A later explicit tap
      * joins an automatic owner and promotes it instead of starting MarmotKit beside the already-running legacy
-     * download. A [foreground] request, one a visible bubble made, queues ahead of background automatic work.
+     * download. A [foreground] request, one a visible bubble made, queues ahead of background automatic work. Work
+     * [admissible] refuses, which a user Cancel superseded, neither joins nor registers an owner.
      */
+    @Suppress("LongParameterList") // The admission check joins the existing owner identity and priority inputs.
     internal fun memoizedAttachmentAcquisition(
         cacheKey: String,
         request: AttachmentTransferRequest,
         priority: AttachmentDownloadPriority,
         foreground: Boolean = false,
+        admissible: () -> Boolean = { true },
         block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
     ): Deferred<AttachmentAcquisitionOutcome> =
-        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground) {
+        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground, admissible) {
             val owner = this
             val queueAttempt = host.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_QUEUE_WAIT)
             try {

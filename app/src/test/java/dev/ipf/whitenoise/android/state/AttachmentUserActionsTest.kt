@@ -105,6 +105,7 @@ class AttachmentUserActionsTest {
             val admission = async { runCatching { actions.admit("file", ticket, owner) { events += "admit" } } }
             runCurrent()
             owner.cancel()
+            actions.fence("file")
             val cancellation =
                 actions.cancel("file", {
                     events += "cancel"
@@ -126,6 +127,7 @@ class AttachmentUserActionsTest {
         runTest {
             val actions = AttachmentUserActions(backgroundScope)
             val before = actions.ticket()
+            actions.fence("file")
             assertTrue(actions.cancel("file", { true }).await())
             var ran = false
 

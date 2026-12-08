@@ -2482,16 +2482,6 @@ class WhiteNoiseAppState private constructor(
         block: suspend CoroutineScope.() -> ByteArray,
     ): Deferred<ByteArray> = downloads.memoizedDownload(cacheKey, request, priority, block)
 
-    /** Chooses and owns one network path per attachment; see [AppAttachmentDownloads]. */
-    @Suppress("MaxLineLength")
-    internal fun memoizedAttachmentAcquisition(
-        cacheKey: String,
-        request: AttachmentTransferRequest,
-        priority: AttachmentDownloadPriority,
-        foreground: Boolean = false,
-        block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
-    ): Deferred<AttachmentAcquisitionOutcome> = downloads.memoizedAttachmentAcquisition(cacheKey, request, priority, foreground, block)
-
     /** Exposes only active owner lifetime, never a second retained attachment record. */
     @Suppress("MaxLineLength")
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = downloads.hasActiveAttachmentAcquisition(cacheKey)
@@ -2564,6 +2554,7 @@ class WhiteNoiseAppState private constructor(
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
         cancelMemoizedAttachmentDownload(request)
         val cacheKey = request.cacheKey()
+        attachmentUserActions.fence(cacheKey)
         downloads.inFlightAttachmentAcquisitions.cancel(cacheKey, AttachmentTransferCancelledByUserException())
         attachmentUserActions.cancel(cacheKey, { cancelNativeAttachmentBounded(request) }, onNativeResult)
         attachmentDownloadPolicyRevision += 1

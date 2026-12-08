@@ -37,15 +37,20 @@ internal class InFlightAttachmentAcquisitions(
     /**
      * Joins active work without choosing a second network path. Interactive demand promotes the queued owner, and a
      * [foreground] bubble's automatic demand only brings it to the front of the automatic queue. When an owner
-     * finishes, any such demand it never consumed is dropped, so a later owner of the key does not inherit it.
+     * finishes, any such demand it never consumed is dropped, so a later owner of the key does not inherit it. Work
+     * [admissible] refuses, since a user Cancel superseded it, throws [AttachmentTransferCancelledByUserException].
      */
     fun acquire(
         cacheKey: String,
         priority: AttachmentDownloadPriority,
         foreground: Boolean = false,
+        admissible: () -> Boolean = { true },
         block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
     ): Deferred<AttachmentAcquisitionOutcome> =
         synchronized(lock) {
+            // Checked under the lock a Cancel stops owners under, after its fence, so work the Cancel superseded can
+            // neither join an owner nor register one once the Cancel has stopped them (#4901).
+            if (!admissible()) throw AttachmentTransferCancelledByUserException()
             entries[cacheKey]?.takeIf { it.isActive }?.let { active ->
                 when {
                     // Only an explicit promotion escalates, so passive durable work keeps its pause grace.
