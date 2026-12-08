@@ -275,7 +275,7 @@ internal fun ConversationBottomBar(
                                     messageTextCopy = messageTextCopy,
                                     onCancelReply = { controller.replyingTo = null },
                                     onSend = { text, onAccepted ->
-                                        appState.sendComposerText(controller, agentActivity, text, onAccepted)
+                                        appState.sendTypedText(controller, agentActivity, text, onAccepted)
                                     },
                                     onSendWithPresentation = { text, onAccepted ->
                                         appState.launchMutation {
@@ -365,7 +365,7 @@ internal fun ConversationBottomBar(
 }
 
 /** Sends typed composer text, with the mention of the agent picked in the composer's agent menu when one applies. */
-private fun WhiteNoiseAppState.sendComposerText(
+private fun WhiteNoiseAppState.sendTypedText(
     controller: ConversationController,
     agentActivity: ConversationAgentActivity?,
     text: String,
