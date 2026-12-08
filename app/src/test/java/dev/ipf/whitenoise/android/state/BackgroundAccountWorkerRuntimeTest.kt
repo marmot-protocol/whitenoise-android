@@ -98,25 +98,12 @@ class BackgroundAccountWorkerRuntimeTest {
             private set
         var closes = 0
             private set
-        val runtime = AppMarmotRuntime("fixture", client())
+        val runtime = borrowedRuntimeFixture({ accounts }) { closes += 1 }
         val worker =
             BackgroundAccountWorkerRuntime(existingRuntime = { null }, openRuntime = {
                 opens += 1
                 runtime
             })
-
-        /** Answers the two native calls under test and rejects unexpected interactions. */
-        private fun client(): MarmotInterface =
-            Proxy.newProxyInstance(
-                MarmotInterface::class.java.classLoader,
-                arrayOf(MarmotInterface::class.java),
-            ) { _, method, _ ->
-                when (method.name) {
-                    "listAccounts" -> accounts
-                    "shutdownAndClose" -> Unit.also { closes += 1 }
-                    else -> error("unexpected native call: ${method.name}")
-                }
-            } as MarmotInterface
     }
 
     companion object {
@@ -132,4 +119,23 @@ class BackgroundAccountWorkerRuntimeTest {
                 signedOut = false,
             )
     }
+}
+
+/** Supplies real inventory contents and observes closure for worker and handoff tests. */
+internal fun borrowedRuntimeFixture(
+    accounts: () -> List<AccountSummaryFfi>,
+    onClose: () -> Unit = {},
+): AppMarmotRuntime {
+    val client =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "listAccounts" -> accounts()
+                "shutdownAndClose" -> onClose()
+                else -> error("unexpected native call: ${method.name}")
+            }
+        } as MarmotInterface
+    return AppMarmotRuntime("fixture", client)
 }

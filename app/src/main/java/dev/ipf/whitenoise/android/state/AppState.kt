@@ -37,7 +37,6 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.RuntimePolicyHooks
-import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
@@ -149,6 +148,8 @@ internal data class HostPerformanceRuntimeOwner(
     val generation: Int,
 )
 
+internal fun openMarmotRuntime(context: Context) = MarmotClient(context).let { AppMarmotRuntime(it.rootPath, it.marmot) }
+
 // NotificationManager cancellation must not run on main or wait behind the
 // long-lived listener and other blocking work on Dispatchers.IO. One ordered,
 // process-lifetime lane is sufficient because each transaction is bounded.
@@ -231,7 +232,7 @@ class WhiteNoiseAppState private constructor(
             profileRefreshRequest = null,
             identityLoginCalls = null,
             marmotAccessObserver = null,
-            marmotRuntimeFactory = ::openMarmotRuntime,
+            marmotRuntimeFactory = ::openBootstrapMarmotRuntime,
             initialMarmotRuntime = null,
             notificationSubscriber = ::subscribeToNotifications,
             notificationDispatcher = MarmotDispatchers.notification,
@@ -2837,8 +2838,7 @@ class WhiteNoiseAppState private constructor(
                 startupPerformance.stage(PerformancePhase.CLIENT_CONSTRUCTION) {
                     StartupDiagnostics.stage(StartupDiagnosticStage.ROOT_LEASE) {
                         MarmotClientRootGate.withLease {
-                            val offered = (appContext as? WhiteNoiseApplication)?.backgroundAccountWorkerRuntime
-                            (offered?.takeForBootstrap() ?: marmotRuntimeFactory(appContext)).also { runtime ->
+                            marmotRuntimeFactory(appContext).also { runtime ->
                                 // Publish before start so lifecycle consumers
                                 // and later listener retries can resolve Marmot.
                                 publishMarmotRuntime(runtime)

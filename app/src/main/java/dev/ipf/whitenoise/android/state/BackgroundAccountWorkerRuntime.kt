@@ -2,16 +2,16 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** Opens an unstarted native client with the same configuration that foreground bootstrap adopts. */
-internal fun openMarmotRuntime(context: Context): AppMarmotRuntime {
-    val client = MarmotClient(context)
-    return AppMarmotRuntime(client.rootPath, client.marmot)
+/** Selects the production bootstrap client under the same root lease used to publish it. */
+internal fun openBootstrapMarmotRuntime(context: Context): AppMarmotRuntime {
+    val app = context.applicationContext as? WhiteNoiseApplication
+    return app?.backgroundAccountWorkerRuntime?.takeForBootstrap() ?: openMarmotRuntime(context)
 }
 
 /** Shares an eligible cold preflight client with bootstrap while the requesting worker still owns its visit. */

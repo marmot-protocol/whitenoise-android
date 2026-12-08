@@ -27,9 +27,6 @@ import java.util.concurrent.TimeUnit
 /** Test seam for the existing account sweep. */
 internal typealias PerformDisappearingMessageSweep = suspend (WhiteNoiseApplication) -> Unit
 
-/** Test seam for the authoritative account preflight. */
-internal typealias HasRetentionSweepAccount = suspend (WhiteNoiseApplication) -> Boolean
-
 /** Background account work (expiry sweeps, history backups) runs only for a locally signed-in signing identity. */
 internal fun hasSignedInAccount(rows: List<AccountSummaryFfi>): Boolean = rows.any { it.isSignedInSigningAccount() }
 
@@ -41,7 +38,7 @@ internal fun hasSignedInAccount(rows: List<AccountSummaryFfi>): Boolean = rows.a
  */
 class DisappearingMessageSweepWorker : CoroutineWorker {
     private val sweepOverride: PerformDisappearingMessageSweep?
-    private val accountOverride: HasRetentionSweepAccount?
+    private val runtimeOverride: BackgroundAccountWorkerRuntime?
 
     /** WorkManager entry point using the authoritative MDK preflight and app-owned sweep. */
     constructor(
@@ -54,22 +51,18 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         appContext: Context,
         params: WorkerParameters,
         sweepOverride: PerformDisappearingMessageSweep?,
-        accountOverride: HasRetentionSweepAccount? = null,
+        runtimeOverride: BackgroundAccountWorkerRuntime? = null,
     ) : super(appContext, params) {
         this.sweepOverride = sweepOverride
-        this.accountOverride = accountOverride
+        this.runtimeOverride = runtimeOverride
     }
 
     /** Skips ineligible inventories, retries uncertain reads or sweep failures, and preserves cancellation. */
     override suspend fun doWork(): Result {
         val app = applicationContext as? WhiteNoiseApplication ?: return Result.success()
         return runCatching {
-            val override = accountOverride
-            if (override == null) {
-                app.backgroundAccountWorkerRuntime.visit(skipped = Unit) { runSweep(app) }
-            } else if (withContext(Dispatchers.Main.immediate) { override(app) }) {
-                runSweep(app)
-            }
+            val runtime = runtimeOverride ?: app.backgroundAccountWorkerRuntime
+            runtime.visit(skipped = Unit) { runSweep(app) }
             Result.success()
         }.getOrElse { error ->
             if (error is kotlin.coroutines.cancellation.CancellationException) throw error
