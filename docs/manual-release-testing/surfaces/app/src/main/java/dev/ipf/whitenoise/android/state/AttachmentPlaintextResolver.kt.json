@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentPlaintextResolver.kt",
+  "legacy_sha256": "aa1329c18d287451809f854275e7b1dca42325ba230a5b1f1e19c94fb4b18234",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Promotion of an already admitted attachment acquisition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentPlaintextResolver.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(",
+        "test_ids": [
+          "MED-024"
+        ]
+      },
+      {
+        "surface": "Canonical retained attachment resolution before acquisition admission",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentPlaintextResolver.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(",
+        "test_ids": [
+          "MED-009",
+          "MED-017",
+          "MED-023"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
