@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.notifications
 
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps notification writes under Android's per-app notification rate limit.
@@ -55,10 +57,13 @@ class NotificationPostPacer(
      */
     @VisibleForTesting
     internal suspend fun setUnpacedForTests(unpaced: Boolean) {
-        mutex.withLock {
-            unpacedForTests = unpaced
-            tokens = burstCapacity.toDouble()
-            lastRefillAtMillis = Long.MIN_VALUE
+        // A cancelled fixture still restores pacing from its finally block.
+        withContext(NonCancellable) {
+            mutex.withLock {
+                unpacedForTests = unpaced
+                tokens = burstCapacity.toDouble()
+                lastRefillAtMillis = Long.MIN_VALUE
+            }
         }
     }
 

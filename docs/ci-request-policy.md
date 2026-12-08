@@ -271,10 +271,12 @@ and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`. Pull req
 merge-queue runs and `master` pushes run the complete unit suite once, for Zapstore.
 The `master` push, nightly, manual dispatch and merge-queue runs also run that Play
 check and Play's lint, and nightly and manual dispatch runs repeat the complete unit
-suite for Play, for code that branches on the flag without a test that names it. Every complete unit suite also verifies every committed
-screenshot golden in the same execution; there are no separate screenshot test
-runners. Each suite runs as four parallel hash-selected shards, and the `coverage`
-job merges the Zapstore shards' Kover reports and checks that the shards together
+suite for Play, for code that branches on the flag without a test that names it.
+Every complete unit suite also verifies every committed screenshot golden in the
+same execution; there are no separate screenshot test runners. Each suite runs as
+four parallel shards packed by measured class duration
+(`config/unit-test-shard-weights.tsv`; unlisted classes fall back to a name hash),
+and the `coverage` job merges the Zapstore shards' Kover reports and checks that the shards together
 compared every golden. PR, merge-group and `master` push lint checks main sources;
 nightly and manual dispatch also lint unit and Android-test sources.
 

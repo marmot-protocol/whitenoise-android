@@ -23,8 +23,8 @@ private const val NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS = 1_500L
  * The per-attempt read-state budget. Production always uses [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS]; a test that
  * proves the bound with a stalled binding shortens it instead of waiting out the real three seconds.
  */
-@VisibleForTesting
 @Volatile
+@set:VisibleForTesting
 internal var notificationCandidateTimeoutMillis: Long = NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS
 
 /** The latest timeline window a candidate is looked up in before the wider reconciliation page. */

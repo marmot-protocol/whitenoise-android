@@ -19,6 +19,7 @@ import android.os.SharedMemory
 import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
+import androidx.annotation.VisibleForTesting
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -725,6 +726,7 @@ internal class IsolatedAvStream private constructor(
 
         /** How long a new opener waits for the previous lane owner; tests shorten it. */
         @Volatile
+        @set:VisibleForTesting
         internal var reserveDeadlineMs: Long = AvStreamProtocol.CALL_DEADLINE_MS
 
         /** Account teardown revokes the exact current source; it never frees an unconfirmed worker slot. */
