@@ -38,6 +38,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntRect
@@ -325,7 +328,8 @@ private fun AgentSelectorTargetRow(
         onClick = onClick,
         text = { Text(stringResource(R.string.agent_selector_target), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         shapes = MenuDefaults.itemShape(0, rows),
-        modifier = Modifier.testTag(AGENT_SELECTOR_TARGET_ROW_TAG),
+        // An on/off setting, read as a checkbox rather than a selected option.
+        modifier = Modifier.testTag(AGENT_SELECTOR_TARGET_ROW_TAG).semantics { role = Role.Checkbox },
         leadingIcon = { Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(24.dp)) },
         selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) },
         colors = MenuDefaults.selectableItemColors(),

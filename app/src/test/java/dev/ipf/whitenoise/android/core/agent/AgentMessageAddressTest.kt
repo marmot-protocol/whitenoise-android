@@ -35,6 +35,18 @@ class AgentMessageAddressTest {
         assertEquals("@$NPUB see @$OTHER /notes", addressedToAgent("see @$OTHER /notes", NPUB))
     }
 
+    /** A message that opens with a Markdown block gets the mention on a line of its own, so the block still renders. */
+    @Test
+    fun leadingBlockKeepsItsOwnLine() {
+        val blocks = listOf("```kotlin\nval x = 1\n```", "> quoted", "- item", "12. step", "# Title", "    indented")
+        blocks.forEach { text ->
+            assertEquals("@$NPUB\n$text", addressedToAgent(text, NPUB))
+        }
+        listOf("-1 is fine", "#tag", "1.5 times").forEach { text ->
+            assertEquals("@$NPUB $text", addressedToAgent(text, NPUB))
+        }
+    }
+
     private companion object {
         const val NPUB = "npub1agent0000000000000000000000000000000000000000000000000000"
         const val OTHER = "npub1other0000000000000000000000000000000000000000000000000000"

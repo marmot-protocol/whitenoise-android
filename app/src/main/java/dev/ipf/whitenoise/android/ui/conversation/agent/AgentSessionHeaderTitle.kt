@@ -45,10 +45,23 @@ internal fun rememberAgentSessionHeaderTitle(
     // Agents found earlier stay while a history jump loads a window without them; their sessions are still read.
     val agents = remember(window, known.value) { (known.value + window).distinctBy { it.lowercase() } }
     if (agents != known.value) SideEffect { known.value = agents }
+    // No change stream is opened before an agent has posted in the chat.
+    return if (agents.isEmpty()) null else rememberNewestSessionTitle(appState, controller, account, group, agents)
+}
+
+/** The newest title among [agents]' latest sessions, read again whenever a session in the chat changes. */
+@Composable
+private fun rememberNewestSessionTitle(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    account: String,
+    group: String,
+    agents: List<String>,
+): String? {
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(changes) { observeAgentSessionChanges(controller, account, group, changes) }
     val reads =
-        rememberAgentSelectorReads(changes, agents, agents.takeIf { it.isNotEmpty() }) { agent ->
+        rememberAgentSelectorReads(changes, agents, agents) { agent ->
             appState.readAgentLatestSession(account, group, agent)
         }
     return remember(reads) { newestAgentSessionTitle(reads.values.mapNotNull { it.session }) }
