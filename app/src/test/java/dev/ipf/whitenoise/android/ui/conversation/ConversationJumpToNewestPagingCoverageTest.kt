@@ -159,6 +159,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         awaitConversationCondition { pageHeld.isCompleted && jump.isCompleted }
         assertFalse(page.isCompleted)
         assertFalse(jump.result())
+        assertEquals("return, page, then the ask before the wait", 3, asks.get())
         releasePage.complete(Unit)
         awaitConversationCondition {
             Snapshot.sendApplyNotifications()
