@@ -64,7 +64,7 @@ class ConversationUpdateCostDeviceTest {
         withConversation { fixture ->
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
-            val busy = mutableListOf<Long>()
+            val busy = mutableListOf<Pair<Long, Long>>()
             repeat(arrivals) { arrival ->
                 SystemClock.sleep(SETTLE_MS)
                 idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
@@ -73,9 +73,10 @@ class ConversationUpdateCostDeviceTest {
                 val id = fixture.messageIdFor(index)
                 val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
                 published = published + record
-                busy +=
+                var started = 0L
+                val cpu =
                     mainCpuOver {
-                        val started = SystemClock.uptimeMillis()
+                        started = SystemClock.uptimeMillis()
                         fixture.subscription.emit(
                             TimelinePageFfi(
                                 messages = fixture.records + published,
@@ -86,9 +87,11 @@ class ConversationUpdateCostDeviceTest {
                         awaitTimelineSize(fixture, fixture.records.size + published.size)
                         SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
                     }
+                busy += cpu to (SystemClock.uptimeMillis() - started).coerceAtLeast(WINDOW_MS)
             }
             val idleMedian = idle.median()
-            val added = busy.map { it - idleMedian }
+            // A slow arrival can overrun the window, so the idle baseline scales to the time each one took.
+            val added = busy.map { (cpu, elapsed) -> cpu - idleMedian * elapsed / WINDOW_MS }
             report(
                 "arrival",
                 "messages=$messageCount arrivals=$arrivals window_ms=$WINDOW_MS " +
@@ -107,23 +110,26 @@ class ConversationUpdateCostDeviceTest {
             val probe = FrameProbe(activity.window)
             val frames: List<FrameSample>
             val cpu: Long
-            val started = SystemClock.uptimeMillis()
+            var started = 0L
+            var ended = 0L
             probe.use {
                 cpu =
                     mainCpuOver {
+                        started = System.nanoTime()
                         repeat(swipes) { swipe ->
                             // Down drags reveal older rows; the same number back up returns toward the tail.
                             val towardOlder = swipe < swipes / 2
                             swipeOnce(bounds, towardOlder)
                             SystemClock.sleep(SWIPE_SETTLE_MS)
                         }
+                        ended = System.nanoTime()
                     }
+                // Late callbacks still arrive here; only frames that began inside the CPU interval count.
                 SystemClock.sleep(FRAME_FLUSH_MS)
-                frames = it.drain()
+                frames = it.drain().filter { frame -> frame.vsyncNanos in started..ended }
             }
-            val elapsed = SystemClock.uptimeMillis() - started
             assertTrue("expected rendered frames, got ${frames.size}", frames.size >= MIN_FRAMES)
-            val idleShare = idle * (elapsed - FRAME_FLUSH_MS) / WINDOW_MS
+            val idleShare = idle * ((ended - started) / 1_000_000) / WINDOW_MS
             val ui = frames.map(FrameSample::uiNanos)
             val total = frames.map(FrameSample::totalNanos)
             report(
@@ -282,7 +288,8 @@ class ConversationUpdateCostDeviceTest {
                         metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
                         metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) +
                         metrics.getMetric(FrameMetrics.DRAW_DURATION)
-                samples += FrameSample(ui, metrics.getMetric(FrameMetrics.TOTAL_DURATION))
+                val vsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+                samples += FrameSample(ui, metrics.getMetric(FrameMetrics.TOTAL_DURATION), vsync)
             }
 
         init {
@@ -304,6 +311,7 @@ class ConversationUpdateCostDeviceTest {
     private data class FrameSample(
         val uiNanos: Long,
         val totalNanos: Long,
+        val vsyncNanos: Long,
     )
 }
 
