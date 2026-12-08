@@ -209,6 +209,60 @@ class NativeAttachmentFeedTest {
             assertTrue(feed.closed.get())
         }
 
+    /**
+     * A demand MDK leaves NOT_REQUESTED was never admitted, so no update will follow: observation fails at once and
+     * gives its slot to the next download instead of waiting forever (#4901).
+     */
+    @Test
+    fun `a demand mdk does not admit fails at once and frees its slot`() =
+        runBlocking {
+            val gate = AttachmentDownloadGate(parallelism = 1)
+            val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+
+            val failure =
+                withTimeout(WAIT_MILLIS) {
+                    runCatching {
+                        gate.withPermit("refused", ACCOUNT, AttachmentDownloadPriority.Automatic) {
+                            awaitNativeAttachment(open = { feed }) { AttachmentTransferStateFfi.NOT_REQUESTED }
+                        }
+                    }.exceptionOrNull()
+                }
+
+            assertTrue("$failure", failure is NativeAttachmentNotAdmittedException)
+            assertTrue(feed.closed.get())
+            withTimeout(WAIT_MILLIS) { gate.withPermit("next", ACCOUNT, AttachmentDownloadPriority.Automatic) {} }
+        }
+
+    /**
+     * Once a tap escalates the download during a pause, the grace that ends a lasting pause for durable work no longer
+     * applies: observation keeps waiting past it and follows the transfer to READY (#4901).
+     */
+    @Test
+    fun `a download escalated during its pause keeps waiting past the grace`() =
+        runBlocking {
+            val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            val escalated = AtomicBoolean(false)
+            launch {
+                delay(PAUSE_GRACE_MILLIS / 2)
+                escalated.set(true)
+                delay(PAUSE_GRACE_MILLIS * 3)
+                feed.deliver(AttachmentTransferStateFfi.DOWNLOADING)
+                feed.deliver(AttachmentTransferStateFfi.READY)
+            }
+            val states = mutableListOf<AttachmentTransferStateFfi>()
+
+            withTimeout(WAIT_MILLIS) {
+                awaitNativeAttachment(
+                    open = { feed },
+                    onState = { states += it },
+                    pausedGraceMillis = PAUSE_GRACE_MILLIS,
+                    escalated = escalated::get,
+                ) { AttachmentTransferStateFfi.PAUSED }
+            }
+
+            assertEquals(AttachmentTransferStateFfi.READY, states.last())
+        }
+
     private companion object {
         fun status(state: AttachmentTransferStateFfi) =
             AttachmentTransferStatusFfi(

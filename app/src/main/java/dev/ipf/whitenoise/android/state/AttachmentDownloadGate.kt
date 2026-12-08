@@ -276,7 +276,7 @@ internal class AttachmentDownloadGate(
      * Moves a queued automatic request for [key], one a visible bubble asked for again after joining it, to the front
      * of the automatic queue. Interactive requests keep their lane, which wins except for the one automatic admission
      * every [MAX_INTERACTIVE_BURST] taps. Joined work can exist before its owner registers here, so the demand is kept,
-     * with its order among visible requests, until the key registers or [forgetForeground] drops it.
+     * with its order among visible requests, until the key registers or [forgetPending] drops it.
      */
     fun bringForward(key: String) {
         synchronized(lock) {
@@ -292,11 +292,6 @@ internal class AttachmentDownloadGate(
                 automatic.addFirst(waiter)
             }
         }
-    }
-
-    /** Drops a [bringForward] still waiting for [key]'s owner, once that owner has finished without registering. */
-    fun forgetForeground(key: String) {
-        synchronized(lock) { pendingForeground.remove(key) }
     }
 
     /**
@@ -327,8 +322,11 @@ internal class AttachmentDownloadGate(
         }
     }
 
-    /** Drops promotions and visible demand still waiting for [key], once its work finished without queuing again. */
-    private fun forgetPending(key: String) {
+    /**
+     * Drops promotions and visible demand still waiting for [key], once its work finished without queuing again or its
+     * owner ended before registering here, so a later owner of the key inherits neither (#4901).
+     */
+    fun forgetPending(key: String) {
         synchronized(lock) {
             pendingPromotions.remove(key)
             pendingForeground.remove(key)

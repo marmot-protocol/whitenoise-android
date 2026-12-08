@@ -129,7 +129,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -236,8 +235,8 @@ class WhiteNoiseAppState private constructor(
             marmotRuntimeFactory = ::openMarmotRuntime,
             initialMarmotRuntime = null,
             notificationSubscriber = ::subscribeToNotifications,
-            notificationDispatcher = Dispatchers.IO,
-            marmotIoDispatcher = Dispatchers.IO,
+            notificationDispatcher = MarmotDispatchers.notification,
+            marmotIoDispatcher = MarmotDispatchers.marmotIo,
             notificationCardCancellationDispatcher = processNotificationCardCancellationDispatcher,
             notificationReceiverTimeoutMillis = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
             pushWakeNowMs = System::currentTimeMillis,
@@ -274,8 +273,8 @@ class WhiteNoiseAppState private constructor(
         marmotRuntimeFactory: (Context) -> AppMarmotRuntime = ::openMarmotRuntime,
         initialMarmotRuntime: AppMarmotRuntime? = null,
         notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription = ::subscribeToNotifications,
-        notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        notificationDispatcher: CoroutineDispatcher = MarmotDispatchers.notification,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
         notificationCardCancellationDispatcher: CoroutineDispatcher = processNotificationCardCancellationDispatcher,
         notificationReceiverTimeoutMillis: () -> Long = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
         pushWakeNowMs: () -> Long = System::currentTimeMillis,
@@ -1303,11 +1302,10 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable preference version consumed as a Compose key.
     private var attachmentDownloadPolicyRevision by mutableIntStateOf(0)
     internal val retainedConversationStates =
-        RetainedConversationStates(
+        newRetainedConversationStates(
             MAX_RETAINED_CONVERSATION_STATES,
-            isProtected = inFlightMediaUploads::hasUploads,
-            activeConversationKey = ::activeConversationStateKey,
-            closeStagedUploadSource = ::closeStagedUploadSourceOffMain,
+            inFlightMediaUploads,
+            ::activeConversationStateKey,
         )
 
     val shareStaging: ShareStagingStore = ShareStagingStore()
@@ -1466,7 +1464,7 @@ class WhiteNoiseAppState private constructor(
     internal val attachmentUserActions = AttachmentUserActions(mutationsScope)
 
     /** Attachments whose download the reader started and MDK parked for storage, for this process only. */
-    internal val readerParkedDownloads: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    internal val readerParkedDownloads = ScopedSet<String>(accountScopedCaches, "readerParkedDownloads", 256)
 
     internal val attachmentOpens =
         AttachmentOpenCoordinator(
@@ -2482,23 +2480,9 @@ class WhiteNoiseAppState private constructor(
         block: suspend CoroutineScope.() -> ByteArray,
     ): Deferred<ByteArray> = downloads.memoizedDownload(cacheKey, request, priority, block)
 
-    /** Chooses and owns one network path per attachment; see [AppAttachmentDownloads]. */
-    @Suppress("MaxLineLength")
-    internal fun memoizedAttachmentAcquisition(
-        cacheKey: String,
-        request: AttachmentTransferRequest,
-        priority: AttachmentDownloadPriority,
-        foreground: Boolean = false,
-        block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
-    ): Deferred<AttachmentAcquisitionOutcome> = downloads.memoizedAttachmentAcquisition(cacheKey, request, priority, foreground, block)
-
     /** Exposes only active owner lifetime, never a second retained attachment record. */
     @Suppress("MaxLineLength")
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = downloads.hasActiveAttachmentAcquisition(cacheKey)
-
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
-    @Suppress("MaxLineLength")
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean = downloads.promoteAdmittedAttachmentAcquisition(cacheKey)
 
     /** Cancels one account-scoped memoized source attempt; see [AppAttachmentDownloads]. */
     @Suppress("MaxLineLength")
@@ -2564,6 +2548,7 @@ class WhiteNoiseAppState private constructor(
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
         cancelMemoizedAttachmentDownload(request)
         val cacheKey = request.cacheKey()
+        attachmentUserActions.fence(cacheKey)
         downloads.inFlightAttachmentAcquisitions.cancel(cacheKey, AttachmentTransferCancelledByUserException())
         attachmentUserActions.cancel(cacheKey, { cancelNativeAttachmentBounded(request) }, onNativeResult)
         attachmentDownloadPolicyRevision += 1
@@ -2803,7 +2788,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun restoreStartupLocalState(accounts: List<AccountSummaryFfi>) =
         StartupDiagnostics.stage(StartupDiagnosticStage.LOCAL_RESTORATION) {
             schedulePendingLocalGroupDeleteCleanup()
-            voiceDraftEvictions.resume()
+            withContext(Dispatchers.IO) { voiceDraftEvictions }.resume()
             prepareStartupUnreadRefresh(accounts)
             migrateLegacyDrafts()
             migrateLegacyMutePreferences()

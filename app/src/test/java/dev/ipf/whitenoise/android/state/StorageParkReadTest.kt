@@ -92,6 +92,29 @@ class StorageParkReadTest {
             assertFalse("an ended park was restored later", state.readerDownloadParkedForStorage(REQUEST))
         }
 
+    /** An account boundary drops every recorded reader park, so none outlives the session that made it. */
+    @Test
+    fun anAccountBoundaryDropsRecordedReaderParks() =
+        runBlocking {
+            val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
+            state.recordReaderParkedDownload(REQUEST.copy(sourceMessageIdHex = null))
+            assertEquals(1, state.readerParkedDownloads.size)
+
+            state.clearCrossAccountCachesForTest()
+
+            assertEquals(0, state.readerParkedDownloads.size)
+            assertFalse(state.readerDownloadParkedForStorage(REQUEST))
+        }
+
+    /** The record is bounded, so parks the reader never revisits cannot accumulate for the life of the process. */
+    @Test
+    fun recordedReaderParksAreBounded() {
+        val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
+        repeat(1_000) { state.recordReaderParkedDownload(REQUEST.copy(attachmentIndex = it)) }
+
+        assertTrue(state.readerParkedDownloads.size <= 256)
+    }
+
     /** One signed-in account whose runtime answers the snapshot with [answer]; anything else is unexpected. */
     private fun appState(answer: () -> AttachmentTransferSnapshotFfi) =
         WhiteNoiseAppState(

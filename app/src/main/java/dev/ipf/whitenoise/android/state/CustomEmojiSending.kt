@@ -53,14 +53,32 @@ private data class EmojiUploadKey(
  * rejected reference is dropped with [invalidate].
  */
 internal class EmojiUploadCache {
-    private val locks = HashMap<Pair<String, String>, Mutex>()
+    private val locks = HashMap<Pair<String, String>, ChatLock>()
     private val references = LinkedHashMap<EmojiUploadKey, MediaAttachmentReferenceFfi>()
 
-    /** The lock serializing uploads for one chat. */
-    private fun lockFor(
+    /** A chat's mutex and how many callers hold or wait on it, so the entry leaves [locks] with its last user. */
+    private class ChatLock {
+        val mutex = Mutex()
+        var users = 0
+    }
+
+    /** Runs [block] under the lock serializing uploads for one chat, dropping the lock once no caller uses it. */
+    private suspend fun <T> withChatLock(
         account: String,
         group: String,
-    ): Mutex = synchronized(locks) { locks.getOrPut(account to group) { Mutex() } }
+        block: suspend () -> T,
+    ): T {
+        val key = account to group
+        val lock = synchronized(locks) { locks.getOrPut(key) { ChatLock() }.also { it.users++ } }
+        try {
+            return lock.mutex.withLock { block() }
+        } finally {
+            synchronized(locks) { if (--lock.users == 0) locks.remove(key) }
+        }
+    }
+
+    /** How many chats currently hold or await an upload lock; zero when idle. */
+    internal val lockCount: Int get() = synchronized(locks) { locks.size }
 
     /**
      * One reference per distinct image in [artwork], uploading only those not already cached. The
@@ -75,7 +93,7 @@ internal class EmojiUploadCache {
         artwork: List<LocalEmojiArtwork>,
         currentEpoch: suspend () -> ULong,
     ): Map<String, MediaAttachmentReferenceFfi> =
-        lockFor(account, group).withLock {
+        withChatLock(account, group) {
             val epoch = currentEpoch()
 
             /** The cache key of the image with digest [sha] under the epoch this send was prepared in. */
@@ -110,7 +128,7 @@ internal class EmojiUploadCache {
         account: String,
         group: String,
     ) {
-        lockFor(account, group).withLock {
+        withChatLock(account, group) {
             synchronized(references) { references.keys.removeAll { it.account == account && it.group == group } }
         }
     }

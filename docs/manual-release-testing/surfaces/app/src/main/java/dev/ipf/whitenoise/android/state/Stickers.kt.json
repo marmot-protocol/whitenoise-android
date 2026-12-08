@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/Stickers.kt",
         "anchor": "private var appliedInstalledRead = 0L",
         "test_ids": [
-          "MSG-046"
+          "MSG-046",
+          "SYS-016"
         ]
       }
     ]

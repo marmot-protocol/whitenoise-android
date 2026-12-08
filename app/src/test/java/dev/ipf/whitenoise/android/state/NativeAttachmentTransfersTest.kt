@@ -79,13 +79,17 @@ class NativeAttachmentTransfersTest {
         )
     }
 
-    /** Source checks: demands stay inside the first observation, and the explicit cancel survives its caller. */
+    /**
+     * Source checks: demands stay inside the first observation and its Cancel/Retry lane, and the explicit cancel
+     * survives its caller.
+     */
     @Test
     fun `acquisition demands inside its observation and explicit cancel is bounded`() {
         val acquisition = source().readText().functionBody("WhiteNoiseAppState.acquireNativeAttachment")
         val observationIndex = acquisition.indexOf("awaitNativeAttachment(")
-        val demandIndex = acquisition.indexOf("requestNativeInteractiveAttachment(")
-        assertTrue(observationIndex >= 0 && demandIndex > observationIndex)
+        val laneIndex = acquisition.indexOf("attachmentUserActions.admit(")
+        val demandIndex = acquisition.indexOf("requestNativeDemand(")
+        assertTrue(observationIndex >= 0 && laneIndex > observationIndex && demandIndex > laneIndex)
         val bounded = cancellationSource().readText().substringBefore("/** Cancels the current native job")
         assertTrue("withContext(NonCancellable)" in bounded)
         assertTrue("withTimeoutOrNull(NATIVE_ATTACHMENT_CANCEL_TIMEOUT_MILLIS)" in bounded)

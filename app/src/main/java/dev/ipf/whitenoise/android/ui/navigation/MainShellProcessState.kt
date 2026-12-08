@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -11,7 +10,6 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bindBlockListMirror
-import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.settings.StartupDiagnosticsCloseOwner
 
@@ -39,7 +37,7 @@ internal class MainShellProcessState(
     val selectedChatOpenContext: State<ConversationOpenContext> = shellNavigator.selectedChatOpenContext
     val selectedChatJustCreated = mutableStateOf(false)
     val selectedChatOpenedAsDmHint = mutableStateOf(false)
-    val conversationScrollSnapshots = mutableStateMapOf<String, ConversationScrollSnapshot>()
+    val conversationScrollSnapshots = ConversationScrollSnapshots()
 
     /** First-frame priority of the notification-routed conversation, which must outlive any shell unmount (#586). */
     val notificationFirstFrame = NotificationFirstFramePriority { appState.runtimeGeneration }

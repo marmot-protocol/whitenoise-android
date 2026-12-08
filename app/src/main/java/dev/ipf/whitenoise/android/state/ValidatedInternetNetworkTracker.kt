@@ -137,47 +137,35 @@ internal class ActiveDefaultNetworkTracker {
  * losing either network must not report offline while the other remains valid.
  */
 internal class ValidatedInternetNetworkTracker {
-    private val validatedNetworkHandles = mutableSetOf<Long>()
+    private val validatedHandles = mutableSetOf<Long>()
 
     /**
      * Publish the initial network snapshot without letting callback updates race
      * ahead of, and then get overwritten by, that snapshot. The caller must
      * register the callback inside [snapshot] before reading current networks.
-     * Callback [update]/[remove] calls share this monitor, so any delivery during
+     * Callback [update] calls share this monitor, so any delivery during
      * the seed is applied immediately after the snapshot handoff.
      */
     @Synchronized
     fun seedAtomically(snapshot: () -> Map<Long, Boolean>): Boolean {
         val networkAvailability = snapshot()
-        validatedNetworkHandles.clear()
+        validatedHandles.clear()
         networkAvailability.forEach { (networkHandle, available) ->
-            if (available) validatedNetworkHandles += networkHandle
+            if (available) validatedHandles += networkHandle
         }
-        return validatedNetworkHandles.isNotEmpty()
+        return validatedHandles.isNotEmpty()
     }
 
+    /** Returns whether the set of validated upstream identities changed. */
     @Synchronized
     fun update(
         networkHandle: Long,
         available: Boolean,
-    ): Boolean {
-        if (available) {
-            validatedNetworkHandles += networkHandle
-        } else {
-            validatedNetworkHandles -= networkHandle
-        }
-        return validatedNetworkHandles.isNotEmpty()
-    }
+    ): Boolean = if (available) validatedHandles.add(networkHandle) else validatedHandles.remove(networkHandle)
 
     @Synchronized
-    fun remove(networkHandle: Long): Boolean {
-        validatedNetworkHandles -= networkHandle
-        return validatedNetworkHandles.isNotEmpty()
-    }
+    fun identitySnapshot(): Set<Long> = validatedHandles.toSet()
 
     @Synchronized
-    fun identitySnapshot(): Set<Long> = validatedNetworkHandles.toSet()
-
-    @Synchronized
-    fun hasValidatedInternet(): Boolean = validatedNetworkHandles.isNotEmpty()
+    fun hasValidatedInternet(): Boolean = validatedHandles.isNotEmpty()
 }

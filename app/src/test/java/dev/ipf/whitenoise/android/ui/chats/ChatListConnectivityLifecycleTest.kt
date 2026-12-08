@@ -42,6 +42,36 @@ class ChatListConnectivityLifecycleTest {
     val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
+    /** A retained list ignores background route updates and reconciles the latest value at START. */
+    @Test
+    fun activeNetworkRefreshWaitsForTheListToStartAgain() {
+        val lifecycleOwner = StartedLifecycleOwner()
+        val online = ConnectivitySignals(hasValidatedInternet = true, relaysConnected = true, hasActiveNetwork = true)
+        val offline = online.copy(hasValidatedInternet = false, relaysConnected = false, hasActiveNetwork = false)
+        val signals = MutableStateFlow(online)
+        val updates = mutableListOf<Boolean>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                ActiveNetworkRefreshEffect(Unit, "account", 0, signals) { updates += it }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(emptyList<Boolean>(), updates)
+            lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
+            lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
+            signals.value = offline
+        }
+        composeRule.runOnIdle {
+            assertEquals("stopped", emptyList<Boolean>(), updates)
+            lifecycleOwner.handle(Lifecycle.Event.ON_START)
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(false), updates)
+            signals.value = online
+        }
+        composeRule.runOnIdle { assertEquals(listOf(false, true), updates) }
+    }
+
     /** A STOP/START cycle with no relay sample still revalidates once on resume, with no visible banner. */
     @Test fun healthyStopStartWithZeroRelaySampleRevalidatesWithoutRenderingAConnectivityTransition() {
         val fixture = HealthyResumeFixture()

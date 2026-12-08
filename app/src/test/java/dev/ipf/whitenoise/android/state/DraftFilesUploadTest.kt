@@ -48,7 +48,8 @@ class DraftFilesUploadTest {
             val engine = DraftUploadEngine(draft = content("new caption", stored("clip")))
             val captured = engine.revision
             val outcome = engine.upload(send("clip"))
-            assertEquals(listOf("localSendStatus", "selectedMessageDraft", "read", "upload"), engine.calls)
+
+            assertEquals(listOf("selectedMessageDraft", "read", "upload"), engine.calls)
             assertSame(captured, engine.uploadRevision)
             assertEquals(listOf("clip"), engine.uploadedIds)
             assertSame(captured, outcome.draftRevision)
@@ -98,7 +99,9 @@ class DraftFilesUploadTest {
     fun recoveredSendNeverUploadsAgainAndConsumesItsLeftovers() =
         runBlocking {
             val engine = DraftUploadEngine(draft = content("typed later", stored("clip")), recovered = true)
-            val outcome = engine.upload(send("clip"))
+
+            val outcome = checkNotNull(engine.marmot.recoveredDraftFilesSend("acct", "group", send("clip"), "t"))
+
             assertTrue(outcome.recoveredWithoutUpload)
             assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, outcome.acceptance?.acceptDisposition)
             assertTrue(engine.uploadedIds.isEmpty())
@@ -197,8 +200,9 @@ class DraftFilesUploadTest {
             val engine = DraftUploadEngine(draft = null)
             val request = MediaFileUploadRequestFfi(emptyList(), "new caption", send = false, blossomServer = null)
             val outcome =
-                engine.marmot.uploadOwnedDraftCopiesWithToken("acct", "group", send("clip"), request, control(), "t")
-            assertEquals(listOf("localSendStatus", "uploadFiles"), engine.calls)
+                engine.marmot.uploadOwnedDraftCopyFiles("acct", "group", request, control())
+
+            assertEquals(listOf("uploadFiles"), engine.calls)
             assertSame(request, engine.uploadedRequest)
             assertNull(outcome.draftRevision)
         }
@@ -222,11 +226,8 @@ class DraftFilesUploadTest {
                     )
                 val request = MediaFileUploadRequestFfi(listOf(attachment), null, send = false, blossomServer = null)
                 val engine = DraftUploadEngine(draft = null)
-                val upload = send("clip")
                 val outcome =
-                    runCatching {
-                        engine.marmot.uploadOwnedDraftCopiesWithToken("acct", "group", upload, request, control(), "t")
-                    }
+                    runCatching { engine.marmot.uploadOwnedDraftCopyFiles("acct", "group", request, control()) }
                 if (bytes === signed) {
                     assertTrue(outcome.exceptionOrNull() is UnverifiedStoredDraftPdf)
                     assertNull(engine.uploadedRequest)
@@ -239,7 +240,7 @@ class DraftFilesUploadTest {
 
     /** Uploads through the selected-revision path using the per-test verification directory. */
     private suspend fun DraftUploadEngine.upload(upload: DraftFilesUpload): DurableComposerMediaUpload =
-        marmot.uploadComposerDraftFilesWithToken("acct", "group", upload, control(), "t", verificationFiles.root)
+        marmot.uploadComposerDraftFiles("acct", "group", upload, control(), verificationFiles.root)
 
     /** The admission for files uploaded from [revision], if any, with the send's token. */
     private fun admission(revision: MessageDraftRevisionFfi?) = DraftFilesAdmission(revision, "t")

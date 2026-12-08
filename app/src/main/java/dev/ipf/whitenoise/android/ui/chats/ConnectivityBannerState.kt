@@ -270,7 +270,19 @@ internal fun rememberChatListConnectivityState(
         refreshRelayConnectivity = appState::refreshRelayConnectivity,
         revalidateConnectionReadiness = controller::revalidateConnectionReadinessOnRelaySample,
     )
-    ActiveNetworkRefreshEffect(appState, controller, activeAccountRef, runtimeGeneration)
+    ActiveNetworkRefreshEffect(
+        effectOwner = controller,
+        activeAccountRef = activeAccountRef,
+        runtimeGeneration = runtimeGeneration,
+        connectivitySignals = appState.connectivitySignals,
+        onAvailabilityChanged = { online ->
+            if (online) {
+                controller.refreshConnectionReadiness()
+            } else {
+                controller.invalidateConnectionReadinessOnNetworkLoss()
+            }
+        },
+    )
     ConnectivityEdgeRefreshEffects(
         effectOwner = controller,
         activeAccountRef = activeAccountRef,

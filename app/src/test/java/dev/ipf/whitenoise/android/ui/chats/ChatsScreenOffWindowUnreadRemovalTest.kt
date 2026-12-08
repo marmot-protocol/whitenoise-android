@@ -90,6 +90,8 @@ class ChatsScreenOffWindowUnreadRemovalTest {
         ready: () -> Boolean,
     ) {
         composeRule.waitUntil(10_000) {
+            // Voice draft cleanup resumes on Main after its file work, so queued Main work runs as well.
+            ShadowLooper.idleMainLooper()
             scope.testScheduler.runCurrent()
             ready()
         }

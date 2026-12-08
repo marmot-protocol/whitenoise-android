@@ -186,12 +186,29 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun widgetRefreshReadsNothingWithoutAPlacedWidgetOrAnAccount() {
         val refresh = widgetSource("ConversationWidgets.kt").functionBody("refresh")
-        val noWidget = refresh.indexOf("if (ids.isEmpty()) return@withContext")
+        val noWidget = refresh.indexOf("if (ids.isEmpty()) {")
         val lookup = refresh.indexOf("availableAccounts(")
         val noAccount = refresh.indexOf("return@withContext", lookup)
         val store = refresh.indexOf("ConversationWidgetConfiguration(")
         assertTrue("an unplaced refresh must return before the account lookup", noWidget in 0 until lookup)
         assertTrue("a cold or locked refresh must return before opening the store", noAccount in lookup until store)
+    }
+
+    /**
+     * #4905: every `AppWidgetManager` Binder call of a refresh runs off Main, and an unchanged widget is not pushed
+     * again: the only `updateAppWidget` calls besides blanking sit behind the shown-content comparison.
+     */
+    @Test
+    fun widgetRefreshBinderCallsStayOffMainAndSkipUnchangedContent() {
+        val source = widgetSource("ConversationWidgets.kt")
+        val refresh = source.functionBody("refresh")
+        // The hop is the expression body, so it sits between the parameter list and the extracted block.
+        val hop = Regex("""suspend fun refresh\([^{]*?\)\s*=\s*withContext\(Dispatchers\.IO\) \{""")
+        assertTrue("refresh must hop to IO", hop.containsMatchIn(source))
+        assertFalse("refresh must not run on Main", "Dispatchers.Main" in refresh)
+        val draw = source.functionBody("draw")
+        val skip = draw.indexOf("shown[id] == drawn")
+        assertTrue("draw must skip identical content", skip in 0 until draw.indexOf("updateAppWidget"))
     }
 
     /** Composition reads of contact details and alert choices use the committed snapshot, never the writer's lock. */
@@ -255,6 +272,22 @@ class MainThreadConfinementCoverageTest {
         val offMain = helper.indexOf("withContext(Dispatchers.Default)")
         assertTrue("the shared helper must switch to Default", offMain >= 0)
         assertTrue("the decode must run inside that switch", helper.indexOf("Thumbhash.decodeToBitmap") > offMain)
+    }
+
+    /** The retained-upload budget walks every conversation's upload queue, so debug builds trip when it leaves Main. */
+    @Test
+    fun retainedUploadBudgetAssertsMainBeforeTouchingAnyQueue() {
+        val budget = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadBudget.kt")
+        assertGuardPrecedesMutation(budget.functionSection("enforce"), "RetainedUploadBudget.enforce", "owners()")
+        assertTrue(
+            "the guard follows the limits' switch",
+            "assertMainThread(limits.checksMainThread)" in budget.functionSection("enforce"),
+        )
+        val factory =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadSpill.kt")
+                .substringAfter("fun WhiteNoiseAppState.newRetainedConversationStates(")
+                .substringBefore("\n/**")
+        assertTrue("the app's budget checks in debug builds", "checksMainThread = BuildConfig.DEBUG" in factory)
     }
 
     /** Reader functions in [source] that take a lock or read the preferences instead of the committed snapshot. */

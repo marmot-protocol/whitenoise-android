@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +30,7 @@ class PresentationMemoryTrimCoverageTest {
     fun clearPixels() {
         AvatarImageLoader.clear()
         GroupAvatarImageLoader.clear()
+        MediaWorkerResidency.showUiForTest()
     }
 
     /** A real application callback reaches both global image caches while leaving a cold runtime cold. */
@@ -62,7 +64,12 @@ class PresentationMemoryTrimCoverageTest {
                 .functionBody("onTrimMemory")
                 .filterNot(Char::isWhitespace)
         // Whole-name match, so the GroupAvatarImageLoader call cannot satisfy the AvatarImageLoader row.
-        listOf("AvatarImageLoader.trimMemory", "GroupAvatarImageLoader.trimMemory", "trimRemoteGiphyMemory").forEach {
+        listOf(
+            "AvatarImageLoader.trimMemory",
+            "GroupAvatarImageLoader.trimMemory",
+            "trimRemoteGiphyMemory",
+            "IsolatedMediaDecoder.trimMemory",
+        ).forEach {
             val call = Regex("(?<![A-Za-z0-9_])${Regex.escape(it)}")
             assertTrue("missing process-cache trim: $it", call.containsMatchIn(callback))
         }
@@ -91,6 +98,34 @@ class PresentationMemoryTrimCoverageTest {
             )
         destructiveCalls.forEach {
             assertFalse("trim must not retire active or durable ownership: $it", trimBodies.contains(it))
+        }
+    }
+
+    /** A UI-hidden callback stops spare decoder warming; a background-only trim of a shown app does not. */
+    @Test
+    fun hiddenCallbackStopsSpareWorkerWarming() {
+        val application = ApplicationProvider.getApplicationContext<PresentationTrimTestApplication>()
+        application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertTrue(MediaWorkerResidency.uiHidden)
+        assertNull(application.initializedAppState())
+    }
+
+    /**
+     * Every isolated media lane is covered (#4906): idle still-image workers and parked playback streams are retired,
+     * while trim never revokes a request in flight, a playing stream or an account's media session.
+     */
+    @Test
+    fun isolatedWorkerTrimRetiresOnlyIdleWorkers() {
+        val residency = source("media/sandbox/MediaWorkerResidency.kt").functionBody("trim")
+        listOf("MediaWorkerPool::retireIdle", "IsolatedAvStream.retireParked").forEach {
+            assertTrue("missing isolated worker trim: $it", residency.contains(it))
+        }
+        val idlePool = source("media/sandbox/MediaWorkerPool.kt").functionBody("retireIdle")
+        assertTrue("a worker serving a request is never retired by trim", idlePool.contains("!it.busy"))
+        assertTrue(source("media/sandbox/IsolatedAvStream.kt").functionBody("retireParked").contains("preemptIdle"))
+        val revocations = listOf("retireActive", "retireAll", "detachAll", "invalidateSession", "close(", ".clear(")
+        (residency + idlePool).let { body ->
+            revocations.forEach { assertFalse("trim must not revoke active media work: $it", body.contains(it)) }
         }
     }
 

@@ -143,7 +143,9 @@ private suspend fun WhiteNoiseAppState.refreshEffectiveAccountUnreadCount(
     memberGate: Semaphore = Semaphore(ACCOUNT_UNREAD_MEMBER_FANOUT),
 ): AccountUnreadFoldResult? {
     val ref = summary.label.takeIf { it.isNotBlank() } ?: return null
-    return runCatchingCancellable {
+    // A Ready native total is complete, so the 498-chat list and per-group roster scan below is only the fallback.
+    val mirrored = readyMirrorUnreadValue(summary.accountIdHex)?.let { AccountUnreadFoldResult(ref, it) }
+    return mirrored ?: runCatchingCancellable {
         marmotIo {
             val rows = chatList(ref, includeArchived = true)
             val membersByGroupId =

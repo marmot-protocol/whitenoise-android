@@ -28,7 +28,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The edge fade's layer decides its compositing strategy from the scroll edges. */
+/**
+ * The edge fade reads the scroll edges only while drawing. A layer block that recomputes a derived state lets other
+ * layers' updates run nested inside it and take over its properties, so none of those reads may move into its layer.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -39,8 +42,13 @@ class ScrollEdgeFadeLayerTest {
     /** Width of the scrolling column, narrowed by the test to lay its content out again. */
     private var hostWidth by mutableStateOf(WIDE_HOST_WIDTH)
 
-    /** A link owns a clip layer shaped like its own text. */
-    @Test fun relaidOutLinkDoesNotClipTheFadingColumn() {
+    /**
+     * A link owns a clip layer shaped like its own text. Narrowing the column lays that text out again in the
+     * same pass that changes the column's scroll range and redraws its fade, and the column must
+     * not come out wearing the link's clip: the row below the link still paints its text.
+     */
+    @Test
+    fun relaidOutLinkDoesNotClipTheFadingColumn() {
         composeRule.mainClock.autoAdvance = false
         lateinit var view: View
         composeRule.setContent {

@@ -169,9 +169,11 @@ internal fun rememberTileTransfer(
     val observed by remember(controller, key, reference.ciphertextSha256, reference.sourceEpoch, observing) {
         if (observing) controller.attachmentNativeProgress(messageIdHex, attachmentIndex) else emptyFlow()
     }.collectAsStateWithLifecycle(initialValue = null)
-    // An idle tile the cache cannot fill reads its native phase once, so a body this device removed offers Download
-    // again even in a conversation opened after the removal, without every idle tile holding a subscription.
+    // An idle tile the cache cannot fill reads its native phase once per media cache change, so a body this device
+    // removed offers Download again even in a conversation opened after the removal, without every idle tile holding a
+    // subscription.
     val probing = tileProbesNative(observing, mine, host)
+    val revision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
     val probed by produceState<AttachmentTransferStateFfi?>(
         null,
         controller,
@@ -179,6 +181,7 @@ internal fun rememberTileTransfer(
         reference.ciphertextSha256,
         reference.sourceEpoch,
         probing,
+        revision,
     ) {
         value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null
     }

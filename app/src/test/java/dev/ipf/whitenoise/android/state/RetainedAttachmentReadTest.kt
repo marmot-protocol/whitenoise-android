@@ -188,6 +188,23 @@ class RetainedAttachmentReadTest {
             assertFalse("the lease was not released after the read", exact.exists())
         }
 
+    /** The retained lease file is deleted on a worker, never on the thread that renders the tile. */
+    @Test
+    fun theLeaseFileIsDeletedOffTheMainThread() =
+        runTest(dispatcher) {
+            val temp = File.createTempFile("retained-main", ".lease").apply { writeBytes(BYTES) }
+            val file = DeleteRecordingFile(temp.path)
+
+            val bytes =
+                appState.readRetainedAttachmentBytes(ACCOUNT) { AttachmentPlaintext.Lease(DiskByteCacheLease(file)) }
+
+            assertArrayEquals(BYTES, bytes)
+            assertFalse("the lease was not released after the read", file.exists())
+            val deletedOn = file.deletedOn
+            assertNotNull("the lease file was never deleted", deletedOn)
+            assertTrue("the lease was deleted on the main thread", deletedOn !== Looper.getMainLooper().thread)
+        }
+
     /** Cancelling the read mid-copy abandons the copy, releases the lease and hands nothing back. */
     @Test
     fun cancellationDuringTheReadReleasesTheLeaseAndPublishesNothing() =
@@ -202,6 +219,18 @@ class RetainedAttachmentReadTest {
             assertFalse("the cancelled copy still wrote its bytes", plaintext.completed)
             assertTrue("the cancelled lease was not released", plaintext.closed)
         }
+
+    /** A lease file that remembers which thread deleted it. */
+    private class DeleteRecordingFile(
+        path: String,
+    ) : File(path) {
+        @Volatile var deletedOn: Thread? = null
+
+        override fun delete(): Boolean {
+            deletedOn = Thread.currentThread()
+            return super.delete()
+        }
+    }
 
     /** Records which thread streamed the bytes and whether it was released. */
     private open class RecordingPlaintext(

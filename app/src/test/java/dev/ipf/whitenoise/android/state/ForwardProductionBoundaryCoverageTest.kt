@@ -106,8 +106,8 @@ class ForwardProductionBoundaryCoverageTest {
         // The open carries the same cap, so an over-cap retained body is refused before it is copied into a lease.
         val budgetedOpen = "readRetainedForwardPlaintext(maxBytes) { openNativeAttachment(request, maxBytes) }"
         assertTrue(budgetedOpen in transportFile)
-        // The read is bounded and runs off the main dispatcher a forward session starts on.
-        assertTrue("open()?.use { lease -> lease.readWithin(maxBytes) }" in transportFile)
+        // The read is bounded, and it and the lease delete run off the main dispatcher a forward session starts on.
+        assertTrue("open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }" in transportFile)
         assertTrue("downloadMedia(request.accountRef, request.groupIdHex, reference)" in isolated)
     }
 

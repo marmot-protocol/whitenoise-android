@@ -73,7 +73,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_ATTACHMENT_M
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
 import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -104,9 +106,10 @@ internal suspend fun finishMediaFixture(
 }
 
 /** Builds a single account owner with process-local drafts and no real relay connection. */
-internal fun mediaSendReconciliationAppState() =
+internal fun mediaSendReconciliationAppState(marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO) =
     WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
+        marmotIoDispatcher = marmotIoDispatcher,
         draftStore = DraftStore(TestDraftPersistence()),
         accountIdHexResolver = { ACCOUNT_ID },
         accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
@@ -442,7 +445,8 @@ internal object ConversationMediaSendFixtures {
         assertEquals(1, calls.count { it == "uploadMediaWithClientToken" })
         assertFalse(calls.contains("sendMediaAttachments"))
         assertEquals(replyTarget != null, calls.contains("sendMessageDraftWithClientToken"))
-        assertEquals(replyTarget == null, uploadedRequest?.send)
+        assertEquals(replyTarget == null, calls.contains("sendPreparedMediaWithClientToken"))
+        assertEquals("the upload itself never admits", false, uploadedRequest?.send)
         assertEquals(replyTarget, MessageProjector.replyTargetMessageId(controller.timeline.single().record))
         if (replyTarget != null) assertEquals("newer-poll", controller.replyingTo?.messageIdHex)
         assertEquals(mediaType, uploadedRequest?.attachments?.single()?.mediaType)
@@ -488,9 +492,12 @@ internal object ConversationMediaSendFixtures {
                     onUpload(request)
                     MediaUploadSubmissionFfi(
                         upload = MediaUploadResultFfi(listOf(MediaUploadAttachmentResultFfi(reference, 4uL)), null),
-                        acceptance =
-                            if (replyTarget == null) LocalSendAcceptanceFfi(token, CONFIRMED_MESSAGE_ID) else null,
+                        acceptance = if (request.send) LocalSendAcceptanceFfi(token, CONFIRMED_MESSAGE_ID) else null,
                     )
+                }
+                "sendPreparedMediaWithClientToken" -> {
+                    assertEquals("a draft-less send consumes no draft", null, args!![5])
+                    LocalSendAcceptanceFfi(args[4] as String, CONFIRMED_MESSAGE_ID)
                 }
                 else -> error("Unexpected Marmot call: $name")
             }

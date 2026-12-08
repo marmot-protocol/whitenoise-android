@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-079"
         ]
+      },
+      {
+        "surface": "Still-image worker converts wide decodes such as 16-bit PNGs to the layout the host reads",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaDecodeService.kt",
+        "anchor": "WorkerBitmapOutput.normalize(bitmap)?.usePixels(",
+        "test_ids": [
+          "MED-083"
+        ]
       }
     ]
   },

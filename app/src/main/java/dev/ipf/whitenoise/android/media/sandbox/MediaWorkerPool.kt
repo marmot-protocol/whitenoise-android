@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -13,7 +12,6 @@ import android.os.Messenger
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -56,6 +54,10 @@ internal class MediaWorkerPool(
     private val callbacks by callbackThread
     private val handler by lazy { Handler(callbacks.looper) }
     private val callbackExecutor = Executor { command -> handler.post(command) }
+
+    init {
+        MediaWorkerResidency.register(this)
+    }
 
     /**
      * Claims a connected generation for [domain] within [budgetMs]: the domain's own idle generation when
@@ -172,8 +174,8 @@ internal class MediaWorkerPool(
             .filter(MediaWorker::starting)
             .maxByOrNull { it.reservedAtNanos }
             ?.let { youngest ->
-                val waited = System.nanoTime() - youngest.reservedAtNanos
-                val young = waited < TimeUnit.MILLISECONDS.toNanos(STARTING_GRACE_MS)
+                val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - youngest.reservedAtNanos)
+                val young = waitedMs < MediaWorkerResidency.startingGraceMs(STARTING_GRACE_MS)
                 if (young || generations.size >= capacity) return ClaimStep.Await(youngest.connected)
             }
         if (generations.size < capacity) {
@@ -264,6 +266,7 @@ internal class MediaWorkerPool(
      * retired meanwhile.
      */
     fun unclaim(worker: MediaWorker) {
+        var spareStamp: Int? = null
         val retireNow =
             synchronized(lock) {
                 worker.busy = false
@@ -272,6 +275,7 @@ internal class MediaWorkerPool(
                     worker.reusable = false
                     worker.retireOnRelease = false
                     if (singleUseFence === worker) singleUseFence = null
+                    spareStamp = ++worker.useStamp
                 }
                 // A served generation whose domain was retired meanwhile retires now instead of waiting idle.
                 val retireNow = worker.served && worker.retireOnRelease && !worker.retiring
@@ -280,6 +284,21 @@ internal class MediaWorkerPool(
                 retireNow
             }
         if (retireNow) retire(worker)
+        spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }
+    }
+
+    /**
+     * Retires every connected generation that holds no request, clean spares and idle domains alike, for a memory
+     * trim. A generation serving a request or still starting for a waiting claim is left alone.
+     */
+    fun retireIdle() {
+        val idle =
+            synchronized(lock) {
+                generations
+                    .filter { !it.busy && !it.retiring && it.connected.count == 0L && it.dead.count != 0L }
+                    .onEach { it.retiring = true }
+            }
+        idle.forEach { retire(it) }
     }
 
     /**
@@ -342,13 +361,14 @@ internal class MediaWorkerPool(
         signal = CountDownLatch(1)
     }
 
-    /** Starts clean spares up to the limit, a failed start leaves the next claim to bind cold. */
+    /** Starts clean spares up to the limit while the UI is shown, a failed start leaves the next claim to bind cold. */
     fun refill() {
         while (true) {
             val spare =
                 synchronized(lock) {
                     val spares = generations.count { it.domain == null && !it.retiring }
-                    if (closed || spares >= spareLimit || generations.size >= capacity) null else reserve()
+                    val full = spares >= spareLimit || generations.size >= capacity
+                    if (closed || full || MediaWorkerResidency.uiHidden) null else reserve()
                 } ?: return
             if (!start(spare)) return
         }
@@ -409,6 +429,7 @@ internal class MediaWorkerPool(
                 name: ComponentName,
                 service: IBinder,
             ) {
+                var spareStamp: Int? = null
                 synchronized(lock) {
                     if (worker.disposed || worker.binder != null) return
                     worker.binder = service
@@ -428,10 +449,13 @@ internal class MediaWorkerPool(
                     if (closed) worker.retiring = true
                     worker.connected.countDown()
                     signalLocked()
+                    // A connected clean spare no claim took retires after its idle time, sooner while UI is hidden.
+                    spareStamp = worker.useStamp.takeIf { worker.linked && !worker.retiring && worker.domain == null }
                 }
                 // Resume the existing retirement reason without shortening a served request's grace.
                 resumeRetirementAfterBinding(worker)
                 dispose(worker)
+                spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }
             }
 
             override fun onServiceDisconnected(name: ComponentName) = disconnected(worker)
@@ -590,6 +614,7 @@ internal class MediaWorkerPool(
         val live =
             synchronized(lock) {
                 closed = true
+                MediaWorkerResidency.unregister(this)
                 // Preserve a served worker's grace while its original bind outcome is unresolved.
                 detachAll().map { worker -> worker to (!worker.served || worker.bindComplete) }
             }
@@ -660,6 +685,9 @@ internal class MediaWorkerPool(
         /** A domain's generation idle this long is retired, freeing its memory once its conversation goes quiet. */
         const val DOMAIN_IDLE_MS = 30_000L
 
+        /** A clean spare no claim took within this time is retired, so a quiet app keeps no decoder warm (#4906). */
+        const val SPARE_IDLE_MS = 30_000L
+
         /** Cooperative RETIRE normally ends a worker within milliseconds, after this grace Android stops it. */
         const val RETIRE_ESCALATION_MS = 250L
         private const val WAIT_SLICE_MS = 50L
@@ -667,79 +695,5 @@ internal class MediaWorkerPool(
         /** How long a claim waits on a starting spare before using a free slot for a fresh generation. */
         private const val STARTING_GRACE_MS = 1_000L
         private val bindingSequence = AtomicInteger()
-    }
-}
-
-/** One binding generation, bound to at most one domain for its whole life. */
-internal class MediaWorker(
-    val generation: Int,
-    val instance: String,
-) {
-    lateinit var connection: ServiceConnection
-    lateinit var deathRecipient: IBinder.DeathRecipient
-    var binder: IBinder? = null
-    var remote: Messenger? = null
-    var linked = false
-    var bound = false
-    var bindComplete = false
-    var retiring = false
-    var retireSent = false
-    var escalationRequested = false
-    var unbound = false
-    var disposed = false
-    var holdReported = false
-    var abandoned = false
-
-    /** The domain this generation serves, set once at its first claim, null while it is a clean spare. */
-    var domain: Any? = null
-
-    /** Whether [domain] may send further inputs here, false for a single-use generation. */
-    var reusable = false
-
-    /** Claimed for an input now in flight. */
-    var busy = false
-
-    /** Its domain was retired while this request was in flight, so it retires when the request is released. */
-    var retireOnRelease = false
-
-    /** Sent at least one input; a generation that never was can return to being a clean spare. */
-    var served = false
-    var inputs = 0
-    var useStamp = 0
-    var lastUsedNanos = 0L
-    var reservedAtNanos = 0L
-    var retiredAtNanos = 0L
-    val connected = CountDownLatch(1)
-    val dead = CountDownLatch(1)
-
-    /** The one request this generation may answer now, its reply capability is revoked with it. */
-    var exchange: MediaExchange? = null
-
-    /** Connected with a death witness, never bound to a domain and not retiring. */
-    fun clean(): Boolean = linked && !retiring && domain == null && dead.count != 0L
-
-    /** Bound and still waiting for its first connection callback. */
-    fun starting(): Boolean = !retiring && domain == null && connected.count != 0L && dead.count != 0L
-
-    /** Fails the in-flight request without a result, when this generation disconnects or dies. Under the lock. */
-    fun abortExchange() {
-        exchange?.abort()
-    }
-}
-
-/** One request's single-use reply slot, identified by [id] on the wire. */
-internal class MediaExchange(
-    val id: Int,
-) {
-    val ready = CountDownLatch(1)
-    val completed = AtomicBoolean(false)
-
-    @Volatile var result: Bundle? = null
-
-    /** Ends the request with no result, a later reply finds it completed. */
-    fun abort() {
-        completed.set(true)
-        result = null
-        ready.countDown()
     }
 }

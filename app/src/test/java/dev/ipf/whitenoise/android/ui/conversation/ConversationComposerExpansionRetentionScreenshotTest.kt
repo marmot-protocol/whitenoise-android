@@ -45,6 +45,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.dropbox.differ.SimpleImageComparator
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
@@ -768,7 +770,10 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
                     .boundsInRoot
             val composer = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
             assertTrue("The actual tail owner lands above the shrinking input", bubble.bottom <= composer.top)
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/composer_send_route_${caseName}_settled.png")
+            composeRule.onRoot().captureRoboImage(
+                "src/test/snapshots/composer_send_route_${caseName}_settled.png",
+                roborazziOptions = SETTLED_GLYPH_TOLERANCE,
+            )
             composeRule.onNode(hasSetTextAction()).performTextReplacement(nextDraft)
         } finally {
             java.io
@@ -1320,5 +1325,14 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
         const val CHAT_LIST = "Chat list"
         const val COMPOSER = "retained-composer"
         const val SAVED_EXPANSION_KEY = "main_shell_composer_expansion"
+
+        // The settled transcript's glyph edges alternate between runs by up to 2/255 per channel, away from
+        // any fade band. The default 0.007 accepts only 1/255; 0.015 accepts a 2/255 grey step and still
+        // fails a 3/255 grey change on any pixel.
+        val SETTLED_GLYPH_TOLERANCE =
+            RoborazziOptions(
+                compareOptions =
+                    RoborazziOptions.CompareOptions(imageComparator = SimpleImageComparator(maxDistance = 0.015f)),
+            )
     }
 }

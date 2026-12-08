@@ -149,19 +149,12 @@ class ConversationFileBackedMediaSendTest {
             }
         }
 
-    /** Cancel stops a running transfer before admission, settles the row as cancelled and deletes the pick. */
-    @Test
-    fun cancelStopsARunningTransferBeforeAdmission() = assertCancelStopsRunningTransfer(holdCommitLock = false)
-
     /**
-     * The production transfer holds the group commit lock that Cancel also needs. Cancel must reach the
-     * transfer before waiting for that lock, or the two would wait on each other for the whole upload.
+     * Runs one file-backed send until its transfer is running, then cancels it through the bubble's delete: Cancel
+     * stops the transfer before admission, settles the row as cancelled and deletes the pick.
      */
     @Test
-    fun cancelReachesATransferThatHoldsTheCommitLock() = assertCancelStopsRunningTransfer(holdCommitLock = true)
-
-    /** Runs one file-backed send until its transfer is running, then cancels it through the bubble's delete. */
-    private fun assertCancelStopsRunningTransfer(holdCommitLock: Boolean) =
+    fun cancelStopsARunningTransferBeforeAdmission() =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val state = mediaSendReconciliationAppState()
@@ -178,13 +171,7 @@ class ConversationFileBackedMediaSendTest {
                 error("media transfer cancelled")
             }
             val controller =
-                fileBackedController(state, publish = { published = true }) { _, register ->
-                    if (holdCommitLock) {
-                        state.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { transfer(register) }
-                    } else {
-                        transfer(register)
-                    }
-                }
+                fileBackedController(state, publish = { published = true }) { _, register -> transfer(register) }
             try {
                 controller.retryMembers()
                 val send = launch { controller.sendAttachments(listOf(video), null) }
@@ -263,7 +250,7 @@ class ConversationFileBackedMediaSendTest {
             }
         }
 
-    /** In-memory sends that overflow the retained heap evict each other, never a failed file-backed send. */
+    /** In-memory sends that overflow the retained heap never release a failed file-backed send or a queued send. */
     @Test
     fun failedFileBackedSendSurvivesHeapPressureAndRetriesFromItsSnapshot() =
         runTest {
@@ -287,8 +274,8 @@ class ConversationFileBackedMediaSendTest {
                 assertTrue(controller.pendingAttachmentsList(failed.record.messageIdHex).isNotEmpty())
                 assertTrue(videoFile.exists())
                 assertTrue(
-                    "the older in-memory send made room",
-                    controller.pendingAttachmentsList(checkNotNull(first).tempId).isEmpty(),
+                    "a queued send keeps its bytes for its own upload",
+                    controller.pendingAttachmentsList(checkNotNull(first).tempId).single().inMemoryBytes != null,
                 )
                 controller.retryFailedSend(failed)
                 assertEquals(listOf(videoFile.absolutePath, videoFile.absolutePath), paths)

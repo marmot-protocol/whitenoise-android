@@ -80,6 +80,8 @@ internal fun ContactPickerScreen(
     confirmIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowForward,
     confirmLabel: String = stringResource(R.string.next),
     busy: Boolean = false,
+    // A caller whose confirmation hands work to the background can keep Back available while busy.
+    backEnabled: Boolean = !busy,
     // When true the confirm FAB is enabled with no members selected, so the
     // group-creation flow can proceed to naming and create a name-first group
     // (members added later). Add-members and other pickers keep requiring a
@@ -115,7 +117,7 @@ internal fun ContactPickerScreen(
     // Installed unconditionally: a disabled handler would let back fall
     // through to the Activity while a mutation is mid-flight.
     BackHandler {
-        if (!busy) {
+        if (backEnabled) {
             if (reviewingSelection) reviewingSelection = false else onBack()
         }
     }
@@ -214,7 +216,7 @@ internal fun ContactPickerScreen(
                 title = title,
                 onBack = onBack,
                 navigation = navigation,
-                navigationEnabled = !busy,
+                navigationEnabled = backEnabled,
                 titleContent = {
                     Column {
                         Text(title)

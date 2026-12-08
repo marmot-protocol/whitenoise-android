@@ -54,6 +54,11 @@ dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenC
 dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#updateTheLauncherDidNotAcceptIsReportedWhileDynamicShortcutIsStillRemoved
 dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#acceptedUpdateCarriesGenericLabelAndRemovesShortcutFromRealInventory
 
+# Direct Share skips an unchanged list and republishes once the window lapses (#4905).
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#unchangedListInsideTheWindowWritesNothing
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#changedListInsideTheWindowPublishesAtOnce
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#droppedShortcutReturnsOnceTheWindowLapses
+
 # Compose alignment-only placement must survive pooled lazy-item reuse (#2647).
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#baselineQueryDuringReusedItemMeasurementDoesNotPlaceChildrenForReal
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#lookaheadBaselineQueryDuringReuseKeepsRectListConsistent
@@ -174,6 +179,9 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoderDeviceTest#abandone
 dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoderDeviceTest#abandonedNoncooperativeWorkerIsStoppedWithoutAnotherRequest
 # #3373: a domain's worker keeps its own earlier input's state for that domain only, never for another.
 dev.ipf.whitenoise.android.media.sandbox.MediaWorkerDomainDeviceTest#retainedStateReachesTheSameDomainOnlyNeverAnotherDomain
+# #4906: idle still-image workers retire, a hidden trim retires them at once and warms no spare, and a later
+# request starts a fresh worker.
+dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidencyDeviceTest#idleWorkersRetireAndALaterRequestStartsAFreshWorker
 
 # #3373: the installed still-image lane keeps a real media grid, notification artwork deadlines and
 # viewer/editor cancellation working at the UI level.

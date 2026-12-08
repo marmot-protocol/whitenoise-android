@@ -181,15 +181,23 @@ internal class VoiceDraftStore(
     }
 
     /**
-     * How many times [quarantine] has run, so an index walk that overlapped one knows its listing may name a directory
-     * that has since left the active path. Read and written on the thread that owns the eviction fence.
+     * How many [quarantine]s have finished, so an index walk that overlapped one knows its listing may name a directory
+     * that has since left the active path. Read and written on the thread that owns the eviction fence, which still
+     * fences the chat while its quarantine runs on a worker.
      */
     var isolations = 0
         private set
 
-    /** Atomically moves an evicted directory away from the path a rejoined chat will use. */
-    fun quarantine(key: VoiceNoteKey): Boolean {
+    /** Counts a finished [quarantine]; call on the thread that owns the eviction fence, before lifting the fence. */
+    fun noteIsolation() {
         isolations++
+    }
+
+    /**
+     * Atomically moves an evicted directory away from the path a rejoined chat will use. Pure disk work: the caller
+     * keeps the chat fenced until it has called [noteIsolation].
+     */
+    fun quarantine(key: VoiceNoteKey): Boolean {
         val dir = directory(key)
         val retired = File(dir.parentFile, "$EVICTED_PREFIX${UUID.randomUUID()}")
         return dir.renameTo(retired) || Files.notExists(dir.toPath())

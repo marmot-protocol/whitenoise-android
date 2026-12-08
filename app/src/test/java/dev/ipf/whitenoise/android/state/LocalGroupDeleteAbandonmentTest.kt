@@ -45,7 +45,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** A newly started DM is abandoned through the journaled forget with no leave or admin mutation. */
     @Test
     fun dmAbandonmentFromDetailsForgetsOnceWithoutAnyDepartureMutation() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             val conversation = conversation(fixture, isDm = true)
             assertTrue(conversation.forgetGroupLocal())
@@ -58,7 +58,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** A double-tap confirm during a running forget submits nothing, so MDK forgets the chat once. */
     @Test
     fun duplicateConfirmsWhileTheForgetRunsSubmitItOnce() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             val conversation = conversation(fixture, isDm = true)
             val first = async { conversation.forgetGroupLocal() }
@@ -72,7 +72,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** A group reset and a local delete from Group Details confirm app-wide, since both close the conversation. */
     @Test
     fun detailsRemovalsConfirmOutsideTheClosedConversation() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             assertTrue(conversation(fixture, isDm = false).forgetGroupLocal())
             assertGlobalNotice(fixture, R.string.toast_group_reset_done)
@@ -107,7 +107,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** The chat-list row action uses the same forget and journal, removing the row without any departure. */
     @Test
     fun chatListAbandonmentForgetsTheReviewedRowOnceAndReportsIt() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             assertTrue(fixture.controller.abandonChatFromList(GROUP, isDm = true))
             flushLocalDeleteChatRows()
@@ -160,7 +160,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** The bulk step abandons through the same forget with no handover or departure and posts no notice. */
     @Test
     fun bulkAbandonmentStepForgetsTheReviewedChatWithoutAnyDeparture() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             val steps = abandonmentDepartureCallbacks(fixture.controller)
             assertTrue("no handover is prepared", steps.prepare(GROUP).isEmpty())
@@ -175,7 +175,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** Bulk Leave and delete forgets a still-receiving direct chat so the next message cannot restore it. */
     @Test
     fun bulkLeaveAndDeleteOfAReceivingDirectChatForgetsIt() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             val dm =
                 fixture.controller.items.single().let {
@@ -211,7 +211,7 @@ class LocalGroupDeleteAbandonmentTest {
     /** A failed media listing never blocks abandonment: the forget runs once and only media keys are skipped. */
     @Test
     fun failedMediaListingStillAbandonsWithoutMediaKeys() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("listMedia")
             assertTrue(fixture.controller.abandonChatFromList(GROUP, isDm = true))
             flushLocalDeleteChatRows()
