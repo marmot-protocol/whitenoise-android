@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
+import dev.ipf.whitenoise.android.ui.conversation.agent.addressed
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
@@ -274,16 +275,14 @@ internal fun ConversationBottomBar(
                                     messageTextCopy = messageTextCopy,
                                     onCancelReply = { controller.replyingTo = null },
                                     onSend = { text, onAccepted ->
-                                        appState.launchMutation {
-                                            appState.sendConversationText(controller, text, onAccepted = onAccepted)
-                                        }
+                                        appState.sendTypedText(controller, agentActivity, text, onAccepted)
                                     },
                                     onSendWithPresentation = { text, onAccepted ->
                                         appState.launchMutation {
                                             var acceptedId: String? = null
                                             appState.sendConversationText(
                                                 controller = controller,
-                                                text = text,
+                                                text = agentActivity.addressed(controller, text),
                                                 onPresentationAccepted = { acceptedId = it },
                                                 onAccepted = { onAccepted(acceptedId) },
                                             )
@@ -363,4 +362,15 @@ internal fun ConversationBottomBar(
                 }
         }
     }
+}
+
+/** Sends typed composer text, with the mention of the agent picked in the composer's agent menu when one applies. */
+private fun WhiteNoiseAppState.sendTypedText(
+    controller: ConversationController,
+    agentActivity: ConversationAgentActivity?,
+    text: String,
+    onAccepted: () -> Unit,
+) {
+    val addressed = agentActivity.addressed(controller, text)
+    launchMutation { sendConversationText(controller, addressed, onAccepted = onAccepted) }
 }
