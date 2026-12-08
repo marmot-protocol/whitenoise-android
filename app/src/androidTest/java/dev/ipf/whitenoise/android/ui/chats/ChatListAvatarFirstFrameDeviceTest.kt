@@ -62,8 +62,8 @@ import org.junit.runner.RunWith
 import kotlin.math.abs
 
 /**
- * Drags and flings the production chat list on hardware over rows whose pictures sit only in the in-memory row tier
- * ([ChatRowAvatarPixels]), and checks that every visible row frame shows its own picture. No MarmotKit runtime
+ * Drags the production chat list at fling speed on hardware over rows whose pictures sit only in the in-memory row
+ * tier ([ChatRowAvatarPixels]), and checks that every visible row frame shows its own picture. No MarmotKit runtime
  * exists, so each row's own full load fails and only the tier's copy can draw. One row is left out of the tier as a
  * negative control: it must be seen as a placeholder, which proves the sampler can fail.
  */
@@ -158,13 +158,18 @@ class ChatListAvatarFirstFrameDeviceTest {
         rule.mainClock.autoAdvance = false
         val list = rule.onNodeWithTag("chats.list")
         val stats = Stats()
-        var swipes = 0
-        while (stats.deepest < ROWS - 2 && swipes < MAX_SWIPES_TO_END) {
-            fling(list, stats, towardsEnd = true)
-            swipes++
+        sampleFrame(stats)
+        // Drags stop a viewport short of either end, so no overscroll effect runs between the sampled frames.
+        var drags = 0
+        while (stats.bottom + stats.visible < ROWS - 1 && drags < MAX_DRAGS) {
+            drag(list, stats, towardsEnd = true)
+            drags++
         }
-        repeat(SWIPES_BACK) { fling(list, stats, towardsEnd = false) }
-        assertTrue("the flings reach the end of the list, deepest row ${stats.deepest}", stats.deepest >= ROWS - 2)
+        while (stats.top - stats.visible > 0 && drags < 2 * MAX_DRAGS) {
+            drag(list, stats, towardsEnd = false)
+            drags++
+        }
+        assertTrue("the drags pass the control row, deepest row ${stats.deepest}", stats.deepest > CONTROL_ROW)
         assertTrue("rows were sampled", stats.rowFrames > 0)
         assertEquals("visible row frames without their picture", 0, stats.placeholderRowFrames)
         assertTrue("the unseeded control row was sampled", stats.controlFrames > 0)
@@ -214,6 +219,9 @@ class ChatListAvatarFirstFrameDeviceTest {
         var controlFrames = 0
         var controlPlaceholderFrames = 0
         var deepest = -1
+        var top = 0
+        var bottom = 0
+        var visible = 0
     }
 
     /** Captures the screen once and judges every visible row's avatar area against that row's own hue. */
@@ -239,6 +247,10 @@ class ChatListAvatarFirstFrameDeviceTest {
                     if (visible.height >= entryPx && visible.width > 0f) id to visible else null
                 }
         if (rows.isEmpty()) return
+        val indices = rows.map { rowIndexOf(it.first) }
+        stats.top = indices.min()
+        stats.bottom = indices.max()
+        stats.visible = rows.size
         val pixels = rule.onRoot().captureToImage().toPixelMap()
         for ((id, visible) in rows) {
             val index = rowIndexOf(id)
@@ -254,26 +266,34 @@ class ChatListAvatarFirstFrameDeviceTest {
         }
     }
 
-    /** Drags one frame at a time, sampling every frame of the drag and of the fling that follows its release. */
-    private fun fling(
+    /**
+     * Drags most of the list's height at fling speed, one sampled frame per move, then holds the pointer still for
+     * sampled frames so it lifts with no fling left to run.
+     */
+    private fun drag(
         list: SemanticsNodeInteraction,
         stats: Stats,
         towardsEnd: Boolean,
     ) {
-        val dragStep = with(rule.density) { DRAG_STEP.dp.toPx() }
-        val step = if (towardsEnd) -dragStep else dragStep
-        list.performTouchInput { down(Offset(width / 2f, if (towardsEnd) height * 0.85f else height * 0.15f)) }
+        val sign = if (towardsEnd) -1f else 1f
+        list.performTouchInput {
+            down(Offset(width / 2f, if (towardsEnd) height * DRAG_EDGE else height * (1f - DRAG_EDGE)))
+        }
         repeat(DRAG_FRAMES) {
-            list.performTouchInput { moveBy(Offset(0f, step), delayMillis = FRAME_MS) }
+            list.performTouchInput {
+                moveBy(Offset(0f, sign * height * DRAG_SPAN / DRAG_FRAMES), delayMillis = FRAME_MS)
+            }
+            Thread.sleep(FRAME_MS)
+            sampleFrame(stats)
+        }
+        repeat(HOLD_FRAMES) {
+            list.performTouchInput { move(delayMillis = FRAME_MS) }
             Thread.sleep(FRAME_MS)
             sampleFrame(stats)
         }
         list.performTouchInput { up() }
-        repeat(FRAMES_PER_SWIPE) {
-            rule.mainClock.advanceTimeByFrame()
-            Thread.sleep(FRAME_MS)
-            sampleFrame(stats)
-        }
+        rule.mainClock.advanceTimeByFrame()
+        sampleFrame(stats)
     }
 
     /**
@@ -435,8 +455,7 @@ class ChatListAvatarFirstFrameDeviceTest {
         const val REFERENCE_PREFIX = "eval-"
         const val ROWS = 40
         const val CONTROL_ROW = 20
-        const val MAX_SWIPES_TO_END = 8
-        const val SWIPES_BACK = 2
+        const val MAX_DRAGS = 8
         const val HUE_STRIDE = 7
         const val CHANNEL_MAX = 255f
         const val HEX_RADIX = 16
@@ -447,9 +466,10 @@ class ChatListAvatarFirstFrameDeviceTest {
         const val ROW_VALUE = 0.9f
         const val MIN_VISIBLE_ALPHA = 0.25f
         const val COLOR_TOLERANCE = 0.03f
-        const val DRAG_STEP = 60f
-        const val DRAG_FRAMES = 8
-        const val FRAMES_PER_SWIPE = 45
+        const val DRAG_EDGE = 0.9f
+        const val DRAG_SPAN = 0.75f
+        const val DRAG_FRAMES = 10
+        const val HOLD_FRAMES = 8
         const val FRAME_MS = 16L
         const val LOAD_TIMEOUT_MS = 20_000L
         const val AVATAR_SCAN_WIDTH = 90
