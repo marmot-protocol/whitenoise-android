@@ -614,6 +614,9 @@ internal fun instrumentedConversationFixture(
     idOffset: Int,
     clearVoiceCacheOnCreate: Boolean = true,
     retryAdmission: Boolean = false,
+    messageCount: Int = DEVICE_MESSAGE_COUNT,
+    textFor: (Int) -> String = { index -> "message $index" },
+    tokensFor: (String) -> MarkdownDocumentFfi = { EMPTY_INSTRUMENTED_DOCUMENT },
 ): InstrumentedConversationFixture {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val group = instrumentedGroup()
@@ -622,12 +625,14 @@ internal fun instrumentedConversationFixture(
             .associateWith { instrumentedVoiceReference(it, idOffset) }
             .mapKeys { (index, _) -> instrumentedMessageId(index, idOffset) }
     val records =
-        List(DEVICE_MESSAGE_COUNT) { index ->
+        List(messageCount) { index ->
+            val plaintext = if (index in voiceIndices) "instrumented voice $index" else textFor(index)
             instrumentedTimelineRecord(
                 index = index,
                 idOffset = idOffset,
-                plaintext = if (index in voiceIndices) "instrumented voice $index" else "message $index",
+                plaintext = plaintext,
                 media = references[instrumentedMessageId(index, idOffset)],
+                contentTokens = tokensFor(plaintext),
             )
         }
     if (clearVoiceCacheOnCreate) {
@@ -1258,6 +1263,7 @@ internal fun instrumentedTimelineRecord(
     idOffset: Int,
     plaintext: String,
     media: MediaAttachmentReferenceFfi?,
+    contentTokens: MarkdownDocumentFfi = EMPTY_INSTRUMENTED_DOCUMENT,
 ): TimelineMessageRecordFfi {
     val messageId = instrumentedMessageId(index, idOffset)
     return TimelineMessageRecordFfi(
@@ -1270,12 +1276,7 @@ internal fun instrumentedTimelineRecord(
         groupIdHex = DEVICE_GROUP_ID,
         sender = DEVICE_PEER_ID,
         plaintext = plaintext,
-        contentTokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks = emptyList(),
-            ),
+        contentTokens = contentTokens,
         kind = 9uL,
         tags = emptyList(),
         timelineAt = (idOffset + index + 1).toULong(),
@@ -1422,6 +1423,8 @@ private const val DEVICE_TIMEOUT_MS = 10_000L
 private val DEVICE_MINIMAL_AUDIO_BYTES = byteArrayOf(1)
 private const val DEVICE_ACCOUNT_REF = "instrumented-account"
 private val DEVICE_ACCOUNT_ID = "12a0" + "00".repeat(30)
+private val EMPTY_INSTRUMENTED_DOCUMENT =
+    MarkdownDocumentFfi(truncated = false, blankLinesBefore = byteArrayOf(), blocks = emptyList())
 private val DEVICE_PEER_ID = "34b0" + "00".repeat(30)
 private val DEVICE_GROUP_ID = "56c0" + "00".repeat(30)
 
