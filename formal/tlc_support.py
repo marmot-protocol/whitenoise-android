@@ -44,10 +44,15 @@ def tla_jar(explicit: str | None) -> Path:
         return jar
     if not DEFAULT_JAR.is_file():
         DEFAULT_JAR.parent.mkdir(parents=True, exist_ok=True)
-        tmp = DEFAULT_JAR.with_suffix(".part")
-        with urllib.request.urlopen(TLA_URL) as response, tmp.open("wb") as out:
-            shutil.copyfileobj(response, out)
-        tmp.replace(DEFAULT_JAR)
+        # Each run downloads to its own file, so two runners sharing the cache never rename the same one.
+        with tempfile.NamedTemporaryFile(dir=DEFAULT_JAR.parent, suffix=".part", delete=False) as out:
+            tmp = Path(out.name)
+            with urllib.request.urlopen(TLA_URL) as response:
+                shutil.copyfileobj(response, out)
+        if (actual := sha256(tmp)) != TLA_SHA256:
+            tmp.unlink()
+            sys.exit(f"error: tla2tools {TLA_VERSION} checksum mismatch: expected {TLA_SHA256}, got {actual}")
+        os.replace(tmp, DEFAULT_JAR)
     actual = sha256(DEFAULT_JAR)
     if actual != TLA_SHA256:
         DEFAULT_JAR.unlink()
@@ -61,6 +66,30 @@ _SECTION = re.compile(
 )
 
 
+def with_constants(cfg_text: str, overrides: dict[str, str]) -> str:
+    """The config with each overridden constant's value replaced, on the CONSTANTS line or after it.
+
+    Fails when an override names a constant the config does not assign, so a typo cannot check the default.
+    """
+    out, section, applied = [], None, set()
+    for line in cfg_text.splitlines():
+        stripped = line.strip()
+        header = _SECTION.fullmatch(stripped)
+        if header:
+            section = header.group(1)
+        body = header.group(2) if header else stripped
+        if section is not None and section.startswith("CONSTANT") and "=" in body:
+            name, value = (part.strip() for part in body.split("=", 1))
+            if name in overrides:
+                value = overrides[name]
+                applied.add(name)
+            line = f"{section} {name} = {value}" if header else f"    {name} = {value}"
+        out.append(line)
+    if missing := set(overrides) - applied - {"SPECIFICATION"}:
+        raise ValueError(f"overrides name constants the config does not assign: {sorted(missing)}")
+    return "\n".join(out) + "\n"
+
+
 def config(fair_cfg: str, overrides: dict[str, str], invariant: str | None) -> str:
     """The fair config with constants or the specification replaced and one property kept.
 
@@ -69,7 +98,7 @@ def config(fair_cfg: str, overrides: dict[str, str], invariant: str | None) -> s
     passes through unchanged.
     """
     out, section = [], None
-    for line in fair_cfg.splitlines():
+    for line in with_constants(fair_cfg, overrides).splitlines():
         stripped = line.strip()
         if m := _SECTION.fullmatch(stripped):
             section, rest = m.group(1), m.group(2)
@@ -80,10 +109,6 @@ def config(fair_cfg: str, overrides: dict[str, str], invariant: str | None) -> s
             section.startswith("INVARIANT") or (invariant is not None and section.startswith("PROPERT"))
         )
         if dropped or (section == "SPECIFICATION" and not m):
-            continue
-        if section is not None and section.startswith("CONSTANT") and "=" in stripped and not m:
-            name = stripped.split("=")[0].strip()
-            out.append(f"    {name} = {overrides.get(name, stripped.split('=', 1)[1].strip())}")
             continue
         out.append(line)
     if invariant:
@@ -119,8 +144,11 @@ _TOKEN = re.compile(r'\s*(<<|>>|\|->|"(?:[^"\\]|\\.)*"|-?\d+|[\[\]{},]|[A-Za-z_]
 
 def parse_value(text: str) -> Any:
     """A TLC value: booleans, strings, integers, sequences and sets (as lists) and records (as dicts)."""
-    tokens = _TOKEN.findall(text)
-    if "".join(tokens) != re.sub(r"\s+", "", text):
+    tokens, end = [], 0
+    while match := _TOKEN.match(text, end):
+        tokens.append(match.group(1))
+        end = match.end()
+    if text[end:].strip():
         raise ValueError(f"unsupported TLC value: {text}")
     position = 0
 
@@ -241,10 +269,13 @@ def export_graph(states: dict[str, State], edges, initial: set[str], export: Exp
              f'  "fields": {json.dumps(export.fields)},',
              f'  "initial": {json.dumps(initial)},',
              '  "states": [']
-    rows = [json.dumps([field_value(states[key], f) for f in export.fields]) for key in quiescent]
-    lines += [f"    {row}," for row in rows[:-1]] + [f"    {rows[-1]}", "  ],", '  "edges": [']
-    rows = [json.dumps(list(e)) for e in sorted(exported, key=lambda e: (e[0], e[1], str(e[2]), e[3]))]
-    lines += [f"    {row}," for row in rows[:-1]] + [f"    {rows[-1]}", "  ]", "}"]
+    def block(rows: list[str]) -> list[str]:
+        return [f"    {row}," for row in rows[:-1]] + [f"    {row}" for row in rows[-1:]]
+
+    lines += block([json.dumps([field_value(states[key], f) for f in export.fields]) for key in quiescent])
+    lines += ["  ],", '  "edges": [']
+    lines += block([json.dumps(list(e)) for e in sorted(exported, key=lambda e: (e[0], e[1], str(e[2]), e[3]))])
+    lines += ["  ]", "}"]
     return "\n".join(lines) + "\n"
 
 
@@ -282,11 +313,7 @@ def run_model(
             print(output)
             return 1
         for name, overrides in passing:
-            cfg = "\n".join(
-                f"    {line.split('=')[0].strip()} = {overrides[line.split('=')[0].strip()]}"
-                if "=" in line and line.split("=")[0].strip() in overrides else line
-                for line in fair.splitlines()
-            ) + "\n"
+            cfg = with_constants(fair, overrides)
             output = tlc(jar, work, spec, cfg, re.sub(r"\W+", "-", name), workers="auto")
             result = outcome(output)
             failures += result != "pass"

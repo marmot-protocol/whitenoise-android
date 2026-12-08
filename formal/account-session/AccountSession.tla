@@ -355,10 +355,15 @@ Terminates == <>[]AllSettled
 \* Reachability witnesses: each must be violated, so the properties above are not vacuous.
 WitnessSupersededDuringHide == ~(\E x \in Actors : pc[x] = "Hide" /\ ~Current(x) /\ Quiet)
 WitnessSuccessorPublished == ~(pc["so"] = "Effect")
+\* The successor is about to stand down: the owner is current and nothing is shown, but a newer selection began.
 WitnessSuccessorYields ==
-    ~(pc["so"] = "Done" /\ "a" \in signedOut /\ \E e \in Explicit : pc[e] = "Effect" /\ myGen[e] > soGen)
-WitnessSignedOutReselected == ~(\E e \in Explicit : pc[e] = "Effect" /\ target[e] = soRequested /\ myGen[e] > soGen
-                                                    /\ soGen > 0)
+    ~(Running("so") /\ pc["so"] = "SuccLock" /\ holder = "so" /\ active = None /\ runtime = soRt
+      /\ \E e \in Explicit : myGen[e] > soGen)
+\* The sign-out succeeded and its successor stood down, and a newer selection restored the signed-out account and
+\* published it (it could publish only after its prepare restored the sign-in).
+WitnessSignedOutReselected ==
+    ~(pc["so"] = "Done" /\ prepOk["so"] /\ myGen["so"] = 0
+      /\ \E e \in Explicit : pc[e] = "Effect" /\ target[e] = soRequested /\ myGen[e] > soGen /\ soGen > 0)
 WitnessRefreshCut == ~(\E x \in Actors : pc[x] = "Done" /\ effects[x] \in 1..(Effects - 1))
 \* A selection replaced while beforePrepare reads stands down there.
 WitnessRouteStandsDown == ~(\E x \in Actors : pc[x] = "Route" /\ ~Current(x) /\ Quiet)
