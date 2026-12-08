@@ -49,9 +49,8 @@ internal val RetainedMediaUpload.inMemoryByteCount: Long
  * Keeps retained in-memory upload bytes within the per-conversation cap and, across every retained conversation,
  * within the process cap. Over a cap, the least recently used sends, oldest conversation first, move into private
  * staged files so their Retry still has every byte. A send that cannot move, or whose move failed, is evicted, as
- * the per-conversation cap did before. An upload a job owns and a send MDK has accepted are never touched; a
- * send holding intake resources until acceptance may spill, keeping its hold, but is never evicted. [owners]
- * lists conversations least recently used first. Main only.
+ * the per-conversation cap did before, which also ends any intake resources it holds. An upload a job owns and a
+ * send MDK has accepted are never touched. [owners] lists conversations least recently used first. Main only.
  */
 internal class RetainedUploadBudget(
     private val limits: RetainedUploadLimits,
@@ -92,10 +91,9 @@ internal class RetainedUploadBudget(
         var excess = held.sumOf { if (it.upload in spilling) 0L else it.upload.inMemoryByteCount } - maxBytes
         if (excess <= 0L) return
         val releasable = held.filter { it.upload !in spilling && it.slot != added && isReleasable(it) }
-        // Every send that can spill goes before any send is evicted; each group keeps its LRU order. A send
-        // holding intake resources may spill, which keeps its hold, but is never evicted, which would end it.
-        val (toSpill, inMemory) = releasable.partition { isSpillable(it.upload) }
-        val toEvict = inMemory.filter { !it.upload.holdsSource }
+        // Every send that can spill goes before any send is evicted; each group keeps its LRU order. Spilling keeps
+        // a send's intake hold; a send that cannot spill, such as a captured reply, is evicted as before.
+        val (toSpill, toEvict) = releasable.partition { isSpillable(it.upload) }
         for (candidate in toSpill + toEvict) {
             if (excess <= 0L) break
             excess -= candidate.upload.inMemoryByteCount
@@ -105,7 +103,7 @@ internal class RetainedUploadBudget(
 
     /**
      * Whether nothing else uses this send's bytes right now: no upload job and no MDK acceptance. An intake hold
-     * only waits for the send to settle, so it does not stop a spill; [reduce] keeps such a send from eviction.
+     * does not count: it only waits for the send to settle.
      */
     private fun isReleasable(held: Held): Boolean {
         val upload = held.upload

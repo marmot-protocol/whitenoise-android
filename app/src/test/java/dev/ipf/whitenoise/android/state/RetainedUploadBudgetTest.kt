@@ -83,7 +83,7 @@ class RetainedUploadBudgetTest {
     }
 
     @Test
-    fun inFlightAcceptedAndJustQueuedSendsAreNeverReleasedAndAnIntakeHoldOnlySpills() {
+    fun inFlightAcceptedAndJustQueuedSendsAreNeverReleasedAndASettledIntakeHoldSpills() {
         val states = states(immediate)
         inFlight += key("uploading") to "send"
         states.put("uploading", "send", upload(payload(40, 1)))
@@ -142,15 +142,35 @@ class RetainedUploadBudgetTest {
     }
 
     @Test
-    fun aSendHoldingIntakeResourcesIsNeverEvicted() {
+    fun capturedRepliesHoldingIntakeResourcesAreEvictedWithinTheProcessCapAndReleasedOnce() {
+        val states = states(immediate)
+        var releases = 0
+        listOf("a", "b", "c").forEachIndexed { index, conversation ->
+            states.put(conversation, "send", reply(payload(40, index)).also { it.retainSource { releases++ } })
+        }
+
+        assertEquals("a captured reply cannot move into a file", 0, spillRequests)
+        assertTrue("the process cap holds", states.inMemoryBytes(listOf("b", "c")) <= PROCESS_MAX)
+        assertNull("the oldest reply is evicted", states.retainedMediaUploads(ACCOUNT, "a").get("send"))
+        assertEquals(listOf(40L, 40L), listOf("b", "c").map { states.upload(it, "send").inMemoryByteCount })
+        assertEquals("eviction releases its intake hold once", 1, releases)
+
+        states.clearAll()
+
+        assertEquals("the wipe releases each remaining hold once", 3, releases)
+    }
+
+    @Test
+    fun withoutASpillerASendHoldingIntakeResourcesIsEvictedAndReleasedOnce() {
         val states = states(spiller = null)
         var releases = 0
         listOf("a", "b", "c").forEachIndexed { index, conversation ->
             states.put(conversation, "send", upload(payload(40, index)).also { it.retainSource { releases++ } })
         }
 
-        assertEquals(listOf(40L, 40L, 40L), listOf("a", "b", "c").map { states.upload(it, "send").inMemoryByteCount })
-        assertEquals(0, releases)
+        assertNull(states.retainedMediaUploads(ACCOUNT, "a").get("send"))
+        assertEquals(listOf(40L, 40L), listOf("b", "c").map { states.upload(it, "send").inMemoryByteCount })
+        assertEquals(1, releases)
     }
 
     @Test
@@ -407,6 +427,19 @@ class RetainedUploadBudgetTest {
         fun upload(bytes: ByteArray): RetainedMediaUpload {
             val photo = PendingAttachment(bytes, "image/jpeg", "photo.jpg")
             return RetainedMediaUpload(listOf(photo), caption = null)
+        }
+
+        /** A captured reply: its Retry admits through the native reply draft, so it never moves into a file. */
+        fun reply(bytes: ByteArray): RetainedMediaUpload {
+            val document = PendingAttachment(bytes, "application/pdf", "notes.pdf")
+            return RetainedMediaUpload(listOf(document), caption = null, replyRevision = nativeStub())
+        }
+
+        /** Allocates a native handle without its constructor, so a reply revision can be built in a JVM test. */
+        inline fun <reified T> nativeStub(): T {
+            val unsafeClass = Class.forName("sun.misc.Unsafe")
+            val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+            return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, T::class.java) as T
         }
     }
 }
