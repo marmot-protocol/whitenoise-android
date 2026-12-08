@@ -15,7 +15,8 @@ class AppLockCredentialAvailabilityDeviceTest {
     fun credentialAvailabilityMatchesPlatform() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val platform = checkNotNull(context.getSystemService(BiometricManager::class.java))
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val authenticators =
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
         assertEquals(
             platform.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS,
