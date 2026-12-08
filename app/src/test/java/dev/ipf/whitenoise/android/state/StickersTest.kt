@@ -69,6 +69,28 @@ class StickersTest {
         }
 
     @Test
+    fun rememberedFailuresAreBoundedAndTheOldestIsTriedAgain() =
+        runTest {
+            var loads = 0
+            val cache =
+                StickerAssetCache<String>(backgroundScope, load = {
+                    loads++
+                    null
+                }, maxBytes = 1_000, sizeOf = { 1 })
+            val keys = (0 until 300).map { KEY.copy(shortcode = "s$it") }
+
+            keys.forEach { assertNull(cache.image(it)) }
+
+            assertEquals(256, cache.failureCount)
+            assertFalse("the oldest failure was kept", cache.hasFailed(keys.first()))
+            assertTrue("the newest failure was dropped", cache.hasFailed(keys.last()))
+            assertNull(cache.image(keys.last()))
+            assertEquals("a kept failure re-dialed", 300, loads)
+            assertNull(cache.image(keys.first()))
+            assertEquals("an evicted failure is tried again", 301, loads)
+        }
+
+    @Test
     fun aDownloadWhoseCallerLeftStillLandsInTheCache() =
         runTest {
             val gate = CompletableDeferred<Unit>()

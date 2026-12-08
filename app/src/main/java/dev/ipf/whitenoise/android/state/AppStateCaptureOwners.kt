@@ -71,8 +71,9 @@ internal suspend fun WhiteNoiseAppState.releaseCaptureOwners(account: String) {
     purgeCaptureDrafts(account)
 }
 
-/** Account teardown forgets eviction requests once the account's voice files are gone. */
+/** Account teardown forgets the account's outgoing drafts, and its eviction requests once its voice files are gone. */
 private suspend fun WhiteNoiseAppState.purgeCaptureDrafts(account: String) {
+    outgoingDrafts.forgetAccount(account)
     if (voiceNotes.purgeAccountDrafts(account)) voiceDraftEvictions.completeAccount(account)
 }
 

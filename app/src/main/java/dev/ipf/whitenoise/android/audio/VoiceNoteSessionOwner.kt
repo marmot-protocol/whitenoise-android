@@ -202,6 +202,7 @@ internal class VoiceNoteSessionOwner(
     ): Boolean {
         if (drafts[key]?.file != file || !store.delete(key, file)) return false
         drafts.remove(key)
+        restoredFiles.remove(key)
         return true
     }
 
@@ -212,6 +213,7 @@ internal class VoiceNoteSessionOwner(
     ): Boolean {
         if (drafts[key]?.file != file || !store.consumeAccepted(key, file)) return false
         drafts.remove(key)
+        restoredFiles.remove(key)
         return true
     }
 
@@ -238,6 +240,7 @@ internal class VoiceNoteSessionOwner(
             val recovering = recoveries.filterKeys { it.accountRef == accountRef }
             recovering.keys.forEach(::supersedeRecovery)
             restoredFiles.keys.removeAll { it.accountRef == accountRef }
+            forgetAccountSessions(accountRef)
             drafts.keys.removeAll { it.accountRef == accountRef }
             lost.removeAll { it.accountRef == accountRef }
             invalidateDraftIndex()
@@ -263,6 +266,7 @@ internal class VoiceNoteSessionOwner(
         forget(key)
         supersedeRecovery(key)
         restoredFiles.remove(key)
+        chatNames.remove(key)
         drafts.remove(key)
         lost.remove(key)
         recovered.add(key)
@@ -339,6 +343,16 @@ internal class VoiceNoteSessionOwner(
                 } while (store.isolations != isolations)
                 persisted = store.withoutFenced(walked)
             }
+    }
+
+    /** Chats whose per-session bookkeeping this owner still holds, for the retention tests. */
+    internal fun retainedEntries(): Int = recovered.size + chatNames.size + restoredFiles.size + bindingVersions.size
+
+    /** A purged account has no chats left to present, so its per-chat session bookkeeping goes with its drafts. */
+    private fun forgetAccountSessions(accountRef: String) {
+        recovered.removeAll { it.accountRef == accountRef }
+        chatNames.keys.removeAll { it.accountRef == accountRef }
+        bindingVersions.keys.removeAll { it.accountRef == accountRef }
     }
 
     private fun forget(key: VoiceNoteKey) {
