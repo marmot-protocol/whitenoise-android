@@ -94,11 +94,12 @@
         ]
       },
       {
-        "surface": "Contact picker Back disabled while busy",
+        "surface": "Contact picker Back disabled while busy unless the caller keeps it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "navigationEnabled = !busy",
+        "anchor": "navigationEnabled = backEnabled",
         "test_ids": [
-          "GRP-005"
+          "GRP-005",
+          "GRP-055"
         ]
       },
       {

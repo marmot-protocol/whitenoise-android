@@ -29,9 +29,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The edge fade's layer decides its compositing strategy from the scroll edges. A layer block that recomputes a
- * derived state lets other layers' updates run nested inside it and take over its properties, so that decision
- * has to come from plain state.
+ * The edge fade reads the scroll edges only while drawing. A layer block that recomputes a derived state lets other
+ * layers' updates run nested inside it and take over its properties, so none of those reads may move into its layer.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,7 +44,7 @@ class ScrollEdgeFadeLayerTest {
 
     /**
      * A link owns a clip layer shaped like its own text. Narrowing the column lays that text out again in the
-     * same pass that changes the column's scroll range and reruns the fade's layer block, and the column must
+     * same pass that changes the column's scroll range and redraws its fade, and the column must
      * not come out wearing the link's clip: the row below the link still paints its text.
      */
     @Test

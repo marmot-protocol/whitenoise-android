@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
+import java.util.Collections
+import java.util.WeakHashMap
+
 /**
  * The quarantined source keys of one image session, each until its expiry, holding at most [limit] keys with
  * the oldest dropped first. Every domain lane checks and records refusals at once, so each access holds the
@@ -35,4 +38,29 @@ internal class MediaRefusalLedger(
 
     /** How many keys are held, quarantined or expired. */
     fun size(): Int = synchronized(lock) { expiries.size }
+
+    /** Drops every key for the content whose digest the key ends with [suffix]. */
+    private fun forgiveSuffix(suffix: String) {
+        synchronized(lock) { expiries.keys.removeAll { it.endsWith(suffix) } }
+    }
+
+    init {
+        synchronized(live) { live += this }
+    }
+
+    companion object {
+        // Every session's ledger, held weakly so a retired session's ledger is collected with it.
+        private val live: MutableSet<MediaRefusalLedger> = Collections.newSetFromMap(WeakHashMap())
+
+        /**
+         * Forgives the content with plaintext digest [sha256Hex] in every session, for a deliberate user Retry: its
+         * next decode runs again instead of failing at once for the rest of the cooldown, and a failure quarantines it
+         * anew. Automatic decodes of any other content keep their quarantine (#4902).
+         */
+        fun forgive(sha256Hex: String) {
+            val suffix = ":" + sha256Hex.lowercase()
+            val ledgers = synchronized(live) { live.toList() }
+            ledgers.forEach { it.forgiveSuffix(suffix) }
+        }
+    }
 }

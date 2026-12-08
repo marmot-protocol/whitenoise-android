@@ -8,13 +8,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
-/** Invalidates authoritative roster state while retaining display-only continuity. */
-internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String) {
+/** Invalidates authoritative roster state while retaining display-only continuity; false when nothing was held. */
+internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): Boolean {
     val hasSnapshot =
         memberCacheByGroup.containsKey(groupIdHex) ||
             presentationMembersByGroup.containsKey(groupIdHex)
     val hasPendingFetch = memberFetches.isFetchPending(groupIdHex)
-    if (!hasSnapshot && !hasPendingFetch) return
+    if (!hasSnapshot && !hasPendingFetch) return false
     memberFetches.forgetForInvalidation(groupIdHex)
     memberCacheByGroup[groupIdHex]?.let { members ->
         val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
@@ -24,6 +24,7 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String) {
         memberCacheByGroup = memberCacheByGroup - groupIdHex
     }
     memberCacheLifetime.advance()
+    return true
 }
 
 /**

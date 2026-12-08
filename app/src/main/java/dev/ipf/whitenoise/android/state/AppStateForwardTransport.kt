@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDiskClaims
 import dev.ipf.whitenoise.android.ui.conversation.media.fileUploadCopyBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.fileUploadFits
@@ -368,7 +369,7 @@ private suspend fun WhiteNoiseAppState.retainedForwardPlaintext(request: Attachm
 
 /**
  * Copies an opened retained lease into a private buffer of at most [maxBytes] on the IO dispatcher and closes it on
- * every path.
+ * every path, also on the IO dispatcher.
  *
  * A forward session runs on the main dispatcher, and opening a lease returns to that context, so the read runs on IO.
  * The read is bounded by the forward's own retained-bytes cap, so a larger attachment is rejected before it is
@@ -380,7 +381,7 @@ internal suspend fun readRetainedForwardPlaintext(
     open: suspend () -> AttachmentPlaintext?,
 ): ByteArray? =
     try {
-        open()?.use { lease -> lease.readWithin(maxBytes) }
+        open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }
     } catch (_: AttachmentTooLargeToPresentException) {
         throw ForwardPayloadTooLargeException()
     }

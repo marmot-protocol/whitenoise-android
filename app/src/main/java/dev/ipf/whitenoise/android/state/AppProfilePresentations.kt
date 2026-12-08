@@ -169,6 +169,9 @@ internal class AppProfilePresentations(
 
     private val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
 
+    // Bounds lazy local reads so a bind over hundreds of groups cannot park hundreds of FFI calls at once.
+    internal val profileMaterializationGate = Semaphore(PROFILE_MATERIALIZATION_FANOUT)
+
     private val profileRefreshGate = ProfileRefreshGate(PROFILE_REFRESH_RETRY_COOLDOWN_MILLIS)
 
     suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
@@ -415,7 +418,7 @@ internal class AppProfilePresentations(
         val reservation = reserveProfileMaterialization(id, includeMissingIdentity)
         if (reservation?.ownsRead == true) {
             profileScope.launch {
-                completeProfileMaterialization(id, reservation.completion)
+                completeProfileMaterialization(id, reservation.completion, profileMaterializationGate)
             }
         }
     }
@@ -447,9 +450,10 @@ internal class AppProfilePresentations(
     private suspend fun completeProfileMaterialization(
         id: String,
         completion: CompletableDeferred<Unit>,
+        gate: Semaphore? = null,
     ) {
         try {
-            materializeProfileLocally(id)
+            if (gate == null) materializeProfileLocally(id) else gate.withPermit { materializeProfileLocally(id) }
         } finally {
             synchronized(lock) {
                 if (profileMaterializations[id] === completion) {
@@ -579,6 +583,7 @@ internal class AppProfilePresentations(
 
 private const val PROFILE_REFRESH_RETRY_COOLDOWN_MILLIS = 60_000L
 private const val PROFILE_REFRESH_FANOUT = 6
+internal const val PROFILE_MATERIALIZATION_FANOUT = 4
 private const val MAX_PROFILE_PRESENTATION_CACHE_ENTRIES = 4096
 private const val MAX_USER_PROFILE_CACHE_ENTRIES = 4096
 private const val MAX_PENDING_AVATAR_PREWARMS = 64

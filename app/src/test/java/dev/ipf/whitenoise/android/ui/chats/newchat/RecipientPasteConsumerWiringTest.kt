@@ -111,7 +111,7 @@ class RecipientPasteConsumerWiringTest {
     @Test
     fun conversationAndChatDetailsAddPeopleThroughTheContactPicker() {
         assertTrue(source("ui/conversation/ConversationScreen.kt").contains("ContactPickerScreen("))
-        assertTrue(source("ui/group/GroupDetailsScreen.kt").contains("ContactPickerScreen("))
+        assertTrue(source("ui/group/GroupDetailsAddMembersRoute.kt").contains("ContactPickerScreen("))
     }
 
     /** The generic flow search field, used for non-recipient searches, keeps ordinary paste. */

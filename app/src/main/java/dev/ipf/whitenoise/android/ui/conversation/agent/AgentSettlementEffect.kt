@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.agentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.agentSettlementIds
 import dev.ipf.whitenoise.android.state.ownAgentRequests
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,11 +66,13 @@ internal fun ObserveAgentSettlementEvents(
                     controller.appState.marmotIo { subscribeMessages(account, group, 1u, AGENT_SETTLEMENT_KINDS) }
                 }
             stream.use {
-                stream.snapshot().filterNot { it.invalidated }.forEach {
+                // The blocking native reads run on IO; confirmations write progress state back on this dispatcher.
+                withContext(Dispatchers.IO) { stream.snapshot() }.filterNot { it.invalidated }.forEach {
                     progress.confirm(it.sender, it.tags.agentSettlementIds())
                 }
                 while (true) {
-                    val event = (stream.next() as? MessageUpdateFfi.Message)?.received?.message ?: break
+                    val update = withContext(Dispatchers.IO) { stream.next() }
+                    val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
                     progress.confirm(event.sender, event.tags.agentSettlementIds())
                 }
             }

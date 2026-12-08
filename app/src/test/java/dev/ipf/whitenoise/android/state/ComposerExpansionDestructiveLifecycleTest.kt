@@ -46,10 +46,15 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +71,7 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
 
@@ -761,7 +767,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** A committed local delete clears the removed chat's composer geometry and voice draft only. */
     @Test
     fun successfulLocalDeleteClearsOnlyTheRemovedConversationGeometry() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture()
             val retained = retainExpansion(fixture.appState, GROUP_ID)
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
@@ -792,7 +798,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** A failed native delete preserves both the composer geometry and the saved take. */
     @Test
     fun failedLocalDeleteRetainsTheConversationGeometry() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(failDelete = true)
             val retainedTake = saveVoiceDraft(GROUP_ID)
             val retained = retainExpansion(fixture.appState, GROUP_ID)
@@ -820,6 +826,12 @@ class ComposerExpansionDestructiveLifecycleTest {
         val chats = fixture.seededChatsController()
         try {
             chats.foldGroup(group().copy(selfMembership = SelfMembershipFfi.REMOVED))
+            // The purge deletes on IO and then finishes on Main, so the looper is idled until it lands.
+            val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+            while (evictedTake.exists() && System.nanoTime() < deadline) {
+                Thread.sleep(1L)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
             assertFalse(evictedTake.exists())
             assertTrue(retainedTake.isFile)
         } finally {
@@ -879,7 +891,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** An absence read interrupted by a new take cannot give an old local-delete journal authority over it. */
     @Test(timeout = 10_000)
     fun localDeleteReplayPreservesACaptureCreatedDuringAbsenceRead() =
-        runBlocking {
+        runWithMainLoop {
             saveVoiceDraft(GROUP_ID)
             val fixture = fixture(attachConversationController = false, missingProjection = MissingProjection.JOINED)
             val appState = fixture.appState
@@ -951,11 +963,32 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     /** A failed voice purge during Delete cannot make the removed take appear after rejoin and restart. */
     @Test
-    fun deletedVoiceDraftStaysRetired() = runBlocking { assertRemovedTakeRetired(forgetProtocol = false) }
+    fun deletedVoiceDraftStaysRetired() = runWithMainLoop { assertRemovedTakeRetired(forgetProtocol = false) }
 
     /** Forget shares the same durable retirement as Delete. */
     @Test
-    fun forgottenVoiceDraftStaysRetired() = runBlocking { assertRemovedTakeRetired(forgetProtocol = true) }
+    fun forgottenVoiceDraftStaysRetired() = runWithMainLoop { assertRemovedTakeRetired(forgetProtocol = true) }
+
+    /**
+     * Runs a removal test with Main dispatched on its own blocking loop. Voice draft file work resumes on Main, which
+     * the paused Robolectric looper would not run while the test thread blocks.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun runWithMainLoop(block: suspend CoroutineScope.() -> Unit) =
+        runBlocking {
+            Dispatchers.setMain(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+            try {
+                block()
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Runs Main work queued on the blocking loop, then idles the Robolectric looper for [millis]. */
+    private suspend fun settleMain(millis: Long = 20L) {
+        delay(millis)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+    }
 
     /** Blocks both filesystem operations while leaving the independent retirement journal writable. */
     private suspend fun assertRemovedTakeRetired(forgetProtocol: Boolean) {
@@ -1090,7 +1123,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test(timeout = 10_000)
     fun closedTransportRetriesLocalDeleteAndCleansUpOnce() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(deleteTransportFailures = 1)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("keep until commit"))
             // The test blocks Robolectric's main thread during deletion, so finish its queued draft write first.
@@ -1112,12 +1145,12 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test(timeout = 10_000)
     fun committedLocalDeleteWithLostResponseDoesNotRepeatWipe() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(deleteTransportFailures = 1, commitBeforeTransportFailure = true)
             val controller = fixture.seededChatsController()
             try {
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertEquals(1, fixture.calls.delete.get())
                 assertEquals(2, fixture.calls.chatListRow.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
@@ -1128,7 +1161,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test(timeout = 10_000)
     fun committedLocalDeleteStillClearsLocalArtifactsWhenNativeDraftCleanupFails() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(failDraftDelete = true)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("remove locally"))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
@@ -1172,7 +1205,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** An explicit departure completes before local deletion is admitted. */
     @Test
     fun leaveAndDeleteWaitsForLeaveBeforeDeleting() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture()
             val controller = fixture.seededChatsController()
             try {
@@ -1186,7 +1219,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** A rejected departure must never delete history. */
     @Test
     fun rejectedLeaveAndDeletePreservesLocalData() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(failLeave = true)
             val retained = retainExpansion(fixture.appState)
             val controller = fixture.seededChatsController()
@@ -1205,7 +1238,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** Cleanup failure is not complete deletion and does not undo or replay departure. */
     @Test
     fun leaveAndDeleteReportsIncompleteCleanup() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(failDelete = true)
             val controller = fixture.seededChatsController()
             try {
@@ -1221,7 +1254,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** A request still awaiting native departure confirmation keeps local history. */
     @Test
     fun unconfirmedLeaveNeverDeletesHistory() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(leaveConfirmed = false)
             val controller = fixture.seededChatsController()
             try {
@@ -1240,7 +1273,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** Native LEFT is provisional while the blocked leave can still be cancelled. */
     @Test
     fun blockedLeaveCannotAdmitHistoryDeletion() =
-        runBlocking {
+        runWithMainLoop {
             val fixture =
                 fixture(
                     groupRecord =
@@ -1269,7 +1302,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** The last member resets native state rather than retaining a joined group behind local deletion. */
     @Test
     fun soleMemberDepartureForgetsProtocolState() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(soleMember = true, groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
             val controller = fixture.seededChatsController()
             try {
@@ -1287,7 +1320,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** A shared group must retain an administrator before departure can begin. */
     @Test
     fun soleAdminOfSharedGroupCannotLeaveAndDelete() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
             val controller = fixture.seededChatsController()
             try {
@@ -1304,7 +1337,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** Rebinding after departure must not retarget cleanup to a successor account. */
     @Test
     fun retiredControllerNeverAdmitsDeletionAfterLeave() =
-        runBlocking {
+        runWithMainLoop {
             lateinit var controller: ChatsController
             val fixture = fixture(leaveResultHook = { controller.onCleared() })
             controller = fixture.seededChatsController()
@@ -1315,7 +1348,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun failedAuthoritativeRosterNeverMutatesEvenWhenCachedMembersExist() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(failRosterRead = true)
             val controller = fixture.seededChatsController()
             try {
@@ -1329,7 +1362,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun administratorWithAnotherAdminDemotesBeforeLeavingAndDeleting() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID, PEER_ID)))
             val controller = fixture.seededChatsController()
             try {
@@ -1342,7 +1375,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun acceptedHandoverAndDemotionAreNotRepeatedAfterRejectedLeave() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(failLeave = true, groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
             val controller = fixture.seededChatsController()
             try {
@@ -1373,7 +1406,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun missingProjectionStillLeavesJoinedNativeGroupBeforeDeleting() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(missingProjection = MissingProjection.JOINED)
             val controller = fixture.seededChatsController()
             try {
@@ -1387,7 +1420,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun missingProjectionStillRequiresAdministratorHandover() =
-        runBlocking {
+        runWithMainLoop {
             val fixture =
                 fixture(
                     missingProjection = MissingProjection.JOINED,
@@ -1407,7 +1440,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun missingProjectionWithUnavailableRosterPreservesHistory() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(missingProjection = MissingProjection.JOINED, failRosterRead = true)
             val controller = fixture.seededChatsController()
             try {
@@ -1421,7 +1454,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun exactNativeAbsenceAllowsCleanupWithoutRepeatedLeave() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(missingProjection = MissingProjection.UNKNOWN_GROUP)
             val controller = fixture.seededChatsController()
             try {
@@ -1429,7 +1462,7 @@ class ComposerExpansionDestructiveLifecycleTest {
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 // Exact native absence retires the projection without replaying a destructive command.
                 assertTrue(fixture.calls.order.isEmpty())
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertTrue(controller.items.isEmpty())
                 assertFalse(fixture.appState.localGroupDeleteCleanupJournal.hasPending())
             } finally {
@@ -1439,7 +1472,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test
     fun unknownGroupForAnotherTargetNeverAuthorizesDeletion() =
-        runBlocking {
+        runWithMainLoop {
             val fixture = fixture(missingProjection = MissingProjection.WRONG_GROUP)
             val controller = fixture.seededChatsController()
             try {

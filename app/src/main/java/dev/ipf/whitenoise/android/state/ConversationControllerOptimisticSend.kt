@@ -103,7 +103,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         optimisticKeyOverride
             ?: optimisticSendKey(message)
             ?: return Result.failure(IllegalStateException("Message is no longer locally cancellable"))
-    // A running file-backed transfer holds the commit lock for its whole upload; stop it first.
+    // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     return appState.withGroupCommitLock(account, group.groupIdHex) {
         val current = optimisticMessages[optimisticKey]

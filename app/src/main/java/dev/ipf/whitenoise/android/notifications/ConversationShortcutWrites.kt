@@ -167,15 +167,20 @@ private fun bundleValue(value: Any?): Any? =
     }
 
 /**
- * What a refresh last wrote, kept in memory for this process only, and the write count it saw then. It is read and
- * written under [UserEventNotificationGroup.mutationLock]. After process death or [forget] it is empty, so the next
- * refresh writes.
+ * What a refresh last wrote, kept in memory for this process only, and the write count it saw then. It is written
+ * under [UserEventNotificationGroup.mutationLock] and read without it, so the pair is swapped as one value and a
+ * lock-free read never mixes one write's fingerprint with another's count. After process death or [forget] it is
+ * empty, so the next refresh writes.
  */
 internal class ShortcutPublicationReceipt<T : Any>(
     private val writes: () -> Long,
 ) {
-    private var fingerprint: T? = null
-    private var writeCount = 0L
+    private class Entry<T : Any>(
+        val fingerprint: T,
+        val writeCount: Long,
+    )
+
+    @Volatile private var entry: Entry<T>? = null
 
     init {
         ConversationShortcutWrites.register(this)
@@ -185,22 +190,21 @@ internal class ShortcutPublicationReceipt<T : Any>(
      * Whether [fingerprint] is what was last written and nothing else has rewritten those shortcuts since. A missing
      * fingerprint never matches.
      */
-    fun matches(fingerprint: T?): Boolean {
-        val remembered = this.fingerprint
-        return fingerprint != null && remembered == fingerprint && writeCount == writes()
-    }
+    fun matches(fingerprint: T?): Boolean = fingerprint != null && current() == fingerprint
+
+    /** The last written fingerprint while no other write has happened since, otherwise null. */
+    fun current(): T? = entry?.takeIf { it.writeCount == writes() }?.fingerprint
 
     /** Records an accepted write of [fingerprint] that saw [writeCount] other writes; null leaves nothing to match. */
     fun record(
         fingerprint: T?,
         writeCount: Long = writes(),
     ) {
-        this.fingerprint = fingerprint
-        this.writeCount = writeCount
+        entry = fingerprint?.let { Entry(it, writeCount) }
     }
 
     /** Forgets the last write, before a write whose outcome is unknown or once its shortcuts are gone. */
     fun forget() {
-        fingerprint = null
+        entry = null
     }
 }

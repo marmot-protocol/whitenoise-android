@@ -15,6 +15,9 @@ import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.pendingRestores
 import dev.ipf.whitenoise.android.notifications.recordPendingRestore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -88,6 +91,44 @@ class UnresponsiveAccountWorkerDeliveryTest {
                 fixture.selectPush()
 
                 assertTrue("the next choice tries the account again", "upsertPushRegistration" in callsAfterTimeout)
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * A worker timeout marks the account only while a delivery change is open, checked under the lock the last
+     * change's clear also takes. A timeout outside any change, or one that lands after the last change ended, leaves
+     * no mark, so the next change still tries that worker.
+     */
+    @Test
+    fun timeoutOutsideAnOpenChangeLeavesNoMark() =
+        runBlocking {
+            val fixture = recordingFixture(NotificationSettingsFfi(STUCK, "$STUCK-id", true, false), mutableListOf())
+            try {
+                val delivery = fixture.appState.notificationDelivery
+
+                delivery.timeOutWorker(STUCK)
+                assertTrue("a timeout outside any change marks nothing", delivery.unresponsiveAccountWorkers.isEmpty())
+
+                delivery.beginDeliveryModeTransaction()
+                val late = CompletableDeferred<Unit>()
+                val call =
+                    launch(start = CoroutineStart.UNDISPATCHED) { delivery.timeOutWorker(STUCK) { late.await() } }
+                fixture.runWithMainLooperPumping { delivery.endDeliveryModeTransaction() }
+                late.complete(Unit)
+                call.join()
+                assertTrue(
+                    "a timeout after the last change ended marks nothing",
+                    delivery.unresponsiveAccountWorkers.isEmpty(),
+                )
+
+                delivery.beginDeliveryModeTransaction()
+                delivery.timeOutWorker(STUCK)
+                val marked = delivery.unresponsiveAccountWorkers.toSet()
+                assertEquals("a timeout in an open change marks the worker", setOf(STUCK), marked)
+                fixture.runWithMainLooperPumping { delivery.endDeliveryModeTransaction() }
+                assertTrue("the last change forgets it", delivery.unresponsiveAccountWorkers.isEmpty())
             } finally {
                 fixture.close()
             }
@@ -331,6 +372,21 @@ class UnresponsiveAccountWorkerDeliveryTest {
         runWithMainLooperPumping {
             withTimeoutOrNull(5_000L) { appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm) }
         }
+
+    /** Calls [account]'s worker through the delivery change ledger, which times out after [before]. */
+    private suspend fun NotificationDeliveryController.timeOutWorker(
+        account: String,
+        before: suspend () -> Unit = {},
+    ) {
+        val outcome =
+            runCatching {
+                accountWorkerCall(account) {
+                    before()
+                    throw MarmotKitException.AccountWorkerResponseTimedOut()
+                }
+            }
+        assertTrue("the call times out", outcome.exceptionOrNull() is MarmotKitException.AccountWorkerResponseTimedOut)
+    }
 
     /** A signed-in signing account. */
     private fun account(ref: String) = AccountSummaryFfi(ref, "$ref-id", true, false, false, true, false)

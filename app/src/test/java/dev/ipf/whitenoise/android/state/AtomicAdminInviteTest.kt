@@ -19,6 +19,9 @@ import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -270,6 +273,42 @@ class AtomicAdminInviteTest {
                 assertTrue(fixture.controller.lastMutationError != null)
                 assertDiagnosticTerminal("failure")
                 assertReconciliationOutcomes(listOf("start", "failure"))
+            } finally {
+                fixture.controller.onCleared()
+            }
+        }
+
+    /**
+     * The picker leaves only once recipients have resolved and the invitation holds the commit lock, so a send
+     * started after that commits after the invitation and the new members can read it.
+     */
+    @Test
+    fun commitReservationFollowsRecipientResolutionAndPrecedesALaterSend() =
+        runTest {
+            val fixture = Fixture()
+            try {
+                fixture.controller.refreshManagementState()
+                val events = mutableListOf<String>()
+                fixture.onRecipientResolution = { events += "resolve $it" }
+                fixture.beforeReply = { events += "native" }
+                val send = CompletableDeferred<Job>()
+                val invited =
+                    fixture.controller.inviteMembers(
+                        listOf(PEER),
+                        onCommitReserved = {
+                            events += "reserved"
+                            send.complete(
+                                launch {
+                                    fixture.state.withGroupCommitLock(ACCOUNT, ConversationTimelineTestIds.GROUP_ID) {
+                                        events += "send"
+                                    }
+                                },
+                            )
+                        },
+                    )
+                assertTrue(invited)
+                send.await().join()
+                assertEquals(listOf("resolve $PEER", "reserved", "native", "send"), events)
             } finally {
                 fixture.controller.onCleared()
             }

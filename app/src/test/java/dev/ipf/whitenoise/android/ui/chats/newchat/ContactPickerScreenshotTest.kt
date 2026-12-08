@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
@@ -64,6 +65,17 @@ class ContactPickerScreenshotTest {
         assertEquals(0, backs)
     }
 
+    /** A caller that keeps Back while busy, like Add member waiting on the roster, still leaves through Back. */
+    @Test
+    fun busyPickerWithBackEnabledStillLeaves() {
+        var backs = 0
+        setPicker(onBack = { backs += 1 }, busy = true, backEnabled = true)
+        rule.onNodeWithContentDescription("Back").performClick()
+        Espresso.pressBack()
+        rule.waitForIdle()
+        assertEquals(2, backs)
+    }
+
     /** A picker that overlays a chat, like Share user, leads with Close and still returns through its callback. */
     @Test
     fun closeNavigationIsLabelledClose() {
@@ -109,6 +121,7 @@ class ContactPickerScreenshotTest {
         busy: Boolean = false,
         onBack: () -> Unit = {},
         navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
+        backEnabled: Boolean = !busy,
     ) {
         val state = emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
         val selected =
@@ -131,6 +144,7 @@ class ContactPickerScreenshotTest {
                         onBack = onBack,
                         onConfirm = {},
                         busy = busy,
+                        backEnabled = backEnabled,
                         navigation = navigation,
                     )
                 }
