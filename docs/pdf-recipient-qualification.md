@@ -27,6 +27,20 @@ payload's raw markers and rendered pages. `DocumentUploadPrivacyCoverageTest`
 inflates the historical object streams and checks the private values there.
 The two checks inspect preparation output.
 
+## Follow-up on Android 16
+
+The exact signed #4806 APK was also exercised with two disposable accounts in a
+new conversation. The normal send of the 4,038-byte incremental fixture reached
+the recipient. The recipient saw **Not enough storage** on download at about
+341 MiB free, so the run produced no new saved copy.
+
+The sender then staged a 34,607,216-byte incremental PDF through Files and
+selected **Keep metadata**. The card displayed **Sends with metadata**. After
+force-stopping the isolated package and reopening the same conversation, the
+file was absent from the shelf. This run failed at draft restoration, before
+the selected policy could be checked or the file sent. Both source file
+hashes matched before and after the session.
+
 ## Current acceptance
 
 | Case | Recipient Save and source evidence still required |

@@ -28,7 +28,11 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.Base64
 
-private data class PdfFixture(val uri: Uri, val source: File, val original: ByteArray)
+private data class PdfFixture(
+    val uri: Uri,
+    val source: File,
+    val original: ByteArray,
+)
 
 /** Exercises real PDF bytes through the private-share content provider and production document preparation. */
 @RunWith(AndroidJUnit4::class)
