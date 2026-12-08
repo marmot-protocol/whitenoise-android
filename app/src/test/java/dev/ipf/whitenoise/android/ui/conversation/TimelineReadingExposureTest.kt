@@ -47,11 +47,14 @@ class TimelineReadingExposureTest {
         rowTop = 20
         rule.waitForIdle()
         rule.onNodeWithTag(ROW_TAG).assertExists()
-        // And the mirror case: the band grows over the row, then the row leaves it.
-        bandHeight = 400
+        // The mirror case: a hidden row that the band grows over, then the row leaves the band.
+        rowTop = 200
+        rule.waitForIdle()
+        rule.onNodeWithTag(ROW_TAG).assertDoesNotExist()
+        bandHeight = 300
         rule.waitForIdle()
         rule.onNodeWithTag(ROW_TAG).assertExists()
-        rowTop = 420
+        rowTop = 320
         rule.waitForIdle()
         rule.onNodeWithTag(ROW_TAG).assertDoesNotExist()
     }
