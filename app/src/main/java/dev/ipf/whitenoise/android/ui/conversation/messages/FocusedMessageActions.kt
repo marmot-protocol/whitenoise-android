@@ -32,12 +32,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -464,7 +466,7 @@ private fun rememberFocusedMessageLift(source: FocusedMessageSource?): FocusedMe
 @Composable
 internal fun PrepareFocusedLift(lift: FocusedMessageLift, stackVisible: Boolean, hasPreview: Boolean) {
     val canPresent = stackVisible && lift.sourceReady && (!hasPreview || lift.target != null)
-    LaunchedEffect(canPresent) {
+    LaunchedEffect(lift, canPresent) {
         if (canPresent) lift.present()
     }
 }

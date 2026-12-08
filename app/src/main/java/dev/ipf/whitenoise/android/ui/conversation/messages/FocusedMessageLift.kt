@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.toSize
@@ -28,14 +27,14 @@ internal class FocusedMessageLift(
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
         private set
-    val sourceReady: Boolean get() = source == null || source.recording != null
+    val sourceReady: Boolean get() = source?.ready != false
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
 
     /** Latch the entry point after the destination and IME settle, while the source is still visible. */
     fun present() {
         if (ready) return
-        origin = source?.bounds()?.takeIf { motionEnabled && source.recording != null }
+        origin = source?.takeIf { motionEnabled && it.canTravel }?.bounds()
         ready = true
     }
 
@@ -129,15 +128,15 @@ internal fun Modifier.focusedLiftPreview(
         val bounds = frame.bounds.translate(-destination.topLeft)
         val clip = frame.clip.translate(-destination.topLeft)
         val source = lift.source
-        val recording = source?.recording
+        val drawingWidth = source?.drawingWidth ?: 0
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
-            if (recording != null && frame.previewAlpha < 1f) {
+            if (source != null && drawingWidth > 0 && frame.previewAlpha < 1f) {
                 drawLiftLayer(bounds, frame.opacity) {
                     withTransform({
                         translate(bounds.left, bounds.top)
-                        val factor = bounds.width / recording.size.width
+                        val factor = bounds.width / drawingWidth
                         scale(factor, factor, Offset.Zero)
-                    }) { drawLayer(recording) }
+                    }) { source.drawPicture(this) }
                 }
             }
             drawLiftLayer(bounds, frame.previewAlpha * frame.opacity) {

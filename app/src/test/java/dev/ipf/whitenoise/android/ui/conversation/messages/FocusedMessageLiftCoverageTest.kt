@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -56,13 +59,18 @@ class FocusedMessageLiftCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
         assertEquals("a delayed preview leaves the source in place", original, pictureBounds())
 
+        composeRule.runOnIdle { sourceTop = 208.dp }
+        composeRule.mainClock.advanceTimeByFrame()
+        val reflowed = pictureBounds()
+        assertEquals("the source can move while the preview prepares", IntRect(28, 208, 88, 238), reflowed)
+
         composeRule.runOnIdle { previewReady = true }
         composeRule.mainClock.advanceTimeByFrame()
-        assertEquals("the handoff starts at the source", original, pictureBounds())
+        assertEquals("the handoff starts at the current source", reflowed, pictureBounds())
         composeRule.mainClock.advanceTimeBy(96)
         val opening = pictureBounds()
         assertTrue("horizontal lift drew at ${opening.left}", opening.left in 29..159)
-        assertTrue("vertical lift drew at ${opening.top}", opening.top in 61..219)
+        assertTrue("vertical lift drew at ${opening.top}", opening.top in 61..207)
 
         composeRule.mainClock.advanceTimeBy(500)
         val resting = pictureBounds()
@@ -113,6 +121,34 @@ class FocusedMessageLiftCoverageTest {
         composeRule.onNodeWithText("Reply").assertDoesNotExist()
         composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).performTouchInput { click(Offset(10f, 20f)) }
         composeRule.runOnIdle { assertEquals(1, dismissals) }
+    }
+
+    /** A clipped child remeasures for the popup after capture, while the transcript keeps the original pixels. */
+    @Test
+    fun compactMediaMeasurementDoesNotShrinkTheVisibleSource() {
+        var compact = false
+        composeRule.setContent {
+            val press = remember { MessageBubblePressState() }
+            val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = true, mine = false)
+            SideEffect { compact = capture.measureFocusedMedia }
+            Box(Modifier.size(240.dp, 280.dp).background(Color.Black).testTag("lift-fixture")) {
+                Box(
+                    Modifier
+                        .offset(x = 28.dp, y = sourceTop)
+                        .size(60.dp, 30.dp)
+                        .then(capture.anchorModifier),
+                ) {
+                    Box(
+                        Modifier
+                            .size(if (capture.measureFocusedMedia) 24.dp else 60.dp, 30.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Magenta),
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { compact }
+        assertEquals(IntRect(28, 220, 88, 250), pictureBounds())
     }
 
     private fun replyAction(): FocusedMessageAction =

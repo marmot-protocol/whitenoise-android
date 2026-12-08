@@ -1,6 +1,9 @@
+@file:Suppress("FunctionNaming")
+
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,7 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -20,6 +25,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val FOCUSED_MEDIA_SNAPSHOT_TIMEOUT_MILLIS = 1_000L
 
 /** Full screen-space bounds plus the portion the transcript actually drew. */
 internal data class FocusedMessageSourceBounds(
@@ -29,11 +38,37 @@ internal data class FocusedMessageSourceBounds(
 
 /** The row's drawing belongs to this menu opening and is released with the row. */
 @Stable
-internal class FocusedMessageSource {
+internal class FocusedMessageSource(
+    private val hasMedia: Boolean,
+) {
     var recording by mutableStateOf<GraphicsLayer?>(null)
+        private set
+    var mediaPicture by mutableStateOf<ImageBitmap?>(null)
+        private set
+    var mediaCaptureComplete by mutableStateOf(false)
         private set
     var ownedByOverlay by mutableStateOf(false)
     var coordinates: LayoutCoordinates? = null
+
+    val ready: Boolean get() = recording != null && (!hasMedia || mediaCaptureComplete)
+    val canTravel: Boolean get() = ready && (!hasMedia || mediaPicture != null)
+    val drawingWidth: Int get() = mediaPicture?.width ?: recording?.size?.width ?: 0
+
+    /** Capture pixels while descendant graphics layers still use the natural transcript measurement. */
+    suspend fun captureMediaPicture() {
+        val natural = recording ?: return
+        mediaPicture =
+            withTimeoutOrNull(FOCUSED_MEDIA_SNAPSHOT_TIMEOUT_MILLIS) {
+                runCatchingCancellable { natural.toImageBitmap() }.getOrNull()
+            }
+        mediaCaptureComplete = true
+    }
+
+    /** Draw the same natural-sized picture in the host row and at the start of the flight. */
+    fun drawPicture(scope: DrawScope) = with(scope) {
+        val bitmap = mediaPicture
+        if (bitmap != null) drawImage(bitmap) else recording?.let { drawLayer(it) }
+    }
 
     /** Use current, clipped coordinates so a detached or scrolled-out row cannot be a landing target. */
     fun bounds(): FocusedMessageSourceBounds? {
@@ -49,21 +84,20 @@ internal class FocusedMessageSource {
         }
     }
 
-    /** Keep the first, natural-size drawing available while the media tree measures its compact preview. */
+    /** Keep the row's input and layout alive while routing its drawing to the popup. */
     fun draw(
         scope: ContentDrawScope,
         original: GraphicsLayer,
         mediaPass: GraphicsLayer?,
     ) = with(scope) {
-        if (recording == null && size.width > 0f && size.height > 0f) {
+        if (mediaPicture == null && size.width > 0f && size.height > 0f) {
             original.record { this@with.drawContent() }
             recording = original
         } else if (mediaPass != null) {
             mediaPass.record { this@with.drawContent() }
         }
         if (!ownedByOverlay) {
-            val layer = recording
-            if (layer != null) drawLayer(layer) else drawContent()
+            if (recording != null) drawPicture(this) else drawContent()
         }
     }
 }
@@ -76,7 +110,7 @@ internal class FocusedMessageCapture(
     val mediaLayer: GraphicsLayer?,
     val mediaReady: Boolean,
 ) {
-    val measureFocusedMedia: Boolean get() = source?.recording != null
+    val measureFocusedMedia: Boolean get() = source?.mediaPicture != null
 }
 
 /** Records the selected bubble before asking its media children for the focused measurement. */
@@ -87,16 +121,18 @@ internal fun rememberFocusedMessageCapture(
     hasMedia: Boolean,
     mine: Boolean,
 ): FocusedMessageCapture {
-    val source = remember(press, active) { if (active) FocusedMessageSource() else null }
+    val source = remember(press, active, hasMedia) { if (active) FocusedMessageSource(hasMedia) else null }
     val anchor = Modifier.onPlaced {
         press.messageCoordinates[0] = it
         source?.coordinates = it
     }
     if (source == null) return FocusedMessageCapture(null, anchor, Modifier, null, false)
     val original = rememberGraphicsLayer()
-    val hasRecording = source.recording != null
-    val mediaPass = if (hasMedia && hasRecording) rememberGraphicsLayer() else null
-    val mediaLayer = if (mediaPass != null) rememberGraphicsLayer() else null
+    val recording = source.recording
+    if (hasMedia && recording != null) CaptureNaturalMedia(source, recording)
+    val compactMedia = source.mediaPicture != null
+    val mediaPass = if (compactMedia) rememberGraphicsLayer() else null
+    val mediaLayer = if (hasMedia && source.mediaCaptureComplete) rememberGraphicsLayer() else null
     var mediaReady by remember(mediaLayer) { mutableStateOf(false) }
     val windowWidth = LocalWindowInfo.current.containerSize.width.takeIf { it > 0 } ?: Int.MAX_VALUE
     val widthLimit =
@@ -106,7 +142,7 @@ internal fun rememberFocusedMessageCapture(
         }
     val mediaModifier =
         Modifier
-            .focusedMediaFootprint(focused = hasRecording, maximumPreviewWidth = widthLimit, mine = mine)
+            .focusedMediaFootprint(focused = compactMedia, maximumPreviewWidth = widthLimit, mine = mine)
             .onSizeChanged { press.focusedMediaSize = it }
             .drawWithContent {
                 if (mediaLayer == null) {
@@ -124,4 +160,10 @@ internal fun rememberFocusedMessageCapture(
         mediaLayer = mediaLayer,
         mediaReady = mediaReady,
     )
+}
+
+/** A source's first natural recording is the only bitmap capture for that menu opening. */
+@Composable
+private fun CaptureNaturalMedia(source: FocusedMessageSource, recording: GraphicsLayer) {
+    LaunchedEffect(source, recording) { source.captureMediaPicture() }
 }
