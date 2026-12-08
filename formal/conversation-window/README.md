@@ -27,6 +27,7 @@ the Kotlin test replays. `--check` fails when the committed graph is stale.
 | `NoSilentDrop` | A wanted walk whose own pages answer reaches the newest edge, provided at most `BusyWaits` pages start elsewhere or at most `BusyWaits` returns go unanswered. A page in flight is waited out, not read as a finished page (#4863, #4887). |
 | `NoPageAfterTakeover` | Once the reader takes over, the walk admits no page. A page admitted before the takeover still runs. |
 | `NoReturnAfterTakeover` | A return that holds the window guard after a takeover leaves the window alone. A return already past that check still completes. |
+| `NoWaitAfterTakeover` | Once the reader takes over, the walk waits for no page in flight (#4918). |
 | `TruthfulResult` | A wanted walk whose returns are answered reports the newest edge only when it ends there. |
 | `LatestAtEdge`, `GuardConsistent`, `TypeOK` | The window follows the latest only at the edge; one page at a time; the guard has one holder. |
 | `Terminates` | Every walk ends, under weak fairness for the walk and for MDK's answers. |
@@ -41,26 +42,15 @@ The runner also checks that each of the following fails as expected:
 | `Mutant = "noAwait"` violates `NoSilentDrop` | The bug #4887 fixed: a page in flight read as a finished one. |
 | `Mutant = "noLoadCheck"` violates `NoPageAfterTakeover` | The first takeover fix in #4887. |
 | `Mutant = "noGuardRecheck"` violates `NoReturnAfterTakeover` | The second takeover fix in #4887. |
+| `Mutant = "waitAfterTakeover"` violates `NoWaitAfterTakeover` | The wait the model found and #4918 removed. |
 | `Witness*` invariants | Each interesting state (a busy wait, a takeover during a queued return or a page, an edge reached after a wait) is reachable. Without them the properties could hold vacuously. |
-| `NoWaitAfterTakeover` | An open finding, described below. |
-
-### Finding: the walk waits after a takeover
-
-Tracked in #4918.
-
-`walkToNewestEdge` composes `awaitPageInFlight() && stillWanted()`, so a walk
-whose reader already took over still waits for a page in flight before it
-stops. The KDoc on `loadToNewestEdge` says the walk waits "only while
-`stillWanted` holds". The window does not move, so the cost is a delay before
-a landing's coroutine ends. `NoWaitAfterTakeover` records the gap until the
-code or the KDoc changes.
 
 ## Bounds
 
 `NewestEdgeWalk.cfg` fixes the bounds: `BusyWaits = 3` (the production value,
 which the test asserts), up to 2 pages from the newest edge, 4 pages started
 elsewhere, 1 new message, 4 unanswered returns and 1 walk page that answers
-no new rows. TLC explores every interleaving within these bounds, about 6,000
+no new rows. TLC explores every interleaving within these bounds, about 5,000
 states. A result holds only within them; raise a bound in the config to
 check further.
 

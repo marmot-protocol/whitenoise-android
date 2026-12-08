@@ -25,9 +25,8 @@ internal interface NewestEdgePaging {
 
 /**
  * The walk behind Jump to newest, a landing's return to the newest message and a send's reveal: it pages and returns
- * the window only while [stillWanted] holds. It waits out a page already in flight before checking [stillWanted]
- * again, so a walk whose reader took over can still wait (#4918). `formal/conversation-window/NewestEdgeWalk.tla`
- * models it.
+ * the window, or waits out a page already in flight, only while [stillWanted] holds (#4918).
+ * `formal/conversation-window/NewestEdgeWalk.tla` models it.
  */
 internal suspend fun walkToNewestEdge(
     paging: NewestEdgePaging,
@@ -37,7 +36,7 @@ internal suspend fun walkToNewestEdge(
         hasMoreAfter = { paging.hasMoreAfter },
         loadNewer = { stillWanted() && paging.loadNewerPage() },
         returnToLatest = { paging.returnToLatest(stillWanted) },
-        awaitPageInFlight = { paging.awaitPageInFlight() && stillWanted() },
+        awaitPageInFlight = { stillWanted() && paging.awaitPageInFlight() && stillWanted() },
     )
 
 /**
