@@ -840,8 +840,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
 
     private val pausedAnchor = anchor(messageId = "paused", listIndex = 18)
 
-    private fun readerCoordinator(writer: ConversationScrollWriter) =
-        ConversationScrollCoordinator(writer, ConversationScrollMode.ReadingHistory("reader", 72))
+    private fun readerCoordinator(writer: ConversationScrollWriter) = ConversationScrollCoordinator(writer, ConversationScrollMode.ReadingHistory("reader", 72))
 
     private fun readerSnapshot(
         owner: ConversationScrollCoordinator,

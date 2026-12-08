@@ -266,6 +266,5 @@ class ConversationUnreadBadgeComposeTest {
         until: Int,
     ): List<TimelineMessage> = (from until until).map { received("r$it") }
 
-    private fun received(id: String): TimelineMessage =
-        ConversationCoreRecords.receivedRow(id, "text-$id", sender = "peer")
+    private fun received(id: String): TimelineMessage = ConversationCoreRecords.receivedRow(id, "text-$id", sender = "peer")
 }

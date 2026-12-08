@@ -124,6 +124,5 @@ class ComposerAcceptedCollapseTest {
     }
 
     /** A minimal received message for the composer to reply to. */
-    private fun replyRecord() =
-        ConversationCoreRecords.received("1".repeat(64), "Reply")
+    private fun replyRecord() = ConversationCoreRecords.received("1".repeat(64), "Reply")
 }

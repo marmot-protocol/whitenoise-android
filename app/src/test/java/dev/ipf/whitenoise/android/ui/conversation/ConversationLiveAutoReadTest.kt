@@ -217,6 +217,5 @@ class ConversationLiveAutoReadTest {
     private fun message(
         id: String,
         timelineOrder: ULong,
-    ): TimelineMessage =
-        ConversationCoreRecords.receivedRow(id, "text-$id", recordedAt = timelineOrder, timelineOrder = timelineOrder)
+    ): TimelineMessage = ConversationCoreRecords.receivedRow(id, "text-$id", recordedAt = timelineOrder, timelineOrder = timelineOrder)
 }
