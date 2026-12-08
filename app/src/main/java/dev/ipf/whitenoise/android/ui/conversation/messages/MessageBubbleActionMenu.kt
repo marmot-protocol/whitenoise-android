@@ -291,7 +291,6 @@ private fun MessageBubbleFocusedPreview(
     val bubbleContentColor = focused.bubbleContentColor
     val replyQuoteColors = focused.replyQuoteColors
     val replyFillColor = replyQuoteColors.container
-    val replySecondaryColor = replyQuoteColors.secondary
     val customBubbleColorActive = focused.customBubbleColorActive
     val replyPreview = focused.replyPreview
     val replyReceivedEmoji = focused.replyReceivedEmoji
@@ -351,7 +350,8 @@ private fun MessageBubbleFocusedPreview(
         } else {
             null
         }
-    if (visiblePoll != null || (hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null)) {
+    val mediaOnly = hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null
+    if (visiblePoll != null || mediaOnly) {
         Column(
             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -459,7 +459,7 @@ private fun MessageBubbleFocusedPreview(
                                     presentation = bubblePresentation,
                                 )?.let(::colorFromArgb)
                                     ?: bubbleContentColor.takeUnless { hasMedia },
-                            secondaryColor = replySecondaryColor.takeUnless { hasMedia },
+                            secondaryColor = replyQuoteColors.secondary.takeUnless { hasMedia },
                             warningColor = replyQuoteColors.warning.takeUnless { hasMedia },
                         )
                     }
@@ -470,6 +470,7 @@ private fun MessageBubbleFocusedPreview(
 
 /** Keeps the source's group author above the quote and artwork in the compact preview. */
 @Composable
+@Suppress("FunctionNaming")
 private fun FocusedPreviewSender(
     name: String,
     sender: String,
