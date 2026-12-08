@@ -12,18 +12,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
 import kotlinx.coroutines.delay
 import java.util.UUID
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus as RecordingStatus
 
 private const val PERFORMANCE_STATUS_REFRESH_MILLIS = 1_000L
 
 /** Owns the editable status shown by Diagnostics and updates it during a recording. */
 @Composable
-internal fun rememberDiagnosticsPerformanceStatus(
-    readStatus: () -> PerformanceDiagnosticStatus,
-): MutableState<PerformanceDiagnosticStatus> {
+internal fun rememberDiagnosticsPerformanceStatus(readStatus: () -> RecordingStatus): MutableState<RecordingStatus> {
     val status = remember { mutableStateOf(readStatus()) }
     val latestReader = rememberUpdatedState(readStatus)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -101,7 +99,7 @@ internal data class DiagnosticsState(
     val showEventLogEmptyState: Boolean,
     val sendToSelfEnabled: Boolean,
     val streamStatus: DiagnosticsStreamStatus,
-    val performanceStatus: PerformanceDiagnosticStatus,
+    val performanceStatus: RecordingStatus,
 )
 
 internal fun diagnosticsState(
@@ -112,7 +110,7 @@ internal fun diagnosticsState(
     eventCount: Int,
     streaming: Boolean,
     sendingPing: Boolean,
-    performanceStatus: PerformanceDiagnosticStatus,
+    performanceStatus: RecordingStatus,
 ): DiagnosticsState =
     DiagnosticsState(
         sections =

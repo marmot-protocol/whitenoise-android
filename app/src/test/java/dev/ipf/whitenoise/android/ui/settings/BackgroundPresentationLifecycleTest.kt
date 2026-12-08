@@ -40,10 +40,11 @@ class BackgroundPresentationLifecycleTest {
         var reads = 0
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides screen) {
-                val status = rememberDiagnosticsPerformanceStatus {
-                    reads += 1
-                    latest
-                }
+                val status =
+                    rememberDiagnosticsPerformanceStatus {
+                        reads += 1
+                        latest
+                    }
                 val currentStatus = status.value
                 SideEffect { displayed = currentStatus }
             }
@@ -51,13 +52,14 @@ class BackgroundPresentationLifecycleTest {
         compose.mainClock.autoAdvance = false
         val firstReads = compose.runOnIdle { reads }
         compose.mainClock.advanceTimeBy(2_000L)
-        val stoppedReads = compose.runOnIdle {
-            assertTrue("active diagnostics samples while STARTED", reads > firstReads)
-            assertEquals(latest, displayed)
-            screen.lifecycle.currentState = Lifecycle.State.CREATED
-            latest = latest.copy(remainingMillis = 12_000L)
-            reads
-        }
+        val stoppedReads =
+            compose.runOnIdle {
+                assertTrue("active diagnostics samples while STARTED", reads > firstReads)
+                assertEquals(latest, displayed)
+                screen.lifecycle.currentState = Lifecycle.State.CREATED
+                latest = latest.copy(remainingMillis = 12_000L)
+                reads
+            }
         compose.mainClock.advanceTimeBy(5_000L)
         compose.runOnIdle {
             assertEquals(stoppedReads, reads)
