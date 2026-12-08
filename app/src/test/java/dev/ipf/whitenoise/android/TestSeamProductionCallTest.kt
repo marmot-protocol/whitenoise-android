@@ -148,21 +148,33 @@ class TestSeamProductionCallTest {
         var index = start
         var depth = 0
         while (index < length) {
-            val char = this[index]
-            if (char == '}' && nested && depth == 0) return index
-            if (char == '{') depth += 1
-            if (char == '}') depth -= 1
-            index =
-                when {
-                    startsWith("//", index) -> lineEndFrom(index).also { out.blank(index until it) }
-                    startsWith("/*", index) -> blockCommentEnd(index).also { out.blank(index until it) }
-                    char == '"' -> blankString(out, index)
-                    char == '\'' -> quotedEnd(index).also { out.blank(index + 1 until it - 1) }
-                    else -> index + 1
-                }
+            if (nested && depth == 0 && this[index] == '}') return index
+            depth += braceDepthChange(this[index])
+            index = blankTokenAt(out, index)
         }
         return length
     }
+
+    /** One for an opening brace, minus one for a closing brace, otherwise zero. */
+    private fun braceDepthChange(char: Char): Int =
+        when (char) {
+            '{' -> 1
+            '}' -> -1
+            else -> 0
+        }
+
+    /** Blanks the comment or literal that opens at [index], if any, and returns the index after it. */
+    private fun String.blankTokenAt(
+        out: StringBuilder,
+        index: Int,
+    ): Int =
+        when {
+            startsWith("//", index) -> lineEndFrom(index).also { out.blank(index until it) }
+            startsWith("/*", index) -> blockCommentEnd(index).also { out.blank(index until it) }
+            this[index] == '"' -> blankString(out, index)
+            this[index] == '\'' -> quotedEnd(index).also { out.blank(index + 1 until it - 1) }
+            else -> index + 1
+        }
 
     /**
      * Blanks the literal text of the string literal opening at [start], plain or raw, and returns the index after
@@ -173,23 +185,25 @@ class TestSeamProductionCallTest {
         start: Int,
     ): Int {
         val raw = startsWith(RAW_QUOTE, start)
-        var index = start + if (raw) RAW_QUOTE.length else 1
-        while (index < length) {
-            when {
-                raw && startsWith(RAW_QUOTE, index) -> return index + RAW_QUOTE.length
-                !raw && (this[index] == '"' || this[index] == '\n') -> return index + 1
-                startsWith(TEMPLATE_OPEN, index) -> {
-                    index = blankCode(out, index + TEMPLATE_OPEN.length, nested = true) + 1
-                }
-                else -> {
+        val quote = if (raw) RAW_QUOTE.length else 1
+        var index = start + quote
+        while (index < length && !stringClosesAt(index, raw)) {
+            index =
+                if (startsWith(TEMPLATE_OPEN, index)) {
+                    blankCode(out, index + TEMPLATE_OPEN.length, nested = true) + 1
+                } else {
                     val next = if (!raw && this[index] == '\\') minOf(length, index + 2) else index + 1
-                    out.blank(index until next)
-                    index = next
+                    next.also { out.blank(index until it) }
                 }
-            }
         }
-        return length
+        return minOf(length, index + quote)
     }
+
+    /** Whether a raw string's closing quotes, or a plain string's closing quote or line break, sit at [index]. */
+    private fun String.stringClosesAt(
+        index: Int,
+        raw: Boolean,
+    ): Boolean = if (raw) startsWith(RAW_QUOTE, index) else this[index] == '"' || this[index] == '\n'
 
     /** The index after the block comment opening at [start], counting nested block comments. */
     private fun String.blockCommentEnd(start: Int): Int {
