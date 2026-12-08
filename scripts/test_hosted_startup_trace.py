@@ -618,7 +618,7 @@ ET.ElementTree(suite).write(out/'results.xml')
         self.assertIn("inputs.media_trace_target || 'healthy'",workflow)
         self.assertIn("RETAIN_STARTUP_TRACE: ${{ inputs.media_startup_trace && inputs.media_trace_target != 'av' }}",workflow)
         self.assertIn("inputs.media_startup_trace && 'android-media-startup-trace'",workflow)
-        self.assertIn("!(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace",workflow)
+        self.assertIn("cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace",workflow)
         # YAML and source contracts only; GitHub expression execution is not simulated.
 
 
