@@ -187,7 +187,10 @@ class ForwardMenuHandoffTest {
     }
 
     /** Draws the source through the natural and compact passes before using its menu. */
-    private fun awaitMediaAction(sourceView: View, label: String) {
+    private fun awaitMediaAction(
+        sourceView: View,
+        label: String,
+    ) {
         composeRule.waitUntil(5_000) {
             composeRule.runOnIdle {
                 val bitmap = Bitmap.createBitmap(sourceView.width, sourceView.height, Bitmap.Config.ARGB_8888)

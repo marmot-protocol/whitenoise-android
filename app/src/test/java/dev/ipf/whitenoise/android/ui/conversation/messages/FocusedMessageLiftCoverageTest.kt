@@ -46,6 +46,7 @@ class FocusedMessageLiftCoverageTest {
     private var sourceTop by mutableStateOf(220.dp)
     private lateinit var surface: PopupSurfaceMotion
     private lateinit var source: FocusedMessageSource
+    private lateinit var lift: FocusedMessageLift
 
     /** Sample the drawn pixels at the source, on the way to the menu, at rest, and on the way back. */
     @Test
@@ -135,7 +136,14 @@ class FocusedMessageLiftCoverageTest {
         openSettledPreview()
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
         composeRule.runOnIdle { surface.dismiss() }
-        composeRule.waitUntil { dismissed }
+        val fixture = composeRule.onNodeWithTag("lift-fixture")
+        composeRule.waitUntil {
+            fixture.captureToImage()
+            dismissed
+        }
+        composeRule.runOnIdle {
+            assertTrue("the reduced-motion return draws its aligned handoff", lift.clearLandingPicture)
+        }
         assertEquals(original, pictureBounds())
     }
 
@@ -164,7 +172,9 @@ class FocusedMessageLiftCoverageTest {
                 visible == original || visible == moved,
             )
         }
-        composeRule.runOnIdle { assertTrue("the aligned handoff completes before the timeout", dismissed) }
+        composeRule.runOnIdle {
+            assertTrue("the aligned handoff completes before the timeout", dismissed && lift.clearLandingPicture)
+        }
         composeRule.mainClock.autoAdvance = true
         assertEquals(moved, pictureBounds())
     }
@@ -199,7 +209,7 @@ class FocusedMessageLiftCoverageTest {
                 val press = remember { MessageBubblePressState() }
                 val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
                 source = checkNotNull(capture.source)
-                val lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled) }
+                lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled) }
                 surface = rememberFocusedMessagePopupMotion(lift, onDismiss = onDismiss)
                 PrepareFocusedLift(lift, stackVisible = previewReady, hasPreview = true)
                 Box(Modifier.size(240.dp, 280.dp).background(Color.Black).testTag("lift-fixture")) {
