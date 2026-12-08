@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,11 +61,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -76,23 +72,6 @@ import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.Typography
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-
-/**
- * Gives the overlay the whole popup window rather than a window cut to its own content.
- *
- * The stack used to be its own window, sized to what it drew, so where it sat was a window
- * position and nothing inside the overlay could change it. Handing it the window instead makes
- * the resting place a layout decision, which is what lets the stack travel through the frame.
- */
-internal object FocusedMessageOverlayFrameProvider : PopupPositionProvider {
-    /** The overlay always starts at the window origin; the stack positions itself within it. */
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset = IntOffset.Zero
-}
 
 /** The lifted stack's vertical travel: where it sits now, and whether a gesture has claimed it. */
 @Stable
@@ -172,7 +151,6 @@ private fun Modifier.focusedStackDrag(
     )
 }
 
-private const val FOCUSED_BACKDROP_ALPHA = 0.88f
 internal val FocusedStackMaximumWidth = 560.dp
 private val FocusedOverlayShadowSafeInset = 8.dp
 
@@ -215,13 +193,13 @@ internal fun FocusedMessageActions(
     val lift = rememberFocusedMessageLift(liftSource)
     val popupMotion = rememberFocusedMessagePopupMotion(lift, onDismiss)
     FocusedMessageBackdropLease(lift, popupMotion.presence)
-    val backdropColor = MaterialTheme.colorScheme.surfaceContainerLowest
     KeyboardSafePopup(
         expanded = true,
         onDismissRequest = onDismiss,
         consumeBack = showingAllActions::collapseFullActionSet,
         popupPositionProvider = FocusedMessageOverlayFrameProvider,
         animateWindowContent = false,
+        scrimModifier = focusedMessageScrim(lift),
         surfaceMotion = popupMotion,
         guardContentInput = false,
     ) {
@@ -236,10 +214,6 @@ internal fun FocusedMessageActions(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .drawBehind {
-                        val alpha = if (lift.ready) popupMotion.presence.value * FOCUSED_BACKDROP_ALPHA else 0f
-                        drawRect(backdropColor, alpha = alpha)
-                    }
                     // The overlay owns the whole window now, so the travel range is the part of it
                     // the stack may actually occupy rather than the part the system bars cover.
                     .windowInsetsPadding(frameInsets)

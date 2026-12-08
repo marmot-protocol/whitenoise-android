@@ -76,7 +76,8 @@ internal class FocusedMessageSource(
         val full = layout.boundsInWindow(clipBounds = false)
         val visible = layout.boundsInWindow()
         val screen = layout.positionOnScreen()
-        return if (screen.x.isFinite() && screen.y.isFinite() && !visible.isEmpty && !full.isEmpty) {
+        val hasVisibleArea = !visible.isEmpty && !full.isEmpty
+        return if (hasVisibleArea && screen.x.isFinite() && screen.y.isFinite()) {
             val screenOffset = screen - full.topLeft
             FocusedMessageSourceBounds(full.translate(screenOffset), visible.translate(screenOffset))
         } else {
@@ -94,6 +95,7 @@ internal class FocusedMessageSource(
             original.record { this@with.drawContent() }
             recording = original
         } else if (mediaPass != null) {
+            // Draw the compact children so their live media layer updates beneath the retained source picture.
             mediaPass.record { this@with.drawContent() }
         }
         if (!ownedByOverlay) {

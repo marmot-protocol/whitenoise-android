@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 
+private const val FOCUSED_BACKDROP_ALPHA = 0.88f
 internal val ActionMenuBackdropBlurRadius = 24.dp
 internal val LocalFocusedMessageBackdrop = compositionLocalOf<FocusedMessageBackdrop?> { null }
 
@@ -74,5 +77,14 @@ internal fun FocusedMessageBackdropLease(lift: FocusedMessageLift, progress: Sta
     DisposableEffect(backdrop, presence) {
         backdrop.owner = presence
         onDispose { if (backdrop.owner === presence) backdrop.owner = null }
+    }
+}
+
+/** Keeps the popup's existing scrim window transparent until its source drawing can take over. */
+@Composable
+internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
+    val color = MaterialTheme.colorScheme.surfaceContainerLowest
+    return Modifier.drawBehind {
+        if (lift.ready) drawRect(color, alpha = FOCUSED_BACKDROP_ALPHA)
     }
 }

@@ -118,7 +118,8 @@ internal fun Modifier.focusedLiftPreview(
 ): Modifier =
     onGloballyPositioned {
         val screen = it.positionOnScreen()
-        if (screen.x.isFinite() && screen.y.isFinite() && it.size.width > 0 && it.size.height > 0) {
+        val hasSize = it.size.width > 0 && it.size.height > 0
+        if (hasSize && screen.x.isFinite() && screen.y.isFinite()) {
             lift.target = Rect(screen, it.size.toSize())
         }
     }.drawWithContent {
