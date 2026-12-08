@@ -11,7 +11,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -109,28 +108,6 @@ class ChatHeaderSettingsScreenTest {
             .assertIsEnabled()
             .performClick()
         assertEquals(listOf(HeaderShortcut.ReadAloud), toggled)
-    }
-
-    /** The session title default is a switch below the shortcuts that reports the new value. */
-    @Test fun agentSessionTitleSwitchReportsTheNewDefault() {
-        val changes = mutableListOf<Boolean>()
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatHeaderSettingsContent(
-                    emptyList(),
-                    {},
-                    {},
-                    agentSessionTitle = true,
-                    onAgentSessionTitleChange = { changes += it },
-                )
-            }
-        }
-        rule
-            .onNodeWithTag("chatHeader.agent_session_title_default")
-            .performScrollTo()
-            .assertIsOn()
-            .performClick()
-        assertEquals(listOf(false), changes)
     }
 
     /** Mounts the stateless screen under controlled theme, direction, text scale and chosen shortcuts. */

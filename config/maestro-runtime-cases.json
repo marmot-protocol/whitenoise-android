@@ -398,11 +398,10 @@
       "suite": "groups",
       "manual_ids": [
         "CON-060",
-        "CON-099",
         "GRP-001",
         "NAV-008"
       ],
-      "assertions": "Conversation header opens real group details and Back restores its history. Agent activity opens from Chat details for an empty activity history and closes back to the conversation. The session title choice opens from Chat details and Back closes it.",
+      "assertions": "Conversation header opens real group details and Back restores its history. Agent activity opens from Chat details for an empty activity history and closes back to the conversation.",
       "postcondition": "none"
     },
     "groups-members": {

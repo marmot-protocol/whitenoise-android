@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.updateMessageRetention
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -118,7 +119,7 @@ internal fun GroupDetailsOverviewActions(
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
             )
         }
-        agentChatRows(appState, controller, activityTitle, onOpenActivity)
+        if (onOpenActivity != null) agentActivityDetailsRow(activityTitle, onOpenActivity)
         row("bubble_colors") { rowContext ->
             SettingsLink(
                 context = rowContext,

@@ -13,16 +13,11 @@ package dev.ipf.whitenoise.android.core
  * pending invites and an unresolved roster — so those keep their prepared titles untouched.
  * [contactNickname] is the account-scoped lookup, and [projectedTitle] is evaluated only when
  * neither a nickname nor a prepared title is available.
- *
- * [agentSessionTitle] is an agent's session title the chat has chosen to show in place of its name. It comes from
- * the agent, so it is sanitized like a name. While it has visible text it replaces the prepared title and projection;
- * the viewer's own nickname for a direct chat's peer still wins. The group's own name stays in chat details.
  */
 internal fun conversationHeaderTitle(
     dmPeerAccountIdHex: String?,
     contactNickname: (String) -> String?,
     preparedTitle: String?,
-    agentSessionTitle: String? = null,
     projectedTitle: () -> String,
 ): String {
     val nickname =
@@ -30,6 +25,5 @@ internal fun conversationHeaderTitle(
             ?.takeIf { it.isNotBlank() }
             ?.let(contactNickname)
             ?.let(ProfileSanitizer::displayName)
-    val sessionTitle = agentSessionTitle?.let(ProfileSanitizer::displayName)
-    return nickname ?: sessionTitle ?: preparedTitle ?: projectedTitle()
+    return nickname ?: preparedTitle ?: projectedTitle()
 }

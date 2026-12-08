@@ -10,7 +10,7 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 @Suppress("LongMethod") // Declarative contributions, including existing enum-owned controls.
 internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
     buildList {
-        addAll(settingsSearchStableActions() + chatHeaderAgentSearchControls())
+        addAll(settingsSearchStableActions())
 
         /**
          * Adds one searchable control entry, with account- and push-only controls flagged so search hides them when
@@ -497,18 +497,5 @@ private fun settingsSearchAiAgentsActions(): List<SettingsSearchEntry> =
             itemKey = "search.AiAgents.7",
             rowKey = "review_agent_key",
             accountRequired = true,
-        ),
-    )
-
-/** The chat header's agent session title default, outside the generated shortcut rows. */
-private fun chatHeaderAgentSearchControls(): List<SettingsSearchEntry> =
-    listOf(
-        SettingsSearchEntry(
-            id = "ChatHeader.agent_session_title_default",
-            titleRes = R.string.agent_session_title_default,
-            categoryRes = R.string.header_shortcuts_title,
-            destination = SettingsDetail.ChatHeader,
-            itemKey = "search.ChatHeaderSettings.2",
-            rowKey = "agent_session_title_default",
         ),
     )

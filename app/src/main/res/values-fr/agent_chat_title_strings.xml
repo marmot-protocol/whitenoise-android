@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="agent_session_title_default">Titres de session comme noms de discussion</string>
-    <string name="agent_session_title_default_subtitle">Les discussions avec un agent affichent dans l’en-tête le titre de sa session la plus récente. Modifiez-le pour une discussion dans ses détails. Uniquement sur cet appareil.</string>
-    <string name="agent_session_title_chat_name">Titre de session comme nom de discussion</string>
-    <string name="agent_session_title_chat_name_subtitle">Affiche dans l’en-tête le titre de la session la plus récente de l’agent au lieu du nom de la discussion. Uniquement sur cet appareil.</string>
-    <string name="agent_selector_target">Mentionner dans mes messages</string>
-    <string name="agent_selector_description_with_target">%1$s. Vos messages mentionnent %2$s</string>
-</resources>

@@ -5893,26 +5893,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
-      "symbol": "SettingsGroupScope.agentChatRows",
-      "bindings": [
-        {
-          "case": "groups-details-return",
-          "selector": {
-            "id": "chat_info.agent_session_title.dialog"
-          },
-          "scope": "Chat details of the generated group open the session title choice dialog from its row; Back closes it without a change.",
-          "entry_assertion": {
-            "id": "chat_info.agent_session_title.dialog"
-          },
-          "opened_by": {
-            "text": "Session title as chat name"
-          }
-        }
-      ],
-      "remaining": "Generated fixtures have no agent session, so CON-099 still covers the header title and each choice."
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
       "symbol": "GroupDetailsLocalDeleteControl",
       "bindings": [

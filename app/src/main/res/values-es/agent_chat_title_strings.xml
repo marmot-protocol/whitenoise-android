@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="agent_session_title_default">Títulos de sesión como nombres de chat</string>
-    <string name="agent_session_title_default_subtitle">Los chats con un agente muestran en la cabecera el título de su sesión más reciente. Cámbialo para un chat en sus detalles. Solo en este dispositivo.</string>
-    <string name="agent_session_title_chat_name">Título de sesión como nombre del chat</string>
-    <string name="agent_session_title_chat_name_subtitle">Muestra en la cabecera el título de la sesión más reciente del agente en lugar del nombre del chat. Solo en este dispositivo.</string>
-    <string name="agent_selector_target">Mencionar en mis mensajes</string>
-    <string name="agent_selector_description_with_target">%1$s. Tus mensajes mencionan a %2$s</string>
-</resources>
