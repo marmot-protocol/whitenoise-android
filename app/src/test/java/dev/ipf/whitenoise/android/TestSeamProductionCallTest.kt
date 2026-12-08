@@ -116,25 +116,27 @@ class TestSeamProductionCallTest {
     private fun String.withoutCommentsAndStrings(): String {
         val out = StringBuilder(this)
         var index = 0
-
-        fun blank(range: IntRange) = range.forEach { if (out[it] != '\n') out.setCharAt(it, ' ') }
-
         while (index < length) {
-            val end =
-                when {
-                    startsWith("//", index) -> lineEndFrom(index).also { blank(index until it) }
-                    startsWith("/*", index) -> blockCommentEnd(index).also { blank(index until it) }
-                    startsWith("\"\"\"", index) -> {
-                        val close = indexOf("\"\"\"", index + 3).let { if (it < 0) length else it }
-                        blank(index + 3 until close)
-                        minOf(length, close + 3)
-                    }
-                    this[index] == '"' || this[index] == '\'' -> quotedEnd(index).also { blank(index + 1 until it - 1) }
-                    else -> index + 1
-                }
-            index = end
+            val (blanked, next) = skippedAt(index) ?: (IntRange.EMPTY to index + 1)
+            blanked.forEach { if (out[it] != '\n') out.setCharAt(it, ' ') }
+            index = next
         }
         return out.toString()
+    }
+
+    /** The span to blank and the index after the comment or literal starting at [index], or null for code. */
+    private fun String.skippedAt(index: Int): Pair<IntRange, Int>? =
+        when {
+            startsWith("//", index) -> lineEndFrom(index).let { (index until it) to it }
+            startsWith("/*", index) -> blockCommentEnd(index).let { (index until it) to it }
+            startsWith(RAW_QUOTE, index) -> rawStringEnd(index).let { (index + 3 until it - 3) to it }
+            this[index] == '"' || this[index] == '\'' -> quotedEnd(index).let { (index + 1 until it - 1) to it }
+            else -> null
+        }
+
+    private fun String.rawStringEnd(start: Int): Int {
+        val close = indexOf(RAW_QUOTE, start + 3)
+        return if (close < 0) length else close + 3
     }
 
     private fun String.blockCommentEnd(start: Int): Int {
@@ -167,6 +169,7 @@ class TestSeamProductionCallTest {
     }
 
     private companion object {
+        const val RAW_QUOTE = "\"\"\""
         val TEST_SOURCE_SETS = setOf("test", "testSupport", "testZapstore", "androidTest")
         val SEAM_DECLARATION = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?]+\.)?\w+ForTest(?:s|ing)?\s*\(""")
         val SEAM_USE = Regex("""::\w+ForTest(?:s|ing)?\b|(?<!@)\b\w+ForTest(?:s|ing)?\s*[({]""")
