@@ -113,11 +113,12 @@ internal fun ChatFolderPickerSheet(
         session.dispose()
         terminal.close { dismiss() }
     }
+    // While a swipe or Back is heading for Hidden, actions are ignored; a reversed drag makes them live again.
+    val live = { terminal.acceptsInput && sheet.targetValue != SheetValue.Hidden }
     // Done with nothing changed just closes; otherwise it saves once and stays open with the error if that fails.
-    // While a swipe or Back is heading for Hidden, Done is ignored; a reversed drag makes it live again.
     val done = {
         when {
-            !terminal.acceptsInput || sheet.targetValue == SheetValue.Hidden -> Unit
+            !live() -> Unit
             !session.isCurrent() || session.intents.isEmpty() -> close()
             session.trySave() -> close()
             else -> failed = true
@@ -153,7 +154,7 @@ internal fun ChatFolderPickerSheet(
                 )
             }
             TextButton(
-                onClick = { session.leave(onCreateFolder) },
+                onClick = { if (live()) session.leave(onCreateFolder) },
                 modifier =
                     Modifier
                         .fillMaxWidth()

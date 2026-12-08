@@ -107,15 +107,26 @@ class ChatOrganizationOwnerTest {
         assertTrue(app.chatFolderPreferences.membershipFor("alice", folder.id).isEmpty())
     }
 
-    /** A dismiss drag that turns back before release leaves the sheet open and Done still saves. */
+    /** Done is ignored while a dismiss drag heads for Hidden; once the drag turns back, Done saves. */
     @Test fun reversedDismissDragKeepsDoneSaving() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         show()
-        composeRule.onNodeWithTag("chat.folderChoice.${folder.id}").performClick()
-        composeRule.onNodeWithTag("chat.folderChoice.${folder.id}").performTouchInput {
+        val row = composeRule.onNodeWithTag("chat.folderChoice.${folder.id}")
+        row.performClick()
+        val save = click("chat.folderSave")
+        val create = click("chat.folderCreate")
+        row.performTouchInput {
             down(center)
             repeat(DRAG_STEPS) { moveBy(Offset(0f, DRAG_STEP_PX)) }
             advanceEventTime(DRAG_PAUSE_MILLIS)
+        }
+        composeRule.runOnIdle {
+            save()
+            create()
+            assertEquals(0, dismissed)
+            assertTrue(app.chatFolderPreferences.membershipFor("alice", folder.id).isEmpty())
+        }
+        row.performTouchInput {
             repeat(DRAG_STEPS) { moveBy(Offset(0f, -DRAG_STEP_PX)) }
             advanceEventTime(DRAG_PAUSE_MILLIS)
             up()
