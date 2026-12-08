@@ -53,10 +53,12 @@ internal class CompositionProfile :
         stack.lastOrNull()?.let { it.children += elapsed }
     }
 
+    /** Stops tracing; call it on the main thread so no body is still being traced when the tables are read. */
     override fun close() {
         Composer.setTracer(null)
     }
 
+    /** The body count and the [top] scopes by inclusive and by exclusive time. */
     fun summary(top: Int = 40): List<String> =
         listOf(
             "compositions=" + counts.values.sum(),

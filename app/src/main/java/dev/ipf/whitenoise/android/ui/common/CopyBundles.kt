@@ -35,6 +35,7 @@ private class ConfigurationCopy<T : Any>(
     @Volatile
     private var entry: Entry<T>? = null
 
+    /** Returns the cached value while [resources] is the same object and [configuration] equals the cached copy. */
     fun get(
         resources: Resources,
         configuration: Configuration,

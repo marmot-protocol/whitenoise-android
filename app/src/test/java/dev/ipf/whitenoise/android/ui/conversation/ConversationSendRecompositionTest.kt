@@ -15,6 +15,7 @@ import androidx.compose.runtime.tooling.CompositionObserver
 import androidx.compose.runtime.tooling.ObservableComposition
 import androidx.compose.runtime.tooling.setObserver
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -117,9 +118,9 @@ class ConversationSendRecompositionTest {
     }
 
     /**
-     * An incoming message changes only the transcript. The composer, its pill and its attachment menu read nothing an
-     * arrival moves, so none of them may recompose; on device that composer pass was most of an arrival's main-thread
-     * cost.
+     * An incoming message changes only the transcript. The screen body reads the timeline and runs once, but the
+     * composer, its pill and its attachment menu read nothing an arrival moves, so none of them may recompose; on device
+     * that composer pass was most of an arrival's main-thread cost.
      */
     @Test
     fun incomingMessageRecomposesNoComposerAndOnlyTheNewRowAndItsNeighbour() {
@@ -131,7 +132,7 @@ class ConversationSendRecompositionTest {
                 receive(2)
                 settle(40)
             }
-        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
+        assertTrue("screen re-run: $counts", counts.exactly(CONVERSATION_SCREEN) <= 1)
         assertEquals("composer re-run: $counts", 0, counts.of("composer.ComposerBar"))
         assertEquals("composer pill re-run: $counts", 0, counts.of("composer.ComposerPill"))
         assertEquals("attachment menu re-run: $counts", 0, counts.of("composer.ComposerAttachmentMenu"))
@@ -148,11 +149,13 @@ class ConversationSendRecompositionTest {
     fun scrollingRecomposesNeitherTheScreenNorTheComposer() {
         mountAtLiveTail()
         settle(20)
+        val before = transcriptScrollPosition()
         val counts =
             countCompositions {
                 composeRule.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(durationMillis = 500) }
                 settle(40)
             }
+        assertNotEquals("the swipe must move the transcript", before, transcriptScrollPosition())
         assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
         assertEquals("composer re-run: $counts", 0, counts.of("composer.ComposerBar"))
         assertEquals("composer pill re-run: $counts", 0, counts.of("composer.ComposerPill"))
@@ -260,6 +263,12 @@ class ConversationSendRecompositionTest {
         composeRule.mainClock.autoAdvance = false
         settle(20)
         return context
+    }
+
+    /** The transcript's scroll position as its semantics report it. */
+    private fun transcriptScrollPosition(): Float {
+        val node = composeRule.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
+        return node.config[SemanticsProperties.VerticalScrollAxisRange].value()
     }
 
     /** Presses the production Send button and waits for the scripted publisher to accept it. */
@@ -469,7 +478,6 @@ private class CompositionCounts {
 @OptIn(ExperimentalComposeRuntimeApi::class)
 private class ScreenRecompositionCauses : CompositionObserver {
     private val writers = IdentityHashMap<Any, String>()
-    private val readers = IdentityHashMap<Any, String>()
     private val invalidations = IdentityHashMap<RecomposeScope, MutableList<String>>()
     private var enteredScope: RecomposeScope? = null
     private val causes = linkedMapOf<String, Int>()
@@ -497,7 +505,7 @@ private class ScreenRecompositionCauses : CompositionObserver {
                 "direct"
             } else {
                 val state = value.toString().take(STATE_DESCRIPTION_LENGTH)
-                "$state computed at ${derivedSite(value)} by ${writers[value] ?: "unknown"}"
+                "$state by ${writers[value] ?: "unknown"}"
             }
         invalidations.getOrPut(scope) { mutableListOf() }.add(description)
     }
@@ -520,21 +528,6 @@ private class ScreenRecompositionCauses : CompositionObserver {
         scope: RecomposeScope,
         value: Any,
     ) = Unit
-
-    /** Names a derived state by the app line of its calculation's first state read; other states get "-". */
-    private fun derivedSite(value: Any): String =
-        readers.getOrPut(value) {
-            val calculation =
-                runCatching {
-                    value.javaClass
-                        .getDeclaredField("calculation")
-                        .apply { isAccessible = true }
-                        .get(value) as? Function0<*>
-                }.getOrNull() ?: return@getOrPut "-"
-            val sites = linkedSetOf<String>()
-            Snapshot.observe(readObserver = { sites += appFrame() }) { runCatching { calculation() } }
-            sites.joinToString("|").take(STATE_DESCRIPTION_LENGTH)
-        }
 
     override fun onScopeExit(scope: RecomposeScope) = Unit
 

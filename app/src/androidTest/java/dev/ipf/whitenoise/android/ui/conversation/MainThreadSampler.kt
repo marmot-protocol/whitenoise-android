@@ -68,11 +68,13 @@ internal class MainThreadSampler(
             .forEach { inclusiveApp.bump(it) }
     }
 
+    /** Stops sampling and waits for the sampler thread, so [summary] reads final counts. */
     override fun close() {
         running = false
         thread.join()
     }
 
+    /** Busy-sample count followed by the most frequent frames, chains, recompositions and derived-state readers. */
     @Synchronized
     fun summary(top: Int = 25): List<String> =
         listOf(

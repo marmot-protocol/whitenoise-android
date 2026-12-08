@@ -63,6 +63,10 @@ class ConversationUpdateCostDeviceTest {
     private val profileMode = arguments.getString("update_cost_profile")
     private val profile = profileMode == "true" || profileMode == "sampler"
 
+    /**
+     * Runs [block] under the opt-in profilers and reports what they saw for [case]. The composition tracer is removed
+     * on the main thread, so no body still being traced writes its tables while they are summarised.
+     */
     private fun <T> profiled(
         case: String,
         block: () -> T,
@@ -74,7 +78,7 @@ class ConversationUpdateCostDeviceTest {
             try {
                 block()
             } finally {
-                compositions?.close()
+                compositions?.let { profile -> instrumentation.runOnMainSync { profile.close() } }
                 sampler.close()
             }
         sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
@@ -135,23 +139,23 @@ class ConversationUpdateCostDeviceTest {
             val idle = mainCpuOver { SystemClock.sleep(WINDOW_MS) }
             val probe = FrameProbe(activity.window)
             val frames: List<FrameSample>
-            val cpu: Long
+            var cpu = 0L
             var started = 0L
             var ended = 0L
             probe.use {
-                cpu =
-                    mainCpuOver {
-                        profiled("scroll") {
-                            started = System.nanoTime()
-                            repeat(swipes) { swipe ->
-                                // Down drags reveal older rows; the same number back up returns toward the tail.
-                                val towardOlder = swipe < swipes / 2
-                                swipeOnce(bounds, towardOlder)
-                                SystemClock.sleep(SWIPE_SETTLE_MS)
-                            }
-                            ended = System.nanoTime()
-                        }
+                // Profiler setup and teardown stay outside the CPU interval, which the frame window matches.
+                profiled("scroll") {
+                    val before = mainCpuNanos()
+                    started = System.nanoTime()
+                    repeat(swipes) { swipe ->
+                        // Down drags reveal older rows; the same number back up returns toward the tail.
+                        val towardOlder = swipe < swipes / 2
+                        swipeOnce(bounds, towardOlder)
+                        SystemClock.sleep(SWIPE_SETTLE_MS)
                     }
+                    ended = System.nanoTime()
+                    cpu = mainCpuNanos() - before
+                }
                 // Late callbacks still arrive here; only frames that began inside the CPU interval count.
                 SystemClock.sleep(FRAME_FLUSH_MS)
                 frames = it.drain().filter { frame -> frame.vsyncNanos in started..ended }

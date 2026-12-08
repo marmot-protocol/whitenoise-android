@@ -155,6 +155,7 @@ internal class MessageBubbleColumnWidthNode(
         return Constraints(minWidth = minPx, maxWidth = maxPx)
     }
 
+    /** Measures the column within the target bounds, narrowed by any incoming constraints. */
     override fun MeasureScope.measure(
         measurable: Measurable,
         constraints: Constraints,
@@ -163,6 +164,7 @@ internal class MessageBubbleColumnWidthNode(
         return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
 
+    /** A fixed target width wins; otherwise the content's intrinsic width clamped to the target bounds. */
     override fun IntrinsicMeasureScope.minIntrinsicWidth(
         measurable: IntrinsicMeasurable,
         height: Int,
@@ -172,6 +174,7 @@ internal class MessageBubbleColumnWidthNode(
         return if (target.hasFixedWidth) target.maxWidth else target.constrainWidth(intrinsic)
     }
 
+    /** A fixed target width wins; otherwise the content's intrinsic width clamped to the target bounds. */
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
         measurable: IntrinsicMeasurable,
         height: Int,
@@ -181,6 +184,7 @@ internal class MessageBubbleColumnWidthNode(
         return if (target.hasFixedWidth) target.maxWidth else target.constrainWidth(intrinsic)
     }
 
+    /** A fixed target height wins; otherwise the content's intrinsic height clamped to the target bounds. */
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
         measurable: IntrinsicMeasurable,
         width: Int,
@@ -190,6 +194,7 @@ internal class MessageBubbleColumnWidthNode(
         return if (target.hasFixedHeight) target.maxHeight else target.constrainHeight(intrinsic)
     }
 
+    /** A fixed target height wins; otherwise the content's intrinsic height clamped to the target bounds. */
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
         measurable: IntrinsicMeasurable,
         width: Int,

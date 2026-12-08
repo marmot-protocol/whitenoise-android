@@ -17,6 +17,7 @@ private class EqualInstanceSlot<T> {
     private var held = false
     private var value: Any? = null
 
+    /** Returns the held value when it equals [next], otherwise holds and returns [next]. */
     @Suppress("UNCHECKED_CAST") // Only this slot writes [value], always with a T.
     fun keep(next: T): T {
         if (held && value == next) return value as T
