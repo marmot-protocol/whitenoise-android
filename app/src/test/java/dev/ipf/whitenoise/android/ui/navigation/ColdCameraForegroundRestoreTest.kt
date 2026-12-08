@@ -9,6 +9,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.CameraOutputs
 import dev.ipf.whitenoise.android.ui.conversation.media.CaptureConversationMedia
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,11 +29,13 @@ class ColdCameraForegroundRestoreTest {
         val application = ApplicationProvider.getApplicationContext<ColdCameraRestoreTestApplication>()
         val outputs = CameraOutputs(Uri.parse("file:///test-photo.jpg"), Uri.parse("file:///test-video.mp4"))
         val launch = CaptureConversationMedia().createIntent(application, outputs)
+        val bootstrap = CompletableDeferred<Unit>()
         val camera = Robolectric.buildActivity(ConversationCameraActivity::class.java, launch).create().start()
         try {
             assertTrue(application.hasStartedAppActivity)
             assertNull(application.initializedAppState())
             val state = ReturnFixture().appState
+            runBlocking { state.accountSession.bootstrapAttempts.currentOrStart { bootstrap } }
             application.fixtureState = state
             assertFalse(state.appLock.foregroundWorkAllowed)
 
@@ -49,6 +53,7 @@ class ColdCameraForegroundRestoreTest {
                 application.mainShellProcessState.release()
             }
         } finally {
+            bootstrap.complete(Unit)
             camera.stop().destroy()
         }
     }

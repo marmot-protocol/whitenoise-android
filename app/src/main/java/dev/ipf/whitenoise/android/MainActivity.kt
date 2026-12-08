@@ -504,8 +504,8 @@ class MainActivity : AppCompatActivity() {
             foregroundHostReady.replace(readyAttempt)
             // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
             // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
+            foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
             if (!appState.appInForeground) {
-                foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
                 // A restored camera can start before AppState exists. Resolve lock for Main before its first frame.
                 appState.setAppInForeground(foreground = true, dismissRetainedVisibleConversation = false)
             }
