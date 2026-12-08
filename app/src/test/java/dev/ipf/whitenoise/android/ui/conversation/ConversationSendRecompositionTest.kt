@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.RecomposeScope
+import androidx.compose.runtime.tooling.RecompositionTracer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -285,6 +287,8 @@ class ConversationSendRecompositionTest {
     @OptIn(InternalComposeTracingApi::class)
     private fun countCompositions(block: () -> Unit): CompositionCounts {
         val counts = CompositionCounts()
+        val causes = ScreenRecompositionCauses()
+        val recompositionTracing = RecompositionTracer(causes).installTracing(Dispatchers.Unconfined)
         Composer.setTracer(
             object : CompositionTracer {
                 /** Records every body the composer runs while this tracer is installed. */
@@ -297,7 +301,9 @@ class ConversationSendRecompositionTest {
                     dirty2: Int,
                     info: String,
                 ) {
-                    counts.add(info.substringBefore(" ("))
+                    val name = info.substringBefore(" (")
+                    counts.add(name)
+                    causes.onBody(name)
                 }
 
                 /** Body ends need no bookkeeping for a count. */
@@ -308,7 +314,10 @@ class ConversationSendRecompositionTest {
             block()
         } finally {
             Composer.setTracer(null)
+            recompositionTracing.cancel()
         }
+        counts.screenCauses = causes.summary()
+        println("screen recomposition causes: ${counts.screenCauses}")
         return counts
     }
 
@@ -429,13 +438,72 @@ private class CompositionCounts {
     /** Runs of the one function named [qualifiedName], excluding the local functions and lambdas nested in it. */
     fun exactly(qualifiedName: String): Int = counts[qualifiedName] ?: 0
 
-    /** Lists the conversation functions that ran, most frequent first, for assertion messages. */
+    /** The state writes that invalidated the screen body, for assertion messages. */
+    var screenCauses: String = ""
+
+    /** Lists the conversation functions that ran, most frequent first, then what re-ran the screen. */
     override fun toString(): String =
         counts.entries
             .filter { it.key.startsWith("dev.ipf.whitenoise.android.ui.conversation") }
             .sortedByDescending { it.value }
             .take(12)
-            .joinToString { "${it.key.substringAfterLast('.')}=${it.value}" }
+            .joinToString { "${it.key.substringAfterLast('.')}=${it.value}" } + "; screen causes: $screenCauses"
+}
+
+/** Attributes each recomposition of the screen body to the app code that wrote the state it read. */
+@OptIn(InternalComposeTracingApi::class)
+private class ScreenRecompositionCauses : RecompositionTracer.TraceEventListener {
+    private val writers = mutableMapOf<Long, String>()
+    private var pendingFlows: List<Long>? = null
+    private val causes = linkedMapOf<String, Int>()
+
+    override fun isEnabled() = true
+
+    override fun onStateWrite(
+        value: Any,
+        flowIds: List<Long>,
+        stackTrace: List<StackTraceElement>,
+    ) {
+        val writer = stackTrace.firstOrNull { it.className.startsWith("dev.ipf.whitenoise") }
+        val description = "${value::class.simpleName}@${writer?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"}"
+        flowIds.forEach { writers[it] = description }
+    }
+
+    override fun onStateRead(
+        scope: RecomposeScope,
+        value: Any,
+        flowIds: List<Long>,
+        stackTrace: List<StackTraceElement>,
+    ) = Unit
+
+    override fun onDirectInvalidation(
+        scope: RecomposeScope,
+        flowId: Long,
+        stackTrace: List<StackTraceElement>,
+    ) {
+        val writer = stackTrace.firstOrNull { it.className.startsWith("dev.ipf.whitenoise") }
+        writers[flowId] = "direct@${writer?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"}"
+    }
+
+    override fun onBeginRecomposeGroup(
+        scope: RecomposeScope,
+        flowIds: List<Long>,
+    ) {
+        pendingFlows = flowIds
+    }
+
+    override fun onEndRecomposeGroup(scope: RecomposeScope) = Unit
+
+    /** Called for every body the composer runs; the first one after a recompose group names that group. */
+    fun onBody(name: String) {
+        val flows = pendingFlows ?: return
+        pendingFlows = null
+        if (name != CONVERSATION_SCREEN) return
+        if (flows.isEmpty()) causes.merge("unattributed", 1, Int::plus)
+        flows.forEach { causes.merge(writers[it] ?: "flow-$it", 1, Int::plus) }
+    }
+
+    fun summary(): String = causes.entries.joinToString { "${it.key}=${it.value}" }.ifEmpty { "none" }
 }
 
 /** Observes the measured viewport so the test starts from the live tail. */
