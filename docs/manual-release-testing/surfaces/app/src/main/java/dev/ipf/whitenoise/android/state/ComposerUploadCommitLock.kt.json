@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerUploadCommitLock.kt",
         "anchor": "internal suspend fun ConversationController.uploadOutsideCommitLock(",
         "test_ids": [
-          "MED-083"
+          "MED-085"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerUploadCommitLock.kt",
         "anchor": "internal suspend fun <T> RetainedMediaUpload.boundedTransfer(",
         "test_ids": [
-          "MED-083"
+          "MED-085"
         ]
       }
     ]
