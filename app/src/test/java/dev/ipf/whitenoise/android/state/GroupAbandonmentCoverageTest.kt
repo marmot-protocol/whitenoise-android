@@ -66,7 +66,10 @@ class GroupAbandonmentCoverageTest {
         assertTrue("an identity-less review closes instead", "abandonmentTargets.isEmpty()" in dialog)
     }
 
-    /** The native forget has one call site; any call passing an argument counts, declarations do not. */
+    /**
+     * The native forget has one call site; any call passing an argument counts, declarations do not, and a
+     * multi-line call counts too.
+     */
     @Test
     fun nativeForgetHasOneJournaledCallSite() {
         val callSites =
@@ -87,7 +90,9 @@ class GroupAbandonmentCoverageTest {
             fun MarmotInterface.forgetGroupLocal(account: String, group: String) = Unit
             suspend fun forgetGroupLocal(): Boolean = true
             val a = forgetGroupLocal(accountRef, groupIdHex)
-            val b = marmot.forgetGroupLocal(account = other)
+            val b = marmot.forgetGroupLocal(
+                account = other,
+            )
             val c = controller.forgetGroupLocal()
             """.trimIndent()
         assertEquals(listOf(3, 4), nativeForgetCalls(source))

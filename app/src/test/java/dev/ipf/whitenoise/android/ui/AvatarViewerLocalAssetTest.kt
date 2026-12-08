@@ -43,6 +43,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -246,7 +247,7 @@ class AvatarViewerLocalAssetTest {
                     if (decoded != null) published = AvatarViewerImageState.Ready(byteArrayOf(1), decoded)
                 }
             runCurrent()
-            entered.await()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
             pending.cancel()
             release.countDown()
             pending.cancelAndJoin()

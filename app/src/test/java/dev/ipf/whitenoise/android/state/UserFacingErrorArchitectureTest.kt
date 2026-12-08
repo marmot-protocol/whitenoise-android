@@ -57,7 +57,10 @@ class UserFacingErrorArchitectureTest {
             try {
                 prepareImage()
             } catch (_: Exception) {
-                appState.present(R.string.toast_couldnt_prepare_image, copyable = true)
+                appState.present(
+                    R.string.toast_couldnt_prepare_image,
+                    copyable = true,
+                )
             }
             """.trimIndent()
         val validation =
@@ -87,7 +90,11 @@ class UserFacingErrorArchitectureTest {
             try {
                 prepareImage()
             } catch (error: Exception) {
-                appState.presentFailure(R.string.toast_couldnt_prepare_image, "GROUP_IMAGE_PREPARE", error)
+                appState.presentFailure(
+                    R.string.toast_couldnt_prepare_image,
+                    "GROUP_IMAGE_PREPARE",
+                    error,
+                )
             }
             """.trimIndent()
         assertTrue(discardedCauseWithLegacyCopyLines(unsafe).isNotEmpty())
