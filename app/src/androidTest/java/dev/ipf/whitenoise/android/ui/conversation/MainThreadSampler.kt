@@ -1,0 +1,64 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.os.Looper
+import android.os.SystemClock
+
+/**
+ * Samples the main thread's stack while open and summarises where it spent its time: the deepest app frame of each
+ * sample (library work charged to the app code that asked for it) and the innermost frame of each sample.
+ */
+internal class MainThreadSampler(
+    private val periodMs: Long = 2L,
+) : AutoCloseable {
+    private val main = Looper.getMainLooper().thread
+    private val deepestApp = HashMap<String, Int>()
+    private val innermost = HashMap<String, Int>()
+    private val inclusiveApp = HashMap<String, Int>()
+    private var samples = 0
+
+    @Volatile private var running = true
+    private val thread =
+        Thread {
+            while (running) {
+                val stack = main.stackTrace
+                if (stack.isNotEmpty() && !stack[0].methodName.contains("nativePollOnce")) record(stack)
+                SystemClock.sleep(periodMs)
+            }
+        }.apply {
+            name = "main-sampler"
+            start()
+        }
+
+    @Synchronized
+    private fun record(stack: Array<StackTraceElement>) {
+        samples++
+        innermost.bump(stack[0].key())
+        stack.firstOrNull { it.className.startsWith(APP) }?.let { deepestApp.bump(it.key()) }
+        stack.filter { it.className.startsWith(APP) }.map { "${it.className.removePrefix(APP)}.${it.methodName}" }.toSet().forEach { inclusiveApp.bump(it) }
+    }
+
+    override fun close() {
+        running = false
+        thread.join()
+    }
+
+    @Synchronized
+    fun summary(top: Int = 25): List<String> =
+        listOf(
+            "busy_samples=$samples",
+            "deepest_app=" + deepestApp.top(top),
+            "innermost=" + innermost.top(top),
+            "inclusive_app=" + inclusiveApp.top(top + 15),
+        )
+
+    private fun StackTraceElement.key() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
+
+    private fun HashMap<String, Int>.bump(key: String) {
+        this[key] = (this[key] ?: 0) + 1
+    }
+
+    private fun HashMap<String, Int>.top(count: Int) =
+        entries.sortedByDescending { it.value }.take(count).joinToString(" | ") { "${it.value} ${it.key}" }
+}
+
+private const val APP = "dev.ipf.whitenoise.android."

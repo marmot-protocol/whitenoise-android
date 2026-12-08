@@ -56,6 +56,15 @@ class ConversationUpdateCostDeviceTest {
     private val messageCount = arguments.getString("update_cost_messages")?.toInt() ?: DEFAULT_MESSAGES
     private val arrivals = arguments.getString("update_cost_arrivals")?.toInt() ?: DEFAULT_ARRIVALS
     private val swipes = arguments.getString("update_cost_swipes")?.toInt() ?: DEFAULT_SWIPES
+    private val profile = arguments.getString("update_cost_profile") == "true"
+
+    private fun <T> profiled(case: String, block: () -> T): T {
+        if (!profile) return block()
+        val sampler = MainThreadSampler()
+        val result = try { block() } finally { sampler.close() }
+        sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
+        return result
+    }
 
     /** Each arrival costs the main thread the CPU it adds over an idle window of the same length. */
     @Test
@@ -64,7 +73,7 @@ class ConversationUpdateCostDeviceTest {
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
             val busy = mutableListOf<Long>()
-            repeat(arrivals) { arrival ->
+            profiled("arrival") { repeat(arrivals) { arrival ->
                 SystemClock.sleep(SETTLE_MS)
                 idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
                 val index = fixture.records.size + arrival
@@ -84,7 +93,7 @@ class ConversationUpdateCostDeviceTest {
                         awaitTimelineSize(fixture, fixture.records.size + published.size)
                         SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
                     }
-            }
+            } }
             val idleMedian = idle.median()
             val added = busy.map { it - idleMedian }
             report(
@@ -108,14 +117,14 @@ class ConversationUpdateCostDeviceTest {
             val started = SystemClock.uptimeMillis()
             probe.use {
                 cpu =
-                    mainCpuOver {
+                    mainCpuOver { profiled("scroll") {
                         repeat(swipes) { swipe ->
                             // Down drags reveal older rows; the same number back up returns toward the tail.
                             val towardOlder = swipe < swipes / 2
                             swipeOnce(bounds, towardOlder)
                             SystemClock.sleep(SWIPE_SETTLE_MS)
                         }
-                    }
+                    } }
                 SystemClock.sleep(FRAME_FLUSH_MS)
                 frames = it.drain()
             }
