@@ -150,8 +150,15 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     consumingDraft = consuming,
                 )
             }
-        retained.replyRevision != null -> admitCapturedMediaReply(account, group, references, retained, admission.token)
-        else -> sendComposerMedia(account, group, references, retained.caption, admission.token)
+        else ->
+            sendComposerMedia(
+                account,
+                group,
+                references,
+                retained.caption,
+                admission.token,
+                replyRevision = retained.replyRevision,
+            )
     }
 
 /**

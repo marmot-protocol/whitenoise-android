@@ -914,8 +914,8 @@ class ConversationController(
     internal val attachmentTransfers: AttachmentTransferCoordinator get() = attachmentPresentation.transfers
 
     /**
-     * Native transfer states idle tiles read once, by `messageId#index`, so a tile scrolled back into view never reads
-     * again. Touched only on the main thread; a failed read is not kept, so the next composition tries again.
+     * Native transfer states idle tiles read, by `messageId#index`, kept until the media cache changes or the user
+     * retries or cancels (#4902). Main-thread only; a failed read is not kept, so the next composition reads again.
      */
     internal val nativeAttachmentStateReads = HashMap<String, NativeAttachmentStateRead>()
     private val stickers = appState.stickersFor(conversationAccountRef)

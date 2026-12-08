@@ -70,7 +70,6 @@ internal fun sendFailureMessageRes(throwable: Throwable): Int =
         is UploadStagingStorageFullException -> R.string.toast_send_storage_full
         is EmojiChatChangedException -> R.string.toast_send_chat_changed
         is EmojiSendLimitException -> R.string.toast_send_emoji_limit
-        is MediaReplyDraftChangedException -> R.string.media_reply_draft_conflict
         else ->
             if (isTransientRelaySendError(throwable)) {
                 R.string.toast_send_connection_failed

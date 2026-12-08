@@ -86,7 +86,7 @@ class FileCardNativeWatchTest {
 
     /**
      * A download another owner starts after the card opened, as Save does, reaches the card: its transfer feed is
-     * already open and picks the new job up, so the card follows that transfer and its end.
+     * already open and picks the new job up, and when the body arrives the card shows the file as downloaded.
      */
     @Test
     fun aTransferStartedAfterTheCardOpenedReachesIt() {
@@ -98,6 +98,8 @@ class FileCardNativeWatchTest {
         val started = fixture.calls.single()
         composeRule.waitUntil(WAIT_MILLIS) { started.observed.isCompleted }
         started.succeed(ByteArray(PAYLOAD_BYTES))
+
+        awaitDescribed(text(R.string.attachment_type_pdf_description))
     }
 
     /** Starts MDK's download of the fixture's first attachment directly, as an owner other than this card does. */

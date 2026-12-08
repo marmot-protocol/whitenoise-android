@@ -41,6 +41,8 @@ class MediaRetryRecoveryCoverageTest {
             "Retry must drop the card's read",
             "nativeAttachmentStateReads.remove(" in actions.functionBody("retryAttachmentTransfer"),
         )
+        val tile = appModuleSource("$MEDIA/TileTransfer.kt").functionBody("rememberTileTransfer")
+        assertTrue("an idle tile must read again on a cache change", "probing,\n        revision,\n    )" in tile)
         val cancellation = appModuleSource("$STATE/AttachmentTransferCancellation.kt")
         val cancel = cancellation.functionBody("cancelAttachmentTransfer")
         assertTrue("Cancel must drop the card's read", "nativeAttachmentStateReads.remove(" in cancel)
