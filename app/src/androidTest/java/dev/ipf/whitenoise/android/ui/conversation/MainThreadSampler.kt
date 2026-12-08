@@ -38,12 +38,22 @@ internal class MainThreadSampler(
         samples++
         innermost.bump(stack[0].key())
         stack.firstOrNull { it.className.startsWith(APP) }?.let { deepestApp.bump(it.key()) }
-        stack.map { "${it.className.substringAfterLast('.')}.${it.methodName}" }.toSet().forEach { inclusiveAll.bump(it) }
-        chains.bump(stack.take(CHAIN).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
+        stack
+            .map { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+            .toSet()
+            .forEach { inclusiveAll.bump(it) }
+        chains.bump(
+            stack.take(CHAIN).joinToString(" < ") {
+                "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"
+            },
+        )
         val scope = stack.indexOfFirst { it.className.endsWith("RecomposeScopeImpl") && it.methodName == "compose" }
         if (scope > 0) {
             val callee = stack[scope - 1].key()
-            val app = (scope - 1 downTo 0).firstOrNull { stack[it].className.startsWith(APP) && stack[it].lineNumber > 0 }?.let { stack[it].key() }
+            val app =
+                (scope - 1 downTo 0)
+                    .firstOrNull { stack[it].className.startsWith(APP) && stack[it].lineNumber > 0 }
+                    ?.let { stack[it].key() }
             recomposed.bump("$callee => $app")
         }
         val derived = stack.indexOfLast { it.className.endsWith("DerivedSnapshotState") }
@@ -82,7 +92,10 @@ internal class MainThreadSampler(
         this[key] = (this[key] ?: 0) + 1
     }
 
-    private fun HashMap<String, Int>.top(count: Int) = entries.sortedByDescending { it.value }.take(count).joinToString(" | ") { "${it.value} ${it.key}" }
+    private fun HashMap<String, Int>.top(count: Int): String {
+        val top = entries.sortedByDescending { it.value }.take(count)
+        return top.joinToString(" | ") { "${it.value} ${it.key}" }
+    }
 }
 
 private const val CHAIN = 5

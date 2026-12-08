@@ -262,10 +262,11 @@ internal fun BoxScope.StickyDayRibbon(
     labelState: State<String>,
 ) {
     val label by labelState
+    val scrollable = listState.canScrollBackward || listState.canScrollForward
     val alpha =
         animateFloatAsState(
             targetValue =
-                if (shouldShowStickyDayRibbon(listState.isScrollInProgress, listState.canScrollBackward || listState.canScrollForward, label)) {
+                if (shouldShowStickyDayRibbon(listState.isScrollInProgress, scrollable, label)) {
                     1f
                 } else {
                     0f

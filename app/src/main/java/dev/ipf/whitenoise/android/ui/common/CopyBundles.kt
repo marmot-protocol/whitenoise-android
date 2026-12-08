@@ -48,7 +48,10 @@ private class ConfigurationCopy<T : Any>(
 /** Reading both locals keeps the caller subscribed to configuration changes, as a stringResource read would. */
 @Composable
 @ReadOnlyComposable
-private fun <T : Any> currentCopy(copy: ConfigurationCopy<T>): T = copy.get(LocalResources.current, LocalConfiguration.current)
+private fun <T : Any> currentCopy(copy: ConfigurationCopy<T>): T {
+    val resources = LocalResources.current
+    return copy.get(resources, LocalConfiguration.current)
+}
 
 private val groupTitleCopy =
     ConfigurationCopy { resources, _ ->

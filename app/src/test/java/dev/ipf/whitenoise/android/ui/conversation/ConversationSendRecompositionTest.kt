@@ -3,11 +3,17 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.Composer
+import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.RecomposeScope
-import androidx.compose.runtime.tooling.RecompositionTracer
+import androidx.compose.runtime.currentComposer
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.tooling.CompositionObserver
+import androidx.compose.runtime.tooling.ObservableComposition
+import androidx.compose.runtime.tooling.setObserver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -55,6 +61,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.IdentityHashMap
 import java.util.TimeZone
 
 /**
@@ -74,6 +81,7 @@ class ConversationSendRecompositionTest {
     private var history = emptyList<TimelineMessageRecordFfi>()
     private var liveTimeline: ScriptedConversationTimelineSubscription? = null
     private val originalTimeZone = TimeZone.getDefault()
+    private var rootComposition: Composition? = null
 
     /** Removes the counting tracer and releases conversation-owned jobs and timestamp formatting. */
     @After
@@ -133,7 +141,8 @@ class ConversationSendRecompositionTest {
 
     /**
      * Scrolling moves only the list. The screen body may run once, when the view leaves the live tail, and the composer
-     * reads nothing a scroll offset moves; on device their passes were a third of each scrolled frame's main-thread work.
+     * reads nothing a scroll offset moves; on device their passes were a third of each scrolled frame's main-thread
+     * work.
      */
     @Test
     fun scrollingRecomposesTheScreenAtMostOnceAndNeverTheComposer() {
@@ -284,11 +293,12 @@ class ConversationSendRecompositionTest {
     }
 
     /** Counts composable bodies run during [block], keyed by the compiler's function name. */
-    @OptIn(InternalComposeTracingApi::class)
+    @OptIn(InternalComposeTracingApi::class, ExperimentalComposeRuntimeApi::class)
     private fun countCompositions(block: () -> Unit): CompositionCounts {
         val counts = CompositionCounts()
         val causes = ScreenRecompositionCauses()
-        val recompositionTracing = RecompositionTracer(causes).installTracing(Dispatchers.Unconfined)
+        val observer = checkNotNull(rootComposition).setObserver(causes)
+        val writes = Snapshot.registerGlobalWriteObserver(causes::onWrite)
         Composer.setTracer(
             object : CompositionTracer {
                 /** Records every body the composer runs while this tracer is installed. */
@@ -314,7 +324,8 @@ class ConversationSendRecompositionTest {
             block()
         } finally {
             Composer.setTracer(null)
-            recompositionTracing.cancel()
+            observer.dispose()
+            writes.dispose()
         }
         counts.screenCauses = causes.summary()
         println("screen recomposition causes: ${counts.screenCauses}")
@@ -380,6 +391,7 @@ class ConversationSendRecompositionTest {
                 lastReadTimelineAt = latest.recordedAt,
             )
         composeRule.setContent {
+            rootComposition = currentComposer.composition
             CompositionLocalProvider(LocalConversationScrollEvidenceSink provides evidence) {
                 WhiteNoiseTheme {
                     ConversationScreen(
@@ -450,61 +462,63 @@ private class CompositionCounts {
             .joinToString { "${it.key.substringAfterLast('.')}=${it.value}" } + "; screen causes: $screenCauses"
 }
 
-/** Attributes each recomposition of the screen body to the app code that wrote the state it read. */
-@OptIn(InternalComposeTracingApi::class)
-private class ScreenRecompositionCauses : RecompositionTracer.TraceEventListener {
-    private val writers = mutableMapOf<Long, String>()
-    private var pendingFlows: List<Long>? = null
+/** Attributes each recomposition of the screen body to the state that invalidated it and the app code that wrote it. */
+@OptIn(ExperimentalComposeRuntimeApi::class)
+private class ScreenRecompositionCauses : CompositionObserver {
+    private val writers = IdentityHashMap<Any, String>()
+    private val invalidations = IdentityHashMap<RecomposeScope, MutableList<String>>()
+    private var enteredScope: RecomposeScope? = null
     private val causes = linkedMapOf<String, Int>()
 
-    override fun isEnabled() = true
-
-    override fun onStateWrite(
-        value: Any,
-        flowIds: List<Long>,
-        stackTrace: List<StackTraceElement>,
-    ) {
-        val writer = stackTrace.firstOrNull { it.className.startsWith("dev.ipf.whitenoise") }
-        val description = "${value::class.simpleName}@${writer?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"}"
-        flowIds.forEach { writers[it] = description }
+    /** Remembers the app frame that last wrote [value] on the global snapshot. */
+    fun onWrite(value: Any) {
+        val frame = Throwable().stackTrace.firstOrNull { it.className.startsWith("dev.ipf.whitenoise") }
+        writers[value] = frame?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"
     }
 
-    override fun onStateRead(
+    override fun onScopeInvalidated(
+        scope: RecomposeScope,
+        value: Any?,
+    ) {
+        val description =
+            if (value == null) {
+                "direct"
+            } else {
+                "${value.toString().take(STATE_DESCRIPTION_LENGTH)} by ${writers[value] ?: "unknown"}"
+            }
+        invalidations.getOrPut(scope) { mutableListOf() }.add(description)
+    }
+
+    override fun onScopeEnter(scope: RecomposeScope) {
+        enteredScope = scope
+    }
+
+    /** Called for every body the composer runs; the first one after a scope enters names that scope. */
+    fun onBody(name: String) {
+        val scope = enteredScope ?: return
+        enteredScope = null
+        val reasons = invalidations.remove(scope) ?: return
+        if (name != CONVERSATION_SCREEN) return
+        reasons.forEach { causes.merge(it, 1, Int::plus) }
+    }
+
+    override fun onBeginComposition(composition: ObservableComposition) = Unit
+
+    override fun onReadInScope(
         scope: RecomposeScope,
         value: Any,
-        flowIds: List<Long>,
-        stackTrace: List<StackTraceElement>,
     ) = Unit
 
-    override fun onDirectInvalidation(
-        scope: RecomposeScope,
-        flowId: Long,
-        stackTrace: List<StackTraceElement>,
-    ) {
-        val writer = stackTrace.firstOrNull { it.className.startsWith("dev.ipf.whitenoise") }
-        writers[flowId] = "direct@${writer?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"}"
-    }
+    override fun onScopeExit(scope: RecomposeScope) = Unit
 
-    override fun onBeginRecomposeGroup(
-        scope: RecomposeScope,
-        flowIds: List<Long>,
-    ) {
-        pendingFlows = flowIds
-    }
+    override fun onEndComposition(composition: ObservableComposition) = Unit
 
-    override fun onEndRecomposeGroup(scope: RecomposeScope) = Unit
-
-    /** Called for every body the composer runs; the first one after a recompose group names that group. */
-    fun onBody(name: String) {
-        val flows = pendingFlows ?: return
-        pendingFlows = null
-        if (name != CONVERSATION_SCREEN) return
-        if (flows.isEmpty()) causes.merge("unattributed", 1, Int::plus)
-        flows.forEach { causes.merge(writers[it] ?: "flow-$it", 1, Int::plus) }
-    }
+    override fun onScopeDisposed(scope: RecomposeScope) = Unit
 
     fun summary(): String = causes.entries.joinToString { "${it.key}=${it.value}" }.ifEmpty { "none" }
 }
+
+private const val STATE_DESCRIPTION_LENGTH = 120
 
 /** Observes the measured viewport so the test starts from the live tail. */
 private class TailEvidence : ConversationScrollEvidenceSink {

@@ -69,7 +69,10 @@ internal class CompositionProfile :
             "${it.value / 1_000_000}ms x${counts[it.key]} ${it.key}"
         }
 
-    private fun String.location() = substringAfter(" (", "").substringBefore(")").let { if (it.isEmpty()) "" else "@$it" }
+    private fun String.location(): String {
+        val location = substringAfter(" (", "").substringBefore(")")
+        return if (location.isEmpty()) "" else "@$location"
+    }
 }
 
 private const val APP_PREFIX = "dev.ipf.whitenoise.android."

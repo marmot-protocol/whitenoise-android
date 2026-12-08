@@ -144,7 +144,8 @@ internal fun ColumnScope.MessageReactionSummary(
         ) { if (it) 1f else 0f }
     val hostAnimating = transition.currentState != transition.targetState || transition.isRunning
     val flying = localMotion?.effect?.origin != null
-    val hostGraphicsModifier = if (hostAnimating) reactionHostGraphics(flying, { hostAlpha }, { hostScale }) else Modifier
+    val hostGraphicsModifier =
+        if (hostAnimating) reactionHostGraphics(flying, { hostAlpha }, { hostScale }) else Modifier
     // The attached pill starts 8.5dp above this host. Keep its destination whole during
     // handoff; ordinary enter/exit transitions retain their existing clipping and size motion.
     val hostClipModifier = if (hostAnimating && !flying) Modifier.clipToBounds() else Modifier

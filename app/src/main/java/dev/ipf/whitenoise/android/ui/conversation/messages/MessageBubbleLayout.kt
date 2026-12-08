@@ -76,7 +76,10 @@ internal fun Modifier.messageBubbleColumnWidth(
     selectionGutterWidth: Dp,
     senderAvatarSlotWidth: Dp,
     hasGeneralFileCard: Boolean,
-): Modifier = this then MessageBubbleColumnWidthElement(row, selectionGutterWidth, senderAvatarSlotWidth, hasGeneralFileCard)
+): Modifier {
+    val element = MessageBubbleColumnWidthElement(row, selectionGutterWidth, senderAvatarSlotWidth, hasGeneralFileCard)
+    return this then element
+}
 
 private data class MessageBubbleColumnWidthElement(
     val row: MessageBubbleRowWidth,
@@ -84,7 +87,10 @@ private data class MessageBubbleColumnWidthElement(
     val senderAvatarSlotWidth: Dp,
     val hasGeneralFileCard: Boolean,
 ) : ModifierNodeElement<MessageBubbleColumnWidthNode>() {
-    override fun create() = MessageBubbleColumnWidthNode(row, selectionGutterWidth, senderAvatarSlotWidth, hasGeneralFileCard)
+    override fun create(): MessageBubbleColumnWidthNode {
+        val gutter = selectionGutterWidth
+        return MessageBubbleColumnWidthNode(row, gutter, senderAvatarSlotWidth, hasGeneralFileCard)
+    }
 
     override fun update(node: MessageBubbleColumnWidthNode) {
         node.update(row, selectionGutterWidth, senderAvatarSlotWidth, hasGeneralFileCard)
@@ -160,20 +166,36 @@ internal class MessageBubbleColumnWidthNode(
     override fun IntrinsicMeasureScope.minIntrinsicWidth(
         measurable: IntrinsicMeasurable,
         height: Int,
-    ): Int = target().let { if (it.hasFixedWidth) it.maxWidth else it.constrainWidth(measurable.minIntrinsicWidth(height)) }
+    ): Int {
+        val target = target()
+        val intrinsic = measurable.minIntrinsicWidth(height)
+        return if (target.hasFixedWidth) target.maxWidth else target.constrainWidth(intrinsic)
+    }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
         measurable: IntrinsicMeasurable,
         height: Int,
-    ): Int = target().let { if (it.hasFixedWidth) it.maxWidth else it.constrainWidth(measurable.maxIntrinsicWidth(height)) }
+    ): Int {
+        val target = target()
+        val intrinsic = measurable.maxIntrinsicWidth(height)
+        return if (target.hasFixedWidth) target.maxWidth else target.constrainWidth(intrinsic)
+    }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
         measurable: IntrinsicMeasurable,
         width: Int,
-    ): Int = target().let { if (it.hasFixedHeight) it.maxHeight else it.constrainHeight(measurable.minIntrinsicHeight(width)) }
+    ): Int {
+        val target = target()
+        val intrinsic = measurable.minIntrinsicHeight(width)
+        return if (target.hasFixedHeight) target.maxHeight else target.constrainHeight(intrinsic)
+    }
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
         measurable: IntrinsicMeasurable,
         width: Int,
-    ): Int = target().let { if (it.hasFixedHeight) it.maxHeight else it.constrainHeight(measurable.maxIntrinsicHeight(width)) }
+    ): Int {
+        val target = target()
+        val intrinsic = measurable.maxIntrinsicHeight(width)
+        return if (target.hasFixedHeight) target.maxHeight else target.constrainHeight(intrinsic)
+    }
 }

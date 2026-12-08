@@ -882,7 +882,8 @@ internal fun MessageBubble(
     }
 
     val rowWidth = remember { MessageBubbleRowWidth() }
-    // A separate content lambda keeps the row body out of MessageBubble's own method; inline Box would exceed the JVM size limit.
+    // A separate content lambda keeps the row body out of MessageBubble's own method; an inline Box body would
+    // exceed the JVM method size limit.
     val rowContent: @Composable BoxScope.() -> Unit = {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
@@ -1315,8 +1316,12 @@ internal fun MessageBubble(
                 // row alignment and width strategy are unaffected mid-drag.
                 modifier =
                     Modifier
-                        .messageBubbleColumnWidth(rowWidth, selectionGutterWidth, senderAvatarSlotWidth, hasGeneralFileCard)
-                        .testTag(messageBubbleColumnTestTag(record.messageIdHex))
+                        .messageBubbleColumnWidth(
+                            rowWidth,
+                            selectionGutterWidth,
+                            senderAvatarSlotWidth,
+                            hasGeneralFileCard,
+                        ).testTag(messageBubbleColumnTestTag(record.messageIdHex))
                         .then(
                             if (bubbleColumnAlignsByBottom) {
                                 Modifier.alignBy(MessageBubbleBottomAlignmentLine)
