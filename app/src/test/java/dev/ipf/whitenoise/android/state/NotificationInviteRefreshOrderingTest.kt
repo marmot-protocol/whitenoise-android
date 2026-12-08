@@ -69,7 +69,7 @@ class NotificationInviteRefreshOrderingTest {
                     // A warm name cache leaves the late correction nothing to change; the permit goes to the refresh.
                     fixture.warmNpubCache()
                     fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(invite) }
-                    val first = awaitInviteCard(fixture) { true }
+                    val first = awaitInviteCard(fixture)
                     fixture.runWithMainLooperPumping { delay(NO_EXTRA_WRITE_WINDOW_MS) }
                     assertEquals(0, first.flags and Notification.FLAG_ONLY_ALERT_ONCE)
                     assertEquals(Notification.GROUP_ALERT_CHILDREN, first.groupAlertBehavior)
@@ -98,17 +98,20 @@ class NotificationInviteRefreshOrderingTest {
             }
         }
 
-    /** Polls the invite card while pumping Robolectric main, returning the first card that satisfies [accept]. */
+    /**
+     * Polls the invite card while pumping Robolectric main, returning the first card read once [ready] holds.
+     * [ready] is checked before the read, so a write landing between the two cannot return the card it replaced.
+     */
     private suspend fun awaitInviteCard(
         fixture: NotificationBootstrapTestFixture,
-        accept: (Notification) -> Boolean,
+        ready: () -> Boolean = { true },
     ): Notification =
         fixture.runWithMainLooperPumping {
             withTimeout(INVITE_AWAIT_TIMEOUT_MS) {
-                var card = liveInviteCard()
-                while (card?.let(accept) != true) {
-                    delay(10L)
-                    card = liveInviteCard()
+                var card: Notification? = null
+                while (card == null) {
+                    if (ready()) card = liveInviteCard()
+                    if (card == null) delay(10L)
                 }
                 checkNotNull(card)
             }
