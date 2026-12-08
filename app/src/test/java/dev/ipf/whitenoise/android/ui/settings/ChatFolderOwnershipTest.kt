@@ -370,7 +370,7 @@ class ChatFolderOwnershipTest {
         composeRule.onNodeWithText(inclusions).performClick()
         composeRule.onNodeWithText(app.getString(R.string.folder_manual_hint)).assertExists()
         composeRule.onNode(hasTestTag("folder.choice.g1") and isToggleable()).performClick()
-        composeRule.onNodeWithText(app.getString(R.string.done)).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.done), substring = true).performClick()
         assertFalse(state.chatFolderPreferences.foldersFor(A).any { it.name == "Rotated" })
         restoration.emulateSavedInstanceStateRestore()
         composeRule

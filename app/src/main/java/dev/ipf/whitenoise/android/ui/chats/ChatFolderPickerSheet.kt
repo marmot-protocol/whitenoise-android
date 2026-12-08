@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,8 +57,6 @@ import dev.ipf.whitenoise.android.ui.settings.chatFolderDisplayName
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.first
 
 /**
  * Add to folder as a bottom sheet: leading tri-state checkboxes over manual membership, New folder, and Done, which
@@ -111,20 +108,16 @@ internal fun ChatFolderPickerSheet(
     var failed by remember(session) { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheet, session)
-    // A swipe or Back ends the session as the sheet starts to hide, before Material reports the dismissal.
-    LaunchedEffect(sheet, session) {
-        snapshotFlow { sheet.targetValue }.dropWhile { it == SheetValue.Hidden }.first { it == SheetValue.Hidden }
-        session.dispose()
-    }
     // Closing ends the session first, so a save captured in the same frame cannot write.
     val close = {
         session.dispose()
         terminal.close { dismiss() }
     }
     // Done with nothing changed just closes; otherwise it saves once and stays open with the error if that fails.
+    // While a swipe or Back is heading for Hidden, Done is ignored; a reversed drag makes it live again.
     val done = {
         when {
-            !terminal.acceptsInput -> Unit
+            !terminal.acceptsInput || sheet.targetValue == SheetValue.Hidden -> Unit
             !session.isCurrent() || session.intents.isEmpty() -> close()
             session.trySave() -> close()
             else -> failed = true

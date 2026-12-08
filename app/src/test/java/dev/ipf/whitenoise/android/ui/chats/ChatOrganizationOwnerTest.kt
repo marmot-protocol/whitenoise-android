@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
@@ -105,6 +107,27 @@ class ChatOrganizationOwnerTest {
         assertTrue(app.chatFolderPreferences.membershipFor("alice", folder.id).isEmpty())
     }
 
+    /** A dismiss drag that turns back before release leaves the sheet open and Done still saves. */
+    @Test fun reversedDismissDragKeepsDoneSaving() {
+        val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
+        show()
+        composeRule.onNodeWithTag("chat.folderChoice.${folder.id}").performClick()
+        composeRule.onNodeWithTag("chat.folderChoice.${folder.id}").performTouchInput {
+            down(center)
+            repeat(DRAG_STEPS) { moveBy(Offset(0f, DRAG_STEP_PX)) }
+            advanceEventTime(DRAG_PAUSE_MILLIS)
+            repeat(DRAG_STEPS) { moveBy(Offset(0f, -DRAG_STEP_PX)) }
+            advanceEventTime(DRAG_PAUSE_MILLIS)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        composeRule.onNodeWithTag("chat.folderSave").performClick()
+        composeRule.waitForIdle()
+        assertEquals(setOf("g1", "g2"), app.chatFolderPreferences.membershipFor("alice", folder.id))
+        assertEquals(1, dismissed)
+    }
+
     /** Captured save after account switch cannot write either account. */
     @Test fun capturedSaveAfterAccountSwitchCannotWriteEitherAccount() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
@@ -149,6 +172,10 @@ class ChatOrganizationOwnerTest {
             .config[SemanticsActions.OnClick]
             .action!!
 }
+
+private const val DRAG_STEPS = 10
+private const val DRAG_STEP_PX = 40f
+private const val DRAG_PAUSE_MILLIS = 200L
 
 /** Local account metadata fixture; no native identity, publication or user data is created. */
 internal fun chatOrganizationAppState(context: Context): WhiteNoiseAppState =
