@@ -38,6 +38,20 @@ class MediaBubbleChromeScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/media_bubble_chrome_dark.png")
     }
 
+    /** Dark chrome at font scale 1.6 in RTL with a long file name and a translated status. */
+    @Test fun mediaBubbleChromeLargeRtl() {
+        render(
+            darkTheme = true,
+            fontScale = 1.6f,
+            layoutDirection = LayoutDirection.Rtl,
+            fileName = "quarterly-roadmap-with-a-very-long-filename.pdf",
+            statusLabel = "Wird hochgeladen …",
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/media_bubble_chrome_dark_large_rtl.png")
+    }
+
     private fun render(
         darkTheme: Boolean,
         fontScale: Float = 1f,

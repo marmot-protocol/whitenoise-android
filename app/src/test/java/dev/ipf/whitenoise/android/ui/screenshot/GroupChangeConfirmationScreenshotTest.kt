@@ -39,6 +39,12 @@ class GroupChangeConfirmationScreenshotTest : ShotsComposeTest() {
         assertEquals(false, decision.getCompleted())
     }
 
+    /** An invitation while the group may have moved on uses MDK's stronger wording, in the dark theme. */
+    @Test fun catchingUpInviteDark() {
+        render(GroupChangeCaution.CatchingUp, invite = true, dark = true)
+        capture("catching_up_invite_dark")
+    }
+
     /** Removing several people names the first three and counts the rest, so the question stays short. */
     @Test fun catchingUpRemoveManyLight() {
         render(GroupChangeCaution.CatchingUp, removed = MANY)
@@ -72,6 +78,8 @@ class GroupChangeConfirmationScreenshotTest : ShotsComposeTest() {
     @Suppress("LongParameterList")
     private fun render(
         caution: GroupChangeCaution,
+        invite: Boolean = false,
+        dark: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
         refused: Boolean = false,
@@ -87,15 +95,20 @@ class GroupChangeConfirmationScreenshotTest : ShotsComposeTest() {
         if (resolveNpubs) members.forEachIndexed { index, id -> state.withGroupReviewActorNpub(id, memberNpub(index)) }
         val target =
             TARGET.copy(
-                actionLabel = if (removed > 0) R.string.remove_member else R.string.make_admin,
+                actionLabel =
+                    when {
+                        invite -> R.string.group_action_add_members
+                        removed > 0 -> R.string.remove_member
+                        else -> R.string.make_admin
+                    },
                 affectedMemberIds = members,
-                initialAdminIds = emptySet(),
+                initialAdminIds = if (invite) setOf("b".repeat(64)) else emptySet(),
                 commitRefused = refused,
             )
-        val question = GroupChangeConfirmation(caution, false, target, decision)
+        val question = GroupChangeConfirmation(caution, invite, target, decision)
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ShotsTheme(darkTheme = false, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
                 GroupChangeConfirmationDialog(question, state)
             }
         }

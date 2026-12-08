@@ -39,7 +39,7 @@ class ErrorRecoveryBannerScreenshotTest : ShotsComposeTest() {
     @Config(sdk = [36], qualifiers = "w320dp-h560dp-mdpi")
     fun allRecoveryActionsAtLargeRtl() {
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = 2f, rtl = true) {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true) {
                 Surface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
                     ErrorCallout(
                         message = "Your messages are still available. Retry to refresh the conversation.",
@@ -53,6 +53,7 @@ class ErrorRecoveryBannerScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Retry").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/error_recovery_banner_all_actions_rtl.png")
     }
 
     @Test fun conversationConfirmationLight() {

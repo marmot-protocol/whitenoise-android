@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -36,6 +37,12 @@ class WhiteNoiseTextFieldScreenshotTest : ShotsComposeTest() {
         capture("amoled")
     }
 
+    /** Above labels and supporting text align to the directional content inset in RTL layouts. */
+    @Test fun tonalFieldRtl() {
+        render(darkTheme = false, layoutDirection = LayoutDirection.Rtl)
+        capture("rtl")
+    }
+
     /** Labels, error guidance, and multiline content grow without a fixed-height capsule clipping them. */
     @Test fun tonalFieldLargeFont() {
         render(darkTheme = false, fontScale = 2f)
@@ -55,10 +62,16 @@ class WhiteNoiseTextFieldScreenshotTest : ShotsComposeTest() {
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean = false,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = layoutDirection,
+            ) {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                     Column(
                         modifier = Modifier.padding(16.dp),

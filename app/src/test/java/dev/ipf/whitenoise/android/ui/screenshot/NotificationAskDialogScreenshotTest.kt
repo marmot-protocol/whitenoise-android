@@ -16,18 +16,30 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class NotificationAskDialogScreenshotTest : ShotsComposeTest() {
     @Test fun notificationAskLight() {
-        render()
+        render(darkTheme = false)
         capture("light")
     }
 
-    private fun render() {
+    /** At double font scale in RTL the body and both actions wrap without clipping. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
+    fun notificationAskAmoledRtlLargeFont() {
+        render(darkTheme = true, amoled = true, rtl = true)
+        capture("amoled_rtl_large_font")
+    }
+
+    private fun render(
+        darkTheme: Boolean,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+    ) {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, density.fontScale),
-                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
+                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
                     NotificationAskDialog(onConfirm = {}, onDismiss = {})
                 }
             }

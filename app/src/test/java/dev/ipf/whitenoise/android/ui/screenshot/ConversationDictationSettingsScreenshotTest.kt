@@ -27,6 +27,11 @@ class ConversationDictationSettingsScreenshotTest : ShotsComposeV2Test() {
         capture("dictation_send_recovery_settings_light.png", dark = false, scale = 1f, rtl = false)
     }
 
+    /** The same recovery note at double text size, right-to-left, in dark theme. */
+    @Test fun automaticSendExplainsUnsentRecoveryLargeRtlDark() {
+        capture("dictation_send_recovery_settings_large_rtl_dark.png", dark = true, scale = 2f, rtl = true)
+    }
+
     private fun capture(
         name: String,
         dark: Boolean,

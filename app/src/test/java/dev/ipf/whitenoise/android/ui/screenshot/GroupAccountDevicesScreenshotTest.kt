@@ -35,6 +35,14 @@ class GroupAccountDevicesScreenshotTest : ShotsComposeTest() {
         rows("group_account_devices_enabled_dark", AccountDevicesActivationFfi.ALREADY_ENABLED, dark = true)
     }
 
+    /** An ineligible group's reason wraps in RTL at double font scale on true-black surfaces. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h500dp-mdpi")
+    fun membersNeedUpdateAmoledRtlLargeFont() {
+        val name = "group_account_devices_members_need_update_amoled_rtl_large_font"
+        rows(name, AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, dark = true, amoled = true, rtl = true)
+    }
+
     /** A member's name, role and readiness reason stay readable at large text in the roster's row. */
     @Test
     @Config(qualifiers = "en-rUS-ldrtl-w320dp-h500dp-mdpi")
@@ -67,15 +75,18 @@ class GroupAccountDevicesScreenshotTest : ShotsComposeTest() {
         name: String,
         activation: AccountDevicesActivationFfi,
         dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
     ) {
         val readiness = AccountDevicesReadinessFfi(activation, null, emptyList())
-        show(dark, rtl = false) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
+        show(dark, rtl, amoled) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun show(
         dark: Boolean,
         rtl: Boolean,
+        amoled: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
@@ -84,7 +95,7 @@ class GroupAccountDevicesScreenshotTest : ShotsComposeTest() {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, content = content)
+                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, content = content)
             }
         }
     }

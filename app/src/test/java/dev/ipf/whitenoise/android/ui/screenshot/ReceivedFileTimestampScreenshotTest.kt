@@ -235,6 +235,7 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
         composeRule.onAllNodesWithContentDescription("Tap to download").assertCountEquals(1)
     }
 
+    /** A sent file's footer at 1.6x font scale, right-to-left, in dark theme. */
     @Test fun sentFileTimestampLargeRtl() {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -261,6 +262,9 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
         composeRule.onAllNodesWithText(SENT_RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Sent").assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Disappearing message").assertCountEquals(0)
+        composeRule
+            .onNodeWithTag(SENT_RTL_TAG)
+            .captureRoboImage("src/test/snapshots/sent_file_timestamp_dark_large_rtl.png")
     }
 
     /** An available APK still announces local preparation while its external-open handoff is pending. */

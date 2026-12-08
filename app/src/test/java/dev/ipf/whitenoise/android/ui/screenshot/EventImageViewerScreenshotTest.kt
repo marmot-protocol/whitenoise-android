@@ -25,12 +25,19 @@ class EventImageViewerScreenshotTest : ShotsComposeTest() {
 
     @Test fun publicImageDark() = render("event_image_viewer_dark", dark = true)
 
+    /** The public-image viewer on AMOLED black, right to left, at double font scale. */
+    @Test
+    fun publicImageAmoledRtlLargeText() {
+        render("event_image_viewer_amoled_rtl_large", dark = true, amoled = true, rtl = true, fontScale = 2f)
+    }
+
     /** The viewer still fills the window with RTL layout and enlarged text. */
     @Test fun publicImageRtlLargeTextFillsTheWindow() = render(name = null, dark = false, rtl = true, fontScale = 2f)
 
     private fun render(
         name: String?,
         dark: Boolean,
+        amoled: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
@@ -41,7 +48,7 @@ class EventImageViewerScreenshotTest : ShotsComposeTest() {
             drawCircle(90f, 60f, 36f, paint)
         }
         composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = false, fontScale = fontScale, rtl = rtl) {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
                 NostrEventImagePane(
                     url = "https://images.example/article-cover",
                     initiallyRequested = true,

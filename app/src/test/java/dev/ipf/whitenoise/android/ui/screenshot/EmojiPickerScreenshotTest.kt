@@ -225,10 +225,13 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
 
     /** RTL composer search row: matches start from the right edge. */
     @Test fun searchResultsRtl() {
-        renderBrowsePane(layoutDirection = LayoutDirection.Rtl)
+        renderBrowsePane(darkTheme = true, layoutDirection = LayoutDirection.Rtl)
         waitForBrowseGrid()
         openSearchAndType("happy")
         assertSearchRowLayout(rtl = true)
+        composeRule
+            .onNodeWithTag(PICKER_TAG)
+            .captureRoboImage("src/test/snapshots/emoji_picker_search_dark_rtl.png")
     }
 
     /** Extra-large font search-row baseline: the field grows, the row keeps 48dp cells. */
@@ -254,6 +257,7 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
     }
 
     private fun renderBrowsePane(
+        darkTheme: Boolean = false,
         width: Dp = PICKER_WIDTH,
         height: Dp = COMPOSER_BROWSE_HEIGHT,
         appFontScale: Float = 1f,
@@ -261,7 +265,7 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = appFontScale) {
+            WhiteNoiseTheme(darkTheme = darkTheme, amoled = false, fontScale = appFontScale) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(base.density, fontScale = osFontScale),

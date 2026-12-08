@@ -51,6 +51,10 @@ class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
 
     @Test fun pickerLight() = picker("translation_language_picker_light.png")
 
+    @Test fun pickerSearchAmoled() {
+        picker("translation_language_picker_search_amoled.png", dark = true, amoled = true, query = "ger")
+    }
+
     /** The Settings catalog page (#4094): Back, search and radio rows with the current language selected. */
     @Test fun pageLight() = picker("translation_language_page_light.png", page = true)
 

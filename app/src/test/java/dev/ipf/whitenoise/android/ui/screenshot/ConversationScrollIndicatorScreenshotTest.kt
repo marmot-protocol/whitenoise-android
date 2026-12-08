@@ -53,6 +53,10 @@ class ConversationScrollIndicatorScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun newestLight() = capture("conversation_scroll_newest_light", 0f, Environment())
 
+    @Test fun oldestAmoled() {
+        capture("conversation_scroll_oldest_amoled", 3000f, Environment(dark = true, amoled = true))
+    }
+
     @Test fun largeRtlAndRaisedComposer() =
         capture(
             "conversation_scroll_large_rtl_chrome",

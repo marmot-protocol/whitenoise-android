@@ -12,10 +12,22 @@ import org.robolectric.annotation.Config
 class VibrationPatternDialogScreenshotTest : ShotsComposeTest() {
     @Test fun light() = capture("vibration_pattern_dialog_light")
 
+    /** AMOLED, right-to-left and 200% text, where the radio, label and preview button must still fit the row. */
+    @Test fun amoledLargeRtl() {
+        capture("vibration_pattern_dialog_amoled_large_rtl", dark = true, amoled = true, rtl = true, fontScale = 2f)
+    }
+
     /** Renders the dialog with Short selected and captures the dialog window as [name]. */
-    private fun capture(name: String) {
+    private fun capture(
+        name: String,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+    ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, amoled = false, fontScale = 1f) {
+            // The dialog window has its own density, so text scales through the theme's typography.
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
                 VibrationPatternDialog(
                     currentPattern = ConversationVibrationPattern.SHORT,
                     onDismiss = {},

@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -26,11 +27,18 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
         capture("notification_delivery_push_light.png")
     }
 
-    /** Offers only the local choice when push capability is unavailable. */
+    /** Offers only the local choice when push capability is unavailable, in dark large RTL. */
     @Test fun unavailablePushOffersOnlyLocal() {
-        render(NotificationDeliveryMode.Local, NativePushCapability.GooglePlayServicesUnavailable)
+        render(
+            selectedMode = NotificationDeliveryMode.Local,
+            capability = NativePushCapability.GooglePlayServicesUnavailable,
+            darkTheme = true,
+            rtl = true,
+            fontScale = 1.4f,
+        )
         val app = RuntimeEnvironment.getApplication()
         composeRule.onNodeWithText(app.getString(R.string.notification_delivery_push)).assertDoesNotExist()
+        capture("notification_delivery_local_unavailable_dark_large_rtl.png")
     }
 
     /** Keeps transient storage failure readable without exposing sensitive saved values. */
@@ -62,9 +70,12 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
     private fun render(
         selectedMode: NotificationDeliveryMode,
         capability: NativePushCapability,
+        darkTheme: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = false) {
+            ShotsScaledTheme(darkTheme, fontScale = fontScale, layoutDirection = layoutDirection(rtl)) {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                     NotificationDeliverySelector(
                         selectedMode = selectedMode,
@@ -76,6 +87,8 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
             }
         }
     }
+
+    private fun layoutDirection(rtl: Boolean) = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     private fun capture(fileName: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$fileName")

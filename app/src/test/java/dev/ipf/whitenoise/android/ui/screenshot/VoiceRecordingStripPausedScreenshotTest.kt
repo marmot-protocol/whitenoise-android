@@ -4,12 +4,15 @@ import android.media.AudioManager
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -125,7 +128,7 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    /** Shows the closing spinner while encoder finalization is held at the start of its tail window. */
+    /** Captures the closing spinner, mirrored at 200 % on AMOLED, while encoder finalization holds its tail window. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun voiceRecordingStripClosingShowsSpinner() {
@@ -153,14 +156,19 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
             assertTrue(recording.isClosing)
             composeRule.mainClock.autoAdvance = false
             composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG)) {
-                        RecordingStripLeading(controller = recording)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 2f) {
+                        Surface(modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG)) {
+                            RecordingStripLeading(controller = recording)
+                        }
                     }
                 }
             }
             composeRule.mainClock.advanceTimeBy(350L)
             composeRule.onNodeWithTag("composer.voice.closing").assertIsDisplayed()
+            composeRule
+                .onNodeWithTag(RECORDING_STRIP_TAG)
+                .captureRoboImage("src/test/snapshots/composer_voice_recording_strip_closing_amoled_large_rtl.png")
         } finally {
             recording.release()
             scope.cancel()

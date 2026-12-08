@@ -98,6 +98,16 @@ class ShareChatPickerFullScreenScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/share_picker_folder_light.png")
     }
 
+    /** Narrow RTL retains full accessibility labels while visible long names ellipsize at 200% text. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    fun folderPickerRtlLarge() {
+        renderMultiAccountPicker(fontScale = 2f, rtl = true, filtered = true)
+        composeRule
+            .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
+            .captureRoboImage("src/test/snapshots/share_picker_folder_rtl_large.png")
+    }
+
     /** Wide, short layouts share the search row with filters instead of consuming the destination viewport. */
     @Test
     @Config(sdk = [36], qualifiers = "w780dp-h360dp-land-mdpi")
@@ -112,6 +122,7 @@ class ShareChatPickerFullScreenScreenshotTest : ShotsComposeTest() {
     /** Renders the populated multi-account surface at one deterministic density. */
     private fun renderMultiAccountPicker(
         fontScale: Float = 1f,
+        rtl: Boolean = false,
         darkTheme: Boolean = true,
         filtered: Boolean = false,
     ) {
@@ -137,13 +148,13 @@ class ShareChatPickerFullScreenScreenshotTest : ShotsComposeTest() {
 
         val store = appState.chatFolderPreferences
         store.foldersFor(ACCOUNT_REF)
-        val label = "Release coordination and design reviews"
+        val label = if (rtl) "تنسيق إصدار المشروع ومراجعات التصميم" else "Release coordination and design reviews"
         val included = setOf(chats.first().first, chats.last().first)
         val folder = requireNotNull(store.commitFolderDraft(ACCOUNT_REF, null, label, "", included, null))
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = 1f, fontScale = fontScale),
-                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = darkTheme, amoled = false) {
                     Surface {

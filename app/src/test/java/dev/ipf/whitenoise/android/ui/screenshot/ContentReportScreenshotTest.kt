@@ -69,7 +69,7 @@ class ContentReportScreenshotTest : ShotsComposeTest() {
         val sending = mutableStateOf(false)
         val submitted = mutableListOf<Pair<ReportReasonFfi, String>>()
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = 2f, rtl = true) {
+            ShotsTheme(darkTheme = true, fontScale = 2f, rtl = true) {
                 Surface(Modifier.fillMaxWidth().height(height.value).testTag("report.viewport")) {
                     ReportMessageForm(
                         reason = reason.value,
@@ -83,6 +83,9 @@ class ContentReportScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithTag("message.report.explanation").performScrollTo().assertIsDisplayed()
         assertPinnedFooter()
+        composeRule
+            .onNodeWithTag("report.viewport")
+            .captureRoboImage("src/test/snapshots/message_report_compact_dark_large_rtl.png")
         composeRule.onNodeWithTag("message.report.send").performClick()
         assertEquals(listOf(ReportReasonFfi.SPAM to explanation.text.toString().trim()), submitted)
         composeRule.runOnIdle { sending.value = true }

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -143,6 +144,25 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
             .captureRoboImage("src/test/snapshots/group_system_profile_link_light.png")
+    }
+
+    /** Linked added and removed rows right-to-left at double font scale with a long name. */
+    @Test fun linkedRowsLargeRtl() {
+        val appState = testAppState()
+        val name = "Bob with a very long display name"
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+                    Column {
+                        LinkedRow(appState, event("member_added", subjectName = name))
+                        LinkedRow(appState, event("member_removed", subjectName = name))
+                    }
+                }
+            }
+        }
+        composeRule
+            .onNodeWithTag(SCREENSHOT_TAG)
+            .captureRoboImage("src/test/snapshots/group_system_profile_link_large_rtl.png")
     }
 
     /** The link annotations on [node]'s text, in order. */

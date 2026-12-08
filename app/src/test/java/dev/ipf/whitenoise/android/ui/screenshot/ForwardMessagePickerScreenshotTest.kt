@@ -53,8 +53,7 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
         renderPicker(
             fontScale = 1.6f,
             layoutDirection = LayoutDirection.Rtl,
-            snapshotPath = null,
-            darkTheme = false,
+            snapshotPath = "src/test/snapshots/forward_message_picker_rtl.png",
             folderFixture = FolderFixture.MANY,
         )
     }

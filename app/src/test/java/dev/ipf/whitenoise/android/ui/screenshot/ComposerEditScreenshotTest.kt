@@ -55,6 +55,18 @@ class ComposerEditScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_short_edit_light.png")
     }
 
+    /** A long edit wraps across lines in the dark theme, right to left at 1.6x font. */
+    @Test fun composerWrappingEditLargeRtl() {
+        render(
+            darkTheme = true,
+            width = 300,
+            fontScale = 1.6f,
+            rtl = true,
+            editText = "A longer edit that wraps across several lines while the controls remain available.",
+        )
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_wrapping_edit_large_rtl.png")
+    }
+
     @Test fun editingAccessoryIsInsideTheSurfaceAndStillCancels() {
         var cancelled = 0
         render(

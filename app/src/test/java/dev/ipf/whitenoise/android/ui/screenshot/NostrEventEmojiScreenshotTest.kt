@@ -50,7 +50,7 @@ class NostrEventEmojiScreenshotTest : ShotsComposeV2Test() {
             dark = true,
             rtl = true,
             parsed = false,
-            name = null,
+            name = "nostr_event_emoji_fallback_large_rtl",
         )
 
     /** Checks emoji artwork in the event card and reader; captures it when [name] is set. */

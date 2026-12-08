@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class StalenessGuardTest {
@@ -62,7 +63,14 @@ class StalenessGuardTest {
         val accepted =
             guard.runIfCurrent(captured) {
                 advancer = thread { guard.advance() }
-                while (advancer.state != Thread.State.BLOCKED) Thread.onSpinWait()
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(BLOCK_DEADLINE_SECONDS)
+                while (advancer.state != Thread.State.BLOCKED) {
+                    assertTrue(
+                        "advance() never blocked behind the accepted publication (state ${advancer.state})",
+                        advancer.state != Thread.State.TERMINATED && System.nanoTime() < deadline,
+                    )
+                    Thread.onSpinWait()
+                }
                 assertTrue("advance ran inside an accepted publication", guard.isCurrent(captured))
             }
         advancer.join()
@@ -91,5 +99,9 @@ class StalenessGuardTest {
 
         assertEquals(workers * advancesPerWorker, tokens.size)
         assertEquals((workers * advancesPerWorker).toLong(), guard.capture())
+    }
+
+    private companion object {
+        const val BLOCK_DEADLINE_SECONDS = 10L
     }
 }

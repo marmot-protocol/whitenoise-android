@@ -46,7 +46,7 @@ class AvatarMonogramCenteringScreenshotTest : ShotsComposeV2Test() {
 
     /**
      * Renders S, H and O monograms at three diameters and two font scales in [font], asserting ink centering
-     * at both scales and snapshotting the normal scale.
+     * at both scales and snapshotting the normal scale (and the large scale for Outfit).
      */
     private fun render(font: AppFont) {
         val scale = mutableFloatStateOf(1f)
@@ -74,9 +74,11 @@ class AvatarMonogramCenteringScreenshotTest : ShotsComposeV2Test() {
             for (diameter in listOf(24, 40, 120)) {
                 for (glyph in listOf("S", "H", "O")) failures += inkCenterErrors(diameter, glyph)
             }
-            if (value == 1f) {
+            // The large-scale golden is kept for one font only; every font still asserts centering at both scales.
+            if (value == 1f || font == AppFont.Outfit) {
+                val scaleName = if (value == 1f) "normal" else "large"
                 composeRule.onNodeWithTag("monograms").captureRoboImage(
-                    "src/test/snapshots/avatar_monogram_${font.name.lowercase()}_normal.png",
+                    "src/test/snapshots/avatar_monogram_${font.name.lowercase()}_$scaleName.png",
                 )
             }
         }

@@ -49,20 +49,22 @@ class AuditLogExportScreenshotTest : ShotsComposeTest() {
             composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_light.png")
         }
 
-    /** Selecting two files forwards exactly their paths and remains usable at larger text sizes. */
+    /** Selecting two files forwards exactly their paths and remains usable at larger text sizes in dark. */
     @Test fun auditLogPickerLargeExportsSelection() =
         withUtc {
             var selected: Set<String> = emptySet()
-            renderPicker(fontScale = 1.5f) { selected = it }
+            renderPicker(fontScale = 1.5f, darkTheme = true) { selected = it }
             composeRule.onNodeWithText("audit-segment-03-v5.jsonl").performClick()
             composeRule.onNodeWithText("audit-segment-02-v5.jsonl").performClick()
             composeRule.mainClock.advanceTimeBy(250)
+            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_dark_large.png")
             composeRule.onNodeWithText("Export").performClick()
             assertEquals(setOf("/synthetic/3", "/synthetic/2"), selected)
         }
 
     private fun renderPicker(
         fontScale: Float = 1f,
+        darkTheme: Boolean = false,
         onExport: (Set<String>) -> Unit = {},
     ) {
         val files =
@@ -76,7 +78,7 @@ class AuditLogExportScreenshotTest : ShotsComposeTest() {
                 )
             }
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
+            WhiteNoiseTheme(darkTheme = darkTheme, amoled = darkTheme, fontScale = fontScale) {
                 Surface {
                     Column(modifier = Modifier.width(360.dp)) {
                         AuditLogPickerDialog(

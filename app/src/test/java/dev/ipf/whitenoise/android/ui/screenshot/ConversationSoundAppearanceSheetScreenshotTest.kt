@@ -42,6 +42,11 @@ class ConversationSoundAppearanceSheetScreenshotTest : ShotsRobolectricTest() {
         capture("conversation_sound_sheet_group_light")
     }
 
+    @Test fun directSoundSheetDark() {
+        render(isDm = true, dark = true)
+        capture("conversation_sound_sheet_dm_dark")
+    }
+
     @Test fun soundSheetLargeRtl() {
         render(isDm = false, rtl = true, fontScale = 2f)
         capture("conversation_sound_sheet_large_rtl")

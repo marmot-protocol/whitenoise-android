@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,6 +51,12 @@ class NotificationMarkReadWorkerTest {
                 },
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
+    }
+
+    /** The fixture unpaces the process-wide notification pacer until it is closed. */
+    @After
+    fun closeFixture() {
+        if (::fixture.isInitialized) fixture.close()
     }
 
     @Test

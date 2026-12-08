@@ -31,6 +31,11 @@ class MessageBubbleSwipeScreenshotTest : ShotsComposeV2Test() {
         captureMidSwipe(mine = false, rtl = false, amoled = false, path = "message_swipe_reaction_dark.png")
     }
 
+    /** RTL keeps the chip attached to the translated bubble mid-swipe. */
+    @Test fun midSwipeReactedIncomingRtl() {
+        captureMidSwipe(mine = false, rtl = true, amoled = false, path = "message_swipe_reaction_rtl.png")
+    }
+
     private fun captureMidSwipe(
         mine: Boolean,
         rtl: Boolean,

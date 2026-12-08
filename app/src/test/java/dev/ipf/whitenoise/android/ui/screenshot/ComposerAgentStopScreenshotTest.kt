@@ -61,6 +61,11 @@ class ComposerAgentStopScreenshotTest : ShotsComposeTest() {
         assertEquals(1, stops)
     }
 
+    /** On AMOLED black, right to left, at double font scale, Stop keeps its place. */
+    @Test fun stopAmoledLargeRtl() {
+        render(name = "composer_agent_stop_amoled_large_rtl.png", dark = true, amoled = true, rtl = true)
+    }
+
     /** The voice launcher keeps its place and Stop sits beside it. */
     @Test fun voiceBesideStopLight() {
         render(name = null)

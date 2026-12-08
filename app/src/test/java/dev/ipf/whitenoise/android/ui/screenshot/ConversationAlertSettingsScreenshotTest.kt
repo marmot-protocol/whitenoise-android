@@ -30,6 +30,11 @@ class ConversationAlertSettingsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("alerts").captureRoboImage("src/test/snapshots/conversation_alerts_group_light.png")
     }
 
+    @Test fun directAlertsDark() {
+        render(isDm = true, dark = true)
+        composeRule.onNodeWithTag("alerts").captureRoboImage("src/test/snapshots/conversation_alerts_dm_dark.png")
+    }
+
     @Test fun blockedAlertsLargeRtl() {
         render(isDm = false, blocked = true, rtl = true, fontScale = 2f)
         composeRule.onNodeWithTag("alerts").captureRoboImage(

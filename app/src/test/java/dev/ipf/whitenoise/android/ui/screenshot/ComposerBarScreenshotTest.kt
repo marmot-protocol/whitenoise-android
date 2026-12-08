@@ -105,6 +105,14 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/composer_bar_long_draft_end_selection_light.png")
     }
 
+    /** Larger RTL text still leaves the editor and send controls inside the safe viewport. */
+    @Test fun composerBarAutomaticLongDraftLargeRtl() {
+        renderLongComposer(darkTheme = true, largeRtl = true, selectionAtEnd = true)
+        composeRule
+            .onNodeWithTag(LONG_TAG)
+            .captureRoboImage("src/test/snapshots/composer_bar_auto_long_draft_large_rtl.png")
+    }
+
     /** Captures the first and settled frames after one long bulk replacement. */
     @Test fun composerBulkPasteFirstNextAndSettledFrames() {
         renderBulkPasteComposer()
@@ -151,6 +159,21 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/composer_line_threshold_large_font_rtl.png")
+    }
+
+    /** Captures that dictation remains unavailable while editing an existing message. */
+    @Test fun composerDictationEditConstraintCompactRtl() {
+        render(
+            darkTheme = true,
+            draft = "Preserved draft",
+            width = 320,
+            rtl = true,
+            dictationPreview = DictationPreview.Idle,
+            showEdit = true,
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/composer_dictation_edit_compact_rtl.png")
     }
 
     @Test fun composerDictationIsVisuallyDistinctFromVoiceNoteOnBlankDraft() {
@@ -330,6 +353,7 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
 
     private fun renderLongComposer(
         darkTheme: Boolean,
+        largeRtl: Boolean = false,
         selectionAtEnd: Boolean = false,
     ) {
         val draft =
@@ -345,8 +369,8 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, 1f),
-                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalDensity provides Density(baseDensity.density, if (largeRtl) 1.45f else 1f),
+                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = darkTheme) {
                     Surface(modifier = Modifier.width(360.dp).height(720.dp)) {

@@ -73,6 +73,22 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_filters_light.png")
     }
 
+    /** Active search filter chips reflow at 200 % text. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+    fun searchActiveChipsLargeText() {
+        renderSearch(
+            dark = false,
+            amoled = false,
+            fontScale = 2f,
+            rtl = false,
+            withActiveFilters = true,
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_active_chips_large_text.png")
+    }
+
     @Test
     @Config(sdk = [36], qualifiers = "w240dp-h780dp-mdpi")
     fun searchActiveChipsNarrowWidth() {

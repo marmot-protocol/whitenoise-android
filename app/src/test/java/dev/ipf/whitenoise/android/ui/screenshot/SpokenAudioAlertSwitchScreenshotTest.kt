@@ -42,6 +42,9 @@ class SpokenAudioAlertSwitchScreenshotTest : ShotsComposeTest() {
 
     @Test fun light() = capture("light")
 
+    /** On, right to left with doubled text. */
+    @Test fun rtlLargeText() = capture("rtl_large", dark = true, rtl = true, large = true)
+
     /** The control starts off and a tap stores the new value. */
     @Test fun theSwitchStartsOffAndATapIsStored() {
         composeRule.setContent { WhiteNoiseTheme { Column { SpokenAudioAlertControl() } } }
@@ -52,12 +55,17 @@ class SpokenAudioAlertSwitchScreenshotTest : ShotsComposeTest() {
         assertTrue(SpokenAudioAlertPreferences.enabled(context))
     }
 
-    private fun capture(name: String) {
+    private fun capture(
+        name: String,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+        large: Boolean = false,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
+            WhiteNoiseTheme(darkTheme = dark, amoled = false) {
                 CompositionLocalProvider(
-                    LocalLayoutDirection provides LayoutDirection.Ltr,
-                    LocalDensity provides Density(LocalDensity.current.density, 1f),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    LocalDensity provides Density(LocalDensity.current.density, if (large) 2f else 1f),
                 ) {
                     Surface(modifier = Modifier.width(360.dp).testTag("spoken-audio-switch")) {
                         Column { SpokenAudioAlertSwitch(checked = true, onCheckedChange = {}) }

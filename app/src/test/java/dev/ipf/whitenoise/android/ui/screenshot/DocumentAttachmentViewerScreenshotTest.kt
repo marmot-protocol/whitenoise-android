@@ -73,6 +73,11 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
             PdfPageImage(bitmap, "Page 3 of 12")
         }
 
+    @Test fun pdfErrorLargeRtl() =
+        render("pdf_error_large_rtl", DocumentAttachmentKind.Pdf, rtl = true, font = 1.5f) {
+            DocumentViewerError(R.string.document_pdf_unavailable, {}, {})
+        }
+
     @Test fun htmlRenderedNotice() =
         render("html_rendered_notice", DocumentAttachmentKind.Html) {
             Text(

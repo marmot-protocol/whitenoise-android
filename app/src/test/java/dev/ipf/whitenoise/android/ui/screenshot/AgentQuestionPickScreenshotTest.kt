@@ -34,6 +34,13 @@ class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
     /** A lone exclusive question: options only, no Send answer. */
     @Test fun quickPickLight() = show("agent_question_quick_pick_light.png") { card(quickPickBody()) }
 
+    /** The quick pick on AMOLED black, right to left, at double font scale. */
+    @Test
+    fun quickPickAmoledLargeRtl() =
+        show("agent_question_quick_pick_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
+            card(quickPickBody())
+        }
+
     /** Tapping an option sends that answer at once, with the option's label as the words. */
     @Test fun quickPickSendsOnTap() {
         setContent { card(quickPickBody()) }

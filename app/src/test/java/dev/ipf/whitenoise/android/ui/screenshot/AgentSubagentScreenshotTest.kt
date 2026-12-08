@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentActivityLine
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSubagentThreadNote
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -43,6 +42,12 @@ class AgentSubagentScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(context.getString(R.string.agent_needs_you_review)).performClick()
         assertEquals(1, opened)
     }
+
+    /** One running subagent names itself, on AMOLED, RTL, large font. */
+    @Test fun barSingleAmoledLargeRtl() =
+        show("agent_subagents_bar_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
+            bar(SubagentBarState(1, 0, "t1", "Update the tests"))
+        }
 
     /** A running subagent task row offers Stop and sends an interrupt for the row. */
     @Test fun taskRowStopLight() {
@@ -98,10 +103,13 @@ class AgentSubagentScreenshotTest : ShotsComposeTest() {
 
     private fun show(
         name: String?,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
             }
         }

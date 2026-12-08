@@ -61,6 +61,15 @@ class MessageReactionTransitionScreenshotTest : ShotsComposeV2Test() {
             layoutDirection = LayoutDirection.Ltr,
         )
 
+    /** The reaction content change mid-frame in the dark theme, right to left, at 1.6x font scale. */
+    @Test fun reactionContentChangeDarkLargeRtl() =
+        captureReactionContentChange(
+            name = "message_reaction_content_change_dark_large_rtl",
+            dark = true,
+            fontScale = 1.6f,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+
     private fun captureReactionEnter(
         name: String,
         dark: Boolean,

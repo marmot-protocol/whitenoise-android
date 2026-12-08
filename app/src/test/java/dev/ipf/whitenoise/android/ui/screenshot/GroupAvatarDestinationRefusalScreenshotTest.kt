@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -25,14 +26,22 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.group.GroupAvatarUploadFailure
 import dev.ipf.whitenoise.android.ui.group.GroupAvatarUploadStage
 import dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupAvatarDestinationRefusalScreenshotTest : ShotsComposeTest() {
-    @Test fun light() {
+    @Test fun light() = capture("light", dark = false)
+
+    /** The same refusal at double text size, right-to-left, in dark theme. */
+    @Test fun largeRtl() = capture("large_rtl", dark = true, largeRtl = true)
+
+    private fun capture(
+        suffix: String,
+        dark: Boolean,
+        largeRtl: Boolean = false,
+    ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val failure =
             GroupAvatarUploadFailure(
@@ -56,8 +65,12 @@ class GroupAvatarDestinationRefusalScreenshotTest : ShotsComposeTest() {
                     ),
                 )
             }
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.width(360.dp)) {
+            ShotsScaledTheme(
+                darkTheme = dark,
+                fontScale = if (largeRtl) 2f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
                     Box(Modifier.fillMaxSize()) {
                         WhiteNoiseSnackbarHost(
                             hostState = host,
@@ -71,7 +84,7 @@ class GroupAvatarDestinationRefusalScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
         composeRule.onNodeWithTag(TAG).captureRoboImage(
-            "src/test/snapshots/group_avatar_destination_refusal_light.png",
+            "src/test/snapshots/group_avatar_destination_refusal_$suffix.png",
         )
     }
 

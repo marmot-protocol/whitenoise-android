@@ -36,6 +36,11 @@ class TtsTransportBarScreenshotTest : ShotsComposeTest() {
         capture("tts_transport_bar_preparing_light")
     }
 
+    @Test fun ttsTransportBarPreparingTargetDark() {
+        render(TtsState.Preparing(speaking()), darkTheme = true)
+        capture("tts_transport_bar_preparing_target_dark")
+    }
+
     @Test fun ttsTransportBarSpeakingLight() {
         render(speaking(), darkTheme = false)
         capture("tts_transport_bar_speaking_light")

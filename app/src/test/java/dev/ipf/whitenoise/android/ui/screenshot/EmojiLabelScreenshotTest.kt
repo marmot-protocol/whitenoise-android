@@ -49,6 +49,9 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun pollArtworkLight() = capturePoll("emoji_poll_light")
 
+    /** Poll artwork stays aligned in dark, right-to-left, enlarged text. */
+    @Test fun pollArtworkLargeRtl() = capturePoll("emoji_poll_large_rtl", rtl = true)
+
     @Test fun reactionArtworkDoesNotBorrowMessageDefinition() {
         val local = localEmoji()
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
@@ -161,10 +164,13 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
         return CustomEmojiSet(listOf(CustomEmoji(":party:", File("party.png"), image.asImageBitmap())))
     }
 
-    private fun capturePoll(name: String) {
+    private fun capturePoll(
+        name: String,
+        rtl: Boolean = false,
+    ) {
         val local = localEmoji()
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
+            ShotsTheme(darkTheme = rtl, fontScale = if (rtl) 1.6f else 1f, rtl = rtl) {
                 CompositionLocalProvider(LocalCustomEmoji provides local) {
                     Surface(Modifier.width(360.dp).testTag("poll")) {
                         PollCard(

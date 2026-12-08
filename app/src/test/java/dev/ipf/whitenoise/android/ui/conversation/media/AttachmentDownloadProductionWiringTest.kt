@@ -1,0 +1,258 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Attachment download wiring that no behavior test drives yet. Behavior tests own the rest:
+ * `AttachmentCacheHoldTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
+ * and `ConversationVoiceDownloadAnchorScreenshotTest` (image and voice download promotion), `MediaTileLifecycleTest`
+ * (the opening label), `MediaDownloadHostRegressionTest` and `CachedAttachmentPlaintextBoundedReadTest` (read
+ * budgets), and `MediaImageBubbleLatencyTest` (durable source leases).
+ */
+class AttachmentDownloadProductionWiringTest {
+    /** Retained-file disk validation runs inside the cache probe's IO context, before returning to Main. */
+    @Test
+    fun videoCacheEffectValidatesRetainedFilesOnIo() {
+        val effect =
+            source("MediaVideoCache.kt")
+                .substringAfter("internal fun rememberCachedVideoAttachmentFileState(")
+                .substringBefore("/** Keeps a resolver")
+                .normalized()
+
+        assertTrue(
+            "Retained-file validation must run before IO exits",
+            "withContext(Dispatchers.IO) { val probed = probe(context, messageIdHex, attachmentIndex, reference) " +
+                "probed to validatedAttachmentCacheFile(expectedFile) }" in effect,
+        )
+    }
+
+    /** Clearing an invalid retained file restarts the viewer resolver, while playback failure still requires Retry. */
+    @Test
+    fun viewerCacheInvalidationRestartsOnlyAdmittedMaterialization() {
+        val viewer = source("MediaVideoViewer.kt").substringAfter("internal fun VideoViewerPage(").normalized()
+
+        assertTrue(
+            "LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile)" in viewer,
+        )
+        assertTrue("if (playbackInvalidated) return@LaunchedEffect" in viewer)
+    }
+
+    /** APK installer completion is owned by the app shell, not the originating bubble. */
+    @Test
+    fun installerHandoffOwnerOutlivesTheOriginatingFileBubble() {
+        val bubble = source("MediaFileBubble.kt").normalized()
+        val shell = projectSource("ui/navigation/MainShell.kt").normalized()
+        val appState = projectSource("state/AppState.kt").normalized()
+        val work = projectSource("state/AttachmentDownloadWork.kt").normalized()
+
+        assertTrue("requestAttachmentInstallerHandoff(" in bubble)
+        assertTrue(
+            "onPersistenceFailure = { appState.present(couldntOpenMessage, copyable = true) }" in bubble,
+        )
+        assertTrue("attachmentInstallerHandoffEffect(appState" in shell)
+        assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(appContext)" in appState)
+        assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(context)" in work)
+    }
+
+    /**
+     * Video taps promote their download, image intents survive a sourceEpoch upgrade, and each surface
+     * restores only the reader's own download that MDK still holds parked for storage when its chat is reopened.
+     */
+    @Test
+    fun visibleMediaPromotesAnAutomaticTransferWhenTheUserTapsIt() {
+        val image = source("MediaImageBubbles.kt").normalized()
+        val video = mediaVideoSources().normalized()
+        val voice = source("MediaVoice.kt").normalized()
+
+        val bubble = source("MediaImageBubbles.kt").functionBody("MediaImageBubble")
+        assertTrue("intentIdentity = \"\$key#\$attachmentIndex\"" in bubble)
+        assertTrue("decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch)" in bubble)
+        val tile = source("MediaImageBubbles.kt").functionBody("MediaImageGridTile")
+        assertTrue("intentIdentity = \"\$messageIdHex#\$attachmentIndex\"" in tile)
+        assertEquals(4, occurrences(video, "afterInteractiveRequest()"))
+        assertEquals(2, occurrences(video, "persistedAttachmentDownloadEffect("))
+        assertEquals(1, occurrences(image, "restoreParkedDownloadOnEntry("))
+        assertEquals(2, occurrences(video, "restoreParkedDownloadOnEntry("))
+        assertEquals(1, occurrences(voice, "restoreParkedDownloadOnEntry("))
+        val readerPark = "parkedByReader = failed && storageFailed && materializationIntent.readerRequested,"
+        assertEquals(1, occurrences(image, readerPark))
+        assertEquals(2, occurrences(video, readerPark))
+        assertEquals(1, occurrences(voice, readerPark))
+    }
+
+    @Test
+    fun visualMediaPolicyUsesAMonotonicIntentAndHandlesQueuedCancellation() {
+        val image = source("MediaImageBubbles.kt").normalized()
+        val video = mediaVideoSources().normalized()
+        val voice = source("MediaVoice.kt").normalized()
+
+        assertEquals(1, occurrences(image, "rememberAttachmentMaterializationIntent("))
+        assertEquals(2, occurrences(video, "rememberAttachmentMaterializationIntent("))
+        assertEquals(1, occurrences(voice, "rememberAttachmentMaterializationIntent("))
+        assertEquals(1, occurrences(image, "afterProducerCancellation("))
+        assertEquals(2, occurrences(video, "afterProducerCancellation("))
+        assertEquals(1, occurrences(voice, "afterProducerCancellation("))
+    }
+
+    /** Only an image already on the device keeps its accessible viewer action; a download offers no open. */
+    @Test
+    fun clickableImageLoadingProgressHasAnAccessibleName() {
+        val image = source("MediaImageBubbles.kt").normalized()
+
+        assertTrue(
+            "if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) { Modifier " +
+                ".semantics { contentDescription = openingLabel } " +
+                ".clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)" in image,
+        )
+        assertTrue("} else { Modifier.semantics { contentDescription = downloadingLabel } }" in image)
+    }
+
+    /** Guards file-open work against restarting for unrelated cache revisions. */
+    @Test
+    fun fileOpenEffectIsNotRestartedByUnrelatedCacheMutations() {
+        val file = source("MediaFileBubble.kt").normalized()
+
+        assertTrue(
+            "LaunchedEffect( controller, pillKey, reference.sourceEpoch, " +
+                "appState.attachmentOpens.revision, lifecycleOwner," in file,
+        )
+        assertFalse(
+            "appState.attachmentOpens.revision, cacheRevision" in file,
+        )
+    }
+
+    /** Guards that durable file-open intent survives until background availability is terminal. */
+    @Test
+    fun pendingFileOpenDoesNotReportFailureBeforeDurableCompletion() {
+        val file = source("MediaFileBubble.kt").normalized()
+
+        assertFalse("materializeMediaFileOrNotify(" in file)
+        assertTrue("materialize = { materializeMediaFile(" in file)
+        assertTrue("awaitNextDurableAvailability = { controller.awaitNextAttachmentAvailability(" in file)
+        assertTrue("awaitDurableWorkFinished = { controller.attachmentTransferRequest(" in file)
+        assertTrue("attachmentDownloadWorkState(context, transfer)" in file)
+        assertTrue("isCachedAfterDurableWork = { controller.hasCachedAttachmentAfterHydration(" in file)
+        assertTrue("onTerminalFailure = { if (appState.attachmentOpens.consume(request))" in file)
+        assertTrue("AttachmentOpenTrace.finish(request, \"download_failed\")" in file)
+        assertTrue("appState.present(couldntLoadMessage)" in file)
+    }
+
+    /** Interactive downloads enqueue durable work through one acquisition owner; terminal failure clears priority. */
+    @Test
+    fun everyInteractiveControllerDownloadHasDurableTerminalCleanup() {
+        val controller = conversationControllerSource().normalized()
+        val presentation = projectSource("state/ConversationAttachmentPresentation.kt").normalized()
+        val worker = projectSource("state/AttachmentDownloadWorker.kt").normalized()
+
+        assertTrue("attachmentPresentation.requestAttachmentTransfer(" in controller)
+        assertTrue("attachmentPresentation.downloadAttachment(" in controller)
+        assertTrue("appState.enqueueAttachmentDownload(request, priority)" in presentation)
+        val resolver = projectSource("state/AttachmentPlaintextResolver.kt").normalized()
+        assertTrue("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(" in resolver)
+        val byteDownload =
+            resolver
+                .substringAfter("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(")
+                .substringBefore("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(")
+        assertFalse("Byte reads must not bypass the native-aware source resolver", "downloadMedia(" in byteDownload)
+        val sourceDownload =
+            projectSource("state/AttachmentControllerCache.kt").substringAfter(
+                "internal suspend fun ConversationController.downloadAttachmentSource(",
+            )
+        assertTrue(
+            "File-backed consumers share the native-aware acquisition owner",
+            "appState.downloadAttachmentPlaintextSource(" in sourceDownload &&
+                "memoizedAttachmentAcquisition(" in resolver,
+        )
+        val durableDownload =
+            projectSource("state/AppState.kt")
+                .normalized()
+                .substringAfter("internal suspend fun downloadAttachmentForDurableWork(")
+                .substringBefore("suspend fun bootstrap()")
+        assertTrue(
+            "Durable cache hits must close a source lease instead of materializing large byte arrays",
+            "downloadAttachmentPlaintextSource(" in durableDownload && ").use { }" in durableDownload,
+        )
+        assertFalse(
+            "File-backed consumers must receive the whole lease, never a budgeted refusal",
+            "nativeReadBudget" in sourceDownload || "nativeReadBudget" in durableDownload,
+        )
+        val retryDecision = worker.indexOf("if (shouldRetryAttachmentDownloadWork(")
+        val terminalCleanup = worker.indexOf("intentStore.setInteractive(request, interactive = false)", retryDecision)
+        val terminalFailure = worker.indexOf("Result.failure()", terminalCleanup)
+        assertTrue(
+            "A terminal worker failure must clear persisted interactive priority",
+            retryDecision >= 0 && terminalCleanup > retryDecision && terminalFailure > terminalCleanup,
+        )
+    }
+
+    /** Guards retained outgoing documents against bypassing transfer and encrypted-cache bookkeeping. */
+    @Test
+    fun retainedDocumentOpenStillUsesTransferCoordinator() {
+        val access = source("MediaFileAccess.kt").normalized()
+        val retainedBranch =
+            access
+                .substringAfter("if (retained != null)")
+                .substringBefore("} else {")
+
+        assertTrue(
+            "Retained outgoing documents must preserve transfer state and encrypted-cache seeding",
+            "requestAttachmentTransfer(" in retainedBranch && "retainedPlaintext = retained" in retainedBranch,
+        )
+    }
+
+    /** The native draft, not a screen-owned URI list, owns unsent attachment bytes. */
+    @Test
+    fun conversationAttachmentDraftSurvivesScreenDisposal() {
+        val disposal =
+            projectSource("ui/conversation/ConversationMediaDraft.kt")
+                .substringAfter("fun dispose()")
+                .substringBefore("private suspend fun preparePhoto")
+        assertFalse(
+            "screen disposal must not delete the authoritative native draft",
+            disposal.contains("stager.remove"),
+        )
+    }
+
+    /** A cache-only render tries host copies first, reads MDK's retention through the guarded helper, never fetches. */
+    @Test
+    fun cacheOnlyImageRenderFallsBackToMdkRetentionWithoutATransfer() {
+        val local = source("MediaImageCacheMaterialization.kt").normalized().substringAfter("if (allowNetwork)")
+        val host = local.indexOf("controller.cachedAttachmentPlaintext(")
+        val native = local.indexOf("controller.retainedNativeAttachmentBytes(")
+        assertTrue("host copies must be tried before MDK retention", host in 0 until native)
+
+        val read =
+            projectSource("state/MediaCachePresentationSession.kt")
+                .normalized()
+                .substringAfter("fun ConversationController.retainedNativeAttachmentBytes(")
+                .substringBefore("/** Reconcile presentation state")
+        assertTrue("the read must go through the guarded off-main helper", "readRetainedAttachmentBytes(" in read)
+        val transferStarts = listOf("downloadAttachment", "acquireNativeAttachment", "enqueue", "requestAttachment")
+        assertFalse("a cache-only read must never start a transfer", transferStarts.any { it in read })
+    }
+
+    private fun occurrences(
+        source: String,
+        needle: String,
+    ): Int = source.windowed(needle.length).count { it == needle }
+
+    private fun source(fileName: String): String = projectSource("ui/conversation/media/$fileName")
+
+    /** The video surfaces span the bubble, grid tile, cache and viewer files. */
+    private fun mediaVideoSources(): String =
+        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
+            .joinToString("\n") { source(it) }
+
+    private fun projectSource(relativePath: String): String =
+        appModuleFile("src/main/java/dev/ipf/whitenoise/android/$relativePath")
+            .motionOwnerSource()
+
+    private fun String.normalized(): String = replace(Regex("\\s+"), " ")
+}

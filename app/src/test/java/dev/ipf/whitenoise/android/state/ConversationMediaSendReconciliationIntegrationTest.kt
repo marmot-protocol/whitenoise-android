@@ -60,7 +60,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -73,6 +72,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -787,10 +787,12 @@ class ConversationAttachmentRetryRecoveryTest {
                 check(controller.retryAttachmentTransfer(CONFIRMED_MESSAGE_ID, 0, onAccepted = {}, onFailure = {}))
                 release.countDown()
                 assertNull("the overtaken read is dropped", overtaken.await())
-                state.attachmentUserActions.pendingRetries.first { it.isEmpty() }
-                val beforeNext = reads.get()
-                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
-                assertEquals("the next read asks MDK again", beforeNext + 1, reads.get())
+                // Only the overtaken read answers PAUSED, so a kept answer would come back here instead of MDK's.
+                assertNotEquals(
+                    "the next read asks MDK again",
+                    AttachmentTransferStateFfi.PAUSED,
+                    controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0),
+                )
             } finally {
                 release.countDown()
                 try {
@@ -803,7 +805,7 @@ class ConversationAttachmentRetryRecoveryTest {
 
     /**
      * A native boundary whose one attachment failed, counting each state read in [reads] and running [onRead] once in
-     * the next one. A Retry is admitted and queues the attachment again, as MDK does.
+     * the next one, which alone answers PAUSED. A Retry is admitted and queues the attachment again, as MDK does.
      */
     private fun retryRecoveryBoundary(
         reads: AtomicInteger,
@@ -822,10 +824,11 @@ class ConversationAttachmentRetryRecoveryTest {
                 "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
                 "attachmentTransferSnapshot" -> {
                     reads.incrementAndGet()
-                    onRead.getAndSet(null)?.invoke()
+                    val held = onRead.getAndSet(null)?.also { it() }
+                    val answer = if (held != null) AttachmentTransferStateFfi.PAUSED else nativeState
                     AttachmentTransferSnapshotFfi(
                         listOf(
-                            AttachmentTransferStatusFfi("native-job", nativeState, 1u, 0u, null, null),
+                            AttachmentTransferStatusFfi("native-job", answer, 1u, 0u, null, null),
                         ),
                     )
                 }

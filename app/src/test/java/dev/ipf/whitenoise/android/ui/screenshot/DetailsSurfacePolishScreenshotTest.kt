@@ -145,6 +145,19 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             amoled = true,
         )
 
+    /** The member view on AMOLED black, right to left (Arabic locale), at double font scale. */
+    @Test
+    @Config(qualifiers = "ar-rSA-w360dp-h1160dp-mdpi")
+    fun groupMemberLargeTextRtl() =
+        captureGroupDetails(
+            snapshot = "group_details_member_large_rtl_amoled.png",
+            group = group(admin = false),
+            members = groupMembers(),
+            darkTheme = true,
+            amoled = true,
+            fontScale = 2f,
+        )
+
     @Test fun dmDark() =
         captureGroupDetails(
             snapshot = "dm_details_full_dark.png",
@@ -275,8 +288,9 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         members: List<AppGroupMemberRecordFfi>,
         darkTheme: Boolean,
         amoled: Boolean = false,
+        fontScale: Float = 1f,
     ) {
-        renderGroupDetails(group, members, darkTheme, amoled)
+        renderGroupDetails(group, members, darkTheme, amoled, fontScale = fontScale)
         assertUnavailableCallsAreAbsent()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
     }
@@ -291,6 +305,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         darkTheme: Boolean,
         amoled: Boolean = false,
         state: WhiteNoiseAppState = appState(),
+        fontScale: Float = 1f,
     ) {
         val controller =
             ConversationController(
@@ -299,7 +314,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 initialMemberSnapshot = GroupMemberSnapshot(members),
             )
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
                 GroupDetailsScreen(
                     appState = state,
                     controller = controller,

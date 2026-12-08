@@ -45,6 +45,8 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
 
     @Test fun manualFolder() = capture("smart_folder_manual")
 
+    @Test fun singleMatch() = capture("smart_folder_single_match")
+
     @Test fun simpleExpanded() = capture("smart_folder_simple_expanded")
 
     @Test fun empty() = capture("smart_folder_empty", empty = true)
@@ -102,7 +104,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
                 mentionLabel = stringResource(R.string.smart_folder_preset_mentions)
                 ChatFolderEditContent(
                     state =
-                        formState(manual, root.children.isEmpty()),
+                        formState(manual, root.children.isEmpty(), name == "smart_folder_single_match"),
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},
                     onGroupsOnlyChange = {},
@@ -251,6 +253,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     private fun formState(
         manual: Boolean,
         empty: Boolean,
+        single: Boolean,
     ): ChatFolderEditFormState =
         ChatFolderEditFormState(
             isNew = true,
@@ -264,7 +267,13 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
             manualChatCount = 0,
             peopleCount = if (manual) 0 else 1,
             previewCount =
-                if (empty || manual) 0 else 8,
+                if (empty || manual) {
+                    0
+                } else if (single) {
+                    1
+                } else {
+                    8
+                },
             advancedRules = !manual,
             canSave = true,
         )

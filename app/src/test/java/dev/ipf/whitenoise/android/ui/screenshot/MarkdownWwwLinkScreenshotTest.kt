@@ -26,6 +26,12 @@ class MarkdownWwwLinkScreenshotTest : ShotsComposeV2Test() {
         capture("markdown_www_links_light.png")
     }
 
+    /** Dark theme with large RTL text keeps the link styling on the same address spans. */
+    @Test fun wwwLinksDarkLargeRtl() {
+        render(darkTheme = true, fontScale = 1.6f, layoutDirection = LayoutDirection.Rtl)
+        capture("markdown_www_links_dark_large_rtl.png")
+    }
+
     private fun render(
         darkTheme: Boolean,
         fontScale: Float,

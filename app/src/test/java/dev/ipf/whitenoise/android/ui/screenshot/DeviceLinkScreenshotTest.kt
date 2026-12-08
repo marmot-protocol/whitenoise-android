@@ -25,6 +25,7 @@ import dev.ipf.marmotkit.DeviceLinkEndReasonFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
+import dev.ipf.whitenoise.android.state.ChatHistoryTransfer
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -156,6 +157,16 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_awaiting_empty_light.png")
     }
 
+    /** History still arriving stays readable in dark mode with large RTL text. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
+    fun historyArrivingBannerDarkRtl() {
+        show(Look(dark = true, rtl = true)) {
+            ChatsArrivingBanner(ChatsArriving.History(ChatHistoryTransfer.Receiving))
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_history_arriving_banner_dark_rtl.png")
+    }
+
     /** MDK's longest emoji names stay whole and readable four over three at double text size. */
     @Test fun codeWithLongestNamesLargeFont() {
         show(Look(rtl = true)) {
@@ -224,6 +235,16 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
         val made = DeviceGroupMoveViewFfi("move", DeviceGroupMoveStateFfi.MADE, listOf(sibling), listOf("slot"))
         show(Look()) { LinkedDevicesContent(onlyThisDevice(), {}, LinkedDevicesLinking(moves = listOf(made))) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_move_made_light.png")
+    }
+
+    /** A failed move in dark theme, RTL and large text. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1600dp-mdpi")
+    fun rosterMoveFailedDarkRtlLargeFont() {
+        val failed = DeviceGroupMoveViewFfi("move", DeviceGroupMoveStateFfi.FAILED, emptyList(), emptyList())
+        val linking = LinkedDevicesLinking(moves = listOf(failed))
+        show(Look(dark = true, rtl = true)) { LinkedDevicesContent(onlyThisDevice(), {}, linking) }
+        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_move_failed_dark_rtl_large_font.png")
     }
 
     private fun onlyThisDevice(): LinkedDeviceRosterState {

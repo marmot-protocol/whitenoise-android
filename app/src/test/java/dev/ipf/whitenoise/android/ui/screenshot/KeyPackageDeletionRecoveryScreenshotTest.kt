@@ -43,23 +43,25 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
     /** Shows the no-safe-source explanation without a diagnostic Copy action at ordinary size. */
-    @Test fun noUsableRelayLight() = capture(largeRtl = false, suffix = "light")
+    @Test fun noUsableRelayLight() = capture(darkTheme = false, largeRtl = false, suffix = "light")
 
     /** Exercises localized DNS recovery in a long-language, narrow, doubled-font RTL snackbar. */
     @Test
     @Config(qualifiers = "de-w360dp-h780dp-mdpi")
-    fun unavailableHostVerificationGermanLargeRtl() =
+    fun unavailableHostVerificationGermanDarkLargeRtl() =
         capture(
+            darkTheme = true,
             largeRtl = true,
-            suffix = null,
+            suffix = "dns_unavailable_german_dark_large_rtl",
             result = KeyPackageDeletionResult.HostVerificationUnavailable,
             detailResource = R.string.error_couldnt_verify_relay_hosts,
         )
 
     /** Renders the actual AppState result through the same snackbar visuals used by the app shell. */
     private fun capture(
+        darkTheme: Boolean,
         largeRtl: Boolean,
-        suffix: String?,
+        suffix: String,
         result: KeyPackageDeletionResult = KeyPackageDeletionResult.NoUsableRelay,
         @StringRes detailResource: Int = R.string.error_no_safe_key_package_source_relay,
     ) {
@@ -87,7 +89,7 @@ class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
                 LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
+                WhiteNoiseTheme(darkTheme = darkTheme) {
                     Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
                         Box(Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
@@ -101,7 +103,6 @@ class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.copy)).assertDoesNotExist()
-        if (suffix == null) return
         composeRule
             .onNodeWithTag(SNACKBAR_TAG)
             .captureRoboImage("src/test/snapshots/key_package_deletion_recovery_$suffix.png")

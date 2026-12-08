@@ -55,6 +55,7 @@ class ConversationSearchNavBarScreenshotTest : ShotsComposeV2Test() {
     @Test fun failedDarkLargeRtl() {
         val steps = render(ConversationSearchScanStatus.FAILED, matchCount = 2, dark = true, largeRtl = true)
         composeRule.onNodeWithTag(STATUS_TAG).assertTextEquals("1/2 in loaded messages")
+        capture("conversation_search_nav_failed_dark_large_rtl")
         composeRule.onNodeWithContentDescription("Retry search").performClick()
         composeRule.onNodeWithContentDescription("Previous match").assertIsEnabled().performClick()
         assertEquals(listOf("retry", "prev"), steps)

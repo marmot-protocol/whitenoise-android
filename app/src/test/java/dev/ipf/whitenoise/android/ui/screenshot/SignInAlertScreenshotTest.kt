@@ -4,11 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
@@ -18,7 +14,6 @@ import dev.ipf.whitenoise.android.ui.devices.CompromiseAlertContent
 import dev.ipf.whitenoise.android.ui.devices.SignInAlertBanner
 import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
 import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -35,6 +30,16 @@ class SignInAlertScreenshotTest : ShotsComposeTest() {
     @Test fun compromiseCardLight() {
         show { Banner(SignInAlertTier.Compromise) }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_card_light.png")
+    }
+
+    /** The red card in RTL at double font scale on true-black surfaces. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
+    fun compromiseCardAmoledRtlLargeFont() {
+        show(dark = true, amoled = true, rtl = true) { Banner(SignInAlertTier.Compromise) }
+        composeRule.onRoot().captureRoboImage(
+            "src/test/snapshots/sign_in_alert_compromise_card_amoled_rtl_large_font.png",
+        )
     }
 
     /** The full-screen alert with its reasons, steps and three actions. */
@@ -75,16 +80,21 @@ class SignInAlertScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    private fun show(content: @Composable () -> Unit) {
+    /** Renders [content] on the theme's background, right to left at double font scale when [rtl]. */
+    private fun show(
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, density.fontScale),
-                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = if (rtl) 2f else 1f,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                    Surface(color = MaterialTheme.colorScheme.background) { content() }
-                }
+                Surface(color = MaterialTheme.colorScheme.background) { content() }
             }
         }
     }

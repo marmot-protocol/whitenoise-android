@@ -24,15 +24,15 @@ import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AuditUploadConsentScreenshotTest : ShotsComposeTest() {
-    @Test fun light() = render("light")
+    @Test fun light() = render("light", false)
 
     /** Audit-upload consent keeps both actions usable with large text and RTL layout. */
-    @Test fun largeRtl() = render(null, 1.6f, LayoutDirection.Rtl)
+    @Test fun largeRtl() = render("large_rtl", true, 1.6f, LayoutDirection.Rtl)
 
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun tallWindowUsesSpareHeight() {
-        render("tall_light", fontScale = 1.2f)
+        render("tall_light", false, fontScale = 1.2f)
         val surface = composeRule.onNodeWithTag("audit.consent.surface").fetchSemanticsNode()
         assertTrue(
             "Consent height ${surface.boundsInRoot.height} should exceed the old cap",
@@ -44,6 +44,7 @@ class AuditUploadConsentScreenshotTest : ShotsComposeTest() {
 
     private fun render(
         name: String?,
+        dark: Boolean,
         fontScale: Float = 1f,
         direction: LayoutDirection = LayoutDirection.Ltr,
     ) {
@@ -54,7 +55,7 @@ class AuditUploadConsentScreenshotTest : ShotsComposeTest() {
                 LocalDensity provides Density(1f, fontScale),
                 LocalLayoutDirection provides direction,
             ) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
                     WhiteNoiseDialogSurface(Modifier.testTag("audit.consent.surface")) {
                         AuditUploadConsentContent(onDismiss = { cancellations++ }, onConfirm = { confirmations++ })
                     }

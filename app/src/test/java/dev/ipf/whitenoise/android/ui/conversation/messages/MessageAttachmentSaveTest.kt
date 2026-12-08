@@ -7,11 +7,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.rethrowParentCancellation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +50,22 @@ class MessageAttachmentSaveTest {
     @Test(expected = CancellationException::class)
     fun parentCancellationStillEscapesAttachmentBatch() {
         CancellationException("parent cancelled").rethrowParentCancellation()
+    }
+
+    /** Saving attachments needs a live message, outlives navigation and ignores a second launch while one runs. */
+    @Test
+    fun saveSurvivesNavigationAndRejectsConcurrentLaunches() {
+        val saveBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
+                .functionBody("saveAttachments")
+
+        assertTrue(
+            "attachment saves must require a live message, survive navigation, and reject concurrent launches",
+            "if (deleted || mediaReferences.isEmpty() || surfaces.attachmentSaveInFlight) return" in saveBody &&
+                "surfaces.attachmentSaveInFlight = true" in saveBody &&
+                "appState.launchMutation" in saveBody &&
+                Regex("finally\\s*\\{\\s*surfaces\\.attachmentSaveInFlight = false").containsMatchIn(saveBody),
+        )
     }
 
     @Test

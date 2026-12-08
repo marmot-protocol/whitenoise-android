@@ -19,11 +19,7 @@ from scripts.select_instrumented_lanes import matches
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/android-ci.yml'
-FULL_SUITE_MATRIX = (
-    "        flavor: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
-    "&& '[\"Zapstore\", \"Play\"]' || '[\"Zapstore\"]') }}\n"
-)
-PR_PRIMARY_LINT_MATRIX = (
+PR_PRIMARY_MATRIX = (
     "        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '[\"Zapstore\"]' "
     "|| '[\"Zapstore\", \"Play\"]') }}\n"
 )
@@ -128,14 +124,14 @@ class AndroidCiGateTest(unittest.TestCase):
     def successful_outcomes(self, event='pull_request', draft='false'):
         """Model GitHub's needs object, including empty per-job outputs.
 
-        Every run but a draft adds the Play compile lane, and drafts also defer
-        Compose reports.
+        Ready PRs add the Play compile lane; every other event runs the full
+        Play matrix instead, and drafts also defer Compose reports.
         """
         outcomes = {job: {'result': 'success', 'outputs': {}} for job in self.dependencies}
         outcomes['changes']['outputs'] = {'docs_only': 'false', 'supplemental_campaigns': 'true', 'precheck': 'false', 'ci_mode': 'legacy-pr' if event == 'pull_request' else 'full',
                                          'full_matrix': 'false' if event == 'pull_request' else 'true',
                                          'reuse': 'none', 'reuse_run': '', 'tree': '', 'lint_writer': 'false'}
-        if event == 'pull_request' and draft == 'true':
+        if event != 'pull_request' or draft == 'true':
             outcomes['secondary-variant']['result'] = 'skipped'
         # Compose compiler reports run on master, nightly and dispatch only.
         if event in {'pull_request', 'merge_group'}:
@@ -283,7 +279,7 @@ class AndroidCiGateTest(unittest.TestCase):
         """Both lint variants run concurrently while ktlint and detekt run once."""
         self.assertIn("name: Android lint (${{ matrix.flavor }})", self.static_analysis)
         self.assertIn('      fail-fast: false\n', self.static_analysis)
-        self.assertIn(PR_PRIMARY_LINT_MATRIX, self.static_analysis)
+        self.assertIn(PR_PRIMARY_MATRIX, self.static_analysis)
         style = self.named_step(self.build_contracts, 'ktlint and detekt')
         lint = self.named_step(self.static_analysis, 'Android lint')
         self.assertIn("        if: matrix.phase == 'tooling'\n", style)
@@ -382,13 +378,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('scripts/test_check_viewport_restoration_coverage.py', self.tooling_contracts)
 
     def test_full_suite_compares_every_committed_golden(self):
-        """Each full suite must prove complete golden coverage without filters (see the precheck test)."""
-        self.assertIn(FULL_SUITE_MATRIX, self.tests_job)
-        self.assertIn(
-            "CI_FLAVORS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
-            "&& 'Zapstore Play' || 'Zapstore' }}",
-            self.coverage,
-        )
+        """Both full suites must prove complete golden coverage without filters (see the precheck test)."""
+        self.assertIn(PR_PRIMARY_MATRIX, self.tests_job)
         self.assertNotIn('verifyRoborazziDev', self.workflow)
         self.assertNotIn('--tests ', self.tests_job)
         self.assertIn('app/build/test-results/roborazzi/dev${{ matrix.flavor }}Debug/results-summary.json',
@@ -422,6 +413,8 @@ class AndroidCiGateTest(unittest.TestCase):
         outcomes = self.successful_outcomes('merge_group')
         self.assertEqual(self.run_gate(outcomes, 'merge_group').returncode, 0)
         for dependency in self.dependencies:
+            if dependency == 'secondary-variant':
+                continue  # The queue runs both full variants instead.
             if dependency == 'compose-compiler':
                 continue  # Compose reports run after merge, on master and nightly.
             for result in ['failure', 'cancelled', 'skipped']:
@@ -1143,8 +1136,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertNotEqual(static + draft, required)
         self.assertEqual(static + ready, required)
 
-    def test_one_full_variant_runs_and_the_other_compiles(self):
-        self.assertIn("needs.changes.outputs.precheck != 'true'", self.secondary.split('    steps:', 1)[0])
+    def test_pull_requests_run_one_full_variant_and_compile_the_other(self):
+        self.assertIn("github.event_name == 'pull_request'", self.secondary.split('    steps:', 1)[0])
         step = self.named_step(self.secondary, 'Compile Play and run its flavor-sensitive unit tests')
         self.assertIn(':app:testDevPlayDebugUnitTest', step)
         self.assertEqual(step.count(':app:compileDevPlayDebugAndroidTestKotlin'), 1)
@@ -1158,19 +1151,24 @@ class AndroidCiGateTest(unittest.TestCase):
                         if 'BuildConfig.SELF_UPDATE_ENABLED' in path.read_text()]
         self.assertTrue(flavor_tests)
 
-    def test_every_non_draft_run_requires_secondary_variant(self):
-        for event in ('pull_request', 'push', 'schedule', 'workflow_dispatch', 'merge_group'):
+    def test_ready_pr_requires_secondary_variant(self):
+        self.assertEqual(self.run_gate(self.successful_outcomes()).returncode, 0)
+        for result in ('skipped', 'failure', 'cancelled'):
+            outcomes = self.successful_outcomes()
+            outcomes['secondary-variant']['result'] = result
+            self.assertNotEqual(self.run_gate(outcomes).returncode, 0, result)
+
+    def test_full_matrix_events_reject_the_pr_only_lane(self):
+        for event in ('push', 'schedule', 'workflow_dispatch', 'merge_group'):
             with self.subTest(event=event):
-                self.assertEqual(self.run_gate(self.successful_outcomes(event), event).returncode, 0)
-                for result in ('skipped', 'failure', 'cancelled'):
-                    outcomes = self.successful_outcomes(event)
-                    outcomes['secondary-variant']['result'] = result
-                    self.assertNotEqual(self.run_gate(outcomes, event).returncode, 0, result)
-                if event != 'pull_request':
-                    # A draft flag outside a PR event is never a reason to skip.
-                    draft = self.successful_outcomes(event)
-                    draft['compose-compiler']['result'] = 'skipped'
-                    self.assertNotEqual(self.run_gate(draft, event, 'true').returncode, 0)
+                outcomes = self.successful_outcomes(event)
+                self.assertEqual(self.run_gate(outcomes, event).returncode, 0)
+                outcomes['secondary-variant']['result'] = 'success'
+                self.assertNotEqual(self.run_gate(outcomes, event).returncode, 0)
+                # A draft flag outside a PR event is never a reason to skip.
+                draft = self.successful_outcomes(event)
+                draft['compose-compiler']['result'] = 'skipped'
+                self.assertNotEqual(self.run_gate(draft, event, 'true').returncode, 0)
 
     def test_draft_skips_are_accepted_only_for_draft_prs(self):
         draft = self.successful_outcomes(draft='true')
@@ -1289,12 +1287,9 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('    needs: changes\n', header)
         self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'\n", header)
         self.assertNotIn('draft', header)
-        # Prechecks skip secondary-variant, so they compile Play here; nightly and dispatch runs test Play in full.
-        self.assertIn(
-            "        flavor: ${{ fromJSON((needs.changes.outputs.precheck == 'true' || github.event_name == 'schedule' "
-            "|| github.event_name == 'workflow_dispatch') && '[\"Zapstore\", \"Play\"]' || '[\"Zapstore\"]') }}\n",
-            header,
-        )
+        self.assertIn(self.tests_job.split('        flavor: ', 1)[1].split('\n', 1)[0]
+                      .replace("&& '[\"Zapstore\"]'", "&& needs.changes.outputs.precheck != 'true' && '[\"Zapstore\"]'"),
+                      header)
         self.assertIn('      fail-fast: false\n', header)
         self.assertIn('name: Compile test sources (${{ matrix.flavor }})', header)
         step = self.named_step(self.compile_tests, 'Compile main and test source sets')
@@ -1440,7 +1435,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '3',
                                                 touched=[mixed]).count(task), 1)
         self.assertIn('fetch-depth: 2', self.named_step(self.tests_job, 'Checkout'))
-        for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true')):
+        for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true'), ('Play', 'true')):
             arguments = self.run_recorded_step(self.tests_job, 'Unit tests', flavor, 'false', full)
             self.assertNotIn('--tests', arguments, (flavor, full))
             self.assertEqual('Zapstore' == flavor, ':app:koverGenerateArtifactDevZapstoreDebug' in arguments)
@@ -1467,11 +1462,16 @@ class AndroidCiGateTest(unittest.TestCase):
             for job, step_name, flavor in (
                 (self.build_contracts, 'Compile (Kotlin)', 'Zapstore'),
                 (self.tests_job, 'Unit tests', 'Zapstore'),
+                (self.tests_job, 'Unit tests', 'Play'),
             ):
+                if precheck == 'true' and job == self.tests_job and flavor == 'Play':
+                    continue
                 arguments = self.run_recorded_step(job, step_name, flavor, precheck, full)
                 owners.extend(argument for argument in arguments if argument.endswith('AndroidTestKotlin'))
-            # secondary-variant owns Play's Android-test compilation outside prechecks.
-            expected = [] if precheck == 'true' else [':app:compileDevZapstoreDebugAndroidTestKotlin']
+            expected = ([] if precheck == 'true' else
+                        [':app:compileDevZapstoreDebugAndroidTestKotlin'] if full == 'false' else
+                        [':app:compileDevZapstoreDebugAndroidTestKotlin',
+                         ':app:compileDevPlayDebugAndroidTestKotlin'])
             self.assertEqual(owners, expected, (precheck, full))
 
     def test_missing_or_extra_dependency_evidence_blocks(self):

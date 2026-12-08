@@ -40,6 +40,9 @@ class ConversationIdentityAndJpegScreenshotTest : ShotsComposeTest() {
 
     @Test fun sendingIdentityLight() = render(dark = false, amoled = false)
 
+    /** Sending-identity popup in AMOLED with RTL layout and large text. */
+    @Test fun sendingIdentityAmoledRtlLarge() = render(dark = true, amoled = true, rtl = true)
+
     @Test fun singleAccountAndMissingOwnerNeverSubstituteAnIdentity() {
         assertNull(composerSendingAccount(emptyAppState(accounts = listOf(alice)), "alice"))
         val state = emptyAppState(accounts = listOf(alice, bob), activeAccountRef = "bob")
@@ -93,7 +96,7 @@ class ConversationIdentityAndJpegScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Sending as").assertIsDisplayed()
         composeRule.onNodeWithText("I’ll bring the route map.").assertIsDisplayed()
         composeRule.onNodeWithTag("composer-sending-identity-popup").captureRoboImage(
-            "src/test/snapshots/sending_identity_popup_light.png",
+            "src/test/snapshots/sending_identity_popup_${if (amoled) "amoled_rtl_large" else "light"}.png",
         )
         // The popup capture above includes the complete window: sender, draft and JPEG decoration.
         // Avoid a second rasterization of the same unchanged frame.

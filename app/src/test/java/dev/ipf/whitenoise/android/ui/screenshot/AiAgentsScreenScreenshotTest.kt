@@ -11,6 +11,9 @@ import org.robolectric.annotation.Config
 class AiAgentsScreenScreenshotTest : ShotsComposeTest() {
     @Test fun aiAgentsScreenLight() = capture("ai_agents_screen_light", dark = false, amoled = false)
 
+    /** RTL: the copy button, key row and harness grid mirror, each logo staying above its name. */
+    @Test fun aiAgentsScreenRtl() = capture("ai_agents_screen_rtl", dark = false, rtl = true)
+
     /** Font scale 2.0: the harness grid reflows to fewer columns and every name stays whole. */
     @Test
     @Config(qualifiers = "en-w360dp-h2400dp-mdpi")

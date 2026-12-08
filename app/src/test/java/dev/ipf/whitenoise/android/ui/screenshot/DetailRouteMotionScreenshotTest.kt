@@ -135,7 +135,7 @@ class DetailRouteMotionScreenshotTest {
     /** Profile sheet route motion into its notification scope on the AMOLED theme. */
     @Test fun profileAmoled() = capture("profile_amoled", profile = true, dark = true, amoled = true)
 
-    /** RTL at double font scale mirrors the exposed backplate edge; asserted without goldens. */
+    /** RTL at double font scale mirrors the exposed backplate edge; only the first source frame has a golden. */
     @Test fun profileLargeRtl() = capture("profile_large_rtl", profile = true, dark = true, amoled = true, rtl = true)
 
     /** Conversation route motion between details and its notification settings on the light theme. */
@@ -815,7 +815,7 @@ class DetailRouteMotionScreenshotTest {
     }
 
     /**
-     * RTL runs keep their pixel assertions but record no goldens. A reverse entry starts on the settled entry frame
+     * RTL runs keep their pixel assertions but record one golden, the profile source frame. A reverse entry starts on the settled entry frame
      * and ends on the details source, and composer and members entries start on the conversation details frame, so
      * those frames repeat other goldens byte for byte.
      */
@@ -824,7 +824,7 @@ class DetailRouteMotionScreenshotTest {
         frame: Int,
     ): Boolean =
         when {
-            "_rtl" in name -> false
+            "_rtl" in name -> name == "profile_large_rtl" && frame == 0
             name.endsWith("_entry_back") -> frame == 6
             name.endsWith("_entry") && !name.startsWith("conversation_") -> frame != 0
             else -> true

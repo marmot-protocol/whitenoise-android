@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -132,6 +133,30 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
             .captureRoboImage("src/test/snapshots/group_system_wave_light.png")
+        composeRule.onNodeWithText(context.getString(R.string.wave_hi)).performClick()
+        assertEquals(ADDED_ID, wavedAt)
+    }
+
+    /** The wave row in dark theme, right to left at double font scale, with a long display name. */
+    @Test fun waveLargeRtl() {
+        val appState = testAppState()
+        var wavedAt: String? = null
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+                    GroupSystemRow(
+                        record = retentionChangeRecord(),
+                        appState = appState,
+                        groupSystem = addedMemberEvent().copy(subjectDisplayName = "Bob with a very long display name"),
+                        onWave = { target, _ -> wavedAt = target },
+                    )
+                }
+            }
+        }
+        awaitWaveButton()
+        composeRule
+            .onNodeWithTag(SCREENSHOT_TAG)
+            .captureRoboImage("src/test/snapshots/group_system_wave_large_rtl.png")
         composeRule.onNodeWithText(context.getString(R.string.wave_hi)).performClick()
         assertEquals(ADDED_ID, wavedAt)
     }

@@ -28,6 +28,9 @@ import org.robolectric.shadows.ShadowMediaPlayer
 class NotificationToneSettingsScreenshotTest : ShotsComposeTest() {
     @Test fun light() = capture("light")
 
+    /** The tone controls in AMOLED, mirrored and at 200 % text. */
+    @Test fun rtlLargeText() = capture("rtl_large", dark = true, amoled = true, rtl = true, large = true)
+
     /** A failed preview is reported on the tone row. */
     @Test fun previewFailure() {
         val players = mutableListOf<ShadowMediaPlayer>()
@@ -44,17 +47,28 @@ class NotificationToneSettingsScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    private fun capture(name: String) {
-        render()
+    private fun capture(
+        name: String,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+        large: Boolean = false,
+    ) {
+        render(dark, amoled, rtl, large)
         composeRule.onNodeWithTag("tone-controls").captureRoboImage("src/test/snapshots/notification_tones_$name.png")
     }
 
-    private fun render() {
+    private fun render(
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+        large: Boolean = false,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
+            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
                 CompositionLocalProvider(
-                    LocalLayoutDirection provides LayoutDirection.Ltr,
-                    LocalDensity provides Density(LocalDensity.current.density, 1f),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    LocalDensity provides Density(LocalDensity.current.density, if (large) 2f else 1f),
                 ) {
                     Surface(modifier = Modifier.width(360.dp).testTag("tone-controls")) {
                         Column { NotificationToneControl() }

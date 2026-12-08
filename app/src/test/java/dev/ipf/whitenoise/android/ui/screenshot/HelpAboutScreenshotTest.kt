@@ -42,6 +42,12 @@ class HelpAboutScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/about_licenses_light.png")
     }
 
+    /** Build facts and legal links at 200% font scale with mirrored navigation. */
+    @Test fun aboutLargeRtl() {
+        renderAbout(dark = true, amoled = true, fontScale = 2f, rtl = true)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/about_licenses_amoled_large_rtl.png")
+    }
+
     /** The retained Developer destination fits alongside build facts and legal links. */
     @Test fun aboutDeveloperEnabled() {
         renderAbout(developerMode = true)
@@ -56,9 +62,15 @@ class HelpAboutScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    private fun renderAbout(developerMode: Boolean = false) {
+    private fun renderAbout(
+        developerMode: Boolean = false,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
                 AboutContent(
                     developerMode = developerMode,
                     versionName = "1.4.0",

@@ -62,6 +62,19 @@ class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/media_save_confirmation_conversation.png")
     }
 
+    /** The conversation confirmation keeps its layout with large text, dark theme and RTL direction. */
+    @Test fun mediaSaveConfirmationConversationLargeTextDarkRtl() {
+        renderConversationConfirmation(
+            darkTheme = true,
+            fontScale = 1.5f,
+            layoutDirection = LayoutDirection.Rtl,
+            contentHeight = 200,
+        )
+        composeRule
+            .onNodeWithTag(CONVERSATION_TAG)
+            .captureRoboImage("src/test/snapshots/media_save_confirmation_conversation_large_dark_rtl.png")
+    }
+
     @Test fun mediaSaveConfirmationConversationAmoledImeConstrained() {
         // The real conversation scaffold gives this layout only the viewport
         // left above the IME. Keep that remaining height deliberately tight so

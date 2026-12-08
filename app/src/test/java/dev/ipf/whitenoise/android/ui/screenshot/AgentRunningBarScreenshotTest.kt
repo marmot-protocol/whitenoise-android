@@ -58,6 +58,12 @@ class AgentRunningBarScreenshotTest : ShotsComposeTest() {
         assertEquals(1, reviews)
     }
 
+    /** The Review row on AMOLED black, right to left, at double font scale. */
+    @Test
+    fun needsYouAmoledLargeRtl() {
+        show("agent_needs_you_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) { bar(needsYou(1)) }
+    }
+
     /** Several waiting requests show a count instead of one agent and item. */
     @Test fun needsYouManyLight() = show("agent_needs_you_many_light.png") { bar(needsYou(3)) }
 

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
@@ -26,7 +27,6 @@ import dev.ipf.whitenoise.android.ui.devices.SignInReviewState
 import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
 import dev.ipf.whitenoise.android.ui.devices.fixtureRosterState
 import dev.ipf.whitenoise.android.ui.devices.signIn
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -49,6 +49,17 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         val self = fixtureDevice("self", label = "Pixel", isThisDevice = true)
         show(dark = true) { LinkedDeviceDetailContent(self, busy = false, onBack = {}) }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_this_dark.png")
+    }
+
+    /** A device being removed, in RTL at double font scale on true-black surfaces. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
+    fun removingDeviceAmoledRtlLargeFont() {
+        val old = fixtureDevice("old", label = "Old phone", removalPending = true)
+        show(dark = true, amoled = true, rtl = true) { LinkedDeviceDetailContent(old, busy = false, onBack = {}) }
+        composeRule.onRoot().captureRoboImage(
+            "src/test/snapshots/linked_device_detail_removing_amoled_rtl_large_font.png",
+        )
     }
 
     @Test fun renameDialogLight() {
@@ -133,11 +144,21 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         )
     }
 
-    /** Renders [content] in the light or dark theme. */
+    /** Renders [content] in the light, dark or AMOLED theme, right to left at double font scale when [rtl]. */
     private fun show(
         dark: Boolean,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
         content: @Composable () -> Unit,
     ) {
-        composeRule.setContent { WhiteNoiseTheme(darkTheme = dark, content = content) }
+        composeRule.setContent {
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = if (rtl) 2f else 1f,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                content = content,
+            )
+        }
     }
 }

@@ -377,6 +377,41 @@ class VoiceRecordingInterruptionTest {
             }
         }
 
+    /**
+     * Focus loss that aborts a restart after the old take finished closing (which skipped its lease release
+     * because the restart owned it) still frees the microphone instead of leaking the lease.
+     */
+    @Test
+    fun abortedRestartAfterTheOldTakeClosesReleasesTheMicrophoneLease() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                val audio = shadowOf(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                val focus = audio.lastAudioFocusRequest.listener
+                controller.stop()
+                assertTrue("a restart while the old take closes", controller.start())
+                runCurrent()
+                // The old take's native stop, its delivery on main, then its native close.
+                recorderThread.runQueued()
+                runCurrent()
+                recorderThread.runQueued()
+                // Focus is lost before the old take's main-thread cleanup and the restart's resumption run.
+                focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                runCurrent()
+
+                assertFalse(controller.isRecording)
+                assertFalse(controller.isFinalizing)
+                assertEquals("the aborted restart opens no recorder", 1, sessions.size)
+                assertEquals(1, completed.size)
+                assertFalse("the aborted restart must release the lease", coordinator.isOwnedBy(controller))
+            }
+        }
+
     /** Releases the fixture controller and temporary files even when a recording assertion fails. */
     private fun TestScope.withRecording(
         onError: (Throwable) -> Unit = { throw it },

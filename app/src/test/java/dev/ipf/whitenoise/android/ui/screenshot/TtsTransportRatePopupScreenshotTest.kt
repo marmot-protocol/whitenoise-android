@@ -22,11 +22,18 @@ import java.util.Locale
 /** Actual popup pixels complement the device first-open/reopen regression. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class TtsTransportRatePopupScreenshotTest : ShotsComposeTest() {
-    @Test fun speechRatePopupLight() = capture("tts_transport_rate_popup_light")
+    @Test fun speechRatePopupLight() = capture("tts_transport_rate_popup_light", dark = false)
 
-    private fun capture(name: String) {
+    /** The popup at double text size, right-to-left, in dark theme. */
+    @Test fun speechRatePopupLargeRtl() = capture("tts_transport_rate_popup_large_rtl", dark = true, largeRtl = true)
+
+    private fun capture(
+        name: String,
+        dark: Boolean,
+        largeRtl: Boolean = false,
+    ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = 1f) {
+            ShotsTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     TtsTransportRatePicker(rateOverride = 1f, activeRate = 1f, onRateSelected = {})
                 }

@@ -40,6 +40,12 @@ class ComposerCompactHeightScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_compact_height_light.png")
     }
 
+    /** The compact-height composer on AMOLED black, right to left. */
+    @Test fun compactHeightComposerAmoledRtl() {
+        renderCompact(darkTheme = true, amoled = true, rtl = true)
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_compact_height_amoled_rtl.png")
+    }
+
     @Test fun shrunkOverflowAffordanceLight() {
         renderShrunkOverflow(darkTheme = false)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_shrunk_overflow_light.png")

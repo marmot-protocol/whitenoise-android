@@ -120,10 +120,12 @@ class ReceiveContentImportCoverageTest {
 
     @Test
     fun cancellingWithTheScreenStagesNothing() {
+        // The screen goes away while the provider is still answering the type lookup.
+        provider.onType = { dropImport.cancel() }
         importDrop(listOf(dropUri(1)))
-        dropImport.cancel()
         drain()
 
+        assertEquals("the lookup was in flight when the import was cancelled", 1, provider.typeCalls)
         assertFalse(dropImport.isImporting)
         assertTrue(delivered.isEmpty())
         assertEquals(0, provider.openCalls)
@@ -205,6 +207,23 @@ class ReceiveContentImportCoverageTest {
         assertTrue(screen.contains("attachments.imageDropImport.import("))
     }
 
+    /** The injected [io] stands in for production's default; pin that default and both provider hops to it. */
+    @Test
+    fun productionImportKeepsProviderWorkOnTheIoDispatcher() {
+        val source = appModuleSource(DROP_IMPORT)
+        assertTrue("the default dispatcher must stay IO", "io: CoroutineDispatcher = Dispatchers.IO" in source)
+        val importBody = source.functionBody("import")
+        assertTrue("the type lookup must run on io", "withContext(io) { classifyImages(" in importBody)
+        assertTrue(
+            "the copy must run on io",
+            Regex("""withContext\(io\) \{\s*admission\.accepted\.forEach""").containsMatchIn(importBody),
+        )
+        assertFalse(
+            "the screen's importer must keep the IO default",
+            "io =" in source.functionBody("rememberComposerImageDropImport"),
+        )
+    }
+
     private fun importDrop(
         uris: List<Uri>,
         maxItems: Int = 10,
@@ -247,15 +266,17 @@ class ReceiveContentImportCoverageTest {
         fun runNewest() = tasks.removeLast().run()
     }
 
-    /** A source app's provider that counts its type lookups and stream opens. */
+    /** A source app's provider that counts its type lookups and stream opens; [onType] runs inside a lookup. */
     private class CountingImageProvider : ContentProvider() {
         var typeCalls = 0
         var openCalls = 0
+        var onType: () -> Unit = {}
 
         override fun onCreate() = true
 
         override fun getType(uri: Uri): String {
             typeCalls += 1
+            onType()
             return "image/png"
         }
 
@@ -293,6 +314,7 @@ class ReceiveContentImportCoverageTest {
 
     private companion object {
         const val AUTHORITY = "dev.test.dropsource"
+        const val DROP_IMPORT = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerImageDropImport.kt"
         const val MAX_DROP_INDEX = 3
         val IMAGE_BYTES = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
     }

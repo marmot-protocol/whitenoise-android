@@ -68,6 +68,75 @@ class BootstrapSplashHandoffTest {
         )
     }
 
+    /** The splash waits on bootstrap, so the first composition must not delay its start. */
+    @Test
+    fun bootstrapStartsBeforeTheFirstComposition() {
+        val onCreate =
+            mainActivitySource()
+                .substringAfter("override fun onCreate(savedInstanceState: Bundle?)")
+                .substringBefore("\n    }\n")
+        val bootstrapIndex = onCreate.indexOf("appState.bootstrap()")
+        val amberIndex = onCreate.indexOf("registerAmberSignerLauncher()")
+
+        assertTrue("onCreate must start bootstrap", bootstrapIndex >= 0)
+        assertTrue("bootstrap may need the Amber launcher", amberIndex in 0 until bootstrapIndex)
+        assertTrue(bootstrapIndex < onCreate.indexOf("installComposeContent()"))
+    }
+
+    @Test
+    fun splashDeadlineStartsBeforeActivityAndApplicationSetup() {
+        val source = mainActivitySource()
+        val onCreate = source.substringAfter("override fun onCreate(savedInstanceState: Bundle?)")
+
+        assertTrue(onCreate.indexOf("splashInstalledAtMs = SystemClock.elapsedRealtime()") >= 0)
+        assertTrue(
+            onCreate.indexOf("splashInstalledAtMs = SystemClock.elapsedRealtime()") <
+                onCreate.indexOf("super.onCreate(savedInstanceState)"),
+        )
+    }
+
+    @Test
+    fun releasedSplashRecordsTheComposeHandoff() {
+        val source = mainActivitySource()
+        val handoff = source.substringAfter("private fun holdSplashThroughBootstrap(")
+
+        val recordHandoffIndex = handoff.indexOf("appState.recordStartupSystemSplashHandoff()")
+        val schedulePeriodicWorkIndex = handoff.indexOf("schedulePeriodicWorkAfterFirstFrame()")
+        val returnRetainIndex = handoff.indexOf("retain\n")
+
+        assertTrue(handoff.contains("if (!retain) {"))
+        assertTrue(recordHandoffIndex >= 0)
+        assertTrue(schedulePeriodicWorkIndex > recordHandoffIndex)
+        assertTrue(returnRetainIndex > schedulePeriodicWorkIndex)
+    }
+
+    @Test
+    fun periodicWorkIsPostedToTheAnimationStepAfterSplashRelease() {
+        val source = mainActivitySource()
+        val scheduling = source.substringAfter("private fun schedulePeriodicWorkAfterFirstFrame()")
+
+        val postAnimationIndex = scheduling.indexOf("window.decorView.postOnAnimation")
+        val schedulePeriodicWorkIndex =
+            scheduling.indexOf("(application as WhiteNoiseApplication).ensurePeriodicWorkScheduled()")
+
+        assertTrue(postAnimationIndex >= 0)
+        assertTrue(schedulePeriodicWorkIndex > postAnimationIndex)
+    }
+
+    @Test
+    fun startupMarkersUseTheOptInTypedPerformanceEmitter() {
+        val source = appModuleSource("$MAIN_SOURCE/state/AppPerformanceTrace.kt")
+        val startupTiming = appModuleSource("$MAIN_SOURCE/diagnostics/StartupPerformanceDiagnostics.kt")
+
+        assertTrue(startupTiming.contains("PerformanceDiagnostics.record("))
+        assertTrue(source.contains("startupPerformance.record(PerformancePhase.SYSTEM_SPLASH_HANDOFF"))
+        assertTrue(source.contains("startupPerformance.record(PerformancePhase.FIRST_LOCAL_FRAME"))
+        assertTrue(
+            appModuleSource("$MAIN_SOURCE/state/AppState.kt")
+                .contains("performanceTrace.recordStartupSystemSplashHandoff()"),
+        )
+    }
+
     @Test
     fun completedAndFailedPhasesNeverRetainSystemSplash() {
         val failure = AppPhase.Failed(ErrorPresentation(AppText.Plain("safe"), "operation=TEST"))
@@ -96,4 +165,10 @@ class BootstrapSplashHandoffTest {
 
             assertTrue(awaitBootstrapAttempt(attempt, timeoutMillis = 1L))
         }
+
+    private fun mainActivitySource(): String = appModuleSource("$MAIN_SOURCE/MainActivity.kt")
+
+    private companion object {
+        const val MAIN_SOURCE = "src/main/java/dev/ipf/whitenoise/android"
+    }
 }

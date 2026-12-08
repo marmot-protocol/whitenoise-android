@@ -6,10 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.ui.group.GroupDisbandStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -42,14 +42,16 @@ class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
         compose.onRoot().captureRoboImage("src/test/snapshots/group_disband_blockers_admin_light.png")
     }
 
-    /** A blocked non-admin sees the guidance about their own account. */
-    @Test fun memberSeesOwnBlocker() {
+    /** A blocked non-admin gets guidance that remains legible at large text sizes. */
+    @Test
+    @Config(qualifiers = "en-rUS-ldrtl-w320dp-h400dp-mdpi")
+    fun memberSeesOwnBlocker() {
         val management =
             groupConversationSnapshotFixture("Weekend hikers", admin = false).managementState.copy(
                 hasDisbandingBlockers = true,
                 ownAccountBlocksDisbanding = true,
             )
-        show {
+        show(dark = true, rtl = true) {
             GroupDisbandStatus(
                 management = management,
                 isCurrentAdmin = false,
@@ -60,6 +62,7 @@ class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
         compose
             .onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
             .assertExists()
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_disband_blockers_member_amoled_rtl.png")
     }
 
     /** A stale admin snapshot cannot expose other blockers after the viewer loses the role. */
@@ -84,9 +87,19 @@ class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
         compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
     }
 
-    private fun show(content: @Composable () -> Unit) {
+    /** Uses the Group Info theme with a narrow, enlarged RTL state for the member notice. */
+    private fun show(
+        dark: Boolean = false,
+        rtl: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = dark,
+                fontScale = if (rtl) 2f else 1f,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
                 Surface { Column { content() } }
             }
         }

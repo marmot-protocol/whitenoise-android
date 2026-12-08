@@ -148,6 +148,8 @@ class NotificationLateIdentityImageTest {
                 val before = posts.size
                 release()
                 awaitLatch(rewriteDone)
+                // A retry after the stopped rewrite would land here; give it the same window as the other cases.
+                settle()
                 assertEquals(before, posts.size)
                 assertNotEquals(Color.MAGENTA, identityPixel(checkNotNull(liveCard())))
             }
@@ -162,6 +164,8 @@ class NotificationLateIdentityImageTest {
                 val before = posts.size
                 release()
                 awaitLatch(rewriteDone)
+                // A retry after the stopped rewrite would land here; give it the same window as the other cases.
+                settle()
                 assertEquals(before, posts.size)
                 assertNotEquals(Color.MAGENTA, identityPixel(checkNotNull(liveCard())))
             }

@@ -61,8 +61,10 @@ class DisappearingMessagesSettingScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/disappearing_setting_read_only_light.png")
     }
 
-    @Test fun inProgressRowIsDisabledAtLargeFontInRtl() {
+    /** The in-progress row stays distinct at large font in dark, right-to-left. */
+    @Test fun inProgressRowIsDistinctAtLargeFontInDarkRtl() {
         render(
+            darkTheme = true,
             enabled = false,
             supportingText = EDITABLE,
             inProgress = true,
@@ -73,9 +75,13 @@ class DisappearingMessagesSettingScreenshotTest : ShotsComposeV2Test() {
             .onNode(hasText(TITLE) and hasClickAction())
             .assertHasClickAction()
             .assertIsNotEnabled()
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/disappearing_setting_progress_dark_large_rtl.png")
     }
 
     private fun render(
+        darkTheme: Boolean = false,
         enabled: Boolean,
         supportingText: String,
         disabledReason: String? = null,
@@ -86,7 +92,7 @@ class DisappearingMessagesSettingScreenshotTest : ShotsComposeV2Test() {
     ) {
         composeRule.setContent {
             ShotsScaledTheme(
-                darkTheme = false,
+                darkTheme = darkTheme,
                 fontScale = fontScale,
                 layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {

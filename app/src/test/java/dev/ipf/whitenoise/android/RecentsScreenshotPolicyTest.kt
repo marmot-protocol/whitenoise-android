@@ -7,6 +7,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The Recents snapshot switch follows App Lock on API 33+ and is left alone where the platform has none. */
 class RecentsScreenshotSdkPolicyTest {
@@ -28,17 +29,27 @@ class RecentsScreenshotSdkPolicyTest {
     }
 }
 
-/** The Activity adapter hands the policy to the platform's own Recents snapshot switch. */
+/** With the default `sdkInt`, the policy and the Activity adapter follow the platform the app runs on. */
 @RunWith(RobolectricTestRunner::class)
 class RecentsScreenshotPolicyTest {
     @Test
-    fun activityAdapterPassesThePolicyToThePlatformSwitch() {
+    fun defaultSdkAndActivityAdapterPassThePolicyToThePlatformSwitch() = assertPolicyOnRunningSdk(listOf(false, true))
+
+    @Test
+    @Config(sdk = [30])
+    fun defaultSdkAndActivityAdapterSkipThePlatformSwitchBelowApi33() = assertPolicyOnRunningSdk(emptyList())
+
+    private fun assertPolicyOnRunningSdk(expected: List<Boolean>) {
+        val calls = mutableListOf<Boolean>()
         val activity = Robolectric.buildActivity(RecentsRecordingActivity::class.java).setup().get()
 
-        activity.applyRecentsScreenshotPolicy(appLockRequired = true)
-        activity.applyRecentsScreenshotPolicy(appLockRequired = false)
+        listOf(true, false).forEach { required ->
+            applyRecentsScreenshotPolicy(appLockRequired = required) { calls += it }
+            activity.applyRecentsScreenshotPolicy(appLockRequired = required)
+        }
 
-        assertEquals(listOf(false, true), activity.recentsScreenshotCalls)
+        assertEquals("default sdkInt on API ${Build.VERSION.SDK_INT}", expected, calls)
+        assertEquals("activity adapter on API ${Build.VERSION.SDK_INT}", expected, activity.recentsScreenshotCalls)
     }
 }
 

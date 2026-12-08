@@ -50,9 +50,16 @@ class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
     /** Captures the interrupted document save notice in the light theme. */
     @Test fun documentLight() = capture(R.string.document_save_interrupted, "document_light")
 
+    /** Captures the interrupted avatar preparation notice at a large font scale in RTL. */
+    @Test
+    fun avatarLargeRtl() {
+        capture(R.string.avatar_preparation_interrupted, "avatar_large_rtl", largeRtl = true)
+    }
+
     private fun capture(
         @StringRes messageRes: Int,
         suffix: String,
+        largeRtl: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notice = ToastMessage(title = AppText.Resource(messageRes))
@@ -71,11 +78,11 @@ class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
                 )
             }
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, 1f),
-                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
+                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.width(360.dp).height(780.dp)) {
+                WhiteNoiseTheme(darkTheme = largeRtl) {
+                    Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp).height(780.dp)) {
                         Box(Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
                                 hostState = host,

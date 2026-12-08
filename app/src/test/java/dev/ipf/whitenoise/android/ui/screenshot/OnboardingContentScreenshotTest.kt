@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingContent
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingSavedAccountUi
+import dev.ipf.whitenoise.android.ui.onboarding.SignInContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -80,5 +81,27 @@ class OnboardingContentScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/onboarding_content_saved_account_light.png")
+    }
+
+    /** Secure Sign In shows offline recovery in dark theme at 1.5x font scale. */
+    @Test fun signInOfflineDarkLargeText() {
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true, fontScale = 1.5f) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SignInContent(
+                        identity = "nsec1••••••••••••••••",
+                        busy = false,
+                        errorRes = null,
+                        offlineErrorVisible = true,
+                        onOfflineRetry = {},
+                        onIdentityChange = {},
+                        onErrorChange = {},
+                        onBack = {},
+                        onSignIn = {},
+                    )
+                }
+            }
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/onboarding_sign_in_offline_dark_large.png")
     }
 }

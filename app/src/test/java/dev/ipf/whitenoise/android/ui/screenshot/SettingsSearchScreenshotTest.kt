@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_HOME_CONTENT_TAG
@@ -24,12 +25,15 @@ class SettingsSearchScreenshotTest : ShotsComposeTest() {
 
     @Test fun noResults() = capture("settings_search_no_results", "no matching setting", false)
 
+    @Test fun resultsRtl() = capture("settings_search_results_rtl", "font", true, rtl = true)
+
     @Test fun resultsLargeFont() = capture("settings_search_results_large_font", "font", false, fontScale = 2f)
 
     private fun capture(
         name: String,
         query: String,
         dark: Boolean,
+        rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -40,7 +44,12 @@ class SettingsSearchScreenshotTest : ShotsComposeTest() {
                 context::getString,
             )
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = dark, amoled = false, fontScale = fontScale) {
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = false,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
                 SettingsHomeContent(
                     state = settingsHomeState(false, false),
                     account = null,

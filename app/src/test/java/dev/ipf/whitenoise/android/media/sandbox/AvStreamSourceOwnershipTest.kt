@@ -134,8 +134,6 @@ class AvStreamSourceOwnershipTest {
         fails: Boolean,
     ) {
         val admissions = admissions()
-        // A held owner never releases on failure, so a later request is refused at once instead of after a wait.
-        if (fails) IsolatedAvStream.reserveDeadlineMs = 0
         assertNull(admissions.current(AvStreamLane.Analysis, admissions.epoch()))
         assertNull(admissions.current(AvStreamLane.Playback, admissions.epoch()))
         val entered = CountDownLatch(1)
@@ -215,6 +213,8 @@ class AvStreamSourceOwnershipTest {
         val uri = Uri.parse("content://$authority/source")
         val firstFailure = AtomicReference<Throwable?>()
         try {
+            // A held owner never releases on failure, so a later request is refused at once; the finally restores it.
+            if (fails) IsolatedAvStream.reserveDeadlineMs = 0
             calls +=
                 launch(firstFailure) {
                     if (staged) {

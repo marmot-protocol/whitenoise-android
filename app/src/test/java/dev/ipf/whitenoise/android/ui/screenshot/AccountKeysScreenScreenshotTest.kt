@@ -28,7 +28,13 @@ class AccountKeysScreenScreenshotTest : ShotsComposeTest() {
 
     /** RTL at 200 % still reaches the terminal wipe action. */
     @Test fun profileKeysLargeRtlReachesWipe() {
-        capture(null, darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl, scrollToWipe = true)
+        capture(
+            "profile_keys_dark_large_rtl",
+            darkTheme = true,
+            fontScale = 2f,
+            layoutDirection = LayoutDirection.Rtl,
+            scrollToWipe = true,
+        )
         composeRule.onNodeWithTag(WIPE_ACTION_TAG).assertIsDisplayed()
     }
 

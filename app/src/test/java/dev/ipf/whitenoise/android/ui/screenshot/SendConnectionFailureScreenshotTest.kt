@@ -43,14 +43,23 @@ class SendConnectionFailureScreenshotTest : ShotsComposeTest() {
         capture("send_connection_failure_rtl")
     }
 
-    private fun render(layoutDirection: LayoutDirection = LayoutDirection.Ltr) {
+    @Test fun connectionFailureLargeFont() {
+        render(darkTheme = true, fontScale = 2f)
+        capture("send_connection_failure_large_font")
+    }
+
+    private fun render(
+        darkTheme: Boolean = false,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        fontScale: Float = 1f,
+    ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides layoutDirection,
-                LocalDensity provides Density(density = 1f, fontScale = 1f),
+                LocalDensity provides Density(density = 1f, fontScale = fontScale),
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    FailureConversation(height = 220.dp)
+                WhiteNoiseTheme(darkTheme = darkTheme) {
+                    FailureConversation(height = if (fontScale > 1f) 360.dp else 220.dp)
                 }
             }
         }

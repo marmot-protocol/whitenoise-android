@@ -2,18 +2,15 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.whitenoise.android.ui.settings.KEY_PACKAGES_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
 import dev.ipf.whitenoise.android.ui.settings.keyPackagesState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.util.TimeZone
@@ -62,12 +59,21 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
         )
     }
 
+    /** Publication labels and helpers wrap at a narrow RTL width with 200 percent text. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h1600dp-mdpi")
+    fun keyPackagesEmptyRtlLargeFont() {
+        capture(emptyList(), "src/test/snapshots/key_packages_empty_rtl_large_font.png", rtl = true, fontScale = 2f)
+    }
+
     @Suppress("LongParameterList")
     private fun capture(
         packages: List<AccountKeyPackageFfi>,
         path: String,
         dark: Boolean = true,
         amoled: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
         refreshFailed: Boolean = false,
         relayEvents: List<AccountKeyPackageRelayEventFfi> = emptyList(),
     ) {
@@ -75,28 +81,31 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
             composeRule.setContent {
-                CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
-                    WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                        Surface(modifier = Modifier.fillMaxSize()) {
-                            KeyPackagesContent(
-                                state =
-                                    keyPackagesState(
-                                        hasActiveAccount = true,
-                                        loaded = true,
-                                        loading = false,
-                                        working = false,
-                                        packageCount = packages.count { it.relay },
-                                        refreshFailed = refreshFailed,
-                                    ),
-                                packages = packages,
-                                onBack = {},
-                                onRefresh = {},
-                                onRepublish = {},
-                                onPublishNew = {},
-                                onDelete = {},
-                                relayEvents = relayEvents,
-                            )
-                        }
+                ShotsScaledTheme(
+                    darkTheme = dark,
+                    amoled = amoled,
+                    fontScale = fontScale,
+                    layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        KeyPackagesContent(
+                            state =
+                                keyPackagesState(
+                                    hasActiveAccount = true,
+                                    loaded = true,
+                                    loading = false,
+                                    working = false,
+                                    packageCount = packages.count { it.relay },
+                                    refreshFailed = refreshFailed,
+                                ),
+                            packages = packages,
+                            onBack = {},
+                            onRefresh = {},
+                            onRepublish = {},
+                            onPublishNew = {},
+                            onDelete = {},
+                            relayEvents = relayEvents,
+                        )
                     }
                 }
             }

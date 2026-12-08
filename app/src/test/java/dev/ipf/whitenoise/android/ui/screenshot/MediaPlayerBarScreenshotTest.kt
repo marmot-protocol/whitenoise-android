@@ -59,6 +59,18 @@ class MediaPlayerBarScreenshotTest : ShotsComposeTest() {
 
     @Test fun voiceInChatListLight() = inChatList("media_player_bar_voice_chat_list_light", dark = false, voice = true)
 
+    /** Every state at 1.6x font scale, right-to-left, on true black. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h1050dp-mdpi")
+    fun statesLargeFontRtl() =
+        sheet(
+            "media_player_bar_states_large_font_rtl",
+            dark = true,
+            amoled = true,
+            fontScale = 1.6f,
+            rtl = true,
+        )
+
     @Test fun speechMessageMenuAmoled() {
         composeRule.setContent {
             Themed(dark = true, amoled = true, fontScale = 1f, rtl = false) {

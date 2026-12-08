@@ -58,6 +58,15 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
             layoutDirection = LayoutDirection.Ltr,
         )
 
+    /** Dark, right to left, at 1.6x font scale: reactions stay aligned under their bubbles. */
+    @Test fun reactionAlignmentDarkLargeRtl() =
+        captureGallery(
+            name = "message_reaction_alignment_dark_large_rtl",
+            dark = true,
+            fontScale = 1.6f,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+
     @Test fun reactionAlignmentWithTranslationLight() =
         captureGallery(
             name = "message_reaction_alignment_translation_light",

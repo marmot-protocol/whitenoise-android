@@ -33,7 +33,7 @@ class LocalDeleteRecoveryScreenshotTest : ShotsComposeV2Test() {
     /** German copy at 200 % RTL keeps the notice, Retry, Details and Dismiss reachable. */
     @Test
     @Config(qualifiers = "de-w320dp-h780dp-mdpi")
-    fun retryGermanLargeRtl() = capture(Notice.Retry, null, largeRtl = true)
+    fun retryGermanLargeRtl() = capture(Notice.Retry, "retry_german_large_rtl", largeRtl = true)
 
     @Test fun detailsLight() = capture(Notice.Retry, "details_light", showDetails = true)
 
@@ -69,7 +69,7 @@ class LocalDeleteRecoveryScreenshotTest : ShotsComposeV2Test() {
                     ),
                 )
             }
-            ShotsTheme(darkTheme = false, amoled = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+            ShotsTheme(darkTheme = largeRtl, amoled = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
                 Surface(Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
                     Box(Modifier.fillMaxSize()) {
                         WhiteNoiseSnackbarHost(

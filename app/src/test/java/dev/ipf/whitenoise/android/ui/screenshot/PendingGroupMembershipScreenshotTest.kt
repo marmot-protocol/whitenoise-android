@@ -21,14 +21,26 @@ class PendingGroupMembershipScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_light.png")
     }
 
+    /** The pending rows on AMOLED black, right to left, at 1.6x font scale. */
+    @Test fun pendingMembersAmoledRtlLargeText() {
+        render(dark = true, amoled = true, rtl = true, fontScale = 1.6f)
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_amoled_rtl_large.png")
+    }
+
     @Test fun pendingMembersNarrowLongNames() {
         render(narrow = true)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_narrow.png")
     }
 
-    private fun render(narrow: Boolean = false) {
+    private fun render(
+        narrow: Boolean = false,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+    ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = 1f) {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
                 Surface(modifier = Modifier.width(if (narrow) 240.dp else 360.dp).testTag(TAG)) {
                     Column {
                         PendingGroupMembershipRow(

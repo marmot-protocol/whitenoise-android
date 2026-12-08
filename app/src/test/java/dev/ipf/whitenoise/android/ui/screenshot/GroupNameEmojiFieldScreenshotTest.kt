@@ -53,15 +53,30 @@ class GroupNameEmojiFieldScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/new_group_name_emoji_action_rtl.png")
     }
 
+    /** The leading emoji action keeps its hit target and label at 200 % font scale. */
+    @Test fun editGroupNameLeadingEmojiActionSelectedLargeFont() {
+        render(
+            label = "Group name",
+            value = "Marmot team 😀",
+            pickerOpen = true,
+            darkTheme = true,
+            fontScale = 2f,
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/edit_group_name_emoji_action_selected_large_font.png")
+    }
+
     private fun render(
         label: String,
         value: String,
         pickerOpen: Boolean,
         darkTheme: Boolean,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = darkTheme, rtl = layoutDirection == LayoutDirection.Rtl) {
+            ShotsScaledTheme(darkTheme = darkTheme, fontScale = fontScale, layoutDirection = layoutDirection) {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                     GroupNameEmojiField(
                         state = rememberTextFieldState(value),

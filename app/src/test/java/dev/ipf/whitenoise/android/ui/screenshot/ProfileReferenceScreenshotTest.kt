@@ -46,6 +46,11 @@ class ProfileReferenceScreenshotTest : ShotsComposeV2Test() {
     /** The same content and fallback on the dark palette. */
     @Test fun profileReferencesDark() = capture("profile_references_dark.png", dark = true)
 
+    /** RTL layout, AMOLED and 200 percent text retain identity and readable wrapping. */
+    @Test fun profileReferencesAmoledLargeRtl() {
+        capture("profile_references_amoled_large_rtl.png", dark = true, amoled = true, largeRtl = true)
+    }
+
     /** The attachment marker and resolved profile caption share the row's one visible paragraph. */
     @Test fun photoCaptionWithProfileReferenceStaysOnTheVisibleLine() = capturePhotoCaption()
 
@@ -108,11 +113,13 @@ class ProfileReferenceScreenshotTest : ShotsComposeV2Test() {
     private fun capture(
         file: String,
         dark: Boolean,
+        amoled: Boolean = false,
+        largeRtl: Boolean = false,
     ) {
         val resolved = document()
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = false, fontScale = 1f) {
-                val layoutDirection = LayoutDirection.Ltr
+            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                val layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                     Surface(modifier = Modifier.width(400.dp).testTag("profile-references")) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

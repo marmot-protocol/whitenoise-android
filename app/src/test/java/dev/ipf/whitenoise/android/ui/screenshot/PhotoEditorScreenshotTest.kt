@@ -51,6 +51,9 @@ class PhotoEditorScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun photoFirstDrawOptions() = capturePhotoFirst("amoled", draw = true)
 
+    /** The photo-first editor on AMOLED, right to left at double font scale. */
+    @Test fun photoFirstRtlLargeText() = capturePhotoFirst("amoled", rtl = true, fontScale = 2f)
+
     @Test fun photoFirstWide() = capturePhotoFirst("amoled", photoHeight = 135)
 
     private fun capturePhotoFirst(

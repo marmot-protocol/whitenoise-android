@@ -88,6 +88,8 @@ class NotificationReplyWorkerTest {
         NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
         NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
         NotificationReplySendClock.nowMillis = System::currentTimeMillis
+        // The fixture unpaces the process-wide notification pacer until it is closed.
+        if (::fixture.isInitialized) fixture.close()
     }
 
     @Test

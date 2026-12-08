@@ -63,7 +63,11 @@ class KeyExportProviderDispatchCoverageTest {
             assertTrue(saved.await())
             assertEquals(CONTENT, output.toString(Charsets.UTF_8.name()))
             val calls = events.map { it.substringBefore(':') }
-            assertTrue("open, write and close: $events", calls.containsAll(listOf("open", "write", "close")))
+            // bufferedWriter().use flushes the document before closing it; the flush must stay on IO as well.
+            assertTrue(
+                "open, write, flush and close must all be recorded: $events",
+                calls.containsAll(listOf("open", "write", "flush", "close")),
+            )
             assertTrue("every provider call runs on IO: $events", events.all { it.endsWith(":true") })
         }
 

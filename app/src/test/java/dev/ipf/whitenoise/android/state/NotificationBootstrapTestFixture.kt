@@ -1087,19 +1087,23 @@ internal class NotificationBootstrapTestFixture(
 
     /** Releases all gates and closes the update stream without touching app data. */
     override fun close() {
-        runtimeStartGate.countDown()
-        notificationDispatchGate?.release()
-        synchronousSubscriptionGate.countDown()
-        subscriptionGate.complete(Unit)
-        val closed = CancellationException("test complete")
-        updates.close(closed)
-        synchronized(runtimeEventLock) {
-            runtimeEventSourceClosed = true
-            val subscribers = runtimeEventSubscribers.toList()
-            runtimeEventSubscribers.clear()
-            subscribers.forEach { it.cancel(closed) }
+        try {
+            runtimeStartGate.countDown()
+            notificationDispatchGate?.release()
+            synchronousSubscriptionGate.countDown()
+            subscriptionGate.complete(Unit)
+            val closed = CancellationException("test complete")
+            updates.close(closed)
+            synchronized(runtimeEventLock) {
+                runtimeEventSourceClosed = true
+                val subscribers = runtimeEventSubscribers.toList()
+                runtimeEventSubscribers.clear()
+                subscribers.forEach { it.cancel(closed) }
+            }
+        } finally {
+            // Pacing is process-wide, so it is restored even when releasing a gate fails.
+            runBlocking { NotificationPostPacer.shared.setUnpacedForTests(false) }
         }
-        runBlocking { NotificationPostPacer.shared.setUnpacedForTests(false) }
     }
 
     /** Pumps the paused main looper while a background caller runs the Main-owned production call. */

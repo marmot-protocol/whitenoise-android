@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
@@ -34,7 +35,6 @@ import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
 import dev.ipf.whitenoise.android.ui.devices.MissingOlderChatsBanner
 import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -84,10 +84,11 @@ class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
     @Test
     @Config(qualifiers = "en-rUS-ldrtl-w360dp-h900dp-mdpi")
     fun missingOlderChatsDarkRtlLargeFont() {
-        show(dark = true) {
+        show(dark = true, rtl = true) {
             MissingOlderChatsBanner(onWhy = {}, onDismiss = {}, closed = 3u)
         }
         compose.onNodeWithText("3 chats stayed on your other device.").assertExists()
+        compose.onRoot().captureRoboImage("src/test/snapshots/linked_chats_missing_dark_rtl_large_font.png")
     }
 
     /** A group admin's banner once every member updated; Allow and Dismiss each do their one thing. */
@@ -244,9 +245,17 @@ class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
 
     private fun show(
         dark: Boolean,
+        rtl: Boolean = false,
         content: @Composable () -> Unit,
     ) {
-        compose.setContent { WhiteNoiseTheme(darkTheme = dark, content = content) }
+        compose.setContent {
+            ShotsScaledTheme(
+                darkTheme = dark,
+                fontScale = if (rtl) 2f else 1f,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                content = content,
+            )
+        }
     }
 
     private companion object {

@@ -46,17 +46,27 @@ import org.robolectric.annotation.Config
 class NostrReferenceProseScreenshotTest : ShotsComposeTest() {
     /** The prose and its card in the light theme. */
     @Test fun proseLeavesOutTheCardsReferenceLight() {
-        render()
+        render(darkTheme = false)
         capture("nostr_reference_prose_light")
     }
 
-    private fun render() {
+    /** The same message in the dark theme, at a large font and right to left. */
+    @Test fun proseLeavesOutTheCardsReferenceDarkLargeRtl() {
+        render(darkTheme = true, fontScale = 1.6f, layoutDirection = LayoutDirection.Rtl)
+        capture("nostr_reference_prose_dark_large_rtl")
+    }
+
+    private fun render(
+        darkTheme: Boolean,
+        fontScale: Float = 1f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
+            WhiteNoiseTheme(darkTheme = darkTheme) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, 1f),
-                    LocalLayoutDirection provides LayoutDirection.Ltr,
+                    LocalDensity provides Density(density.density, fontScale),
+                    LocalLayoutDirection provides layoutDirection,
                 ) {
                     val presentation = messageBubblePresentation(deleted = false, mine = false)
                     val content = colorFromArgb(presentation.contentArgb)

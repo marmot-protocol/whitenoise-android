@@ -62,12 +62,12 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
             amoled = false,
         )
 
-    /** Checks the retained chat row under large-font RTL rendering without a golden. */
-    @Test fun retainedChatListFirstFrameLargeFontRtl() =
+    /** Captures the retained chat row on AMOLED black under large-font RTL rendering. */
+    @Test fun retainedChatListFirstFrameAmoledLargeFontRtl() =
         captureChatListFirstFrame(
-            snapshotName = null,
-            darkTheme = false,
-            amoled = false,
+            snapshotName = "warm_resume_chat_list_first_frame_amoled_large_rtl",
+            darkTheme = true,
+            amoled = true,
             fontScale = 1.5f,
             layoutDirection = LayoutDirection.Rtl,
         )

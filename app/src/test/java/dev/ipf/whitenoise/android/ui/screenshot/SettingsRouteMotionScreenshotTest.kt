@@ -42,6 +42,9 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
 
     @Test fun light() = capture("light")
 
+    /** RTL at double font scale on AMOLED mirrors the Gestures card morph. */
+    @Test fun largeRtl() = capture("large_rtl", dark = true, amoled = true, rtl = true)
+
     /** Real home navigation supplies the connected source and restores it through repeated Back cycles. */
     @Test fun notificationsUsesTheActualHomeEntryAcrossThreeCycles() =
         captureActualHomeEntry(
@@ -216,7 +219,12 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
 
     // Keep this single route capture setup and frame assertions together.
     @Suppress("LongMethod")
-    private fun capture(name: String) {
+    private fun capture(
+        name: String,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+    ) {
         val app: Application = ApplicationProvider.getApplicationContext()
         val appState =
             WhiteNoiseAppState(
@@ -232,7 +240,7 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
         val stack = mutableStateOf(settingsChain(SettingsDetail.Chats))
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            ShotsTheme(darkTheme = false, amoled = false, fontScale = 1f) {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
                 Surface {
                     SettingsScreen(
                         appState,

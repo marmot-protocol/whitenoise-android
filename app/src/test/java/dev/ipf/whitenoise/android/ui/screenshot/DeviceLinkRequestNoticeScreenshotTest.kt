@@ -25,6 +25,19 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
     /** A device asking to link to the active profile. */
     @Test fun noticeLight() = notice("device_link_request_notice_light", repeated = false, profileName = null)
 
+    /** A device asking to link to another profile, in dark theme, RTL and large text. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
+    fun noticeOtherProfileDarkRtlLargeFont() {
+        notice(
+            "device_link_request_notice_other_profile_dark_rtl_large_font",
+            false,
+            "Work profile",
+            rtl = true,
+            dark = true,
+        )
+    }
+
     /** Repeated requests on the active profile turn the notice into a warning. */
     @Test fun repeatedNoticeLight() {
         notice("device_link_request_repeated_notice_light", repeated = true, profileName = null)
@@ -45,8 +58,9 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
         repeated: Boolean,
         profileName: String?,
         rtl: Boolean = false,
+        dark: Boolean = false,
     ) {
-        show(rtl) { DeviceLinkRequestBanner(repeated, profileName, onReview = {}, onNotNow = {}) }
+        show(rtl, dark) { DeviceLinkRequestBanner(repeated, profileName, onReview = {}, onNotNow = {}) }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
@@ -59,6 +73,7 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
 
     private fun show(
         rtl: Boolean,
+        dark: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
@@ -67,7 +82,7 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false, content = content)
+                WhiteNoiseTheme(darkTheme = dark, content = content)
             }
         }
     }
