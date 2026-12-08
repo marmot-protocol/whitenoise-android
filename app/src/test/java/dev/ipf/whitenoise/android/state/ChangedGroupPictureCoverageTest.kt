@@ -163,6 +163,8 @@ class ChangedGroupPictureCoverageTest {
                     ACCOUNT,
                     listOf(presented(GROUP, asset("new"))),
                     mapOf(GROUP to asset("old")),
+                    // A cold decoder on a loaded runner can miss the 250 ms frame budget; the budget has its own test.
+                    budgetMillis = DECODE_BUDGET_MS,
                 )
             }
             assertEquals(1, fixture.reads.get())
@@ -255,6 +257,7 @@ class ChangedGroupPictureCoverageTest {
         val OLD_HASH = "0a".repeat(32)
         val NEW_HASH = "0b".repeat(32)
         const val SETTLE_TIMEOUT_MS = 5_000L
+        const val DECODE_BUDGET_MS = 4_000L
 
         /** A named group row whose current encrypted picture has [hash], or none. */
         fun groupRow(
