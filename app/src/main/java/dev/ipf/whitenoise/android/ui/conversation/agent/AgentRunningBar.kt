@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
+import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -78,14 +79,17 @@ internal fun rememberAgentWaitingItems(
     val members = controller.members
     val membersVerified = controller.membersVerified
     // Loaded rows can already contain a session that the last native read missed.
-    return remember(waiting, sessions, loadedSessions, members, membersVerified) {
-        sessions
-            ?.let { read ->
-                agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
-                    secretAnswersAllowed(membersVerified, members, agent)
-                }
-            }.orEmpty()
-    }
+    val items =
+        remember(waiting, sessions, loadedSessions, members, membersVerified) {
+            sessions
+                ?.let { read ->
+                    agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
+                        secretAnswersAllowed(membersVerified, members, agent)
+                    }
+                }.orEmpty()
+        }
+    // The rows are re-derived on every timeline change; equal items keep their instance so the bar skips.
+    return rememberEqualInstance(items)
 }
 
 /**

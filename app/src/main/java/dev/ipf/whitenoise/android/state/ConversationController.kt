@@ -2774,7 +2774,7 @@ class ConversationController(
         val appliedRecords = ArrayList<TimelineMessageRecordFfi>(prepared.rows.size)
         prepared.rows.forEach { row ->
             val record = row.record
-            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - record.messageIdHex
+            retirePendingTimelineRemoval(record.messageIdHex)
             appliedRecords.add(record)
             val reconcilesOptimistic =
                 row.reconcilesOptimistic || (reconcileNewExtendedRecords && record.messageIdHex !in timelineRecords)

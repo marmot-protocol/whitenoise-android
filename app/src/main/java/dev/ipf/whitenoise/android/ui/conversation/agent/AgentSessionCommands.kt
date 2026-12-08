@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
 
 /**
  * The slash commands of each agent that has worked in this chat, read from the agent's latest session item. Agents
@@ -59,7 +60,10 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
         }.onSuccess { read = it }
     }
     // Names are read here so a nickname or profile change relabels the list.
-    return read.map { (agent, commands) ->
-        AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
-    }
+    val sets =
+        read.map { (agent, commands) ->
+            AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
+        }
+    // Rebuilt on every timeline change; an equal list keeps its instance so the composer skips.
+    return rememberEqualInstance(sets)
 }

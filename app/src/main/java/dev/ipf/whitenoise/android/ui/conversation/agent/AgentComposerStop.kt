@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.state.latestAgentTurn
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import kotlinx.coroutines.delay
 
@@ -78,7 +79,7 @@ internal fun rememberWorkingAgentTurns(
     if (!seenAgents.value.containsAll(windowAgents)) SideEffect { seenAgents.value += windowAgents }
     val latestTurns by rememberLatestAgentTurns(controller, appState, seenAgents.value + windowAgents, timeline)
     val canSendControls = controller.canSendMessages && !controller.group.pendingConfirmation
-    return composerStopTurns(mergeAgentTurns(windowTurns, latestTurns), canSendControls)
+    return rememberEqualInstance(composerStopTurns(mergeAgentTurns(windowTurns, latestTurns), canSendControls))
 }
 
 /**
@@ -112,7 +113,12 @@ private fun rememberLatestAgentTurns(
     timeline: List<TimelineMessage>,
 ): State<List<AgentItem>> =
     produceState(emptyList(), controller, agents, timeline) {
-        if (agents.isNotEmpty()) delay(LATEST_TURN_DEBOUNCE_MS)
+        // A chat without agents has no turn to read, so a timeline change does not hop to the native queue.
+        if (agents.isEmpty()) {
+            value = emptyList()
+            return@produceState
+        }
+        delay(LATEST_TURN_DEBOUNCE_MS)
         val account = controller.conversationAccountRef ?: return@produceState
         val group = controller.group.groupIdHex
         value =
