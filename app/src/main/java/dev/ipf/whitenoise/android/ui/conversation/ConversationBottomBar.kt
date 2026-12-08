@@ -275,9 +275,7 @@ internal fun ConversationBottomBar(
                                     messageTextCopy = messageTextCopy,
                                     onCancelReply = { controller.replyingTo = null },
                                     onSend = { text, onAccepted ->
-                                        appState.launchMutation {
-                                            appState.sendConversationText(controller, agentActivity.addressed(controller, text), onAccepted = onAccepted)
-                                        }
+                                        appState.sendComposerText(controller, agentActivity, text, onAccepted)
                                     },
                                     onSendWithPresentation = { text, onAccepted ->
                                         appState.launchMutation {
@@ -364,4 +362,15 @@ internal fun ConversationBottomBar(
                 }
         }
     }
+}
+
+/** Sends typed composer text, with the mention of the agent picked in the composer's agent menu when one applies. */
+private fun WhiteNoiseAppState.sendComposerText(
+    controller: ConversationController,
+    agentActivity: ConversationAgentActivity?,
+    text: String,
+    onAccepted: () -> Unit,
+) {
+    val addressed = agentActivity.addressed(controller, text)
+    launchMutation { sendConversationText(controller, addressed, onAccepted = onAccepted) }
 }

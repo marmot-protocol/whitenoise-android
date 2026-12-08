@@ -106,7 +106,7 @@ internal fun AgentSelectorPopup(
                     },
                     onDetails = { popup.closeIfAccepting(onDismiss, onDetails) },
                     modifier = scrollModifier,
-                    onTarget = onTarget?.let { target -> { entry -> popup.closeIfAccepting(onDismiss) { target(entry) } } },
+                    onTarget = popup.closingTarget(onDismiss, onTarget),
                 )
             } else {
                 val (key, resolved) = shown
@@ -143,6 +143,13 @@ private fun PopupSurfaceMotion.closeIfAccepting(
         action()
     }
 }
+
+/** [onTarget] for a chosen agent, run as the menu closes; null when the menu offers no target. */
+private fun PopupSurfaceMotion.closingTarget(
+    onDismiss: () -> Unit,
+    onTarget: ((AgentSelectorEntry) -> Unit)?,
+): ((AgentSelectorEntry) -> Unit)? =
+    onTarget?.let { target -> { entry -> closeIfAccepting(onDismiss) { target(entry) } } }
 
 /**
  * Every agent's group, with who it is, how it is doing, whether the viewer's messages go to it and its session

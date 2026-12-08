@@ -7,8 +7,9 @@ package dev.ipf.whitenoise.android.core.agent
 internal fun addressedToAgent(
     text: String,
     agentNpub: String?,
-): String {
-    if (agentNpub.isNullOrBlank() || text.isBlank()) return text
-    if (text.contains(agentNpub, ignoreCase = true)) return text
-    return "@$agentNpub $text"
-}
+): String =
+    if (agentNpub.isNullOrBlank() || text.isBlank() || text.contains(agentNpub, ignoreCase = true)) {
+        text
+    } else {
+        "@$agentNpub $text"
+    }

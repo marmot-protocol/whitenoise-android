@@ -129,7 +129,7 @@ private fun AgentComposerSelector(
         onSet = { entry, setting, value ->
             senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
         },
-        onTarget = target?.let { picked -> { entry -> picked.toggle(entry.pubkeyHex, appState.npubForDisplay(entry.pubkeyHex)) } },
+        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
         onDetails = onDetails,
         enabled = enabled,
         canActivate = canActivate,

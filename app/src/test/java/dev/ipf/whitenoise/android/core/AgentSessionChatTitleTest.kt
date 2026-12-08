@@ -11,7 +11,8 @@ import org.junit.Test
 class AgentSessionChatTitleTest {
     @Test
     fun newestSessionWithATitleWins() {
-        val sessions = listOf(session("Old plan", at = 10uL), session("Fix login", at = 30uL), session("Mid", at = 20uL))
+        val sessions =
+            listOf(session("Old plan", at = 10uL), session("Fix login", at = 30uL), session("Mid", at = 20uL))
         assertEquals("Fix login", newestAgentSessionTitle(sessions))
     }
 

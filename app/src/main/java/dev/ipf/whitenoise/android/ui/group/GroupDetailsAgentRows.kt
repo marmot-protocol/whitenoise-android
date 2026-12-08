@@ -69,7 +69,9 @@ internal fun SettingsGroupScope.agentChatRows(
 @Composable
 private fun agentSessionTitleModeLabel(showByDefault: Boolean): (AgentSessionTitleMode) -> String {
     val inherit =
-        stringResource(if (showByDefault) R.string.tts_auto_read_use_default_on else R.string.tts_auto_read_use_default_off)
+        stringResource(
+            if (showByDefault) R.string.tts_auto_read_use_default_on else R.string.tts_auto_read_use_default_off,
+        )
     val on = stringResource(R.string.tts_auto_read_override_on)
     val off = stringResource(R.string.tts_auto_read_override_off)
     return { mode ->

@@ -9,9 +9,9 @@ import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.state.ConversationController
 
 /**
- * The agent the viewer's messages go to in a group chat, picked in the composer's agent menu. Agents in a group hear only
- * messages that mention them or reply to them, so each typed message is sent with the agent's mention first. It lasts
- * while the chat is open; nothing is stored and nothing reaches the group until a message is sent.
+ * The agent the viewer's messages go to in a group chat, picked in the composer's agent menu. Agents in a group hear
+ * only messages that mention them or reply to them, so each typed message is sent with the agent's mention first. It
+ * lasts while the chat is open; nothing is stored and nothing reaches the group until a message is sent.
  */
 @Stable
 internal class AgentMessageTarget {
@@ -44,8 +44,8 @@ internal fun ConversationAgentActivity?.addressed(
     controller: ConversationController,
     text: String,
 ): String {
-    val agent = this?.messageTarget?.agent ?: return text
-    val skip = controller.isDirectConversation || controller.editingMessageId != null
-    if (skip || knownAgents.none { it.equals(agent.pubkeyHex, ignoreCase = true) }) return text
-    return addressedToAgent(text, agent.npub)
+    val agent = this?.messageTarget?.agent
+    val group = !controller.isDirectConversation && controller.editingMessageId == null
+    val known = this?.knownAgents.orEmpty().any { it.equals(agent?.pubkeyHex, ignoreCase = true) }
+    return if (agent != null && group && known) addressedToAgent(text, agent.npub) else text
 }

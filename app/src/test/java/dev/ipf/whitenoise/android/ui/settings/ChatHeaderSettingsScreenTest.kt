@@ -116,7 +116,13 @@ class ChatHeaderSettingsScreenTest {
         val changes = mutableListOf<Boolean>()
         rule.setContent {
             WhiteNoiseTheme {
-                ChatHeaderSettingsContent(emptyList(), {}, {}, agentSessionTitle = true, onAgentSessionTitleChange = { changes += it })
+                ChatHeaderSettingsContent(
+                    emptyList(),
+                    {},
+                    {},
+                    agentSessionTitle = true,
+                    onAgentSessionTitleChange = { changes += it },
+                )
             }
         }
         rule

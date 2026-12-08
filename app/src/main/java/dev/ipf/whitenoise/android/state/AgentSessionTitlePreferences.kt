@@ -72,9 +72,9 @@ internal class AgentSessionTitlePreferences(
             accountRef: String?,
             groupIdHex: String,
         ): String? {
-            val account = LongMessageCollapsePreferences.normalizedAccountRef(accountRef) ?: return null
-            val group = LongMessageCollapsePreferences.normalizedGroupId(groupIdHex) ?: return null
-            return "$CHAT_KEY_PREFIX$account:$group"
+            val account = LongMessageCollapsePreferences.normalizedAccountRef(accountRef)
+            val group = LongMessageCollapsePreferences.normalizedGroupId(groupIdHex)
+            return if (account != null && group != null) "$CHAT_KEY_PREFIX$account:$group" else null
         }
     }
 }
