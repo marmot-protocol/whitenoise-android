@@ -1228,7 +1228,10 @@ tasks.withType<Detekt>().matching { it.name == "detektDevZapstoreDebug" }.config
     buildUponDefaultConfig.set(false)
     config.setFrom(typeResolvedDetektConfig)
     baseline.set(typeResolvedDetektBaseline)
-    if (typeResolvedDetektProbes) source(rootProject.file("config/detekt/type-resolved-probes"))
+    if (typeResolvedDetektProbes) {
+        source(rootProject.file("config/detekt/type-resolved-probes"))
+        debug.set(true)
+    }
 }
 tasks.withType<DetektCreateBaselineTask>().matching { it.name == "detektBaselineDevZapstoreDebug" }.configureEach {
     buildUponDefaultConfig.set(false)
