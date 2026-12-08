@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
-import dev.ipf.whitenoise.android.state.setConversationHostVisible
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity

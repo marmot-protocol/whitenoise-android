@@ -45,9 +45,3 @@ internal data class NotificationSuppression(
             copy(activeConversationGroupIdHex = groupIdHex, activeConversationAccountRef = accountRef)
         }
 }
-
-/** Publishes activity visibility while retaining the route and app foreground session. */
-internal fun WhiteNoiseAppState.setConversationHostVisible(visible: Boolean) {
-    // Platform writes recheck visibility, so a camera handoff can leave other chats' queued posts eligible.
-    updateNotificationSuppression(suppression.copy(conversationHostStopped = !visible), advancePostEpoch = false)
-}
