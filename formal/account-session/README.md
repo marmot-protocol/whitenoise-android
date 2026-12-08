@@ -45,7 +45,8 @@ The runner also checks that each of the following fails as expected:
 | Expected failure | What it shows |
 | --- | --- |
 | `UnfairSpec` violates `Terminates` | The liveness check is not vacuous. |
-| `Mutant = "noRestoreCheck"` violates `NoStalePrepare` | Restoring without rechecking a request that waited for the gate. |
+| `Mutant = "noRestoreCheck"` violates `NoStalePrepare` | Restoring without rechecking the owner of a request that waited for the gate. |
+| `Mutant = "noRestoreGenCheck"` violates `NoStalePrepare` with `Scenarios = {"both"}` | Restoring a request that a newer one replaced while it waited for the gate. Only a third request can do that, so the default scenarios do not reach it. |
 | `Mutant = "noRecheck"` violates `NoStalePublish` | Publishing without rechecking after hiding the previous account's shortcuts. |
 | `Mutant = "noEffectFence"` violates `NoStaleEffect` | Running a refresh without rechecking after the previous one. |
 | `Mutant = "noPostWorkFence"` violates `NoStaleEffect` | Running the first refresh without rechecking after the caller's post-activation work. |
@@ -62,7 +63,10 @@ interleaving of these, about 13,000 states, and the exported graph of points
 where every coroutine is suspended has about 5,400 states and 8,100
 transitions. The runner also checks all three requests together (about
 450,000 states) without exporting that graph, which is too large to replay
-in unit tests.
+in unit tests. Only three requests can replace one that waits for the gate,
+so the replay covers the owner half of the restore check and
+`AppAccountSessionCoordinatorTest.delayedRoutingCannotOvertakeNewerActivationOrNativePrepare`
+covers its generation half.
 
 Outside events (a tap, a native answer, a runtime replacement) happen only
 when every coroutine is suspended: a coroutine woken by an answer or by the

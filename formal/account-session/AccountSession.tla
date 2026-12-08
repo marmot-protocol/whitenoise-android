@@ -134,7 +134,7 @@ Routed(x) ==
 \* restoreIfCurrent: a still-wanted selection calls prepare inside the gate, else releases it.
 Restore(x) ==
     /\ Running(x) /\ pc[x] = "LockRestore" /\ holder = x
-    /\ IF Mutant = "noRestoreCheck" \/ (ShouldActivate(x) /\ Current(x))
+    /\ IF Mutant = "noRestoreCheck" \/ (ShouldActivate(x) /\ (Mutant = "noRestoreGenCheck" \/ Current(x)))
        THEN /\ SetPc(x, "Prepare") /\ ready' = Tail(ready)
             /\ switching' = [switching EXCEPT ![x] = target[x] # active]
             /\ ghostStalePrepare' = (ghostStalePrepare \/ ~Current(x) \/ ~ShouldActivate(x))

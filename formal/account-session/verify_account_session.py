@@ -33,6 +33,9 @@ FIELDS = (["scenario", "gen", "active", "signedOut", "leaving", "runtime"]
 EXPECTED_FAILURES = [
     ("unfair", {"SPECIFICATION": "UnfairSpec"}, None, "liveness"),
     ("mutant noRestoreCheck", {"Mutant": '"noRestoreCheck"'}, "NoStalePrepare", "NoStalePrepare"),
+    # A request waiting for the gate behind another is replaced only by a third, so this needs "both".
+    ("mutant noRestoreGenCheck", {"Mutant": '"noRestoreGenCheck"', "Scenarios": '{"both"}'}, "NoStalePrepare",
+     "NoStalePrepare"),
     ("mutant noRecheck", {"Mutant": '"noRecheck"'}, "NoStalePublish", "NoStalePublish"),
     ("mutant noEffectFence", {"Mutant": '"noEffectFence"'}, "NoStaleEffect", "NoStaleEffect"),
     ("mutant noPostWorkFence", {"Mutant": '"noPostWorkFence"'}, "NoStaleEffect", "NoStaleEffect"),
