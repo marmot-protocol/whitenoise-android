@@ -91,16 +91,18 @@ class NativeAttachmentTransfersTest {
 
     /**
      * Two source checks no behavior test reaches yet: acquisition demands only inside the observation that subscribed
-     * first, and the explicit native cancel survives its caller's cancellation within its own bound. Feed closing,
-     * session teardown and the explicit-cancel hop are owned by `cancelled subscription handoff closes native feed`
-     * and `MediaDownloadHostRegressionTest`.
+     * first, in the attachment's Cancel/Retry lane, and the explicit native cancel survives its caller's cancellation
+     * within its own bound. Feed closing, session teardown and the explicit-cancel hop are owned by
+     * `cancelled subscription handoff closes native feed` and `MediaDownloadHostRegressionTest`; the lane ordering by
+     * `AttachmentDownloadEscalationTest`.
      */
     @Test
     fun `acquisition demands inside its observation and explicit cancel is bounded`() {
         val acquisition = source().readText().functionBody("WhiteNoiseAppState.acquireNativeAttachment")
         val observationIndex = acquisition.indexOf("awaitNativeAttachment(")
-        val demandIndex = acquisition.indexOf("requestNativeInteractiveAttachment(")
-        assertTrue(observationIndex >= 0 && demandIndex > observationIndex)
+        val laneIndex = acquisition.indexOf("attachmentUserActions.admit(")
+        val demandIndex = acquisition.indexOf("requestNativeDemand(")
+        assertTrue(observationIndex >= 0 && laneIndex > observationIndex && demandIndex > laneIndex)
         val bounded = cancellationSource().readText().substringBefore("/** Cancels the current native job")
         assertTrue("withContext(NonCancellable)" in bounded)
         assertTrue("withTimeoutOrNull(NATIVE_ATTACHMENT_CANCEL_TIMEOUT_MILLIS)" in bounded)

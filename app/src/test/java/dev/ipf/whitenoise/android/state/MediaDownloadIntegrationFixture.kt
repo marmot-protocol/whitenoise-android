@@ -102,8 +102,17 @@ internal class MediaDownloadIntegrationFixture(
     /** Observes a caller's native metadata read without changing the returned transfer state. */
     var onNativeSnapshot: () -> Unit = {}
 
+    /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
+    @Volatile var onLocalAssetProbe: () -> Unit = {}
+
+    /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
+    @Volatile var onExplicitDemand: () -> Unit = {}
+
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
+
+    /** The state those refused automatic requests report: policy-blocked, or never admitted. */
+    @Volatile var automaticRefusal = AttachmentTransferStateFfi.POLICY_BLOCKED
 
     /** Runs as each policy-blocked refusal is returned, so a test can move the host's approval meanwhile. */
     @Volatile var onAutomaticPolicyBlock: () -> Unit = {}
@@ -164,8 +173,16 @@ internal class MediaDownloadIntegrationFixture(
         @Volatile var paused = false
         internal val pausedSignal = CompletableDeferred<Unit>()
 
-        /** Holds the job paused, as MDK does when the host revokes its automatic permission mid-transfer. */
-        fun pause() {
+        /** The state a held job reports: PAUSED, or RETRY_SCHEDULED for a job sleeping on its retry backoff. */
+        @Volatile var heldState = AttachmentTransferStateFfi.PAUSED
+
+        /**
+         * Holds the job without network work, as MDK does when the host revokes its automatic permission mid-transfer
+         * ([AttachmentTransferStateFfi.PAUSED]) or while a failed attempt waits out its backoff
+         * ([AttachmentTransferStateFfi.RETRY_SCHEDULED]).
+         */
+        fun pause(state: AttachmentTransferStateFfi = AttachmentTransferStateFfi.PAUSED) {
+            heldState = state
             paused = true
             pausedSignal.complete(Unit)
         }
@@ -227,7 +244,7 @@ internal class MediaDownloadIntegrationFixture(
                         ),
                     )
                 "attachmentLocalAssets" ->
-                    targets(args!!).map { target ->
+                    targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
                         jobs[key]?.bytes?.let {
                             AttachmentLocalAssetFfi(key, nativeAssetDeclaredBytes ?: it.size.toULong())
@@ -271,7 +288,7 @@ internal class MediaDownloadIntegrationFixture(
                         val denied = enforceNativePermission && !nativeImagesAllowed
                         if (denied || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
                             onAutomaticPolicyBlock()
-                            val blocked = AttachmentTransferStateFfi.POLICY_BLOCKED
+                            val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
                                 AttachmentTransferStatusFfi(null, blocked, 0u, 0u, null, null),
                                 false,
@@ -281,6 +298,7 @@ internal class MediaDownloadIntegrationFixture(
                         retryDemands.incrementAndGet()
                     } else {
                         explicitDemands.incrementAndGet()
+                        onExplicitDemand()
                     }
                     if (!automatic && jobs[key] != null) explicitDemandFailure?.let { throw it }
                     admit(args, key, explicit = retry)
@@ -400,7 +418,7 @@ internal class MediaDownloadIntegrationFixture(
                     call.bytes != null -> AttachmentTransferStateFfi.READY
                     call.failure != null -> AttachmentTransferStateFfi.FAILED
                     call.result.isCancelled -> AttachmentTransferStateFfi.CANCELLED
-                    call.paused -> AttachmentTransferStateFfi.PAUSED
+                    call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
         return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)
