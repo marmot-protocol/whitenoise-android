@@ -137,7 +137,7 @@ internal class ActiveDefaultNetworkTracker {
  * losing either network must not report offline while the other remains valid.
  */
 internal class ValidatedInternetNetworkTracker {
-    private val validatedNetworkHandles = mutableSetOf<Long>()
+    private val validatedHandles = mutableSetOf<Long>()
 
     /**
      * Publish the initial network snapshot without letting callback updates race
@@ -149,11 +149,11 @@ internal class ValidatedInternetNetworkTracker {
     @Synchronized
     fun seedAtomically(snapshot: () -> Map<Long, Boolean>): Boolean {
         val networkAvailability = snapshot()
-        validatedNetworkHandles.clear()
+        validatedHandles.clear()
         networkAvailability.forEach { (networkHandle, available) ->
-            if (available) validatedNetworkHandles += networkHandle
+            if (available) validatedHandles += networkHandle
         }
-        return validatedNetworkHandles.isNotEmpty()
+        return validatedHandles.isNotEmpty()
     }
 
     /** Returns whether the set of validated upstream identities changed. */
@@ -161,12 +161,11 @@ internal class ValidatedInternetNetworkTracker {
     fun update(
         networkHandle: Long,
         available: Boolean,
-    ): Boolean =
-        if (available) validatedNetworkHandles.add(networkHandle) else validatedNetworkHandles.remove(networkHandle)
+    ): Boolean = if (available) validatedHandles.add(networkHandle) else validatedHandles.remove(networkHandle)
 
     @Synchronized
-    fun identitySnapshot(): Set<Long> = validatedNetworkHandles.toSet()
+    fun identitySnapshot(): Set<Long> = validatedHandles.toSet()
 
     @Synchronized
-    fun hasValidatedInternet(): Boolean = validatedNetworkHandles.isNotEmpty()
+    fun hasValidatedInternet(): Boolean = validatedHandles.isNotEmpty()
 }
