@@ -185,6 +185,23 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** An arriving message recomposes the new row and its neighbour, not every visible row (#4944). */
+    @Test
+    fun transcriptRowsSkipWhenOnlyOtherRowsChange() {
+        val inputs = source("conversation/ConversationTranscriptInputs.kt").readText()
+        val rowInputs = inputs.substringAfter("data class ConversationTimelineRowInputs(").substringBefore("\n)")
+        assertFalse(
+            "the shared row holder must not carry the timeline or a whole-timeline map; each changes on every arrival",
+            Regex("""List<TimelineMessage>|Map<String,\s*BatchMessageSelection>""").containsMatchIn(rowInputs),
+        )
+        val item = source("conversation/ConversationTimelineItem.kt").readText()
+        val signature = item.substringAfter("internal fun ConversationTimelineItem(").substringBefore(") {")
+        assertTrue(
+            "a row must be restartable and take its neighbours, not its index",
+            "@NonRestartableComposable" !in item && "index" !in signature && "older: TimelineMessage?" in signature,
+        )
+    }
+
     /** Chat list scroll and row search work are isolated from screen composition. */
     @Test
     fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {

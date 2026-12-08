@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,17 +18,17 @@ private val MEMBERSHIP_FRAME_EVENT_TYPES = setOf("member_added", "member_removed
 /** One transcript row: the message, its gestures and its selection, inside the media viewer's thumbnail host. */
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
-@NonRestartableComposable
 internal fun ConversationTimelineItem(
-    index: Int,
     item: TimelineMessage,
+    older: TimelineMessage?,
+    newer: TimelineMessage?,
+    selectable: Boolean,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     rows: ConversationTimelineRowInputs,
 ) {
     val navigationState = rows.navigationState
     val timelineViewport = rows.timelineViewport
-    val renderedTimelineNewestFirst = rows.renderedTimelineNewestFirst
     val mediaViewerSessionState = rows.mediaViewerSessionState
     val sendMotionRuntime = rows.sendMotionRuntime
     val tailEntrance = rows.tailEntrance
@@ -46,7 +45,6 @@ internal fun ConversationTimelineItem(
     var textSelectionBubbleBounds by rows.textSelectionBubbleBoundsState
     var openActionMenuId by rows.openActionMenuIdState
     val readAloudFollow = rows.readAloudFollow
-    val selectableMessages = rows.selectableMessages
     val batchDeleteInFlight by rows.batchDeleteStates.inFlight
     val batchDeleteRetryState by rows.batchDeleteStates.retryState
     val selectedMessages = rows.selectedMessages
@@ -107,9 +105,8 @@ internal fun ConversationTimelineItem(
             item = item,
             reactionViewport = reactionViewport,
             senderGapMeasurements = timelineViewport.senderGapMeasurements,
-            // The next row in the newest-first list is the older neighbor.
-            older = renderedTimelineNewestFirst.getOrNull(index + 1),
-            newer = renderedTimelineNewestFirst.getOrNull(index - 1),
+            older = older,
+            newer = newer,
             transcriptLocale = transcriptLocale,
             entryUnreadCount = entryUnreadCount,
             entryUnreadDividerRetired = entryUnreadDividerRetired,
@@ -147,7 +144,7 @@ internal fun ConversationTimelineItem(
                 }
             },
             batchSelectable =
-                messageId in selectableMessages &&
+                selectable &&
                     batchDeleteRetryState == null &&
                     !batchDeleteInFlight,
             selected = rememberBatchMessageSelected(selectedMessages, messageId),

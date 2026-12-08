@@ -74,7 +74,8 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val renderedTimelineNewestFirst = rows.renderedTimelineNewestFirst
+    val renderedTimelineNewestFirst = list.renderedTimelineNewestFirst
+    val selectableMessages = list.selectableMessages
     val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)
     val selectionMode = rows.selectionMode
     val textSelectionMessageId by rows.textSelectionMessageIdState
@@ -221,7 +222,17 @@ internal fun ConversationMessageList(
                 key = { _, item -> item.presentationId },
                 contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
             ) { index, item ->
-                ConversationTimelineItem(index, item, appState, controller, rows)
+                // Each row gets only what it shows, so an arrival recomposes the new row and its neighbour (#4944).
+                ConversationTimelineItem(
+                    item = item,
+                    // The next row in the newest-first list is the older neighbor.
+                    older = renderedTimelineNewestFirst.getOrNull(index + 1),
+                    newer = renderedTimelineNewestFirst.getOrNull(index - 1),
+                    selectable = item.record.messageIdHex in selectableMessages,
+                    appState = appState,
+                    controller = controller,
+                    rows = rows,
+                )
             }
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {

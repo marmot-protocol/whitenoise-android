@@ -2588,7 +2588,6 @@ internal fun ConversationScreen(
         ConversationTimelineRowInputs(
             navigationState = navigationState,
             timelineViewport = timelineViewport,
-            renderedTimelineNewestFirst = renderedTimelineNewestFirst,
             mediaViewerSessionState = mediaViewerSessionState,
             sendMotionRuntime = sendMotionRuntime,
             tailEntrance = tailEntrance,
@@ -2605,7 +2604,6 @@ internal fun ConversationScreen(
             textSelectionBubbleBoundsState = textSelectionBubbleBoundsState,
             openActionMenuIdState = openActionMenuIdState,
             readAloudFollow = readAloudFollow,
-            selectableMessages = selectableMessages,
             batchDeleteStates = batchDeleteStates,
             selectedMessages = selectedMessages,
             currentSelectableMessagesState = currentSelectableMessagesState,
@@ -2652,6 +2650,8 @@ internal fun ConversationScreen(
                 ConversationMessageListInputs(
                     listState = listState,
                     renderedTimeline = renderedTimeline,
+                    renderedTimelineNewestFirst = renderedTimelineNewestFirst,
+                    selectableMessages = selectableMessages,
                     scrollIndicatorKeys = scrollIndicatorKeys,
                     trailingRowCount = trailingRowCount,
                     indicatorItemCount = indicatorItemCount,

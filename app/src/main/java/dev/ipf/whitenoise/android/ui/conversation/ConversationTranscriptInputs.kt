@@ -58,6 +58,9 @@ internal data class ConversationTranscriptInputs(
 internal data class ConversationMessageListInputs(
     val listState: LazyListState,
     val renderedTimeline: List<TimelineMessage>,
+    // Read by the list, which hands each row only its neighbours and selectability (#4944).
+    val renderedTimelineNewestFirst: List<TimelineMessage>,
+    val selectableMessages: Map<String, BatchMessageSelection>,
     val scrollIndicatorKeys: List<String>,
     val trailingRowCount: Int,
     val indicatorItemCount: Int,
@@ -88,7 +91,6 @@ internal data class ConversationMessageListInputs(
 internal data class ConversationTimelineRowInputs(
     val navigationState: ConversationNavigationState,
     val timelineViewport: ConversationTimelineViewport,
-    val renderedTimelineNewestFirst: List<TimelineMessage>,
     val mediaViewerSessionState: ConversationMediaViewerSessionState,
     val sendMotionRuntime: Int,
     val tailEntrance: ConversationTailEntrance,
@@ -105,7 +107,6 @@ internal data class ConversationTimelineRowInputs(
     val textSelectionBubbleBoundsState: MutableState<Rect?>,
     val openActionMenuIdState: MutableState<String?>,
     val readAloudFollow: ConversationReadAloudFollow,
-    val selectableMessages: Map<String, BatchMessageSelection>,
     val batchDeleteStates: ConversationBatchDeleteStates,
     val selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     val currentSelectableMessagesState: State<Map<String, BatchMessageSelection>>,
