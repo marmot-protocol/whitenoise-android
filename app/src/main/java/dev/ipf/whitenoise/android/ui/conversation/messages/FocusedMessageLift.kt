@@ -73,10 +73,10 @@ internal class FocusedMessageLift(
         presence: Float,
     ): Boolean {
         if (exit != null) return presence > 0f
-        return frame.previewAlpha < 1f || presence >= 1f
+        return !frame.showPreview || presence >= 1f
     }
 
-    /** Drawable geometry and blend for one value of the overlay's shared transition clock. */
+    /** Drawable geometry and picture for one value of the overlay's shared transition clock. */
     fun frame(
         destination: Rect,
         progress: Float,
@@ -85,12 +85,12 @@ internal class FocusedMessageLift(
         if (returning != null) return returning.frame(progress)
         val start = origin
         return if (start == null) {
-            FocusedLiftFrame(destination, destination, 1f, progress)
+            FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)
         } else {
             FocusedLiftFrame(
                 bounds = lerp(start.full, destination, progress),
                 clip = lerp(start.visible, destination, progress),
-                previewAlpha = previewBlend(progress),
+                showPreview = progress >= 1f,
                 opacity = 1f,
             )
         }
@@ -109,7 +109,7 @@ private data class FocusedLiftExit(
         return FocusedLiftFrame(
             bounds = lerp(end.full, start.bounds, remaining),
             clip = lerp(end.visible, start.clip, remaining),
-            previewAlpha = previewBlend(presence),
+            showPreview = start.showPreview && remaining >= 1f,
             opacity = 1f,
         )
     }
@@ -119,19 +119,11 @@ private data class FocusedLiftExit(
 internal data class FocusedLiftFrame(
     val bounds: Rect,
     val clip: Rect,
-    val previewAlpha: Float,
+    val showPreview: Boolean,
     val opacity: Float,
 )
 
-private const val PREVIEW_BLEND_START = 0.45f
-
-/** Let the selected bubble travel as itself before handing off to the bounded native preview. */
-private fun previewBlend(progress: Float): Float {
-    val fraction = (progress - PREVIEW_BLEND_START) / (1f - PREVIEW_BLEND_START)
-    return fraction.coerceIn(0f, 1f)
-}
-
-/** Measures the untransformed preview, then draws both representations in the moving rectangle. */
+/** Draws one picture at a time so different text layouts cannot overlap during the lift. */
 internal fun Modifier.focusedLiftPreview(
     lift: FocusedMessageLift,
     presence: State<Float>,
@@ -151,21 +143,20 @@ internal fun Modifier.focusedLiftPreview(
         val source = lift.source
         val drawingWidth = source?.drawingWidth ?: 0
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
-            if (source != null && drawingWidth > 0 && frame.previewAlpha < 1f) {
-                drawLiftLayer(bounds, frame.opacity) {
+            drawLiftLayer(bounds, frame.opacity) {
+                if (source != null && drawingWidth > 0 && !frame.showPreview) {
                     withTransform({
                         translate(bounds.left, bounds.top)
                         val factor = bounds.width / drawingWidth
                         scale(factor, factor, Offset.Zero)
                     }) { source.drawPicture(this) }
+                } else {
+                    withTransform({
+                        translate(bounds.left, bounds.top)
+                        val factor = bounds.width / size.width
+                        scale(factor, factor, Offset.Zero)
+                    }) { this@drawWithContent.drawContent() }
                 }
-            }
-            drawLiftLayer(bounds, frame.previewAlpha * frame.opacity) {
-                withTransform({
-                    translate(bounds.left, bounds.top)
-                    val factor = bounds.width / size.width
-                    scale(factor, factor, Offset.Zero)
-                }) { this@drawWithContent.drawContent() }
             }
         }
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.

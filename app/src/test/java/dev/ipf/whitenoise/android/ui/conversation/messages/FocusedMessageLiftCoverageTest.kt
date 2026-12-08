@@ -68,6 +68,10 @@ class FocusedMessageLiftCoverageTest {
         val opening = pictureBounds()
         assertTrue("horizontal lift drew at ${opening.left}", opening.left in 29..159)
         assertTrue("vertical lift drew at ${opening.top}", opening.top in 61..207)
+        repeat(6) {
+            composeRule.mainClock.advanceTimeByFrame()
+            pictureBounds()
+        }
 
         composeRule.mainClock.advanceTimeBy(500)
         val resting = pictureBounds()
@@ -156,7 +160,9 @@ class FocusedMessageLiftCoverageTest {
                             .size(60.dp, 30.dp)
                             .then(capture.anchorModifier)
                             .background(Color.Magenta),
-                    )
+                    ) {
+                        Box(Modifier.offset(x = 6.dp, y = 8.dp).size(8.dp).background(Color.Cyan))
+                    }
                     if (surface.visible) {
                         Box(
                             Modifier
@@ -164,7 +170,9 @@ class FocusedMessageLiftCoverageTest {
                                 .size(60.dp, 30.dp)
                                 .focusedLiftPreview(lift, surface.presence)
                                 .background(Color.Magenta),
-                        )
+                        ) {
+                            Box(Modifier.offset(x = 46.dp, y = 8.dp).size(8.dp).background(Color.Yellow))
+                        }
                     }
                 }
             }
@@ -192,6 +200,9 @@ class FocusedMessageLiftCoverageTest {
         }
         assertTrue("the frame draws one visible message ($drawnPixels pixels)", drawnPixels in 1_650..1_800)
         assertTrue("one picture occupies the frame", (right - left) * (bottom - top) <= 60 * 30)
+        val hasSourceInk = pixels[left + 10, top + 12].green > 0.15f
+        val hasPreviewInk = pixels[left + 50, top + 12].green > 0.15f
+        assertTrue("the source and compact layouts never overlap", hasSourceInk xor hasPreviewInk)
         return IntRect(left, top, right, bottom)
     }
 }
