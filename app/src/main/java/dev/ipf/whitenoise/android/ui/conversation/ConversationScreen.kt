@@ -687,13 +687,13 @@ internal fun ConversationScreen(
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    // A new projector, and so a full re-projection, whenever an input every row reads changes. Between those, an
-    // arrival projects only its own row. Moderation capability rides on admin, send and pending-confirmation state.
+    // A new projector, so a full re-projection, whenever an input every row reads changes; an arrival projects one row.
+    // The account is fixed per controller, and another controller's rows are other instances, so never reused.
     val selectableMessageProjector =
         remember(
             controller.deletedMessageIds,
             controller.editsByTarget,
-            conversationSelfAccountIdHex,
+            controller.isDirectConversation,
             controller.isSelfAdmin,
             controller.canSendMessages,
             controller.group.pendingConfirmation,

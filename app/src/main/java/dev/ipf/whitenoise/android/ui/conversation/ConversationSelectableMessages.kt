@@ -33,8 +33,9 @@ internal fun projectSelectableMessages(
 /**
  * Projects the rendered timeline like [projectSelectableMessages], reusing the previous pass's entry for a row
  * whose [TimelineMessage] instance is unchanged, so an arriving message projects one row instead of all of them.
- * The screen makes a new projector whenever an input shared by every row changes. Pending, failed and media rows
- * are always re-projected because their entries also read send phases, local sends and the media cache.
+ * The screen makes a new projector whenever an input shared by every row changes. Pending, failed and attachment
+ * rows are always re-projected because their entries also read send phases, local sends and the media cache. A
+ * row without saveable media keeps that status: its references come from the row's own record, not the cache.
  */
 internal class SelectableMessageProjector(
     private val eligibilityNowSeconds: ULong,

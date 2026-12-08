@@ -46,15 +46,6 @@
         "test_ids": [
           "CON-036"
         ]
-      },
-      {
-        "surface": "Entrance shift is drawn without relaying out or recomposing the row",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTailEntrance.kt",
-        "anchor": "override fun ContentDrawScope.draw()",
-        "test_ids": [
-          "CON-004",
-          "CON-036"
-        ]
       }
     ]
   },

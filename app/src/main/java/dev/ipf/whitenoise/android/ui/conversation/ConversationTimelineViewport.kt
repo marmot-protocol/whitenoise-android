@@ -290,23 +290,22 @@ internal fun conversationUnderlayScaffoldPadding(
 internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineViewport): Modifier {
     val row = remember { TimelineRowSpan() }
     // Native scroll moves every row each frame. The row's span stays out of snapshot state, so a scrolled frame
-    // writes state only when the row crosses the clear band, and a moved band re-reads the latest span.
-    val hidden by remember(viewport) {
-        derivedStateOf {
-            row.crossings
-            row.hiddenBy(viewport.readingBoundsInWindow)
+    // writes state only when the row's exposure differs from the published one, and a moved band re-reads the span.
+    val hiddenState =
+        remember(viewport) {
+            derivedStateOf {
+                row.crossings
+                row.hiddenBy(viewport.readingBoundsInWindow)
+            }
         }
-    }
+    val hidden by hiddenState
     return this
         .onGloballyPositioned {
             row.top = it.positionInWindow().y
             row.bottom = row.top + it.size.height
             row.placed = true
-            val nowHidden = row.hiddenBy(viewport.readingBoundsInWindow)
-            if (nowHidden != row.lastHidden) {
-                row.lastHidden = nowHidden
-                row.crossings++
-            }
+            // Compare with the published value, which a moved band may have changed since the last placement.
+            if (row.hiddenBy(viewport.readingBoundsInWindow) != hiddenState.value) row.crossings++
         }.then(if (hidden) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier)
         .pointerInput(viewport) {
             awaitEachGesture {
@@ -330,7 +329,6 @@ private class TimelineRowSpan {
     var placed = false
     var top = 0f
     var bottom = 0f
-    var lastHidden = false
     var crossings by mutableIntStateOf(0)
 
     /** True when the row lies wholly outside the [clear] reading band. */

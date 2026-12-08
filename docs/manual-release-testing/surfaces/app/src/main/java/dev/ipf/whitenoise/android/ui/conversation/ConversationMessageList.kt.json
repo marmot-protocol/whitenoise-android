@@ -14,6 +14,15 @@
         ]
       },
       {
+        "surface": "ConversationTimelineListRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
+        "anchor": "private fun ConversationTimelineListRow(",
+        "test_ids": [
+          "CON-002",
+          "CON-004"
+        ]
+      },
+      {
         "surface": "BoxScope.ConversationJumpControls",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
         "anchor": "fun BoxScope.ConversationJumpControls(",
