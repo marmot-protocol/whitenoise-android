@@ -160,6 +160,31 @@ class MediaWorkerResidencyTest {
         }
     }
 
+    /** A spare still starting when the UI is hidden retires a second after connecting, not after its idle time. */
+    @Test
+    fun spareConnectingAfterHiddenTrimRetiresSoon() {
+        val context =
+            BindingFixture(
+                ApplicationProvider.getApplicationContext(),
+                connectAt = { it == 0 },
+                validReplyAt = { true },
+            )
+        val transport = spareLane(context)
+        try {
+            finish(startDecode(transport, 1, A, sized = true))
+            context.next()
+            val spare = context.next()
+            MediaWorkerResidency.trim(hidden = true)
+            spare.connection.onServiceConnected(context.component, spare.remote)
+            assertFalse("The spare is kept while a claim could take it", spare.remote.retired.await(QUIET_MS, MS))
+            ShadowSystemClock.advanceBy(Duration.ofMillis(HIDDEN_SPARE_IDLE_MS + 1))
+            assertTrue("A spare connecting while hidden retires", spare.remote.retired.await(2, TimeUnit.SECONDS))
+        } finally {
+            context.dieAll()
+            transport.close()
+        }
+    }
+
     /** A foreground trim retires idle workers but keeps warming spares for the visible app. */
     @Test
     fun foregroundTrimKeepsSpareWarming() {
@@ -204,6 +229,9 @@ class MediaWorkerResidencyTest {
         const val DEADLINE_MS = 3_000L
         const val QUIET_MS = 200L
         const val POLL_MS = 5L
+
+        /** Far below [MediaWorkerPool.SPARE_IDLE_MS], the hidden spare idle time. */
+        const val HIDDEN_SPARE_IDLE_MS = 1_000L
 
         /** Past the shown-UI starting grace, well before the hidden one. */
         const val PAST_SHOWN_GRACE_MS = 1_800L
