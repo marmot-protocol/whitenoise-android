@@ -306,17 +306,17 @@ class ProfileAddToGroupsFlowTest {
         }
         composeRule.onNodeWithText("Friends").performClick()
         val action = app.getString(if (promoting) R.string.make_admin else R.string.profile_add_to_groups_confirm_label)
-        composeRule.onNode(hasText(action) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(action, substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithTag("selected_members_confirm").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         assertEquals(1, submissions)
         // The native operation failed without changing the selected group; the caller releases busy.
         composeRule.runOnIdle { busy.value = false }
-        composeRule.onNode(hasText(action) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(action, substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithText(app.getString(R.string.cancel)).performClick()
         composeRule.runOnIdle { assertEquals(1, submissions) }
-        composeRule.onNode(hasText(action) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(action, substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithTag("selected_members_confirm").performClick()
         composeRule.runOnIdle { assertEquals(2, submissions) }
     }

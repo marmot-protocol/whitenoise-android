@@ -97,7 +97,7 @@ class SelectedMembersReviewScreenTest {
         }
         assertEquals(members, removed)
 
-        composeRule.onNodeWithText(context.getString(R.string.send)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.send), substring = true).performClick()
         assertEquals(true, confirmed)
     }
 
@@ -176,7 +176,7 @@ class SelectedMembersReviewScreenTest {
             .assertIsOff()
         assertEquals(0, removed)
         assertEquals(0, confirmed)
-        composeRule.onNodeWithText(context.getString(R.string.add_member)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.add_member), substring = true).performClick()
         assertEquals(setOf(members.first().accountIdHex), submitted)
         val removeLabel = context.getString(R.string.remove_member_named, members.first().displayName)
         composeRule.onNodeWithContentDescription(removeLabel).performClick()

@@ -542,14 +542,14 @@ class GroupMembersReviewScreenshotTest {
                 )
             }
         }
-        rule.onNodeWithContentDescription("Review selected members").performClick()
+        rule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         rule.onNodeWithContentDescription("Admin, Alice").performClick()
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         assertEquals(1, selected.size)
         assertEquals(listOf(REVIEW_FIRST_MEMBER_HEX), admins.toList())
         assertEquals(0, submits)
-        rule.onNodeWithContentDescription("Review selected members").performClick()
+        rule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         rule.onNodeWithContentDescription("Admin, Alice").assertIsOn()
         rule.runOnIdle { group.value = MemberReviewGroup("orchard", "Orchard club") }
         rule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()

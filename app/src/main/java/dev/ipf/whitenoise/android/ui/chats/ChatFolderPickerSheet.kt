@@ -59,7 +59,7 @@ import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
  * saves any change (or just closes without one). A failed save keeps the sheet open with the error.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught")
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatFolderPickerSheet(
     appState: WhiteNoiseAppState,
@@ -114,35 +114,22 @@ internal fun ChatFolderPickerSheet(
         when {
             !session.isCurrent() -> Unit
             session.intents.isEmpty() -> close()
-            else -> {
-                val saved =
-                    try {
-                        session.save()
-                    } catch (_: Exception) {
-                        false
-                    }
-                if (saved) terminal.close { dismiss() } else failed = true
-            }
+            session.trySave() -> terminal.close { dismiss() }
+            else -> failed = true
         }
     }
-    WhiteNoiseModalBottomSheet(onDismissRequest = close, sheetState = sheet, interactionEnabled = terminal.acceptsInput) {
+    WhiteNoiseModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = sheet,
+        interactionEnabled = terminal.acceptsInput,
+    ) {
         WhiteNoiseSheetHeader(stringResource(R.string.chat_list_action_add_to_folder), onClose = close)
         Column(
             Modifier
                 .heightIn(max = FolderPickerMaxHeight)
                 .fadingVerticalScroll(rememberScrollState()),
         ) {
-            if (failed) {
-                Text(
-                    stringResource(R.string.folder_save_failed),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier =
-                        Modifier.padding(
-                            horizontal = WhiteNoiseSpacing.Section,
-                            vertical = WhiteNoiseSpacing.Related,
-                        ),
-                )
-            }
+            if (failed) ChatFolderSaveError()
             folders.forEachIndexed { index, folder ->
                 val membership = account?.let { store.membershipFor(it, folder.id) }.orEmpty()
                 val state =
@@ -180,6 +167,26 @@ internal fun ChatFolderPickerSheet(
                     .testTag("chat.folderSave"),
         ) { Text(stringResource(R.string.done)) }
     }
+}
+
+/** Saves the session's changes; a thrown write counts as a failed save. */
+@Suppress("TooGenericExceptionCaught")
+private fun ChatFolderAssignmentSession.trySave(): Boolean =
+    try {
+        save()
+    } catch (_: Exception) {
+        false
+    }
+
+/** The error line a failed save leaves above the folder list. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ChatFolderSaveError() {
+    Text(
+        stringResource(R.string.folder_save_failed),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related),
+    )
 }
 
 /** One folder: the shared leading checkbox, the folder icon, its name and whether a rule already includes the chat. */

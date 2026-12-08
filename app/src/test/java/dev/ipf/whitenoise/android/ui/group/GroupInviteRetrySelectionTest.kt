@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -269,9 +270,9 @@ class GroupInviteRetrySelectionTest {
                 assertEquals(2, fixture.controller.members.size)
             }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
-            composeRule
-                .onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG)
-                .assertDoesNotExist()
+            // A cleared selection shows no Selected filter and leaves Confirm unavailable.
+            composeRule.onNodeWithTag("contact_picker.filter.selected").assertDoesNotExist()
+            composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).assertIsNotEnabled()
             assertEquals(listOf(listOf(PEER) to listOf(PEER)), fixture.calls)
         } finally {
             fixture.reply.complete(Unit)

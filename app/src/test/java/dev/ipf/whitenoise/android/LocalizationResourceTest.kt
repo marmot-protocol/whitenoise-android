@@ -559,6 +559,8 @@ class LocalizationResourceTest {
                 // Pure positional-format string ("current/total"); no
                 // translatable text, identical across every locale by design.
                 "conversation_search_match_count",
+                // "Label (count)" confirm format; only the Chinese locales use full-width brackets.
+                "selection_confirm_with_count",
                 // Aspect ratios and dimension formats are locale-independent;
                 // Original/Standard are established photo-quality labels in
                 // several supported languages.

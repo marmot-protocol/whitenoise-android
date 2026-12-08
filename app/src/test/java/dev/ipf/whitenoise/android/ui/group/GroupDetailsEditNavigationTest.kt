@@ -25,6 +25,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +68,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_ADD_TO_GROUPS_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,7 +80,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -207,7 +209,7 @@ class GroupDetailsEditNavigationTest {
 
         composeRule.onNodeWithTag("chat_info.add_people").assertDoesNotExist()
         composeRule.onNodeWithTag(LARGE_GROUP_INVITE_WARNING_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.add_member)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.add_member)).onFirst().assertIsDisplayed()
     }
 
     /** Auto-open uses only the parent route; later manual entries keep their own movement and Back owner. */
@@ -242,7 +244,7 @@ class GroupDetailsEditNavigationTest {
             // A real role update retires the automatic picker without disposing this details owner.
             applyGroupStateWhilePaused(fixture.controller, group(admin = false))
             composeRule.mainClock.advanceTimeBy(240)
-            composeRule.onNodeWithText(context.getString(R.string.add_member)).assertDoesNotExist()
+            composeRule.onAllNodesWithText(context.getString(R.string.add_member)).assertCountEquals(0)
             composeRule.onNodeWithTag("chat_info.add_people").assertDoesNotExist()
             applyGroupStateWhilePaused(fixture.controller, group())
             composeRule.mainClock.advanceTimeBy(240)
@@ -269,10 +271,14 @@ class GroupDetailsEditNavigationTest {
         }
     }
 
-    /** Returns the left edge of the add-member title in root coordinates, to detect horizontal picker movement. */
+    /**
+     * Returns the left edge of the add-member title in root coordinates, to detect horizontal picker movement. The
+     * title is the first of the two nodes carrying this text; the other is the pinned Add members button.
+     */
     private fun addMembersTitleLeft(): Float =
         composeRule
-            .onNodeWithText(context.getString(R.string.add_member))
+            .onAllNodesWithText(context.getString(R.string.add_member))
+            .onFirst()
             .fetchSemanticsNode()
             .boundsInRoot.left
 

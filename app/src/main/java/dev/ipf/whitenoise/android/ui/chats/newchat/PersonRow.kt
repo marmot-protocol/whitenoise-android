@@ -124,24 +124,17 @@ internal fun PersonRow(
             .let { if (segmented) it.amoledSurfaceBorder(shapes.shape) else it }
             .recipientRelationshipSemantics(followedStateDescription, selectionState)
     val leading: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selectionIndicator != null) {
-                WhiteNoiseSelectionCheckbox(selectionIndicator, enabled = enabled)
-                Spacer(Modifier.width(Dimens.spaceSm))
-            }
-            Box(Modifier.size(WhiteNoiseSizes.AvatarPicker)) {
-                Avatar(
-                    title = title,
-                    seed = avatarSeed,
-                    size = WhiteNoiseSizes.AvatarPicker,
-                    pictureUrl = avatarUrl?.takeIf { avatarImage == null },
-                    picture = avatarImage,
-                    animationKey = avatarAnimationKey,
-                    groupAnimation = groupAnimation,
-                    pictureDomain = avatarDomain,
-                )
-                if (followed) FollowedPersonBadge(Modifier.align(Alignment.BottomEnd))
-            }
+        PersonRowLeading(selectionIndicator, enabled, followed) {
+            Avatar(
+                title = title,
+                seed = avatarSeed,
+                size = WhiteNoiseSizes.AvatarPicker,
+                pictureUrl = avatarUrl?.takeIf { avatarImage == null },
+                picture = avatarImage,
+                animationKey = avatarAnimationKey,
+                groupAnimation = groupAnimation,
+                pictureDomain = avatarDomain,
+            )
         }
     }
     val headline: @Composable () -> Unit = {
@@ -207,8 +200,7 @@ internal fun PersonRow(
                 enabled = enabled,
                 shapes = shapes,
                 colors = colors,
-                modifier =
-                    rowModifier.semantics { this.role = clickRole },
+                modifier = rowModifier.semantics { this.role = clickRole },
                 leadingContent = leading,
                 supportingContent = supporting,
                 trailingContent = trailing,
@@ -217,6 +209,27 @@ internal fun PersonRow(
         }
         // Connected rows are separated by the list gap, not a drawn line.
         if (segmented && index < count - 1) Spacer(Modifier.height(WhiteNoiseListItemDefaults.segmentedGap))
+    }
+}
+
+/** The shared selection checkbox, when the row has one, then the [avatar] with its followed badge. */
+@Suppress("FunctionNaming")
+@Composable
+private fun PersonRowLeading(
+    selectionIndicator: ToggleableState?,
+    enabled: Boolean,
+    followed: Boolean,
+    avatar: @Composable () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (selectionIndicator != null) {
+            WhiteNoiseSelectionCheckbox(selectionIndicator, enabled = enabled)
+            Spacer(Modifier.width(Dimens.spaceSm))
+        }
+        Box(Modifier.size(WhiteNoiseSizes.AvatarPicker)) {
+            avatar()
+            if (followed) FollowedPersonBadge(Modifier.align(Alignment.BottomEnd))
+        }
     }
 }
 
