@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotInterface
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -32,18 +33,23 @@ internal suspend fun WhiteNoiseAppState.afterAuditRuntimeStart(runtime: MarmotIn
 }
 
 /**
- * Arms one deadline watcher for unanswered recording, on Main so simultaneous startup requests cannot stack.
+ * Ends unanswered recording when its window passes while this process runs. The window is wall-clock time, so the
+ * watch rechecks at least every minute instead of sleeping until the deadline, which would stretch in deep sleep.
+ * Idempotent; called whenever recording may have started.
  */
 internal fun WhiteNoiseAppState.watchDiagnosticsRecordingExpiry() {
-    notificationScope.launch {
-        val invitation = diagnosticsInvitation
-        if (invitation.recording && invitation.expiryWatch?.isActive != true) {
-            invitation.expiryWatch =
-                launch {
-                    invitation.awaitUnansweredRecordingExpiry(appContext) { expireUnansweredDiagnosticsRecording() }
-                }
+    val invitation = diagnosticsInvitation
+    if (!invitation.recording || invitation.expiryWatch?.isActive == true) return
+    invitation.expiryWatch =
+        notificationScope.launch {
+            while (invitation.recording) {
+                if (invitation.recordingDue()) expireUnansweredDiagnosticsRecording()
+                val remaining = invitation.recordingRemainingMs() ?: break
+                // A failed expiry leaves the window overdue; retry after a full interval.
+                val interval = DIAGNOSTICS_INVITATION_EXPIRY_CHECK_MS
+                delay(remaining.takeIf { it > 0L }?.coerceAtMost(interval) ?: interval)
+            }
         }
-    }
 }
 
 /** Stops unanswered recording at the end of its window and deletes what it kept. */

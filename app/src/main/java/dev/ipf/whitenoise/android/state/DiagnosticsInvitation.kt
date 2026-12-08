@@ -12,6 +12,9 @@ internal const val DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS = 24L * 60 * 60 * 
 /** How long a ready account uses the app before the chat list asks, unless a conversation exists sooner. */
 internal const val DIAGNOSTICS_INVITATION_ASK_DELAY_MS = 5L * 60 * 1000
 
+/** How often a running process rechecks the recording window; a coroutine delay pauses while the device sleeps. */
+internal const val DIAGNOSTICS_INVITATION_EXPIRY_CHECK_MS = 60L * 1000
+
 /**
  * The deferred diagnostics question for a new install.
  *
@@ -103,8 +106,6 @@ internal class DiagnosticsInvitation(
     fun settled() {
         pending = preferences.contains(STARTED_KEY)
         readyAtMs = null
-        expiryWatch?.cancel()
-        expiryWatch = null
     }
 
     /** The unshared logs were deleted. */

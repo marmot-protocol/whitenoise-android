@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.content.Intent
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AuditLogDeleteResultFfi
 import dev.ipf.marmotkit.AuditLogFileFfi
@@ -12,10 +10,6 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +19,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 
@@ -45,39 +38,6 @@ class DiagnosticsInvitationTest {
     }
 
     private fun consent() = AuditUploadConsent(preferences, DiagnosticsInvitation(preferences) { clock })
-
-    /** An unanswered recording sleeps between deadlines and rechecks wall time on screen wake. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun expiryWatcherWaitsForTheDeadlineAndCatchesUpAfterSleep() =
-        runTest {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            var clockReads = 0
-            val invitation =
-                DiagnosticsInvitation(preferences) {
-                    clockReads++
-                    clock
-                }
-            invitation.start()
-            val watcher =
-                backgroundScope.launch { invitation.awaitUnansweredRecordingExpiry(context) { invitation.expire() } }
-            runCurrent()
-            val beforeWait = clockReads
-
-            clock += HOUR
-            advanceTimeBy(HOUR)
-            runCurrent()
-            assertEquals("no periodic reads before the deadline", beforeWait, clockReads)
-            assertTrue(invitation.recording)
-
-            clock = START + DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS
-            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-            shadowOf(Looper.getMainLooper()).idle()
-            runCurrent()
-            assertFalse(invitation.recording)
-            assertTrue(invitation.purgePending)
-            assertTrue(watcher.isCompleted)
-        }
 
     @Test
     fun newInstallRecordsLocallyWithoutUploadOrStartupSheet() =
