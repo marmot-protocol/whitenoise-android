@@ -70,6 +70,28 @@ class QuarantinedGroupsScreenshotTest {
             scrollTo = "quarantine.reopen",
         )
 
+    /** A group with unsupported encryption uses the read-only row and its own guidance. */
+    @Test fun unsupportedEncryptionLight() = capture("quarantine_unsupported_encryption_light", unsupportedEncryption())
+
+    /** The unsupported encryption guidance wraps on the read-only row in large-text RTL. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
+    fun unsupportedEncryptionDarkLargeRtl() =
+        capture(
+            "quarantine_unsupported_encryption_dark_large_rtl",
+            unsupportedEncryption(),
+            dark = true,
+            rtl = true,
+            scrollTo = "quarantine.reopen",
+        )
+
+    /** One group whose stored encryption is unavailable in this version. */
+    private fun unsupportedEncryption() =
+        QuarantinedGroupsUiState(
+            loaded = true,
+            rows = listOf(QuarantinedGroupRow(GROUP, AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE)),
+        )
+
     /** One group quarantined for a failed rewind restore, which offers no Retry. */
     private fun rewindRestore() =
         QuarantinedGroupsUiState(

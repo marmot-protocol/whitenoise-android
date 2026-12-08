@@ -109,11 +109,12 @@ internal fun quarantineGuidance(reason: AppGroupHydrationQuarantineReasonFfi): I
         AppGroupHydrationQuarantineReasonFfi.GROUP_RECORD_LOAD_FAILED -> R.string.quarantine_group_record
         AppGroupHydrationQuarantineReasonFfi.PENDING_COMMIT_RECOVERY_FAILED -> R.string.quarantine_pending_commit
         AppGroupHydrationQuarantineReasonFfi.REWIND_RESTORE_FAILED -> R.string.quarantine_rewind_restore
+        AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE -> R.string.quarantine_unsupported_ciphersuite
     }
 
 /**
  * Whether Retry can help a group quarantined for [reason]. MDK retries a failed rewind restore only when the
- * account reopens, so a retry there always reports the group still quarantined.
+ * account reopens. A group with unsupported encryption needs a runtime that supports its ciphersuite.
  */
 internal fun quarantineRetryable(reason: AppGroupHydrationQuarantineReasonFfi): Boolean =
     when (reason) {
@@ -123,7 +124,9 @@ internal fun quarantineRetryable(reason: AppGroupHydrationQuarantineReasonFfi): 
         AppGroupHydrationQuarantineReasonFfi.GROUP_RECORD_LOAD_FAILED,
         AppGroupHydrationQuarantineReasonFfi.PENDING_COMMIT_RECOVERY_FAILED,
         -> true
-        AppGroupHydrationQuarantineReasonFfi.REWIND_RESTORE_FAILED -> false
+        AppGroupHydrationQuarantineReasonFfi.REWIND_RESTORE_FAILED,
+        AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE,
+        -> false
     }
 
 internal fun quarantineOutcome(outcome: QuarantineRecoveryOutcome): Int =
@@ -202,7 +205,7 @@ private fun LazyListScope.quarantineCallouts(state: QuarantinedGroupsUiState) {
     }
 }
 
-/** One card per quarantined group: Retry where it can help, otherwise the group and how to reopen its account. */
+/** Shows each quarantined group with reason-specific guidance and offers Retry where it can help. */
 private fun LazyListScope.quarantineRows(
     state: QuarantinedGroupsUiState,
     onRecover: (String) -> Unit,
@@ -214,13 +217,19 @@ private fun LazyListScope.quarantineRows(
             SettingsGroup {
                 if (!quarantineRetryable(entry.reason)) {
                     row("reopen") { context ->
+                        val explanation =
+                            if (entry.reason == AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE) {
+                                guidance
+                            } else {
+                                stringResource(R.string.explanation_relays_quarantine_reopen)
+                            }
                         SettingsValue(
                             context,
                             group,
                             guidance,
                             Modifier.testTag("quarantine.reopen"),
                             leading = { SettingsLeadingIcon(R.drawable.ic_gpp_maybe) },
-                            explanation = stringResource(R.string.explanation_relays_quarantine_reopen),
+                            explanation = explanation,
                         )
                     }
                 } else {
