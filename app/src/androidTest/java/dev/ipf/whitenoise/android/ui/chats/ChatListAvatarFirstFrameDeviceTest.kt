@@ -149,10 +149,12 @@ class ChatListAvatarFirstFrameDeviceTest {
     /** Every row with a tier copy draws it on every visible frame; the row without one is seen as a placeholder. */
     @Test
     fun seededRowsDrawTheirPictureOnEveryVisibleFrame() {
-        assertEquals("rows carry a renderable stored avatar", ROWS, controller.items.count { it.selectedAvatarAsset != null })
+        val withAsset = controller.items.count { it.selectedAvatarAsset != null }
+        assertEquals("rows carry a renderable stored avatar", ROWS, withAsset)
         render()
-        assertEquals("the tier holds every seeded key", ROWS - 1, rowKeys().count { ChatRowAvatarPixels.contains(it, edgePx) })
-        assertTrue("the control key is absent from the tier", !ChatRowAvatarPixels.contains(rowKeys()[CONTROL_ROW], edgePx))
+        val held = rowKeys().map { ChatRowAvatarPixels.contains(it, edgePx) }
+        assertEquals("the tier holds every seeded key", ROWS - 1, held.count { it })
+        assertTrue("the control key is absent from the tier", !held[CONTROL_ROW])
         rule.mainClock.autoAdvance = false
         val list = rule.onNodeWithTag("chats.list")
         val stats = Stats()

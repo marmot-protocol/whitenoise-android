@@ -91,7 +91,7 @@ class ChatListScrollAvatarCoverageTest {
     @Test
     fun settledFlingWithHeldReads() = measure("settled_held", Settle.TIMED, holdAfterSettle = true)
 
-    /** As [settledFlingWithHeldReads], after the list was scrolled through once, as by a user who has seen every row. */
+    /** As [settledFlingWithHeldReads], after the list was scrolled through once, as by a user who has seen each row. */
     @Test
     fun seenListFlingWithHeldReads() = measure("seen_held", Settle.PREPARED, holdAfterSettle = true)
 

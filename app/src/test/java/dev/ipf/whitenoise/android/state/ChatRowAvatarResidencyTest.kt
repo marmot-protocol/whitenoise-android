@@ -147,8 +147,9 @@ class ChatRowAvatarResidencyTest {
             runCurrent()
 
             assertTrue("rows with a stored copy fill past the decode range", (0 until 20).all { held(it) })
-            assertEquals("far rows without one wait instead of decoding", emptyList<Int>(), (20 until ROWS).filter(::held))
-            assertEquals("a waiting row is tried once", (20 until ROWS).toList(), attempts.filter { it >= 20 })
+            val far = 20 until ROWS
+            assertEquals("far rows without one wait instead of decoding", emptyList<Int>(), far.filter(::held))
+            assertEquals("a waiting row is tried once", far.toList(), attempts.filter { it >= 20 })
 
             windows.value = ChatRowAvatarWindow(rows, 24, 27, forward = true)
             runCurrent()

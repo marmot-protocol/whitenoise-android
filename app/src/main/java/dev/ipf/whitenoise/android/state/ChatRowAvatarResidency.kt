@@ -39,7 +39,8 @@ internal data class ChatRowAvatarWindow<T>(
  * Keeps row-sized pictures for the rows of [windows] in memory, nearest to the viewport first, so a row has its
  * picture on the first frame it is visible however fast the list moves. A picture comes from the shared decode cache,
  * then this account's display copy on disk, then, for rows near the viewport, MDK's stored bytes, whose decode also
- * writes the display copy for the next start. Stops once [owns] reports that the account, runtime or cache lifetime it started for has ended.
+ * writes the display copy for the next start. Stops once [owns] reports that the account, runtime or cache lifetime
+ * it started for has ended.
  */
 internal suspend fun WhiteNoiseAppState.keepChatRowAvatarsResident(
     accountRef: String,
