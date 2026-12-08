@@ -288,6 +288,25 @@ controller, held-cancellation and process-restart modes work with this explicit
 opt-in. A passing physical fixture does not qualify manual UI flows, real platform
 job lifetime or representative large-file performance.
 
+#### Exact ARM64 app and test APKs
+
+If an exact-source pair is unavailable, dispatch **Android Instrumented Tests**
+on the reviewed internal ref with its full source SHA. The build-only job uses
+the existing isolated Zapstore fixture identity, targets ARM64, and retains
+the app, test APK, MarmotKit lock and SHA-256 manifest in one artifact.
+
+```bash
+gh workflow run android-instrumented.yml --repo marmot-protocol/whitenoise-android \
+  --ref "$REVIEWED_REF" -f physical_fixture_sha="$REVIEWED_SHA"
+```
+
+Check the successful run's full source SHA, then verify `SHA256SUMS` and
+`source-sha.txt` in the downloaded artifact. The hosted debug signer is
+disposable. When it differs from the installed isolated fixture's signer,
+both APKs require the same authorized local fixture signer before an in-place
+update. Record the hosted and installed hashes separately. The install runner
+checks package names, signer parity and the final installed hashes.
+
 #### Physical received-APK gate
 
 `apk_physical_runner.py` drives the same `controller-apk` probe on one explicitly authorized physical device. It has

@@ -19,6 +19,10 @@ name: Android Instrumented Tests
 on:
   workflow_dispatch:
     inputs:
+      physical_fixture_sha:
+        description: Build only the isolated ARM64 attachment fixture APK pair at this full source SHA
+        required: false
+        type: string
       mdk_qualification:
         description: Populated MarmotKit 0.19.0 upgrade, cold restart and both recovery modes
         required: false
@@ -390,17 +394,62 @@ on:
 # Cancel superseded runs on the same ref so a force-push or rapid re-push does
 # not pile up redundant (and expensive) emulator runs.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && inputs.media_startup_trace && 'android-media-startup-trace' || github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && 'android-maestro-pilot' || format('android-instrumented-{0}-{1}-{2}', github.workflow, github.ref, inputs.mdk_preview_qualification && 'mdk-signed-preview' || inputs.mdk_qualification && 'mdk-qualification' || inputs.outbound_share_only && format('outbound-share-{0}', inputs.outbound_share_api) || inputs.range_selection_only && 'range-selection' || inputs.connected_shards && 'sharded' || inputs.responsiveness_only && 'responsiveness' || 'standard') }}
+  group: ${{ inputs.physical_fixture_sha && format('android-physical-attachment-apks-{0}', github.run_id) || github.event_name == 'workflow_dispatch' && inputs.media_startup_trace && 'android-media-startup-trace' || github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && 'android-maestro-pilot' || format('android-instrumented-{0}-{1}-{2}', github.workflow, github.ref, inputs.mdk_preview_qualification && 'mdk-signed-preview' || inputs.mdk_qualification && 'mdk-qualification' || inputs.outbound_share_only && format('outbound-share-{0}', inputs.outbound_share_api) || inputs.range_selection_only && 'range-selection' || inputs.connected_shards && 'sharded' || inputs.responsiveness_only && 'responsiveness' || 'standard') }}
   cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace || inputs.mdk_qualification || inputs.mdk_preview_qualification)) }}
 
 permissions:
   contents: read
 
 jobs:
+  physical-attachment-apks:
+    name: Isolated physical attachment fixture APKs
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.physical_fixture_sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Verify requested source
+        env:
+          REQUESTED_SHA: ${{ inputs.physical_fixture_sha }}
+        run: |
+          [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ && "$REQUESTED_SHA" == "$GITHUB_SHA" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: Assemble the isolated fixture pair
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./gradlew --init-script scripts/media-latency.init.gradle \
+            -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=true \
+            :app:assembleDevZapstoreDebug :app:assembleDevZapstoreDebugAndroidTest --no-daemon
+          shopt -s nullglob
+          app_apks=(app/build/{outputs,intermediates}/apk/devZapstore/debug/*arm64-v8a*.apk)
+          test_apks=(app/build/outputs/apk/androidTest/devZapstore/debug/*.apk)
+          [[ ${#app_apks[@]} == 1 && ${#test_apks[@]} == 1 ]]
+          mkdir build/physical-attachment-apks
+          cp "${app_apks[0]}" build/physical-attachment-apks/app.apk
+          cp "${test_apks[0]}" build/physical-attachment-apks/test.apk
+          cp app/src/main/marmotkit/MARMOT_VERSION build/physical-attachment-apks/
+          cd build/physical-attachment-apks
+          printf '%s\n' "$GITHUB_SHA" > source-sha.txt
+          sha256sum app.apk test.apk MARMOT_VERSION source-sha.txt > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: physical-attachment-apks-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/physical-attachment-apks/
+          if-no-files-found: error
+          retention-days: 7
+
   # Draft PRs boot no emulators; ready_for_review starts the run.
   changes:
     name: Select emulator lanes
-    if: ${{ (!github.event.pull_request.draft && !inputs.mdk_preview_qualification) || (inputs.media_trace_target && inputs.media_trace_target != 'healthy') }}
+    if: ${{ !inputs.physical_fixture_sha && ((!github.event.pull_request.draft && !inputs.mdk_preview_qualification) || (inputs.media_trace_target && inputs.media_trace_target != 'healthy')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -1160,7 +1209,7 @@ jobs:
 
   mdk-signed-preview:
     name: Exact trusted preview upgrade and cold restart
-    if: ${{ (!inputs.media_trace_target || inputs.media_trace_target == 'healthy') && (github.event_name == 'workflow_dispatch' && inputs.mdk_preview_qualification) }}
+    if: ${{ !inputs.physical_fixture_sha && (!inputs.media_trace_target || inputs.media_trace_target == 'healthy') && (github.event_name == 'workflow_dispatch' && inputs.mdk_preview_qualification) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
