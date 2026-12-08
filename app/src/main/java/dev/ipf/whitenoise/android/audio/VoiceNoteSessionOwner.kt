@@ -161,8 +161,8 @@ internal class VoiceNoteSessionOwner(
 
     /**
      * Whether eviction readback could close capture or clear a saved take for the exact chat. Until the draft index
-     * loads, and while the chat's own recovery runs, an earlier process's draft is unknown rather than absent, so the
-     * readback still runs.
+     * loads, and while the chat's own recovery runs, an earlier process's draft is unknown and still needs readback.
+     * During a purge the purge owner handles that take.
      */
     fun hasCaptureOrDraft(key: VoiceNoteKey): Boolean {
         val recorder = controllers[key]
@@ -297,12 +297,13 @@ internal class VoiceNoteSessionOwner(
     /**
      * A draft left by an earlier process for a chat whose recovery has not published; the chat restores it when it
      * binds. Null while the index loads, and while the chat's recovery runs unless the index lists it: callers never
-     * read the store for it.
+     * read the store for it. An active purge owns the take and keeps it unavailable.
      */
     private fun persistedDraft(key: VoiceNoteKey): Boolean? {
         val names = persisted
         val recovering = key in recoveries
         return when {
+            isPurging(key) -> false
             key in recovered && !recovering -> false
             names == null -> null
             chatNames.getOrPut(key) { store.chatName(key) } in names -> true
