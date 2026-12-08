@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageSections.kt",
         "anchor": "fun StorageChatRow(",
         "test_ids": [
+          "CHL-048",
           "SET-049"
         ]
       },

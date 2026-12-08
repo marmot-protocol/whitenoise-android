@@ -184,8 +184,10 @@ private fun cachedDisplayAvatarPixels(key: DisplayAvatarKey): DisplayAvatarPixel
 internal fun ChatListItem.displayAvatarKey(
     accountRef: String?,
     asset: AvatarAssetFfi,
-): DisplayAvatarKey? =
-    durableDisplayAvatarKey(accountRef, foldedId, asset, personPicture = !GroupProjector.ownsGroupPicture(this))
+): DisplayAvatarKey? {
+    val personPicture = !GroupProjector.ownsGroupPicture(this)
+    return durableDisplayAvatarKey(accountRef, foldedId, asset, personPicture)
+}
 
 /** After a memory trim, repopulate the current chat-list window without starting native workers. */
 internal fun WhiteNoiseAppState.refillForegroundDisplayAvatars() {
