@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
@@ -49,13 +51,17 @@ class ShellAppLockLifetimeContractTest {
     @Test
     fun platformUnlockWaitsForTheShellHostToResume() {
         var launches = 0
-        app.withMountedApp(onRequestAppUnlock = { launches++ }) { fixture, _ ->
-            val scenario = composeRule.activityRule.scenario
-            scenario.moveToState(Lifecycle.State.STARTED)
+        val host =
+            object : LifecycleOwner {
+                override val lifecycle =
+                    LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            }
+        app.withMountedApp(onRequestAppUnlock = { launches++ }, shellLifecycle = host) { fixture, _ ->
+            composeRule.runOnIdle { host.lifecycle.currentState = Lifecycle.State.STARTED }
             app.lock(fixture.appState)
             composeRule.runOnIdle { assertEquals(0, launches) }
 
-            scenario.moveToState(Lifecycle.State.RESUMED)
+            composeRule.runOnIdle { host.lifecycle.currentState = Lifecycle.State.RESUMED }
             app.awaitCondition { launches == 1 }
             composeRule.runOnIdle { assertEquals(1, launches) }
         }

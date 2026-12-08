@@ -12,7 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
@@ -39,6 +41,7 @@ internal class MountedContractApp(
     fun withMountedApp(
         fixture: ReturnFixture = ReturnFixture(),
         onRequestAppUnlock: () -> Unit = {},
+        shellLifecycle: LifecycleOwner? = null,
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
         withGlobalSnapshotApply {
@@ -51,7 +54,10 @@ internal class MountedContractApp(
             fixture.appState.setAppInForeground(true)
             composeRule.setContent {
                 if (mounted.value) {
-                    CompositionLocalProvider(LocalWindowLayout provides WindowLayout.fromSize(SINGLE_PANE)) {
+                    CompositionLocalProvider(
+                        LocalWindowLayout provides WindowLayout.fromSize(SINGLE_PANE),
+                        LocalLifecycleOwner provides (shellLifecycle ?: LocalLifecycleOwner.current),
+                    ) {
                         WhiteNoiseTheme {
                             WhiteNoiseApp(
                                 appState = fixture.appState,
