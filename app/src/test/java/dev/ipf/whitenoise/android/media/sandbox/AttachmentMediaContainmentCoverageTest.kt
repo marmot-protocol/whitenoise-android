@@ -54,6 +54,24 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue("transport.retireDomain(domain)" in viewer && "transport.close()" in viewer)
     }
 
+    /**
+     * The platform may decode wider than the requested `ARGB_8888` (a 16-bit PNG becomes `RGBA_F16`, #4891). Every
+     * still decode is normalized before the copy-out, and the copy-out still refuses any other layout.
+     */
+    @Test
+    fun decodedStillsReachTheHostOnlyThroughTheOutputNormalizer() {
+        val service = source("media/sandbox/MediaDecodeService.kt").readText()
+        val operation = service.functionBody("imageOperation")
+        val normalize = operation.indexOf("WorkerBitmapOutput.normalize(bitmap)?.usePixels(")
+        assertTrue("Decoded stills must be normalized before usePixels", normalize >= 0)
+        assertEquals(1, Regex("""\.usePixels\(""").findAll(operation).count())
+        val copyOut = service.functionBody("usePixels")
+        assertTrue(
+            "The copy-out must refuse layouts the host cannot read",
+            copyOut.indexOf("WorkerBitmapOutput.accepts(this)") in 0 until copyOut.indexOf("copyPixelsToBuffer"),
+        )
+    }
+
     /** Attachment Entry Points Cannot Instantiate Privileged Compressed Parsers. */
     @Test
     fun attachmentEntryPointsCannotInstantiatePrivilegedCompressedParsers() {

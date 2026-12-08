@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -137,10 +139,29 @@ internal class ProfileAccountRevisions(
     }
 }
 
-/** Global and per-account profile revisions that Compose reads to invalidate profile projections. */
+/**
+ * Global and per-account profile revisions that Compose reads to invalidate profile projections.
+ *
+ * [bump] is main-thread confined. The first bump of a burst advances [global] at once; later bumps in the same
+ * main-looper turn only mark it pending, and one posted flush applies a single trailing increment. A burst of N
+ * hydration completions therefore recomposes global readers O(1) times and the final state always advances after
+ * the last completion. Per-account revisions are never deferred, so narrowly keyed readers update immediately.
+ */
 internal class ProfileRevisions(
     maxAccounts: Int,
+    private val postToMain: (Runnable) -> Unit = MainLooperPost,
 ) {
+    private var burstOpen = false
+    private var trailingPending = false
+    private val flushBurst =
+        Runnable {
+            burstOpen = false
+            if (trailingPending) {
+                trailingPending = false
+                global += 1
+            }
+        }
+
     // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
     var global by mutableIntStateOf(0)
         private set
@@ -159,8 +180,14 @@ internal class ProfileRevisions(
 
     /** One profile changed: advances the global revision and that account's revision. */
     fun bump(accountIdHex: String) {
-        global += 1
         accounts.bump(accountIdHex)
+        if (burstOpen) {
+            trailingPending = true
+            return
+        }
+        global += 1
+        burstOpen = true
+        postToMain(flushBurst)
     }
 
     /** Invalidates every profile-keyed projection after a cache or nickname reset. */
@@ -171,4 +198,9 @@ internal class ProfileRevisions(
         global += 1
         accounts.reset()
     }
+}
+
+private val MainLooperPost: (Runnable) -> Unit by lazy {
+    val handler = Handler(Looper.getMainLooper())
+    ({ task -> handler.post(task) })
 }

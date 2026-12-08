@@ -109,92 +109,77 @@ internal suspend fun MarmotInterface.admitLocalSend(
     }
 }
 
-/** Upload outcome plus any token-bound admission completed by the same native call. */
+/** Upload outcome, or the send MDK already owns under the send's token. */
 internal data class DurableComposerMediaUpload(
     val upload: MediaUploadResultFfi,
     val acceptance: SendSummaryFfi?,
     val recoveredWithoutUpload: Boolean,
     // The draft revision stored draft files uploaded under; their admission must use it.
     val draftRevision: MessageDraftRevisionFfi? = null,
+    // No draft described this upload as it started, so its admission leaves every draft alone.
+    val admitsWithoutDraft: Boolean = false,
 )
 
 /**
- * Uses draft admission when MDK owns matching staged bytes, otherwise asks the
- * token-aware upload call to admit draft-less non-reply voice notes and contact cards.
- * Captured replies and explicit composer selections upload separately from their native admission.
+ * Uploads a composer send's attachments under [token] and admits nothing. Admission is a separate, short call under
+ * the group commit lock once the references exist, so the network transfer never holds that lock (#4900). MarmotKit
+ * accepts the message only after its upload either way, so the separate call loses no durability. Unless the send has
+ * [preparedAdmission], a prepared selection or a captured reply, the upload notes as it starts whether a non-reply
+ * draft describes it: only then may its admission consume a draft, so a draft saved during the upload is never taken.
  */
-internal suspend fun MarmotInterface.uploadOrAdmitComposerMediaWithToken(
+internal suspend fun MarmotInterface.uploadComposerMediaWithToken(
     account: String,
     group: String,
     request: MediaUploadRequestFfi,
     token: String,
-    forceUploadOnly: Boolean = false,
+    preparedAdmission: Boolean,
 ): DurableComposerMediaUpload {
-    require(!request.send) { "controller request must begin as upload-only" }
-    return uploadOrAdmitComposerSubmission(
-        account = account,
-        group = group,
-        token = token,
-        forceUploadOnly = forceUploadOnly,
-        descriptors = request.attachments.map { it.fileName to it.mediaType },
-    ) { send -> uploadMediaWithClientToken(account, group, request.copy(send = send), token) }
+    require(!request.send) { "composer uploads admit separately" }
+    val descriptors = request.attachments.map { it.fileName to it.mediaType }
+    val draftless = !preparedAdmission && !draftDescribesComposerUpload(account, group, descriptors)
+    return uploadOnly(uploadMediaWithClientToken(account, group, request, token), draftless)
 }
 
 /**
- * File-backed twin of [uploadOrAdmitComposerMediaWithToken] with the same draft and admission rules.
- * MDK snapshots every source path before its first upload; [control] cancels that work before admission.
- * Captured replies never reach this path because native reply drafts hold attachment bytes.
+ * File-backed twin of [uploadComposerMediaWithToken], with the same draft rule. MDK snapshots every source path before
+ * its first upload, and [control] cancels that work. Captured replies never reach this path: native reply drafts hold
+ * attachment bytes.
  */
-@Suppress("LongParameterList") // The cancellable file transfer and its admission policy travel with the token.
-internal suspend fun MarmotInterface.uploadOrAdmitComposerMediaFilesWithToken(
+@Suppress("LongParameterList") // The cancellable file transfer and its admission rule travel with the token.
+internal suspend fun MarmotInterface.uploadComposerMediaFilesWithToken(
     account: String,
     group: String,
     request: MediaFileUploadRequestFfi,
     control: MediaFileTransferControlFfi,
     token: String,
-    forceUploadOnly: Boolean = false,
+    preparedAdmission: Boolean,
 ): DurableComposerMediaUpload {
-    require(!request.send) { "controller request must begin as upload-only" }
-    return uploadOrAdmitComposerSubmission(
-        account = account,
-        group = group,
-        token = token,
-        forceUploadOnly = forceUploadOnly,
-        descriptors = request.attachments.map { it.fileName to it.mediaType },
-    ) { send -> uploadMediaFilesWithClientToken(account, group, request.copy(send = send), control, token) }
+    require(!request.send) { "composer uploads admit separately" }
+    val descriptors = request.attachments.map { it.fileName to it.mediaType }
+    val draftless = !preparedAdmission && !draftDescribesComposerUpload(account, group, descriptors)
+    return uploadOnly(uploadMediaFilesWithClientToken(account, group, request, control, token), draftless)
 }
 
-/**
- * Shared admission rule: recover a submission MDK already owns, keep a matching non-reply draft
- * upload-only for revision-safe publication, and otherwise require the upload call to admit the send.
- */
-private suspend fun MarmotInterface.uploadOrAdmitComposerSubmission(
+/** The upload of [submission], which must not have admitted a message. */
+private fun uploadOnly(
+    submission: MediaUploadSubmissionFfi,
+    admitsWithoutDraft: Boolean,
+): DurableComposerMediaUpload {
+    check(submission.acceptance == null) { "upload-only media preparation unexpectedly admitted a message" }
+    return DurableComposerMediaUpload(
+        upload = submission.upload,
+        acceptance = null,
+        recoveredWithoutUpload = false,
+        admitsWithoutDraft = admitsWithoutDraft,
+    )
+}
+
+/** A send MDK already owns under [token], as the upload outcome its retry records, or null when there is none. */
+internal fun MarmotInterface.ownedComposerUpload(
     account: String,
     group: String,
     token: String,
-    forceUploadOnly: Boolean,
-    descriptors: List<Pair<String, String>>,
-    upload: suspend (send: Boolean) -> MediaUploadSubmissionFfi,
-): DurableComposerMediaUpload {
-    recoveredLocalSend(account, group, token)?.let { recovered -> return recoveredComposerUpload(recovered) }
-    val draftBacked =
-        forceUploadOnly ||
-            selectedDraftOrNull(account, group)
-                ?.draft
-                ?.let { it.replyToMessageIdHex == null && draftDescribesUpload(it, descriptors) } == true
-    val submission = upload(!draftBacked)
-    val acceptance =
-        submission.acceptance?.also {
-            check(it.clientToken == token) { "media acceptance changed the caller token" }
-        }
-    check(draftBacked || acceptance != null) { "draft-less media upload was not admitted" }
-    check(!draftBacked || acceptance == null) { "upload-only draft preparation unexpectedly admitted a message" }
-    return DurableComposerMediaUpload(
-        upload = submission.upload,
-        acceptance = acceptance?.let { pendingLocalSend(listOf(it.messageIdHex)) },
-        recoveredWithoutUpload = false,
-    )
-}
+): DurableComposerMediaUpload? = recoveredLocalSend(account, group, token)?.let(::recoveredComposerUpload)
 
 /**
  * The outcome for a submission MDK already owns. The completed native send owns its projection, but an interrupted

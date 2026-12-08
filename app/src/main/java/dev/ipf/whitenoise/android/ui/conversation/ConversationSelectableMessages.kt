@@ -95,16 +95,17 @@ private fun selectableMessageProjection(
     val messageId = record.messageIdHex
     val deleted = item.projected?.deleted == true || messageId in controller.deletedMessageIds
     val deleteCapability = controller.deleteCapabilityFor(record, alreadyDeleted = deleted)
+    // A pending send joins a batch so its accepted text can be forwarded (#2794), while a
+    // sent message with an edit in flight stays out of selection as before.
+    val committedMessage =
+        item.status == MessageStatus.Received ||
+            item.status == MessageStatus.Sent ||
+            item.isPendingSend
     if (
         !isBatchSelectableMessage(
             messageId = messageId,
             userVisibleMessage = MessageProjector.isChatKind(record.kind),
-            // A pending send joins a batch so its accepted text can be forwarded (#2794), while a
-            // sent message with an edit in flight stays out of selection as before.
-            committedMessage =
-                item.status == MessageStatus.Received ||
-                    item.status == MessageStatus.Sent ||
-                    item.isPendingSend,
+            committedMessage = committedMessage,
             projectedDeleted = item.projected?.deleted == true,
             deletedMessageIds = controller.deletedMessageIds,
             canRemovePlaceholder = deleteCapability.canDeleteForMe && !controller.group.pendingConfirmation,

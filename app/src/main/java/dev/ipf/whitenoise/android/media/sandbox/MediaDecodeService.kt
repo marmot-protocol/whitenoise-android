@@ -175,7 +175,7 @@ class MediaDecodeService : Service() {
                     )
                 else -> null
             } ?: return response
-        bitmap.usePixels(output, data.getInt("edge"), response)
+        WorkerBitmapOutput.normalize(bitmap)?.usePixels(output, data.getInt("edge"), response)
         return response
     }
 
@@ -207,8 +207,7 @@ class MediaDecodeService : Service() {
         response: Bundle,
     ) {
         try {
-            val alphaSupported = !hasAlpha() || isPremultiplied
-            if (config != Bitmap.Config.ARGB_8888 || rowBytes != width * Int.SIZE_BYTES || !alphaSupported) return
+            if (!WorkerBitmapOutput.accepts(this)) return
             val count = MediaDecodePolicy.pixelBytes(width, height, edge, output.size) ?: return
             val buffer = output.mapReadWrite()
             try {

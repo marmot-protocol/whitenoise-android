@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerUploadCommitLock.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Composer media uploads run outside the chat's commit lock, so other sends and Cancel never wait for them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerUploadCommitLock.kt",
+        "anchor": "internal suspend fun ConversationController.uploadOutsideCommitLock(",
+        "test_ids": [
+          "MED-085"
+        ]
+      },
+      {
+        "surface": "A composer file transfer that never starts fails after a bound so Retry can upload again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerUploadCommitLock.kt",
+        "anchor": "internal suspend fun <T> RetainedMediaUpload.boundedTransfer(",
+        "test_ids": [
+          "MED-085"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

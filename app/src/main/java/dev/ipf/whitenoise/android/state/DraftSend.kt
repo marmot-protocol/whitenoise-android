@@ -168,6 +168,16 @@ internal fun draftDescribesUpload(
             descriptor.fileName == upload.first && descriptor.mediaType == upload.second
         }
 
+/** Whether the selected non-reply draft holds exactly these ordered (file name, media type) uploads. */
+internal fun MarmotInterface.draftDescribesComposerUpload(
+    accountRef: String,
+    groupIdHex: String,
+    descriptors: List<Pair<String, String>>,
+): Boolean =
+    selectedDraftOrNull(accountRef, groupIdHex)
+        ?.draft
+        ?.let { it.replyToMessageIdHex == null && draftDescribesUpload(it, descriptors) } == true
+
 @Suppress("SwallowedException") // Each caller handles an unavailable selected draft at its send boundary.
 internal fun MarmotInterface.selectedDraftOrNull(
     accountRef: String,

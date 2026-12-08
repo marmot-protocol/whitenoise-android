@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
@@ -35,6 +36,8 @@ import dev.ipf.marmotkit.MediaUploadSubmissionFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
@@ -73,6 +76,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
 import dev.ipf.whitenoise.android.ui.conversation.revealSentAtLiveTail
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +94,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -107,8 +112,12 @@ import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -1243,9 +1252,10 @@ private fun projectedMediaMessage(
 )
 
 /** Builds a single account owner with process-local drafts and no real relay connection. */
-internal fun mediaSendReconciliationAppState() =
+internal fun mediaSendReconciliationAppState(marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO) =
     WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
+        marmotIoDispatcher = marmotIoDispatcher,
         draftStore = DraftStore(TestDraftPersistence()),
         accountIdHexResolver = { ACCOUNT_ID },
         accounts =
@@ -1530,7 +1540,8 @@ private fun assertDraftlessMediaUsesTokenBoundNativeAdmission(
     assertEquals(1, calls.count { it == "uploadMediaWithClientToken" })
     assertFalse(calls.contains("sendMediaAttachments"))
     assertEquals(replyTarget != null, calls.contains("sendMessageDraftWithClientToken"))
-    assertEquals(replyTarget == null, uploadedRequest?.send)
+    assertEquals(replyTarget == null, calls.contains("sendPreparedMediaWithClientToken"))
+    assertEquals("the upload itself never admits", false, uploadedRequest?.send)
     assertEquals(replyTarget, MessageProjector.replyTargetMessageId(controller.timeline.single().record))
     if (replyTarget != null) assertEquals("newer-poll", controller.replyingTo?.messageIdHex)
     assertEquals(mediaType, uploadedRequest?.attachments?.single()?.mediaType)
@@ -1576,9 +1587,12 @@ private fun mediaAdmissionBoundary(
                 onUpload(request)
                 MediaUploadSubmissionFfi(
                     upload = MediaUploadResultFfi(listOf(MediaUploadAttachmentResultFfi(reference, 4uL)), null),
-                    acceptance =
-                        if (replyTarget == null) LocalSendAcceptanceFfi(token, CONFIRMED_MESSAGE_ID) else null,
+                    acceptance = if (request.send) LocalSendAcceptanceFfi(token, CONFIRMED_MESSAGE_ID) else null,
                 )
+            }
+            "sendPreparedMediaWithClientToken" -> {
+                assertEquals("a draft-less send consumes no draft", null, args!![5])
+                LocalSendAcceptanceFfi(args[4] as String, CONFIRMED_MESSAGE_ID)
             }
             else -> error("Unexpected Marmot call: $name")
         }
@@ -1787,20 +1801,13 @@ class ConversationFileBackedMediaSendTest {
             }
         }
 
-    /** Cancel stops a running transfer before admission, settles the row as cancelled and deletes the pick. */
-    @Test
-    fun cancelStopsARunningTransferBeforeAdmission() = assertCancelStopsRunningTransfer(holdCommitLock = false)
-
     /**
-     * The production transfer holds the group commit lock that Cancel also needs. Cancel must reach the
-     * transfer before waiting for that lock, or the two would wait on each other for the whole upload.
+     * Runs one file-backed send until its transfer is running, then cancels it through the bubble's delete: Cancel
+     * stops the transfer before admission, settles the row as cancelled and deletes the pick.
      */
-    @Test
-    fun cancelReachesATransferThatHoldsTheCommitLock() = assertCancelStopsRunningTransfer(holdCommitLock = true)
-
-    /** Runs one file-backed send until its transfer is running, then cancels it through the bubble's delete. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun assertCancelStopsRunningTransfer(holdCommitLock: Boolean) =
+    @Test
+    fun cancelStopsARunningTransferBeforeAdmission() =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val state = mediaSendReconciliationAppState()
@@ -1817,13 +1824,7 @@ class ConversationFileBackedMediaSendTest {
                 error("media transfer cancelled")
             }
             val controller =
-                fileBackedController(state, publish = { published = true }) { _, register ->
-                    if (holdCommitLock) {
-                        state.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { transfer(register) }
-                    } else {
-                        transfer(register)
-                    }
-                }
+                fileBackedController(state, publish = { published = true }) { _, register -> transfer(register) }
             try {
                 controller.retryMembers()
                 val send = launch { controller.sendAttachments(listOf(video), null) }
@@ -2524,3 +2525,307 @@ private suspend fun awaitPhotoQueuedOrSettled(state: WhiteNoiseAppState): Collec
         .firstOrNull { it.id == "photo" }
         ?.state
 }
+
+/**
+ * A composer upload keeps its Blossom transfer outside the chat's group commit lock (#4900): other sends take the
+ * lock while the bytes are on the network, and Cancel returns at once instead of waiting for the upload to end.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
+class ComposerUploadCommitLockTest {
+    /** While a draft-less voice note uploads, another commit for the chat (a text send, a reaction) takes the lock. */
+    @Test
+    fun inMemoryUploadLeavesTheCommitLockFreeWhileOnTheNetwork() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                fixture.whileUploading(this) {
+                    val tookLock =
+                        withTimeoutOrNull(COMMIT_LOCK_WAIT_MILLIS) {
+                            fixture.appState.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { true }
+                        }
+                    assertEquals("another send must not wait for the upload", true, tookLock)
+                }
+                assertEquals(1, fixture.calls.count { it == "sendPreparedMediaWithClientToken" })
+                assertEquals(MessageStatus.Pending, fixture.status())
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * While a voice note's bytes are on the network, a text message is durably accepted and a reaction on another
+     * message is published, both before the voice note is admitted (#4900). Native calls run on the test scheduler,
+     * so the bound measures waiting behind the upload, not a slow worker thread.
+     */
+    @Test
+    fun aTextAndAReactionDuringTheUploadGoOutAtOnce() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture(UnconfinedTestDispatcher(testScheduler))
+            applyProjection(fixture.controller, reactionTargetMessage())
+            val target = fixture.controller.timeline.single { it.record.messageIdHex == REACTION_TARGET_ID }
+            try {
+                fixture.whileUploading(this) {
+                    var durable = false
+                    val sent =
+                        withTimeoutOrNull(COMMIT_LOCK_WAIT_MILLIS) {
+                            fixture.controller.send("on its way", onDurablyAccepted = { durable = true })
+                            fixture.controller.toggleReaction("👍", target.record)
+                            true
+                        }
+                    assertEquals("the text and reaction must not wait for the upload", true, sent)
+                    assertTrue("the text is durably accepted", durable)
+                    assertTrue("the reaction is published", "reactToMessage" in fixture.calls)
+                    assertFalse("the voice note still uploads", "sendPreparedMediaWithClientToken" in fixture.calls)
+                }
+                assertEquals(1, fixture.calls.count { it == "sendPreparedMediaWithClientToken" })
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * Switching accounts while a voice note's bytes are on the network cancels the send, as the switch retires the
+     * media session: the late upload is admitted for neither account (#4900).
+     */
+    @Test
+    fun anAccountSwitchDuringTheUploadAdmitsNothing() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                val send = async { fixture.controller.uploadQueued(fixture.seeded) }
+                val upload = fixture.parked.await()
+                fixture.appState.switchMediaSessionForTest("bob")
+                upload.finish()
+                send.join()
+
+                assertTrue("the switch cancels the send", send.isCancelled)
+                assertFalse("nothing is admitted", "sendPreparedMediaWithClientToken" in fixture.calls)
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Cancel on an in-memory upload still on the network returns at once, and its late return admits nothing. */
+    @Test
+    fun cancellingAnUploadOnTheNetworkReturnsAtOnceAndAdmitsNothing() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                fixture.whileUploading(this) {
+                    val pending = fixture.pendingRecord()
+                    val cancelled =
+                        withTimeoutOrNull(COMMIT_LOCK_WAIT_MILLIS) {
+                            fixture.controller.deleteMessage(pending, presentFailure = false)
+                        }
+                    assertEquals("Cancel must not wait for the upload", true, cancelled)
+                    assertEquals(emptyList<TimelineMessage>(), fixture.controller.timeline)
+                }
+                assertFalse(fixture.calls.contains("sendPreparedMediaWithClientToken"))
+                assertEquals(emptyList<TimelineMessage>(), fixture.controller.timeline)
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * A draft-less voice note is admitted as its own snapshot even when, during its upload, the draft comes to hold
+     * an attachment of the same name and type: that newer draft is neither saved over nor consumed.
+     */
+    @Test
+    fun aDraftSavedDuringADraftlessUploadIsLeftAlone() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                fixture.whileUploading(this) { fixture.draft.set(describingDraft(fixture.reference)) }
+
+                assertEquals(1, fixture.calls.count { it == "sendPreparedMediaWithClientToken" })
+                val draftWrites =
+                    fixture.calls.filter { it.startsWith("saveMessageDraft") || it.startsWith("sendMessageDraft") }
+                assertEquals("the newer draft is neither saved over nor consumed", emptyList<String>(), draftWrites)
+                assertEquals(MessageStatus.Pending, fixture.status())
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+}
+
+/** Virtual time a lock taker waits before the test calls it blocked behind the upload. */
+private const val COMMIT_LOCK_WAIT_MILLIS = 5_000L
+
+/** The message id MDK gives the text the test sends during the upload. */
+private val TEXT_MESSAGE_ID = "7e".repeat(32)
+
+/** A confirmed message the test reacts to during the upload, and the id MDK gives that reaction. */
+private val REACTION_TARGET_ID = "5a".repeat(32)
+private val REACTION_MESSAGE_ID = "5b".repeat(32)
+
+/** The confirmed, received text message the reaction targets. */
+private fun reactionTargetMessage(): TimelineMessageRecordFfi =
+    requireNotNull(projectedTimelineMessage(timelineAppMessage(REACTION_TARGET_ID)).projected)
+        .copy(groupIdHex = GROUP_ID)
+
+/** A controller with one queued draft-less voice note whose native upload parks until the test finishes it. */
+private class ParkedUploadFixture(
+    val appState: WhiteNoiseAppState,
+    val controller: ConversationController,
+    val seeded: ConversationController.QueuedAttachmentSend,
+    val calls: MutableList<String>,
+    val parked: CompletableDeferred<ParkedNativeUpload>,
+    val reference: MediaAttachmentReferenceFfi,
+    val draft: AtomicReference<SelectedMessageDraftFfi?>,
+) {
+    /** The status of the send's single bubble. */
+    fun status(): MessageStatus = controller.timeline.single().status
+
+    /** The record of the send's single bubble. */
+    fun pendingRecord(): AppMessageRecordFfi = controller.timeline.single().record
+}
+
+/** A non-reply draft whose single attachment has [reference]'s name and type, as a newly staged one would. */
+private fun describingDraft(reference: MediaAttachmentReferenceFfi): SelectedMessageDraftFfi {
+    val attachment =
+        SelectedMessageDraftAttachmentFfi(
+            "newer",
+            reference.fileName,
+            reference.mediaType,
+            4uL,
+            null,
+            null,
+            null,
+            emptyList(),
+        )
+    return SelectedMessageDraftFfi(
+        mediaReplyRevisionStub(),
+        SelectedMessageDraftContentFfi(GROUP_ID, "", null, listOf(attachment), 1L, 1L),
+    )
+}
+
+/**
+ * Starts the queued send, waits until its native upload is parked on the network, and runs [whileParked] meanwhile.
+ * The upload then finishes, even when [whileParked] fails, and this waits for the send so it never hangs the test.
+ */
+private suspend fun ParkedUploadFixture.whileUploading(
+    scope: CoroutineScope,
+    whileParked: suspend () -> Unit,
+) {
+    val send = scope.async { controller.uploadQueued(seeded) }
+    val upload = parked.await()
+    try {
+        whileParked()
+    } finally {
+        upload.finish()
+        send.await()
+    }
+}
+
+/**
+ * Builds a [ParkedUploadFixture] on the production upload and admission path, with no uploader or publisher seam.
+ * [marmotIoDispatcher] runs native calls, the test scheduler's when a test times them on virtual time.
+ */
+private suspend fun parkedUploadFixture(marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO): ParkedUploadFixture {
+    val calls = CopyOnWriteArrayList<String>()
+    val parked = CompletableDeferred<ParkedNativeUpload>()
+    val draft = AtomicReference<SelectedMessageDraftFfi?>(null)
+    val reference = mediaReference().copy(fileName = "voice-note.ogg", mediaType = "audio/ogg")
+    val appState = mediaSendReconciliationAppState(marmotIoDispatcher)
+    WhiteNoiseAppState::class.java
+        .getDeclaredField("marmotRuntime")
+        .apply { isAccessible = true }
+        .set(appState, AppMarmotRuntime("test", parkingUploadBoundary(reference, calls, parked, draft)))
+    val controller =
+        ConversationController(
+            appState = appState,
+            initialGroup = group(),
+            initialMemberSnapshot = memberSnapshot(),
+            groupRosterReader = { _, _ -> authoritativeRoster() },
+            mediaImetaTagsBuilder = { _, _, _ -> listOf(mediaImetaTag()) },
+            markdownParser = { emptyMarkdownDocument() },
+        )
+    controller.retryMembers()
+    assertTrue("The fixture must admit media before testing its upload", controller.canSendMessages)
+    val seeded =
+        checkNotNull(
+            controller.queueAttachments(
+                listOf(PendingAttachment(byteArrayOf(1, 2, 3, 4), reference.mediaType, reference.fileName)),
+                caption = null,
+                replyTarget = null,
+            ),
+        )
+    return ParkedUploadFixture(appState, controller, seeded, calls, parked, reference, draft)
+}
+
+/** A native upload parked on the network; [finish] returns its references the way MDK's upload call would. */
+private class ParkedNativeUpload(
+    private val caller: Continuation<Any?>,
+    private val submission: MediaUploadSubmissionFfi,
+) {
+    private val finished = AtomicBoolean(false)
+
+    /** Resumes the suspended upload call with its result, once; later calls do nothing. */
+    fun finish() {
+        if (finished.compareAndSet(false, true)) caller.resumeWith(Result.success(submission))
+    }
+}
+
+/**
+ * The native boundary of a non-reply composer send whose selected draft is [draft], none at first. Its upload suspends
+ * until the test finishes it, as a slow Blossom transfer would, and admits the message only when asked to
+ * (`send = true`), as MDK does.
+ */
+private fun parkingUploadBoundary(
+    reference: MediaAttachmentReferenceFfi,
+    calls: MutableList<String>,
+    parked: CompletableDeferred<ParkedNativeUpload>,
+    draft: AtomicReference<SelectedMessageDraftFfi?>,
+): MarmotInterface =
+    Proxy.newProxyInstance(
+        MarmotInterface::class.java.classLoader,
+        arrayOf(MarmotInterface::class.java),
+    ) { proxy, method, args ->
+        val name = method.name.substringBefore('-')
+        calls += name
+        when (name) {
+            "toString" -> "parking-upload-boundary"
+            "hashCode" -> System.identityHashCode(proxy)
+            "equals" -> proxy === args?.firstOrNull()
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            "localSendStatus" -> null
+            "selectedMessageDraft" -> draft.get()
+            "uploadMediaWithClientToken" -> {
+                val request = args!![2] as MediaUploadRequestFfi
+                val token = args[3] as String
+                val upload = MediaUploadResultFfi(listOf(MediaUploadAttachmentResultFfi(reference, 4uL)), null)
+                val acceptance = if (request.send) LocalSendAcceptanceFfi(token, CONFIRMED_MESSAGE_ID) else null
+
+                @Suppress("UNCHECKED_CAST")
+                val caller = args.last() as Continuation<Any?>
+                parked.complete(ParkedNativeUpload(caller, MediaUploadSubmissionFfi(upload, acceptance)))
+                COROUTINE_SUSPENDED
+            }
+            "sendPreparedMediaWithClientToken" -> {
+                assertNull("a draft-less send consumes no draft", args!![5])
+                LocalSendAcceptanceFfi(args[4] as String, CONFIRMED_MESSAGE_ID)
+            }
+            "sendTextWithClientToken" -> LocalSendAcceptanceFfi(args!![3] as String, TEXT_MESSAGE_ID)
+            "reactToMessage" ->
+                SendSummaryFfi(
+                    published = 1u,
+                    messageIds = listOf(REACTION_MESSAGE_ID),
+                    acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
+                    maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
+                )
+            else -> error("Unexpected Marmot call: $name")
+        }
+    } as MarmotInterface
