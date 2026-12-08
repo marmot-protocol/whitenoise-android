@@ -59,7 +59,8 @@ class ConversationEmojiSourcesTest {
                 assertEquals(1, reads)
 
                 controller.timeline = listOf(row(builtin))
-                assertTrue(controller.conversationEmojiSources(controller.emojiSourceRows(texts), definitions).isEmpty())
+                val remaining = controller.conversationEmojiSources(controller.emojiSourceRows(texts), definitions)
+                assertTrue(remaining.isEmpty())
                 assertTrue(definitions.isEmpty())
             }
         }
