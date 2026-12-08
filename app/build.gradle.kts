@@ -1228,10 +1228,7 @@ tasks.withType<Detekt>().matching { it.name == "detektDevZapstoreDebug" }.config
     buildUponDefaultConfig.set(false)
     config.setFrom(typeResolvedDetektConfig)
     baseline.set(typeResolvedDetektBaseline)
-    if (typeResolvedDetektProbes) {
-        source(rootProject.file("config/detekt/type-resolved-probes"))
-        debug.set(true)
-    }
+    if (typeResolvedDetektProbes) source(rootProject.file("config/detekt/type-resolved-probes"))
 }
 tasks.withType<DetektCreateBaselineTask>().matching { it.name == "detektBaselineDevZapstoreDebug" }.configureEach {
     buildUponDefaultConfig.set(false)
@@ -1240,7 +1237,7 @@ tasks.withType<DetektCreateBaselineTask>().matching { it.name == "detektBaseline
 }
 // The plugin sets each variant task's compile classpath when it links the task, so the generated classes come after.
 afterEvaluate {
-    tasks.named<Detekt>("detektDevZapstoreDebug") { classpath.from(typeResolvedDetektGeneratedClasses) }
+    tasks.named<Detekt>("detektDevZapstoreDebug") { libraries.from(typeResolvedDetektGeneratedClasses) }
     tasks.named<DetektCreateBaselineTask>("detektBaselineDevZapstoreDebug") {
         classpath.from(typeResolvedDetektGeneratedClasses)
     }
