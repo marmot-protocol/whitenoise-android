@@ -114,7 +114,8 @@ internal object ConversationWidgets {
         val generation = state?.runtimeGeneration
         val accounts = availableAccounts(state, keyguard)
         if (state == null || generation == null || accounts == null) {
-            redactWhile(context, manager, ids) { refreshEpoch.get() == epoch }
+            // Blanks only while this refresh still owns the widgets, so a newer refresh's draw is never erased.
+            synchronized(drawLock) { if (refreshEpoch.get() == epoch) redactWidgets(context, manager, ids) }
             return@withContext
         }
         val refresh =
@@ -142,14 +143,6 @@ internal object ConversationWidgets {
             }
         }
     }
-
-    /** Blanks [ids] only if [owns] still holds under the draw lock, so a newer refresh's draw is never erased. */
-    private inline fun redactWhile(
-        context: Context,
-        manager: AppWidgetManager,
-        ids: IntArray,
-        owns: () -> Boolean,
-    ) = synchronized(drawLock) { if (owns()) redactWidgets(context, manager, ids) }
 
     /** Account labels the widget may read, or null when locked, slow or failing. Cancellation propagates. */
     internal suspend fun availableAccounts(
@@ -185,14 +178,18 @@ internal object ConversationWidgets {
         if (!refreshContextCurrent(refresh)) return
         if (choice == null || !canRefresh(id, choice, refresh)) {
             // Forgetting a departed choice suspends, and a newer refresh may have drawn this widget meanwhile.
-            redactWhile(context, refresh.manager, intArrayOf(id)) { refreshContextCurrent(refresh) }
+            synchronized(drawLock) {
+                if (refreshContextCurrent(refresh)) redactWidgets(context, refresh.manager, intArrayOf(id))
+            }
             return
         }
         val accounts = refresh.accounts
         val result = readWidgetRows(refresh.state, choice, accounts)
         currentCoroutineContext().ensureActive()
         if (result == null) {
-            redactWhile(context, refresh.manager, intArrayOf(id)) { refreshEpoch.get() == refresh.epoch }
+            synchronized(drawLock) {
+                if (refreshEpoch.get() == refresh.epoch) redactWidgets(context, refresh.manager, intArrayOf(id))
+            }
         }
         if (result != null && refreshCurrent(id, choice, refresh)) {
             val height =
@@ -260,6 +257,24 @@ internal object ConversationWidgets {
         val epoch: Long,
         val generation: Int,
     )
+
+    /** Reads [choice]'s rows from native chat-list windows, closing every window it opens. */
+    internal suspend fun loadRows(
+        state: WhiteNoiseAppState,
+        choice: ConversationWidgetChoice,
+        accounts: Set<String>,
+    ): List<ConversationWidgetRow> =
+        widgetAccountRows(choice, accounts) { account ->
+            var handle: ChatListWindowSubscription? = null
+            try {
+                state.marmotIo {
+                    handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
+                    widgetWindowRows(account, choice.unreadOnly, FfiChatListWindowHandle(checkNotNull(handle)))
+                }
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
+            }
+        }
 }
 
 /**
@@ -283,30 +298,13 @@ private suspend fun readWidgetRows(
     accounts: Set<String>,
 ): List<ConversationWidgetRow>? =
     try {
-        withTimeout(WIDGET_READ_TIMEOUT_MS) { loadRows(state, choice, accounts) }
+        withTimeout(WIDGET_READ_TIMEOUT_MS) { ConversationWidgets.loadRows(state, choice, accounts) }
     } catch (_: TimeoutCancellationException) {
         null
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
         null
-    }
-
-private suspend fun loadRows(
-    state: WhiteNoiseAppState,
-    choice: ConversationWidgetChoice,
-    accounts: Set<String>,
-): List<ConversationWidgetRow> =
-    widgetAccountRows(choice, accounts) { account ->
-        var handle: ChatListWindowSubscription? = null
-        try {
-            state.marmotIo {
-                handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
-                widgetWindowRows(account, choice.unreadOnly, FfiChatListWindowHandle(checkNotNull(handle)))
-            }
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
-        }
     }
 
 /** The ids of every conversation widget on the launcher, a Binder call that any thread may make. */
