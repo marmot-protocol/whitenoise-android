@@ -134,6 +134,39 @@ class ConversationJumpToNewestPagingCoverageTest {
     }
 
     /**
+     * A tap whose reader took over before it would wait for a page in flight ends at once, without waiting for that
+     * page to answer (#4918).
+     */
+    @Test
+    fun aTakeoverBeforeTheWaitEndsTheTapWithoutWaitingForThePage() {
+        val (conversation, subscription) = parkedConversation()
+        subscription.latestReplies += null
+        val pageHeld = CompletableDeferred<Unit>()
+        val releasePage = CompletableDeferred<Unit>()
+        subscription.beforeBackwardsReply = {
+            pageHeld.complete(Unit)
+            releasePage.await()
+        }
+        val guard = conversation.timelineSubscriptionActiveCallMutex
+        runBlocking { guard.lock() }
+        val asks = AtomicInteger()
+        // The tap asks for its return and for its page while wanted, then finds the reader taken over at the wait.
+        val wanted = { asks.incrementAndGet() <= 2 }
+        val jump = scope.async(start = UNDISPATCHED) { conversation.loadToNewestEdge(stillWanted = wanted) }
+        val page = scope.launch(Dispatchers.Main, UNDISPATCHED) { conversation.loadOlderTimelinePage() }
+        check(conversation.isLoadingPage && guard.isLocked) { "the page must be queued behind the tap" }
+        guard.unlock()
+        awaitConversationCondition { pageHeld.isCompleted && jump.isCompleted }
+        assertFalse(page.isCompleted)
+        assertFalse(jump.result())
+        releasePage.complete(Unit)
+        awaitConversationCondition {
+            Snapshot.sendApplyNotifications()
+            page.isCompleted
+        }
+    }
+
+    /**
      * A page that is not in flight and makes no progress still ends the tap, so a window the engine cannot move never
      * holds the jump open and the reader can tap again.
      */
