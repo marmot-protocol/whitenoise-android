@@ -26,7 +26,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Pixel baselines for the delivery footer of a message bubble: a durably admitted revision and recent elapsed times. */
+/** Pixel baselines for a message bubble's delivery footer: a durably admitted revision and recent elapsed times. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class MessageBubbleDeliveryScreenshotTest : ShotsComposeTest() {
     @Test fun durablyAdmittedRevisionLight() {

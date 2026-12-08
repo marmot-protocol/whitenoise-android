@@ -815,9 +815,9 @@ class DetailRouteMotionScreenshotTest {
     }
 
     /**
-     * RTL runs keep their pixel assertions but record one golden, the profile source frame. A reverse entry starts on the settled entry frame
-     * and ends on the details source, and composer and members entries start on the conversation details frame, so
-     * those frames repeat other goldens byte for byte.
+     * RTL runs keep their pixel assertions but record one golden, the profile source frame. A reverse entry starts on
+     * the settled entry frame and ends on the details source, and composer and members entries start on the
+     * conversation details frame, so those frames repeat other goldens byte for byte.
      */
     private fun recordsGolden(
         name: String,
