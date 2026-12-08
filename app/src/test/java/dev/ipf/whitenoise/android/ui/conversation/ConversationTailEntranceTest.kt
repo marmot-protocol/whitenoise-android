@@ -221,6 +221,7 @@ class ConversationTailEntranceTest {
         harness: TailHarness,
         composerPadding: Dp = 0.dp,
     ) {
+        seenHarness = harness
         composeRule.setContent {
             harness.listState = rememberLazyListState()
             harness.entrance =
@@ -446,12 +447,22 @@ class ConversationTailEntranceTest {
             initialTimelineAnchored = anchored,
         )
 
-    /** Where the reader sees the row: its laid-out position plus the drawn shift, even when clipped. */
-    private fun seenTop(tag: String): Float =
-        composeRule
-            .onNodeWithTag(tag)
-            .fetchSemanticsNode()
-            .positionInRoot.y
+    /**
+     * Where the reader sees the row: its laid-out position plus the shift it is drawn at, even when clipped. The shift
+     * is drawn, not laid out, so it is read from the entrance with the harness's claim source.
+     */
+    private fun seenTop(tag: String): Float {
+        val laidOut =
+            composeRule
+                .onNodeWithTag(tag)
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        val harness = seenHarness ?: return laidOut
+        return laidOut + composeRule.runOnUiThread { harness.entrance.rowShiftPx(tag) { harness.claimedId } }
+    }
+
+    /** The harness whose entrance and claim draw the rows [seenTop] reads. */
+    private var seenHarness: TailHarness? = null
 
     private val rowHeightPx: Float
         get() = with(composeRule.density) { ROW_HEIGHT.toPx() }

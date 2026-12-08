@@ -21,11 +21,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -260,19 +262,26 @@ internal fun BoxScope.StickyDayRibbon(
     labelState: State<String>,
 ) {
     val label by labelState
-    val alpha by animateFloatAsState(
-        targetValue =
-            if (shouldShowStickyDayRibbon(listState.isScrollInProgress, listState.canScrollBackward || listState.canScrollForward, label)) {
-                1f
-            } else {
-                0f
-            },
-        label = "stickyDayRibbon",
-    )
-    if (alpha > 0.01f) {
+    val alpha =
+        animateFloatAsState(
+            targetValue =
+                if (shouldShowStickyDayRibbon(listState.isScrollInProgress, listState.canScrollBackward || listState.canScrollForward, label)) {
+                    1f
+                } else {
+                    0f
+                },
+            label = "stickyDayRibbon",
+        )
+    // The fade is read while drawing, so its frames redraw the ribbon instead of recomposing it.
+    val visible by remember { derivedStateOf { alpha.value > 0.01f } }
+    if (visible) {
         PinnedDayRibbonLabel(
             label = label,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = WhiteNoiseSpacing.FormField).alpha(alpha),
+            modifier =
+                Modifier.align(Alignment.TopCenter).padding(top = WhiteNoiseSpacing.FormField).graphicsLayer {
+                    this.alpha = alpha.value
+                    clip = true
+                },
         )
     }
 }

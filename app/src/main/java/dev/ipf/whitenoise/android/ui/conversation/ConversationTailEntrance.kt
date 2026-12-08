@@ -14,12 +14,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -230,7 +233,7 @@ private val NoClaimedPresentation: () -> String? = { null }
  *
  * The element compares equal for the same entrance, row and claim source, so recomposing the transcript does not
  * re-run unchanged rows. Entrance state is read only while measuring and drawing, never during composition, so an
- * entrance starting or settling invalidates layout and layers instead of recomposing every visible row. Callers pass
+ * entrance starting or settling invalidates layout and drawing instead of recomposing every visible row. Callers pass
  * a remembered [claimedPresentationId] for the same reason.
  */
 internal fun Modifier.conversationTailEntranceMotion(
@@ -244,10 +247,10 @@ private data class ConversationTailEntranceElement(
     val itemId: String,
     val claimedPresentationId: () -> String?,
 ) : ModifierNodeElement<ConversationTailEntranceNode>() {
-    /** Attaches one row's entrance layer. */
+    /** Attaches one row's entrance motion. */
     override fun create() = ConversationTailEntranceNode(entrance, itemId, claimedPresentationId)
 
-    /** Retargets a reused row's measure and layer, so it starts and follows the current entrance. */
+    /** Retargets a reused row's measure and drawing, so it starts and follows the current entrance. */
     override fun update(node: ConversationTailEntranceNode) = node.retarget(entrance, itemId, claimedPresentationId)
 
     /** Names the row and entrance when inspecting the transcript. */
@@ -257,19 +260,22 @@ private data class ConversationTailEntranceElement(
     }
 }
 
-/** Starts the entrance from the entering row's measure and draws every row at the shared shift. */
+/**
+ * Starts the entrance from the entering row's measure and draws every row at the shared shift.
+ *
+ * The shift is applied while drawing, around the row's own fixed layer, rather than as a layer translation. A layer
+ * translation moves the row's laid-out rectangle, so every animation frame would recompute the rectangles of every
+ * node in every visible row and fire their placement callbacks; a draw translation only re-records the parent's list
+ * of row layers. The row's layout position is its final slot throughout the entrance.
+ */
 private class ConversationTailEntranceNode(
     private var entrance: ConversationTailEntrance,
     private var itemId: String,
     private var claimedPresentationId: () -> String?,
 ) : Modifier.Node(),
-    LayoutModifierNode {
-    private var shiftLayer = shiftLayer(entrance, itemId, claimedPresentationId)
-
-    /**
-     * Points this node at new inputs. The layer block is rebuilt because a layer re-runs only for a new block
-     * instance, and the old one would keep observing the previous entrance's shift.
-     */
+    LayoutModifierNode,
+    DrawModifierNode {
+    /** Points this node at new inputs, so it starts and follows the current entrance. */
     fun retarget(
         entrance: ConversationTailEntrance,
         itemId: String,
@@ -278,8 +284,8 @@ private class ConversationTailEntranceNode(
         this.entrance = entrance
         this.itemId = itemId
         this.claimedPresentationId = claimedPresentationId
-        shiftLayer = shiftLayer(entrance, itemId, claimedPresentationId)
         invalidateMeasurement()
+        invalidateDraw()
     }
 
     /**
@@ -293,28 +299,35 @@ private class ConversationTailEntranceNode(
         val placeable = measurable.measure(constraints)
         if (entrance.enteringItemId == itemId) entrance.onEnteringRowMeasured(itemId, placeable.height)
         return layout(placeable.width, placeable.height) {
-            placeable.placeRelativeWithLayer(0, 0, layerBlock = shiftLayer)
+            // A fixed layer of its own keeps the row's content recorded once while the shift redraws around it.
+            placeable.placeRelativeWithLayer(0, 0)
+        }
+    }
+
+    /** Draws the row at the entrance shift; read while drawing, so the shift redraws without remeasuring. */
+    override fun ContentDrawScope.draw() {
+        val shift = entrance.rowShiftPx(itemId, claimedPresentationId)
+        if (shift == 0f) {
+            drawContent()
+        } else {
+            translate(top = shift) { this@draw.drawContent() }
         }
     }
 }
 
-/** Draws one row at the entrance shift, or in its own slot while its send flight claims or has just released it. */
-private fun shiftLayer(
-    entrance: ConversationTailEntrance,
+/**
+ * How far below its slot one row is drawn: the entrance shift, or zero while its send flight claims the row or has
+ * just released it.
+ */
+internal fun ConversationTailEntrance.rowShiftPx(
     itemId: String,
-    claimedPresentationId: () -> String?,
-): GraphicsLayerScope.() -> Unit =
-    {
-        val currentClaim = claimedPresentationId()
-        val entering = entrance.enteringItemId
-        // Once visible accepted ink retires, its neighbours must share its final slots too.
-        val claimedEntrance = entering != null && entrance.claimedEnteringItemId == entering
-        val retiredClaim = claimedEntrance && currentClaim != entering
-        val activeEnteringClaim = itemId == entering && claimedEntrance && currentClaim == entering
-        translationY =
-            if (retiredClaim || activeEnteringClaim) {
-                0f
-            } else {
-                entrance.shiftPx
-            }
-    }
+    claimedPresentationId: () -> String? = NoClaimedPresentation,
+): Float {
+    val currentClaim = claimedPresentationId()
+    val entering = enteringItemId
+    // Once visible accepted ink retires, its neighbours must share its final slots too.
+    val claimedEntrance = entering != null && claimedEnteringItemId == entering
+    val retiredClaim = claimedEntrance && currentClaim != entering
+    val activeEnteringClaim = itemId == entering && claimedEntrance && currentClaim == entering
+    return if (retiredClaim || activeEnteringClaim) 0f else shiftPx
+}

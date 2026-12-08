@@ -43,7 +43,7 @@ internal class MainThreadSampler(
         val scope = stack.indexOfFirst { it.className.endsWith("RecomposeScopeImpl") && it.methodName == "compose" }
         if (scope > 0) {
             val callee = stack[scope - 1].key()
-            val app = (scope - 1 downTo 0).firstOrNull { stack[it].className.startsWith(APP) }?.let { stack[it].key() }
+            val app = (scope - 1 downTo 0).firstOrNull { stack[it].className.startsWith(APP) && stack[it].lineNumber > 0 }?.let { stack[it].key() }
             recomposed.bump("$callee => $app")
         }
         val derived = stack.indexOfLast { it.className.endsWith("DerivedSnapshotState") }

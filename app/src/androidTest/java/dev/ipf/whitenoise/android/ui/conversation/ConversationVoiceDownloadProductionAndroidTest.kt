@@ -1270,8 +1270,8 @@ internal fun instrumentedTimelineRecord(
     media: MediaAttachmentReferenceFfi?,
     contentTokens: MarkdownDocumentFfi = EMPTY_INSTRUMENTED_DOCUMENT,
     messageId: String = instrumentedMessageId(index, idOffset),
-): TimelineMessageRecordFfi {
-    return TimelineMessageRecordFfi(
+): TimelineMessageRecordFfi =
+    TimelineMessageRecordFfi(
         agentItem = null,
         agentItemFirstEventMissing = false,
         clientToken = null,
@@ -1308,7 +1308,6 @@ internal fun instrumentedTimelineRecord(
         recipientConfirmed = false,
         historyImportProvenance = null,
     )
-}
 
 /** Unique voice reference that cannot collide with another instrumented cache namespace. */
 private fun instrumentedVoiceReference(
