@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -24,13 +27,20 @@ internal enum class RetainedDraftHandling {
  * caches the per-attachment Blossom result so a publish-only failure retries
  * the publish without re-uploading every blob.
  */
+@Suppress("TooManyFunctions") // The send's sole source owner: every swap or release of its files goes through here.
 internal class RetainedMediaUpload(
-    val attachments: List<PendingAttachment>,
+    attachments: List<PendingAttachment>,
     val caption: String?,
     val replyTarget: String? = null,
     val replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
 ) {
+    /**
+     * The send's items; in-memory ones move to private staged files when the retained-upload budget spills them.
+     * Observable, so a bubble showing the send recomposes on that move and stops holding the in-memory bytes.
+     */
+    var attachments: List<PendingAttachment> by mutableStateOf(attachments)
+        private set
     var uploadedReferences: List<MediaAttachmentReferenceFfi>? = null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
 
@@ -64,12 +74,13 @@ internal class RetainedMediaUpload(
 
     // MDK keeps one maximum across a send's items, so its counter describes a single file. An album or a send
     // held in memory shows none.
-    private val singleFileBytes: Long? =
-        attachments
-            .singleOrNull()
-            ?.takeIf { it.isFileBacked }
-            ?.byteCount
-            ?.takeIf { it > 0L }
+    private val singleFileBytes: Long?
+        get() =
+            attachments
+                .singleOrNull()
+                ?.takeIf { it.isFileBacked }
+                ?.byteCount
+                ?.takeIf { it > 0L }
 
     /** The running single-file transfer's progress, or null while none is known or after it failed. */
     val uploadProgress: StateFlow<FileUploadProgress?> = transferProgress.asStateFlow()
@@ -159,6 +170,24 @@ internal class RetainedMediaUpload(
         draftCopies = emptyMap()
         copies.forEach(closeStaged)
     }
+
+    /**
+     * Replaces [from], still this send's items, with [spilled]: the same items with their in-memory bytes moved
+     * into private snapshots this send now owns and releases with its other staged files. Refused once those
+     * were released or after the items changed; the caller then closes the snapshots it made.
+     */
+    fun adoptSpilledAttachments(
+        from: List<PendingAttachment>,
+        spilled: List<PendingAttachment>,
+    ): Boolean {
+        val adoptable = !stagedSourcesReleased && attachments === from && spilled.size == from.size
+        if (adoptable) attachments = spilled
+        return adoptable
+    }
+
+    /** Whether Android intake resources wait on this send's settlement, see [retainSource]. */
+    val holdsSource: Boolean
+        get() = sourceRelease != null
 
     /** Android intake resources share the queue's existing removal/discard/eviction lifetime. */
     fun retainSource(release: () -> Unit): Boolean {

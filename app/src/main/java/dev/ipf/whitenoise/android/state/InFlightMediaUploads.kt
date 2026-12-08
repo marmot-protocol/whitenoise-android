@@ -14,6 +14,12 @@ internal class InFlightMediaUploads {
         return synchronized(lock) { jobs.keys.any { it.startsWith(prefix) } }
     }
 
+    /** Whether a queued or running job still owns this one upload slot. */
+    fun tracks(
+        conversationKey: String,
+        uploadKey: String,
+    ): Boolean = synchronized(lock) { registryKey(conversationKey, uploadKey) in jobs }
+
     /** Tracks [job] for one conversation upload without letting stale completion remove its replacement. */
     fun track(
         conversationKey: String,

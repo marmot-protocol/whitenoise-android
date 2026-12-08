@@ -1302,11 +1302,10 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable preference version consumed as a Compose key.
     private var attachmentDownloadPolicyRevision by mutableIntStateOf(0)
     internal val retainedConversationStates =
-        RetainedConversationStates(
+        newRetainedConversationStates(
             MAX_RETAINED_CONVERSATION_STATES,
-            isProtected = inFlightMediaUploads::hasUploads,
-            activeConversationKey = ::activeConversationStateKey,
-            closeStagedUploadSource = ::closeStagedUploadSourceOffMain,
+            inFlightMediaUploads,
+            ::activeConversationStateKey,
         )
 
     val shareStaging: ShareStagingStore = ShareStagingStore()

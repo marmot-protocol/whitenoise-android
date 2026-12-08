@@ -1965,7 +1965,7 @@ class ConversationFileBackedMediaSendTest {
             }
         }
 
-    /** In-memory sends that overflow the retained heap evict each other, never a failed file-backed send. */
+    /** In-memory sends that overflow the retained heap never release a failed file-backed send or a queued send. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedFileBackedSendSurvivesHeapPressureAndRetriesFromItsSnapshot() =
@@ -1992,8 +1992,8 @@ class ConversationFileBackedMediaSendTest {
                 assertTrue(controller.pendingAttachmentsList(failed.record.messageIdHex).isNotEmpty())
                 assertTrue(videoFile.exists())
                 assertTrue(
-                    "the older in-memory send made room",
-                    controller.pendingAttachmentsList(checkNotNull(first).tempId).isEmpty(),
+                    "a queued send keeps its bytes for its own upload",
+                    controller.pendingAttachmentsList(checkNotNull(first).tempId).single().inMemoryBytes != null,
                 )
                 controller.retryFailedSend(failed)
                 assertEquals(listOf(videoFile.absolutePath, videoFile.absolutePath), paths)
