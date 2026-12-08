@@ -11,8 +11,8 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Window
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.activity.compose.setContent
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -22,10 +22,8 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
-import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -51,8 +49,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class ConversationUpdateCostDeviceTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var activity: ComponentActivity
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val arguments = InstrumentationRegistry.getArguments()
@@ -105,7 +102,7 @@ class ConversationUpdateCostDeviceTest {
         withConversation { fixture ->
             val bounds = transcriptWindowBounds()
             val idle = mainCpuOver { SystemClock.sleep(WINDOW_MS) }
-            val probe = FrameProbe(composeRule.activity.window)
+            val probe = FrameProbe(activity.window)
             val frames: List<FrameSample>
             val cpu: Long
             val started = SystemClock.uptimeMillis()
@@ -148,25 +145,25 @@ class ConversationUpdateCostDeviceTest {
             )
         try {
             fixture.awaitLoaded()
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ConversationScreen(
-                        appState = fixture.appState,
-                        chat = fixture.chat,
-                        controller = fixture.controller,
-                        onBack = {},
-                    )
+            // A plain activity keeps Compose on the real frame clock; a compose test rule's clock stops between its
+            // own calls, so nothing would recompose or draw while the test thread sleeps or swipes.
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity {
+                    activity = it
+                    it.setContent {
+                        WhiteNoiseTheme {
+                            ConversationScreen(
+                                appState = fixture.appState,
+                                chat = fixture.chat,
+                                controller = fixture.controller,
+                                onBack = {},
+                            )
+                        }
+                    }
                 }
+                SystemClock.sleep(WARMUP_MS)
+                block(fixture)
             }
-            composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
-                composeRule
-                    .onAllNodes(hasTestTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE))
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
-            SystemClock.sleep(WARMUP_MS)
-            block(fixture)
         } finally {
             fixture.controller.onCleared()
             parser?.close()
@@ -199,18 +196,14 @@ class ConversationUpdateCostDeviceTest {
         return nanos
     }
 
+    /** A vertical band through the middle of the window, clear of the top bar and the composer. */
     private fun transcriptWindowBounds(): IntArray {
-        val node =
-            composeRule
-                .onAllNodes(hasTestTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE))
-                .fetchSemanticsNodes()
-                .single()
-        val box = node.boundsInWindow
-        return intArrayOf(
-            box.center.x.toInt(),
-            (box.top + box.height * SWIPE_EDGE).toInt(),
-            (box.bottom - box.height * SWIPE_EDGE).toInt(),
-        )
+        val size = IntArray(2)
+        instrumentation.runOnMainSync {
+            size[0] = activity.window.decorView.width
+            size[1] = activity.window.decorView.height
+        }
+        return intArrayOf(size[0] / 2, (size[1] * SWIPE_TOP).toInt(), (size[1] * SWIPE_BOTTOM).toInt())
     }
 
     /** One real-time finger drag across most of the transcript in window coordinates, released at speed so it flings. */
@@ -244,7 +237,7 @@ class ConversationUpdateCostDeviceTest {
         event.source = InputDevice.SOURCE_TOUCHSCREEN
         // Dispatched into the window's own view tree: system-level injection does not reach the test user's window.
         instrumentation.runOnMainSync {
-            composeRule.activity.window.decorView.dispatchTouchEvent(event)
+            activity.window.decorView.dispatchTouchEvent(event)
             event.recycle()
         }
     }
@@ -342,14 +335,15 @@ private const val DEFAULT_ARRIVALS = 20
 private const val DEFAULT_SWIPES = 12
 private const val RICH_SHAPES = 6
 private const val TIMEOUT_MS = 10_000L
-private const val WARMUP_MS = 1_500L
+private const val WARMUP_MS = 3_000L
 private const val SETTLE_MS = 300L
 private const val WINDOW_MS = 700L
 private const val POLL_MS = 2L
 private const val SWIPE_MS = 240L
 private const val SWIPE_STEP_MS = 8L
 private const val SWIPE_SETTLE_MS = 900L
-private const val SWIPE_EDGE = 0.2f
+private const val SWIPE_TOP = 0.3f
+private const val SWIPE_BOTTOM = 0.7f
 private const val FRAME_FLUSH_MS = 300L
 private const val MIN_FRAMES = 30
 private const val JANK_NANOS = 16_666_667L
