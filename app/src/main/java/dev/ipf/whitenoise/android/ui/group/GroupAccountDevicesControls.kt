@@ -118,7 +118,7 @@ internal fun SettingsGroupScope.groupAccountDevicesRows(
                 SettingsValue(
                     context = context,
                     title = stringResource(R.string.group_account_devices_title),
-                    value = listOfNotNull(status, waiting).joinToString(" "),
+                    value = waiting?.let { "$status $it" } ?: status,
                     modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_STATUS_TAG),
                     explanation = stringResource(R.string.group_account_devices_enable_detail),
                     leading = { SettingsLeadingIcon(R.drawable.ic_device) },
