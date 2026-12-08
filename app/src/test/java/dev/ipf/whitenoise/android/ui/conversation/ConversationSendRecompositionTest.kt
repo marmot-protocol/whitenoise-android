@@ -324,10 +324,10 @@ class ConversationSendRecompositionTest {
             block()
         } finally {
             Composer.setTracer(null)
-            observer.dispose()
+            observer?.dispose()
             writes.dispose()
         }
-        counts.screenCauses = causes.summary()
+        counts.screenCauses = if (observer == null) "composition not observable" else causes.summary()
         println("screen recomposition causes: ${counts.screenCauses}")
         return counts
     }
@@ -497,9 +497,8 @@ private class ScreenRecompositionCauses : CompositionObserver {
     fun onBody(name: String) {
         val scope = enteredScope ?: return
         enteredScope = null
-        val reasons = invalidations.remove(scope) ?: return
-        if (name != CONVERSATION_SCREEN) return
-        reasons.forEach { causes.merge(it, 1, Int::plus) }
+        val reasons = invalidations.remove(scope)
+        if (name == CONVERSATION_SCREEN) reasons?.forEach { causes.merge(it, 1, Int::plus) }
     }
 
     override fun onBeginComposition(composition: ObservableComposition) = Unit
