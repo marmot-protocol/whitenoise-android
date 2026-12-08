@@ -47,6 +47,13 @@ class AgentMessageAddressTest {
         }
     }
 
+    /** A path or a longer token that merely contains the npub is ordinary text and still gets the mention. */
+    @Test
+    fun pathsAndLongerTokensAreNotCommandsOrMentions() {
+        assertEquals("@$NPUB /tmp/build.log fails", addressedToAgent("/tmp/build.log fails", NPUB))
+        assertEquals("@$NPUB token ${NPUB}xyz", addressedToAgent("token ${NPUB}xyz", NPUB))
+    }
+
     private companion object {
         const val NPUB = "npub1agent0000000000000000000000000000000000000000000000000000"
         const val OTHER = "npub1other0000000000000000000000000000000000000000000000000000"

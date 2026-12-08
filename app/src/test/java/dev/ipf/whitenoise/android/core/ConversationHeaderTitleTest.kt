@@ -103,17 +103,32 @@ class ConversationHeaderTitleTest {
         )
     }
 
-    /** A chat with an agent session title shows it ahead of the nickname, prepared title and projection. */
+    /** A chat with an agent session title shows it ahead of the prepared title and projection. */
     @Test
-    fun agentSessionTitleWinsOverEveryOtherTitle() {
+    fun agentSessionTitleWinsOverPreparedAndProjectedTitles() {
         assertEquals(
             "Fix login flow",
+            conversationHeaderTitle(
+                dmPeerAccountIdHex = PEER,
+                contactNickname = { null },
+                preparedTitle = "Project room",
+                projectedTitle = { FALLBACK },
+                agentSessionTitle = "  Fix login flow ",
+            ),
+        )
+    }
+
+    /** The viewer's own nickname for a direct chat's peer still outranks the peer's session title. */
+    @Test
+    fun contactNicknameWinsOverAgentSessionTitle() {
+        assertEquals(
+            "Alex Cousin",
             conversationHeaderTitle(
                 dmPeerAccountIdHex = PEER,
                 contactNickname = { "Alex Cousin" },
                 preparedTitle = "Project room",
                 projectedTitle = { FALLBACK },
-                agentSessionTitle = "  Fix login flow ",
+                agentSessionTitle = "Fix login flow",
             ),
         )
     }

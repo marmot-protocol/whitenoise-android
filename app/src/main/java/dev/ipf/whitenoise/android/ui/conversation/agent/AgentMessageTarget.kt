@@ -53,3 +53,12 @@ internal fun ConversationAgentActivity?.addressed(
     val known = this?.knownAgents.orEmpty().any { it.equals(agent?.pubkeyHex, ignoreCase = true) }
     return if (agent != null && group && known) addressedToAgent(text, agent.npub) else text
 }
+
+/**
+ * The agents a chat has shown so far plus those in the loaded [window]. A history jump that loads only other agents
+ * keeps the earlier ones, so a picked agent stays a known target.
+ */
+internal fun seenAgents(
+    seen: List<String>,
+    window: List<String>,
+): List<String> = (seen + window).distinct()

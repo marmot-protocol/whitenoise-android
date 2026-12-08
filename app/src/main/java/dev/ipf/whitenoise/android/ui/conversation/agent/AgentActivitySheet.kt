@@ -53,7 +53,7 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
-    val seen = remember(windowAgents, agents.value) { (agents.value + windowAgents).distinct() }
+    val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
     if (seen != agents.value) SideEffect { agents.value = seen }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }

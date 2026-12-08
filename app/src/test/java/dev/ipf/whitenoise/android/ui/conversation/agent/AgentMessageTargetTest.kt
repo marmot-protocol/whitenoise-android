@@ -28,6 +28,16 @@ class AgentMessageTargetTest {
         assertNull(target.agent)
     }
 
+    /** Picking A and jumping to history where only B posted keeps A among the known agents. */
+    @Test
+    fun historyJumpKeepsEarlierAgentsKnown() {
+        val target = AgentMessageTarget()
+        target.toggle(AGENT, "npub1agent")
+        val seen = seenAgents(seenAgents(emptyList(), listOf(AGENT, OTHER)), listOf(OTHER))
+        assertEquals(listOf(AGENT, OTHER), seen)
+        assertTrue(seen.any { target.targets(it) })
+    }
+
     private companion object {
         val AGENT = "aa".repeat(32)
         val OTHER = "cc".repeat(32)

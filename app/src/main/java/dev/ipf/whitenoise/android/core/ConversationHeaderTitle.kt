@@ -15,8 +15,8 @@ package dev.ipf.whitenoise.android.core
  * neither a nickname nor a prepared title is available.
  *
  * [agentSessionTitle] is an agent's session title the chat has chosen to show in place of its name. It comes from
- * the agent, so it is sanitized like a name, and it outranks every other title while it has visible text. The group's
- * own name stays in chat details.
+ * the agent, so it is sanitized like a name. While it has visible text it replaces the prepared title and projection;
+ * the viewer's own nickname for a direct chat's peer still wins. The group's own name stays in chat details.
  */
 internal fun conversationHeaderTitle(
     dmPeerAccountIdHex: String?,
@@ -25,11 +25,11 @@ internal fun conversationHeaderTitle(
     agentSessionTitle: String? = null,
     projectedTitle: () -> String,
 ): String {
-    agentSessionTitle?.let(ProfileSanitizer::displayName)?.let { return it }
     val nickname =
         dmPeerAccountIdHex
             ?.takeIf { it.isNotBlank() }
             ?.let(contactNickname)
             ?.let(ProfileSanitizer::displayName)
-    return nickname ?: preparedTitle ?: projectedTitle()
+    val sessionTitle = agentSessionTitle?.let(ProfileSanitizer::displayName)
+    return nickname ?: sessionTitle ?: preparedTitle ?: projectedTitle()
 }
