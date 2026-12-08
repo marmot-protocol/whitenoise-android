@@ -29,6 +29,14 @@
         ]
       },
       {
+        "surface": "R.string.chat_list_filter_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "R.string.chat_list_filter_all",
+        "test_ids": [
+          "NCH-014"
+        ]
+      },
+      {
         "surface": "R.string.destination_filter_selected",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
         "anchor": "R.string.destination_filter_selected",
