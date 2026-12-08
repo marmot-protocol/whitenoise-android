@@ -103,7 +103,7 @@ class ConversationUpdateCostDeviceTest {
     @Test
     fun scrollCost() =
         withConversation { fixture ->
-            val bounds = transcriptScreenBounds()
+            val bounds = transcriptWindowBounds()
             val idle = mainCpuOver { SystemClock.sleep(WINDOW_MS) }
             val probe = FrameProbe(composeRule.activity.window)
             val frames: List<FrameSample>
@@ -199,23 +199,21 @@ class ConversationUpdateCostDeviceTest {
         return nanos
     }
 
-    private fun transcriptScreenBounds(): IntArray {
+    private fun transcriptWindowBounds(): IntArray {
         val node =
             composeRule
                 .onAllNodes(hasTestTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE))
                 .fetchSemanticsNodes()
                 .single()
-        val origin = IntArray(2)
-        instrumentation.runOnMainSync { composeRule.activity.window.decorView.getLocationOnScreen(origin) }
         val box = node.boundsInWindow
         return intArrayOf(
-            origin[0] + box.center.x.toInt(),
-            origin[1] + (box.top + box.height * SWIPE_EDGE).toInt(),
-            origin[1] + (box.bottom - box.height * SWIPE_EDGE).toInt(),
+            box.center.x.toInt(),
+            (box.top + box.height * SWIPE_EDGE).toInt(),
+            (box.bottom - box.height * SWIPE_EDGE).toInt(),
         )
     }
 
-    /** One real-time finger drag across most of the transcript, released at speed so it flings. */
+    /** One real-time finger drag across most of the transcript in window coordinates, released at speed so it flings. */
     private fun swipeOnce(
         bounds: IntArray,
         towardOlder: Boolean,
@@ -244,9 +242,9 @@ class ConversationUpdateCostDeviceTest {
     ) {
         val event = MotionEvent.obtain(downTime, eventTime, action, x.toFloat(), y.toFloat(), 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
-        try {
-            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "touch injection refused" }
-        } finally {
+        // Dispatched into the window's own view tree: system-level injection does not reach the test user's window.
+        instrumentation.runOnMainSync {
+            composeRule.activity.window.decorView.dispatchTouchEvent(event)
             event.recycle()
         }
     }
