@@ -258,41 +258,62 @@ class GroupAccountDevicesControlsTest {
 
     /**
      * An admin's status names the accounts it waits on after MDK's reason: three names, then how many others,
-     * without the admin's own account, whose own row explains it. Every named account's profile is requested (#4389).
+     * without the admin's own account, whose own row explains it. Only the names shown are looked up (#4389).
      */
     @Test
     fun anAdminSeesWhomLinkedDevicesWaitFor() {
         val requested = mutableListOf<String>()
         val names = mapOf("b1" to "Bob", "c2" to "Carol", "d3" to "Dave", "e4" to "Erin", "f5" to "Frank")
         val waiting = AccountDevicesWaitingNames(true, "AA", { names.getValue(it) }, { requested += it })
-        namedRows(listOf("aa", "b1", "c2", "d3", "e4", "f5"), waiting)
+        namedRows(listOf("aa", "b1", "c2", "d3", "e4", "f5").map { it to AccountDevicesBlockFfi.NEEDS_UPDATE }, waiting)
 
         val reason = context.getString(R.string.group_account_devices_members_need_update)
         compose.onNodeWithText("$reason Waiting for Bob, Carol, Dave, and 2 others.").assertExists()
-        compose.runOnIdle { assertEquals(listOf("b1", "c2", "d3", "e4", "f5"), requested) }
+        compose.runOnIdle { assertEquals(listOf("b1", "c2", "d3"), requested) }
+    }
+
+    /**
+     * Only members blocked for the reason the status gives are named next to it. With the admin's own device needing
+     * an update and Carol's needing to rejoin, Carol is not named under the update reason, which is not hers (#4389).
+     */
+    @Test
+    fun aMemberIsNamedOnlyUnderTheirOwnReason() {
+        val names = mapOf("b1" to "Bob", "c2" to "Carol")
+        val waiting = AccountDevicesWaitingNames(true, "aa", { names.getValue(it) }, {})
+        val blockers =
+            listOf(
+                "aa" to AccountDevicesBlockFfi.NEEDS_UPDATE,
+                "c2" to AccountDevicesBlockFfi.NEEDS_REPLACEMENT,
+                "b1" to AccountDevicesBlockFfi.NEEDS_UPDATE,
+            )
+        namedRows(blockers, waiting)
+
+        val reason = context.getString(R.string.group_account_devices_members_need_update)
+        compose.onNodeWithText("$reason Waiting for Bob.").assertExists()
+        compose.onNodeWithText("Carol", substring = true).assertDoesNotExist()
     }
 
     /** A member who is not an admin gets MDK's reason alone, never whom the group waits on. */
     @Test
     fun aMemberWhoIsNotAnAdminIsNotToldWhom() {
         val waiting = AccountDevicesWaitingNames(false, "aa", { "Bob" }, { error("nothing to look up") })
-        namedRows(listOf("b1"), waiting)
+        namedRows(listOf("b1" to AccountDevicesBlockFfi.NEEDS_UPDATE), waiting)
 
         val reason = context.getString(R.string.group_account_devices_members_need_update)
         compose.onNodeWithText(reason).assertExists()
         compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
     }
 
-    /** Group Info rows for a group waiting on [blockers] to update, named through [waiting]. */
+    /** Group Info rows for a group whose members need an update, with MDK's [blockers], named through [waiting]. */
     private fun namedRows(
-        blockers: List<String>,
+        blockers: List<Pair<String, AccountDevicesBlockFfi>>,
         waiting: AccountDevicesWaitingNames,
     ) {
         val readiness =
             AccountDevicesReadinessFfi(
                 AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
                 null,
-                blockers.map { AccountDevicesBlockerFfi(it, AccountDevicesBlockFfi.NEEDS_UPDATE) },
+                blockers.map { (id, block) -> AccountDevicesBlockerFfi(id, block) },
             )
         compose.setContent {
             WhiteNoiseTheme {

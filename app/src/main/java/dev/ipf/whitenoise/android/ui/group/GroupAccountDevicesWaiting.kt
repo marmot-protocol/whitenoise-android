@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -37,21 +39,32 @@ internal fun ConversationController.waitingNames(): AccountDevicesWaitingNames =
     )
 
 /**
- * The accounts an admin is waiting on before linked devices can join: every account MDK names as holding activation
- * back, in MDK's order, without the viewer's own. Empty for anyone who is not an admin (#4389).
+ * The accounts an admin is waiting on for the reason the status shows: those MDK names as holding activation back for
+ * that same reason, in MDK's order, without the viewer's own. An account blocked for another reason is left out, so a
+ * name is never put next to a reason that is not theirs. Empty for anyone who is not an admin (#4389).
  */
 internal fun accountDevicesWaitingOn(
     readiness: AccountDevicesReadinessFfi,
     isAdmin: Boolean,
     myAccountIdHex: String?,
 ): List<String> {
-    val blockers = groupAccountDeviceBlockers(readiness, isAdmin).keys
+    val shown = readiness.activation.accountBlock() ?: return emptyList()
+    val blockers = groupAccountDeviceBlockers(readiness, isAdmin).filterValues { it == shown }.keys
     return blockers.filterNot { it.equals(myAccountIdHex, ignoreCase = true) }
 }
 
+/** The account blocker MDK's group-wide reason describes, or null for a reason no single account causes. */
+private fun AccountDevicesActivationFfi.accountBlock(): AccountDevicesBlockFfi? =
+    when (this) {
+        AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE -> AccountDevicesBlockFfi.NEEDS_UPDATE
+        AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT -> AccountDevicesBlockFfi.NEEDS_REPLACEMENT
+        AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED -> AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED
+        else -> null
+    }
+
 /**
  * "Waiting for Bob, Carol, Dave and 2 others." for the linked-devices status, or null when there is no one to name.
- * Names not cached yet are requested, so they settle on a later frame.
+ * Names shown but not cached yet are requested, so they settle on a later frame. Accounts only counted are not.
  */
 @Composable
 internal fun accountDevicesWaitingSentence(
@@ -63,8 +76,9 @@ internal fun accountDevicesWaitingSentence(
             accountDevicesWaitingOn(readiness, names.isAdmin, names.myAccountIdHex)
         }
     if (waitingOn.isEmpty()) return null
-    LaunchedEffect(waitingOn) { names.requestProfiles(waitingOn) }
-    val shown = waitingOn.take(MAX_NAMED_WAITING_ACCOUNTS).map(names.displayName)
+    val named = waitingOn.take(MAX_NAMED_WAITING_ACCOUNTS)
+    LaunchedEffect(named) { names.requestProfiles(named) }
+    val shown = named.map(names.displayName)
     val others = waitingOn.size - shown.size
     val items =
         if (others > 0) {
