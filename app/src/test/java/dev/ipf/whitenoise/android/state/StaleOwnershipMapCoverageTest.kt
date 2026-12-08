@@ -75,6 +75,7 @@ class StaleOwnershipMapCoverageTest {
         val stickers = source("state/Stickers.kt")
         assertEquals(1, Regex("""failures\.add\(""").findAll(stickers).count())
         assertTrue("failures.size > MAX_FAILURES" in stickers.functionBody("recordFailure"))
-        assertFalse("HashSet<StickerKey>()" in stickers.substringAfter("class StickerAssetCache"))
+        val cache = stickers.substringAfter("class StickerAssetCache")
+        assertFalse("Failures use an unbounded set", Regex("""\bHashSet<StickerKey>\(\)""").containsMatchIn(cache))
     }
 }
