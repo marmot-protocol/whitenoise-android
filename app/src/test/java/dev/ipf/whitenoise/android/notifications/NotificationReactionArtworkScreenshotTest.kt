@@ -163,7 +163,12 @@ class NotificationReactionArtworkScreenshotTest {
     @Test
     fun quickReactionChipPictures() =
         runBlocking {
-            val pictures = notificationReactionChipArtwork(context, listOf("👍", ":marmot:", "❤️", ":wn:", "😂", "😮"))
+            val pictures =
+                notificationReactionChipArtwork(
+                    context,
+                    listOf("👍", ":marmot:", "❤️", ":wn:", "😂", "😮"),
+                    timeoutMs = 5_000L,
+                )
             assertEquals(listOf(":marmot:", ":wn:", "👍", "❤️", "😂", "😮"), pictures.keys.toList())
             val tile = pictures.values.first().width
             val strip = Bitmap.createBitmap(tile * pictures.size, tile * 2, Bitmap.Config.ARGB_8888)

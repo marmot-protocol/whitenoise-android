@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,6 +54,7 @@ open class WhiteNoiseApplication :
         Configuration.Builder().build()
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
+    private val historyBackupSchedulingReleased = MutableStateFlow(false)
 
     // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
     private val pushWakeRecoveryStart =
@@ -75,6 +77,13 @@ open class WhiteNoiseApplication :
                     DisappearingMessageSweepWorker.observeAccountInventory(
                         this@WhiteNoiseApplication,
                         state.authoritativeAccounts,
+                    )
+                }
+                applicationScope.launch(Dispatchers.IO) {
+                    HistoryBackupWorker.observeAccountInventory(
+                        this@WhiteNoiseApplication,
+                        state.authoritativeAccounts,
+                        historyBackupSchedulingReleased,
                     )
                 }
             }
@@ -194,13 +203,13 @@ open class WhiteNoiseApplication :
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
-                add(HistoryBackupWorker.schedule(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }
         },
     ) {
         // The main screen has drawn, so the interrupted-wake check no longer competes with its first frame.
         pushWakeRecoveryStart.recover()
+        historyBackupSchedulingReleased.value = true
         backgroundWorkSchedulingGate.start {
             scope.launch {
                 try {
