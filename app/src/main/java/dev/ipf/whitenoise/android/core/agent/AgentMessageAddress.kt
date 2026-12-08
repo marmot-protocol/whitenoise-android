@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.core.agent
 
 /**
  * [text] addressed to an agent: its mention first, as the mention picker writes it, so the agent hears the message in a
- * group. The mention takes a line of its own before a leading Markdown block. Unchanged when there is no agent, the
+ * group. A blank line parts the mention from a leading Markdown block. Unchanged when there is no agent, the
  * text is blank, it already names the agent as a whole npub, or it is an agent command, which already names its agent.
  */
 internal fun addressedToAgent(
@@ -10,7 +10,7 @@ internal fun addressedToAgent(
     agentNpub: String?,
 ): String {
     val named = agentNpub.isNullOrBlank() || namesNpub(text, agentNpub)
-    val separator = if (BlockStart.containsMatchIn(text)) "\n" else " "
+    val separator = if (BlockStart.containsMatchIn(text)) "\n\n" else " "
     return if (named || text.isBlank() || isCommand(text)) text else "@$agentNpub$separator$text"
 }
 
@@ -27,5 +27,9 @@ private val LeadingMentions = Regex("""^(\s*(@|nostr:)npub1[0-9a-z]+)*\s*""", Re
 
 private val CommandStart = Regex("""^/[^\s/]+(\s|$)""")
 
-/** A code fence, quote, list item, heading or indented code: Markdown blocks that only open at the start of a line. */
-private val BlockStart = Regex("""^( {4}|\t| {0,3}(```|~~~|>|[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s))""")
+/**
+ * A code fence, quote, list item, heading, thematic break or indented code: Markdown blocks that open only at the start
+ * of a line, and some only after a blank line.
+ */
+private val BlockStart =
+    Regex("""^( {4}|\t| {0,3}(```|~~~|>|[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""")
