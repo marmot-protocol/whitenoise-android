@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -29,22 +28,12 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleTimestampColor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageSelfMentionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun selfMentionPlainAndMediaAcrossThemes() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageSelfMentionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun selfMentionPlainAndMediaAcrossThemes() {
         composeRule.setContent {
             Column(modifier = Modifier.width(360.dp).testTag(ROOT_TAG)) {
                 MentionThemePanel(label = "Light", darkTheme = false, amoled = false)
@@ -58,7 +47,6 @@ class MessageSelfMentionScreenshotTest {
                 )
             }
         }
-
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/message_self_mention_theme_matrix.png")

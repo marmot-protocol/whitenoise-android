@@ -41,16 +41,11 @@ import dev.ipf.whitenoise.android.ui.settings.VoiceNoteSettingsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The Settings hub pages (Account, Chats, Voice & language, Help & support, Sounds, Delivery) and first-run help. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class SettingsHubScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+class SettingsHubScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val pushTokenKey = PushTokenKeyRule()
 
     @get:Rule val composeRule = createComposeRule()
@@ -150,8 +145,7 @@ class SettingsHubScreenshotTest {
     @Test fun deliveryLight() = capture("notification_delivery_light", false) { NotificationDeliveryScreen(it, {}) }
 
     /** Push is available at 200 % in RTL, so the longer disclosure wraps. */
-    @Test
-    fun deliveryPushAvailableRtlLargeFont() =
+    @Test fun deliveryPushAvailableRtlLargeFont() =
         capture("notification_delivery_push_available_rtl_large_font", false, rtl = true, pushAvailable = true) {
             NotificationDeliveryScreen(it, {})
         }

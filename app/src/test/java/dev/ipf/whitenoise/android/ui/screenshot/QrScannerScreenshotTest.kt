@@ -4,41 +4,28 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.qr.QR_SCANNER_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialogContent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertFalse
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic chrome only; the flat preview does not qualify real camera, permission or decoding behavior. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-mdpi")
-class QrScannerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
+class QrScannerScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** The idle full-screen scanner: edge-to-edge preview, Close-led header and target, with no sheet handle. */
@@ -151,23 +138,24 @@ class QrScannerScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = if (rtlLarge || largeText) 2f else 1f,
+                rtl = rtlLarge,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtlLarge || largeText) 2f else 1f) {
-                    QrScannerDialogContent(
-                        permissionGranted = granted,
-                        scannerError = error,
-                        onDismiss = {},
-                        onRequestPermission = {},
-                        cameraPreview = { Box(Modifier.fillMaxSize().background(Color.DarkGray)) },
-                        permissionPending = pending,
-                        openSettings = settings,
-                        permissionDetailRes = R.string.qr_private_key_permission_detail,
-                        hasFlashUnit = flash,
-                        torchEnabled = flash,
-                    )
-                }
+                QrScannerDialogContent(
+                    permissionGranted = granted,
+                    scannerError = error,
+                    onDismiss = {},
+                    onRequestPermission = {},
+                    cameraPreview = { Box(Modifier.fillMaxSize().background(Color.DarkGray)) },
+                    permissionPending = pending,
+                    openSettings = settings,
+                    permissionDetailRes = R.string.qr_private_key_permission_detail,
+                    hasFlashUnit = flash,
+                    torchEnabled = flash,
+                )
             }
         }
         // Only the error dialog enters through AppMotion. Keep the inline scanner's historical

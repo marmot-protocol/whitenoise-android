@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -37,32 +36,23 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavEvent
 import dev.ipf.whitenoise.android.ui.navigation.dispatchShellNav
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class DevicePrivacyScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
     /** Tests protected composition disposal; actual credential verification stays in Maestro. */
-    @Test
-    fun appLockDisposesPrivacyScreenAndRestoresItsDestinationAfterUnlock() {
+    @Test fun appLockDisposesPrivacyScreenAndRestoresItsDestinationAfterUnlock() {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
@@ -89,8 +79,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** A pending native receipt must leave Welcome and the sign-in form unobstructed. */
-    @Test
-    fun pendingConsentNeverCoversWelcomeOrSignIn() {
+    @Test fun pendingConsentNeverCoversWelcomeOrSignIn() {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, hasAccount = false)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Onboarding)
@@ -109,8 +98,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** Existing signed-in accounts with unanswered or renewed consent are prompted on Chats. */
-    @Test
-    fun existingAccountWithPendingConsentIsPromptedAtChats() {
+    @Test fun existingAccountWithPendingConsentIsPromptedAtChats() {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
@@ -126,8 +114,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** A current usage grant cannot hide renewal of the separate automatic-upload choice. */
-    @Test
-    fun oldAuditChoiceRequiresRenewalEvenWhenUsageConsentIsGranted() {
+    @Test fun oldAuditChoiceRequiresRenewalEvenWhenUsageConsentIsGranted() {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.GRANTED, auditRenewal = true)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
@@ -150,14 +137,12 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** A previous explicit decline is respected when an existing account opens Chats. */
-    @Test
-    fun existingAccountWithDeclinedConsentIsNotPromptedAgain() {
+    @Test fun existingAccountWithDeclinedConsentIsNotPromptedAgain() {
         assertExistingDecisionDoesNotPrompt(UsageDiagnosticsDecisionFfi.DECLINED)
     }
 
     /** A current grant is not presented as another unanswered choice at launch. */
-    @Test
-    fun existingAccountWithGrantedConsentIsNotPromptedAgain() {
+    @Test fun existingAccountWithGrantedConsentIsNotPromptedAgain() {
         assertExistingDecisionDoesNotPrompt(UsageDiagnosticsDecisionFfi.GRANTED)
     }
 
@@ -215,28 +200,16 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** Pins the diagnostics switch when the unified MDK consent is granted. */
-    @Test
-    fun diagnosticsGranted() {
-        captureConsentState(UsageDiagnosticsDecisionFfi.GRANTED, expectedChecked = true)
-    }
+    @Test fun diagnosticsGranted() = captureConsentState(UsageDiagnosticsDecisionFfi.GRANTED, expectedChecked = true)
 
     /** Pins the diagnostics switch when the unified MDK consent is declined. */
-    @Test
-    fun diagnosticsDeclined() {
-        captureConsentState(UsageDiagnosticsDecisionFfi.DECLINED, expectedChecked = false)
-    }
+    @Test fun diagnosticsDeclined() = captureConsentState(UsageDiagnosticsDecisionFfi.DECLINED, expectedChecked = false)
 
     /** First-launch prompt starts with both choices off and an explicit completion action. */
-    @Test
-    fun firstLaunchPrompt() {
-        capturePrompt("usage_diagnostics_prompt", dark = false)
-    }
+    @Test fun firstLaunchPrompt() = capturePrompt("usage_diagnostics_prompt", dark = false)
 
     /** The compact grouping and full disclosure retain contrast in dark appearance. */
-    @Test
-    fun firstLaunchPromptDark() {
-        capturePrompt("usage_diagnostics_prompt_dark", dark = true)
-    }
+    @Test fun firstLaunchPromptDark() = capturePrompt("usage_diagnostics_prompt_dark", dark = true)
 
     /** Dark, RTL and enlarged text keep the consent body scrollable and its action reachable. */
     @Test
@@ -246,8 +219,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** Failed receipt loading preserves a visible retry path without an enabled sharing toggle. */
-    @Test
-    fun firstLaunchPromptReadFailure() {
+    @Test fun firstLaunchPromptReadFailure() {
         capturePrompt("usage_diagnostics_prompt_error", dark = false, loadFailure = true)
     }
 
@@ -281,7 +253,6 @@ class DevicePrivacyScreenScreenshotTest {
                 }
             }
         }
-        composeRule.waitForIdle()
         composeRule.onAllNodes(isToggleable())[0].assertIsOff()
         composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
         val viewport =
@@ -309,8 +280,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** Closing the sheet records decline while leaving the separate logging preference untouched. */
-    @Test
-    fun closingSavesDeclineWithLogsOff() {
+    @Test fun closingSavesDeclineWithLogsOff() {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val owner = StartupDiagnosticsCloseState()
@@ -333,8 +303,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** Grant enables the configured diagnostics exporter even when Aptabase has no key yet. */
-    @Test
-    fun acceptanceEnablesDiagnosticsWithIndependentLogsOff() {
+    @Test fun acceptanceEnablesDiagnosticsWithIndependentLogsOff() {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val owner = StartupDiagnosticsCloseState()
@@ -364,8 +333,7 @@ class DevicePrivacyScreenScreenshotTest {
     }
 
     /** Both directions of each slow save retain switch geometry, text wrapping, and the header position. */
-    @Test
-    fun savingEitherChoiceKeepsTheSheetLayoutStable() {
+    @Test fun savingEitherChoiceKeepsTheSheetLayoutStable() {
         val writes = LinkedBlockingQueue<Pair<CountDownLatch, CountDownLatch>>()
         val state =
             privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED) {
@@ -432,7 +400,6 @@ class DevicePrivacyScreenScreenshotTest {
     ) {
         val appState = privacyAppState(decision)
         runBlocking { appState.refreshSecurityPrivacySettings() }
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {

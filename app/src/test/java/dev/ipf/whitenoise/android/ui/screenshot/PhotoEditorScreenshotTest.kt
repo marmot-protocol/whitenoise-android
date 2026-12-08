@@ -8,7 +8,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,6 +20,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
 import dev.ipf.whitenoise.android.media.editor.NormalizedPoint
+import dev.ipf.whitenoise.android.media.editor.NormalizedRect
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorSourceInfo
 import dev.ipf.whitenoise.android.state.MediaQuality
@@ -28,43 +28,30 @@ import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoCropPreset
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorTool
+import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoStrokeWidth
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class PhotoEditorScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class PhotoEditorScreenshotTest : ShotsComposeV2Test() {
+    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test
-    fun budgetRefusalLight() = captureBudgetRefusal(dark = false, suffix = "light")
+    @Test fun budgetRefusalLight() = captureBudgetRefusal(dark = false, suffix = "light")
 
-    @Test
-    fun tightLargePhotoCropLight() = captureLargeCrop(dark = false, suffix = "light")
+    @Test fun tightLargePhotoCropLight() = captureLargeCrop(dark = false, suffix = "light")
 
-    @Test
-    fun photoFirstLight() = capturePhotoFirst("light")
+    @Test fun photoFirstLight() = capturePhotoFirst("light")
 
-    @Test
-    fun photoFirstDark() = capturePhotoFirst("dark")
+    @Test fun photoFirstDark() = capturePhotoFirst("dark")
 
-    @Test
-    fun photoFirstAmoled() = capturePhotoFirst("amoled")
+    @Test fun photoFirstAmoled() = capturePhotoFirst("amoled")
 
-    @Test
-    fun photoFirstDrawOptions() = capturePhotoFirst("amoled", draw = true)
+    @Test fun photoFirstDrawOptions() = capturePhotoFirst("amoled", draw = true)
 
-    @Test
-    fun photoFirstWide() = capturePhotoFirst("amoled", photoHeight = 135)
+    @Test fun photoFirstWide() = capturePhotoFirst("amoled", photoHeight = 135)
 
     private fun capturePhotoFirst(
         theme: String,
@@ -122,8 +109,7 @@ class PhotoEditorScreenshotTest {
         val recipe =
             PhotoEditRecipe(
                 crop =
-                    dev.ipf.whitenoise.android.media.editor
-                        .NormalizedRect(0.1f, 0.1f, 0.2f, 0.3f),
+                    NormalizedRect(0.1f, 0.1f, 0.2f, 0.3f),
             )
         val holder = PhotoEditorStateHolder(recipe, MediaQuality.High, size)
         try {
@@ -147,34 +133,15 @@ class PhotoEditorScreenshotTest {
     private fun captureBudgetRefusal(
         dark: Boolean,
         suffix: String,
-    ) {
-        val bitmap = editorSourceBitmap()
-        val size = EditorPixelSize(bitmap.width, bitmap.height)
-        val holder = PhotoEditorStateHolder(PhotoEditRecipe.Original, MediaQuality.High, size)
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        holder.beginSaving()
-        holder.finishSaving(context.getString(R.string.photo_editor_budget_exceeded))
-        try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    PhotoEditorScreen(
-                        previewBitmap = bitmap,
-                        sourceInfo = PhotoEditorSourceInfo(size, size, 1, "image/png", false),
-                        stateHolder = holder,
-                        onCancel = {},
-                        onSave = { _, _ -> },
-                    )
-                }
-            }
-            composeRule.onNodeWithText(context.getString(R.string.photo_editor_budget_exceeded)).assertIsDisplayed()
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/photo_editor_budget_refusal_$suffix.png")
-        } finally {
-            bitmap.recycle()
-        }
+    ) = withEditor(dark, MediaQuality.High, prepare = {
+        it.beginSaving()
+        it.finishSaving(context.getString(R.string.photo_editor_budget_exceeded))
+    }) {
+        composeRule.onNodeWithText(context.getString(R.string.photo_editor_budget_exceeded)).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/photo_editor_budget_refusal_$suffix.png")
     }
 
-    @Test
-    fun photoEditorSquareCrop() {
+    @Test fun photoEditorSquareCrop() {
         val bitmap = editorSourceBitmap()
         val source =
             PhotoEditorSourceInfo(
@@ -206,7 +173,6 @@ class PhotoEditorScreenshotTest {
             // Visual snapshots use settled state; synthetic clicks can leave runner-dependent press ripples.
             composeRule.runOnIdle { holder.selectCropPreset(PhotoCropPreset.Square) }
             composeRule.waitForIdle()
-
             composeRule.onRoot().captureRoboImage("src/test/snapshots/photo_editor_square_crop.png")
             composeRule.runOnIdle { holder.selectTool(PhotoEditorTool.Draw) }
             composeRule.waitForIdle()
@@ -219,23 +185,8 @@ class PhotoEditorScreenshotTest {
     /** Narrow short window keeps canvas and scrollable commands reachable. */
     @Test
     @Config(qualifiers = "w240dp-h320dp-mdpi")
-    fun narrowShortWindowKeepsCanvasAndScrollableCommandsReachable() {
-        val bitmap = editorSourceBitmap()
-        val size = EditorPixelSize(bitmap.width, bitmap.height)
-        val holder = PhotoEditorStateHolder(PhotoEditRecipe.Original, MediaQuality.Standard, size)
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    PhotoEditorScreen(
-                        previewBitmap = bitmap,
-                        sourceInfo = PhotoEditorSourceInfo(size, size, 1, "image/png", false),
-                        stateHolder = holder,
-                        onCancel = {},
-                        onSave = { _, _ -> },
-                    )
-                }
-            }
+    fun narrowShortWindowKeepsCanvasAndScrollableCommandsReachable() =
+        withEditor { holder ->
             val canvas =
                 composeRule
                     .onNodeWithContentDescription(
@@ -253,73 +204,20 @@ class PhotoEditorScreenshotTest {
                 .performScrollTo()
                 .assertIsDisplayed()
                 .performClick()
-            assertEquals(
-                dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoStrokeWidth.ExtraLarge,
-                holder.state.strokeWidth,
-            )
-        } finally {
-            bitmap.recycle()
+            assertEquals(PhotoStrokeWidth.ExtraLarge, holder.state.strokeWidth)
         }
-    }
 
-    /** Light landscape retains labeled tools and native history. */
     @Test
     @Config(qualifiers = "w840dp-h400dp-mdpi")
-    fun lightLandscapeRetainsLabeledToolsAndNativeHistory() {
-        val bitmap = editorSourceBitmap()
-        val size = EditorPixelSize(bitmap.width, bitmap.height)
-        val holder = PhotoEditorStateHolder(PhotoEditRecipe.Original, MediaQuality.Standard, size)
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    PhotoEditorScreen(
-                        previewBitmap = bitmap,
-                        sourceInfo = PhotoEditorSourceInfo(size, size, 1, "image/png", false),
-                        stateHolder = holder,
-                        onCancel = {},
-                        onSave = { _, _ -> },
-                    )
-                }
-            }
-            composeRule.onNodeWithText(context.getString(R.string.photo_editor_title)).assertIsDisplayed()
-            composeRule.onNodeWithContentDescription(context.getString(R.string.save)).assertIsDisplayed()
-            composeRule.onNodeWithContentDescription(context.getString(R.string.photo_editor_draw)).performClick()
-            assertEquals(PhotoEditorTool.Draw, holder.state.activeTool)
-            composeRule.onNodeWithContentDescription(context.getString(R.string.photo_editor_crop)).performClick()
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.photo_editor_rotate_clockwise))
-                .performClick()
-            assertEquals(1, holder.state.recipe.quarterTurnsClockwise)
-            composeRule.onNodeWithContentDescription(context.getString(R.string.photo_editor_undo)).performClick()
-            assertEquals(PhotoEditRecipe.Original, holder.state.recipe)
-            composeRule.waitForIdle()
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/photo_editor_light_landscape.png")
-        } finally {
-            bitmap.recycle()
-        }
-    }
+    fun lightLandscapeRetainsLabeledToolsAndNativeHistory() = checkLandscapeHistory("photo_editor_light_landscape")
 
     /** Short landscape keeps all four tools above independently scrolling options. */
     @Test
     @Config(qualifiers = "w640dp-h300dp-mdpi")
-    fun shortLandscapeKeepsAllToolsVisible() {
-        val bitmap = editorSourceBitmap()
-        val size = EditorPixelSize(bitmap.width, bitmap.height)
-        val holder = PhotoEditorStateHolder(PhotoEditRecipe.Original, MediaQuality.Standard, size)
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    PhotoEditorScreen(
-                        previewBitmap = bitmap,
-                        sourceInfo = PhotoEditorSourceInfo(size, size, 1, "image/png", false),
-                        stateHolder = holder,
-                        onCancel = {},
-                        onSave = { _, _ -> },
-                    )
-                }
-            }
+    fun shortLandscapeKeepsAllToolsVisible() = checkLandscapeHistory("photo_editor_short_landscape")
+
+    private fun checkLandscapeHistory(name: String) =
+        withEditor { holder ->
             composeRule.onNodeWithText(context.getString(R.string.photo_editor_title)).assertIsDisplayed()
             composeRule.onNodeWithContentDescription(context.getString(R.string.save)).assertIsDisplayed()
             composeRule.onNodeWithContentDescription(context.getString(R.string.photo_editor_draw)).performClick()
@@ -332,7 +230,33 @@ class PhotoEditorScreenshotTest {
             composeRule.onNodeWithContentDescription(context.getString(R.string.photo_editor_undo)).performClick()
             assertEquals(PhotoEditRecipe.Original, holder.state.recipe)
             composeRule.waitForIdle()
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/photo_editor_short_landscape.png")
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        }
+
+    /** Shows the editor over a fresh source bitmap, runs [body] on its holder and recycles the bitmap. */
+    private fun withEditor(
+        dark: Boolean = false,
+        quality: MediaQuality = MediaQuality.Standard,
+        prepare: (PhotoEditorStateHolder) -> Unit = {},
+        body: (PhotoEditorStateHolder) -> Unit,
+    ) {
+        val bitmap = editorSourceBitmap()
+        val size = EditorPixelSize(bitmap.width, bitmap.height)
+        val holder = PhotoEditorStateHolder(PhotoEditRecipe.Original, quality, size)
+        prepare(holder)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme(darkTheme = dark) {
+                    PhotoEditorScreen(
+                        previewBitmap = bitmap,
+                        sourceInfo = PhotoEditorSourceInfo(size, size, 1, "image/png", false),
+                        stateHolder = holder,
+                        onCancel = {},
+                        onSave = { _, _ -> },
+                    )
+                }
+            }
+            body(holder)
         } finally {
             bitmap.recycle()
         }

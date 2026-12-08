@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,20 +25,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -54,21 +46,12 @@ import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Full-viewport visual contract for the three details surfaces tracked by #1669. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class DetailsSurfacePolishScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     @Test
@@ -146,16 +129,14 @@ class DetailsSurfacePolishScreenshotTest {
         assertEquals(expected, rows.values.toList())
     }
 
-    @Test
-    fun groupAdminLight() {
+    @Test fun groupAdminLight() {
         renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
         assertUnavailableCallsAreAbsent()
         assertQuickActionRows(admin = true, expected = listOf(4))
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_admin_full_light.png")
     }
 
-    @Test
-    fun groupMemberAmoled() =
+    @Test fun groupMemberAmoled() =
         captureGroupDetails(
             snapshot = "group_details_member_full_amoled.png",
             group = group(admin = false),
@@ -164,8 +145,7 @@ class DetailsSurfacePolishScreenshotTest {
             amoled = true,
         )
 
-    @Test
-    fun dmDark() =
+    @Test fun dmDark() =
         captureGroupDetails(
             snapshot = "dm_details_full_dark.png",
             group = dmGroup(),
@@ -173,8 +153,7 @@ class DetailsSurfacePolishScreenshotTest {
             darkTheme = true,
         )
 
-    @Test
-    fun otherProfileLight() =
+    @Test fun otherProfileLight() =
         captureProfile(
             snapshot = "profile_sheet_other_full_light.png",
             targetHex = PEER_HEX,
@@ -191,8 +170,7 @@ class DetailsSurfacePolishScreenshotTest {
             darkTheme = false,
         )
 
-    @Test
-    fun ownProfileAmoled() =
+    @Test fun ownProfileAmoled() =
         captureProfile(
             snapshot = "profile_sheet_own_full_amoled.png",
             targetHex = SELF_HEX,
@@ -211,8 +189,7 @@ class DetailsSurfacePolishScreenshotTest {
         )
 
     /** A peer without metadata still offers an enabled Message action at double font scale. */
-    @Test
-    fun missingProfileLargeFontKeepsMessageAction() =
+    @Test fun missingProfileLargeFontKeepsMessageAction() =
         captureProfile(
             snapshot = null,
             targetHex = PEER_HEX,
@@ -222,8 +199,7 @@ class DetailsSurfacePolishScreenshotTest {
         )
 
     /** An unresolved key offers no Message action at double font scale. */
-    @Test
-    fun unresolvedProfileLargeFontHidesMessageAction() =
+    @Test fun unresolvedProfileLargeFontHidesMessageAction() =
         captureProfile(
             snapshot = null,
             npub = UNRESOLVED_NPUB,
@@ -234,8 +210,7 @@ class DetailsSurfacePolishScreenshotTest {
         )
 
     /** The danger zone's reset row and its review, which names the acting account, lead to the local reset. */
-    @Test
-    fun groupAdminResetConfirmationLight() {
+    @Test fun groupAdminResetConfirmationLight() {
         val selfProfile = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
         val state = appState(SELF_HEX, selfProfile).withGroupReviewActorNpub(SELF_HEX, SELF_NPUB)
         state.presentDiscoveredProfile(SELF_NPUB, selfProfile)
@@ -255,8 +230,7 @@ class DetailsSurfacePolishScreenshotTest {
     }
 
     /** With every member already an admin, the disabled Transfer administration row keeps the AMOLED outline whole. */
-    @Test
-    fun allAdminTransferDisabledAmoled() {
+    @Test fun allAdminTransferDisabledAmoled() {
         val members = groupMembers()
         renderGroupDetails(
             group = group(admin = true).copy(admins = members.map { it.memberIdHex }),
@@ -271,8 +245,7 @@ class DetailsSurfacePolishScreenshotTest {
             .captureRoboImage("src/test/snapshots/group_details_all_admin_transfer_amoled.png")
     }
 
-    @Test
-    fun transferAdminPickerLight() = captureTransferAdmin("transfer_admin_picker_light.png")
+    @Test fun transferAdminPickerLight() = captureTransferAdmin("transfer_admin_picker_light.png")
 
     private fun captureTransferAdmin(snapshot: String) {
         val namedMember = "Trail guide"
@@ -325,7 +298,6 @@ class DetailsSurfacePolishScreenshotTest {
                 initialGroup = group,
                 initialMemberSnapshot = GroupMemberSnapshot(members),
             )
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
                 GroupDetailsScreen(
@@ -358,7 +330,6 @@ class DetailsSurfacePolishScreenshotTest {
     ) {
         val appState = appState(profileHex = targetHex, profile = profile)
         appState.presentDiscoveredProfile(npub, profile)
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
                 ProfileSheet(
@@ -394,7 +365,7 @@ class DetailsSurfacePolishScreenshotTest {
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = app,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { reference ->
                 when {
                     reference.equals(SELF_HEX, ignoreCase = true) || reference == SELF_NPUB -> SELF_HEX
@@ -411,79 +382,34 @@ class DetailsSurfacePolishScreenshotTest {
             },
         )
 
-    /** Builds the running local-signing self account summary. */
-    private fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = SELF_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account() = ShotsFixtures.account(ACCOUNT_REF, SELF_HEX)
 
     private fun group(admin: Boolean) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = GROUP_HEX,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
-            name = "Weekend hikers",
-            description = "Plans, trail conditions, carpools, and photos for the next weekend hike.",
-            admins = if (admin) listOf(SELF_HEX) else listOf(PEER_HEX),
-            relays = listOf("wss://relay.example.com"),
-            nostrGroupIdHex = "nostr-$GROUP_HEX",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
-        )
+        ShotsFixtures
+            .group(
+                groupIdHex = GROUP_HEX,
+                name = "Weekend hikers",
+                admins = if (admin) listOf(SELF_HEX) else listOf(PEER_HEX),
+                nostrGroupIdHex = "nostr-$GROUP_HEX",
+                encryptedMedia = ShotsFixtures.encryptedMedia("https://blossom.primal.net"),
+            ).copy(
+                endpoint = "endpoint",
+                description = "Plans, trail conditions, carpools, and photos for the next weekend hike.",
+                relays = listOf("wss://relay.example.com"),
+            )
 
     private fun dmGroup() =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = DM_HEX,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
-            name = "",
-            description = "",
-            admins = listOf(SELF_HEX),
-            relays = listOf("wss://relay.example.com"),
-            nostrGroupIdHex = "nostr-$DM_HEX",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
-        )
+        ShotsFixtures
+            .group(
+                groupIdHex = DM_HEX,
+                name = "",
+                admins = listOf(SELF_HEX),
+                nostrGroupIdHex = "nostr-$DM_HEX",
+                encryptedMedia = ShotsFixtures.encryptedMedia("https://blossom.primal.net"),
+            ).copy(
+                endpoint = "endpoint",
+                relays = listOf("wss://relay.example.com"),
+            )
 
     private fun groupMembers(): List<AppGroupMemberRecordFfi> =
         listOf(
@@ -503,32 +429,6 @@ class DetailsSurfacePolishScreenshotTest {
         account = if (local) ACCOUNT_REF else null,
         local = local,
     )
-
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
-        )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "account-a"

@@ -24,7 +24,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -42,26 +41,15 @@ import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** New recovery copy uses the same non-copyable actionable notice policy as its production emitters. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class RecoveryInterruptionNoticeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
     /** Captures the interrupted document save notice in the light theme. */
-    @Test
-    fun documentLight() = capture(R.string.document_save_interrupted, "document_light")
+    @Test fun documentLight() = capture(R.string.document_save_interrupted, "document_light")
 
-    /** Records a baseline of the notice for [messageRes]. */
     private fun capture(
         @StringRes messageRes: Int,
         suffix: String,
@@ -112,7 +100,6 @@ class RecoveryInterruptionNoticeScreenshotTest {
                 .onNodeWithContentDescription(context.getString(R.string.copy), substring = true)
                 .assertDoesNotExist()
             composeRule.onNode(dismiss).performClick()
-            composeRule.waitForIdle()
             composeRule.onNodeWithText(message).assertDoesNotExist()
         } catch (failure: AssertionError) {
             println("Merged recovery notice semantics:\n${composeRule.onRoot().printToString()}")

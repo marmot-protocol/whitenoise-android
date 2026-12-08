@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -20,32 +19,21 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingFilePill
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceWaveform
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Pixel baseline for media-bubble chrome that renders without a live
  * conversation controller: the pending file pill and the voice waveform.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MediaBubbleChromeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun mediaBubbleChromeLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MediaBubbleChromeScreenshotTest : ShotsComposeTest() {
+    @Test fun mediaBubbleChromeLight() {
         render(darkTheme = false)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/media_bubble_chrome_light.png")
     }
 
-    @Test
-    fun mediaBubbleChromeDark() {
+    @Test fun mediaBubbleChromeDark() {
         render(darkTheme = true)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/media_bubble_chrome_dark.png")
     }

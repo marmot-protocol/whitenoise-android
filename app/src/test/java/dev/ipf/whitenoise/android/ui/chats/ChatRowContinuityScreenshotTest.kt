@@ -26,6 +26,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,60 +35,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pins the actual unread row at distinct selection frames, including narrow double-size RTL metadata. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ChatRowContinuityScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ChatRowContinuityScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var previousScale = 1f
 
     /** Keep the clock-controlled captures independent of the host's reduced-motion preference. */
-    @Before
-    fun enableMotion() {
+    @Before fun enableMotion() {
         previousScale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }
 
     /** Restore the isolated Android setting after each image. */
-    @After
-    fun restoreMotion() {
+    @After fun restoreMotion() {
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
     }
 
     /** The first selected frame keeps the existing metadata while the new leading strip starts moving. */
-    @Test
-    fun firstSelectedFrame() = capture("first", elapsed = 0)
+    @Test fun firstSelectedFrame() = capture("first", elapsed = 0)
 
     /** The middle frame pins actual layout movement instead of only its final checked state. */
-    @Test
-    fun middleSelectedFrame() = capture("middle", elapsed = 80)
+    @Test fun middleSelectedFrame() = capture("middle", elapsed = 80)
 
     /** The settled row retains unread count and timestamp beside its selected leading target. */
-    @Test
-    fun settledSelectedFrame() = capture("settled", elapsed = 240)
+    @Test fun settledSelectedFrame() = capture("settled", elapsed = 240)
 
     /** Dark-mode selected metadata keeps its normal trailing palette and hierarchy. */
-    @Test
-    fun darkSelectedFrame() = capture("dark", elapsed = 240, dark = true)
+    @Test fun darkSelectedFrame() = capture("dark", elapsed = 240, dark = true)
 
     /** AMOLED and double-size RTL text keep the selected unread row legible in a narrow viewport. */
-    @Test
-    fun amoledLargeRtlSelectedFrame() = capture("amoled_large_rtl", elapsed = 240, dark = true, largeRtl = true)
+    @Test fun amoledLargeRtlSelectedFrame() = capture("amoled_large_rtl", elapsed = 240, dark = true, largeRtl = true)
 
     /** Actual compact count, dot and neighboring metadata geometry in light mode. */
-    @Test
-    fun compactBadgeMetadataLight() = captureCompactMetadata("light", dark = false)
+    @Test fun compactBadgeMetadataLight() = captureCompactMetadata("light", dark = false)
 
     /** The same production metadata keeps the dark theme's colors and compact gaps. */
-    @Test
-    fun compactBadgeMetadataDark() = captureCompactMetadata("dark", dark = true)
+    @Test fun compactBadgeMetadataDark() = captureCompactMetadata("dark", dark = true)
 
     /** Narrow AMOLED rows mirror the metadata at double font scale, including mention and delivery siblings. */
     @Test
@@ -100,36 +88,35 @@ class ChatRowContinuityScreenshotTest {
     ) {
         val appState = ChatRowPortFixtures.state(context)
         rule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = largeRtl,
+                fontScale = if (largeRtl) 2f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = largeRtl) {
-                    Surface(Modifier.width(280.dp).testTag("compact.metadata")) {
-                        Column {
-                            listOf(1uL, 9uL, 10uL, 999uL, 1_001uL, 0uL).forEachIndexed { index, count ->
-                                val original =
-                                    ChatRowPortFixtures.item(
-                                        unread = true,
-                                        delivery =
-                                            if (index % 3 == 0) {
-                                                ChatListMessageDeliveryStateFfi.DELIVERED
-                                            } else {
-                                                ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
-                                            },
-                                    )
-                                val item =
-                                    original.copy(
-                                        projection =
-                                            requireNotNull(original.projection).copy(
-                                                unreadCount = count,
-                                                unreadMention = index % 2 == 0,
-                                                manuallyMarkedUnread = count == 0uL,
-                                            ),
-                                    )
-                                ChatRow(item, appState, onClick = {}, onOpenProfile = {})
-                            }
+                Surface(Modifier.width(280.dp).testTag("compact.metadata")) {
+                    Column {
+                        listOf(1uL, 9uL, 10uL, 999uL, 1_001uL, 0uL).forEachIndexed { index, count ->
+                            val original =
+                                ChatRowPortFixtures.item(
+                                    unread = true,
+                                    delivery =
+                                        if (index % 3 == 0) {
+                                            ChatListMessageDeliveryStateFfi.DELIVERED
+                                        } else {
+                                            ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
+                                        },
+                                )
+                            val item =
+                                original.copy(
+                                    projection =
+                                        requireNotNull(original.projection).copy(
+                                            unreadCount = count,
+                                            unreadMention = index % 2 == 0,
+                                            manuallyMarkedUnread = count == 0uL,
+                                        ),
+                                )
+                            ChatRow(item, appState, onClick = {}, onOpenProfile = {})
                         }
                     }
                 }

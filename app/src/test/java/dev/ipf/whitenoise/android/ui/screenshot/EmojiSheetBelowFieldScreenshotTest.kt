@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -44,21 +43,12 @@ import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditContent
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditFormState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** An emoji sheet opened from a text field sits underneath the field at the full height below it (#3601). */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class EmojiSheetBelowFieldScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class EmojiSheetBelowFieldScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun profileNameLight() = captureProfileName("${PROFILE_NAME}_light")
@@ -87,7 +77,6 @@ class EmojiSheetBelowFieldScreenshotTest {
         captureScreenRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** A field low on a scrolling form scrolls up first, so the picker below it gets a usable height. */
     private fun captureLowGroupName(name: String) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, amoled = false) {
@@ -131,7 +120,6 @@ class EmojiSheetBelowFieldScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** The sheet's top edge (the picker's top minus Material's drag handle) is the gap below the field. */
     private fun assertSheetBelow(fieldTag: String): Dp {
         val field = composeRule.onNodeWithTag(fieldTag).getBoundsInRoot()
         val picker = composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG).getBoundsInRoot()

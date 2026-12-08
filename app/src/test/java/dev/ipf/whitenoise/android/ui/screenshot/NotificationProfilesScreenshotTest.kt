@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -42,25 +41,16 @@ import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditFormState
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileQuickAccess
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfilesContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneOffset
 
 /** Notification profiles (#3601): the list, the editor, the chat-list quick sheet and the active banner. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class NotificationProfilesScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+class NotificationProfilesScreenshotTest : ShotsComposeTest() {
     private val zone = ZoneOffset.UTC
     private val now = Instant.parse("2026-11-20T23:15:00Z").toEpochMilli()
     private val weekdays =
@@ -112,15 +102,13 @@ class NotificationProfilesScreenshotTest {
     }
 
     /** Captures the compact weekday layout with right-to-left direction and large text. */
-    @Test
-    fun editorScheduleRtlLargeFont() {
+    @Test fun editorScheduleRtlLargeFont() {
         captureEditor("notification_profile_editor_schedule_rtl_large_font", scheduleForm(), Theme.LightRtlLarge)
         captureWeekdays("notification_profile_editor_weekdays_rtl_large_font")
     }
 
     /** A schedule without days explains the problem and cannot be saved. */
-    @Test
-    fun editorNoDaysBlocksSave() {
+    @Test fun editorNoDaysBlocksSave() {
         captureEditor(
             null,
             scheduleForm().let { it.copy(schedule = it.schedule.copy(days = emptySet()), canSave = false) },
@@ -217,7 +205,6 @@ class NotificationProfilesScreenshotTest {
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Scrolls the entire weekday grid into view so both rows are included in the golden. */
     private fun captureWeekdays(name: String) {
         composeRule.onNodeWithTag(NOTIFICATION_PROFILE_EDIT_LIST_TAG).performScrollToKey("schedule")
         composeRule

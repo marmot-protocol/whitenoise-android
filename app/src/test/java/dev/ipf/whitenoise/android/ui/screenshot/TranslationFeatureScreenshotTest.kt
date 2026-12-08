@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -22,19 +21,11 @@ import dev.ipf.whitenoise.android.translation.TranslationOverride
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w400dp-h1000dp-mdpi")
-class TranslationFeatureScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w400dp-h1000dp-mdpi")
+class TranslationFeatureScreenshotTest : ShotsComposeV2Test() {
     @Test fun offLight() = capture("translation_settings_off_light.png")
 
     @Test fun largeRtl() = capture("translation_settings_large_rtl.png", enabled = true, scale = 2f, rtl = true)
@@ -44,10 +35,8 @@ class TranslationFeatureScreenshotTest {
     fun unsupportedTargetLight() = capture("translation_settings_unsupported_target_light.png", savedTarget = "xx")
 
     /** A chat with automatic translation on and its own target: radio rows, the cleared inherit box and the picker. */
-    @Test
-    fun chatDialogOverrideLight() = captureChatDialog("translation_chat_dialog_override_light.png")
+    @Test fun chatDialogOverrideLight() = captureChatDialog("translation_chat_dialog_override_light.png")
 
-    /** Renders one chat's translation dialog with an On override and a German target, and records the dialog. */
     private fun captureChatDialog(name: String) {
         val context: android.content.Context = ApplicationProvider.getApplicationContext()
         context
@@ -62,10 +51,8 @@ class TranslationFeatureScreenshotTest {
             close()
         }
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = 1f) {
-                    TranslationChatSettingsDialog(account = CHAT_ACCOUNT, group = CHAT_GROUP, onDismiss = {})
-                }
+            ShotsTheme(darkTheme = false, fontScale = 1f) {
+                TranslationChatSettingsDialog(account = CHAT_ACCOUNT, group = CHAT_GROUP, onDismiss = {})
             }
         }
         composeRule.waitForIdle()

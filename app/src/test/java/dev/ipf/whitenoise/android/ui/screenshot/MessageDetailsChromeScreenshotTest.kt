@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -11,38 +10,16 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_DETAILS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Message details on the shared top bar: start-aligned title, Back arrow and the page's bar colour. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class MessageDetailsChromeScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class MessageDetailsChromeScreenshotTest : ShotsComposeTest() {
+    @get:Rule val clock = ShotsClockRule()
 
-    private lateinit var previousZone: TimeZone
-
-    /** Pins the clock zone so the sent time renders the same on every machine. */
-    @Before fun setClockZone() {
-        previousZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Restores the clock zone for later tests. */
-    @After fun restoreClockZone() {
-        TimeZone.setDefault(previousZone)
-    }
-
-    /** Light theme: the bar matches the page surface. */
     @Test fun detailsLight() = capture("message_details_light", dark = false)
 
     /** Renders a received message's details, records the page and checks that Back dismisses it once. */
@@ -76,7 +53,6 @@ class MessageDetailsChromeScreenshotTest {
         assertEquals(1, dismissed)
     }
 
-    /** Builds a received text message. */
     private fun record() =
         AppMessageRecordFfi(
             invalidated = false,

@@ -11,12 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,26 +38,15 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_T
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionMenu
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ConversationPolishScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun actionGridLight() = captureActionMenu("message_action_menu_grid_light", dark = false, amoled = false)
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ConversationPolishScreenshotTest : ShotsComposeTest() {
+    @Test fun actionGridLight() = captureActionMenu("message_action_menu_grid_light", dark = false, amoled = false)
 
     /** The full action set behind More actions keeps the first level and ends with Delete (#4077). */
-    @Test
-    fun actionGridMoreActionsLight() =
+    @Test fun actionGridMoreActionsLight() =
         captureActionMenu(
             "message_action_menu_more_actions_light",
             dark = false,
@@ -68,8 +54,7 @@ class ConversationPolishScreenshotTest {
             showAll = true,
         )
 
-    @Test
-    fun actionGridLargeFontFallback() =
+    @Test fun actionGridLargeFontFallback() =
         captureActionMenu(
             "message_action_menu_grid_font_scale_2x",
             dark = false,
@@ -77,8 +62,7 @@ class ConversationPolishScreenshotTest {
             fontScale = 2f,
         )
 
-    @Test
-    fun deletedMessageDeleteOnlyActionLight() =
+    @Test fun deletedMessageDeleteOnlyActionLight() =
         captureDeletedMessageActionMenu(
             "deleted_message_delete_only_action_light",
             dark = false,
@@ -86,8 +70,7 @@ class ConversationPolishScreenshotTest {
         )
 
     /** Keep on screen beside the much shorter Edit keeps both labels whole on one line (#3587). */
-    @Test
-    fun keepOnScreenBesideEditLight() =
+    @Test fun keepOnScreenBesideEditLight() =
         captureLabelWidthMenu(
             "message_action_menu_keep_edit_light",
             LabelWidthActions.Even,
@@ -95,8 +78,7 @@ class ConversationPolishScreenshotTest {
         )
 
     /** An odd action count leaves the last row's second cell empty without stretching the label. */
-    @Test
-    fun keepOnScreenOddActionsDark() =
+    @Test fun keepOnScreenOddActionsDark() =
         captureLabelWidthMenu(
             "message_action_menu_keep_odd_dark",
             LabelWidthActions.Odd,
@@ -104,8 +86,7 @@ class ConversationPolishScreenshotTest {
         )
 
     /** A lone Keep on screen action keeps the compact panel and its whole label. */
-    @Test
-    fun keepOnScreenSingleActionAmoled() =
+    @Test fun keepOnScreenSingleActionAmoled() =
         captureLabelWidthMenu(
             "message_action_menu_keep_single_amoled",
             LabelWidthActions.Single,
@@ -114,8 +95,7 @@ class ConversationPolishScreenshotTest {
         )
 
     /** An unavailable Forward shows its reason beside enabled actions of uneven label width. */
-    @Test
-    fun unavailableForwardReasonLight() =
+    @Test fun unavailableForwardReasonLight() =
         captureLabelWidthMenu(
             "message_action_menu_forward_reason_light",
             LabelWidthActions.Unavailable,
@@ -123,8 +103,7 @@ class ConversationPolishScreenshotTest {
         )
 
     /** RTL mirrors the asymmetric Keep on screen / Edit pair without wrapping either label. */
-    @Test
-    fun keepOnScreenBesideEditRtl() =
+    @Test fun keepOnScreenBesideEditRtl() =
         captureLabelWidthMenu(
             "message_action_menu_keep_edit_rtl",
             LabelWidthActions.Even,
@@ -141,8 +120,7 @@ class ConversationPolishScreenshotTest {
     @Test
     fun attachmentTypesAmoled() = captureAttachmentTypes("attachment_type_gallery_amoled", dark = true, amoled = true)
 
-    @Test
-    fun attachmentTransferStatesLight() {
+    @Test fun attachmentTransferStatesLight() {
         captureAttachmentTransferStates("attachment_transfer_states_light", dark = false, amoled = false)
     }
 
@@ -152,8 +130,7 @@ class ConversationPolishScreenshotTest {
      * The other overlay baselines capture the stack alone, so none of them would notice it resting
      * in the wrong place. This one captures the frame it sits in.
      */
-    @Test
-    fun focusedOverlayRestingPlacement() {
+    @Test fun focusedOverlayRestingPlacement() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 MessageActionMenu(
@@ -203,13 +180,11 @@ class ConversationPolishScreenshotTest {
                 )
             }
         }
-
         composeRule
             .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
             .captureRoboImage("src/test/snapshots/focused_overlay_resting_placement.png")
     }
 
-    /** Captures action menu. */
     private fun captureActionMenu(
         name: String,
         dark: Boolean,
@@ -229,7 +204,6 @@ class ConversationPolishScreenshotTest {
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Captures deleted message action menu. */
     private fun captureDeletedMessageActionMenu(
         name: String,
         dark: Boolean,
@@ -238,12 +212,13 @@ class ConversationPolishScreenshotTest {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    DeletedMessageActionMenu()
-                }
+            ShotsTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = fontScale,
+                rtl = layoutDirection == LayoutDirection.Rtl,
+            ) {
+                DeletedMessageActionMenu()
             }
         }
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
@@ -327,10 +302,13 @@ class ConversationPolishScreenshotTest {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    LabelWidthActionMenu(actions)
-                }
+            ShotsTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = fontScale,
+                rtl = layoutDirection == LayoutDirection.Rtl,
+            ) {
+                LabelWidthActionMenu(actions)
             }
         }
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")

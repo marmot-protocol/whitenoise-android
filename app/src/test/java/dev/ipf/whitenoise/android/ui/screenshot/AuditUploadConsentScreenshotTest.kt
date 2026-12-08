@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -20,25 +19,16 @@ import dev.ipf.whitenoise.android.ui.settings.AuditUploadConsentContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class AuditUploadConsentScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class AuditUploadConsentScreenshotTest : ShotsComposeTest() {
     @Test fun light() = render("light")
 
     /** Audit-upload consent keeps both actions usable with large text and RTL layout. */
     @Test fun largeRtl() = render(null, 1.6f, LayoutDirection.Rtl)
 
-    /** Uses the available tall-window height for audit-upload consent. */
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun tallWindowUsesSpareHeight() {

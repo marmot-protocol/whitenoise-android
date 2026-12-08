@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,34 +14,19 @@ import dev.ipf.whitenoise.android.ui.settings.RelaysContent
 import dev.ipf.whitenoise.android.ui.settings.RelaysUiState
 import dev.ipf.whitenoise.android.ui.settings.relayLists
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Relays with a missing inbox list: statuses, Refresh and Publish actions, three relays and Restore defaults. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1100dp-mdpi")
-class RelaysScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Light theme. */
-    @Test
-    fun lightTheme() = capture(name = "relay_settings_light.png")
+@Config(qualifiers = "en-w360dp-h1100dp-mdpi")
+class RelaysScreenScreenshotTest : ShotsComposeTest() {
+    @Test fun lightTheme() = capture(name = "relay_settings_light.png")
 
     /** Imported onion, clearnet ws:// and unusable relays each show their own callout and summary note. */
-    @Test
-    fun importedConcernsLight() {
-        capture(name = "relay_settings_imported_concerns_light.png", IMPORTED)
-    }
+    @Test fun importedConcernsLight() = capture(name = "relay_settings_imported_concerns_light.png", IMPORTED)
 
     /** Add Relay keeps its sheet visible and replaces the submit label while publication is in flight. */
-    @Test
-    fun addRelayLoading() {
+    @Test fun addRelayLoading() {
         val busy = mutableStateOf(false)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, amoled = false) {
@@ -61,7 +45,6 @@ class RelaysScreenScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/relay_add_loading_light.png")
     }
 
-    /** Renders the list content for one projection and records the window. */
     private fun capture(
         name: String,
         lists: AccountRelayListsFfi = DEFAULT_LISTS,

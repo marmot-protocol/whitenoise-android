@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
@@ -27,43 +24,33 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedTextMessagePre
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionMenu
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The message menu rests in the full-height frame after dismissing the keyboard. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class FocusedMessageImeScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class FocusedMessageImeScreenshotTest : ShotsComposeTest() {
+    @Test fun keyboardOpenLight() = capture("focused_overlay_keyboard_open_light", dark = false, fontScale = 1f)
 
-    @Test
-    fun keyboardOpenLight() = capture("focused_overlay_keyboard_open_light", dark = false, fontScale = 1f)
+    @Test fun longTextAtLargeFontLeavesActionsVisible() =
+        capture(
+            "focused_overlay_keyboard_long_text_large_font_dark",
+            dark = true,
+            fontScale = 2f,
+            longText = true,
+        )
 
-    @Test
-    fun longTextAtLargeFontLeavesActionsVisible() {
-        capture("focused_overlay_keyboard_long_text_large_font_dark", dark = true, fontScale = 2f, longText = true)
-    }
-
-    @Test
-    fun captionedMediaAtLargeFontKeepsFooterVisible() {
+    @Test fun captionedMediaAtLargeFontKeepsFooterVisible() =
         capture("focused_overlay_keyboard_captioned_media_large_font_dark", dark = true, fontScale = 2f, media = true)
-    }
 
     /** Just above the compact boundary, a reply and warning still leave the wrapped footer in view (issue #3532). */
-    @Test
-    fun replyAndWarningInAShortFrameKeepFooterVisible() {
+    @Test fun replyAndWarningInAShortFrameKeepFooterVisible() {
         captureShortFrame(null, 230.dp, dark = false)
         composeRule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
     }
 
     /** At 201 dp the quoted reply no longer fits and is left out whole; the excerpt line stays whole (issue #3532). */
-    @Test
-    fun replyYieldsInATightFrameLightRtl() {
+    @Test fun replyYieldsInATightFrameLightRtl() {
         val name = "focused_preview_tight_frame_reply_yields_large_font_light_rtl"
         captureShortFrame(name, 201.dp, dark = false, rtl = true)
     }
@@ -77,34 +64,31 @@ class FocusedMessageImeScreenshotTest {
     ) {
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = 2f) {
-                    Box(
-                        Modifier
-                            .size(260.dp, height)
-                            .background(MaterialTheme.colorScheme.background)
-                            .testTag("short-frame"),
-                    ) {
-                        FocusedTextMessagePreview(
-                            presentation = messageBubblePresentation(deleted = false, mine = false),
-                            mine = false,
-                            text = "A long target message. ".repeat(20),
-                            document = null,
-                            time = "12:34",
-                            status = MessageStatus.Received,
-                            showStatus = false,
-                            reply = { Text("Quoted reply") },
-                            warning = "Edited after a signature check",
-                        )
-                    }
+            ShotsTheme(darkTheme = dark, fontScale = 2f, rtl = direction == LayoutDirection.Rtl) {
+                Box(
+                    Modifier
+                        .size(260.dp, height)
+                        .background(MaterialTheme.colorScheme.background)
+                        .testTag("short-frame"),
+                ) {
+                    FocusedTextMessagePreview(
+                        presentation = messageBubblePresentation(deleted = false, mine = false),
+                        mine = false,
+                        text = "A long target message. ".repeat(20),
+                        document = null,
+                        time = "12:34",
+                        status = MessageStatus.Received,
+                        showStatus = false,
+                        reply = { Text("Quoted reply") },
+                        warning = "Edited after a signature check",
+                    )
                 }
             }
         }
         if (name != null) composeRule.onNodeWithTag("short-frame").captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    @Test
-    fun tallMediaKeepsActionsVisible() {
+    @Test fun tallMediaKeepsActionsVisible() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 FocusedMessageActions(

@@ -5,22 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
@@ -41,19 +35,10 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.NOTIFICATION_PROFILE_QUICK_ACTION_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ChatListTopBarScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
@@ -268,47 +253,45 @@ class ChatListTopBarScreenshotTest {
         rtl: Boolean = false,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Surface {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag(TAG),
-                        ) {
-                            ChatListTopBar(
-                                appState =
-                                    remember {
-                                        testAppState(accountCount).also { state ->
-                                            unreadAccountRefs.forEach { ref ->
-                                                state.updateAccountUnreadCount(ref, 1uL)
-                                            }
+                Surface {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag(TAG),
+                    ) {
+                        ChatListTopBar(
+                            appState =
+                                remember {
+                                    testAppState(accountCount).also { state ->
+                                        unreadAccountRefs.forEach { ref ->
+                                            state.updateAccountUnreadCount(ref, 1uL)
                                         }
-                                    },
-                                searchOpen = false,
-                                searchQuery = "",
-                                searchFocusRequester = remember { FocusRequester() },
-                                onSearchQueryChange = {},
-                                onSearchOpen = {},
-                                onSearchClose = {},
-                                onMic = {},
-                                onOpenSettings = {},
-                                onSwitchAccount = {},
-                                connectivityState = ConnectivityBannerState.Hidden,
-                            )
-                        }
+                                    }
+                                },
+                            searchOpen = false,
+                            searchQuery = "",
+                            searchFocusRequester = remember { FocusRequester() },
+                            onSearchQueryChange = {},
+                            onSearchOpen = {},
+                            onSearchClose = {},
+                            onMic = {},
+                            onOpenSettings = {},
+                            onSwitchAccount = {},
+                            connectivityState = ConnectivityBannerState.Hidden,
+                        )
                     }
                 }
             }
         }
     }
 
-    /** Screenshot search state. */
     private fun screenshotSearchState(
         withActiveFilters: Boolean,
         filterActionWithCount: Boolean,
@@ -350,7 +333,6 @@ class ChatListTopBarScreenshotTest {
                 },
         )
 
-    /** Renders search. */
     private fun renderSearch(
         dark: Boolean,
         amoled: Boolean,
@@ -362,40 +344,39 @@ class ChatListTopBarScreenshotTest {
     ) {
         val searchState = screenshotSearchState(withActiveFilters, filterActionWithCount)
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Surface {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .width(width)
-                                    .testTag(TAG),
-                        ) {
-                            ChatListTopBar(
-                                appState = remember { testAppState(1) },
-                                searchOpen = searchState.isOpen,
-                                searchQuery = searchState.query,
-                                searchFocusRequester = remember { FocusRequester() },
-                                onSearchQueryChange = {},
-                                onSearchOpen = {},
-                                onSearchClose = {},
-                                onMic = {},
-                                onOpenSettings = {},
-                                onSwitchAccount = {},
-                                connectivityState = ConnectivityBannerState.Hidden,
-                                searchFilterState = searchState,
-                                onSearchFilterCategory = {},
-                            )
-                            GlobalSearchFilterControlsRow(
-                                state = searchState,
-                                onRemoveFilter = {},
-                                onClearAll = {},
-                            )
-                        }
+                Surface {
+                    Column(
+                        modifier =
+                            Modifier
+                                .width(width)
+                                .testTag(TAG),
+                    ) {
+                        ChatListTopBar(
+                            appState = remember { testAppState(1) },
+                            searchOpen = searchState.isOpen,
+                            searchQuery = searchState.query,
+                            searchFocusRequester = remember { FocusRequester() },
+                            onSearchQueryChange = {},
+                            onSearchOpen = {},
+                            onSearchClose = {},
+                            onMic = {},
+                            onOpenSettings = {},
+                            onSwitchAccount = {},
+                            connectivityState = ConnectivityBannerState.Hidden,
+                            searchFilterState = searchState,
+                            onSearchFilterCategory = {},
+                        )
+                        GlobalSearchFilterControlsRow(
+                            state = searchState,
+                            onRemoveFilter = {},
+                            onClearAll = {},
+                        )
                     }
                 }
             }
@@ -403,7 +384,6 @@ class ChatListTopBarScreenshotTest {
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG).assertExists()
     }
 
-    /** Builds an app state holding the given number of running accounts, the first labelled personal. */
     private fun testAppState(accountCount: Int): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -411,14 +391,9 @@ class ChatListTopBarScreenshotTest {
             accountIdHexResolver = { null },
             accounts =
                 (1..accountCount).map { index ->
-                    AccountSummaryFfi(
-                        label = if (index == 1) "personal" else "account-$index",
-                        accountIdHex = index.toString(16).padStart(2, '0').repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
+                    ShotsFixtures.account(
+                        if (index == 1) "personal" else "account-$index",
+                        index.toString(16).padStart(2, '0').repeat(32),
                     )
                 },
             activeAccountRef = "personal",

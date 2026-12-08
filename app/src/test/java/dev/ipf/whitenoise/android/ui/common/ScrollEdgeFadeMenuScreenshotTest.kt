@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -23,31 +22,25 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Renders the app popup with its actual scroll state. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w320dp-h480dp-mdpi")
-class ScrollEdgeFadeMenuScreenshotTest {
+@Config(qualifiers = "w320dp-h480dp-mdpi")
+class ScrollEdgeFadeMenuScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private val rowCount = mutableIntStateOf(30)
     private val expanded = mutableStateOf(true)
     private val chosen = mutableIntStateOf(-1)
 
     /** An overflowing native menu fades below its viewport and keeps its reached top opaque. */
-    @Test
-    fun longMenuKeepsStartReadable() {
+    @Test fun longMenuKeepsStartReadable() {
         render()
         val node = rule.onNodeWithTag(MENU)
         node.captureRoboImage("src/test/snapshots/scroll_edges_native_menu_start.png")
@@ -57,8 +50,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
     }
 
     /** Touch scrolling activates both continuation edges without fading the parent surface chrome. */
-    @Test
-    fun longMenuTouchScroll() {
+    @Test fun longMenuTouchScroll() {
         render(options = MenuOptions(dark = true, amoled = true))
         val node = rule.onNodeWithTag(MENU)
         val start = node.captureToImage().toPixelMap()
@@ -76,8 +68,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
     }
 
     /** A short menu remains opaque through its last item and keeps its dismissal/action semantics. */
-    @Test
-    fun shortMenuHasNoMask() {
+    @Test fun shortMenuHasNoMask() {
         rowCount.intValue = 2
         render()
         val node = rule.onNodeWithTag(MENU)
@@ -92,8 +83,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
     }
 
     /** Compact action anchors must retain painted rows throughout the actual opening animation. */
-    @Test
-    fun shortActionAnchorHasVisibleRows() {
+    @Test fun shortActionAnchorHasVisibleRows() {
         rowCount.intValue = 3
         openActionAnchor()
         val node = rule.onNodeWithTag(MENU)
@@ -107,8 +97,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
     }
 
     /** Opening a long menu from the same compact anchor must expose its first rows and continuation cue. */
-    @Test
-    fun longActionAnchorHasVisibleRows() {
+    @Test fun longActionAnchorHasVisibleRows() {
         openActionAnchor()
         val node = rule.onNodeWithTag(MENU)
         val pixels = node.captureToImage().toPixelMap()
@@ -118,8 +107,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
     }
 
     /** Dark popup colors retain readable painted actions while their fade render target stays stable. */
-    @Test
-    fun darkActionAnchorHasVisibleRows() {
+    @Test fun darkActionAnchorHasVisibleRows() {
         rowCount.intValue = 3
         openActionAnchor(MenuOptions(dark = true))
         val node = rule.onNodeWithTag(MENU)
@@ -128,8 +116,7 @@ class ScrollEdgeFadeMenuScreenshotTest {
     }
 
     /** Large RTL text and AMOLED outline must coexist with real popup opening and scroll ownership. */
-    @Test
-    fun amoledRtlLargeActionAnchorHasVisibleRows() {
+    @Test fun amoledRtlLargeActionAnchorHasVisibleRows() {
         openActionAnchor(MenuOptions(dark = true, amoled = true, rtl = true, fontScale = 2f))
         val firstRowHeight =
             rule
@@ -155,23 +142,24 @@ class ScrollEdgeFadeMenuScreenshotTest {
         options: MenuOptions = MenuOptions(),
     ) {
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (options.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsTheme(
+                darkTheme = options.dark,
+                amoled = options.amoled,
+                fontScale = options.fontScale,
+                rtl = options.rtl,
             ) {
-                WhiteNoiseTheme(darkTheme = options.dark, amoled = options.amoled, fontScale = options.fontScale) {
-                    Box(Modifier.fillMaxSize()) {
-                        if (actionSizedAnchor) {
-                            Box {
-                                // The anchor is a fixture; its native ripple must not race popup goldens.
-                                // Keep the actual menu outside this provider so its rendering stays tested.
-                                CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                                    Button(onClick = { expanded.value = true }) { Text("Open menu") }
-                                }
-                                MenuContent()
+                Box(Modifier.fillMaxSize()) {
+                    if (actionSizedAnchor) {
+                        Box {
+                            // The anchor is a fixture; its native ripple must not race popup goldens.
+                            // Keep the actual menu outside this provider so its rendering stays tested.
+                            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                                Button(onClick = { expanded.value = true }) { Text("Open menu") }
                             }
-                        } else {
                             MenuContent()
                         }
+                    } else {
+                        MenuContent()
                     }
                 }
             }

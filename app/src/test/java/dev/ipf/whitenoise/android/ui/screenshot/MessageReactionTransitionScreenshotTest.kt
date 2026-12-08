@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
@@ -40,23 +39,13 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresenta
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel regression for issue #2145 reaction-host enter motion. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageReactionTransitionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun reactionHostEnterLight() =
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageReactionTransitionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun reactionHostEnterLight() =
         captureReactionEnter(
             name = "message_reaction_enter_light",
             dark = false,
@@ -64,8 +53,7 @@ class MessageReactionTransitionScreenshotTest {
             layoutDirection = LayoutDirection.Ltr,
         )
 
-    @Test
-    fun reactionContentChangeLight() =
+    @Test fun reactionContentChangeLight() =
         captureReactionContentChange(
             name = "message_reaction_content_change_light",
             dark = false,
@@ -73,7 +61,6 @@ class MessageReactionTransitionScreenshotTest {
             layoutDirection = LayoutDirection.Ltr,
         )
 
-    /** Captures reaction enter. */
     private fun captureReactionEnter(
         name: String,
         dark: Boolean,
@@ -81,7 +68,6 @@ class MessageReactionTransitionScreenshotTest {
         layoutDirection: LayoutDirection,
     ) {
         var tallies by mutableStateOf<List<ReactionTally>>(emptyList())
-
         composeRule.setContent {
             val density = LocalDensity.current
             WhiteNoiseTheme(darkTheme = dark) {
@@ -99,7 +85,6 @@ class MessageReactionTransitionScreenshotTest {
         composeRule
             .onNodeWithTag(GALLERY_TAG)
             .captureRoboImage("src/test/snapshots/${name}_before.png")
-
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnUiThread {
             tallies = listOf(ReactionTally(emoji = "👍", count = 2, mine = true))
@@ -120,7 +105,6 @@ class MessageReactionTransitionScreenshotTest {
         composeRule
             .onNodeWithTag(GALLERY_TAG)
             .captureRoboImage("src/test/snapshots/${name}_entering.png")
-
         composeRule.mainClock.advanceTimeBy(300)
         composeRule.runOnIdle { }
         val heightAfter = galleryHeight()
@@ -129,7 +113,6 @@ class MessageReactionTransitionScreenshotTest {
         composeRule
             .onNodeWithTag(GALLERY_TAG)
             .captureRoboImage("src/test/snapshots/${name}_after.png")
-
         composeRule.runOnUiThread { tallies = emptyList() }
         composeRule.runOnIdle { }
         repeat(ENTERING_FRAME_COUNT) {
@@ -142,7 +125,6 @@ class MessageReactionTransitionScreenshotTest {
         assertAnchoring(avatarTop = avatarTop, bubbleTextTop = bubbleTextTop)
     }
 
-    /** Captures reaction content change. */
     private fun captureReactionContentChange(
         name: String,
         dark: Boolean,
@@ -150,7 +132,6 @@ class MessageReactionTransitionScreenshotTest {
         layoutDirection: LayoutDirection,
     ) {
         var tallies by mutableStateOf(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)))
-
         composeRule.setContent {
             val density = LocalDensity.current
             WhiteNoiseTheme(darkTheme = dark) {
@@ -174,7 +155,6 @@ class MessageReactionTransitionScreenshotTest {
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeBy(REACTION_CONTENT_MIDPOINT_MILLIS)
         composeRule.runOnIdle { }
-
         composeRule.onNodeWithText("👍", substring = false, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("❤️", substring = false, useUnmergedTree = true).assertExists()
         composeRule
@@ -189,7 +169,6 @@ class MessageReactionTransitionScreenshotTest {
             .boundsInRoot
             .height
 
-    /** Node top. */
     private fun nodeTop(text: String): Float =
         composeRule
             .onNodeWithText(text, useUnmergedTree = true)
@@ -197,7 +176,6 @@ class MessageReactionTransitionScreenshotTest {
             .boundsInRoot
             .top
 
-    /** Asserts anchoring. */
     private fun assertAnchoring(
         avatarTop: Float,
         bubbleTextTop: Float,

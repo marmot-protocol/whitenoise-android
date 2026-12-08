@@ -1,40 +1,25 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Prototype checklist presentation uses only explicit local native snapshot fixtures. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class AccountSetupChecklistScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** Full native checklist with the current profile decision. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class AccountSetupChecklistScreenshotTest : ShotsComposeTest() {
     @Test fun light() = capture("light")
 
-    /** Dark status contrast and inactive Open Chats. */
     @Test fun dark() = capture("dark", dark = true)
 
-    /** Black surfaces preserve outlined primary controls. */
     @Test fun amoled() = capture("amoled", dark = true, amoled = true)
 
-    /** The focused content uses the available tablet width. */
     @Test
     @Config(qualifiers = "en-w1000dp-h780dp-mdpi")
     fun tablet() = capture("tablet")
@@ -97,12 +82,8 @@ class AccountSetupChecklistScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = scale) {
-                    AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
+                AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
             }
         }
         composeRule.mainClock.advanceTimeByFrame()

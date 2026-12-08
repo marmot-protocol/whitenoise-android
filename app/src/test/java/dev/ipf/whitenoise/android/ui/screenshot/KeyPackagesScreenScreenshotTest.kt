@@ -5,7 +5,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -15,24 +14,14 @@ import dev.ipf.whitenoise.android.ui.settings.KEY_PACKAGES_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
 import dev.ipf.whitenoise.android.ui.settings.keyPackagesState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class KeyPackagesScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
     /** Empty state with the prototype's publication layout and retained-material section. */
-    @Test
-    fun keyPackagesEmptyLight() {
+    @Test fun keyPackagesEmptyLight() {
         capture(emptyList(), "src/test/snapshots/key_packages_empty_light.png", dark = false)
     }
 
@@ -50,8 +39,7 @@ class KeyPackagesScreenScreenshotTest {
     }
 
     /** A failed relay refresh keeps retained inventory visible with its recovery explainer. */
-    @Test
-    fun keyPackagesRefreshFailureKeepsInventoryVisible() {
+    @Test fun keyPackagesRefreshFailureKeepsInventoryVisible() =
         capture(
             packages =
                 listOf(
@@ -61,7 +49,6 @@ class KeyPackagesScreenScreenshotTest {
             path = "src/test/snapshots/key_packages_refresh_failure_dark.png",
             refreshFailed = true,
         )
-    }
 
     /** Relay history as one settings group: the current event first, then a superseded one, on its card. */
     @Test
@@ -75,7 +62,6 @@ class KeyPackagesScreenScreenshotTest {
         )
     }
 
-    /** Renders the fixture and records its screenshot baseline. */
     @Suppress("LongParameterList")
     private fun capture(
         packages: List<AccountKeyPackageFfi>,
@@ -114,7 +100,6 @@ class KeyPackagesScreenScreenshotTest {
                     }
                 }
             }
-
             composeRule
                 .onNodeWithTag(KEY_PACKAGES_CONTENT_TAG)
                 .captureRoboImage(path)
@@ -123,14 +108,12 @@ class KeyPackagesScreenScreenshotTest {
         }
     }
 
-    /** One current event on two relays and an older superseded one, as MDK reports a rotated slot. */
     private fun relayEvents() =
         listOf(
             relayEvent("ab".repeat(32), createdAt = 1_700_000_000uL, current = true),
             relayEvent("cd".repeat(32), createdAt = 1_699_000_000uL, current = false),
         )
 
-    /** A relay event for the fixture account with the given id, time and current flag. */
     private fun relayEvent(
         eventIdHex: String,
         createdAt: ULong,

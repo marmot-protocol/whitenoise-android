@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -25,27 +24,19 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A GIF profile picture draws its first frame with no layout change next to a static picture and an
  * undecodable one, without attaching a native animation decoder to a chat-row surface.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class AnimatedProfileAvatarScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class AnimatedProfileAvatarScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Seeds one static and one animated avatar in the shared loader. */
-    @Before
-    fun seedAvatars() {
+    @Before fun seedAvatars() {
         val gif = twoFrameGif()
         val firstFrame = BitmapFactory.decodeByteArray(gif, 0, gif.size).asImageBitmap()
         AvatarImageLoader.putCachedAnimated(GIF_URL, firstFrame, gif)
@@ -54,34 +45,28 @@ class AnimatedProfileAvatarScreenshotTest {
     }
 
     /** Restores the animator scale and empties the loader for other fixtures. */
-    @After
-    fun tearDown() {
+    @After fun tearDown() {
         setAnimatorScale(1f)
         AvatarImageLoader.clear()
     }
 
     /** Light theme: the GIF stays on its first frame without attaching animation. */
-    @Test
-    fun animatedAvatarLight() = captureFirstFrame(name = "isolated_profile_first_frame_light")
+    @Test fun animatedAvatarLight() = captureFirstFrame(name = "isolated_profile_first_frame_light")
 
     /** Reduced motion never attaches the animation. */
-    @Test
-    fun reducedMotionAvatarLight() {
+    @Test fun reducedMotionAvatarLight() {
         setAnimatorScale(0f)
         composeRule.setContent { Avatars() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
     }
 
     /** Captures the first-frame row and checks no native animated layer attaches. */
     private fun captureFirstFrame(name: String) {
         composeRule.setContent { Avatars() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(ROW_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Static, animated and undecodable profile pictures side by side. */
     @Composable
     private fun Avatars() {
         WhiteNoiseTheme(darkTheme = false) {

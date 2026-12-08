@@ -3,15 +3,11 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -19,26 +15,17 @@ import dev.ipf.whitenoise.android.ui.APP_UPDATE_DIALOG_TAG
 import dev.ipf.whitenoise.android.ui.AppSelfUpdateContent
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.updateTestAsset
 import dev.ipf.whitenoise.android.ui.updateTestFile
 import dev.ipf.whitenoise.android.ui.updateTestInfo
 import dev.ipf.whitenoise.android.ui.updates.updateEntryTestAppState
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Frozen synthetic update states pin layout only, never cryptographic or Android installer success. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class AppUpdateScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class AppUpdateScreenshotTest : ShotsComposeTest() {
     /** Confirmation uses the shared light dialog and all ordinary-release choices. */
     @Test fun confirmationLight() =
         capture(
@@ -64,7 +51,6 @@ class AppUpdateScreenshotTest {
             dark = true,
         )
 
-    /** Unknown byte totals retain an indeterminate operation. */
     @Test fun downloadingUnknownTotal() =
         capture(
             "app_update_downloading_unknown",
@@ -130,12 +116,8 @@ class AppUpdateScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    AppSelfUpdateContent(state, true, {}, {}, {}, {}, {}, canRemindLater = true)
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                AppSelfUpdateContent(state, true, {}, {}, {}, {}, {}, canRemindLater = true)
             }
         }
         // Pin the indeterminate progress phase after the complete dialog entrance.
@@ -146,7 +128,6 @@ class AppUpdateScreenshotTest {
         composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Uses the actual header with an empty local account fixture and explicit self-managed presentation capability. */
     private fun captureHeader(
         name: String,
         dark: Boolean = false,
@@ -155,26 +136,22 @@ class AppUpdateScreenshotTest {
     ) {
         val appState = updateEntryTestAppState(ApplicationProvider.getApplicationContext<Context>())
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    Box(Modifier.fillMaxWidth().testTag("update.header")) {
-                        ChatListTopBar(
-                            appState,
-                            false,
-                            "",
-                            remember { FocusRequester() },
-                            {},
-                            {},
-                            {},
-                            {},
-                            {},
-                            {},
-                            updateInfo = updateTestInfo(),
-                            selfUpdateEnabled = true,
-                        )
-                    }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                Box(Modifier.fillMaxWidth().testTag("update.header")) {
+                    ChatListTopBar(
+                        appState,
+                        false,
+                        "",
+                        remember { FocusRequester() },
+                        {},
+                        {},
+                        {},
+                        {},
+                        {},
+                        {},
+                        updateInfo = updateTestInfo(),
+                        selfUpdateEnabled = true,
+                    )
                 }
             }
         }

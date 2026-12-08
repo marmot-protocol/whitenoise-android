@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -28,20 +25,11 @@ import dev.ipf.whitenoise.android.ui.settings.SmartFolderPanelState
 import dev.ipf.whitenoise.android.ui.settings.SmartFolderRulePanel
 import dev.ipf.whitenoise.android.ui.settings.defaultSmartFolder
 import dev.ipf.whitenoise.android.ui.settings.resetQuickFilters
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1100dp-mdpi")
-class SmartFolderEditorScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1100dp-mdpi")
+class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     /** Quick controls with mixed selections in the light theme. */
     @Test fun quickMixedLight() = capture("smart_folder_quick_mixed_light", quick = true, mixed = true)
 
@@ -83,7 +71,6 @@ class SmartFolderEditorScreenshotTest {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1100dp-mdpi")
     fun rtlLarge() = capture("smart_folder_rtl_large", rtl = true)
 
-    /** Renders the editor form for one configuration and records it as the [name] baseline. */
     @Suppress("LongMethod") // Render one fixed full form consistently across visual configurations.
     private fun capture(
         name: String,
@@ -106,62 +93,65 @@ class SmartFolderEditorScreenshotTest {
         val root = screenshotRules(quick, mixed, empty, nested)
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = if (rtl || largeText) 2f else 1f) {
-                    mentionLabel = stringResource(R.string.smart_folder_preset_mentions)
-                    ChatFolderEditContent(
-                        state =
-                            formState(manual, root.children.isEmpty()),
-                        onUnreadOnlyChange = {},
-                        onIncludeMutedChange = {},
-                        onGroupsOnlyChange = {},
-                        onArchivedOnlyChange = {},
-                        onUnreadMentionsOnlyChange = {},
-                        onDirectChatsOnlyChange = {},
-                        onPinnedOnlyChange = {},
-                        onOpenManualChats = {},
-                        onOpenPeople = {},
-                        onOpenPreview = {},
-                        onSave = {},
-                        onDelete = {},
-                        onBack = {},
-                        rulesContent = {
-                            SmartFolderRulePanel(
-                                SmartFolderPanelState(
-                                    !manual,
-                                    root,
-                                    confirmSimpleReplacement = simpleExpanded,
-                                ),
-                                listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
-                                resolveKey = {
-                                    null
-                                },
-                                onChange = {},
-                                legacyControls = {
-                                    LegacyFolderRuleControls(
-                                        keyword = TextFieldState(),
-                                        unread = false,
-                                        muted = true,
-                                        groups = false,
-                                        archived = false,
-                                        mentions = false,
-                                        direct = false,
-                                        pinned = false,
-                                        peopleCount = 0,
-                                        onUnread = {},
-                                        onMuted = {},
-                                        onGroups = {},
-                                        onArchived = {},
-                                        onMentions = {},
-                                        onDirect = {},
-                                        onPinned = {},
-                                        onPeople = {},
-                                    )
-                                },
-                            )
-                        },
-                    )
-                }
+            ShotsTheme(
+                darkTheme = false,
+                amoled = false,
+                fontScale = if (rtl || largeText) 2f else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                mentionLabel = stringResource(R.string.smart_folder_preset_mentions)
+                ChatFolderEditContent(
+                    state =
+                        formState(manual, root.children.isEmpty()),
+                    onUnreadOnlyChange = {},
+                    onIncludeMutedChange = {},
+                    onGroupsOnlyChange = {},
+                    onArchivedOnlyChange = {},
+                    onUnreadMentionsOnlyChange = {},
+                    onDirectChatsOnlyChange = {},
+                    onPinnedOnlyChange = {},
+                    onOpenManualChats = {},
+                    onOpenPeople = {},
+                    onOpenPreview = {},
+                    onSave = {},
+                    onDelete = {},
+                    onBack = {},
+                    rulesContent = {
+                        SmartFolderRulePanel(
+                            SmartFolderPanelState(
+                                !manual,
+                                root,
+                                confirmSimpleReplacement = simpleExpanded,
+                            ),
+                            listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
+                            resolveKey = {
+                                null
+                            },
+                            onChange = {},
+                            legacyControls = {
+                                LegacyFolderRuleControls(
+                                    keyword = TextFieldState(),
+                                    unread = false,
+                                    muted = true,
+                                    groups = false,
+                                    archived = false,
+                                    mentions = false,
+                                    direct = false,
+                                    pinned = false,
+                                    peopleCount = 0,
+                                    onUnread = {},
+                                    onMuted = {},
+                                    onGroups = {},
+                                    onArchived = {},
+                                    onMentions = {},
+                                    onDirect = {},
+                                    onPinned = {},
+                                    onPeople = {},
+                                )
+                            },
+                        )
+                    },
+                )
             }
         }
         if (quick) {
@@ -181,7 +171,6 @@ class SmartFolderEditorScreenshotTest {
         if (record) target.captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** The rule tree each capture renders, from neutral quick rows to nested groups. */
     private fun screenshotRules(
         quick: Boolean,
         mixed: Boolean,
@@ -249,7 +238,6 @@ class SmartFolderEditorScreenshotTest {
             composeRule.onNodeWithTag("folder.presets").performClick()
             composeRule.onNodeWithText(mentionLabel).performClick()
             composeRule.mainClock.advanceTimeBy(PRESET_MENU_SETTLE_MILLIS)
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("folder.confirmPreset").assertExists()
         }
         if (actions.dialog) composeRule.onNodeWithTag("folder.condition.1").performClick()

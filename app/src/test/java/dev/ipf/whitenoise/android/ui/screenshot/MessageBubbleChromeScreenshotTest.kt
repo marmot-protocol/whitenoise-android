@@ -15,15 +15,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
@@ -43,40 +39,28 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionSummaryAttachment
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Pixel baseline for the message-bubble chrome that renders without a live
  * conversation controller: the bubble facsimile used by the font-size
  * preview, the inline time/status footer, and the reply quote card.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageBubbleChromeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun bubbleChromeLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageBubbleChromeScreenshotTest : ShotsComposeTest() {
+    @Test fun bubbleChromeLight() {
         render(darkTheme = false)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_chrome_light.png")
     }
 
-    @Test
-    fun bubbleChromeDark() {
+    @Test fun bubbleChromeDark() {
         render(darkTheme = true)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_chrome_dark.png")
     }
 
     /** Long captions and narrow portrait media share the prototype's inset frame. */
-    @Test
-    fun narrowMediaWithLongCaptionsUsesReadableSharedWidth() {
+    @Test fun narrowMediaWithLongCaptionsUsesReadableSharedWidth() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -93,15 +77,13 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(NARROW_MEDIA_CAPTION_TAG)
             .captureRoboImage("src/test/snapshots/message_bubble_narrow_media_long_caption_light.png")
     }
 
     /** A dark image keeps the bubble-fill frame visible around the media. */
-    @Test
-    fun darkNarrowMediaWithLongCaptionsKeepsVisibleBubbleFrame() {
+    @Test fun darkNarrowMediaWithLongCaptionsKeepsVisibleBubbleFrame() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -122,14 +104,12 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(NARROW_MEDIA_CAPTION_TAG)
             .captureRoboImage("src/test/snapshots/message_bubble_narrow_media_long_caption_dark.png")
     }
 
-    @Test
-    fun pendingRevisionLight() {
+    @Test fun pendingRevisionLight() {
         renderPendingRevision(darkTheme = false)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_pending_revision_light.png")
     }
@@ -166,8 +146,7 @@ class MessageBubbleChromeScreenshotTest {
         }
     }
 
-    @Test
-    fun bubbleChromeAmoledDirectionAccents() {
+    @Test fun bubbleChromeAmoledDirectionAccents() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Surface(color = Color.Black) {
@@ -186,14 +165,12 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_bubble_chrome_amoled.png")
     }
 
-    @Test
-    fun reactionSummariesAmoledRepresentativeStates() {
+    @Test fun reactionSummariesAmoledRepresentativeStates() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Surface(color = Color.Black) {
@@ -244,40 +221,34 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_bubble_reactions_amoled.png")
     }
 
-    @Test
-    fun ordinaryFootersLargeFontRtl() {
+    @Test fun ordinaryFootersLargeFontRtl() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1.6f) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(color = Color.Black) {
-                        Column(
-                            modifier = Modifier.width(320.dp).padding(16.dp).testTag(TAG),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            DirectionalBubble(text = "رسالة واردة", time = "١٢:٣٤", mine = false)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                DirectionalBubble(text = "رسالة صادرة", time = "١٢:٣٥", mine = true)
-                            }
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 1.6f, rtl = true) {
+                Surface(color = Color.Black) {
+                    Column(
+                        modifier = Modifier.width(320.dp).padding(16.dp).testTag(TAG),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DirectionalBubble(text = "رسالة واردة", time = "١٢:٣٤", mine = false)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            DirectionalBubble(text = "رسالة صادرة", time = "١٢:٣٥", mine = true)
                         }
                     }
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_bubble_footer_amoled_large_rtl.png")
     }
 
     /** Captures sent and received unavailable quotes in the same deterministic frame. */
-    @Test
-    fun unavailableReplyQuotesSentAndReceived() {
+    @Test fun unavailableReplyQuotesSentAndReceived() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface {
@@ -291,15 +262,13 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_reply_unavailable_sent_received.png")
     }
 
     /** Captures typed reply attachments in a constrained dark layout. */
-    @Test
-    fun typedReplyAttachmentsNormalAndNarrow() {
+    @Test fun typedReplyAttachmentsNormalAndNarrow() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 Surface {
@@ -321,45 +290,38 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_reply_attachments_narrow_dark.png")
     }
 
-    /** Captures typed attachment labels under large-font RTL pressure. */
-    @Test
-    fun typedReplyAttachmentsLargeFontRtl() {
+    @Test fun typedReplyAttachmentsLargeFontRtl() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, fontScale = 1.6f) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface {
-                        Column(
-                            modifier = Modifier.width(320.dp).padding(12.dp).testTag(TAG),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            ReplyQuoteBubble(
-                                mine = false,
-                                fileName = "release.apk",
-                                mediaType = "application/vnd.android.package-archive",
-                            )
-                            ReplyQuoteBubble(
-                                mine = true,
-                                fileName = "README.md",
-                                mediaType = "text/markdown",
-                            )
-                        }
+            ShotsTheme(darkTheme = false, fontScale = 1.6f, rtl = true) {
+                Surface {
+                    Column(
+                        modifier = Modifier.width(320.dp).padding(12.dp).testTag(TAG),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ReplyQuoteBubble(
+                            mine = false,
+                            fileName = "release.apk",
+                            mediaType = "application/vnd.android.package-archive",
+                        )
+                        ReplyQuoteBubble(
+                            mine = true,
+                            fileName = "README.md",
+                            mediaType = "text/markdown",
+                        )
                     }
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_reply_attachments_large_rtl.png")
     }
 
-    /** Composes the surface under test with the given fixture. */
     private fun render(darkTheme: Boolean) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = darkTheme) {
@@ -413,7 +375,6 @@ class MessageBubbleChromeScreenshotTest {
     }
 }
 
-/** Screenshot fixture for a portrait image whose substantial caption owns the shared width. */
 @Composable
 private fun NarrowCaptionBubble(
     mine: Boolean,
@@ -446,7 +407,6 @@ private fun NarrowCaptionBubble(
     }
 }
 
-/** Screenshots fixture for production reply-quote combinations. */
 @Composable
 private fun ReplyQuoteBubble(
     mine: Boolean,
@@ -554,7 +514,6 @@ private fun CustomAmoledReplyBubble(highlighted: Boolean) {
     }
 }
 
-/** Directional bubble. */
 @Composable
 private fun DirectionalBubble(
     text: String,
@@ -583,7 +542,6 @@ private fun DirectionalBubble(
     }
 }
 
-/** Amoled reaction bubble. */
 @Composable
 private fun AmoledReactionBubble(
     text: String,
@@ -632,7 +590,6 @@ private fun AmoledReactionBubble(
 private const val CUSTOM_AMOLED_ARGB = 0xFFFFC107L
 private const val OUTGOING_CUSTOM_AMOLED_ARGB = 0xFF9C27B0L
 
-/** The Appearance font-size preview bubble, kept here for the message-chrome baselines it anchors. */
 @Composable
 private fun FontSizePreviewBubble(
     text: String,

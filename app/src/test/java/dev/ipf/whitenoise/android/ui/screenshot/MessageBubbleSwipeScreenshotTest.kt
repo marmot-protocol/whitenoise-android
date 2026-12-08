@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -11,15 +10,9 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.SWIPE_TEST_MESSAGE_ID
 import dev.ipf.whitenoise.android.ui.conversation.messages.SwipeTestBubbleHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageReplySwipeGlyphTestTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.swipeTestSurface
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /**
  * Deterministic mid-swipe captures for a reacted message: the held drag must
@@ -27,36 +20,17 @@ import java.util.TimeZone
  * state is covered by the existing bubble baselines, which this change leaves
  * pixel-identical at rest.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w400dp-h800dp-mdpi")
-class MessageBubbleSwipeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w400dp-h800dp-mdpi")
+class MessageBubbleSwipeScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    private val originalTimeZone = TimeZone.getDefault()
-
-    /** Bubble timestamps render in the default zone; pin UTC so baselines match CI. */
-    @Before
-    fun pinTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Restores the machine's zone after each capture. */
-    @After
-    fun restoreTimeZone() {
-        TimeZone.setDefault(originalTimeZone)
-    }
+    @get:Rule val clock = ShotsClockRule()
 
     /** Incoming reacted text held mid-swipe in the dark theme. */
-    @Test
-    fun midSwipeReactedIncomingDark() {
+    @Test fun midSwipeReactedIncomingDark() {
         captureMidSwipe(mine = false, rtl = false, amoled = false, path = "message_swipe_reaction_dark.png")
     }
 
-    /** Renders one reacted bubble, holds the drag at a fixed offset, and captures the host. */
     private fun captureMidSwipe(
         mine: Boolean,
         rtl: Boolean,
@@ -73,10 +47,8 @@ class MessageBubbleSwipeScreenshotTest {
             moveBy(Offset(if (rtl) -DRAG_PX else DRAG_PX, 0f))
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(messageReplySwipeGlyphTestTag(SWIPE_TEST_MESSAGE_ID), true).assertExists()
         host.captureRoboImage("src/test/snapshots/$path")
-
         host.performTouchInput { cancel() }
         composeRule.waitForIdle()
     }

@@ -4,14 +4,10 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -27,43 +23,29 @@ import dev.ipf.whitenoise.android.ui.group.memberInvitationLine
 import dev.ipf.whitenoise.android.ui.group.memberRoleLabel
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The inviter's Members rows name each invitation's state on a wrapping line below the role, never a key or relay. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupInviteDeliveryScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupInviteDeliveryScreenshotTest : ShotsComposeTest() {
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun inviteDeliveryRowsLight() = capture("group_invite_delivery_rows_light")
+    @Test fun inviteDeliveryRowsLight() = capture("group_invite_delivery_rows_light")
 
     // All six rows at 200% text exceed h780dp; the production list scrolls, so this fixture is taller.
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun inviteDeliveryRowsLargeRtl() = capture("group_invite_delivery_rows_large_rtl", largeRtl = true)
 
-    @Test
-    fun memberRowShowsItsInvitationStateBelowTheRole() {
+    @Test fun memberRowShowsItsInvitationStateBelowTheRole() {
         adaRow(updating = false)
-
         composeRule.onNodeWithText(app.getString(R.string.member)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.toast_invitation_sending)).assertExists()
     }
 
-    @Test
-    fun pendingRosterChangeHidesAnOlderInvitationState() {
+    @Test fun pendingRosterChangeHidesAnOlderInvitationState() {
         adaRow(updating = true)
-
         composeRule.onNodeWithText(app.getString(R.string.group_member_updating)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.toast_invitation_sending)).assertDoesNotExist()
     }
@@ -91,33 +73,29 @@ class GroupInviteDeliveryScreenshotTest {
     ) {
         val deliveries = deliveries()
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
-                        Column {
-                            ROWS.forEach { (title, memberIdHex, isAdmin) ->
-                                PersonRow(
-                                    segmented = false,
-                                    title = title,
-                                    subtitle = memberRoleLabel(isAdmin, updating = false),
-                                    secondaryContent =
-                                        memberInvitationLine(deliveries, memberIdHex, mutationPending = false),
-                                    avatarSeed = memberIdHex,
-                                    avatarUrl = null,
-                                )
-                            }
-                            // The Waiting invitee's passive row, as GroupPendingInviteRow renders it.
-                            PendingGroupInviteRow(
-                                title = "Katherine Johnson",
-                                subtitle = null,
-                                avatarSeed = "katherine",
+            ShotsTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
+                    Column {
+                        ROWS.forEach { (title, memberIdHex, isAdmin) ->
+                            PersonRow(
+                                segmented = false,
+                                title = title,
+                                subtitle = memberRoleLabel(isAdmin, updating = false),
+                                secondaryContent =
+                                    memberInvitationLine(deliveries, memberIdHex, mutationPending = false),
+                                avatarSeed = memberIdHex,
                                 avatarUrl = null,
-                                onClick = null,
-                                status = invitationStatusLine(InviteDeliveryNote.Queued),
                             )
                         }
+                        // The Waiting invitee's passive row, as GroupPendingInviteRow renders it.
+                        PendingGroupInviteRow(
+                            title = "Katherine Johnson",
+                            subtitle = null,
+                            avatarSeed = "katherine",
+                            avatarUrl = null,
+                            onClick = null,
+                            status = invitationStatusLine(InviteDeliveryNote.Queued),
+                        )
                     }
                 }
             }

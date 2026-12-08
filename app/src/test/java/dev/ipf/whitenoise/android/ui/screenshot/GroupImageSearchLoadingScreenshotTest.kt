@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -19,21 +18,12 @@ import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.ui.group.ImageSearchSheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Covers the inline search spinner against the real image picker sheet. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupImageSearchLoadingScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** A pending search shows the inline progress indicator. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupImageSearchLoadingScreenshotTest : ShotsComposeTest() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun pendingSearchShowsProgress() {

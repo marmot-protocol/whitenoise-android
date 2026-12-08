@@ -25,7 +25,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -43,19 +42,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Real reversed native layout and production drawing/projection; no manufactured thumb position. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationScrollIndicatorScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationScrollIndicatorScreenshotTest : ShotsComposeV2Test() {
     private lateinit var state: LazyListState
     private lateinit var scope: CoroutineScope
 
@@ -169,7 +161,6 @@ class ConversationScrollIndicatorScreenshotTest {
         }
     }
 
-    /** The reversed fixture transcript under the viewport, padded for the measured bottom chrome. */
     @Composable
     private fun FixtureTimeline(
         viewport: ConversationTimelineViewport,

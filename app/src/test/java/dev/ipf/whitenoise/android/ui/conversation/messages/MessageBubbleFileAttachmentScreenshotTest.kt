@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,13 +40,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
@@ -85,6 +79,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PENDING_FILE_CARD_TEST_T
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentFirstFrameVisibility
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -92,71 +88,30 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private var originalTimeFormat: String? = null
+    private val controller = fixtureController(appState)
 
-    /** Pins the 12-hour and UTC clock inputs; each Robolectric config supplies the fixture locale. */
-    @Before
-    fun setDeterministicClockPreferences() {
-        originalTimeFormat =
-            Settings.System.getString(
-                context.contentResolver,
-                Settings.System.TIME_12_24,
-            )
-        Settings.System.putString(
-            context.contentResolver,
-            Settings.System.TIME_12_24,
-            "12",
-        )
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
 
-    /** Releases controller work and restores every process-level clock preference changed by setup. */
-    @After
-    fun tearDownFixture() {
-        try {
-            controller.onCleared()
-        } finally {
-            try {
-                Settings.System.putString(
-                    context.contentResolver,
-                    Settings.System.TIME_12_24,
-                    originalTimeFormat,
-                )
-            } finally {
-                TimeZone.setDefault(originalTimeZone)
-            }
-        }
-    }
+    @After fun releaseController() = controller.onCleared()
 
     /** Captures real message bubbles across incoming, outgoing, captioned, pending, and selected layouts. */
-    @Test
-    fun realMessageBubblePathKeepsFileCardsReadableAcrossParentVariants() {
+    @Test fun realMessageBubblePathKeepsFileCardsReadableAcrossParentVariants() {
         val gallery = fileGallery()
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -214,7 +169,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
                 }
             }
         }
-
         composeRule.onRoot().captureRoboImage(FIRST_FRAME_UNRESOLVED_SNAPSHOT_PATH)
         composeRule.runOnIdle { resolved = true }
         composeRule.onNodeWithText("cached-release.pdf").assertExists()
@@ -251,7 +205,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
                 }
             }
         }
-
         composeRule.onAllNodesWithText(DELIVERY_NOT_CONFIRMED, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onAllNodesWithText(ONE_AM_TIMESTAMP, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Sending", useUnmergedTree = true).assertCountEquals(0)
@@ -269,7 +222,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
             composeRule
                 .onNodeWithText(ONE_AM_TIMESTAMP, useUnmergedTree = true)
                 .getUnclippedBoundsInRoot()
-
         assertTrue(warningBounds.left >= cardBounds.left)
         assertTrue(warningBounds.top >= cardBounds.top)
         assertTrue(warningBounds.right <= cardBounds.right)
@@ -289,10 +241,8 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** Covers the real MessageBubble footer contract across captioned, mixed, failed and received files. */
-    @Test
-    fun realMessageBubbleFooterMatrixKeepsMetadataOnOneAccessibleFileCard() {
+    @Test fun realMessageBubbleFooterMatrixKeepsMetadataOnOneAccessibleFileCard() {
         val fixtures = footerMatrixFixtures()
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column(Modifier.width(360.dp)) {
@@ -303,11 +253,9 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
                 }
             }
         }
-
         assertFooterMatrix(fixtures)
     }
 
-    /** Builds the four production rows whose footer owners differ by message shape, state and direction. */
     private fun footerMatrixFixtures(): FooterMatrixFixtures =
         FooterMatrixFixtures(
             captionedUnconfirmed =
@@ -341,7 +289,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
             received = fileTimelineMessage(index = 240, fileName = RECEIVED_FILE, mine = false),
         )
 
-    /** Verifies each production row exposes one accessible footer within its owning file card. */
     private fun assertFooterMatrix(fixtures: FooterMatrixFixtures) {
         composeRule.onAllNodesWithText(DELIVERY_NOT_CONFIRMED, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onAllNodesWithText(CAPTIONED_UNCONFIRMED_TIME, useUnmergedTree = true).assertCountEquals(1)
@@ -414,12 +361,10 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
                 }
             }
         }
-
         composeRule.onAllNodesWithText(ONE_AM_TIMESTAMP, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Sending", useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithContentDescription("Uploading…").assertExists()
         composeRule.assertFooterAtCardCorner(PENDING_FILE_CARD_TEST_TAG, ONE_AM_TIMESTAMP, status = "Sending")
-
         composeRule.runOnIdle { presentedItem = optimistic.copy(status = MessageStatus.Failed) }
         composeRule.onNodeWithText(PENDING_FAILED_FILE).assertExists()
         composeRule.onNodeWithText("Upload failed").assertExists()
@@ -433,7 +378,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
             composeRule.onNodeWithContentDescription("Retry", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(timestampBounds.bottom <= retryBounds.top)
         composeRule.onRoot().captureRoboImage(PENDING_FAILED_FILE_SNAPSHOT_PATH)
-
         cacheCanonicalOwnFiles(confirmed)
         composeRule.runOnIdle { presentedItem = confirmed }
         val confirmedCardTag = fileAttachmentCardTestTag(confirmed.record.messageIdHex, 0)
@@ -516,18 +460,13 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
             FileMessage(gallery.multiple)
             FileMessage(gallery.pending)
             FileMessage(gallery.persistedFailure)
-            FileMessage(
-                gallery.selectedCaptioned,
-                selectionMode = true,
-                selected = true,
-            )
+            FileMessage(gallery.selectedCaptioned, selected = true)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 FileMessage(gallery.rtl)
             }
         }
     }
 
-    /** Builds the incoming, outgoing, pending, failure, selection, and RTL gallery records. */
     private fun fileGallery() =
         GalleryFixtures(
             incoming =
@@ -589,7 +528,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         val rtl: TimelineMessage,
     )
 
-    /** Asserts file card and bubble width. */
     private fun assertFileCardAndBubbleWidth(
         item: TimelineMessage,
         attachmentIndex: Int = 0,
@@ -675,7 +613,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
             children.flatMap { it.subtreeContentDescriptions() }
 
-    /** Verifies visible warning or timestamp bounds remain within the owning file card. */
     private fun assertNodeInsideCard(
         cardTag: String,
         text: String,
@@ -697,7 +634,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         assertTrue("'$text' must sit below the file card", nodeBounds.top >= cardBounds.bottom)
     }
 
-    /** Verifies an icon announcement is spatially contained by the owning file card. */
     private fun assertDescriptionInsideCard(
         cardTag: String,
         description: String,
@@ -709,7 +645,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         assertBoundsInside(cardBounds, nodeBounds)
     }
 
-    /** Applies the inclusive containment contract shared by file-footer geometry checks. */
     private fun assertBoundsInside(
         outer: androidx.compose.ui.unit.DpRect,
         inner: androidx.compose.ui.unit.DpRect,
@@ -720,47 +655,60 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         assertTrue(inner.bottom <= outer.bottom)
     }
 
-    /** Composes a file message bubble fixture. */
     @Composable
-    @Suppress("LongMethod") // Exercises the real MessageBubble interaction and layout contract.
     private fun FileMessage(
         item: TimelineMessage,
         showSenderAvatar: Boolean = false,
-        selectionMode: Boolean = false,
         selected: Boolean = false,
-    ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = selectionMode,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = selected,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = showSenderAvatar,
-            parseMarkdown = ::markdown,
-        )
-    }
+    ) = InertMessageBubble(item, controller, appState, showSenderAvatar = showSenderAvatar, selected = selected)
 }
 
 /** Owns deterministic message, account, roster, and media fixtures shared by the screenshot cases. */
 open class MessageBubbleFileAttachmentFixtures {
+    protected fun fixtureController(appState: WhiteNoiseAppState) =
+        ConversationController(
+            appState = appState,
+            initialGroup = group(),
+            initialMemberSnapshot = memberSnapshot(),
+            groupRosterReader = { _, _ -> authoritativeRoster() },
+        )
+
+    /** The production bubble for [item] with every row interaction inert; [selected] also enters selection mode. */
+    @Composable
+    protected fun InertMessageBubble(
+        item: TimelineMessage,
+        controller: ConversationController,
+        appState: WhiteNoiseAppState,
+        showSenderAvatar: Boolean = false,
+        selected: Boolean = false,
+    ) = MessageBubble(
+        item = item,
+        controller = controller,
+        appState = appState,
+        highlighted = false,
+        selectionMode = selected,
+        textSelectionMode = false,
+        onTextSelectionModeChange = {},
+        onTextSelectionBoundsChange = {},
+        batchSelectable = true,
+        selected = selected,
+        onToggleSelection = {},
+        rangeDragActive = false,
+        onDragSelectionStart = {},
+        onDragSelection = { false },
+        onDragSelectionEnd = {},
+        onDragSelectionCancel = {},
+        quickReactionEmojis = emptyList(),
+        recentEmojis = emptyList(),
+        onEmojiUsed = {},
+        isActionMenuOpen = false,
+        onActionMenuOpenChange = {},
+        onQuickReactionsSave = {},
+        onReplyPreviewClick = {},
+        showSenderAvatar = showSenderAvatar,
+        parseMarkdown = ::markdown,
+    )
+
     /** Creates a single-account app state without persistent draft side effects. */
     protected fun fileFooterAppState(
         context: android.content.Context,
@@ -771,17 +719,7 @@ open class MessageBubbleFileAttachmentFixtures {
         accountIdHexResolver = { null },
         initialMarmotRuntime = marmot?.let { AppMarmotRuntime(context.cacheDir.resolve("file-footer").path, it) },
         accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+            listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
     )
 
@@ -987,50 +925,15 @@ open class MessageBubbleFileAttachmentFixtures {
 
     /** Builds the deterministic encrypted-media group shared across renderer cases. */
     protected fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "File width group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
+        ShotsFixtures
+            .group(
+                groupIdHex = GROUP_ID,
+                name = "File width group",
+                admins = listOf(ACCOUNT_ID),
+                nostrGroupIdHex = "03".repeat(32),
+            ).copy(
+                profilePresent = true,
+            )
 
     /** Projects fixture captions through the same Markdown document shape consumed by the bubble. */
     protected fun markdown(text: String) =
@@ -1059,7 +962,6 @@ open class MessageBubbleFileAttachmentFixtures {
     }
 }
 
-private val originalTimeZone: TimeZone = TimeZone.getDefault()
 private const val ONE_AM_UTC_EPOCH_SECONDS = 3_600
 private const val ACCOUNT_REF = "personal"
 private const val ACCOUNT_ID = "0100000000000000000000000000000000000000000000000000000000000000"
@@ -1080,7 +982,6 @@ private const val PERSISTED_FAILURE_FILE = "persisted-failure.pdf"
 private const val PERSISTED_FAILURE_STATUS = "FutureEngineFailure"
 private const val DELIVERY_NOT_CONFIRMED = "Delivery not confirmed"
 
-/** The production rows whose file-footer owners differ by message shape, state and direction. */
 private data class FooterMatrixFixtures(
     val captionedUnconfirmed: TimelineMessage,
     val mixedDelivered: TimelineMessage,

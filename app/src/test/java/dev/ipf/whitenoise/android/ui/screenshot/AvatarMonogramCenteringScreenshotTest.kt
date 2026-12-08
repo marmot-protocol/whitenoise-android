@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -22,42 +21,28 @@ import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.max
 
 /** Measures actual fallback glyph ink, rather than the centered text layout box. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class AvatarMonogramCenteringScreenshotTest {
-    @get:Rule
-    val rule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class AvatarMonogramCenteringScreenshotTest : ShotsComposeV2Test() {
     /** Fallback monogram glyph ink is centered with the system font. */
-    @Test
-    fun system() = render(AppFont.System)
+    @Test fun system() = render(AppFont.System)
 
     /** Fallback monogram glyph ink is centered with the Manrope font. */
-    @Test
-    fun manrope() = render(AppFont.Manrope)
+    @Test fun manrope() = render(AppFont.Manrope)
 
     /** Fallback monogram glyph ink is centered with the Outfit font. */
-    @Test
-    fun outfit() = render(AppFont.Outfit)
+    @Test fun outfit() = render(AppFont.Outfit)
 
     /** Fallback monogram glyph ink is centered with the Urbanist font. */
-    @Test
-    fun urbanist() = render(AppFont.Urbanist)
+    @Test fun urbanist() = render(AppFont.Urbanist)
 
     /** Fallback monogram glyph ink is centered with the Figtree font. */
-    @Test
-    fun figtree() = render(AppFont.Figtree)
+    @Test fun figtree() = render(AppFont.Figtree)
 
     /**
      * Renders S, H and O monograms at three diameters and two font scales in [font], asserting ink centering
@@ -65,7 +50,7 @@ class AvatarMonogramCenteringScreenshotTest {
      */
     private fun render(font: AppFont) {
         val scale = mutableFloatStateOf(1f)
-        rule.setContent {
+        composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, scale.floatValue)) {
                 WhiteNoiseTheme(darkTheme = true, amoled = true, appFont = font, fontScale = scale.floatValue) {
                     Column(Modifier.background(Color.Black).testTag("monograms")) {
@@ -84,13 +69,13 @@ class AvatarMonogramCenteringScreenshotTest {
         }
         val failures = mutableListOf<String>()
         for (value in listOf(1f, 1.5f)) {
-            rule.runOnIdle { scale.floatValue = value }
-            rule.waitForIdle()
+            composeRule.runOnIdle { scale.floatValue = value }
+            composeRule.waitForIdle()
             for (diameter in listOf(24, 40, 120)) {
                 for (glyph in listOf("S", "H", "O")) failures += inkCenterErrors(diameter, glyph)
             }
             if (value == 1f) {
-                rule.onNodeWithTag("monograms").captureRoboImage(
+                composeRule.onNodeWithTag("monograms").captureRoboImage(
                     "src/test/snapshots/avatar_monogram_${font.name.lowercase()}_normal.png",
                 )
             }
@@ -106,7 +91,7 @@ class AvatarMonogramCenteringScreenshotTest {
         diameter: Int,
         glyph: String,
     ): List<String> {
-        val pixels = rule.onNodeWithTag("$diameter-$glyph").captureToImage().toPixelMap()
+        val pixels = composeRule.onNodeWithTag("$diameter-$glyph").captureToImage().toPixelMap()
         // This fixture has opaque flat palette pixels and a white glyph. The safe circle sample
         // is above all glyph ink; normalized majority coverage avoids palette-dependent white thresholds.
         val background = pixels[pixels.width / 2, pixels.height / 8]

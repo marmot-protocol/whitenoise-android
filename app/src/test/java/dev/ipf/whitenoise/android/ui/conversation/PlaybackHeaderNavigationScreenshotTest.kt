@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
@@ -25,7 +24,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
@@ -49,24 +47,20 @@ import dev.ipf.whitenoise.android.ui.navigation.ConversationRouteAnimatedContent
 import dev.ipf.whitenoise.android.ui.navigation.LocalComposerFabHandoff
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import dev.ipf.whitenoise.android.ui.navigation.rememberConversationRouteTransition
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
 /** Real headers, scaffold and player retain their vertical order across the conversation/list round trip. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class PlaybackHeaderNavigationScreenshotTest {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val appState = ChatRowPortFixtures.state(context)
@@ -99,24 +93,16 @@ class PlaybackHeaderNavigationScreenshotTest {
     }
 
     /** Released read-aloud keeps the outgoing player and transcript height stable during Back. */
-    @Test fun speechBackRetainsOutgoingChromeLargeRtl() {
-        verifyBackChrome(speech = true)
-    }
+    @Test fun speechBackRetainsOutgoingChromeLargeRtl() = verifyBackChrome(speech = true)
 
     /** Voice playback follows the same retained-screen transition as released read-aloud. */
-    @Test fun voiceBackRetainsOutgoingChromeLight() {
-        verifyBackChrome(speech = false)
-    }
+    @Test fun voiceBackRetainsOutgoingChromeLight() = verifyBackChrome(speech = false)
 
     /** A chat-row tap keeps departing read-aloud below its account header until the list is disposed. */
-    @Test fun speechChatEntryRetainsOutgoingListChromeLargeRtl() {
-        verifyChatEntryChrome(speech = true)
-    }
+    @Test fun speechChatEntryRetainsOutgoingListChromeLargeRtl() = verifyChatEntryChrome(speech = true)
 
     /** Voice follows the same list-to-conversation geometry without a transient shell player. */
-    @Test fun voiceChatEntryRetainsOutgoingListChromeLight() {
-        verifyChatEntryChrome(speech = false)
-    }
+    @Test fun voiceChatEntryRetainsOutgoingListChromeLight() = verifyChatEntryChrome(speech = false)
 
     /** Measures both retained route slots around the real row click rather than only settled destinations. */
     private fun verifyChatEntryChrome(speech: Boolean) {
@@ -219,7 +205,6 @@ class PlaybackHeaderNavigationScreenshotTest {
         }
     }
 
-    /** Maps the spoken body to one rendered canonical message, as the real conversation projection does. */
     private fun speechEntry(): TtsSpeakableEntry {
         val text = "Read this message."
         return TtsSpeakableEntry(
@@ -239,7 +224,6 @@ class PlaybackHeaderNavigationScreenshotTest {
         )
     }
 
-    /** Uses the actual Back button and player body action to change the rendered destination. */
     private fun roundTrip(
         playerTag: String,
         listSnapshot: String,
@@ -274,15 +258,12 @@ class PlaybackHeaderNavigationScreenshotTest {
         assertTrue(player.bottom <= content.top)
     }
 
-    /** Measures the entire real header, including its status-bar insets. */
     private fun headerBounds() = rule.onNodeWithTag("playback.header").getUnclippedBoundsInRoot()
 
-    /** Records both screen placements of each distinct playback type. */
     private fun capture(name: String) {
         rule.onNodeWithTag("playback.screen").captureRoboImage("src/test/snapshots/playback_header_$name.png")
     }
 
-    /** Mounts production headers and optionally the released full-screen route animation. */
     private fun render(
         dark: Boolean = false,
         rtl: Boolean = false,
@@ -290,44 +271,40 @@ class PlaybackHeaderNavigationScreenshotTest {
     ) {
         val focus = FocusRequester()
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = if (rtl) 1.5f else 1f) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize().testTag("playback.screen"),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        if (animated) {
-                            val transition =
-                                rememberConversationRouteTransition(
-                                    targetState = if (conversation.value) "conversation" else null,
-                                    suppressMotion = false,
-                                )
-                            val handoff =
-                                rememberMeasuredControlHandoff(
-                                    owner = "playback",
-                                    destination =
-                                        if (conversation.value) {
-                                            ComposerFabEndpoint.Composer
-                                        } else {
-                                            ComposerFabEndpoint.NewMessage
-                                        },
-                                    morphSurface = true,
-                                )
-                            CompositionLocalProvider(LocalComposerFabHandoff provides handoff) {
-                                ConversationRouteAnimatedContent(
-                                    transition = transition,
-                                    routeForwardDirection = if (rtl) -1 else 1,
-                                    suppressMotion = false,
-                                    contentKey = { it ?: "chat-list" },
-                                ) { destination ->
-                                    PlaybackScreen(destination != null, focus)
-                                }
+            ShotsTheme(darkTheme = dark, fontScale = if (rtl) 1.5f else 1f, rtl = rtl) {
+                Surface(
+                    modifier = Modifier.fillMaxSize().testTag("playback.screen"),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    if (animated) {
+                        val transition =
+                            rememberConversationRouteTransition(
+                                targetState = if (conversation.value) "conversation" else null,
+                                suppressMotion = false,
+                            )
+                        val handoff =
+                            rememberMeasuredControlHandoff(
+                                owner = "playback",
+                                destination =
+                                    if (conversation.value) {
+                                        ComposerFabEndpoint.Composer
+                                    } else {
+                                        ComposerFabEndpoint.NewMessage
+                                    },
+                                morphSurface = true,
+                            )
+                        CompositionLocalProvider(LocalComposerFabHandoff provides handoff) {
+                            ConversationRouteAnimatedContent(
+                                transition = transition,
+                                routeForwardDirection = if (rtl) -1 else 1,
+                                suppressMotion = false,
+                                contentKey = { it ?: "chat-list" },
+                            ) { destination ->
+                                PlaybackScreen(destination != null, focus)
                             }
-                        } else {
-                            PlaybackScreen(conversation.value, focus)
                         }
+                    } else {
+                        PlaybackScreen(conversation.value, focus)
                     }
                 }
             }
@@ -398,7 +375,6 @@ class PlaybackHeaderNavigationScreenshotTest {
         )
     }
 
-    /** Renders the authoritative local group title and the standard Back/details actions. */
     @Composable
     @Suppress("FunctionNaming")
     private fun GroupHeader(focus: FocusRequester) {
@@ -423,7 +399,6 @@ class PlaybackHeaderNavigationScreenshotTest {
         )
     }
 
-    /** Exercises the actual voice-versus-speech selector and its source-return body action. */
     @Composable
     @Suppress("FunctionNaming")
     private fun Player() {

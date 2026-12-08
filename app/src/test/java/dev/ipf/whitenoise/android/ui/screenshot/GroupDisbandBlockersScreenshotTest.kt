@@ -12,21 +12,15 @@ import dev.ipf.whitenoise.android.ui.group.GroupDisbandStatus
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Covers the information about disbanding blockers visible to each role. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h200dp-mdpi")
-class GroupDisbandBlockersScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h200dp-mdpi")
+class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val compose = createComposeRule()
 
     /** Admins see the members' displayed names in place of raw account IDs. */
-    @Test
-    fun adminSeesBlockerNames() {
+    @Test fun adminSeesBlockerNames() {
         val firstId = "b".repeat(64)
         val secondId = "c".repeat(64)
         val names = mapOf(firstId to "Bob", secondId to "Carol")
@@ -49,8 +43,7 @@ class GroupDisbandBlockersScreenshotTest {
     }
 
     /** A blocked non-admin sees the guidance about their own account. */
-    @Test
-    fun memberSeesOwnBlocker() {
+    @Test fun memberSeesOwnBlocker() {
         val management =
             groupConversationSnapshotFixture("Weekend hikers", admin = false).managementState.copy(
                 hasDisbandingBlockers = true,
@@ -70,8 +63,7 @@ class GroupDisbandBlockersScreenshotTest {
     }
 
     /** A stale admin snapshot cannot expose other blockers after the viewer loses the role. */
-    @Test
-    fun demotedAdminOnlySeesOwnBlocker() {
+    @Test fun demotedAdminOnlySeesOwnBlocker() {
         val management =
             groupConversationSnapshotFixture("Weekend hikers", admin = true).managementState.copy(
                 hasDisbandingBlockers = true,

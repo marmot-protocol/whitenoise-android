@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -17,35 +16,19 @@ import dev.ipf.whitenoise.android.ui.settings.OpenSourceLicensesContent
 import dev.ipf.whitenoise.android.ui.settings.OpenSourceNotice
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class OpenSourceLicensesScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Preserve the light-theme list hierarchy. */
-    @Test
-    fun listLight() = capture("list_light")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class OpenSourceLicensesScreenshotTest : ShotsComposeTest() {
+    @Test fun listLight() = capture("list_light")
 
     /** Keep section headers and wrapped rows readable with large RTL text. */
-    @Test
-    fun listLargeRtl() = capture("list_large_rtl", largeRtl = true)
+    @Test fun listLargeRtl() = capture("list_large_rtl", largeRtl = true)
 
-    /** The selected notice shows its full text. */
-    @Test
-    fun selectedShowsFullText() = capture(null, selected = true)
+    @Test fun selectedShowsFullText() = capture(null, selected = true)
 
-    /** A failed load shows the failure state. */
-    @Test
-    fun failureShowsFailureState() = capture(null, failed = true)
+    @Test fun failureShowsFailureState() = capture(null, failed = true)
 
     /** Verify the intended reader state, then compare its existing rendering baseline when [suffix] is set. */
     private fun capture(

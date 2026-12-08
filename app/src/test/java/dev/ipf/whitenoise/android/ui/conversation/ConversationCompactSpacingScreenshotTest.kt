@@ -6,16 +6,15 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Captures the production transcript across sender-run and group-activity boundaries. */
 @RunWith(RobolectricTestRunner::class)
@@ -23,14 +22,10 @@ import java.util.TimeZone
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationCompactSpacingScreenshotTest : ConversationRowSpacingFixtures() {
     @get:Rule val composeRule = createComposeRule()
-    private val originalTimeZone = TimeZone.getDefault()
 
-    @Before fun pinTimeZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    @get:Rule val clock = ShotsClockRule()
 
-    @After fun releaseController() {
-        pollController.onCleared()
-        TimeZone.setDefault(originalTimeZone)
-    }
+    @After fun releaseController() = pollController.onCleared()
 
     @Test fun light() = capture("light", dark = false)
 

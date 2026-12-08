@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -24,29 +23,15 @@ import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
 import dev.ipf.whitenoise.android.ui.group.groupAccountDevicesRows
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** A group's linked-devices row in each answer MDK gives, and the confirmation before turning it on. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h200dp-mdpi")
-class GroupAccountDevicesScreenshotTest {
-    @get:Rule val compose = createComposeRule()
+@Config(qualifiers = "en-rUS-w360dp-h200dp-mdpi")
+class GroupAccountDevicesScreenshotTest : ShotsComposeTest() {
+    @Test fun eligibleLight() = rows("group_account_devices_eligible_light", AccountDevicesActivationFfi.ELIGIBLE)
 
-    /** An eligible group offers the action. */
-    @Test
-    fun eligibleLight() {
-        rows("group_account_devices_eligible_light", AccountDevicesActivationFfi.ELIGIBLE)
-    }
-
-    /** A group that already has it says so. */
-    @Test
-    fun enabledDark() {
+    @Test fun enabledDark() {
         rows("group_account_devices_enabled_dark", AccountDevicesActivationFfi.ALREADY_ENABLED, dark = true)
     }
 
@@ -67,7 +52,7 @@ class GroupAccountDevicesScreenshotTest {
                 )
             }
         }
-        compose.onNodeWithText("This account has too many linked devices in this chat.").assertExists()
+        composeRule.onNodeWithText("This account has too many linked devices in this chat.").assertExists()
     }
 
     /** The confirmation that says the change cannot be undone. */
@@ -75,10 +60,9 @@ class GroupAccountDevicesScreenshotTest {
     @Config(qualifiers = "en-rUS-w360dp-h700dp-mdpi")
     fun confirmLight() {
         show(dark = false, rtl = false) { GroupAccountDevicesConfirmDialog({}, {}) }
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_account_devices_confirm_light.png")
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_account_devices_confirm_light.png")
     }
 
-    /** Records the row for [activation] as [name]. */
     private fun rows(
         name: String,
         activation: AccountDevicesActivationFfi,
@@ -86,16 +70,15 @@ class GroupAccountDevicesScreenshotTest {
     ) {
         val readiness = AccountDevicesReadinessFfi(activation, null, emptyList())
         show(dark, rtl = false) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
-        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Renders [content] in the requested theme, direction and font scale. */
     private fun show(
         dark: Boolean,
         rtl: Boolean,
         content: @Composable () -> Unit,
     ) {
-        compose.setContent {
+        composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),

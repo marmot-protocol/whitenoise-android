@@ -16,7 +16,6 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +48,8 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -57,23 +58,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowView
 import org.robolectric.util.ReflectionHelpers
-import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Real route coverage: the composer callback must snap, not animate, an accepted send from history. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationAcceptedSendRouteScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationAcceptedSendRouteScreenshotTest : ShotsComposeV2Test() {
     private var controller: ConversationController? = null
     private var publishCount = 0
     private var deferMarkdownHydration = false
@@ -82,48 +74,40 @@ class ConversationAcceptedSendRouteScreenshotTest {
     private var receiveDuringFlight = false
     private var emitIncomingWindow: (() -> Unit)? = null
     private val markdownHydrationGate = CompletableDeferred<Unit>()
-    private val originalTimeZone = TimeZone.getDefault()
 
-    /** Releases every conversation-owned job and restores process-wide timestamp formatting. */
-    @After
-    fun releaseFixture() {
+    @get:Rule val clock = ShotsClockRule()
+
+    @After fun releaseFixture() {
         controller?.onCleared()
-        TimeZone.setDefault(originalTimeZone)
     }
 
     /** Real tail sends must paint intermediate geometry. */
-    @Test
-    fun acceptedSendAtLiveTailPaintsAnIntermediateFlight() = assertLiveTailFlight("Short send", 0)
+    @Test fun acceptedSendAtLiveTailPaintsAnIntermediateFlight() = assertLiveTailFlight("Short send", 0)
 
     /** Real native-shaped paragraph hydration completes before the first accepted paint. */
-    @Test
-    fun hydratedParagraphBeforeFirstFrameKeepsTheSendFlight() = assertLiveTailFlight("Hydrated before paint", 0)
+    @Test fun hydratedParagraphBeforeFirstFrameKeepsTheSendFlight() = assertLiveTailFlight("Hydrated before paint", 0)
 
     /** Replacing the plain leaf during travel must preserve the same accepted destination owner. */
-    @Test
-    fun hydratedParagraphDuringFlightKeepsTheSendFlight() {
+    @Test fun hydratedParagraphDuringFlightKeepsTheSendFlight() {
         deferMarkdownHydration = true
         assertLiveTailFlight("Hydrated during travel", 0)
     }
 
     /** A row arriving mid-flight moves the accepted row only once it is canonical, and painted rows never overlap. */
-    @Test
-    fun incomingRowDuringFlightKeepsWholePaintedRowsSeparate() {
+    @Test fun incomingRowDuringFlightKeepsWholePaintedRowsSeparate() {
         receiveDuringFlight = true
         assertLiveTailFlight("Sending while another row arrives", 0)
     }
 
     /** Formatted hydration mid-flight retires only the matching flight copy and reveals the canonical styled text. */
-    @Test
-    fun formattedHydrationRetiresOnlyTheMatchingCopyAndRevealsCanonicalInk() {
+    @Test fun formattedHydrationRetiresOnlyTheMatchingCopyAndRevealsCanonicalInk() {
         deferMarkdownHydration = true
         formattedHydration = true
         assertLiveTailFlight("**Styled send**", 0)
     }
 
     /** A plain document replacing a retired formatted destination never restarts the flight, and shows raw markdown. */
-    @Test
-    fun formattedDestinationThenPlainRestorationCannotResurrectTheSameFlight() {
+    @Test fun formattedDestinationThenPlainRestorationCannotResurrectTheSameFlight() {
         deferMarkdownHydration = true
         formattedHydration = true
         restorePlainAfterInvalidation = true
@@ -131,27 +115,21 @@ class ConversationAcceptedSendRouteScreenshotTest {
     }
 
     /** A trailing keyboard-suggestion space is trimmed from the accepted text without dropping the ink flight. */
-    @Test
-    fun trailingKeyboardSpaceKeepsTheAcceptedInkFlight() = assertLiveTailFlight("Keyboard suggestion ", 0)
+    @Test fun trailingKeyboardSpaceKeepsTheAcceptedInkFlight() = assertLiveTailFlight("Keyboard suggestion ", 0)
 
-    /** Multiline contraction uses the actual transcript viewport. */
-    @Test
-    fun acceptedMultilineSendWithKeyboardClearancePaintsAnIntermediateFlight() {
+    @Test fun acceptedMultilineSendWithKeyboardClearancePaintsAnIntermediateFlight() {
         assertLiveTailFlight("First line\nSecond line\nThird line", 240)
     }
 
     /** Disabling motion during a real accepted send immediately retires its decorative copy. */
-    @Test
-    fun liveSystemDisableSettlesTheAcceptedSendRoute() {
+    @Test fun liveSystemDisableSettlesTheAcceptedSendRoute() {
         assertLiveTailFlight("Live suppression", 0, suppressDuringFlight = true)
     }
 
     /** A measured target can retire while motion remains enabled; remaining composer geometry must snap. */
-    @Test
-    fun retiredTargetSnapsAnAlreadyPaintedSendAndKeepsTheNextDraft() =
+    @Test fun retiredTargetSnapsAnAlreadyPaintedSendAndKeepsTheNextDraft() =
         assertLiveTailFlight("First line\nSecond line\nThird line", 240, retireDuringFlight = true)
 
-    /** Captures the editor viewport bounds inside the composer pill and the colours painted in its top corners. */
     private fun retiredPillInternalGeometry(): Pair<Rect, List<Color>> {
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG)
         val surfaceBounds = surface.fetchSemanticsNode().boundsInRoot
@@ -187,7 +165,6 @@ class ConversationAcceptedSendRouteScreenshotTest {
         awaitConversationCondition { publishCount == 1 }
     }
 
-    /** At frame 8, asserts the formatted ink retired the owner, then replays the row with a plain document. */
     private fun restorePlainDestination(
         index: Int,
         frames: LiveTailFrames,
@@ -221,7 +198,6 @@ class ConversationAcceptedSendRouteScreenshotTest {
         }
     }
 
-    /** At frame 6, asserts a painted flight is active, then sets the animator scale to zero and notifies observers. */
     private fun suppressAtFrame(
         index: Int,
         frames: LiveTailFrames,
@@ -253,7 +229,6 @@ class ConversationAcceptedSendRouteScreenshotTest {
         assertTrue("this fallback must not depend on disabling motion", frames.motionOwner?.enabled == true)
     }
 
-    /** At frame 10, emits the incoming window mid-flight and waits for the received row to reach the timeline. */
     private fun receiveAtFrame(
         index: Int,
         frames: LiveTailFrames,
@@ -309,7 +284,6 @@ class ConversationAcceptedSendRouteScreenshotTest {
         }
     }
 
-    /** Steps 30 frames, applying each scripted mid-flight event, drawing natively and collecting evidence. */
     private fun advanceLiveTailFrames(
         frames: LiveTailFrames,
         resolver: android.content.ContentResolver,
@@ -476,8 +450,7 @@ class ConversationAcceptedSendRouteScreenshotTest {
     }
 
     /** Exercises the production Send button and measures the pending bubble above the composer. */
-    @Test
-    fun acceptedSendFromFarHistorySnapsToThePendingTail() {
+    @Test fun acceptedSendFromFarHistorySnapsToThePendingTail() {
         val conversation = createConversation()
         val appState = conversation.appState
         val evidence = SendRouteEvidence()
@@ -492,7 +465,6 @@ class ConversationAcceptedSendRouteScreenshotTest {
         awaitConversationCondition { publishCount == 1 }
         repeat(30) { composeRule.mainClock.advanceTimeByFrame() }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithText(SENT_TEXT).assertIsDisplayed()
         val sentId =
             conversation.timeline
@@ -521,7 +493,6 @@ class ConversationAcceptedSendRouteScreenshotTest {
 
     /** Builds one synthetic authoritative window with typed durable acceptance and no relay publication. */
     private fun createConversation(draftText: String = SENT_TEXT): ConversationController {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         val records =
             List(60) { index ->
                 timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong(), "History $index")
@@ -624,7 +595,6 @@ private fun incomingWindowEmitter(
             .idleFor(java.time.Duration.ofMillis(10))
     }
 
-/** Rect.toString rounds coordinates; raw IEEE754 bits retain exact guard inputs. */
 private fun diagnosticRectBits(value: ComposerSendLandingDiagnostic): String =
     listOf(
         value.sourceSurface,
@@ -676,7 +646,6 @@ internal class SendRouteEvidence : ConversationScrollEvidenceSink {
     }
 }
 
-/** Builds a chat-row projection for the test group whose last-read marker points at the newest timeline record. */
 private fun liveTailProjection(conversation: ConversationController): dev.ipf.marmotkit.ChatListRowFfi {
     val group = conversationTimelineTestGroup()
     val latest = conversation.timeline.last().record

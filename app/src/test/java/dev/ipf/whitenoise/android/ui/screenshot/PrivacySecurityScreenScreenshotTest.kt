@@ -1,46 +1,28 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.ui.settings.DevicePrivacyScreen
 import dev.ipf.whitenoise.android.ui.settings.privacyAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Privacy & security with a device credential, the lock on (Auto-lock visible) and usage sharing granted. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h900dp-mdpi")
-class PrivacySecurityScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Light theme. */
-    @Test
-    fun privacySecurityLight() = capture("privacy_security_light")
+@Config(qualifiers = "w360dp-h900dp-mdpi")
+class PrivacySecurityScreenScreenshotTest : ShotsComposeTest() {
+    @Test fun privacySecurityLight() = capture("privacy_security_light")
 
     /** RTL at 200 %: wrapping subtitles and mirrored switches. */
-    @Test
-    fun privacySecurityRtlLargeFont() {
+    @Test fun privacySecurityRtlLargeFont() =
         capture(
             "privacy_security_rtl_large_font",
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
         )
-    }
 
-    /** Renders the screen against the fixed native privacy fake and records the window. */
     private fun capture(
         name: String,
         fontScale: Float = 1f,
@@ -54,15 +36,13 @@ class PrivacySecurityScreenScreenshotTest {
             )
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
-                    DevicePrivacyScreen(
-                        appState = state,
-                        onBack = {},
-                        onOpenDiagnostics = {},
-                        credentialAvailableOverride = true,
-                    )
-                }
+            ShotsTheme(darkTheme = false, fontScale = fontScale, rtl = layoutDirection == LayoutDirection.Rtl) {
+                DevicePrivacyScreen(
+                    appState = state,
+                    onBack = {},
+                    onOpenDiagnostics = {},
+                    credentialAvailableOverride = true,
+                )
             }
         }
         composeRule.waitForIdle()

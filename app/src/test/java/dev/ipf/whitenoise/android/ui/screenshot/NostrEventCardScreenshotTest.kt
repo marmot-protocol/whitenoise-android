@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -40,22 +39,12 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventReaderScreen
 import dev.ipf.whitenoise.android.ui.conversation.nostr.rememberNostrEventPreviewState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1800dp-mdpi")
-class NostrEventCardScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun noteAndArticleLight() {
+@Config(qualifiers = "w360dp-h1800dp-mdpi")
+class NostrEventCardScreenshotTest : ShotsComposeTest() {
+    @Test fun noteAndArticleLight() {
         render(darkTheme = false) {
             EventBubble(
                 NostrEventCardState.Loaded(
@@ -84,8 +73,7 @@ class NostrEventCardScreenshotTest {
         capture("nostr_event_cards_note_article_light")
     }
 
-    @Test
-    fun mediaAndGenericDark() {
+    @Test fun mediaAndGenericDark() {
         render(darkTheme = true) {
             EventBubble(
                 NostrEventCardState.Loaded(
@@ -110,8 +98,7 @@ class NostrEventCardScreenshotTest {
         capture("nostr_event_cards_media_generic_dark")
     }
 
-    @Test
-    fun releaseLoadingAndFailureAmoled() {
+    @Test fun releaseLoadingAndFailureAmoled() {
         render(darkTheme = true, amoled = true) {
             EventBubble(
                 NostrEventCardState.Loaded(
@@ -132,8 +119,7 @@ class NostrEventCardScreenshotTest {
     }
 
     /** Captures a file card's formatted size and MIME type, then the fallback states, at large font under RTL. */
-    @Test
-    fun fileAndFallbackStatesLargeRtl() {
+    @Test fun fileAndFallbackStatesLargeRtl() {
         render(
             darkTheme = false,
             fontScale = 1.5f,
@@ -158,8 +144,7 @@ class NostrEventCardScreenshotTest {
     }
 
     /** Protects the pre-existing article reader while the shared reader gains kind-1 support. */
-    @Test
-    fun articleReaderLight() {
+    @Test fun articleReaderLight() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 NostrEventReaderScreen(
@@ -183,33 +168,28 @@ class NostrEventCardScreenshotTest {
                 )
             }
         }
-
         capture("nostr_article_reader_light")
     }
 
     /** Captures the complete kind-1 reader in the default light presentation. */
-    @Test
-    fun noteReaderLight() {
+    @Test fun noteReaderLight() {
         renderNoteReader()
         capture("nostr_note_reader_light")
     }
 
     /** Captures the reader at a narrow width where reference and Markdown wrapping are stressed. */
-    @Test
-    fun noteReaderNarrow() {
+    @Test fun noteReaderNarrow() {
         renderNoteReader(width = 280.dp)
         capture("nostr_note_reader_narrow")
     }
 
     /** Captures mirrored Back and event actions under an RTL layout direction. */
-    @Test
-    fun noteReaderRtl() {
+    @Test fun noteReaderRtl() {
         renderNoteReader(layoutDirection = LayoutDirection.Rtl)
         capture("nostr_note_reader_rtl")
     }
 
-    @Test
-    fun releaseReaderLight() {
+    @Test fun releaseReaderLight() {
         renderExpandedEventReader(
             kind = NostrEventCardKind.Release,
             eventKind = 30063,
@@ -219,8 +199,7 @@ class NostrEventCardScreenshotTest {
         capture("nostr_release_reader_light")
     }
 
-    @Test
-    fun imageReaderLight() {
+    @Test fun imageReaderLight() {
         renderExpandedEventReader(
             kind = NostrEventCardKind.Generic,
             eventKind = 20,
@@ -231,14 +210,12 @@ class NostrEventCardScreenshotTest {
         capture("nostr_image_reader_light")
     }
 
-    @Test
-    fun gitCardLight() {
+    @Test fun gitCardLight() {
         renderGitCard()
         capture("nostr_git_card_light")
     }
 
-    @Test
-    fun gitPatchReaderLight() {
+    @Test fun gitPatchReaderLight() {
         renderExpandedEventReader(
             kind = NostrEventCardKind.Git,
             eventKind = 1617,
@@ -364,8 +341,7 @@ class NostrEventCardScreenshotTest {
             blankLinesBefore = byteArrayOf(),
         )
 
-    @Test
-    fun bodyImageCardUsesNativeDocumentAndManualAction() {
+    @Test fun bodyImageCardUsesNativeDocumentAndManualAction() {
         render(darkTheme = false) {
             val state =
                 rememberNostrEventPreviewState(
@@ -385,8 +361,7 @@ class NostrEventCardScreenshotTest {
     }
 
     /** Captures manual-image note and file cards, the file card with its size as the production formatter writes it. */
-    @Test
-    fun manualImageCardsKeepReadableContext() {
+    @Test fun manualImageCardsKeepReadableContext() {
         render(darkTheme = false) {
             EventBubble(
                 NostrEventCardState.Loaded(
@@ -434,8 +409,7 @@ class NostrEventCardScreenshotTest {
         )
     }
 
-    @Test
-    fun kindOneNoteShowsExplicitImageAndVideoActions() {
+    @Test fun kindOneNoteShowsExplicitImageAndVideoActions() {
         render(darkTheme = false) {
             EventBubble(
                 NostrEventCardState.Loaded(

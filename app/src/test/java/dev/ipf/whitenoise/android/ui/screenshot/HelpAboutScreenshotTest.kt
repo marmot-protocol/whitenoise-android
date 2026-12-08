@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -9,24 +8,13 @@ import dev.ipf.whitenoise.android.ui.settings.AboutContent
 import dev.ipf.whitenoise.android.ui.settings.BugReportContent
 import dev.ipf.whitenoise.android.ui.settings.HelpScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Help, the reviewed bug report with its pinned action, About's build facts, and a refused hand-off. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class HelpAboutScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Help in the light theme. */
-    @Test
-    fun helpLight() {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class HelpAboutScreenshotTest : ShotsComposeTest() {
+    @Test fun helpLight() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 HelpScreen(onBack = {}, onOpenBugReport = {}, onOpenAbout = {})
@@ -36,36 +24,30 @@ class HelpAboutScreenshotTest {
     }
 
     /** The reviewed bug report: destination, both privacy callouts and the pinned action. */
-    @Test
-    fun bugReportLight() {
+    @Test fun bugReportLight() {
         renderBugReport(accepted = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/help_bug_report_light.png")
     }
 
     /** A refused hand-off: the recoverable dialog over the screen. */
-    @Test
-    fun bugReportRefusedLight() {
+    @Test fun bugReportRefusedLight() {
         renderBugReport(accepted = false)
         composeRule.onNodeWithTag("help.bug.open").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("help.open_failed").captureRoboImage("src/test/snapshots/help_open_failed_light.png")
     }
 
-    /** About in the light theme. */
-    @Test
-    fun aboutLight() {
+    @Test fun aboutLight() {
         renderAbout()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/about_licenses_light.png")
     }
 
     /** The retained Developer destination fits alongside build facts and legal links. */
-    @Test
-    fun aboutDeveloperEnabled() {
+    @Test fun aboutDeveloperEnabled() {
         renderAbout(developerMode = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/about_developer_enabled_light.png")
     }
 
-    /** Composes the bug report screen with the given callbacks. */
     private fun renderBugReport(accepted: Boolean) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
@@ -74,7 +56,6 @@ class HelpAboutScreenshotTest {
         }
     }
 
-    /** Composes the About screen with the given callbacks. */
     private fun renderAbout(developerMode: Boolean = false) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, amoled = false) {

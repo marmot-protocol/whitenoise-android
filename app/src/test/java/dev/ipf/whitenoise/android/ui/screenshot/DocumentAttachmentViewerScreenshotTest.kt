@@ -9,20 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -41,19 +36,11 @@ import dev.ipf.whitenoise.android.ui.conversation.media.LocalHtmlView
 import dev.ipf.whitenoise.android.ui.conversation.media.PdfPageImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class DocumentAttachmentViewerScreenshotTest {
-    @get:Rule val compose = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
     @Test fun pdfLoadingLight() =
         render(
             "pdf_loading_light",
@@ -129,8 +116,10 @@ class DocumentAttachmentViewerScreenshotTest {
         }
 
     @Test fun linkConfirmation() {
-        compose.setContent { WhiteNoiseTheme { DocumentLinkConfirmation("https://example.org/meeting-notes", {}, {}) } }
-        compose.waitForIdle()
+        composeRule.setContent {
+            WhiteNoiseTheme { DocumentLinkConfirmation("https://example.org/meeting-notes", {}, {}) }
+        }
+        composeRule.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/document_link_confirm.png")
     }
 
@@ -160,50 +149,49 @@ class DocumentAttachmentViewerScreenshotTest {
         staged: Boolean = false,
         body: @Composable ColumnScope.() -> Unit,
     ) {
-        compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density.density, font),
+        composeRule.setContent {
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = false,
+                fontScale = font,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = false) {
-                    val extension = if (kind == DocumentAttachmentKind.Pdf) "pdf" else "html"
-                    PlaybackDialog(
-                        {
-                        },
-                        properties =
-                            DialogProperties(
-                                usePlatformDefaultWidth = false,
-                                decorFitsSystemWindows = false,
-                            ),
-                    ) {
-                        Box(Modifier.fillMaxSize().testTag("document-viewer")) {
-                            DocumentViewerFrame(
-                                "community-meeting-notes-with-a-long-filename.$extension",
-                                kind,
-                                source,
-                                false,
-                                {},
-                                if (staged) null else ({}),
-                                if (staged) null else ({}),
-                                if (staged) null else ({}),
-                                {},
-                                body,
-                            )
-                        }
+                val extension = if (kind == DocumentAttachmentKind.Pdf) "pdf" else "html"
+                PlaybackDialog(
+                    {
+                    },
+                    properties =
+                        DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
+                ) {
+                    Box(Modifier.fillMaxSize().testTag("document-viewer")) {
+                        DocumentViewerFrame(
+                            "community-meeting-notes-with-a-long-filename.$extension",
+                            kind,
+                            source,
+                            false,
+                            {},
+                            if (staged) null else ({}),
+                            if (staged) null else ({}),
+                            if (staged) null else ({}),
+                            {},
+                            body,
+                        )
                     }
                 }
             }
         }
-        compose.waitForIdle()
+        composeRule.waitForIdle()
         if (staged) {
-            compose.onNodeWithContentDescription("Share").assertDoesNotExist()
-            compose.onNodeWithContentDescription("More options").assertDoesNotExist()
-            compose.onNodeWithText("Open in another app").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Share").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("More options").assertDoesNotExist()
+            composeRule.onNodeWithText("Open in another app").assertDoesNotExist()
         }
         val extension = if (kind == DocumentAttachmentKind.Pdf) "pdf" else "html"
-        compose.onNodeWithText("community-meeting-notes-with-a-long-filename.$extension").assertIsDisplayed()
+        composeRule.onNodeWithText("community-meeting-notes-with-a-long-filename.$extension").assertIsDisplayed()
         if (name == null) return
-        compose.onNodeWithTag("document-viewer").captureRoboImage("src/test/snapshots/document_$name.png")
+        composeRule.onNodeWithTag("document-viewer").captureRoboImage("src/test/snapshots/document_$name.png")
     }
 }

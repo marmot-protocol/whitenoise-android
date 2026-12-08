@@ -684,7 +684,6 @@ class LocalReactionMotionScreenshotTest {
         return bitmap
     }
 
-    /** Native pixel assertions are independent of Roborazzi's baseline recording/verification mode. */
     private fun captureReactionBitmap(
         tag: String =
             "reaction-motion-root",
@@ -716,7 +715,6 @@ class LocalReactionMotionScreenshotTest {
         return if (left >= right || top >= bottom) null else IntRect(left, top, right, bottom)
     }
 
-    /** White/gray chip text contributes zero; the thumbs-up's yellow content tracks its visible opacity. */
     private fun yellowStrength(pixels: IntArray): Long =
         pixels.sumOf { pixel ->
             val red = pixel ushr 16 and 255
@@ -725,7 +723,6 @@ class LocalReactionMotionScreenshotTest {
             (minOf(red, green) - blue).coerceAtLeast(0).toLong()
         }
 
-    /** Compare the native glyph's actual pixels, including baseline and inline artwork placement. */
     private fun cropPixels(
         bitmap: Bitmap,
         bounds: IntRect,

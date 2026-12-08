@@ -3,10 +3,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,41 +13,27 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.chats.newchat.SettingsActionRow
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Schedule
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class DisappearingMessagesSettingScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun editableAdminRowInvokesTheExistingActionOnce() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class DisappearingMessagesSettingScreenshotTest : ShotsComposeV2Test() {
+    @Test fun editableAdminRowInvokesTheExistingActionOnce() {
         var clicks = 0
         render(
             enabled = true,
             supportingText = EDITABLE,
             onClick = { clicks += 1 },
         )
-
         composeRule
             .onNode(hasText(TITLE) and hasClickAction())
             .assertHasClickAction()
@@ -58,8 +41,7 @@ class DisappearingMessagesSettingScreenshotTest {
         assertEquals(1, clicks)
     }
 
-    @Test
-    fun readOnlyRowIsAReasonedDisabledButton() {
+    @Test fun readOnlyRowIsAReasonedDisabledButton() {
         var clicks = 0
         render(
             enabled = false,
@@ -79,8 +61,7 @@ class DisappearingMessagesSettingScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/disappearing_setting_read_only_light.png")
     }
 
-    @Test
-    fun inProgressRowIsDisabledAtLargeFontInRtl() {
+    @Test fun inProgressRowIsDisabledAtLargeFontInRtl() {
         render(
             enabled = false,
             supportingText = EDITABLE,
@@ -104,25 +85,23 @@ class DisappearingMessagesSettingScreenshotTest {
         onClick: () -> Unit = {},
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = false,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
-                        Column {
-                            SettingsActionRow(
-                                icon = Icons.Default.Schedule,
-                                title = TITLE,
-                                value = "1 day",
-                                supportingText = supportingText,
-                                enabled = enabled,
-                                inProgress = inProgress,
-                                disabledReason = disabledReason,
-                                onClick = onClick,
-                            )
-                        }
+                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
+                    Column {
+                        SettingsActionRow(
+                            icon = Icons.Default.Schedule,
+                            title = TITLE,
+                            value = "1 day",
+                            supportingText = supportingText,
+                            enabled = enabled,
+                            inProgress = inProgress,
+                            disabledReason = disabledReason,
+                            onClick = onClick,
+                        )
                     }
                 }
             }

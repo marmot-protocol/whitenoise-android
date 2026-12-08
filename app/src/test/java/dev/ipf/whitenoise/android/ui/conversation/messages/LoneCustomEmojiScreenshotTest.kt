@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.graphics.Bitmap
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +16,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,18 +30,17 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.EditVersion
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,7 +48,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.util.TimeZone
 
 /** A message that is one custom emoji shows it at sticker size, while every other shape keeps its bubble. */
 @RunWith(RobolectricTestRunner::class)
@@ -57,41 +55,17 @@ import java.util.TimeZone
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private enum class Variant { Light, Dark, LargeRtl }
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private val defaultTimeZone: TimeZone = TimeZone.getDefault()
-    private var originalTimeFormat: String? = null
+    private val controller = fixtureController(appState)
 
-    /** Pins the 12-hour UTC clock the footers render. */
-    @Before
-    fun pinClock() {
-        originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
 
-    /** Releases the controller and restores the clock preferences. */
-    @After
-    fun tearDown() {
-        try {
-            controller.onCleared()
-        } finally {
-            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-            TimeZone.setDefault(defaultTimeZone)
-        }
-    }
+    @After fun releaseController() = controller.onCleared()
 
     /** Lone emoji and kept bubbles in the light theme. */
     @Test fun light() = capture(Variant.Light)
@@ -103,16 +77,14 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     @Test fun largeFontRtl() = capture(Variant.LargeRtl)
 
     /** Only the three lone emoji with ready artwork drop their bubble. */
-    @Test
-    fun onlyLoneEmojiWithArtworkLeaveTheBubble() {
+    @Test fun onlyLoneEmojiWithArtworkLeaveTheBubble() {
         render(Variant.Light)
         composeRule.waitForIdle()
         assertEquals(3, composeRule.onAllLoneEmoji())
     }
 
     /** A failed lone-emoji send keeps its bubble, so Retry and Discard stay reachable. */
-    @Test
-    fun failedSendKeepsRetryAndDiscard() {
+    @Test fun failedSendKeepsRetryAndDiscard() {
         val failed = message(7, ":marmot:", mine = true).copy(status = MessageStatus.Failed)
         composeRule.setContent { WhiteNoiseTheme { Bubble(failed) } }
         composeRule.waitForIdle()
@@ -122,8 +94,7 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 
     /** A message edited down to one custom emoji still opens its edit history from the Edited label. */
-    @Test
-    fun editedLoneEmojiKeepsItsHistoryTap() {
+    @Test fun editedLoneEmojiKeepsItsHistoryTap() {
         val original = message(9, "see you there")
         val id = original.record.messageIdHex
         controller.editsByTarget =
@@ -137,19 +108,16 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 
     /** Entering text selection swaps a lone emoji back to its bubble text, and leaving restores it. */
-    @Test
-    fun textSelectionShowsTheBubbleText() {
+    @Test fun textSelectionShowsTheBubbleText() {
         var selecting by mutableStateOf(false)
         val lone = message(8, ":marmot_wave:")
         composeRule.setContent { WhiteNoiseTheme { Bubble(lone, textSelectionMode = selecting) } }
         composeRule.waitForIdle()
         assertEquals(1, composeRule.onAllLoneEmoji())
-
         selecting = true
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllLoneEmoji())
         composeRule.onNodeWithText(":marmot_wave:", substring = true, useUnmergedTree = true).assertExists()
-
         selecting = false
         composeRule.waitForIdle()
         assertEquals(1, composeRule.onAllLoneEmoji())
@@ -255,11 +223,9 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 }
 
-/** How many lone custom emoji the current content shows. */
 private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllLoneEmoji(): Int =
     onAllNodes(
-        androidx.compose.ui.test
-            .hasTestTag("lone-custom-emoji"),
+        hasTestTag("lone-custom-emoji"),
         useUnmergedTree = true,
     ).fetchSemanticsNodes()
         .size

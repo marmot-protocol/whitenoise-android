@@ -1,12 +1,10 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -17,11 +15,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.FULL_SCREEN_LOADING_TEST_TAG
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,38 +30,23 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /** Real temporary unread views preserve the current theme and accessible exit in every read state. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h950dp-mdpi")
+@Config(qualifiers = "en-w360dp-h950dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatListUnreadStatesScreenshotTest {
+class ChatListUnreadStatesScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val scope = TestScope()
     private val mounted = mutableStateOf(true)
     private var fixture: OffWindowActionFixture? = null
     private val releaseRead = CompletableDeferred<Unit>()
-    private var originalTimeZone: TimeZone? = null
 
-    @Before fun stableTimeZone() {
-        originalTimeZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    @After fun restoreTimeZone() {
-        originalTimeZone?.let(TimeZone::setDefault)
-    }
+    @get:Rule val clock = ShotsClockRule()
 
     /** A held native read shows pending content and keeps Show all usable. */
     @Test fun inactiveLight() = capture("inactive_light", State.Inactive)
@@ -111,7 +96,6 @@ class ChatListUnreadStatesScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
         val listId = rule.onNodeWithTag("chats.list").fetchSemanticsNode().id
         captureTransitionFrame("before", listId)
         rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)
@@ -166,12 +150,8 @@ class ChatListUnreadStatesScreenshotTest {
         }
         rule.setContent {
             if (mounted.value) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                        ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> })
-                    }
+                ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                    ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> })
                 }
             }
         }
@@ -192,7 +172,6 @@ class ChatListUnreadStatesScreenshotTest {
         }
         rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)
         awaitProgress { model.snapshotReads >= 1 }
-        rule.waitForIdle()
         rule.onNodeWithText(rule.activity.getString(R.string.pull_unread_filtered)).assertIsDisplayed()
         when (state) {
             State.Pending -> {

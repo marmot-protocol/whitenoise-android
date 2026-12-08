@@ -1,14 +1,10 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -20,26 +16,15 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupPresentation
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Presentation fixtures only; no screenshot establishes native group creation, relays or encrypted-image readiness. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class NewGroupScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** Prototype unselected list and pinned solo action. */
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class NewGroupScreenshotTest : ShotsComposeV2Test() {
     @Test fun peopleLight() = picker("new_group_people_light.png")
 
-    /** Real empty discovery retains solo-group creation. */
     @Test fun empty() = picker("new_group_empty.png", empty = true)
 
     /** Partial discovery keeps people and exposes recovery. */
@@ -61,7 +46,6 @@ class NewGroupScreenshotTest {
             description = "A place to coordinate our next trip.",
         )
 
-    /** Native image work shows its preparing feedback. */
     @Test fun setupPreparing() {
         setup(null, preparing = true)
         val app = RuntimeEnvironment.getApplication()
@@ -85,10 +69,7 @@ class NewGroupScreenshotTest {
     /** Unknown identity offers manual editing without an invented recipient removal. */
     @Test fun setupUnattributedRecovery() = setup("group_setup_unattributed_recovery.png", unknown = true)
 
-    @Test
-    fun peopleKeyCopiesWithoutGrowingTheRow() {
-        picker("new_group_people_copied_key.png", copyKey = true)
-    }
+    @Test fun peopleKeyCopiesWithoutGrowingTheRow() = picker("new_group_people_copied_key.png", copyKey = true)
 
     /** The real picker composable renders controlled display states, never a fake search provider. */
     private fun picker(
@@ -103,35 +84,31 @@ class NewGroupScreenshotTest {
         val npub = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
         val shortKey = "npub142424…4qamrcaj"
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
-                    NewGroupRecipientContent(
-                        TextFieldState(if (addressFailed) "ada@example.com" else ""),
-                        when {
-                            empty -> emptyList()
-                            addressFailed -> people().take(1).map { it.copy(subtitle = "Address not verified") }
-                            copyKey ->
-                                people().mapIndexed { index, person ->
-                                    if (index == 0) {
-                                        person.copy(candidate = person.candidate.copy(npub = npub), subtitle = shortKey)
-                                    } else {
-                                        person
-                                    }
+            ShotsTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                NewGroupRecipientContent(
+                    TextFieldState(if (addressFailed) "ada@example.com" else ""),
+                    when {
+                        empty -> emptyList()
+                        addressFailed -> people().take(1).map { it.copy(subtitle = "Address not verified") }
+                        copyKey ->
+                            people().mapIndexed { index, person ->
+                                if (index == 0) {
+                                    person.copy(candidate = person.candidate.copy(npub = npub), subtitle = shortKey)
+                                } else {
+                                    person
                                 }
-                            else -> people()
-                        },
-                        if (selected) people().take(2) else emptyList(),
-                        false,
-                        false,
-                        partial,
-                        NewGroupRecipientActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }),
-                        isValidNpub = { true },
-                        startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
-                        addressLookupFailed = addressFailed,
-                    )
-                }
+                            }
+                        else -> people()
+                    },
+                    if (selected) people().take(2) else emptyList(),
+                    false,
+                    false,
+                    partial,
+                    NewGroupRecipientActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }),
+                    isValidNpub = { true },
+                    startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
+                    addressLookupFailed = addressFailed,
+                )
             }
         }
         if (copyKey) {
@@ -161,37 +138,33 @@ class NewGroupScreenshotTest {
                 imageNeedsReselection = reselect,
             )
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
-                    NewGroupSetupContent(
-                        draft,
-                        NewGroupSetupPresentation(
-                            people(),
-                            null,
-                            preparing,
-                            false,
-                            !preparing && !canonical,
-                            !preparing && !reselect,
-                            false,
-                            null,
-                            when {
-                                canonical -> "The local group view is unavailable. Try opening again."
-                                recovery -> "This person has not published their messaging setup."
-                                unknown -> "Could not create the group. Please try again."
-                                else -> null
-                            },
-                            "Off",
-                            false,
-                            recoveryRecipient =
-                                if (recovery) "Alexandra Margaret Hamilton · npub1abcd…wxyz" else null,
-                            hasUnacceptedFailure = recovery || unknown,
-                        ),
-                        NewGroupSetupActions({}, {}, {}, {}, {}),
-                        startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
-                    )
-                }
+            ShotsTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                NewGroupSetupContent(
+                    draft,
+                    NewGroupSetupPresentation(
+                        people(),
+                        null,
+                        preparing,
+                        false,
+                        !preparing && !canonical,
+                        !preparing && !reselect,
+                        false,
+                        null,
+                        when {
+                            canonical -> "The local group view is unavailable. Try opening again."
+                            recovery -> "This person has not published their messaging setup."
+                            unknown -> "Could not create the group. Please try again."
+                            else -> null
+                        },
+                        "Off",
+                        false,
+                        recoveryRecipient =
+                            if (recovery) "Alexandra Margaret Hamilton · npub1abcd…wxyz" else null,
+                        hasUnacceptedFailure = recovery || unknown,
+                    ),
+                    NewGroupSetupActions({}, {}, {}, {}, {}),
+                    startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
+                )
             }
         }
         if (file != null) composeRule.onNodeWithTag("group_setup.screen").captureRoboImage("src/test/snapshots/$file")

@@ -47,47 +47,25 @@ import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
 import dev.ipf.whitenoise.android.ui.devices.longestNameCode
 import dev.ipf.whitenoise.android.ui.devices.newDeviceLinkStep
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Linking on both devices: waiting, the emoji comparison, the approval choices and how a link turns out. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h900dp-mdpi")
-class DeviceLinkScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
+class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val compose = createComposeRule()
 
-    private val originalZone: TimeZone = TimeZone.getDefault()
-
-    /** Times render in UTC so the baselines do not depend on the machine's zone. */
-    @Before
-    fun pinTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Restores the machine's zone for later tests in the same JVM. */
-    @After
-    fun restoreTimeZone() {
-        TimeZone.setDefault(originalZone)
-    }
+    @get:Rule val clock = ShotsClockRule()
 
     /** The new device waiting for a device already signed in. */
-    @Test
-    fun newDeviceWaitingDark() {
+    @Test fun newDeviceWaitingDark() {
         newDevice("device_link_new_waiting_dark", NewDeviceLinkStateFfi.WaitingForAnswer, Look(dark = true))
     }
 
     /** The new device showing the code with They match and Cancel. */
-    @Test
-    fun newDeviceComparingLight() {
+    @Test fun newDeviceComparingLight() {
         newDevice("device_link_new_comparing_light", NewDeviceLinkStateFfi.Comparing(fixtureCode()))
     }
 
@@ -100,21 +78,16 @@ class DeviceLinkScreenshotTest {
     }
 
     /** The new device after MDK reports it linked. */
-    @Test
-    fun newDeviceLinkedLight() {
-        newDevice("device_link_new_linked_light", NewDeviceLinkStateFfi.Linked)
-    }
+    @Test fun newDeviceLinkedLight() = newDevice("device_link_new_linked_light", NewDeviceLinkStateFfi.Linked)
 
     /** A link that ended because the codes differed, on true-black surfaces. */
-    @Test
-    fun newDeviceEndedAmoled() {
+    @Test fun newDeviceEndedAmoled() {
         val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CODES_DIFFER)
         newDevice("device_link_new_ended_amoled", ended, Look(dark = true, amoled = true))
     }
 
     /** A generic native refusal points to the other device for details and offers a retry. */
-    @Test
-    fun newDeviceCannotLinkLight() {
+    @Test fun newDeviceCannotLinkLight() {
         val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
         newDevice("device_link_new_cannot_link_light", ended)
         compose.onNodeWithText("Couldn’t link the devices. Check the other device for details.").assertIsDisplayed()
@@ -122,28 +95,24 @@ class DeviceLinkScreenshotTest {
     }
 
     /** The approving device comparing, with Link device one tap away and the choices behind Options. */
-    @Test
-    fun requestComparingLight() {
+    @Test fun requestComparingLight() {
         request("device_link_request_comparing_light", DeviceLinkPromptStateFfi.Comparing(fixtureCode()))
     }
 
     /** The offer to link this device after a sign-in that found the account elsewhere. */
-    @Test
-    fun offerLight() {
+    @Test fun offerLight() {
         show(Look()) { DeviceLinkOfferDialog(onLink = {}, onNotNow = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_offer_light.png")
     }
 
     /** The prompt that covers the app once another device unlinked this one. */
-    @Test
-    fun unlinkedPromptLight() {
+    @Test fun unlinkedPromptLight() {
         show(Look()) { UnlinkedAccountPrompt(onRemove = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_unlinked_prompt_light.png")
     }
 
     /** The prompt once a removal has failed, when it can also be closed. */
-    @Test
-    fun unlinkedPromptAfterFailedRemovalLight() {
+    @Test fun unlinkedPromptAfterFailedRemovalLight() {
         show(Look()) { UnlinkedAccountPrompt(onRemove = {}, onClose = {}) }
         compose
             .onNode(isDialog())
@@ -151,8 +120,7 @@ class DeviceLinkScreenshotTest {
     }
 
     /** A newly linked device's empty chat list while its chats are still arriving. */
-    @Test
-    fun chatsArrivingLight() {
+    @Test fun chatsArrivingLight() {
         show(Look()) { EmptyChats(onCreate = {}, progress = LinkChatProgressFfi("this", true, 12u, 5u)) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_arriving_light.png")
     }
@@ -171,29 +139,25 @@ class DeviceLinkScreenshotTest {
     }
 
     /** A linked device's chat list while chats are still joining shows MDK's count above the rows. */
-    @Test
-    fun chatsJoiningBannerLight() {
+    @Test fun chatsJoiningBannerLight() {
         show(Look()) { ChatsArrivingBanner(ChatsArriving.Joining(LinkChatProgressFfi("this", true, 12u, 5u))) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_joining_banner_light.png")
     }
 
     /** Just after linking, before MDK has a count, the list says chats are on their way. */
-    @Test
-    fun chatsAwaitingBannerLight() {
+    @Test fun chatsAwaitingBannerLight() {
         show(Look()) { ChatsArrivingBanner(ChatsArriving.Linked) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_awaiting_banner_light.png")
     }
 
     /** An empty list just after linking says chats are coming instead of claiming there are none. */
-    @Test
-    fun chatsAwaitingEmptyLight() {
+    @Test fun chatsAwaitingEmptyLight() {
         show(Look()) { EmptyChats(onCreate = {}, arriving = true) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_awaiting_empty_light.png")
     }
 
     /** MDK's longest emoji names stay whole and readable four over three at double text size. */
-    @Test
-    fun codeWithLongestNamesLargeFont() {
+    @Test fun codeWithLongestNamesLargeFont() {
         show(Look(rtl = true)) {
             Box(Modifier.padding(horizontal = 32.dp)) { DeviceLinkCode(longestNameCode()) }
         }
@@ -201,15 +165,13 @@ class DeviceLinkScreenshotTest {
     }
 
     /** Replacing the unlinked profile requires explicit local deletion and sign-in consent. */
-    @Test
-    fun removeAndSignInLight() {
+    @Test fun removeAndSignInLight() {
         show(Look()) { UnlinkedProfileRemovalDialog(onRemove = {}, onCancel = {}, signingIn = true) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_remove_and_sign_in_light.png")
     }
 
     /** The existing device sees the receiving slot's outstanding adds alongside its device name. */
-    @Test
-    fun addingChatsOnRosterDark() {
+    @Test fun addingChatsOnRosterDark() {
         val progress = LinkChatProgressFfi("sibling", false, 12u, 5u)
         val device = fixtureDevice("sibling", label = "Laptop").copy(chatProgress = progress)
         val roster = LinkedDeviceRoster(fixtureDevice("this", isThisDevice = true), listOf(device), emptyList())
@@ -218,48 +180,38 @@ class DeviceLinkScreenshotTest {
     }
 
     /** The chat list's reminder after Not now. */
-    @Test
-    fun reminderLight() {
+    @Test fun reminderLight() {
         show(Look()) { DeviceLinkReminderBanner(onLink = {}, onDismiss = {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_reminder_light.png")
     }
 
     /** The approving device while the new device joins, with the action showing progress. */
-    @Test
-    fun requestLinkingLight() {
-        request("device_link_request_linking_light", DeviceLinkPromptStateFfi.Linking)
-    }
+    @Test fun requestLinkingLight() = request("device_link_request_linking_light", DeviceLinkPromptStateFfi.Linking)
 
     /** A request that cannot be linked because the account is at its device limit. */
-    @Test
-    fun requestTooManyDark() {
+    @Test fun requestTooManyDark() {
         request("device_link_request_too_many_dark", DeviceLinkPromptStateFfi.TooManyDevices, Look(dark = true))
     }
 
-    /** A request another device answered. */
-    @Test
-    fun requestAddedElsewhereLight() {
+    @Test fun requestAddedElsewhereLight() {
         val added = DeviceLinkPromptStateFfi.AddedElsewhere("Tablet", "Pixel")
         request("device_link_request_added_elsewhere_light", added)
     }
 
     /** A request waiting on a profile that is not active. */
-    @Test
-    fun otherProfileLight() {
+    @Test fun otherProfileLight() {
         show(Look()) { DeviceLinkOtherProfileDialog("Work profile", onReview = {}, onNotNow = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_other_profile_light.png")
     }
 
     /** The roster of an account with no sibling, offering Link this device and the steps for adding one. */
-    @Test
-    fun rosterUnlinkedLight() {
+    @Test fun rosterUnlinkedLight() {
         show(Look()) { LinkedDevicesContent(onlyThisDevice(), {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_unlinked_light.png")
     }
 
     /** The roster of an account that signs through an external signer app. */
-    @Test
-    fun rosterExternalSignerDark() {
+    @Test fun rosterExternalSignerDark() {
         val linking =
             LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner, externalSignerCanReview = true)
         show(Look(dark = true)) { LinkedDevicesContent(onlyThisDevice(), {}, linking) }
@@ -267,28 +219,24 @@ class DeviceLinkScreenshotTest {
     }
 
     /** A finished move with a reminder about a device left behind and a note about rejections it overrode. */
-    @Test
-    fun rosterMoveMadeLight() {
+    @Test fun rosterMoveMadeLight() {
         val sibling = DeviceGroupMoveSiblingFfi("left", "Laptop", questionSuppressed = true)
         val made = DeviceGroupMoveViewFfi("move", DeviceGroupMoveStateFfi.MADE, listOf(sibling), listOf("slot"))
         show(Look()) { LinkedDevicesContent(onlyThisDevice(), {}, LinkedDevicesLinking(moves = listOf(made))) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_move_made_light.png")
     }
 
-    /** A roster listing this device alone. */
     private fun onlyThisDevice(): LinkedDeviceRosterState {
         val self = fixtureDevice("self", label = "Pixel", isThisDevice = true)
         return LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
     }
 
-    /** Theme, direction and font scale for one capture. */
     private data class Look(
         val dark: Boolean = false,
         val amoled: Boolean = false,
         val rtl: Boolean = false,
     )
 
-    /** Records the new device's step for [state] as [name]. */
     private fun newDevice(
         name: String,
         state: NewDeviceLinkStateFfi,
@@ -298,7 +246,6 @@ class DeviceLinkScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Records the approving device's request for [state] as [name]. */
     private fun request(
         name: String,
         state: DeviceLinkPromptStateFfi,
@@ -309,7 +256,6 @@ class DeviceLinkScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Renders [content] with [look]. */
     private fun show(
         look: Look,
         content: @Composable () -> Unit,

@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -29,24 +28,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel baselines for the voice-recording strip and persistent capture controls. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class VoiceRecordingStripPausedScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
     /** Captures a take paused by an in-app handoff: steady dot, kept timer and the resume control. */
-    @Test
-    fun voiceRecordingStripPausedLight() {
+    @Test fun voiceRecordingStripPausedLight() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val voiceRecording =
             VoiceRecordingController(
@@ -82,7 +71,6 @@ class VoiceRecordingStripPausedScreenshotTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(350L)
-
             composeRule.onNodeWithTag("composer.voice.resume").assertIsDisplayed()
             composeRule
                 .onNodeWithTag(RECORDING_STRIP_TAG)
@@ -94,8 +82,7 @@ class VoiceRecordingStripPausedScreenshotTest {
     }
 
     /** Captures a locked take: the trash leaves, and the lock and Pause take the hint's place at the end. */
-    @Test
-    fun voiceRecordingStripLockedLight() {
+    @Test fun voiceRecordingStripLockedLight() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val voiceRecording =
             VoiceRecordingController(
@@ -122,7 +109,6 @@ class VoiceRecordingStripPausedScreenshotTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(350L)
-
             composeRule.onNodeWithTag("composer.voice.pause").assertIsDisplayed()
             composeRule.onNodeWithTag("composer.voice.trash").assertDoesNotExist()
             composeRule
@@ -182,8 +168,7 @@ class VoiceRecordingStripPausedScreenshotTest {
         }
     }
 
-    @Test
-    fun voiceCaptureCapsuleAmoled() {
+    @Test fun voiceCaptureCapsuleAmoled() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val recording =
             VoiceRecordingController(
@@ -214,7 +199,6 @@ class VoiceRecordingStripPausedScreenshotTest {
         }
     }
 
-    /** Stands in for the platform encoder so the strip can be captured mid-take. */
     private class PausableRecordingSession(
         private val file: java.io.File,
     ) : VoiceRecordingSession {

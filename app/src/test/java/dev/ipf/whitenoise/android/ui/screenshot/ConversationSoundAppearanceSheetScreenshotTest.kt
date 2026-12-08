@@ -4,10 +4,8 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -27,41 +24,30 @@ import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.ui.group.ConversationNotificationCategoriesList
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Actual settings shell and compact category rows, without platform preparation timing. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationSoundAppearanceSheetScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationSoundAppearanceSheetScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createComposeRule()
 
-    @get:Rule
-    val visualErrors = ErrorCollector()
+    @get:Rule val visualErrors = ErrorCollector()
 
-    @Test
-    fun groupSoundSheetLight() {
+    @Test fun groupSoundSheetLight() {
         render(isDm = false)
         capture("conversation_sound_sheet_group_light")
     }
 
-    @Test
-    fun soundSheetLargeRtl() {
+    @Test fun soundSheetLargeRtl() {
         render(isDm = false, rtl = true, fontScale = 2f)
         capture("conversation_sound_sheet_large_rtl")
     }
 
-    @Test
-    fun lastCategoryRemainsReachableAndCloseDismissesTheSheet() {
+    @Test fun lastCategoryRemainsReachableAndCloseDismissesTheSheet() {
         var opened: NotificationChannelSpec? = null
         render(isDm = false, fontScale = 2f, onOpen = { opened = it.channel })
         composeRule
@@ -90,25 +76,21 @@ class ConversationSoundAppearanceSheetScreenshotTest {
         val visible = mutableStateOf(true)
         val settings = settings(isDm)
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                    Surface(Modifier.fillMaxSize()) {}
-                    if (visible.value) {
-                        SettingsScaffold(
-                            title = stringResource(R.string.sounds_and_notifications),
-                            onBack = { visible.value = false },
-                        ) {
-                            Box(Modifier.fillMaxSize().testTag("conversation-notifications-content")) {
-                                SettingsList {
-                                    item {
-                                        ConversationNotificationCategoriesList(
-                                            settings,
-                                            onOpen = onOpen,
-                                            alertEnabled = settings.take(3).associate { it.channel to true },
-                                        )
-                                    }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+                Surface(Modifier.fillMaxSize()) {}
+                if (visible.value) {
+                    SettingsScaffold(
+                        title = stringResource(R.string.sounds_and_notifications),
+                        onBack = { visible.value = false },
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("conversation-notifications-content")) {
+                            SettingsList {
+                                item {
+                                    ConversationNotificationCategoriesList(
+                                        settings,
+                                        onOpen = onOpen,
+                                        alertEnabled = settings.take(3).associate { it.channel to true },
+                                    )
                                 }
                             }
                         }

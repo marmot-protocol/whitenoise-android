@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Density
@@ -26,49 +25,35 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.chats.ChatRowLayout
 import dev.ipf.whitenoise.android.ui.chats.ChatRowSupportingMetadata
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ChatRowLayoutScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ChatRowLayoutScreenshotTest : ShotsComposeV2Test() {
     /** Keeps ordinary, unread, invitation, search, draft, and selection rows legible in light mode. */
-    @Test
-    fun chatRowStatesLight() {
+    @Test fun chatRowStatesLight() {
         render(darkTheme = false, amoled = false)
         capture("chat_row_layout_states_light.png")
     }
 
     /** Checks the same row states against AMOLED black and its high-contrast text. */
-    @Test
-    fun chatRowStatesAmoled() {
+    @Test fun chatRowStatesAmoled() {
         render(darkTheme = true, amoled = true)
         capture("chat_row_layout_states_amoled.png")
     }
 
     /** Captures the short private DM label in a normal light chat row. */
-    @Test
-    fun privateNicknameLight() {
+    @Test fun privateNicknameLight() {
         renderPrivateNickname(darkTheme = false, amoled = false)
         capture("chat_row_private_nickname_light.png")
     }
 
     /** Keeps the short nickname legible at large text size in an RTL layout. */
-    @Test
-    fun privateNicknameLargeRtl() {
+    @Test fun privateNicknameLargeRtl() {
         renderPrivateNickname(darkTheme = false, amoled = false, largeRtl = true)
         capture("chat_row_private_nickname_large_rtl.png")
     }
 
-    /** Renders the row title selected by the nickname resolution regression test. */
     private fun renderPrivateNickname(
         darkTheme: Boolean,
         amoled: Boolean,
@@ -90,7 +75,6 @@ class ChatRowLayoutScreenshotTest {
         }
     }
 
-    /** Renders layout states so selection retains timestamps and supporting metadata beside its leading indicator. */
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean,

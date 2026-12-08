@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -19,45 +18,32 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class NotificationScopeSettingsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun globalDefaultsLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
+    @Test fun globalDefaultsLight() {
         renderGlobal()
         composeRule.onNodeWithTag(GLOBAL_TAG).captureRoboImage(
             "src/test/snapshots/notification_global_defaults_light.png",
         )
     }
 
-    @Test
-    fun conversationScopesLight() {
+    @Test fun conversationScopesLight() {
         renderConversation()
         composeRule.onNodeWithTag(CONVERSATION_TAG).captureRoboImage(
             "src/test/snapshots/notification_conversation_scopes_light.png",
         )
     }
 
-    @Test
-    fun rowsExposeExactScopeAndIndependentOpenAndToggleActions() {
+    @Test fun rowsExposeExactScopeAndIndependentOpenAndToggleActions() {
         var opened: NotificationChannelSpec? = null
         var toggled: Pair<NotificationChannelSpec, Boolean>? = null
         renderConversation(
             onOpen = { opened = it.channel },
             onAlertChange = { setting, custom -> toggled = setting.channel to custom },
         )
-
         composeRule
             .onNodeWithTag("open-conversation-notification-${NotificationChannelSpec.REACTIONS.id}")
             .performClick()
@@ -66,7 +52,6 @@ class NotificationScopeSettingsScreenshotTest {
             assertFalse(toggled != null)
             opened = null
         }
-
         composeRule
             .onNodeWithTag("conversation-alert-${NotificationChannelSpec.REACTIONS.id}", useUnmergedTree = true)
             .performClick()
@@ -83,11 +68,9 @@ class NotificationScopeSettingsScreenshotTest {
         }
     }
 
-    @Test
-    fun everyGlobalRowOpensItsSelectedStableChannel() {
+    @Test fun everyGlobalRowOpensItsSelectedStableChannel() {
         var opened: NotificationChannelSpec? = null
         renderGlobal(onOpen = { opened = it })
-
         NotificationChannelSpec.entries
             .filter { it != NotificationChannelSpec.USER_EVENT_SUMMARY }
             .forEach { expected ->
@@ -101,12 +84,10 @@ class NotificationScopeSettingsScreenshotTest {
             ).assertDoesNotExist()
     }
 
-    @Test
-    fun everyConversationRowOpensItsSelectedSettingsTarget() {
+    @Test fun everyConversationRowOpensItsSelectedSettingsTarget() {
         var opened: ConversationNotificationCategorySetting? = null
         val expectedSettings = conversationSettings()
         renderConversation(onOpen = { opened = it })
-
         expectedSettings.forEach { expected ->
             opened = null
             composeRule.onNodeWithTag("open-conversation-notification-${expected.channel.id}").performClick()

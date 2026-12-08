@@ -10,36 +10,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
 import dev.ipf.whitenoise.android.ui.search.GlobalSearchContentFilterChips
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Native-result presentation only; filter examples do not establish production search execution readiness. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GlobalSearchPresentationScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GlobalSearchPresentationScreenshotTest : ShotsComposeTest() {
     private enum class PersonPreview(
         val displayName: String?,
     ) {
@@ -47,10 +39,8 @@ class GlobalSearchPresentationScreenshotTest {
         Unknown(null),
     }
 
-    /** Empty query preserves the prototype's search/microphone field composition. */
     @Test fun emptyLight() = capture("empty_light")
 
-    /** Typed query replaces voice with native Clear. */
     @Test fun typedDark() = capture("typed_dark", query = "alice", dark = true)
 
     /** AMOLED preserves visible search boundaries without account accent fills. */
@@ -84,18 +74,7 @@ class GlobalSearchPresentationScreenshotTest {
         val app =
             WhiteNoiseAppState(
                 ApplicationProvider.getApplicationContext<Context>(),
-                DraftStore(
-                    object : DraftPersistence {
-                        /** In-memory draft persistence: returns the stored values. */
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        /** In-memory draft persistence: stores or clears one value. */
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+                DraftStore(ShotsFixtures.NoDrafts),
                 { null },
                 emptyList(),
                 "",

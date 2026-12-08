@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,25 +18,18 @@ import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
 import dev.ipf.whitenoise.android.ui.chats.leftScopeController
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import com.github.takahirom.roborazzi.captureScreenRoboImage as captureRoboImage
 
 /** Captures both windows of the production Chats → New message transition on the same clock. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class NewMessageEntryScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class NewMessageEntryScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun penOpensAndReturnsLight() = captureRoundTrip("light", dark = false)
@@ -84,7 +76,6 @@ class NewMessageEntryScreenshotTest {
         val newGroup = composeRule.onNodeWithText(context.getString(R.string.new_group))
         pen.assertIsDisplayed()
         composeRule.mainClock.autoAdvance = false
-
         pen.performClick()
         advanceFrames(6)
         newGroup.assertIsNotDisplayed()
@@ -92,7 +83,6 @@ class NewMessageEntryScreenshotTest {
         advanceFrames(32)
         panel.assertIsDisplayed()
         newGroup.assertIsDisplayed()
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         advanceFrames(6)
         panel.assertExists()

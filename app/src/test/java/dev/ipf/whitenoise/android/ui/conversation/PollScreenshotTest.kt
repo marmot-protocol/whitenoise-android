@@ -14,7 +14,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -28,22 +27,16 @@ import dev.ipf.marmotkit.PollOptionResultFfi
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.whitenoise.android.state.POLL_FIVE_MINUTES_SECONDS
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class PollScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class PollScreenshotTest : ShotsComposeTest() {
     /** The open card keeps the tally and both available actions together at normal text size. */
     @Test fun openPollLight() {
         composeRule.setContent {
@@ -65,11 +58,9 @@ class PollScreenshotTest {
     /** An RTL closed poll keeps its tally readable without active voting controls. */
     @Test fun closedPollDarkRtl() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                        PollCard(poll().copy(open = false), canVote = false, onVote = {})
-                    }
+            ShotsTheme(darkTheme = true, rtl = true) {
+                Surface(Modifier.width(360.dp).testTag("poll-card")) {
+                    PollCard(poll().copy(open = false), canVote = false, onVote = {})
                 }
             }
         }
@@ -89,8 +80,7 @@ class PollScreenshotTest {
     }
 
     /** A voter can read the withdrawal action on a narrow dark card at double font scale in RTL. */
-    @Test
-    fun withdrawVoteDarkRtlLargeFont() {
+    @Test fun withdrawVoteDarkRtlLargeFont() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 val density = LocalDensity.current
@@ -189,7 +179,6 @@ class PollScreenshotTest {
         composeRule.onNodeWithTag("poll-create-form").captureRoboImage("src/test/snapshots/poll_create_form_light.png")
     }
 
-    /** Uses the available tall-window height for poll creation. */
     @Test
     @Config(qualifiers = "en-w360dp-h1000dp-mdpi")
     fun tallCreateDialogUsesAvailableHeight() {
@@ -226,16 +215,12 @@ class PollScreenshotTest {
     ) {
         var dismissed = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(fontScale = if (largeRtl) 2f else 1f) {
-                    PollCreateDialog(
-                        onDismiss = { dismissed = true },
-                        onSubmit = { _, _, _, _, _ -> error("No poll should be posted") },
-                        viewportInsets = WindowInsets(bottom = 300.dp),
-                    )
-                }
+            ShotsTheme(fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                PollCreateDialog(
+                    onDismiss = { dismissed = true },
+                    onSubmit = { _, _, _, _, _ -> error("No poll should be posted") },
+                    viewportInsets = WindowInsets(bottom = 300.dp),
+                )
             }
         }
         val dialogRoot = composeRule.onNode(isRoot() and hasAnyDescendant(hasText("Create poll")))
@@ -376,7 +361,6 @@ class PollScreenshotTest {
             .captureRoboImage("src/test/snapshots/poll_create_custom_time_error_amoled_large_rtl.png")
     }
 
-    /** Shared native projection fixture with two options and a selected vote. */
     private fun poll() =
         PollProjectionFfi(
             question = "Where should we meet?",

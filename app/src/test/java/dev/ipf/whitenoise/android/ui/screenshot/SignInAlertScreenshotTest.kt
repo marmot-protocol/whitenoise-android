@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -20,32 +19,22 @@ import dev.ipf.whitenoise.android.ui.devices.SignInAlertBanner
 import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
 import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The chat list's sign-in banner and red card, the full-screen compromise alert, and the Devices row badge. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-mdpi")
-class SignInAlertScreenshotTest {
-    @get:Rule val compose = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
+class SignInAlertScreenshotTest : ShotsComposeTest() {
     /** The neutral banner for a new sign-in to review. */
-    @Test
-    fun reviewBannerLight() {
+    @Test fun reviewBannerLight() {
         show { Banner(SignInAlertTier.Review) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_review_banner_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_review_banner_light.png")
     }
 
     /** The red card while the compromise warning is open, with both reasons. */
-    @Test
-    fun compromiseCardLight() {
+    @Test fun compromiseCardLight() {
         show { Banner(SignInAlertTier.Compromise) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_card_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_card_light.png")
     }
 
     /** The full-screen alert with its reasons, steps and three actions. */
@@ -53,14 +42,13 @@ class SignInAlertScreenshotTest {
     @Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
     fun compromiseAlertLight() {
         show { Alert() }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_alert_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_alert_light.png")
     }
 
     /** The Account hub's Devices row with the review dot, then with the warning dot. */
-    @Test
-    fun devicesRowBadgesLight() {
+    @Test fun devicesRowBadgesLight() {
         show { Rows() }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_devices_row_badges_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_devices_row_badges_light.png")
     }
 
     @Composable
@@ -87,9 +75,8 @@ class SignInAlertScreenshotTest {
         }
     }
 
-    /** Renders [content] on the light theme's background. */
     private fun show(content: @Composable () -> Unit) {
-        compose.setContent {
+        composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, density.fontScale),

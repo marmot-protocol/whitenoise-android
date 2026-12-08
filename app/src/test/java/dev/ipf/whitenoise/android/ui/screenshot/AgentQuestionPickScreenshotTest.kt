@@ -2,17 +2,13 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -25,33 +21,21 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionCard
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The question card's one-tap pick and its reply-by-message options, with the group mention hint. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class AgentQuestionPickScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
     private val sent = mutableListOf<AgentRequest>()
     private val inserted = mutableListOf<String>()
 
     /** A lone exclusive question: options only, no Send answer. */
-    @Test
-    fun quickPickLight() = show("agent_question_quick_pick_light.png") { card(quickPickBody()) }
+    @Test fun quickPickLight() = show("agent_question_quick_pick_light.png") { card(quickPickBody()) }
 
     /** Tapping an option sends that answer at once, with the option's label as the words. */
-    @Test
-    fun quickPickSendsOnTap() {
+    @Test fun quickPickSendsOnTap() {
         setContent { card(quickPickBody()) }
         composeRule.onNodeWithText("Option B").performClick()
         val request = sent.single() as AgentRequest.Questions
@@ -60,15 +44,13 @@ class AgentQuestionPickScreenshotTest {
     }
 
     /** While the answer is in flight the options stop taking taps and the card says so. */
-    @Test
-    fun quickPickSendingLight() =
+    @Test fun quickPickSendingLight() =
         show("agent_question_quick_pick_sending_light.png") {
             card(quickPickBody(), status = AgentRequestStatus.Sending)
         }
 
     /** Several questions keep selecting and Send answer. */
-    @Test
-    fun severalQuestionsStillNeedSend() {
+    @Test fun severalQuestionsStillNeedSend() {
         setContent { card(quickPickBody(extra = true)) }
         composeRule.onNodeWithText("Send answer").assertIsDisplayed()
         composeRule.onAllNodesWithText("Option B")[0].performClick()
@@ -76,12 +58,10 @@ class AgentQuestionPickScreenshotTest {
     }
 
     /** In a direct chat, a reply-by-message question offers each option as a draft. */
-    @Test
-    fun replyByMessageLight() = show("agent_question_reply_message_light.png") { card(messageBody()) }
+    @Test fun replyByMessageLight() = show("agent_question_reply_message_light.png") { card(messageBody()) }
 
     /** Tapping a reply-by-message option fills the composer and sends nothing. */
-    @Test
-    fun replyByMessageInsertsTheLabel() {
+    @Test fun replyByMessageInsertsTheLabel() {
         setContent { card(messageBody()) }
         composeRule.onNodeWithText("Option A").performClick()
         assertEquals(listOf("Option A"), inserted)
@@ -89,15 +69,13 @@ class AgentQuestionPickScreenshotTest {
     }
 
     /** In a group the note says the agent hears only a message that mentions it or replies to it. */
-    @Test
-    fun replyByMessageGroupLight() =
+    @Test fun replyByMessageGroupLight() =
         show("agent_question_reply_message_group_light.png") {
             card(messageBody(), group = true)
         }
 
     /** A secret question never offers its options for the composer. */
-    @Test
-    fun secretReplyByMessageInsertsNothing() {
+    @Test fun secretReplyByMessageInsertsNothing() {
         setContent { card(messageBody(secret = true)) }
         composeRule.onNodeWithText("Option A").performClick()
         assertEquals(emptyList<String>(), inserted)
@@ -177,12 +155,8 @@ class AgentQuestionPickScreenshotTest {
         content: @androidx.compose.runtime.Composable () -> Unit,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
             }
         }
         composeRule.waitForIdle()

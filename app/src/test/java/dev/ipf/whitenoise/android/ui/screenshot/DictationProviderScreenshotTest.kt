@@ -1,19 +1,14 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.ComponentName
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudioRequirement
@@ -23,22 +18,12 @@ import dev.ipf.whitenoise.android.ui.settings.DictationProviderSheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class DictationProviderScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun providerChoicesHaveTruthfulLabelsAndSelectionSemantics() {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class DictationProviderScreenshotTest : ShotsComposeTest() {
+    @Test fun providerChoicesHaveTruthfulLabelsAndSelectionSemantics() {
         var selected: ConversationDictationProviderChoice? = null
         val choice = choice()
         composeRule.setContent {
@@ -62,23 +47,16 @@ class DictationProviderScreenshotTest {
         composeRule.runOnIdle { assertEquals(choice, selected) }
     }
 
-    @Test
-    fun providerWindowAt200PercentFontAndRtlWrapsAndScrolls() {
+    @Test fun providerWindowAt200PercentFontAndRtlWrapsAndScrolls() {
         val choice = choice().copy(activity = ComponentName("example", "example.Window"))
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, 2f),
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme(darkTheme = true) {
-                    DictationProviderSheet(
-                        listOf(ConversationDictationProvider("example", "Example", listOf(choice))),
-                        choice,
-                        {},
-                        {},
-                    )
-                }
+            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+                DictationProviderSheet(
+                    listOf(ConversationDictationProvider("example", "Example", listOf(choice))),
+                    choice,
+                    {},
+                    {},
+                )
             }
         }
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Opens provider window"))
@@ -91,8 +69,7 @@ class DictationProviderScreenshotTest {
         )
     }
 
-    @Test
-    fun emptyProviderListShowsSetupWithoutCompatibilityClaim() {
+    @Test fun emptyProviderListShowsSetupWithoutCompatibilityClaim() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) { DictationProviderSheet(emptyList(), null, {}, {}) }
         }
@@ -106,8 +83,7 @@ class DictationProviderScreenshotTest {
             .captureRoboImage("src/test/snapshots/dictation_provider_empty_light.png")
     }
 
-    @Test
-    fun loadingProviderListDoesNotPrematurelyClaimNoProvider() {
+    @Test fun loadingProviderListDoesNotPrematurelyClaimNoProvider() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) { DictationProviderSheet(null, null, {}, {}) }
         }
@@ -121,8 +97,7 @@ class DictationProviderScreenshotTest {
             .captureRoboImage("src/test/snapshots/dictation_provider_loading_light.png")
     }
 
-    @Test
-    fun verifiedCallerAudioServiceIsDistinct() {
+    @Test fun verifiedCallerAudioServiceIsDistinct() {
         val supported = choice().copy(callerAudio = ConversationDictationCallerAudioRequirement.Supported)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
@@ -141,8 +116,7 @@ class DictationProviderScreenshotTest {
             .captureRoboImage("src/test/snapshots/dictation_provider_verified_light.png")
     }
 
-    @Test
-    fun keyboardOnlyProviderIsDistinct() {
+    @Test fun keyboardOnlyProviderIsDistinct() {
         val keyboard =
             ConversationDictationProviderChoice(
                 "keyboard",

@@ -9,18 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.DaySeparator
@@ -29,20 +25,12 @@ import dev.ipf.whitenoise.android.ui.conversation.UNREAD_MESSAGES_DIVIDER_CONTEN
 import dev.ipf.whitenoise.android.ui.conversation.UnreadMessagesDivider
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Actual inline/pinned native date chrome and unread count across the supported presentation themes. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationDateChromeScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationDateChromeScreenshotTest : ShotsComposeV2Test() {
     /** Inline remains transparent while the pinned date is a translucent circle-shaped surface. */
     @Test fun datesLight() = capture("conversation_dates_light")
 
@@ -79,7 +67,6 @@ class ConversationDateChromeScreenshotTest {
         assertEquals(18f, message.top - divider.bottom, 1f)
     }
 
-    /** Reproduces native 8dp slots and the embedded date/unread/message structure with measured content bounds. */
     private fun mountSpacing(
         first: Boolean,
         unread: Boolean = false,
@@ -115,20 +102,16 @@ class ConversationDateChromeScreenshotTest {
         largeRtl: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    Surface(Modifier.width(360.dp).testTag("dates.root")) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            DaySeparator("September 13, 2026")
-                            PinnedDayRibbonLabel("September 12, 2026", Modifier.testTag("dates.pinned"))
-                            UnreadMessagesDivider(count = 5)
-                        }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                Surface(Modifier.width(360.dp).testTag("dates.root")) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DaySeparator("September 13, 2026")
+                        PinnedDayRibbonLabel("September 12, 2026", Modifier.testTag("dates.pinned"))
+                        UnreadMessagesDivider(count = 5)
                     }
                 }
             }

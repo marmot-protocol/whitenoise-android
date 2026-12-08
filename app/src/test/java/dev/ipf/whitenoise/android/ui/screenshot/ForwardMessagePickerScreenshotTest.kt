@@ -1,21 +1,16 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -26,36 +21,23 @@ import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ForwardMessagePickerScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
     /** The no-folder picker keeps its existing destination-first dark presentation. */
-    @Test
-    fun multiMessageMediaPickerDark() {
+    @Test fun multiMessageMediaPickerDark() =
         renderPicker(
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
             snapshotPath = "src/test/snapshots/forward_message_picker_dark.png",
             folderFixture = FolderFixture.NONE,
         )
-    }
 
     /** A mixed-selection folder remains compact beside enlarged destination text. */
-    @Test
-    fun multiMessageMediaPickerLargeFont() {
+    @Test fun multiMessageMediaPickerLargeFont() =
         renderPicker(
             fontScale = 1.6f,
             layoutDirection = LayoutDirection.Ltr,
@@ -63,7 +45,6 @@ class ForwardMessagePickerScreenshotTest {
             darkTheme = false,
             folderFixture = FolderFixture.ONE,
         )
-    }
 
     /** Narrow RTL with enlarged Arabic folder labels keeps destination rows reachable below one chip region. */
     @Test
@@ -79,8 +60,7 @@ class ForwardMessagePickerScreenshotTest {
     }
 
     /** Light appearance uses the shared chat-list chip language for the single-folder case. */
-    @Test
-    fun oneFolderPickerLight() {
+    @Test fun oneFolderPickerLight() =
         renderPicker(
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
@@ -88,11 +68,9 @@ class ForwardMessagePickerScreenshotTest {
             darkTheme = false,
             folderFixture = FolderFixture.ONE,
         )
-    }
 
     /** Many long labels stay in a bounded horizontal control region on AMOLED. */
-    @Test
-    fun manyLongFoldersPickerAmoled() {
+    @Test fun manyLongFoldersPickerAmoled() =
         renderPicker(
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
@@ -101,7 +79,6 @@ class ForwardMessagePickerScreenshotTest {
             amoled = true,
             folderFixture = FolderFixture.MANY,
         )
-    }
 
     /** Landscape preserves destination scrolling at the maximum text scale with both folder control rows. */
     @Test
@@ -129,30 +106,27 @@ class ForwardMessagePickerScreenshotTest {
         landscape: Boolean = false,
     ) {
         val (appState, groupIds) = pickerFixture(folderFixture, layoutDirection == LayoutDirection.Rtl)
-
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides layoutDirection,
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface {
-                        ForwardMessagePickerContent(
-                            appState = appState,
-                            messageCount = 11,
-                            attachmentCount = 11,
-                            originGroupIdHex = "ff".repeat(32),
-                            sourceAccountRef = ACCOUNT_REF,
-                            onDismiss = {},
-                            onForward = { _, _ -> true },
-                            initialSelectedGroupIds = folderFixture.initialSelection(groupIds),
-                        )
-                    }
+                Surface {
+                    ForwardMessagePickerContent(
+                        appState = appState,
+                        messageCount = 11,
+                        attachmentCount = 11,
+                        originGroupIdHex = "ff".repeat(32),
+                        sourceAccountRef = ACCOUNT_REF,
+                        onDismiss = {},
+                        onForward = { _, _ -> true },
+                        initialSelectedGroupIds = folderFixture.initialSelection(groupIds),
+                    )
                 }
             }
         }
-
         if (snapshotPath != null) {
             composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).captureRoboImage(snapshotPath)
         }

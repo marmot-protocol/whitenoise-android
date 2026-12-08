@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,25 +25,20 @@ import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.ui.chats.DIAGNOSTICS_INVITATION_DECLINE_TAG
 import dev.ipf.whitenoise.android.ui.chats.DIAGNOSTICS_INVITATION_REVIEW_TAG
 import dev.ipf.whitenoise.android.ui.chats.DiagnosticsInvitationBanner
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The deferred diagnostics question: its chat-list card and the sheet it opens for a new install. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class DiagnosticsInvitationScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class DiagnosticsInvitationScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Application>()
 
     @Test fun cardLight() = captureCard("light", dark = false)
@@ -66,8 +58,7 @@ class DiagnosticsInvitationScreenshotTest {
     fun sheetLargeRtl() = captureSheet("large_rtl", dark = true, fontScale = 1.3f)
 
     /** A new install is never asked at startup; Review opens the sheet and closing it declines and deletes. */
-    @Test
-    fun startupWaitsForTheCardAndClosingDeclinesBoth() {
+    @Test fun startupWaitsForTheCardAndClosingDeclinesBoth() {
         val state = invitedState()
         val owner = StartupDiagnosticsCloseState()
         composeRule.setContent {
@@ -109,15 +100,13 @@ class DiagnosticsInvitationScreenshotTest {
         var declines = 0
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                    Surface(color = MaterialTheme.colorScheme.surface) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                            DiagnosticsInvitationBanner(
-                                onReview = { reviews++ },
-                                onDecline = { declines++ },
-                            )
-                        }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                        DiagnosticsInvitationBanner(
+                            onReview = { reviews++ },
+                            onDecline = { declines++ },
+                        )
                     }
                 }
             }

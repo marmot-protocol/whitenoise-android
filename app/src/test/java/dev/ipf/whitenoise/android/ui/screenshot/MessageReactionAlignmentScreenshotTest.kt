@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -46,22 +45,12 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSl
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageReactionAlignmentScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun reactionAlignmentLight() =
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
+    @Test fun reactionAlignmentLight() =
         captureGallery(
             name = "message_reaction_alignment_light",
             dark = false,
@@ -69,8 +58,7 @@ class MessageReactionAlignmentScreenshotTest {
             layoutDirection = LayoutDirection.Ltr,
         )
 
-    @Test
-    fun reactionAlignmentWithTranslationLight() =
+    @Test fun reactionAlignmentWithTranslationLight() =
         captureGallery(
             name = "message_reaction_alignment_translation_light",
             dark = false,
@@ -79,8 +67,7 @@ class MessageReactionAlignmentScreenshotTest {
             translated = true,
         )
 
-    @Test
-    fun reactionAlignmentWithPendingTranslationLight() =
+    @Test fun reactionAlignmentWithPendingTranslationLight() =
         captureGallery(
             name = "message_reaction_alignment_pending_light",
             dark = false,
@@ -141,7 +128,6 @@ class MessageReactionAlignmentScreenshotTest {
             .captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Compare both message directions within one fixed viewport under the requested theme and density. */
     @Composable
     private fun ReactionAlignmentGallery() {
         Surface(modifier = Modifier.width(360.dp).testTag(GALLERY_TAG)) {
@@ -190,7 +176,6 @@ class MessageReactionAlignmentScreenshotTest {
         }
     }
 
-    /** Place the outgoing chips against the bubble, with the seeded translation toggle beside the bubble. */
     @Composable
     private fun ColumnScope.OutgoingReactionExample() {
         Text(
@@ -217,7 +202,6 @@ class MessageReactionAlignmentScreenshotTest {
         }
     }
 
-    /** Use the shared bubble frame so background, padding and alignment reflect actual message rendering. */
     @Composable
     private fun ReactionBubble(
         text: String,

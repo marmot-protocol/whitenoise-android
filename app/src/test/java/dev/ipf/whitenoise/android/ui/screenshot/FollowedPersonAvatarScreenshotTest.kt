@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -37,12 +36,8 @@ import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import android.graphics.Color as AndroidColor
 
 /**
@@ -50,15 +45,9 @@ import android.graphics.Color as AndroidColor
  * beside a message, a group member row and the direct chat details header. Followed people carry it; others and the
  * account itself do not.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1000dp-mdpi")
-class FollowedPersonAvatarScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun followedAvatarsLight() {
+@Config(qualifiers = "w360dp-h1000dp-mdpi")
+class FollowedPersonAvatarScreenshotTest : ShotsComposeV2Test() {
+    @Test fun followedAvatarsLight() {
         render()
         capture("followed_person_avatars_light.png")
     }

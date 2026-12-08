@@ -13,25 +13,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Search
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
@@ -39,12 +32,8 @@ import java.util.concurrent.TimeUnit
  * A search field opened from its icon grows from the end edge toward the start edge, mirrored in
  * RTL, and a closed field shrinks back into the end edge as an inert picture.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h200dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class SearchExpandRevealScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h200dp-mdpi")
+class SearchExpandRevealScreenshotTest : ShotsComposeV2Test() {
     @Test fun bubbleStartsIconSizedAtTheEndEdge() {
         assertEquals(Rect(250f, 0f, 300f, 50f), searchExpandBubble(300f, 50f, 0f, LayoutDirection.Ltr))
         assertEquals(Rect(0f, 0f, 50f, 50f), searchExpandBubble(300f, 50f, 0f, LayoutDirection.Rtl))
@@ -78,7 +67,6 @@ class SearchExpandRevealScreenshotTest {
             animate = false,
         )
 
-    /** Opens a settled field, closes it and captures the frame halfway through the close. */
     private fun captureCollapse(
         variant: String,
         dark: Boolean,
@@ -87,31 +75,29 @@ class SearchExpandRevealScreenshotTest {
     ) {
         val open = mutableStateOf(true)
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density.density, if (largeRtl) 1.6f else 1f),
+            ShotsScaledTheme(
+                darkTheme = dark,
+                fontScale = if (largeRtl) 1.6f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    val collapse = rememberSearchCollapse(open.value, animationsEnabled = animate)
-                    Surface(Modifier.fillMaxWidth().searchCollapseHost(collapse)) {
-                        CompositionLocalProvider(LocalSearchCollapse provides collapse) {
-                            Box(Modifier.padding(16.dp)) {
-                                if (open.value) {
-                                    OutlinedTextField(
-                                        value = "",
-                                        onValueChange = {},
-                                        placeholder = { Text("Search") },
-                                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                                        modifier =
-                                            Modifier.fillMaxWidth().searchExpandReveal(
-                                                animationsEnabled = animate,
-                                                fixedProgress = 1f,
-                                            ),
-                                    )
-                                } else {
-                                    Spacer(Modifier.fillMaxWidth().height(56.dp))
-                                }
+                val collapse = rememberSearchCollapse(open.value, animationsEnabled = animate)
+                Surface(Modifier.fillMaxWidth().searchCollapseHost(collapse)) {
+                    CompositionLocalProvider(LocalSearchCollapse provides collapse) {
+                        Box(Modifier.padding(16.dp)) {
+                            if (open.value) {
+                                OutlinedTextField(
+                                    value = "",
+                                    onValueChange = {},
+                                    placeholder = { Text("Search") },
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    modifier =
+                                        Modifier.fillMaxWidth().searchExpandReveal(
+                                            animationsEnabled = animate,
+                                            fixedProgress = 1f,
+                                        ),
+                                )
+                            } else {
+                                Spacer(Modifier.fillMaxWidth().height(56.dp))
                             }
                         }
                     }
@@ -138,26 +124,24 @@ class SearchExpandRevealScreenshotTest {
         progress: Float?,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density.density, if (largeRtl) 1.6f else 1f),
+            ShotsScaledTheme(
+                darkTheme = dark,
+                fontScale = if (largeRtl) 1.6f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    Surface {
-                        Box(Modifier.padding(16.dp)) {
-                            OutlinedTextField(
-                                value = "",
-                                onValueChange = {},
-                                placeholder = { Text("Search") },
-                                leadingIcon = { Icon(Icons.Default.Search, null) },
-                                modifier =
-                                    Modifier.fillMaxWidth().searchExpandReveal(
-                                        animationsEnabled = progress != null,
-                                        fixedProgress = progress,
-                                    ),
-                            )
-                        }
+                Surface {
+                    Box(Modifier.padding(16.dp)) {
+                        OutlinedTextField(
+                            value = "",
+                            onValueChange = {},
+                            placeholder = { Text("Search") },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            modifier =
+                                Modifier.fillMaxWidth().searchExpandReveal(
+                                    animationsEnabled = progress != null,
+                                    fixedProgress = progress,
+                                ),
+                        )
                     }
                 }
             }

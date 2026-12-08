@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,29 +46,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Pixel baseline for the composer bar leaf in its idle (empty) and drafted
  * states. App state and the voice controller stay null, so only the pure
  * input surface is pinned.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ComposerBarScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ComposerBarScreenshotTest : ShotsComposeTest() {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 
-    @Test
-    fun composerPasteNarrowLargeAmoledRtl() {
+    @Test fun composerPasteNarrowLargeAmoledRtl() {
         render(
             darkTheme = true,
             amoled = true,
@@ -82,40 +71,34 @@ class ComposerBarScreenshotTest {
         composeRule.onNodeWithTag("composer.paste").assertIsDisplayed()
     }
 
-    @Test
-    fun composerBarIdleLight() {
+    @Test fun composerBarIdleLight() {
         render(darkTheme = false, amoled = false, draft = "")
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_idle_light.png")
     }
 
-    @Test
-    fun composerBarIdleDark() {
+    @Test fun composerBarIdleDark() {
         render(darkTheme = true, amoled = false, draft = "")
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_idle_dark.png")
     }
 
-    @Test
-    fun composerBarIdleAmoled() {
+    @Test fun composerBarIdleAmoled() {
         render(darkTheme = true, amoled = true, draft = "")
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_idle_amoled.png")
     }
 
     /** Records the unchanged short draft height and action row in the default theme. */
-    @Test
-    fun composerBarDraftLight() {
+    @Test fun composerBarDraftLight() {
         render(darkTheme = false, amoled = false, draft = "Draft message text")
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_draft_light.png")
     }
 
-    @Test
-    fun composerBarLongDraftLight() {
+    @Test fun composerBarLongDraftLight() {
         renderLongComposer(darkTheme = false)
         composeRule.onNodeWithTag(LONG_TAG).captureRoboImage("src/test/snapshots/composer_bar_long_draft_light.png")
     }
 
     /** Records the end caret after automatic growth and internal scrolling. */
-    @Test
-    fun composerBarLongDraftEndSelectionLight() {
+    @Test fun composerBarLongDraftEndSelectionLight() {
         renderLongComposer(darkTheme = false, selectionAtEnd = true)
         composeRule
             .onNodeWithTag(LONG_TAG)
@@ -123,13 +106,11 @@ class ComposerBarScreenshotTest {
     }
 
     /** Captures the first and settled frames after one long bulk replacement. */
-    @Test
-    fun composerBulkPasteFirstNextAndSettledFrames() {
+    @Test fun composerBulkPasteFirstNextAndSettledFrames() {
         renderBulkPasteComposer()
         val field = composeRule.onNode(hasSetTextAction())
         val root = composeRule.onNodeWithTag(BULK_PASTE_TAG)
         val replacement = (1..18).joinToString("\n") { line -> "Bulk paste caret frame $line stays visible." }
-
         field.performClick()
         composeRule.mainClock.autoAdvance = false
         try {
@@ -137,10 +118,8 @@ class ComposerBarScreenshotTest {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.runOnIdle { }
             root.captureRoboImage("src/test/snapshots/composer_bulk_paste_first_frame.png")
-
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.runOnIdle { }
-
             repeat(30) { composeRule.mainClock.advanceTimeByFrame() }
             composeRule.runOnIdle { }
             root.captureRoboImage("src/test/snapshots/composer_bulk_paste_settled.png")
@@ -149,8 +128,7 @@ class ComposerBarScreenshotTest {
         }
     }
 
-    @Test
-    fun composerDictationAvailabilityKeepsEmojiStableCompactLight() {
+    @Test fun composerDictationAvailabilityKeepsEmojiStableCompactLight() {
         render(
             darkTheme = false,
             draft = "Draft message text",
@@ -160,8 +138,7 @@ class ComposerBarScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_dictation_idle_compact_light.png")
     }
 
-    @Test
-    fun composerLineThresholdIsStableAtLargeFontInRtl() {
+    @Test fun composerLineThresholdIsStableAtLargeFontInRtl() {
         render(
             darkTheme = false,
             draft = "#938 close as done, win obtained",
@@ -176,8 +153,7 @@ class ComposerBarScreenshotTest {
             .captureRoboImage("src/test/snapshots/composer_line_threshold_large_font_rtl.png")
     }
 
-    @Test
-    fun composerDictationIsVisuallyDistinctFromVoiceNoteOnBlankDraft() {
+    @Test fun composerDictationIsVisuallyDistinctFromVoiceNoteOnBlankDraft() {
         val voiceRecording = previewVoiceRecordingController()
         try {
             render(
@@ -200,8 +176,7 @@ class ComposerBarScreenshotTest {
         }
     }
 
-    @Test
-    fun voiceRecordingStripUnlockedLight() {
+    @Test fun voiceRecordingStripUnlockedLight() {
         val voiceRecording = previewVoiceRecordingController()
         try {
             composeRule.mainClock.autoAdvance = false
@@ -213,7 +188,6 @@ class ComposerBarScreenshotTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(350L)
-
             composeRule
                 .onNodeWithTag(RECORDING_STRIP_TAG)
                 .captureRoboImage("src/test/snapshots/composer_voice_recording_strip_unlocked_light.png")
@@ -223,16 +197,14 @@ class ComposerBarScreenshotTest {
     }
 
     /** A reply to our other device's received record shows the same author label as a local send. */
-    @Test
-    fun replyToLinkedDeviceShowsYou() {
+    @Test fun replyToLinkedDeviceShowsYou() {
         render(darkTheme = false, draft = "", showReply = true, ownerAccountIdHex = "ALICE")
         composeRule.onNodeWithText(app.getString(R.string.reply_you)).assertIsDisplayed()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_reply_other_own_device.png")
     }
 
     /** Verifies another chat's app-owned controls are not duplicated in this composer. */
-    @Test
-    fun composerDefersOtherChatDictationControlToTheAppRoot() {
+    @Test fun composerDefersOtherChatDictationControlToTheAppRoot() {
         render(
             darkTheme = false,
             draft = "Draft message text",
@@ -246,8 +218,7 @@ class ComposerBarScreenshotTest {
     }
 
     /** Verifies cross-chat dictation suppresses a voice-note control that cannot acquire the microphone. */
-    @Test
-    fun crossChatDictationReplacesVoiceNoteWithoutADeadMicControl() {
+    @Test fun crossChatDictationReplacesVoiceNoteWithoutADeadMicControl() {
         val voiceRecording = previewVoiceRecordingController()
         try {
             render(
@@ -268,12 +239,9 @@ class ComposerBarScreenshotTest {
         }
     }
 
-    /** Composer reply shows convergence warning. */
-    @Test
-    fun composerReplyShowsConvergenceWarning() {
+    @Test fun composerReplyShowsConvergenceWarning() {
         val warning = "May not be visible to everyone"
         var cancelled = 0
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 ComposerBar(
@@ -290,14 +258,12 @@ class ComposerBarScreenshotTest {
                 )
             }
         }
-
         composeRule.onNodeWithText(warning).assertIsDisplayed()
         assertAccessoryInsideSurface(R.string.cancel_reply)
         composeRule.onNodeWithContentDescription(app.getString(R.string.cancel_reply)).performClick()
         assertEquals(1, cancelled)
     }
 
-    /** Checks the real accessory control, editor, and border target occupy one bounded surface. */
     private fun assertAccessoryInsideSurface(label: Int) {
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
         val accessory = composeRule.onNodeWithContentDescription(app.getString(label)).fetchSemanticsNode().boundsInRoot
@@ -313,7 +279,6 @@ class ComposerBarScreenshotTest {
         assertTrue(editor.width > 0f && editor.height > 0f)
     }
 
-    /** Composes the surface under test with the given fixture. */
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean = false,
@@ -330,35 +295,34 @@ class ComposerBarScreenshotTest {
     ) {
         val dictation = dictationPreview?.let { createDictationPreview(it, TextFieldValue(draft)) }
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(modifier = Modifier.width(width.dp).testTag(TAG)) {
-                        ComposerBar(
-                            replyingTo = replyRecord().takeIf { showReply },
-                            ownerAccountIdHex = ownerAccountIdHex,
-                            replyingToDisplay =
-                                TimelineReplyDisplay(
-                                    sender = "alice",
-                                    body = "Parent message",
-                                ).takeIf { showReply },
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            onPickFromGallery = {}.takeIf { attachmentsEnabled },
-                            onPickDocument = {}.takeIf { attachmentsEnabled },
-                            initialDraft = TextFieldValue(draft),
-                            editingMessageId = "edited-message".takeIf { showEdit },
-                            editingInitialText = "Message being edited".takeIf { showEdit },
-                            dictationController = dictation,
-                            dictationAccountRef = dictation?.let { ACCOUNT },
-                            dictationGroupIdHex = dictation?.let { GROUP },
-                            voiceRecordingController = voiceRecordingController,
-                        )
-                    }
+                Surface(modifier = Modifier.width(width.dp).testTag(TAG)) {
+                    ComposerBar(
+                        replyingTo = replyRecord().takeIf { showReply },
+                        ownerAccountIdHex = ownerAccountIdHex,
+                        replyingToDisplay =
+                            TimelineReplyDisplay(
+                                sender = "alice",
+                                body = "Parent message",
+                            ).takeIf { showReply },
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        onPickFromGallery = {}.takeIf { attachmentsEnabled },
+                        onPickDocument = {}.takeIf { attachmentsEnabled },
+                        initialDraft = TextFieldValue(draft),
+                        editingMessageId = "edited-message".takeIf { showEdit },
+                        editingInitialText = "Message being edited".takeIf { showEdit },
+                        dictationController = dictation,
+                        dictationAccountRef = dictation?.let { ACCOUNT },
+                        dictationGroupIdHex = dictation?.let { GROUP },
+                        voiceRecordingController = voiceRecordingController,
+                    )
                 }
             }
         }
@@ -419,8 +383,7 @@ class ComposerBarScreenshotTest {
      * growing here. It is a separate capture so the settled sequence keeps its own frame timing; adding
      * an advance to that test moved only the caret's blink phase.
      */
-    @Test
-    fun composerBulkPasteMidTransitionFrame() {
+    @Test fun composerBulkPasteMidTransitionFrame() {
         // Empty and unfocused, so the composer is genuinely compact: the text arriving is what requests
         // the editing row, and the width animates alongside the height instead of having settled already.
         renderBulkPasteComposer(initialDraft = "")
@@ -430,7 +393,6 @@ class ComposerBarScreenshotTest {
         // settled sequence reaches the automatic ceiling well before this point, where every clock looks
         // alike, so it could not tell the two apart.
         val replacement = (1..3).joinToString("\n") { line -> "Bulk paste line $line." }
-
         composeRule.mainClock.autoAdvance = false
         try {
             field.performTextReplacement(replacement)
@@ -508,7 +470,6 @@ class ComposerBarScreenshotTest {
         return controller
     }
 
-    /** Builds the received parent message record that the composer replies to. */
     private fun replyRecord() =
         AppMessageRecordFfi(
             invalidated = false,

@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextRange
@@ -27,28 +26,17 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Native frame coverage for long clipboard Paste expansion and moving action clearance. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ComposerLongPasteScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ComposerLongPasteScreenshotTest : ShotsComposeTest() {
     /** The actual collapsed Paste action grows to its visible ceiling over the complete geometry tween. */
-    @Test
-    fun collapsedLongClipboardPasteExpandsThroughWholeTransition() = captureLongClipboardPaste(narrow = false)
+    @Test fun collapsedLongClipboardPasteExpandsThroughWholeTransition() = captureLongClipboardPaste(narrow = false)
 
     /** A separately mounted navigation row never invalidates the settled geometry that admits it. */
-    @Test
-    fun narrowLongClipboardPasteKeepsNavigationAdmitted() = captureLongClipboardPaste(narrow = true)
+    @Test fun narrowLongClipboardPasteKeepsNavigationAdmitted() = captureLongClipboardPaste(narrow = true)
 
     private fun captureLongClipboardPaste(narrow: Boolean) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

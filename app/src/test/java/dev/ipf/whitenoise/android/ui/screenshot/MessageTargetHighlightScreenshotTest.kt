@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -21,22 +20,12 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageTargetHighlightScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun destinationHighlightHasTemporaryAccessibleSelection() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageTargetHighlightScreenshotTest : ShotsComposeV2Test() {
+    @Test fun destinationHighlightHasTemporaryAccessibleSelection() {
         val highlighted = mutableStateOf(true)
         render(darkTheme = false, amoled = false, customBorder = null, highlightedState = highlighted)
         composeRule
@@ -50,21 +39,18 @@ class MessageTargetHighlightScreenshotTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
     }
 
-    @Test
-    fun fullReplyTargetHighlightLight() {
+    @Test fun fullReplyTargetHighlightLight() {
         render(darkTheme = false, amoled = false, customBorder = null, highlighted = true)
         composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/reply_target_highlight_full_light.png")
     }
 
-    @Test
-    fun replyTargetHighlightMidFadeOnCustomAmoledBubble() {
+    @Test fun replyTargetHighlightMidFadeOnCustomAmoledBubble() {
         composeRule.mainClock.autoAdvance = false
         val highlighted = mutableStateOf(true)
         render(darkTheme = true, amoled = true, customBorder = 0xFF9C6ADE, highlightedState = highlighted)
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle { highlighted.value = false }
         composeRule.mainClock.advanceTimeBy(MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS / 2L)
-
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/reply_target_highlight_mid_fade_amoled.png")

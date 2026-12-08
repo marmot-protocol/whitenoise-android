@@ -1,13 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
 import dev.ipf.whitenoise.android.ui.settings.DIAGNOSTICS_CONTENT_TAG
@@ -15,21 +11,12 @@ import dev.ipf.whitenoise.android.ui.settings.DiagnosticLogEntry
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticsContent
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticsRelayHealth
 import dev.ipf.whitenoise.android.ui.settings.diagnosticsState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Presentation coverage for the prototype Events card and real-data Health sheet. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class DiagnosticsPortScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class DiagnosticsPortScreenshotTest : ShotsComposeTest() {
     /** Light uses the lowest card surface on the low canvas. */
     @Test fun eventsLight() = capture("diagnostics_events_light")
 
@@ -38,7 +25,6 @@ class DiagnosticsPortScreenshotTest {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
     fun eventsRtlLargeText() = capture("diagnostics_events_rtl_large", largeRtl = true)
 
-    /** The empty card remains centered in light mode. */
     @Test fun eventsEmptyLight() = capture("diagnostics_events_empty_light", empty = true)
 
     /** Health is reachable from the actual menu and displays native counters. */
@@ -47,7 +33,6 @@ class DiagnosticsPortScreenshotTest {
     /** Clear asks first, names the loss and puts Clear in the error colour (#4097). */
     @Test fun clearConfirmLight() = capture("diagnostics_clear_confirm_light", clearConfirm = true)
 
-    /** Opens ⋮, taps Clear and captures the confirmation dialog it raises. */
     private fun captureClearConfirmation(name: String) {
         composeRule.onNodeWithTag("diagnostics.actions").performClick()
         composeRule.onNodeWithTag("diagnostics.action.clear").performClick()
@@ -65,52 +50,47 @@ class DiagnosticsPortScreenshotTest {
         clearConfirm: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = if (largeRtl) 2f else 1f) {
-                    val entries =
-                        if (empty) {
-                            emptyList()
-                        } else {
-                            listOf(
-                                DiagnosticLogEntry("a", 0uL, "[alice] group event"),
-                                DiagnosticLogEntry("b", 0uL, "[alice] message event"),
-                                DiagnosticLogEntry(
-                                    "c",
-                                    0uL,
-                                    "[alice] group event — a longer sanitized presentation fixture " +
-                                        "to exercise wrapping",
-                                ),
-                            )
-                        }
-                    DiagnosticsContent(
-                        state =
-                            diagnosticsState(
-                                DiagnosticsRelayHealth(7u, 4u, 1u, 2u, 17u, 15u),
-                                "alice",
-                                2,
-                                3,
-                                entries.size,
-                                !empty,
-                                false,
-                                PerformanceDiagnosticStatus(false, false, 0L, 0, 0),
+            ShotsTheme(darkTheme = false, amoled = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                val entries =
+                    if (empty) {
+                        emptyList()
+                    } else {
+                        listOf(
+                            DiagnosticLogEntry("a", 0uL, "[alice] group event"),
+                            DiagnosticLogEntry("b", 0uL, "[alice] message event"),
+                            DiagnosticLogEntry(
+                                "c",
+                                0uL,
+                                "[alice] group event — a longer sanitized presentation fixture " +
+                                    "to exercise wrapping",
                             ),
-                        entries = entries,
-                        onBack = {},
-                        onRefresh = {},
-                        onSendToSelf = {},
-                        onClear = {},
-                        onPerformanceEnabledChange = {},
-                    )
-                }
+                        )
+                    }
+                DiagnosticsContent(
+                    state =
+                        diagnosticsState(
+                            DiagnosticsRelayHealth(7u, 4u, 1u, 2u, 17u, 15u),
+                            "alice",
+                            2,
+                            3,
+                            entries.size,
+                            !empty,
+                            false,
+                            PerformanceDiagnosticStatus(false, false, 0L, 0, 0),
+                        ),
+                    entries = entries,
+                    onBack = {},
+                    onRefresh = {},
+                    onSendToSelf = {},
+                    onClear = {},
+                    onPerformanceEnabledChange = {},
+                )
             }
         }
         if (health) {
             composeRule.onNodeWithTag("diagnostics.actions").performClick()
             composeRule.onNodeWithTag("diagnostics.action.health").performClick()
             composeRule.mainClock.advanceTimeBy(1_000)
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("diagnostics.health").assertIsDisplayed()
             composeRule.onNodeWithTag("diagnostics.actions.menu").assertDoesNotExist()
         }

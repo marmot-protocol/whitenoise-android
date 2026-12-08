@@ -12,12 +12,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotMutableState
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -31,36 +32,29 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.medialibrary.GroupAttachmentFixture
 import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_CARD_MORPH_MILLIS
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -131,7 +125,6 @@ class DetailRouteMotionScreenshotTest {
             },
         )
 
-    /** Releases the conversation controller that the test created, if any. */
     @After fun closeController() {
         activeController?.onCleared()
     }
@@ -185,7 +178,6 @@ class DetailRouteMotionScreenshotTest {
     /** The composer settings card morph on the light theme. */
     @Test fun composerLight() = captureComposer("composer_light")
 
-    /** The conversation title, which offers Details as its click label. */
     private fun opensDetails() =
         SemanticsMatcher("opens details") {
             it.config.getOrNull(SemanticsActions.OnClick)?.label == app.getString(R.string.details)
@@ -314,23 +306,19 @@ class DetailRouteMotionScreenshotTest {
             UserProfileMetadataFfi("Robin", "Robin", null, null, null, null, null),
         )
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    val background = MaterialTheme.colorScheme.background.toArgb()
-                    val backplate = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
-                    SideEffect {
-                        routeBackground = background
-                        morphBackplate = backplate
-                    }
-                    if (profile) {
-                        ProfileSheet(state, PEER_NPUB, { _, _ -> }, {}, {})
-                    } else {
-                        // Native press ripples use Android time independently of the Compose route clock.
-                        CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                            ConversationScreen(state, chat, controller, {})
-                        }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                val background = MaterialTheme.colorScheme.background.toArgb()
+                val backplate = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
+                SideEffect {
+                    routeBackground = background
+                    morphBackplate = backplate
+                }
+                if (profile) {
+                    ProfileSheet(state, PEER_NPUB, { _, _ -> }, {}, {})
+                } else {
+                    // Native press ripples use Android time independently of the Compose route clock.
+                    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                        ConversationScreen(state, chat, controller, {})
                     }
                 }
             }
@@ -427,8 +415,7 @@ class DetailRouteMotionScreenshotTest {
             if (membersRoute) {
                 rule
                     .onNode(
-                        androidx.compose.ui.test
-                            .hasText(destinationTitle) and
+                        hasText(destinationTitle) and
                             androidx.compose.ui.test.SemanticsMatcher.expectValue(
                                 androidx.compose.ui.semantics.SemanticsProperties.Heading,
                                 Unit,
@@ -549,8 +536,7 @@ class DetailRouteMotionScreenshotTest {
             categories.all { category ->
                 rule
                     .onAllNodes(
-                        androidx.compose.ui.test
-                            .hasTestTag("shared.category.$category"),
+                        hasTestTag("shared.category.$category"),
                     ).fetchSemanticsNodes()
                     .size == 1
             }
@@ -594,14 +580,12 @@ class DetailRouteMotionScreenshotTest {
         rule.onNode(opensDetails(), useUnmergedTree = true).assertExists()
     }
 
-    /** Drives the conversation into composer settings through the composer's Customize action, and back. */
     private fun captureComposer(
         name: String,
         dark: Boolean = false,
         amoled: Boolean = false,
     ) = capture(name, dark = dark, amoled = amoled, composer = true)
 
-    /** Captures the composer pill unfolding into the composer settings cards and folding back on Back. */
     private fun captureComposerRoute(name: String) {
         val customize = app.getString(R.string.composer_customize)
         // Several composer controls carry the customize action; the first one opens the same route.
@@ -695,7 +679,6 @@ class DetailRouteMotionScreenshotTest {
             ).assertExists()
     }
 
-    /** Records when the screen applies its prepared category rows, which it holds in private snapshot state. */
     private class CategoryRowsPublication : AutoCloseable {
         private val published = AtomicBoolean(false)
         private val observer =
@@ -726,7 +709,6 @@ class DetailRouteMotionScreenshotTest {
         captureTransition(back, profile = false)
         rule.mainClock.advanceTimeBy(SETTINGS_CARD_MORPH_MILLIS.toLong())
         rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
         rule.onNode(opensDetails()).assertExists()
         rule.onNodeWithText(app.getString(R.string.sounds_and_notifications)).assertDoesNotExist()
     }
@@ -996,8 +978,7 @@ class DetailRouteMotionScreenshotTest {
                         )
                     }
                 val history =
-                    dev.ipf.whitenoise.android.ui.medialibrary
-                        .GroupAttachmentFixture(entries)
+                    GroupAttachmentFixture(entries)
                 object : dev.ipf.marmotkit.MarmotInterface by native {
                     override suspend fun attachmentLocalAssets(
                         accountRef: String,
@@ -1034,7 +1015,6 @@ class DetailRouteMotionScreenshotTest {
             .AppMarmotRuntime("shared-motion-test", runtime)
     }
 
-    /** Builds an app state with one local account that resolves and names the given peer profile, if any. */
     private fun appState(
         profileHex: String? = null,
         profile: UserProfileMetadataFfi? = null,
@@ -1043,7 +1023,7 @@ class DetailRouteMotionScreenshotTest {
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = app,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { reference ->
                 when {
                     reference.equals(SELF_HEX, ignoreCase = true) || reference == SELF_NPUB -> SELF_HEX
@@ -1061,51 +1041,23 @@ class DetailRouteMotionScreenshotTest {
             },
         )
 
-    /** Builds the running, locally signing summary of the active account. */
-    private fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = SELF_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account() = ShotsFixtures.account(ACCOUNT_REF, SELF_HEX)
 
     /** Builds the Weekend hikers group record, administered by the local account or, if not [admin], the peer. */
     private fun group(admin: Boolean) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = GROUP_HEX,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
-            name = "Weekend hikers",
-            description = "Plans, trail conditions, carpools, and photos for the next weekend hike.",
-            admins = if (admin) listOf(SELF_HEX) else listOf(PEER_HEX),
-            relays = listOf("wss://relay.example.com"),
-            nostrGroupIdHex = "nostr-$GROUP_HEX",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
-        )
+        ShotsFixtures
+            .group(
+                groupIdHex = GROUP_HEX,
+                name = "Weekend hikers",
+                admins = if (admin) listOf(SELF_HEX) else listOf(PEER_HEX),
+                nostrGroupIdHex = "nostr-$GROUP_HEX",
+                encryptedMedia = ShotsFixtures.encryptedMedia("https://media.example.com"),
+            ).copy(
+                endpoint = "endpoint",
+                description = "Plans, trail conditions, carpools, and photos for the next weekend hike.",
+                relays = listOf("wss://relay.example.com"),
+            )
 
-    /** Lists six members: the local account, the peer profile and four others. */
     private fun groupMembers(): List<AppGroupMemberRecordFfi> =
         listOf(
             member(SELF_HEX, local = true),
@@ -1127,33 +1079,6 @@ class DetailRouteMotionScreenshotTest {
     )
 
     /** Builds the required encrypted-media component with a single blossom endpoint. */
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://media.example.com",
-                    ),
-                ),
-        )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Reports no persisted drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards every draft write. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "account-a"

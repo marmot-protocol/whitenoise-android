@@ -38,24 +38,18 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The prompts that explain which chats reach linked devices: the chat list's progress and missing-chats notices, a
  * chat's banner for its admin, the explanation sheet, and the row in Devices that opens it.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h900dp-mdpi")
-class LinkedDevicePromptsScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
+class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val compose = createComposeRule()
 
     /** The approving device adding a new device to its chats, asking to keep the app open; Devices opens the list. */
-    @Test
-    fun addingToChatsLight() {
+    @Test fun addingToChatsLight() {
         var opened = 0
         show(dark = false) { AddingToChatsBanner(addingProgress(), closedChats = 0, onDevices = { opened++ }) }
         compose.onNodeWithText("Adding to chats: 7 of 12").assertExists()
@@ -66,15 +60,13 @@ class LinkedDevicePromptsScreenshotTest {
     }
 
     /** With chats that cannot take the new device, the notice counts them instead, in dark theme. */
-    @Test
-    fun addingToChatsWithClosedChatsDark() {
+    @Test fun addingToChatsWithClosedChatsDark() {
         show(dark = true) { AddingToChatsBanner(addingProgress(), closedChats = 3, onDevices = {}) }
         compose.onNodeWithText("3 chats can’t add your other devices.").assertExists()
     }
 
     /** A newly linked device says why older chats may be missing; Why? and Dismiss each do their one thing. */
-    @Test
-    fun missingOlderChatsLight() {
+    @Test fun missingOlderChatsLight() {
         var why = 0
         var dismissed = 0
         show(dark = false) { MissingOlderChatsBanner(onWhy = { why++ }, onDismiss = { dismissed++ }) }
@@ -99,8 +91,7 @@ class LinkedDevicePromptsScreenshotTest {
     }
 
     /** A group admin's banner once every member updated; Allow and Dismiss each do their one thing. */
-    @Test
-    fun readyBannerGroupLight() {
+    @Test fun readyBannerGroupLight() {
         var allowed = 0
         var dismissed = 0
         show(dark = false) {
@@ -122,8 +113,7 @@ class LinkedDevicePromptsScreenshotTest {
     }
 
     /** A direct chat's wording, in dark theme, with both actions held while the change is being sent. */
-    @Test
-    fun readyBannerDirectBusyDark() {
+    @Test fun readyBannerDirectBusyDark() {
         var taps = 0
         show(dark = true) {
             AccountDevicesReadyBanner(direct = true, busy = true, onTurnOn = { taps++ }, onDismiss = { taps++ })
@@ -160,8 +150,7 @@ class LinkedDevicePromptsScreenshotTest {
     }
 
     /** The admin shortcut and conversation row target the eligible chat independently. */
-    @Test
-    fun chatSyncInfoGivesEligibleAdminsTheirOwnAction() {
+    @Test fun chatSyncInfoGivesEligibleAdminsTheirOwnAction() {
         val ready = AFFECTED_CHATS.last().copy(activation = AccountDevicesActivationFfi.ELIGIBLE)
         var opened: String? = null
         var activated: String? = null
@@ -184,8 +173,7 @@ class LinkedDevicePromptsScreenshotTest {
     }
 
     /** Without closed chats the explanation asks why chats are missing, in dark theme. */
-    @Test
-    fun chatSyncInfoDark() {
+    @Test fun chatSyncInfoDark() {
         showSheet(dark = true, closedChats = 0)
         compose.onNodeWithText("Why aren’t all chats here?").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_dark.png")
@@ -205,7 +193,6 @@ class LinkedDevicePromptsScreenshotTest {
         compose.runOnIdle { assertEquals(1, opened) }
     }
 
-    /** MDK's progress for a sibling being added to 7 of this device's 12 chats. */
     private fun addingProgress() = LinkChatProgressFfi("sibling", false, 12u, 5u)
 
     /** Renders the sectioned page with an archived chat and no eligible admin. */
@@ -222,7 +209,6 @@ class LinkedDevicePromptsScreenshotTest {
         }
     }
 
-    /** Devices for an account with one other device and MDK's closed-chat count, with its explanation row. */
     @Composable
     private fun devices(onShowInfo: () -> Unit) {
         val roster =
@@ -256,7 +242,6 @@ class LinkedDevicePromptsScreenshotTest {
         }
     }
 
-    /** Renders [content] in the app theme. */
     private fun show(
         dark: Boolean,
         content: @Composable () -> Unit,

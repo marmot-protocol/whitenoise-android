@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,23 +41,13 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ReceivedFileTimestampScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
     /** Compares pending and received file cards while preserving their distinct transfer semantics. */
-    @Test
-    fun sendingAndReceivedFileCardsKeepTheSameFootprint() {
+    @Test fun sendingAndReceivedFileCardsKeepTheSameFootprint() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column {
@@ -109,12 +98,10 @@ class ReceivedFileTimestampScreenshotTest {
     }
 
     /** Captures received, sent, captioned, and grouped file-footer states in one light-theme gallery. */
-    @Test
-    fun receivedFileTimestampGallery() {
+    @Test fun receivedFileTimestampGallery() {
         composeRule.setContent {
             ReceivedFileTimestampGallery()
         }
-
         composeRule.onAllNodesWithText(SINGLE_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithText(SENT_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithText(CAPTION_TIME).assertCountEquals(1)
@@ -223,8 +210,7 @@ class ReceivedFileTimestampScreenshotTest {
         }
     }
 
-    @Test
-    fun receivedFileTimestampLargeRtl() {
+    @Test fun receivedFileTimestampLargeRtl() {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = 1f, fontScale = 1.6f),
@@ -245,13 +231,11 @@ class ReceivedFileTimestampScreenshotTest {
                 }
             }
         }
-
         composeRule.onAllNodesWithText(RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Tap to download").assertCountEquals(1)
     }
 
-    @Test
-    fun sentFileTimestampLargeRtl() {
+    @Test fun sentFileTimestampLargeRtl() {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = 1f, fontScale = 1.6f),
@@ -274,15 +258,13 @@ class ReceivedFileTimestampScreenshotTest {
                 }
             }
         }
-
         composeRule.onAllNodesWithText(SENT_RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Sent").assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Disappearing message").assertCountEquals(0)
     }
 
     /** An available APK still announces local preparation while its external-open handoff is pending. */
-    @Test
-    fun receivedApkOpeningShowsVisiblePendingState() {
+    @Test fun receivedApkOpeningShowsVisiblePendingState() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Surface(modifier = Modifier.padding(16.dp).testTag(APK_OPENING_TAG)) {
@@ -295,7 +277,6 @@ class ReceivedFileTimestampScreenshotTest {
                 }
             }
         }
-
         composeRule.onAllNodesWithContentDescription("Preparing attachment").assertCountEquals(1)
         composeRule
             .onNodeWithTag(APK_OPENING_TAG)
@@ -303,8 +284,7 @@ class ReceivedFileTimestampScreenshotTest {
     }
 
     /** Captures unconfirmed generic, text, and APK footers in the default light theme. */
-    @Test
-    fun unconfirmedFileFooterLightGallery() {
+    @Test fun unconfirmedFileFooterLightGallery() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface {
@@ -334,7 +314,6 @@ class ReceivedFileTimestampScreenshotTest {
                 }
             }
         }
-
         composeRule.onAllNodesWithText(DELIVERY_NOT_CONFIRMED, useUnmergedTree = true).assertCountEquals(3)
         composeRule.onAllNodesWithText(UNCONFIRMED_GENERIC_TIME, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onAllNodesWithText(UNCONFIRMED_TEXT_TIME, useUnmergedTree = true).assertCountEquals(1)
@@ -345,8 +324,7 @@ class ReceivedFileTimestampScreenshotTest {
     }
 
     /** Keeps an unconfirmed warning and timestamp inside a narrow card at large RTL text. */
-    @Test
-    fun unconfirmedFileFooterDarkLargeRtlStaysInsideNarrowCard() {
+    @Test fun unconfirmedFileFooterDarkLargeRtlStaysInsideNarrowCard() =
         captureUnconfirmedFileFooter(
             tag = UNCONFIRMED_DARK_LARGE_RTL_TAG,
             snapshotPath = null,
@@ -358,11 +336,9 @@ class ReceivedFileTimestampScreenshotTest {
             fileName = "quarterly-roadmap-with-a-very-long-filename.pdf",
             timestamp = UNCONFIRMED_RTL_TIME,
         )
-    }
 
     /** Confirms the warning/footer hierarchy remains legible against the AMOLED surface. */
-    @Test
-    fun unconfirmedFileFooterAmoledKeepsReadableTrailingMetadata() {
+    @Test fun unconfirmedFileFooterAmoledKeepsReadableTrailingMetadata() =
         captureUnconfirmedFileFooter(
             tag = UNCONFIRMED_AMOLED_TAG,
             snapshotPath = "src/test/snapshots/file_message_footer_unconfirmed_amoled.png",
@@ -375,7 +351,6 @@ class ReceivedFileTimestampScreenshotTest {
             mediaType = ANDROID_PACKAGE_MIME,
             timestamp = UNCONFIRMED_AMOLED_TIME,
         )
-    }
 
     /** Proves warning and time containment in one unconfirmed card; captures it when [snapshotPath] is set. */
     private fun captureUnconfirmedFileFooter(
@@ -425,7 +400,6 @@ class ReceivedFileTimestampScreenshotTest {
         if (snapshotPath != null) composeRule.onNodeWithTag(tag).captureRoboImage(snapshotPath)
     }
 
-    /** Hosts the shared file-card renderer with optional footer-warning and geometry tags. */
     @Composable
     private fun FileCard(
         reference: MediaAttachmentReferenceFfi,

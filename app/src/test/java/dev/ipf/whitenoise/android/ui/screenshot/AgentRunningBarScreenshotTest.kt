@@ -3,9 +3,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,7 +12,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -40,31 +36,20 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentNeedsYou
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionCard
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentWorkingTurn
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The bar above the composer (Review row, named Stop rows) and the secret question card (#agent parity). */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class AgentRunningBarScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class AgentRunningBarScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var reviews = 0
     private val sent = mutableListOf<Any>()
 
     /** One waiting request names the agent and the item, and Review jumps to it. */
-    @Test
-    fun needsYouLight() {
+    @Test fun needsYouLight() {
         show("agent_needs_you_light.png") { bar(needsYou(1)) }
         composeRule.onNodeWithTag(AGENT_NEEDS_YOU_TAG).assertIsDisplayed()
         composeRule
@@ -76,20 +61,16 @@ class AgentRunningBarScreenshotTest {
     /** Several waiting requests show a count instead of one agent and item. */
     @Test fun needsYouManyLight() = show("agent_needs_you_many_light.png") { bar(needsYou(3)) }
 
-    /** Several agents working each get a named row. */
-    @Test
-    fun workingRowsLight() {
+    @Test fun workingRowsLight() {
         show("agent_working_rows_light.png") { bar(needsYou(2), working()) }
         composeRule.onAllNodesWithTag(AGENT_WORKING_TAG).assertCountEquals(2)
     }
 
     /** In a chat with only the agent, the secret question takes a masked answer. */
-    @Test
-    fun secretAllowedLight() = show("agent_question_secret_allowed_light.png") { secret(allowed = true) }
+    @Test fun secretAllowedLight() = show("agent_question_secret_allowed_light.png") { secret(allowed = true) }
 
     /** Typing a secret answer and sending it keeps the text out of the words and clears the field. */
-    @Test
-    fun secretAnswerSendsPrivately() {
+    @Test fun secretAnswerSendsPrivately() {
         setContent(dark = false, amoled = false, rtl = false) { secret(allowed = true) }
         composeRule.onNode(hasSetTextAction()).performTextInput("hunter2")
         composeRule.onNodeWithText(context.getString(R.string.agent_question_send)).assertIsEnabled().performClick()
@@ -103,8 +84,7 @@ class AgentRunningBarScreenshotTest {
     }
 
     /** When the chat stops qualifying as the answer leaves, nothing goes, the answer stays and the card says why. */
-    @Test
-    fun refusedSecretAnswerKeepsTheTypedAnswerAndSaysWhy() {
+    @Test fun refusedSecretAnswerKeepsTheTypedAnswerAndSaysWhy() {
         setContent(dark = false, amoled = false, rtl = false) { secret(allowed = true, rosterAllows = false) }
         val refused = context.getString(R.string.agent_question_secret_refused)
         composeRule.onNodeWithText(refused).assertDoesNotExist()
@@ -123,8 +103,7 @@ class AgentRunningBarScreenshotTest {
     }
 
     /** A send refused after the tap, under the commit lock or by MDK, keeps the typed answer for a later try. */
-    @Test
-    fun secretAnswerRefusedAfterTheTapKeepsTheTypedAnswer() {
+    @Test fun secretAnswerRefusedAfterTheTapKeepsTheTypedAnswer() {
         setContent(dark = false, amoled = false, rtl = false) { secret(allowed = true, admits = false) }
         composeRule.onNode(hasSetTextAction()).performTextInput("hunter2")
         composeRule.onNodeWithText(context.getString(R.string.agent_question_send)).performClick()
@@ -140,8 +119,7 @@ class AgentRunningBarScreenshotTest {
     }
 
     /** In a larger chat it sends the reader to the terminal. */
-    @Test
-    fun secretBlockedLight() = show("agent_question_secret_blocked_light.png") { secret(allowed = false) }
+    @Test fun secretBlockedLight() = show("agent_question_secret_blocked_light.png") { secret(allowed = false) }
 
     /** The bar's content with [needs] and [working] rows. */
     @androidx.compose.runtime.Composable
@@ -159,7 +137,6 @@ class AgentRunningBarScreenshotTest {
             onReview = { reviews++ },
         )
 
-    /** Two working agents, each with its own Stop that records what it sends. */
     private fun working() =
         listOf("Codex" to "c0de", "Claude" to "c1a0").map { (name, key) ->
             AgentWorkingTurn(
@@ -246,7 +223,6 @@ class AgentRunningBarScreenshotTest {
         assertEquals(0, sent.size)
     }
 
-    /** Sets [content] in a 360 dp tagged surface with the chosen theme and direction. */
     private fun setContent(
         dark: Boolean,
         amoled: Boolean,
@@ -254,12 +230,8 @@ class AgentRunningBarScreenshotTest {
         content: @androidx.compose.runtime.Composable () -> Unit,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
             }
         }
         composeRule.waitForIdle()

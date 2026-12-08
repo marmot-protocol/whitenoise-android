@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,38 +12,25 @@ import dev.ipf.whitenoise.android.media.GroupEmojiImageRenderer
 import dev.ipf.whitenoise.android.ui.group.GROUP_EMOJI_IMAGE_PICKER_TAG
 import dev.ipf.whitenoise.android.ui.group.GroupEmojiImagePickerSheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupEmojiImagePickerScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun oneEmojiPreviewLight() {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupEmojiImagePickerScreenshotTest : ShotsComposeTest() {
+    @Test fun oneEmojiPreviewLight() {
         render(darkTheme = false)
         select("😀")
         awaitPreview("Generated group image preview using 😀")
-
         composeRule
             .onNodeWithTag(GROUP_EMOJI_IMAGE_PICKER_TAG)
             .captureRoboImage("src/test/snapshots/group_emoji_image_one_light.png")
     }
 
-    @Test
-    fun twoEmojiPreviewLargeFont() {
+    @Test fun twoEmojiPreviewLargeFont() {
         render(darkTheme = false, fontScale = 1.6f)
         select("😀")
         select("🚀")
         awaitPreview("Generated group image preview using 😀 🚀")
-
         composeRule
             .onNodeWithTag(GROUP_EMOJI_IMAGE_PICKER_TAG)
             .captureRoboImage("src/test/snapshots/group_emoji_image_two_large_font.png")

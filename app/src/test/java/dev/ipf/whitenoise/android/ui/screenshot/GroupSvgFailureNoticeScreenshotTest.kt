@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -20,23 +19,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupSvgFailureNoticeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Renders the rejected-SVG notice and records its baseline. */
-    @Test
-    fun light() {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupSvgFailureNoticeScreenshotTest : ShotsComposeTest() {
+    @Test fun light() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val message =
             context.getString(R.string.toast_couldnt_prepare_image) + "\n" +

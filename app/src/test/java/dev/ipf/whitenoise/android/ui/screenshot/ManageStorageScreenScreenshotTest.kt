@@ -9,14 +9,12 @@ import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.ChatStorageEntry
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.KeepMediaPeriod
@@ -33,21 +31,12 @@ import dev.ipf.whitenoise.android.ui.settings.ManageStorageContent
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsActions
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Manage Storage: the overview's usage, actions and chats, its loading and empty states, and attachment lists. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1000dp-mdpi")
-class ManageStorageScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h1000dp-mdpi")
+class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Light theme with figures, Keep media and chats. */
@@ -71,28 +60,23 @@ class ManageStorageScreenScreenshotTest {
         }
 
     /** Before the first figures: Calculating over a pulsing track, actions disabled. */
-    @Test
-    fun overviewLoading() = overview("manage_storage_loading", ManageStorageUiState(), darkTheme = false)
+    @Test fun overviewLoading() = overview("manage_storage_loading", ManageStorageUiState(), darkTheme = false)
 
     /** A paused migration explains what is needed while chats are still loading. */
-    @Test
-    fun overviewMigrationEmpty() = overview("manage_storage_migration_empty", MigrationEmpty, darkTheme = false)
+    @Test fun overviewMigrationEmpty() = overview("manage_storage_migration_empty", MigrationEmpty, darkTheme = false)
 
     /** The account's largest attachments with two selected and the selection bar. */
-    @Test
-    fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null, darkTheme = false)
+    @Test fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null, darkTheme = false)
 
     /**
      * One chat's list right to left at double text size, with a long name, a right-to-left name and an untranslated
      * size line, so name isolation, the middle ellipsis and the Remove all subtitle keep their order.
      */
-    @Test
-    fun chatAttachmentsRtlLargeFont() {
+    @Test fun chatAttachmentsRtlLargeFont() {
         val rows = RtlRows + LargestRows.filter { it.groupIdHex == DESIGN }
         attachments("manage_storage_chat_rtl_large_font", DESIGN, darkTheme = false, rows, fontScale = 2f, rtl = true)
     }
 
-    /** Records the overview for [state]. */
     @Suppress("LongParameterList")
     private fun overview(
         name: String,
@@ -112,7 +96,6 @@ class ManageStorageScreenScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Records an attachment list, account-wide when [groupIdHex] is null, with two rows selected. */
     @Suppress("LongParameterList")
     private fun attachments(
         name: String,
@@ -165,7 +148,6 @@ class ManageStorageScreenScreenshotTest {
         }
     }
 
-    /** A small vertical two-tone picture standing in for decoded media. */
     private fun gradient(
         top: Int,
         bottom: Int,
@@ -178,7 +160,6 @@ class ManageStorageScreenScreenshotTest {
         return bitmap
     }
 
-    /** Sets [content] in the app theme with fixed chat titles. */
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean = false,
@@ -197,7 +178,6 @@ class ManageStorageScreenScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** One signed-in account on its own cleared preference file. */
     private fun testAppState(name: String): WhiteNoiseAppState {
         val preferences = context.getSharedPreferences("manage-storage-screenshot-$name", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
@@ -206,17 +186,7 @@ class ManageStorageScreenScreenshotTest {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = "ab".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
             activeAccountRef = ACCOUNT_REF,
             preferences = preferences,
         )

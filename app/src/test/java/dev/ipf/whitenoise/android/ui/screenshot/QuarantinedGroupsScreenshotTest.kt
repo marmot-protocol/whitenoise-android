@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -20,25 +19,17 @@ import dev.ipf.whitenoise.android.state.QuarantinedGroupRow
 import dev.ipf.whitenoise.android.state.QuarantinedGroupsUiState
 import dev.ipf.whitenoise.android.ui.settings.QuarantinedGroupsContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class QuarantinedGroupsScreenshotTest {
-    @get:Rule val compose = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class QuarantinedGroupsScreenshotTest : ShotsComposeTest() {
     @Test fun loadedLight() = capture("quarantine_loaded_light", inventory())
 
     /** A recovery in progress disables every Retry. */
     @Test fun recoveringDisablesRetry() {
         capture(null, inventory().copy(recoveringGroup = GROUP))
-        compose.onAllNodesWithTag("quarantine.recover").assertAll(isNotEnabled())
+        composeRule.onAllNodesWithTag("quarantine.recover").assertAll(isNotEnabled())
     }
 
     @Test fun loadedEmpty() = capture("quarantine_empty_light", QuarantinedGroupsUiState(loaded = true))
@@ -80,14 +71,13 @@ class QuarantinedGroupsScreenshotTest {
                 ),
         )
 
-    /** Renders [state] in the requested direction, scrolls to [scrollTo] in RTL, and records [name] when set. */
     private fun capture(
         name: String?,
         state: QuarantinedGroupsUiState,
         rtl: Boolean = false,
         scrollTo: String = "quarantine.recover",
     ) {
-        compose.setContent {
+        composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
@@ -99,9 +89,9 @@ class QuarantinedGroupsScreenshotTest {
             }
         }
         if (rtl) {
-            compose.onNodeWithTag("quarantine.list").performScrollToNode(hasTestTag(scrollTo))
+            composeRule.onNodeWithTag("quarantine.list").performScrollToNode(hasTestTag(scrollTo))
         }
-        if (name != null) compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private companion object {

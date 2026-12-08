@@ -10,7 +10,6 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -31,26 +30,17 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerCategoryTe
 import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerHeaderTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The composer pane gives each pre-installed set its own section and tab, after Recent and before Smileys. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w392dp-h780dp-mdpi")
-class EmojiSetPickerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "w392dp-h780dp-mdpi")
+class EmojiSetPickerScreenshotTest : ShotsComposeTest() {
     @Test fun setsLight() = capture("light")
 
     @Test fun setsLargeFontRtl() = capture("large_rtl", rtl = true)
 
-    @Test
-    fun setSectionsSitBetweenRecentAndSmileys() {
+    @Test fun setSectionsSitBetweenRecentAndSmileys() {
         render()
         waitForHeader(BuiltinEmojiSet.Marmot)
         val tops =
@@ -61,8 +51,7 @@ class EmojiSetPickerScreenshotTest {
     }
 
     /** Tapping a set's tab scrolls the pane to that set's section. */
-    @Test
-    fun setTabScrollsToItsSection() {
+    @Test fun setTabScrollsToItsSection() {
         render()
         waitForHeader(BuiltinEmojiSet.Marmot)
         composeRule.onNodeWithTag(emojiPickerCategoryTestTag(EmojiCategory.SmileysAndPeople)).performClick()
@@ -78,8 +67,7 @@ class EmojiSetPickerScreenshotTest {
     }
 
     /** A removed set loses its section and tab; the other set keeps both. */
-    @Test
-    fun removedSetLeavesThePicker() {
+    @Test fun removedSetLeavesThePicker() {
         render(hidden = setOf(BuiltinEmojiSet.Marmot))
         waitForHeader(BuiltinEmojiSet.WhiteNoise)
         composeRule.onNodeWithTag(emojiPickerHeaderTestTag(BuiltinEmojiSet.Marmot)).assertDoesNotExist()

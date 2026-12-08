@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.Manifest
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -28,80 +27,50 @@ import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
 import dev.ipf.whitenoise.android.ui.devices.fixtureRosterState
 import dev.ipf.whitenoise.android.ui.devices.signIn
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** A device's page, the roster's standing notices and counts, and the removal, repair and sign-in review dialogs. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h900dp-mdpi")
-class DeviceManagementScreenshotTest {
-    @get:Rule val compose = createComposeRule()
+@Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
+class DeviceManagementScreenshotTest : ShotsComposeTest() {
+    @get:Rule val clock = ShotsClockRule()
 
-    private val originalZone: TimeZone = TimeZone.getDefault()
-
-    /** Dates render in UTC so the baselines do not depend on the machine's zone. */
-    @Before
-    fun pinTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Restores the machine's zone for later tests in the same JVM. */
-    @After
-    fun restoreTimeZone() {
-        TimeZone.setDefault(originalZone)
-    }
-
-    /** Another device's page with its settings and removal. */
-    @Test
-    fun otherDeviceLight() {
+    @Test fun otherDeviceLight() {
         val tablet = fixtureDevice("tablet", label = "Tablet", lastActiveAtSeconds = 1_794_488_400)
         show(dark = false) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_other_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_other_light.png")
     }
 
     /** This device's page, which has no removal. */
-    @Test
-    fun thisDeviceDark() {
+    @Test fun thisDeviceDark() {
         val self = fixtureDevice("self", label = "Pixel", isThisDevice = true)
         show(dark = true) { LinkedDeviceDetailContent(self, busy = false, onBack = {}) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_this_dark.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_this_dark.png")
     }
 
-    /** The rename dialog over a device's page. */
-    @Test
-    fun renameDialogLight() {
+    @Test fun renameDialogLight() {
         val tablet = fixtureDevice("tablet", label = "Tablet")
         show(dark = false) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
-        compose.onNodeWithTag(DEVICE_DETAIL_RENAME_TAG).performClick()
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_device_rename_light.png")
+        composeRule.onNodeWithTag(DEVICE_DETAIL_RENAME_TAG).performClick()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_device_rename_light.png")
     }
 
-    /** The removal confirmation. */
-    @Test
-    fun removeDialogDark() {
+    @Test fun removeDialogDark() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
         val tablet = fixtureDevice("tablet", label = "Tablet")
         show(dark = true) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
-        compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_TAG).performScrollTo().performClick()
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_device_remove_dark.png")
+        composeRule.onNodeWithTag(DEVICE_DETAIL_REMOVE_TAG).performScrollTo().performClick()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_device_remove_dark.png")
     }
 
-    @Test
-    fun expiredLinkAttemptLight() {
+    @Test fun expiredLinkAttemptLight() {
         val attempt = DeviceLinkAttempt("expired", 1_794_488_400L, reviewed = false)
         val health = LinkedDevicesHealth(missedLinks = listOf(attempt))
         show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_expired_attempt_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_expired_attempt_light.png")
     }
 
     /** The roster with a security warning, a stalled device, an overdue refresh, chat counts and sign-ins. */
@@ -109,46 +78,42 @@ class DeviceManagementScreenshotTest {
     @Config(qualifiers = "en-rUS-w360dp-h2600dp-mdpi")
     fun rosterWithEverythingLight() {
         show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything()) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_light.png")
     }
 
     /** Reviewing a new sign-in: Not now, Mine, don't link and This wasn't me. */
-    @Test
-    fun signInReviewNewLight() {
+    @Test fun signInReviewNewLight() {
         show(dark = false) { SignInReviewDialog(signIn("a"), onAnswer = {}, onClose = {}) }
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_new_light.png")
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_new_light.png")
     }
 
     /** Reviewing a sign-in from before this device, with the missing-link note and I don't recognize this. */
-    @Test
-    fun signInReviewBeforeDark() {
+    @Test fun signInReviewBeforeDark() {
         val before = signIn("a", beforeThisDevice = true).copy(previouslyLinkedHere = true)
         show(dark = true) { SignInReviewDialog(before, onAnswer = {}, onClose = {}) }
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_dark.png")
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_dark.png")
     }
 
     /** A sign-in another device rejected, which can only be dismissed here. */
-    @Test
-    fun signInReviewRejectedElsewhereLight() {
+    @Test fun signInReviewRejectedElsewhereLight() {
         val rejected = signIn("a").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
         show(dark = false) { SignInReviewDialog(rejected, onAnswer = {}, onClose = {}) }
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_rejected_elsewhere_light.png")
+        composeRule
+            .onNode(isDialog())
+            .captureRoboImage("src/test/snapshots/sign_in_review_rejected_elsewhere_light.png")
     }
 
     /** An uncertain discard keeps the repair explanation and its action together on an otherwise healthy roster. */
-    @Test
-    fun repairNeedsConfirmation() {
+    @Test fun repairNeedsConfirmation() {
         val health = LinkedDevicesHealth(repairNeedsConfirmation = true)
         show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
-        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performScrollTo()
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_repair_needs_confirmation.png")
+        composeRule.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performScrollTo()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_repair_needs_confirmation.png")
     }
 
-    /** The repair explanation. */
-    @Test
-    fun repairDialogLight() {
+    @Test fun repairDialogLight() {
         show(dark = false) { RepairDeviceLinkDialog(onRepair = {}, onDismiss = {}) }
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_devices_repair_light.png")
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_devices_repair_light.png")
     }
 
     /**
@@ -173,6 +138,6 @@ class DeviceManagementScreenshotTest {
         dark: Boolean,
         content: @Composable () -> Unit,
     ) {
-        compose.setContent { WhiteNoiseTheme(darkTheme = dark, content = content) }
+        composeRule.setContent { WhiteNoiseTheme(darkTheme = dark, content = content) }
     }
 }

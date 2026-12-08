@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,42 +12,27 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.DataUsageScreen
 import dev.ipf.whitenoise.android.ui.settings.ERASE_ALL_APP_DATA_TAG
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Data Usage at the shipped defaults: media rows with their network summaries, queue action and media quality. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1000dp-mdpi")
-class DataUsageScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h1000dp-mdpi")
+class DataUsageScreenScreenshotTest : ShotsComposeTest() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Light theme. */
-    @Test
-    fun dataUsageLight() = capture("data_usage_light")
+    @Test fun dataUsageLight() = capture("data_usage_light")
 
     /** RTL at 200 %: wrapping summaries and mirrored chevrons. */
-    @Test
-    fun dataUsageRtlLargeFont() {
+    @Test fun dataUsageRtlLargeFont() {
         capture("data_usage_rtl_large_font", fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
     }
 
-    @Test
-    fun dataUsagePreviewLight() = capture("data_usage_preview_light", scrollToTag = PREVIEW_TAG)
+    @Test fun dataUsagePreviewLight() = capture("data_usage_preview_light", scrollToTag = PREVIEW_TAG)
 
     /** The final Data & storage group in light theme. */
     @Test
@@ -60,10 +42,7 @@ class DataUsageScreenScreenshotTest {
     }
 
     /** Videos' network dialog at the defaults: Wi-Fi on with a filled row, the other networks off. */
-    @Test
-    fun dataUsageNetworkDialogLight() {
-        capture("data_usage_network_dialog_light", networkDialog = true)
-    }
+    @Test fun dataUsageNetworkDialogLight() = capture("data_usage_network_dialog_light", networkDialog = true)
 
     /**
      * Renders the screen for one account on cleared preferences and records the window, or, with [networkDialog],
@@ -79,10 +58,13 @@ class DataUsageScreenScreenshotTest {
     ) {
         val appState = testAppState(name)
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
-                    DataUsageScreen(appState = appState, onBack = {})
-                }
+            ShotsTheme(
+                darkTheme = false,
+                amoled = false,
+                fontScale = fontScale,
+                rtl = layoutDirection == LayoutDirection.Rtl,
+            ) {
+                DataUsageScreen(appState = appState, onBack = {})
             }
         }
         composeRule.waitForIdle()
@@ -101,7 +83,6 @@ class DataUsageScreenScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** One signed-in account on its own cleared preference file, so the matrix is the shipped default. */
     private fun testAppState(name: String): WhiteNoiseAppState {
         context
             .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
@@ -115,17 +96,7 @@ class DataUsageScreenScreenshotTest {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = "ab".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
             activeAccountRef = ACCOUNT_REF,
             preferences = preferences,
         )

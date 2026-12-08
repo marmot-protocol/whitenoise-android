@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -24,28 +23,18 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Unzoomed photos fit whole inside the viewer's media slot. Edge-marked bitmaps are drawn the way the viewer
  * draws a decoded image — fill the slot, fit the bitmap — and the rendered pixels must show all four edges with
  * the chrome visible and hidden.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MediaViewerPhotoFitScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MediaViewerPhotoFitScreenshotTest : ShotsComposeTest() {
     /** A tall photo fits whole in the safe area and stays put when the translucent chrome hides, every edge kept. */
-    @Test
-    fun tallPhotoKeepsAllFourEdgesWithChromeVisibleAndHidden() {
+    @Test fun tallPhotoKeepsAllFourEdgesWithChromeVisibleAndHidden() {
         var chromeVisible by mutableStateOf(true)
         renderEdgeMarkedPhoto(
             photo = edgeMarkedPhoto(width = 90, height = 160),
@@ -110,10 +99,8 @@ class MediaViewerPhotoFitScreenshotTest {
         }
     }
 
-    /** The media slot's root-relative bounds. */
     private fun contentSlot() = composeRule.onNodeWithTag(MEDIA_VIEWER_CONTENT_TAG).fetchSemanticsNode().boundsInRoot
 
-    /** Samples the drawn pixels inside each fitted edge band and requires its marker colour. */
     private fun assertPhotoEdgesVisible(
         photoWidth: Int,
         photoHeight: Int,
@@ -137,7 +124,6 @@ class MediaViewerPhotoFitScreenshotTest {
         }
     }
 
-    /** A photo whose four edges carry distinct opaque marker bands around a neutral middle. */
     private fun edgeMarkedPhoto(
         width: Int,
         height: Int,

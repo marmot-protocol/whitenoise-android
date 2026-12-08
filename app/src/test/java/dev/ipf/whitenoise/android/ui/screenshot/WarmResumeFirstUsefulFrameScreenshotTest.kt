@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -26,17 +25,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -52,36 +46,24 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
 /** Visual contract for #812: recreation paints retained content, never a loading replacement. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class WarmResumeFirstUsefulFrameScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun retainedChatListFirstFrameLight() {
+    @Test fun retainedChatListFirstFrameLight() =
         captureChatListFirstFrame(
             snapshotName = "warm_resume_chat_list_first_frame_light",
             darkTheme = false,
             amoled = false,
         )
-    }
 
     /** Checks the retained chat row under large-font RTL rendering without a golden. */
-    @Test
-    fun retainedChatListFirstFrameLargeFontRtl() {
+    @Test fun retainedChatListFirstFrameLargeFontRtl() =
         captureChatListFirstFrame(
             snapshotName = null,
             darkTheme = false,
@@ -89,21 +71,17 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
             fontScale = 1.5f,
             layoutDirection = LayoutDirection.Rtl,
         )
-    }
 
     /** Captures a retained conversation with the #415 single-tail-gap contract. */
-    @Test
-    fun retainedConversationFirstFrameLight() {
+    @Test fun retainedConversationFirstFrameLight() =
         captureConversationFirstFrame(
             snapshotName = "warm_resume_conversation_first_frame_light",
             darkTheme = false,
             amoled = false,
         )
-    }
 
     /** Repeats the retained #415 contract under large-font RTL rendering without a golden. */
-    @Test
-    fun retainedConversationFirstFrameLargeFontRtl() {
+    @Test fun retainedConversationFirstFrameLargeFontRtl() =
         captureConversationFirstFrame(
             snapshotName = null,
             darkTheme = false,
@@ -111,7 +89,6 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
             fontScale = 1.5f,
             layoutDirection = LayoutDirection.Rtl,
         )
-    }
 
     private fun captureChatListFirstFrame(
         snapshotName: String?,
@@ -153,7 +130,6 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
                     }
                 }
             }
-            composeRule.waitForIdle()
             composeRule.onNodeWithText(CACHED_MESSAGE, substring = true).assertIsDisplayed()
             progressNodes().assertCountEquals(0)
             if (snapshotName != null) {
@@ -182,7 +158,6 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
             )
         controller.markAuthoritativeTimelinePublishedForTest()
         val chat = chatItem(group, preview, unread = false)
-
         composeRule.mainClock.autoAdvance = false
         try {
             withUtcTimeZone {
@@ -203,7 +178,6 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
                     }
                 }
                 composeRule.mainClock.advanceTimeByFrame()
-                composeRule.waitForIdle()
                 composeRule.onNodeWithText(CACHED_MESSAGE).assertIsDisplayed()
                 progressNodes().assertCountEquals(0)
                 assertSingleTailGap(CACHED_MESSAGE_ID)
@@ -224,7 +198,6 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
         )
 
-    /** Asserts that restored geometry leaves one resting interval above the composer. */
     private fun assertSingleTailGap(messageId: String) {
         val composerTop =
             composeRule
@@ -253,24 +226,13 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
         }
     }
 
-    /** Builds an app state with one running account for the warm-resume screenshot. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore(EmptyDraftPersistence()),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
@@ -351,50 +313,15 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
     )
 
     private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = GROUP_NAME,
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
+        ShotsFixtures
+            .group(
+                groupIdHex = GROUP_ID,
+                name = GROUP_NAME,
+                admins = listOf(ACCOUNT_ID),
+                nostrGroupIdHex = "03".repeat(32),
+            ).copy(
+                profilePresent = true,
+            )
 
     private class EmptyDraftPersistence : DraftPersistence {
         override fun read(): Map<String, String> = emptyMap()

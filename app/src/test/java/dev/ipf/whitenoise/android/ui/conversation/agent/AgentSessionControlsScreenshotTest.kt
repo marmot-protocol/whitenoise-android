@@ -4,15 +4,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,34 +20,24 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
-class AgentSessionControlsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h800dp-mdpi")
+class AgentSessionControlsScreenshotTest : ShotsComposeV2Test() {
     /** Session controls change a setting and start a new session, recorded in the light theme. */
     @Test
     fun sessionControlsLight() = record(dark = false, direction = LayoutDirection.Ltr, fontScale = 1f, suffix = "light")
 
     /** Session controls behave the same in AMOLED, right-to-left and a large font. */
-    @Test
-    fun sessionControlsAmoledRtlLarge() {
+    @Test fun sessionControlsAmoledRtlLarge() {
         record(dark = true, direction = LayoutDirection.Rtl, fontScale = 1.3f, suffix = "amoled_rtl_large")
     }
 
-    /** Renders recorded Codex session controls, captures both disclosures and checks the requests they send. */
     private fun record(
         dark: Boolean,
         direction: LayoutDirection,
@@ -69,20 +56,18 @@ class AgentSessionControlsScreenshotTest {
             }
         val requests = mutableListOf<AgentRequest>()
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    Surface {
-                        Column(Modifier.width(360.dp).padding(WhiteNoiseSpacing.Related).testTag(TAG)) {
-                            AgentSessionContent(
-                                item.copy(body = session.copy(settings = settings)),
-                                AgentItemActions(
-                                    agentName = "Codex",
-                                    enabled = true,
-                                    onSend = { requests += it },
-                                    sessionControls = true,
-                                ),
-                            )
-                        }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
+                Surface {
+                    Column(Modifier.width(360.dp).padding(WhiteNoiseSpacing.Related).testTag(TAG)) {
+                        AgentSessionContent(
+                            item.copy(body = session.copy(settings = settings)),
+                            AgentItemActions(
+                                agentName = "Codex",
+                                enabled = true,
+                                onSend = { requests += it },
+                                sessionControls = true,
+                            ),
+                        )
                     }
                 }
             }

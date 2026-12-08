@@ -1,14 +1,10 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
@@ -24,26 +20,15 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientUserSearchState
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientDirectoryMatches
 import dev.ipf.whitenoise.android.ui.chats.newchat.startChatErrorUiState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Presentation fixtures only; native search/creation acceptance is tested separately and never inferred from these. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class NewMessageScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** Light grouping and the target action hierarchy. */
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class NewMessageScreenshotTest : ShotsComposeV2Test() {
     @Test fun groupedLight() = capture("new_message_grouped_light.png")
 
-    /** Dark segmented person rows and following badge. */
     @Test fun groupedDark() = capture("new_message_grouped_dark.png", dark = true)
 
     /** AMOLED boundaries remain visible without saved accent-color leakage. */
@@ -71,7 +56,6 @@ class NewMessageScreenshotTest {
     /** Failed discovery reports the actual incomplete capability with retry. */
     @Test fun failed() = capture("new_message_failed.png", search = RecipientUserSearchState(failed = true))
 
-    /** Terminal empty search uses the shared empty treatment. */
     @Test fun noMatches() = capture("new_message_no_matches.png", people = emptyList())
 
     /** Address lookup does not replace available people with an empty loading page. */
@@ -107,7 +91,6 @@ class NewMessageScreenshotTest {
         composeRule.onNodeWithText("private native details", substring = true).assertDoesNotExist()
     }
 
-    /** A missing inbox route offers copyable inbox instructions. */
     @Test fun missingInboxOffersInboxInstructions() {
         capture(null, error = inviteError(MarmotKitException.MissingMemberInboxRoute("ada")))
         val app = RuntimeEnvironment.getApplication()
@@ -145,7 +128,6 @@ class NewMessageScreenshotTest {
             search = RecipientUserSearchState(failed = true),
         )
 
-    /** Renders caller-projected display state through the production destination and shared theme. */
     private fun capture(
         file: String?,
         dark: Boolean = false,
@@ -160,24 +142,20 @@ class NewMessageScreenshotTest {
         clearQuery: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    NewMessageContent(
-                        TextFieldState(query),
-                        people,
-                        search,
-                        resolving,
-                        true,
-                        null,
-                        error,
-                        NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
-                        isValidNpub = { true },
-                        startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
-                        identifierLookupFailed = lookupFailed,
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                NewMessageContent(
+                    TextFieldState(query),
+                    people,
+                    search,
+                    resolving,
+                    true,
+                    null,
+                    error,
+                    NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                    isValidNpub = { true },
+                    startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
+                    identifierLookupFailed = lookupFailed,
+                )
             }
         }
         if (clearQuery) composeRule.onNodeWithContentDescription("Clear").performClick()

@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -12,32 +11,20 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pins the opaque lock surface across appearance, native error and compact accessibility states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class AppLockScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class AppLockScreenScreenshotTest : ShotsComposeTest() {
     /** Default lock retains the prototype's spacing, lock glyph and neutral Unlock action. */
-    @Test
-    fun lockedLight() = capture("app_lock_light")
+    @Test fun lockedLight() = capture("app_lock_light")
 
     /** AMOLED gives the neutral Unlock button its required visible outline. */
-    @Test
-    fun lockedAmoled() = capture("app_lock_amoled", dark = true, amoled = true)
+    @Test fun lockedAmoled() = capture("app_lock_amoled", dark = true, amoled = true)
 
     /** Real pending timestamp evaluation shows checking rather than an actionable unlock. */
-    @Test
-    fun evaluatingLight() = capture("app_lock_evaluating_light", evaluating = true)
+    @Test fun evaluatingLight() = capture("app_lock_evaluating_light", evaluating = true)
 
     /** Two-times text in RTL preserves the centered layout and wrapping native error text. */
     @Test
