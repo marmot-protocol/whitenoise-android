@@ -244,9 +244,10 @@ ForeignBegin ==
                    news, returnFails, pageFails, retPc, Ghosts>>
 
 \* The foreign page lands: a newer page moves towards the edge; an older page
-\* moves the window away from it and off the latest.
+\* moves the window away from it and off the latest. Like the rest of the
+\* environment it stops when the walk ends: later landings are not the walk's.
 ForeignDone ==
-    /\ Suspended
+    /\ Suspended /\ pc # "Done"
     /\ page = "foreign" /\ guard = "foreign"
     /\ \E d \in {distance, IF distance > 0 THEN distance - 1 ELSE 0, MaxDistance}:
           /\ distance' = d
@@ -344,8 +345,13 @@ NoSilentDropUnbounded == (pc = "Done" /\ wanted /\ pageFails = 0) => result
 NoSilentDrop ==
     (foreign <= BusyWaits \/ returnFails <= BusyWaits) => NoSilentDropUnbounded
 
-\* The walk reports the newest edge only when it reached it.
-TruthfulResult == (pc = "Done" /\ result) => reached
+\* A walk that reports the newest edge ends there. The result is read before
+\* the final return, so the edge can move while that return waits: a new
+\* message or an older page lands and the return goes unanswered, or the
+\* reader takes over. The unbounded form is expected to fail; Jump to newest
+\* stays on screen in that case, because hasMoreAfter() is true again.
+TruthfulResultUnbounded == (pc = "Done" /\ result) => distance = 0
+TruthfulResult == (wanted /\ returnFails = 0) => TruthfulResultUnbounded
 
 \* The walk waits out pages only while its owner still wants it (the doc
 \* comment on loadToNewestEdge). Checked separately: see README.md.

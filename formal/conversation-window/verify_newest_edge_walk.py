@@ -53,6 +53,7 @@ EXPORTED = ["pc", "distance", "latest", "page", "guard", "waiter", "wanted", "re
 EXPECTED_FAILURES = [
     ("unfair", {"SPECIFICATION": "UnfairSpec"}, None, "liveness"),
     ("busy-wait bound", {}, "NoSilentDropUnbounded", "NoSilentDropUnbounded"),
+    ("edge moves during the final return", {}, "TruthfulResultUnbounded", "TruthfulResultUnbounded"),
     ("mutant noAwait (before #4887)", {"Mutant": '"noAwait"'}, "NoSilentDrop", "NoSilentDrop"),
     ("mutant noLoadCheck", {"Mutant": '"noLoadCheck"'}, "NoPageAfterTakeover", "NoPageAfterTakeover"),
     ("mutant noGuardRecheck", {"Mutant": '"noGuardRecheck"'}, "NoReturnAfterTakeover",

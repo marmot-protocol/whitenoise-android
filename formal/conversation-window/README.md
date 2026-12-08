@@ -27,7 +27,7 @@ the Kotlin test replays. `--check` fails when the committed graph is stale.
 | `NoSilentDrop` | A wanted walk whose own pages answer reaches the newest edge, provided at most `BusyWaits` pages start elsewhere or at most `BusyWaits` returns go unanswered. A page in flight is waited out, not read as a finished page (#4863, #4887). |
 | `NoPageAfterTakeover` | Once the reader takes over, the walk admits no page. A page admitted before the takeover still runs. |
 | `NoReturnAfterTakeover` | A return that holds the window guard after a takeover leaves the window alone. A return already past that check still completes. |
-| `TruthfulResult` | The walk reports the newest edge only when it reached it. |
+| `TruthfulResult` | A wanted walk whose returns are answered reports the newest edge only when it ends there. |
 | `LatestAtEdge`, `GuardConsistent`, `TypeOK` | The window follows the latest only at the edge; one page at a time; the guard has one holder. |
 | `Terminates` | Every walk ends, under weak fairness for the walk and for MDK's answers. |
 
@@ -37,6 +37,7 @@ The runner also checks that each of the following fails as expected:
 | --- | --- |
 | `UnfairSpec` violates `Terminates` | The liveness check is not vacuous. |
 | `NoSilentDropUnbounded` | The walk can give up. It does so only after more pages interleave, and more returns go unanswered, than `CONVERSATION_TAIL_BUSY_WAITS` covers. |
+| `TruthfulResultUnbounded` | The result is read before the final return, so a walk can report the edge and end one page short: the edge moves while that return waits, and the return goes unanswered or the reader takes over. Jump to newest stays on screen, because `hasMoreAfter()` is true again. |
 | `Mutant = "noAwait"` violates `NoSilentDrop` | The bug #4887 fixed: a page in flight read as a finished one. |
 | `Mutant = "noLoadCheck"` violates `NoPageAfterTakeover` | The first takeover fix in #4887. |
 | `Mutant = "noGuardRecheck"` violates `NoReturnAfterTakeover` | The second takeover fix in #4887. |
@@ -44,6 +45,8 @@ The runner also checks that each of the following fails as expected:
 | `NoWaitAfterTakeover` | An open finding, described below. |
 
 ### Finding: the walk waits after a takeover
+
+Tracked in #4918.
 
 `walkToNewestEdge` composes `awaitPageInFlight() && stillWanted()`, so a walk
 whose reader already took over still waits for a page in flight before it
@@ -85,7 +88,9 @@ check and guard use of `loadNewerPageInternal` and `awaitPageInFlight`, so a
 change to those functions needs a matching change to the fakes and the model.
 
 Not modeled: other holders of the window guard, such as parking or anchoring, which can delay an admitted page until after a takeover; the controller's subscription lookup and teardown, the window's
-generation and revision cursor, cancellation of the walk's coroutine, and
+generation and revision cursor, cancellation of the walk's coroutine, the
+automatic-paging backoff (`automaticPaging.newer.blocked`), which makes a
+reveal's page answer no progress with no page in flight, and
 `snapshotFlow` conflating a page that ends and another that starts before
 `awaitPageInFlight` resumes.
 

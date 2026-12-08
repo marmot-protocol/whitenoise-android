@@ -13,9 +13,12 @@ code it describes should fit in one or two functions with suspension points you 
 
 ## Changing code a model replays
 
-Run `python3 formal/<model>/verify_*.py --check`. If its Kotlin replay test (`*ModelCoverageTest`) fails in CI, the
-code left the model. Fix the code, or change the spec, run `--write`, and commit the spec, graph and code together,
-saying in the PR why the model changed. Never edit the exported graph by hand.
+`--check` (`python3 formal/<model>/verify_*.py --check`) checks the spec and that the committed graph matches it. It
+does not read Kotlin. The replay test (`*ModelCoverageTest`) checks the code: if it fails, the code left the model.
+Fix the code, or change the spec, run `--write`, and commit the spec, graph and code together, saying in the PR why
+the model changed. Never edit the exported graph by hand. Functions the test replaces with fakes carry a KDoc
+pointer to the model; change the fake with them. Closing an open finding means moving its property from the runner's
+`EXPECTED_FAILURES` into the `.cfg` invariants.
 
 ## Adding a model
 
@@ -24,7 +27,8 @@ saying in the PR why the model changed. Never edit the exported graph by hand.
    traced. Keep model-only names out of production code.
 2. **Write the spec.** One action per step between suspension points. Model the main thread: the code's own steps
    take priority, and everything else (answers to calls it awaits, other coroutines, the reader) happens only while
-   it is suspended. Model a resumed coroutine as dispatched later with a separate `Resume` step. Add ghost variables
+   it is suspended. Stop the environment once the code returns, so later events do not count against its result.
+Model a resumed coroutine as dispatched later with a separate `Resume` step. Add ghost variables
    for "this happened after X" properties. Give weak fairness only to steps the code or the native layer guarantees.
 3. **Prove the checks can fail.** The runner must show each of these, or a property can hold vacuously:
    the spec without fairness violates the liveness property; each past bug, re-added as a `Mutant`, violates its
@@ -41,6 +45,7 @@ saying in the PR why the model changed. Never edit the exported graph by hand.
 6. **Register it.** Pin TLC by version and SHA-256 (the same `tla2tools.jar` MDK uses), add a job to
    `.github/workflows/formal-models.yml`, register the test in [invariant gates](../../../docs/invariant-gates.md),
    and write the README: how to run, the properties and expected failures, the bounds, a model-to-code table and
-   what is not modeled. Production source changes still need manual-guide fragments and the repository's lint rules.
+   what is not modeled. Point the KDoc of every function the test fakes at the model. Production source changes
+   still need manual-guide fragments and the repository's lint rules.
 
 State results as "holds within these bounds", never as proof that the app is correct.

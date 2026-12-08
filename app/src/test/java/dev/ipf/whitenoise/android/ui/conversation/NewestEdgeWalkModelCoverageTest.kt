@@ -13,9 +13,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -51,6 +53,24 @@ class NewestEdgeWalkModelCoverageTest {
         assertTrue("every transition replayed", covered.all { it })
         assertTrue("the graph is not trivial", replays > 100)
     }
+
+    /** The walk re-reads hasMoreAfter() itself, so the replay alone would not notice this result going wrong. */
+    @Test
+    fun theGuardedReturnReportsTheEdgeOnlyWhenNoNewerPageRemains() =
+        runTest {
+            val guard = Mutex()
+            var asked = 0
+            val returnOn: suspend () -> Boolean = {
+                asked++
+                true
+            }
+            assertTrue(returnToLatestUnderGuard(guard, { true }, { false }, returnOn))
+            assertFalse(returnToLatestUnderGuard(guard, { true }, { true }, returnOn))
+            assertEquals(2, asked)
+            assertFalse(returnToLatestUnderGuard(guard, { false }, { true }, returnOn))
+            assertEquals("an unwanted return does not ask MDK", 2, asked)
+            assertFalse("the guard is released", guard.isLocked)
+        }
 
     private fun replay(
         graph: ModelGraph,
