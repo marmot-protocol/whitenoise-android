@@ -40,8 +40,10 @@ internal fun GroupDetailsAddMembersRoute(
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
-    // The controller outlives recreation, which resets this screen's own record of the running invitation.
-    val adding = activeMutation?.action == GroupMutationAction.InviteMember || controller.invitationInFlight
+    // The controller outlives recreation, which resets this screen's own record of the running invitation. Read at
+    // use, so a Back in the same frame as Confirm sees the invitation it started.
+    fun inviting() = activeMutation?.action == GroupMutationAction.InviteMember || controller.invitationInFlight
+    val adding = inviting()
     val inviteProjection = addMembersInviteProjection(inputs)
 
     // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the
@@ -67,7 +69,7 @@ internal fun GroupDetailsAddMembersRoute(
             reviewOpen = addReviewOpen,
             onBack = {
                 // An invitation still in flight retries from this selection if it fails, so keep it until it settles.
-                if (!adding) inputs.addMember.clearStaged()
+                if (!inviting()) inputs.addMember.clearStaged()
                 leaveAddMembers()
             },
             onConfirm = {
@@ -81,7 +83,7 @@ internal fun GroupDetailsAddMembersRoute(
             confirmIcon = ImageVector.vectorResource(R.drawable.ic_check),
             initialAdminIds = addAdminSelection.toSet(),
             onInitialAdminChange = { member, admin ->
-                if (!adding && canAdministerMembers) addAdminSelection.setInitialAdmin(addSelection, member, admin)
+                if (!inviting() && canAdministerMembers) addAdminSelection.setInitialAdmin(addSelection, member, admin)
             },
             confirmLabel = stringResource(R.string.add_member),
             // The picker opens optimistically from the seed, but the commit

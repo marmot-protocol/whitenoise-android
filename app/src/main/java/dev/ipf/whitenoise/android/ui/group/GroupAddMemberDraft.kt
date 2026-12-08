@@ -44,6 +44,23 @@ internal fun rememberGroupAddMemberDraft(
         rememberSaveable(groupIdHex, accountRef, saver = InitialAdminSelectionSaver) {
             mutableStateListOf<String>()
         }
+    GroupAddMemberDraftReconciler(controller, selection, adminSelection)
+    return remember(reviewOpen, selection, adminSelection) {
+        GroupAddMemberDraft(reviewOpen, selection, adminSelection)
+    }
+}
+
+/**
+ * Keeps the admin roles within the staged selection and drops people the roster shows as joined. A separate scope, so
+ * roster and mutation updates recompose only this, not the conversation that holds the draft.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun GroupAddMemberDraftReconciler(
+    controller: ConversationController,
+    selection: SnapshotStateList<RecipientSearch.Candidate>,
+    adminSelection: SnapshotStateList<String>,
+) {
     LaunchedEffect(selection.map { it.accountIdHex }) {
         adminSelection.removeAll { admin ->
             selection.none { it.accountIdHex.equals(admin, ignoreCase = true) }
@@ -61,9 +78,6 @@ internal fun rememberGroupAddMemberDraft(
         if (joined.isEmpty()) return@LaunchedEffect
         selection.removeAll(joined)
         adminSelection.removeAll { admin -> joined.any { it.accountIdHex.equals(admin, ignoreCase = true) } }
-    }
-    return remember(reviewOpen, selection, adminSelection) {
-        GroupAddMemberDraft(reviewOpen, selection, adminSelection)
     }
 }
 
