@@ -1,7 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,9 +24,11 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class RetainedUploadSpillRetryTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun spilledFailedSendRetriesFromItsFileWithIdenticalBytes() =
         runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val state = mediaSendReconciliationAppState()
             var inMemoryUploads = 0
             val uploadedFromFiles = mutableListOf<ByteArray>()
@@ -61,6 +68,7 @@ class RetainedUploadSpillRetryTest {
                 )
             } finally {
                 finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
             }
         }
 
