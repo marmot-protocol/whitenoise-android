@@ -927,7 +927,7 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertEquals(intent, journal.find(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** A confirmed live delete also defers client cleanup when the capture changes before it can run. */
+    /** A confirmed delete defers client cleanup for a replacement take while native readback is unavailable. */
     @Test
     fun localDeleteCommitPreservesAReplacementVoiceTake() =
         runBlocking {
@@ -940,13 +940,13 @@ class ComposerExpansionDestructiveLifecycleTest {
             val otherTranscript = VoiceTranscriptionScope(cache, ACCOUNT_REF, automatic = false, group = OTHER_GROUP)
             removedTranscript.storeResult("recording", AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "Cached words"))
             lateinit var replacement: File
-
             val cleanupComplete =
                 appState.deleteChatGroupLocalWithRecovery(
                     LocalGroupRemovalRequest(ACCOUNT_REF, GROUP_ID, forgetProtocol = false),
                     isCurrent = { true },
                     readinessBudget = LocalGroupDeleteReadinessBudget(),
                     onNativeCommitted = {
+                        fixture.calls.onChatListRow = { throw MarmotKitException.TransportClosed() }
                         replacement = saveVoiceDraft(GROUP_ID)
                         appState.voiceNotes.bind(key) { true }
                     },
