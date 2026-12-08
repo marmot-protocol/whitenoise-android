@@ -39,8 +39,8 @@ internal fun confirmedOptimisticMessageKeys(
     optimisticKeys: Set<String>,
     projectedMessageIds: Set<String>,
 ): Set<String> {
-    val projectedKeys = projectedMessageIds.mapTo(mutableSetOf()) { "msg:$it" }
-    return optimisticKeys.filterTo(mutableSetOf()) { it in projectedKeys }
+    // Look each optimistic key up instead of re-keying every projected row, which a page holds hundreds of.
+    return optimisticKeys.filterTo(mutableSetOf()) { it.startsWith("msg:") && it.substring(4) in projectedMessageIds }
 }
 
 /**

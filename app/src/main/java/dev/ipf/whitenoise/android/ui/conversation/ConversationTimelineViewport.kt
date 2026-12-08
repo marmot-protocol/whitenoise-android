@@ -6,24 +6,27 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.observeReads
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -285,51 +288,119 @@ internal fun conversationUnderlayScaffoldPadding(
         override fun calculateBottomPadding() = (padding.calculateBottomPadding() - overlap).coerceAtLeast(0.dp)
     }
 
-/** Paints native rows beneath rounded foreground chrome, but rejects covered pointer targets and hidden semantics. */
-@Composable
-internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineViewport): Modifier {
-    val row = remember { TimelineRowSpan() }
-    // Native scroll moves every row each frame. The row's span stays out of snapshot state, so a scrolled frame
-    // writes state only when the row's exposure differs from the published one, and a moved band re-reads the span.
-    val hiddenState =
-        remember(viewport) {
-            derivedStateOf {
-                row.crossings
-                row.hiddenBy(viewport.readingBoundsInWindow)
-            }
-        }
-    val hidden by hiddenState
-    return this
-        .onGloballyPositioned {
-            row.top = it.positionInWindow().y
-            row.bottom = row.top + it.size.height
-            row.placed = true
-            // Compare with the published value, which a moved band may have changed since the last placement.
-            if (row.hiddenBy(viewport.readingBoundsInWindow) != hiddenState.value) row.crossings++
-        }.then(if (hidden) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier)
-        .pointerInput(viewport) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                if (!row.placed) return@awaitEachGesture
-                val visible = viewport.readingBoundsInWindow ?: return@awaitEachGesture
-                val outside = down.position.y + row.top !in visible.top..<visible.bottom
-                if (outside) {
-                    down.consume()
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
-        }
+/**
+ * Paints native rows beneath rounded foreground chrome, but rejects covered pointer targets and hidden semantics.
+ *
+ * One node per row, with no composition reads: native scroll moves every row each frame and rows keep crossing the
+ * reading band's edges, so a crossing updates only this row's semantics instead of recomposing the row.
+ */
+internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineViewport): Modifier = this then TimelineReadingExposureElement(viewport)
+
+private data class TimelineReadingExposureElement(
+    val viewport: ConversationTimelineViewport,
+) : ModifierNodeElement<TimelineReadingExposureNode>() {
+    /** Attaches one row's exposure tracking. */
+    override fun create() = TimelineReadingExposureNode(viewport)
+
+    /** Points a reused row at [viewport] and re-reads its band. */
+    override fun update(node: TimelineReadingExposureNode) = node.retarget(viewport)
+
+    /** Names the modifier when inspecting the transcript. */
+    override fun InspectorInfo.inspectableProperties() {
+        name = "timelineReadingExposure"
+    }
 }
 
-/** A row's latest vertical span in window coordinates; only [crossings] is snapshot state. */
+/**
+ * Tracks the row's window span from placement and the band from an observed read, and hides the row's semantics
+ * only while it lies wholly outside the band, as `clearAndSetSemantics` did when it was added and removed by
+ * recomposition. Touches that land outside the band are consumed before the row sees them.
+ */
+private class TimelineReadingExposureNode(
+    private var viewport: ConversationTimelineViewport,
+) : DelegatingNode(),
+    GlobalPositionAwareModifierNode,
+    ObserverModifierNode {
+    private val row = TimelineRowSpan()
+    private var hiddenSemantics: HiddenRowSemanticsNode? = null
+
+    private val covered =
+        delegate(
+            SuspendingPointerInputModifierNode {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (!row.placed) return@awaitEachGesture
+                    val visible = viewport.readingBoundsInWindow ?: return@awaitEachGesture
+                    val outside = down.position.y + row.top !in visible.top..<visible.bottom
+                    if (outside) {
+                        down.consume()
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+            },
+        )
+
+    /** Switches to [next], restarting the touch filter and re-reading the band only when it is a new viewport. */
+    fun retarget(next: ConversationTimelineViewport) {
+        if (next === viewport) return
+        viewport = next
+        covered.resetPointerInputHandler()
+        refresh()
+    }
+
+    override fun onAttach() = refresh()
+
+    /** A reused row starts unplaced and exposed, as a freshly composed one did. */
+    override fun onReset() {
+        row.placed = false
+        hiddenSemantics?.let(::undelegate)
+        hiddenSemantics = null
+    }
+
+    /** Records the row's window span after each placement, which native scroll changes every frame. */
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        row.top = coordinates.positionInWindow().y
+        row.bottom = row.top + coordinates.size.height
+        row.placed = true
+        refresh()
+    }
+
+    /** The band moved, so the row's exposure may have changed without the row moving. */
+    override fun onObservedReadsChanged() = refresh()
+
+    private fun refresh() {
+        if (!isAttached) return
+        var band: Rect? = null
+        observeReads { band = viewport.readingBoundsInWindow }
+        val hidden = row.hiddenBy(band)
+        val current = hiddenSemantics
+        if (hidden && current == null) {
+            hiddenSemantics = delegate(HiddenRowSemanticsNode())
+        } else if (!hidden && current != null) {
+            undelegate(current)
+            hiddenSemantics = null
+        }
+    }
+}
+
+/** What `clearAndSetSemantics { hideFromAccessibility() }` adds: the row and its content leave accessibility. */
+private class HiddenRowSemanticsNode :
+    Modifier.Node(),
+    SemanticsModifierNode {
+    override val shouldClearDescendantSemantics: Boolean
+        get() = true
+
+    override fun SemanticsPropertyReceiver.applySemantics() = hideFromAccessibility()
+}
+
+/** A row's latest vertical span in window coordinates. */
 private class TimelineRowSpan {
     var placed = false
     var top = 0f
     var bottom = 0f
-    var crossings by mutableIntStateOf(0)
 
     /** True when the row lies wholly outside the [clear] reading band. */
     fun hiddenBy(clear: Rect?): Boolean = placed && clear != null && (top >= clear.bottom || bottom <= clear.top)

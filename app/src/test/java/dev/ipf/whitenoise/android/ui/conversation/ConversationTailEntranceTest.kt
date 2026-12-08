@@ -17,7 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
@@ -191,6 +194,7 @@ class ConversationTailEntranceTest {
                 composeRule
                     .onNodeWithTag(LIST_TAG)
                     .captureRoboImage("src/test/snapshots/conversation_tail_entrance_mid_motion.png")
+                assertEnteringRowPaintedAt(seenTop("m4"))
             }
             val aboveTop = seenTop("m3")
             val enteringTop = seenTop("m4")
@@ -202,6 +206,19 @@ class ConversationTailEntranceTest {
             lastEnteringTop = enteringTop
         }
         assertTrue("the rows must pass through in-between positions", sawIntermediate)
+    }
+
+    /** The entering row's paint starts at [top]: the pixel above it belongs to the row before, the one below to it. */
+    private fun assertEnteringRowPaintedAt(top: Float) {
+        val list = composeRule.onNodeWithTag(LIST_TAG)
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val pixels = list.captureToImage().asAndroidBitmap()
+        val y = (top - listTop).toInt()
+        assertTrue("the entering row is partly in view mid-motion", y in 2 until pixels.height - 2)
+        // The right edge stays clear of the row's label.
+        val x = pixels.width - 4
+        assertEquals("the entering row's paint begins at its seen top", ENTERING.toArgb(), pixels.getPixel(x, y + 2))
+        assertEquals("the row above ends at the same line", RESTING.toArgb(), pixels.getPixel(x, y - 2))
     }
 
     /** Mutable inputs of the reversed-list harness, driven from the test thread. */
@@ -221,6 +238,7 @@ class ConversationTailEntranceTest {
         harness: TailHarness,
         composerPadding: Dp = 0.dp,
     ) {
+        shown = harness
         composeRule.setContent {
             harness.listState = rememberLazyListState()
             harness.entrance =
@@ -251,7 +269,7 @@ class ConversationTailEntranceTest {
                             .conversationTailEntranceMotion(harness.entrance, id, claim)
                             .fillMaxWidth()
                             .height(ROW_HEIGHT)
-                            .background(if (id == "m4") Color(0xFF2E7D32) else Color(0xFF37474F))
+                            .background(if (id == "m4") ENTERING else RESTING)
                             .testTag(id),
                     ) {
                         Text(id, color = Color.White)
@@ -446,18 +464,29 @@ class ConversationTailEntranceTest {
             initialTimelineAnchored = anchored,
         )
 
-    /** Where the reader sees the row: its laid-out position plus the drawn shift, even when clipped. */
-    private fun seenTop(tag: String): Float =
-        composeRule
-            .onNodeWithTag(tag)
-            .fetchSemanticsNode()
-            .positionInRoot.y
+    /** The harness [setTailContent] composed, whose entrance and claim decide each row's drawn shift. */
+    private lateinit var shown: TailHarness
+
+    /**
+     * Where the reader sees the row, even when clipped: its laid-out position plus the shift it is drawn at. The
+     * mid-motion pixel check and screenshot hold the drawing to the same position.
+     */
+    private fun seenTop(tag: String): Float {
+        val laidOut =
+            composeRule
+                .onNodeWithTag(tag)
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        return laidOut + tailEntranceDrawShift(shown.entrance, tag, shown.claimedId)
+    }
 
     private val rowHeightPx: Float
         get() = with(composeRule.density) { ROW_HEIGHT.toPx() }
 
     private companion object {
         const val LIST_TAG = "tail-entrance-list"
+        val ENTERING = Color(0xFF2E7D32)
+        val RESTING = Color(0xFF37474F)
         const val CAPTURED_FRAME = 4
         val LIST_HEIGHT = 300.dp
         val ROW_HEIGHT = 72.dp

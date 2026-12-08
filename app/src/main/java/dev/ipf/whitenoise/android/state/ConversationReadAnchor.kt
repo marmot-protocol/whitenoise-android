@@ -68,4 +68,8 @@ internal fun advanceConversationReadAnchor(
 }
 
 /** Returns whether [messageId] is the temporary UUID used before send convergence. */
-internal fun isOptimisticMessageId(messageId: String): Boolean = OPTIMISTIC_TIMELINE_MESSAGE_ID.matches(messageId)
+internal fun isOptimisticMessageId(messageId: String): Boolean =
+    // Confirmed ids are 64 hex characters, so the length check rejects them without running the pattern.
+    messageId.length == OPTIMISTIC_TIMELINE_MESSAGE_ID_LENGTH && OPTIMISTIC_TIMELINE_MESSAGE_ID.matches(messageId)
+
+private const val OPTIMISTIC_TIMELINE_MESSAGE_ID_LENGTH = 36
