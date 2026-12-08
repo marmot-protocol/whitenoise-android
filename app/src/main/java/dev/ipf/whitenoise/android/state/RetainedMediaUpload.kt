@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -32,8 +35,11 @@ internal class RetainedMediaUpload(
     val replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
 ) {
-    /** The send's items; in-memory ones move to private staged files when the retained-upload budget spills them. */
-    var attachments: List<PendingAttachment> = attachments
+    /**
+     * The send's items; in-memory ones move to private staged files when the retained-upload budget spills them.
+     * Observable, so a bubble showing the send recomposes on that move and stops holding the in-memory bytes.
+     */
+    var attachments: List<PendingAttachment> by mutableStateOf(attachments)
         private set
     var uploadedReferences: List<MediaAttachmentReferenceFfi>? = null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY

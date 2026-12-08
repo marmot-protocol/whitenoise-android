@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -80,6 +81,31 @@ class RetainedUploadBudgetTest {
         assertEquals("the least recently used send spills", 0L, states.upload("a", "middle").inMemoryByteCount)
         assertEquals(25L, states.upload("a", "new").inMemoryByteCount)
         assertEquals(50L, states.retainedMediaUploads(ACCOUNT, "a").residentBytes())
+    }
+
+    @Test
+    fun aReaderOfTheSendsItemsIsNotifiedWhenTheyMoveIntoFiles() {
+        val states = states(held)
+        val oldest = upload(payload(40, 1))
+        states.put("a", "send", oldest)
+        val reads = mutableSetOf<Any>()
+        val shown = Snapshot.observe(readObserver = { reads += it }) { oldest.attachments }
+        val applied = mutableListOf<Set<Any>>()
+        val observer = Snapshot.registerApplyObserver { changed, _ -> applied += changed }
+        try {
+            states.put("b", "send", upload(payload(40, 2)))
+            states.put("c", "send", upload(payload(40, 3)))
+            answer(deferred.single())
+            Snapshot.sendApplyNotifications()
+        } finally {
+            observer.dispose()
+        }
+
+        assertTrue("the send's items are snapshot state", reads.isNotEmpty())
+        val notified = applied.any { changed -> reads.any(changed::contains) }
+        assertTrue("adopting the spill notifies whoever read them", notified)
+        assertEquals(0L, oldest.inMemoryByteCount)
+        assertTrue("the reader's old list is no longer the send's", shown !== oldest.attachments)
     }
 
     @Test
