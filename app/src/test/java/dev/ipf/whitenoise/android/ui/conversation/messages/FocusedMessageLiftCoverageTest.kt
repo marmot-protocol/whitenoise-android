@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -137,22 +136,34 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(original, pictureBounds())
     }
 
-    /** A reflow between the return and the transcript draw requires a fresh popup picture. */
+    /** The last return frames keep one picture even if the transcript reflows during handoff. */
     @Test
     fun aMovedRowWaitsForThePopupToDrawAtItsNewPosition() {
-        val original = Rect(28f, 180f, 88f, 210f).let { FocusedMessageSourceBounds(it, it) }
-        val moved = Rect(28f, 220f, 88f, 250f).let { FocusedMessageSourceBounds(it, it) }
-        val landing = FocusedMessageLanding(original)
+        var dismissed = false
+        mountLift(onDismiss = { dismissed = true })
+        val original = pictureBounds()
+        val moved = IntRect(28, 168, 88, 198)
+        composeRule.runOnIdle { previewReady = true }
+        assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
 
-        assertFalse(landing.canReveal(original))
-        landing.acknowledge(original)
-        landing.present(original)
-        assertFalse("the old popup drawing must not reveal the moved row", landing.canReveal(moved))
-        assertEquals(moved, landing.bounds)
-        landing.acknowledge(moved)
-        assertFalse("a draw alone does not mean the popup reached the screen", landing.canReveal(moved))
-        landing.present(checkNotNull(landing.drawnBounds))
-        assertTrue(landing.canReveal(moved))
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { surface.dismiss() }
+        composeRule.mainClock.advanceTimeUntil(timeoutMillis = 500) { surface.presence.value <= 0f }
+        composeRule.runOnIdle {
+            assertFalse("dismissal waits for the return frame's handoff", dismissed)
+            sourceTop = 168.dp
+        }
+        repeat(10) {
+            composeRule.mainClock.advanceTimeByFrame()
+            val visible = pictureBounds()
+            assertTrue(
+                "the return draws one picture at either the old or current row",
+                visible == original || visible == moved,
+            )
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.runOnIdle { assertTrue("the reflowed row completes the dismissal", dismissed) }
+        assertEquals(moved, pictureBounds())
     }
 
     private fun replyAction(): FocusedMessageAction =
@@ -165,13 +176,16 @@ class FocusedMessageLiftCoverageTest {
             onClick = { error("A command must not run while its preview is pending") },
         )
 
-    private fun mountLift(motionEnabled: Boolean = true) {
+    private fun mountLift(
+        motionEnabled: Boolean = true,
+        onDismiss: () -> Unit = {},
+    ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides motionEnabled) {
                 val press = remember { MessageBubblePressState() }
                 val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
                 val lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled) }
-                surface = rememberFocusedMessagePopupMotion(lift, onDismiss = {})
+                surface = rememberFocusedMessagePopupMotion(lift, onDismiss = onDismiss)
                 PrepareFocusedLift(lift, stackVisible = previewReady, hasPreview = true)
                 Box(Modifier.size(240.dp, 280.dp).background(Color.Black).testTag("lift-fixture")) {
                     Box(
