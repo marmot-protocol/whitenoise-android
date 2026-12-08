@@ -584,6 +584,7 @@ internal data class InstrumentedConversationFixture(
     val records: List<TimelineMessageRecordFfi>,
     val references: Map<String, MediaAttachmentReferenceFfi>,
     val idOffset: Int,
+    val messageIdFor: (Int) -> String = { index -> instrumentedMessageId(index, idOffset) },
 ) {
     val voiceMessageIds: List<String>
         get() = records.map(TimelineMessageRecordFfi::messageIdHex).filter(references::containsKey)
@@ -604,6 +605,7 @@ internal data class InstrumentedConversationFixture(
             idOffset = idOffset,
             plaintext = plaintext,
             media = null,
+            messageId = messageIdFor(records.size),
         )
 }
 
@@ -617,13 +619,14 @@ internal fun instrumentedConversationFixture(
     messageCount: Int = DEVICE_MESSAGE_COUNT,
     textFor: (Int) -> String = { index -> "message $index" },
     tokensFor: (String) -> MarkdownDocumentFfi = { EMPTY_INSTRUMENTED_DOCUMENT },
+    messageIdFor: (Int) -> String = { index -> instrumentedMessageId(index, idOffset) },
 ): InstrumentedConversationFixture {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val group = instrumentedGroup()
     val references =
         voiceIndices
             .associateWith { instrumentedVoiceReference(it, idOffset) }
-            .mapKeys { (index, _) -> instrumentedMessageId(index, idOffset) }
+            .mapKeys { (index, _) -> messageIdFor(index) }
     val records =
         List(messageCount) { index ->
             val plaintext = if (index in voiceIndices) "instrumented voice $index" else textFor(index)
@@ -631,8 +634,9 @@ internal fun instrumentedConversationFixture(
                 index = index,
                 idOffset = idOffset,
                 plaintext = plaintext,
-                media = references[instrumentedMessageId(index, idOffset)],
+                media = references[messageIdFor(index)],
                 contentTokens = tokensFor(plaintext),
+                messageId = messageIdFor(index),
             )
         }
     if (clearVoiceCacheOnCreate) {
@@ -729,6 +733,7 @@ internal fun instrumentedConversationFixture(
         records = records,
         references = references,
         idOffset = idOffset,
+        messageIdFor = messageIdFor,
     )
 }
 
@@ -1264,8 +1269,8 @@ internal fun instrumentedTimelineRecord(
     plaintext: String,
     media: MediaAttachmentReferenceFfi?,
     contentTokens: MarkdownDocumentFfi = EMPTY_INSTRUMENTED_DOCUMENT,
+    messageId: String = instrumentedMessageId(index, idOffset),
 ): TimelineMessageRecordFfi {
-    val messageId = instrumentedMessageId(index, idOffset)
     return TimelineMessageRecordFfi(
         agentItem = null,
         agentItemFirstEventMissing = false,

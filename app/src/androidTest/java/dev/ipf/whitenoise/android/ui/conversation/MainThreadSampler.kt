@@ -16,6 +16,8 @@ internal class MainThreadSampler(
     private val inclusiveApp = HashMap<String, Int>()
     private val inclusiveAll = HashMap<String, Int>()
     private val chains = HashMap<String, Int>()
+    private val recomposed = HashMap<String, Int>()
+    private val derivedReaders = HashMap<String, Int>()
     private var samples = 0
 
     @Volatile private var running = true
@@ -38,6 +40,17 @@ internal class MainThreadSampler(
         stack.firstOrNull { it.className.startsWith(APP) }?.let { deepestApp.bump(it.key()) }
         stack.map { "${it.className.substringAfterLast('.')}.${it.methodName}" }.toSet().forEach { inclusiveAll.bump(it) }
         chains.bump(stack.take(CHAIN).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
+        val scope = stack.indexOfFirst { it.className.endsWith("RecomposeScopeImpl") && it.methodName == "compose" }
+        if (scope > 0) {
+            val callee = stack[scope - 1].key()
+            val app = (scope - 1 downTo 0).firstOrNull { stack[it].className.startsWith(APP) }?.let { stack[it].key() }
+            recomposed.bump("$callee => $app")
+        }
+        val derived = stack.indexOfLast { it.className.endsWith("DerivedSnapshotState") }
+        if (derived >= 0) {
+            val reader = (derived + 1 until stack.size).firstOrNull { stack[it].className.startsWith(APP) }
+            derivedReaders.bump(reader?.let { stack[it].key() } ?: stack.getOrNull(derived + 1)?.key().orEmpty())
+        }
         stack.filter { it.className.startsWith(APP) }.map { "${it.className.removePrefix(APP)}.${it.methodName}" }.toSet().forEach { inclusiveApp.bump(it) }
     }
 
@@ -55,6 +68,8 @@ internal class MainThreadSampler(
             "inclusive_app=" + inclusiveApp.top(top + 15),
             "inclusive_all=" + inclusiveAll.top(top * 4),
             "chains=" + chains.top(top),
+            "recomposed=" + recomposed.top(top + 15),
+            "derived_readers=" + derivedReaders.top(top),
         )
 
     private fun StackTraceElement.key() = "${className.removePrefix(APP)}.$methodName:$lineNumber"

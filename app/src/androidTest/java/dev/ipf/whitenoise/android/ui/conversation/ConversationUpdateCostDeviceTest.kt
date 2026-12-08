@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -78,7 +79,7 @@ class ConversationUpdateCostDeviceTest {
                 idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
                 val index = fixture.records.size + arrival
                 val text = richText(index)
-                val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text))
+                val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), fixture.messageIdFor(index))
                 published = published + record
                 busy +=
                     mainCpuOver {
@@ -151,6 +152,7 @@ class ConversationUpdateCostDeviceTest {
                 messageCount = messageCount,
                 textFor = ::richText,
                 tokensFor = ::tokens,
+                messageIdFor = ::hashedMessageId,
             )
         try {
             fixture.awaitLoaded()
@@ -327,6 +329,13 @@ private fun richText(index: Int): String =
                 " and some *emphasis* and **strong** words, so inline styles and link spans are part of every layout."
         else -> "👍 nice one $index"
     }
+
+/** Event ids are hashes, so two ids differ within their first characters, as they do in a real conversation. */
+private fun hashedMessageId(index: Int): String =
+    MessageDigest
+        .getInstance("SHA-256")
+        .digest("update-cost:$index".toByteArray())
+        .joinToString("") { "%02x".format(it) }
 
 private fun List<Long>.median(): Long = percentile(50)
 
