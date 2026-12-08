@@ -24,6 +24,7 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ObserverModifierNode
 import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.invalidateSemantics
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -294,9 +295,9 @@ internal fun conversationUnderlayScaffoldPadding(
  * One node per row, with no composition reads: native scroll moves every row each frame and rows keep crossing the
  * reading band's edges, so a crossing updates only this row's semantics instead of recomposing the row.
  */
-internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineViewport): Modifier = this then TimelineReadingExposureElement(viewport)
+internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineViewport) = then(ExposureElement(viewport))
 
-private data class TimelineReadingExposureElement(
+private data class ExposureElement(
     val viewport: ConversationTimelineViewport,
 ) : ModifierNodeElement<TimelineReadingExposureNode>() {
     /** Attaches one row's exposure tracking. */
@@ -392,6 +393,9 @@ private class HiddenRowSemanticsNode :
     SemanticsModifierNode {
     override val shouldClearDescendantSemantics: Boolean
         get() = true
+
+    /** Delegating to an attached node does not invalidate semantics by itself; removing it does. */
+    override fun onAttach() = invalidateSemantics()
 
     override fun SemanticsPropertyReceiver.applySemantics() = hideFromAccessibility()
 }

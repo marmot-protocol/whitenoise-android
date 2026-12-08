@@ -40,7 +40,9 @@ internal fun confirmedOptimisticMessageKeys(
     projectedMessageIds: Set<String>,
 ): Set<String> {
     // Look each optimistic key up instead of re-keying every projected row, which a page holds hundreds of.
-    return optimisticKeys.filterTo(mutableSetOf()) { it.startsWith("msg:") && it.substring(4) in projectedMessageIds }
+    return optimisticKeys.filterTo(mutableSetOf()) { key ->
+        key.startsWith(MESSAGE_KEY_PREFIX) && key.removePrefix(MESSAGE_KEY_PREFIX) in projectedMessageIds
+    }
 }
 
 /**
@@ -180,3 +182,5 @@ internal fun retriedTimelineOrder(
     stored: ULong,
     freshOrder: () -> ULong,
 ): ULong = stored.takeIf { it != 0uL } ?: freshOrder()
+
+private const val MESSAGE_KEY_PREFIX = "msg:"

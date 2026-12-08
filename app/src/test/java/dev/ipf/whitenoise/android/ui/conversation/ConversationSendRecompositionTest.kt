@@ -119,8 +119,8 @@ class ConversationSendRecompositionTest {
 
     /**
      * An incoming message changes only the transcript. The screen body reads the timeline and runs once, but the
-     * composer, its pill and its attachment menu read nothing an arrival moves, so none of them may recompose; on device
-     * that composer pass was most of an arrival's main-thread cost.
+     * composer, its pill and its attachment menu read nothing an arrival moves, so none of them may recompose; on
+     * device that composer pass was most of an arrival's main-thread cost.
      */
     @Test
     fun incomingMessageRecomposesNoComposerAndOnlyTheNewRowAndItsNeighbour() {

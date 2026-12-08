@@ -468,16 +468,18 @@ class ConversationTailEntranceTest {
     private lateinit var shown: TailHarness
 
     /**
-     * Where the reader sees the row, even when clipped: its laid-out position plus the shift it is drawn at. The
+     * Where the reader sees the row, even when clipped: its reported position plus any shift applied only at draw
+     * time. During a send flight the shift moves the layer, so the reported position already carries it. The
      * mid-motion pixel check and screenshot hold the drawing to the same position.
      */
     private fun seenTop(tag: String): Float {
-        val laidOut =
+        val reported =
             composeRule
                 .onNodeWithTag(tag)
                 .fetchSemanticsNode()
                 .positionInRoot.y
-        return laidOut + tailEntranceDrawShift(shown.entrance, tag, shown.claimedId)
+        val claim = shown.claimedId
+        return if (claim == null) reported + tailEntranceDrawShift(shown.entrance, tag, claim) else reported
     }
 
     private val rowHeightPx: Float
