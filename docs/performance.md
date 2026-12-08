@@ -1556,8 +1556,12 @@ a fill: whenever a fill finishes or the window moves, each free slot takes the n
 still missing in the latest window, visible rows first, then two rows in the scroll direction for each row behind, up to eight rows fewer
 than the budget holds, and the worker parks once they are all held until the window moves. A row with nothing to show is
 retried when the rows change or avatar loading recovers. It reads the shared
-cache, then the account's display copy on disk, then MDK's stored bytes through the usual
-abandonable local decode, which also writes the display copy for the next start. It never
+cache, then the account's display copy on disk. Only the visible rows and the next twelve in
+that order go on to MDK's stored bytes through the usual abandonable local decode, which also
+writes the display copy for the next start: each new group picture starts its own sandboxed
+decoder (about 0.5 s on a Pixel), so a long list would otherwise start hundreds of them after a
+cold start. A farther row with no copy in memory or on disk waits until the viewport comes
+near it, and can show late once the first time a fling reaches it. It never
 acquires a missing picture; rows still request those when they are visible. Rows read the tier
 synchronously when they compose, including rows the list composes ahead of the viewport, and
 adopt pixels the worker publishes while they wait. The copy only covers frames until the row's
@@ -1565,8 +1569,9 @@ own load brings the full decode, which a visible row still runs as before, so th
 header and other surfaces opened from the row find full pixels in the shared cache. A row-sized
 copy never stands in for them (`ChatRowAvatarFullPixelsTest`).
 
-`ChatListScrollAvatarCoverageTest` drags and flings the real chat list with every MDK read
-held and the display copies on disk retired once the rows are prepared, and checks each visible
+`ChatListScrollAvatarCoverageTest` scrolls through the real chat list once so every row
+decodes, then drags and flings it with every MDK read held and the display copies on disk
+retired, and checks each visible
 row frame for that row's own colour, including rows dimmed by the list's edge fade. A row
 counts from the frame 24 px of it are on screen, when its avatar first shows through the edge
 fade. Each row's picture has its own hue, and `distinctRowColors` checks that no row's colour

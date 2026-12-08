@@ -135,6 +135,30 @@ class ChatRowAvatarResidencyTest {
         }
 
     @Test
+    fun aFarRowWithNoStoredCopyDecodesOnlyOnceItNearsTheViewport() =
+        runTest {
+            val rows = (0 until ROWS).toList()
+            val windows =
+                MutableStateFlow<ChatRowAvatarWindow<Int>?>(ChatRowAvatarWindow(rows, 0, 3, forward = true))
+            val attempts = mutableListOf<Int>()
+            // Rows from 20 on have nothing in memory or on disk, so only a decode could fill them.
+            residency(windows, attempts, edge = SMALL_EDGE, stored = { it < 20 })
+            runCurrent()
+            runCurrent()
+
+            assertTrue("rows with a stored copy fill past the decode range", (0 until 20).all { held(it) })
+            assertEquals("far rows without one wait instead of decoding", emptyList<Int>(), (20 until ROWS).filter(::held))
+            assertEquals("a waiting row is tried once", (20 until ROWS).toList(), attempts.filter { it >= 20 })
+
+            windows.value = ChatRowAvatarWindow(rows, 24, 27, forward = true)
+            runCurrent()
+
+            assertTrue("rows near the new viewport decode", (20..35).all(::held))
+            assertEquals("rows still far keep waiting", emptyList<Int>(), (36 until ROWS).filter(::held))
+            assertEquals((36 until ROWS).toList(), attempts.filter { it >= 36 })
+        }
+
+    @Test
     fun theWorkerStopsOnceItsOwnerHasGone() =
         runTest {
             val rows = (0 until ROWS).toList()
@@ -158,22 +182,33 @@ class ChatRowAvatarResidencyTest {
         attempts: MutableList<Int>,
         owns: () -> Boolean = { true },
         publish: (Int) -> Boolean = { true },
+        edge: Int = EDGE,
+        stored: (Int) -> Boolean = { true },
         read: suspend (Int) -> Unit = {},
     ) = backgroundScope.launch {
-        keepRowAvatarsResident(windows, EDGE, owns, ::key) { window, index, key, epoch ->
+        keepRowAvatarsResident(windows, edge, owns, ::key) { window, index, key, start ->
             val row = window.rows[index]
             attempts += row
             read(row)
-            publish(row) && owns() && ChatRowAvatarPixels.put(key, image(), EDGE, epoch)
+            when {
+                !start.mayDecode && !stored(row) -> RowFill.DEFERRED
+                publish(row) && owns() && ChatRowAvatarPixels.put(key, image(edge), edge, start.epoch) -> RowFill.FILLED
+                else -> RowFill.MISSING
+            }
         }
     }
 
     private fun key(row: Int) = "${STORED_AVATAR_KEY_PREFIX}acct:row$row@1"
 
-    private fun image() = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).asImageBitmap()
+    private fun held(row: Int) = ChatRowAvatarPixels.contains(key(row), SMALL_EDGE)
+
+    private fun image(edge: Int = EDGE) = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888).asImageBitmap()
 
     private companion object {
         const val EDGE = 512
+
+        // Small enough that the tier holds every row of the list.
+        const val SMALL_EDGE = 64
         const val ROWS = 40
     }
 }

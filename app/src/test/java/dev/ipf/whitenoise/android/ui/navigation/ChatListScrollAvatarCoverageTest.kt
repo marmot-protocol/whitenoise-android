@@ -15,6 +15,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.SavedStateHandle
@@ -89,6 +90,10 @@ class ChatListScrollAvatarCoverageTest {
     /** After the list settles, every MDK read is held: only pixels already prepared in memory or on disk can show. */
     @Test
     fun settledFlingWithHeldReads() = measure("settled_held", Settle.TIMED, holdAfterSettle = true)
+
+    /** As [settledFlingWithHeldReads], after the list was scrolled through once, as by a user who has seen every row. */
+    @Test
+    fun seenListFlingWithHeldReads() = measure("seen_held", Settle.PREPARED, holdAfterSettle = true)
 
     /** Fling right after the list opens while reads answer with a realistic local delay. */
     @Test
@@ -196,6 +201,15 @@ class ChatListScrollAvatarCoverageTest {
             Settle.PREPARED -> {
                 val edge = CHAT_ROW_AVATAR_SIZE.value.roundToInt()
                 val keys = fixture.rows.map { checkNotNull(asset(it.groupIdHex).cacheKey(ACCOUNT)) }
+                // Only rows near the viewport decode, so first scroll through the list once, as a user who has seen
+                // every row has, letting each stretch decode before moving on.
+                val list = rule.onNodeWithTag("chats.list")
+                for (index in keys.indices step PREPARE_STEP_ROWS) {
+                    list.performScrollToIndex(index)
+                    val reached = keys.take(index + PREPARE_STEP_ROWS)
+                    rule.waitUntil(LOAD_TIMEOUT_MS) { reached.all { ChatRowAvatarPixels.contains(it, edge) } }
+                }
+                list.performScrollToIndex(0)
                 rule.waitUntil(LOAD_TIMEOUT_MS) { keys.all { ChatRowAvatarPixels.contains(it, edge) } }
             }
         }
@@ -418,6 +432,7 @@ class ChatListScrollAvatarCoverageTest {
         const val DRAG_FRAMES = 8
         const val GATE_ROWS = 40
         const val GATE_SWIPES = 4
+        const val PREPARE_STEP_ROWS = 8
         const val EVAL_ROWS = 120
         const val EVAL_SWIPES = 12
         const val SOURCE_EDGE = 512
