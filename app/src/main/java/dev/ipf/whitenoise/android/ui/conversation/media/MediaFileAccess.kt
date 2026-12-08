@@ -5,6 +5,7 @@ import android.util.Log
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
@@ -155,7 +156,7 @@ internal suspend fun loadTextReaderBytes(
     mine: Boolean,
 ): ByteArray {
     val source = attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine)
-    return source.use { readForTextReader(it) }
+    return source.useClosingOffMain { readForTextReader(it) }
 }
 
 /**

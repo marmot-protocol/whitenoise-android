@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,7 +33,10 @@ internal suspend fun resolveAttachmentCacheAvailability(
  * that declaration without being copied into a lease first. The lease is closed whether the copy completes, fails
  * or is cancelled. [onCacheMiss] admits caller-owned durable work only after every retained source misses.
  */
-@Suppress("LongParameterList") // Byte budget, durable intent and miss-only admission are independent controls.
+@Suppress(
+    "LongParameterList",
+    "MissingUseCall",
+) // Byte budget, durable intent and miss-only admission are independent; useClosingOffMain closes the source.
 internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
     request: AttachmentTransferRequest,
     reference: MediaAttachmentReferenceFfi,
@@ -48,7 +52,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         persistInteractiveIntent = persistInteractiveIntent,
         nativeReadBudget = maxBytes,
         onCacheMiss = onCacheMiss,
-    ).use { source -> source.readWithin(maxBytes) }
+    ).useClosingOffMain { source -> source.readWithin(maxBytes) }
 
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.

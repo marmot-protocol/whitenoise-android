@@ -12,6 +12,8 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceReviewRecoveryMarker
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberVoiceReviewRecoveryMarker
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertFalse
@@ -72,7 +74,8 @@ class ConversationVoiceCaptureBindingTest {
             scope.testScheduler.runCurrent() // The first bind's recovery finishes before membership changes.
             old = current
             canSend.value = false
-            owner.onTargetRemoved(key.accountRef, key.groupIdHex)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { owner.onTargetRemoved(key.accountRef, key.groupIdHex) }
+            scope.testScheduler.runCurrent() // The removed chat's files are deleted on the IO dispatcher.
         }
 
         compose.runOnIdle {
