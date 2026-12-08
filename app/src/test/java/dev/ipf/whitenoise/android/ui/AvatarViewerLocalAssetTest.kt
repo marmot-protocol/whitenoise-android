@@ -247,7 +247,9 @@ class AvatarViewerLocalAssetTest {
                     if (decoded != null) published = AvatarViewerImageState.Ready(byteArrayOf(1), decoded)
                 }
             runCurrent()
-            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val started = entered.await(5, TimeUnit.SECONDS)
+            if (!started) release.countDown()
+            assertTrue("decoder never started", started)
             pending.cancel()
             release.countDown()
             pending.cancelAndJoin()
