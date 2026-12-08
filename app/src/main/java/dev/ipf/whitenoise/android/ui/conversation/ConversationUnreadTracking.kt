@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,7 +21,7 @@ import dev.ipf.whitenoise.android.state.reconcileConversationUnreadJump
  * them while composing: a send moves the anchor, then the badge, then the jump target, and each of those reads in
  * the screen body recomposed the whole conversation once more.
  *
- * [projectionUnread] is the live chat-list row's unread count when one was available, and [nearBottom] whether the
+ * [projectionUnread] is the live chat-list row's unread count when one was available, and [nearBottomState] whether the
  * reader is at the newest edge, which retires the current unread stack.
  */
 @Composable
@@ -31,7 +32,7 @@ internal fun ConversationUnreadTracking(
     timelineViewport: ConversationTimelineViewport,
     trailingRowCount: Int,
     initialTimelineAnchored: Boolean,
-    nearBottom: Boolean,
+    nearBottomState: State<Boolean>,
     projectionUnread: Int?,
     readAnchor: MutableState<String?>,
     badge: MutableState<ConversationUnreadBadge>,
@@ -61,6 +62,7 @@ internal fun ConversationUnreadTracking(
     // two-stage jump target, so the jump target waits for the first reconciliation.
     val badgeUi = badge.value.uiState(initialTimelineAnchored)
     val currentJump = unreadJump.value
+    val nearBottom by nearBottomState
     LaunchedEffect(
         controller,
         initialTimelineAnchored,

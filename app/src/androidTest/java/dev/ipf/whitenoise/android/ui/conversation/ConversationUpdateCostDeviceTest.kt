@@ -57,7 +57,10 @@ class ConversationUpdateCostDeviceTest {
     private val messageCount = arguments.getString("update_cost_messages")?.toInt() ?: DEFAULT_MESSAGES
     private val arrivals = arguments.getString("update_cost_arrivals")?.toInt() ?: DEFAULT_ARRIVALS
     private val swipes = arguments.getString("update_cost_swipes")?.toInt() ?: DEFAULT_SWIPES
-    private val profile = arguments.getString("update_cost_profile") == "true"
+    // "true" samples the main thread and times composable bodies; "sampler" samples only, without the tracer's own
+    // per-body cost skewing the stacks.
+    private val profileMode = arguments.getString("update_cost_profile")
+    private val profile = profileMode == "true" || profileMode == "sampler"
 
     private fun <T> profiled(
         case: String,
@@ -65,16 +68,16 @@ class ConversationUpdateCostDeviceTest {
     ): T {
         if (!profile) return block()
         val sampler = MainThreadSampler()
-        val compositions = CompositionProfile()
+        val compositions = if (profileMode == "true") CompositionProfile() else null
         val result =
             try {
                 block()
             } finally {
-                compositions.close()
+                compositions?.close()
                 sampler.close()
             }
         sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
-        compositions.summary().forEachIndexed { index, line -> report("${case}_compose$index", line) }
+        compositions?.summary()?.forEachIndexed { index, line -> report("${case}_compose$index", line) }
         return result
     }
 

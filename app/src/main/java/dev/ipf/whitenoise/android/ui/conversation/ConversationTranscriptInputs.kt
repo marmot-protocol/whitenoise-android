@@ -72,7 +72,8 @@ internal data class ConversationMessageListInputs(
     val stickyDayLabelState: State<String>,
     val unreadMentionCountState: State<Int>,
     val unreadMentionJump: ConversationUnreadMentionJump,
-    val nearBottom: Boolean,
+    // Read only by the jump controls, so crossing the newest edge leaves the list and its rows alone.
+    val nearBottomState: State<Boolean>,
     val viewportRestorationOwner: ConversationViewportRestorationOwner,
     val unreadIncomingCountState: State<Int>,
     val unreadJump: MutableState<ConversationUnreadJumpState>,

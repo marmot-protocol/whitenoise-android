@@ -131,7 +131,7 @@ class ConversationSendRecompositionTest {
                 receive(2)
                 settle(40)
             }
-        assertTrue("screen re-run: $counts", counts.exactly(CONVERSATION_SCREEN) <= 1)
+        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
         assertEquals("composer re-run: $counts", 0, counts.of("composer.ComposerBar"))
         assertEquals("composer pill re-run: $counts", 0, counts.of("composer.ComposerPill"))
         assertEquals("attachment menu re-run: $counts", 0, counts.of("composer.ComposerAttachmentMenu"))
@@ -140,12 +140,12 @@ class ConversationSendRecompositionTest {
     }
 
     /**
-     * Scrolling moves only the list. The screen body may run once, when the view leaves the live tail, and the composer
-     * reads nothing a scroll offset moves; on device their passes were a third of each scrolled frame's main-thread
-     * work.
+     * Scrolling moves only the list. Leaving the live tail flips the near-bottom flag, which only the jump control and
+     * the unread tracking read, so neither the screen body nor the composer runs; on device their passes were a third
+     * of each scrolled frame's main-thread work.
      */
     @Test
-    fun scrollingRecomposesTheScreenAtMostOnceAndNeverTheComposer() {
+    fun scrollingRecomposesNeitherTheScreenNorTheComposer() {
         mountAtLiveTail()
         settle(20)
         val counts =
@@ -153,7 +153,7 @@ class ConversationSendRecompositionTest {
                 composeRule.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(durationMillis = 500) }
                 settle(40)
             }
-        assertTrue("screen re-run: $counts", counts.exactly(CONVERSATION_SCREEN) <= 1)
+        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
         assertEquals("composer re-run: $counts", 0, counts.of("composer.ComposerBar"))
         assertEquals("composer pill re-run: $counts", 0, counts.of("composer.ComposerPill"))
     }

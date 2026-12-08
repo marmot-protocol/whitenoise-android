@@ -874,8 +874,9 @@ internal fun ConversationScreen(
             appState = appState,
         )
     val renderedSize = renderedTimeline.size
-    val nearBottom =
-        rememberConversationNearBottom(
+    // Held, not read: the unread tracking and the jump control read it, so crossing the newest edge recomposes them.
+    val nearBottomState =
+        rememberConversationNearBottomState(
             listState = listState,
             timelineViewport = timelineViewport,
             renderedTimelineSize = renderedSize,
@@ -998,7 +999,7 @@ internal fun ConversationScreen(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
-        nearBottom = nearBottom,
+        nearBottomState = nearBottomState,
         projectionUnread = projectionUnread,
         readAnchor = readAnchor,
         badge = unreadBadge,
@@ -2653,7 +2654,7 @@ internal fun ConversationScreen(
                     stickyDayLabelState = stickyDayLabelState,
                     unreadMentionCountState = unreadMentions.count,
                     unreadMentionJump = unreadMentionJump,
-                    nearBottom = nearBottom,
+                    nearBottomState = nearBottomState,
                     viewportRestorationOwner = viewportRestorationOwner,
                     unreadIncomingCountState = unreadIncomingCountState,
                     unreadJump = unreadJump,

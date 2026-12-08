@@ -2,8 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.PendingAttachment
@@ -235,16 +235,28 @@ internal fun rememberConversationNearBottom(
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
 ): Boolean {
-    val nearBottom by
-        remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport) {
-            derivedStateOf {
-                isNearBottom(
-                    listState,
-                    renderedTimelineSize,
-                    trailingRowCount,
-                    timelineViewport,
-                )
-            }
-        }
-    return nearBottom
+    val state = rememberConversationNearBottomState(listState, renderedTimelineSize, trailingRowCount, timelineViewport)
+    return state.value
 }
+
+/**
+ * The near-bottom flag as state, so the screen can hand it to the controls that show it without reading it: a
+ * scroll across the newest edge then recomposes those controls, not the whole conversation.
+ */
+@Composable
+internal fun rememberConversationNearBottomState(
+    listState: LazyListState,
+    renderedTimelineSize: Int,
+    trailingRowCount: Int = 0,
+    timelineViewport: ConversationTimelineViewport? = null,
+): State<Boolean> =
+    remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport) {
+        derivedStateOf {
+            isNearBottom(
+                listState,
+                renderedTimelineSize,
+                trailingRowCount,
+                timelineViewport,
+            )
+        }
+    }

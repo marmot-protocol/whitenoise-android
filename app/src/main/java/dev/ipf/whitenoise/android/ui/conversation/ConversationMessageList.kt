@@ -324,7 +324,6 @@ private fun ConversationTimelineListRow(
 /** The resume, retry, mention and newest jump controls stacked over the bottom of the message list. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
-@NonRestartableComposable
 private fun BoxScope.ConversationJumpControls(
     transcript: ConversationTranscriptInputs,
     overlayPadding: Dp,
@@ -336,7 +335,7 @@ private fun BoxScope.ConversationJumpControls(
     val renderedTimeline = list.renderedTimeline
     val unreadMentionCount by list.unreadMentionCountState
     val unreadMentionJump = list.unreadMentionJump
-    val nearBottom = list.nearBottom
+    val nearBottom by list.nearBottomState
     val viewportRestorationOwner = list.viewportRestorationOwner
     val unreadIncomingCount by list.unreadIncomingCountState
     var unreadJumpState by list.unreadJump
