@@ -31,6 +31,15 @@ internal object ConversationWidgets {
     private val refreshEpoch = AtomicLong()
 
     /**
+     * Held while a refresh confirms it is current and draws, and while a redaction supersedes it and blanks, so a
+     * refresh running off Main can never draw rows after the blanking that replaced it.
+     */
+    private val drawLock = Any()
+
+    /** What each placed widget last showed, to skip a redraw of identical content. Guarded by [drawLock]. */
+    private val shown = HashMap<Int, ShownWidget>()
+
+    /**
      * Keeps the placed widgets in step with [state] for the life of the process: screen-off and unlock broadcasts
      * blank them, a privacy change blanks them at once and refreshes, and settled row changes redraw them.
      */
@@ -70,30 +79,43 @@ internal object ConversationWidgets {
 
     /** Blanks every placed widget at once and supersedes any refresh still in flight. */
     fun redact(context: Context) {
-        refreshEpoch.incrementAndGet()
-        redactWidgets(context, AppWidgetManager.getInstance(context), placedWidgetIds(context))
+        val ids = placedWidgetIds(context)
+        synchronized(drawLock) {
+            refreshEpoch.incrementAndGet()
+            redactWidgets(context, AppWidgetManager.getInstance(context), ids)
+        }
     }
 
     /**
      * Redraws every placed widget from native rows. With no widget placed it returns before any account lookup or
      * saved-choice read, and a cold, locked or failing runtime only blanks the rows, which needs no saved choice.
      * A privacy change blanks the rows before anything is read, so no slow read can leave stale rows showing.
+     * Every [AppWidgetManager] call runs off Main, and a widget whose rows are unchanged is not pushed again.
      */
     suspend fun refresh(
         context: Context,
         state: WhiteNoiseAppState?,
         redactFirst: Boolean = true,
-    ) = withContext(Dispatchers.Main) {
+    ) = withContext(Dispatchers.IO) {
         val ids = placedWidgetIds(context)
-        if (ids.isEmpty()) return@withContext
+        if (ids.isEmpty()) {
+            synchronized(drawLock) { shown.clear() }
+            return@withContext
+        }
         val manager = AppWidgetManager.getInstance(context)
-        val epoch = refreshEpoch.incrementAndGet()
-        if (redactFirst) redactWidgets(context, manager, ids)
+        // Refreshes overlap off Main, so taking the epoch and blanking are one step: a later refresh's draw always
+        // lands after this blanking, never before it.
+        val epoch =
+            synchronized(drawLock) {
+                shown.keys.retainAll(ids.toSet())
+                refreshEpoch.incrementAndGet().also { if (redactFirst) redactWidgets(context, manager, ids) }
+            }
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val generation = state?.runtimeGeneration
         val accounts = availableAccounts(state, keyguard)
         if (state == null || generation == null || accounts == null) {
-            redactWidgets(context, manager, ids)
+            // Blanks only while this refresh still owns the widgets, so a newer refresh's draw is never erased.
+            synchronized(drawLock) { if (refreshEpoch.get() == epoch) redactWidgets(context, manager, ids) }
             return@withContext
         }
         val refresh =
@@ -114,7 +136,12 @@ internal object ConversationWidgets {
         manager: AppWidgetManager,
         ids: IntArray,
     ) {
-        ids.forEach { id -> manager.updateAppWidget(id, conversationWidgetViews(context, id, emptyList(), null)) }
+        synchronized(drawLock) {
+            ids.forEach { id ->
+                shown.remove(id)
+                manager.updateAppWidget(id, conversationWidgetViews(context, id, emptyList(), null))
+            }
+        }
     }
 
     /** Account labels the widget may read, or null when locked, slow or failing. Cancellation propagates. */
@@ -151,14 +178,18 @@ internal object ConversationWidgets {
         if (!refreshContextCurrent(refresh)) return
         if (choice == null || !canRefresh(id, choice, refresh)) {
             // Forgetting a departed choice suspends, and a newer refresh may have drawn this widget meanwhile.
-            if (refreshContextCurrent(refresh)) redactWidgets(context, refresh.manager, intArrayOf(id))
+            synchronized(drawLock) {
+                if (refreshContextCurrent(refresh)) redactWidgets(context, refresh.manager, intArrayOf(id))
+            }
             return
         }
         val accounts = refresh.accounts
         val result = readWidgetRows(refresh.state, choice, accounts)
         currentCoroutineContext().ensureActive()
-        if (result == null && refreshEpoch.get() == refresh.epoch) {
-            redactWidgets(context, refresh.manager, intArrayOf(id))
+        if (result == null) {
+            synchronized(drawLock) {
+                if (refreshEpoch.get() == refresh.epoch) redactWidgets(context, refresh.manager, intArrayOf(id))
+            }
         }
         if (result != null && refreshCurrent(id, choice, refresh)) {
             val height =
@@ -168,28 +199,38 @@ internal object ConversationWidgets {
                 )
             val rows = selectConversationWidgetRows(choice, accounts, true, result, height / WIDGET_ROW_HEIGHT_DP)
             context.prepareEmojiLabels(rows.map { it.title })
-            if (refreshCurrent(id, choice, refresh)) {
-                refresh.manager.updateAppWidget(id, conversationWidgetViews(context, id, rows, choice))
-            }
+            if (refreshCurrent(id, choice, refresh)) draw(context, id, ShownWidget(choice, rows), refresh)
         }
     }
 
-    /**
-     * True when [choice]'s account is still listed and the app is unlocked. A choice whose account left is forgotten
-     * only while it is still the saved one, so a read that finished late never erases a newer choice.
-     */
-    private suspend fun canRefresh(
+    /** The epoch a refresh started now would carry, for tests that build a [WidgetRefresh] by hand. */
+    @VisibleForTesting
+    internal fun currentEpoch(): Long = refreshEpoch.get()
+
+    /** Pushes [content] unless it is what [id] already shows; the final currency check and the draw are atomic. */
+    @VisibleForTesting
+    internal fun draw(
+        context: Context,
         id: Int,
-        choice: ConversationWidgetChoice,
+        content: ShownWidget,
         refresh: WidgetRefresh,
-    ): Boolean {
-        val available = choice.account in refresh.accounts
-        val unlocked = widgetUnlocked(refresh.state, refresh.keyguard)
-        if (unlocked && !available) refresh.store.forget(id, choice)
-        return available && unlocked
+    ) = synchronized(drawLock) {
+        if (!refreshContextCurrent(refresh) || !widgetUnlocked(refresh.state, refresh.keyguard)) return@synchronized
+        val configuration = context.resources.configuration
+        val drawn = content.copy(appearance = "${configuration.locales.toLanguageTags()}/${configuration.uiMode}")
+        if (shown[id] == drawn) return@synchronized
+        refresh.manager.updateAppWidget(id, conversationWidgetViews(context, id, content.rows, content.choice))
+        shown[id] = drawn
     }
 
-    /** Rereads the saved choice off Main, then checks on Main that nothing newer owns widget [id]. */
+    /** The saved choice and rows a widget was last drawn with, and the locales and night mode it was drawn in. */
+    internal data class ShownWidget(
+        val choice: ConversationWidgetChoice,
+        val rows: List<ConversationWidgetRow>,
+        val appearance: String = "",
+    )
+
+    /** Rereads the saved choice off Main, then checks that nothing newer owns widget [id]. */
     private suspend fun refreshCurrent(
         id: Int,
         choice: ConversationWidgetChoice,
@@ -209,21 +250,6 @@ internal object ConversationWidgets {
         return sameRuntime && sameAccounts
     }
 
-    private suspend fun readWidgetRows(
-        state: WhiteNoiseAppState,
-        choice: ConversationWidgetChoice,
-        accounts: Set<String>,
-    ): List<ConversationWidgetRow>? =
-        try {
-            withTimeout(WIDGET_READ_TIMEOUT_MS) { loadRows(state, choice, accounts) }
-        } catch (_: TimeoutCancellationException) {
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-
     @VisibleForTesting
     internal data class WidgetRefresh(
         val manager: AppWidgetManager,
@@ -235,7 +261,8 @@ internal object ConversationWidgets {
         val generation: Int,
     )
 
-    private suspend fun loadRows(
+    /** Reads [choice]'s rows from native chat-list windows, closing every window it opens. */
+    internal suspend fun loadRows(
         state: WhiteNoiseAppState,
         choice: ConversationWidgetChoice,
         accounts: Set<String>,
@@ -252,6 +279,36 @@ internal object ConversationWidgets {
             }
         }
 }
+
+/**
+ * True when [choice]'s account is still listed and the app is unlocked. A choice whose account left is forgotten
+ * only while it is still the saved one, so a read that finished late never erases a newer choice.
+ */
+private suspend fun canRefresh(
+    id: Int,
+    choice: ConversationWidgetChoice,
+    refresh: ConversationWidgets.WidgetRefresh,
+): Boolean {
+    val available = choice.account in refresh.accounts
+    val unlocked = widgetUnlocked(refresh.state, refresh.keyguard)
+    if (unlocked && !available) refresh.store.forget(id, choice)
+    return available && unlocked
+}
+
+private suspend fun readWidgetRows(
+    state: WhiteNoiseAppState,
+    choice: ConversationWidgetChoice,
+    accounts: Set<String>,
+): List<ConversationWidgetRow>? =
+    try {
+        withTimeout(WIDGET_READ_TIMEOUT_MS) { ConversationWidgets.loadRows(state, choice, accounts) }
+    } catch (_: TimeoutCancellationException) {
+        null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
 /** The ids of every conversation widget on the launcher, a Binder call that any thread may make. */
 internal fun placedWidgetIds(context: Context): IntArray =

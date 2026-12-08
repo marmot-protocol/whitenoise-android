@@ -156,13 +156,15 @@ Page ==
     /\ UNCHANGED <<distance, latest, wanted, busy, returned, reached, result,
                    Budget, retPc, ghostReturnAfterTakeover, ghostWaitAfterTakeover>>
 
-\* `if (busyWaits++ == BUSY || !awaitPageInFlight()) break`
+\* `if (busyWaits++ == BUSY || !awaitPageInFlight()) break`, where the walk
+\* reads stillWanted() before it waits (#4918).
 Busy ==
     /\ pc = "Busy"
     /\ busy' = busy + 1
     /\ IF busy = BusyWaits
           THEN pc' = "Final" /\ UNCHANGED ghostWaitAfterTakeover
           ELSE IF page = "none" \/ Mutant = "noAwait"
+                  \/ (~wanted /\ Mutant # "waitAfterTakeover")
                   THEN pc' = "Final" /\ UNCHANGED ghostWaitAfterTakeover
                   ELSE /\ pc' = "AwaitWait"
                        /\ ghostWaitAfterTakeover' = (ghostWaitAfterTakeover \/ ~wanted)
@@ -353,8 +355,7 @@ NoSilentDrop ==
 TruthfulResultUnbounded == (pc = "Done" /\ result) => distance = 0
 TruthfulResult == (wanted /\ returnFails = 0) => TruthfulResultUnbounded
 
-\* The walk waits out pages only while its owner still wants it (the doc
-\* comment on loadToNewestEdge). Checked separately: see README.md.
+\* #4918: a walk whose reader took over does not wait for a page in flight.
 NoWaitAfterTakeover == ~ghostWaitAfterTakeover
 
 \* Every walk ends.

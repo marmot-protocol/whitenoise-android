@@ -6,7 +6,7 @@
       {
         "surface": "Widget refresh does nothing with no placed widget and only blanks rows without a usable account",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
-        "anchor": "if (ids.isEmpty()) return@withContext",
+        "anchor": "if (ids.isEmpty()) {",
         "test_ids": [
           "SET-035"
         ]

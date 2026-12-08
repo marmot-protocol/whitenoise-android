@@ -8,7 +8,6 @@ Checks, all with TLC from the pinned tla2tools jar:
 * the unbounded no-drop contract fails, documenting the busy-wait bound;
 * each re-injected historical defect (Mutant) violates its property;
 * each reachability witness is reached, so no property holds vacuously;
-* the known finding NoWaitAfterTakeover is still violated (see README.md).
 
 The fair model's state graph, reduced to the points where the walk is
 suspended, is written gzipped to the test resources. Once the walk is done
@@ -58,7 +57,8 @@ EXPECTED_FAILURES = [
     ("mutant noLoadCheck", {"Mutant": '"noLoadCheck"'}, "NoPageAfterTakeover", "NoPageAfterTakeover"),
     ("mutant noGuardRecheck", {"Mutant": '"noGuardRecheck"'}, "NoReturnAfterTakeover",
      "NoReturnAfterTakeover"),
-    ("finding: waits after takeover", {}, "NoWaitAfterTakeover", "NoWaitAfterTakeover"),
+    ("mutant waitAfterTakeover (before #4918)", {"Mutant": '"waitAfterTakeover"'}, "NoWaitAfterTakeover",
+     "NoWaitAfterTakeover"),
 ] + [
     (f"witness {w}", {}, w, w)
     for w in ["WitnessBusyWait", "WitnessQueuedTakeover", "WitnessPageTakeover",

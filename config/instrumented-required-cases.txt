@@ -54,6 +54,11 @@ dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenC
 dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#updateTheLauncherDidNotAcceptIsReportedWhileDynamicShortcutIsStillRemoved
 dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#acceptedUpdateCarriesGenericLabelAndRemovesShortcutFromRealInventory
 
+# Direct Share skips an unchanged list and republishes once the window lapses (#4905).
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#unchangedListInsideTheWindowWritesNothing
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#changedListInsideTheWindowPublishesAtOnce
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#droppedShortcutReturnsOnceTheWindowLapses
+
 # Compose alignment-only placement must survive pooled lazy-item reuse (#2647).
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#baselineQueryDuringReusedItemMeasurementDoesNotPlaceChildrenForReal
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#lookaheadBaselineQueryDuringReuseKeepsRectListConsistent

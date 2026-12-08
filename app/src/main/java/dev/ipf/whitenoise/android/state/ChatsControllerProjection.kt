@@ -24,14 +24,16 @@ internal fun ChatsController.foldGroup(
     // record stream agreeing with it.
     val folded = if (fromSubscription) withRetainedName(record) else record
     appState.releaseEvictedCapture(accountRef, groupRecordsById[record.groupIdHex], folded)
-    groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
+    // An identical record from the stream would only copy the whole account map and re-run the projection.
+    val unchanged = fromSubscription && groupRecordsById[record.groupIdHex] == folded
+    if (!unchanged) groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
     if (fromSubscription) {
         // Local projections can combine a roster's LEFT with an older leave-request flag.
         syncVoiceTranscriptionMembership(folded)
         chatRowsByGroup[chatRowKey(record.groupIdHex)]?.let { settleInvitationFromMdk(it) }
     }
-    if (invalidateMembers) invalidateMemberCacheForGroup(record.groupIdHex)
-    scheduleRecompute()
+    val invalidated = invalidateMembers && invalidateMemberCacheForGroup(record.groupIdHex)
+    if (!unchanged || invalidated) scheduleRecompute()
 }
 
 /** Restores the account's group projection, including groups outside the retained chat windows. */
