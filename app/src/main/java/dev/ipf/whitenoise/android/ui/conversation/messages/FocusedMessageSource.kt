@@ -205,8 +205,10 @@ internal fun rememberFocusedMessageCapture(
     if (hasMedia && recording != null) CaptureNaturalMedia(source, recording)
     val compactMedia = source.mediaPicture != null
     val mediaPass = if (compactMedia) rememberGraphicsLayer() else null
-    val mediaLayer = if (hasMedia && source.mediaCaptureComplete) rememberGraphicsLayer() else null
-    var mediaReady by remember(mediaLayer) { mutableStateOf(false) }
+    val mediaLayer = if (hasMedia) rememberGraphicsLayer() else null
+    // Capture the natural layer on the first draw so a failed bitmap capture can still open the menu.
+    // A successful capture needs a new draw at the compact measurement before the menu can open.
+    var mediaReady by remember(mediaLayer, compactMedia) { mutableStateOf(false) }
     val windowWidth =
         LocalWindowInfo.current.containerSize.width
             .takeIf { it > 0 } ?: Int.MAX_VALUE
@@ -233,7 +235,7 @@ internal fun rememberFocusedMessageCapture(
         anchorModifier = anchor.drawWithContent { source.draw(this, original, mediaPass) },
         mediaModifier = mediaModifier,
         mediaLayer = mediaLayer,
-        mediaReady = mediaReady,
+        mediaReady = source.mediaCaptureComplete && mediaReady,
     )
 }
 

@@ -45,6 +45,7 @@ class FocusedMessageLiftCoverageTest {
     private var previewReady by mutableStateOf(false)
     private var sourceTop by mutableStateOf(220.dp)
     private lateinit var surface: PopupSurfaceMotion
+    private lateinit var source: FocusedMessageSource
 
     /** Sample the drawn pixels at the source, on the way to the menu, at rest, and on the way back. */
     @Test
@@ -128,11 +129,13 @@ class FocusedMessageLiftCoverageTest {
     /** Reduced motion snaps at both ends and still returns a drawn source to the transcript. */
     @Test
     fun reducedMotionSnapsToTheMenuAndReturnsToTheSource() {
-        mountLift(motionEnabled = false)
+        var dismissed = false
+        mountLift(motionEnabled = false, onDismiss = { dismissed = true })
         val original = pictureBounds()
-        composeRule.runOnIdle { previewReady = true }
+        openSettledPreview()
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
         composeRule.runOnIdle { surface.dismiss() }
+        composeRule.waitUntil { dismissed }
         assertEquals(original, pictureBounds())
     }
 
@@ -143,7 +146,7 @@ class FocusedMessageLiftCoverageTest {
         mountLift(onDismiss = { dismissed = true })
         val original = pictureBounds()
         val moved = IntRect(28, 168, 88, 198)
-        composeRule.runOnIdle { previewReady = true }
+        openSettledPreview()
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
 
         composeRule.mainClock.autoAdvance = false
@@ -166,6 +169,17 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(moved, pictureBounds())
     }
 
+    /** Let the popup's first real draw hand off ownership before sampling a settled menu. */
+    private fun openSettledPreview() {
+        composeRule.runOnIdle { previewReady = true }
+        val fixture = composeRule.onNodeWithTag("lift-fixture")
+        composeRule.waitUntil {
+            fixture.captureToImage()
+            !source.drawnInTranscript
+        }
+        composeRule.waitForIdle()
+    }
+
     private fun replyAction(): FocusedMessageAction =
         FocusedMessageAction(
             label = "Reply",
@@ -184,6 +198,7 @@ class FocusedMessageLiftCoverageTest {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides motionEnabled) {
                 val press = remember { MessageBubblePressState() }
                 val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
+                source = checkNotNull(capture.source)
                 val lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled) }
                 surface = rememberFocusedMessagePopupMotion(lift, onDismiss = onDismiss)
                 PrepareFocusedLift(lift, stackVisible = previewReady, hasPreview = true)
@@ -232,8 +247,10 @@ class FocusedMessageLiftCoverageTest {
                 drawnPixels++
             }
         }
-        assertTrue("the frame draws one visible message ($drawnPixels pixels)", drawnPixels in 1_650..1_800)
-        assertTrue("one picture occupies the frame", (right - left) * (bottom - top) <= 60 * 30)
+        // Fractional translation changes the number of fully saturated edge pixels.
+        assertTrue("the frame draws one visible message ($drawnPixels pixels)", drawnPixels in 1_500..1_800)
+        assertTrue("one message width occupies the frame", right - left in 57..61)
+        assertTrue("one message height occupies the frame", bottom - top in 27..31)
         val hasSourceInk = pixels[left + 10, top + 12].green > 0.15f
         val hasPreviewInk = pixels[left + 50, top + 12].green > 0.15f
         assertTrue("the source and compact layouts never overlap", hasSourceInk xor hasPreviewInk)

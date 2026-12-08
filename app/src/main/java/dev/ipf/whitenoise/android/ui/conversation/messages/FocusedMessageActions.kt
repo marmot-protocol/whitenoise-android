@@ -443,7 +443,7 @@ internal fun PrepareFocusedLift(
     stackVisible: Boolean,
     hasPreview: Boolean,
 ) {
-    val canPresent = stackVisible && (!hasPreview || lift.target != null)
+    val canPresent = stackVisible && (!hasPreview || lift.source == null || lift.target != null)
     LaunchedEffect(lift, canPresent) {
         if (canPresent) lift.present()
     }

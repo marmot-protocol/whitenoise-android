@@ -291,18 +291,16 @@ private fun MessageBubbleFocusedPreview(
     val bubbleContentColor = focused.bubbleContentColor
     val replyQuoteColors = focused.replyQuoteColors
     val replyFillColor = replyQuoteColors.container
+    val replySecondaryColor = replyQuoteColors.secondary
     val customBubbleColorActive = focused.customBubbleColorActive
     val replyPreview = focused.replyPreview
     val replyReceivedEmoji = focused.replyReceivedEmoji
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
-    val completedTranscript = focused.completedTranscript
-    val bodyOrWarningInsideBubble = focused.bodyOrWarningInsideBubble
     val hasMedia = focused.hasMedia
     val stickerRef = focused.stickerRef
     val visiblePoll = focused.visiblePoll
     val remoteGiphyMedia = focused.remoteGiphyMedia
-    val fileFooterInCard = focused.fileFooterInCard
     val showOutgoingStatus = focused.showOutgoingStatus
     val footerLabel = focused.footerLabel
     val timestampColor = focused.timestampColor
@@ -312,11 +310,11 @@ private fun MessageBubbleFocusedPreview(
         MessageInlineFooter(
             timeText = rememberedMessageBubbleTime(record.recordedAt),
             color = if (visiblePoll != null) pollTimestampColor else timestampColor,
-            showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
+            showStatus = showOutgoingStatus && !focused.fileFooterInCard && remoteGiphyMedia == null,
             status = item.status,
             editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
             onEditedClick = null,
-            showTime = !fileFooterInCard && remoteGiphyMedia == null,
+            showTime = !focused.fileFooterInCard && remoteGiphyMedia == null,
             modifier =
                 if (visiblePoll != null) Modifier.testTag("poll-preview-footer") else Modifier,
             statusContainerColor =
@@ -350,13 +348,15 @@ private fun MessageBubbleFocusedPreview(
         } else {
             null
         }
-    val mediaOnly = hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null
+    val mediaOnly = hasMedia && !focused.bodyOrWarningInsideBubble && focused.completedTranscript == null
     if (visiblePoll != null || mediaOnly) {
         Column(
-            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = if (mediaOnly && mine) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(if (mediaOnly) 6.dp else 8.dp),
         ) {
-            if (focused.showSenderName) FocusedPreviewSender(appState.displayName(record.sender), record.sender)
+            if (mediaOnly && focused.showSenderName) {
+                FocusedPreviewSender(appState.displayName(record.sender), record.sender)
+            }
             replyPreview?.let { preview ->
                 ReplyPreviewCard(
                     appState = appState,
@@ -408,7 +408,7 @@ private fun MessageBubbleFocusedPreview(
             mine = mine,
             text =
                 bodyTextToRender
-                    ?: completedTranscript
+                    ?: focused.completedTranscript
                     ?: displayedBody.takeUnless { hasMedia || stickerRef != null }.orEmpty(),
             document = displayedMarkdownDocument,
             time = rememberedMessageBubbleTime(record.recordedAt),
@@ -459,7 +459,7 @@ private fun MessageBubbleFocusedPreview(
                                     presentation = bubblePresentation,
                                 )?.let(::colorFromArgb)
                                     ?: bubbleContentColor.takeUnless { hasMedia },
-                            secondaryColor = replyQuoteColors.secondary.takeUnless { hasMedia },
+                            secondaryColor = replySecondaryColor.takeUnless { hasMedia },
                             warningColor = replyQuoteColors.warning.takeUnless { hasMedia },
                         )
                     }

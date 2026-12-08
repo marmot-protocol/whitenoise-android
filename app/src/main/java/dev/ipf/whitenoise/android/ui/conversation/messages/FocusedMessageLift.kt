@@ -171,10 +171,10 @@ internal fun Modifier.focusedLiftPreview(
             lift.onLandingPictureCleared()
             return@drawWithContent
         }
-        val destination = lift.target ?: return@drawWithContent
         if (!lift.ready || size.width <= 0f || size.height <= 0f) return@drawWithContent
         val progress = presence.value
         val source = lift.source
+        val destination = lift.target ?: if (source == null) Rect(Offset.Zero, size) else return@drawWithContent
         val landing = source?.landing?.takeIf { progress <= 0f }
         val landingBounds = landing?.bounds
         val frame = lift.frame(destination, progress, landingBounds)

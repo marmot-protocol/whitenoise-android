@@ -413,10 +413,10 @@ class LocalReactionMotionScreenshotTest {
             }
         }
         rule.waitForIdle()
-        // Measure the settled quick rail after its native popup entry, before starting the reaction flight.
-        flushQueuedComposition(APP_MOTION_OPEN_MILLIS.toLong() + 32)
-        rule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureToImage()
+        // Draw the popup so its preview can be placed before advancing through entry.
         flushQueuedComposition()
+        rule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureToImage()
+        flushQueuedComposition(APP_MOTION_OPEN_MILLIS.toLong() + 32)
         val folder = File("build/local-reaction-motion/$name").apply { mkdirs() }
         if (System.getenv("ANIMATION_CAPTURE_FRAMES") == "1") {
             captureReactionFrame(File(folder, "frame-000.png").path, FOCUSED_OVERLAY_FRAME_TEST_TAG)
