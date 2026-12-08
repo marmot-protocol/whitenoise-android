@@ -25,18 +25,19 @@ internal class InFlightAttachmentAcquisitions(
 
     /**
      * Marks the active owner of [cacheKey] as the user's own download, so it asks MDK explicitly when its demand runs
-     * and no longer gives up on a lasting pause, and moves it to the front of the download queue. Escalates nothing
-     * when no owner is active. A tap [admissible] refuses, since a user Cancel superseded it, throws
+     * and no longer gives up on a lasting pause, and moves it to the front of the download queue. Changes nothing when
+     * no owner is active. A tap [admissible] refuses, since a user Cancel superseded it, throws
      * [AttachmentTransferCancelledByUserException] and changes no owner, checked under the lock Cancel stops owners
      * under (#4901).
      */
     fun escalate(
         cacheKey: String,
-        admissible: () -> Boolean = { true },
+        admissible: () -> Boolean,
     ) {
         synchronized(lock) {
             if (!admissible()) throw AttachmentTransferCancelledByUserException()
-            if (entries[cacheKey]?.isActive == true) escalated += cacheKey
+            if (entries[cacheKey]?.isActive != true) return
+            escalated += cacheKey
             gate.promote(cacheKey)
         }
     }
@@ -78,8 +79,9 @@ internal class InFlightAttachmentAcquisitions(
                         if (entries[cacheKey] !== deferred) return@synchronized
                         entries.remove(cacheKey)
                         escalated.remove(cacheKey)
-                        // An owner settled from a cache never registers, so its visible joins' demand ends here.
-                        gate.forgetForeground(cacheKey)
+                        // An owner settled from a cache or stopped first never registers, so its joins' promotion and
+                        // visible demand end here instead of passing to the key's next owner.
+                        gate.forgetPending(cacheKey)
                     }
                 }
             }
@@ -100,7 +102,7 @@ internal class InFlightAttachmentAcquisitions(
         val owners =
             synchronized(lock) {
                 // Completion handlers skip cleared entries, so drop their unconsumed visible demand here.
-                entries.keys.forEach(gate::forgetForeground)
+                entries.keys.forEach(gate::forgetPending)
                 escalated.clear()
                 entries.values.toList().also { entries.clear() }
             }

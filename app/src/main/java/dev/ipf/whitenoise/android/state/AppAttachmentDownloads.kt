@@ -204,7 +204,7 @@ internal class AppAttachmentDownloads(
      */
     internal fun promoteAdmittedAttachmentAcquisition(
         cacheKey: String,
-        admissible: () -> Boolean = { true },
+        admissible: () -> Boolean,
     ): Boolean {
         // Marked before the admission read, so an owner admitted in between still sees the tap when its demand runs.
         inFlightAttachmentAcquisitions.escalate(cacheKey, admissible)

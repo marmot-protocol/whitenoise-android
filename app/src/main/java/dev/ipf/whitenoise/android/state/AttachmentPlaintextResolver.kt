@@ -77,7 +77,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
         { qualified -> openNativeAttachment(qualified, nativeReadBudget) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val ticket = attachmentUserActions.ticket()
-    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent)
+    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
@@ -168,13 +168,14 @@ private fun WhiteNoiseAppState.promoteQueuedAttachmentAcquisition(
     cacheKey: String,
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent,
+    ticket: Long,
 ) {
     if (
         priority == AttachmentDownloadPriority.Interactive &&
         demandIntent != AttachmentDemandIntent.Observe &&
         hasActiveAttachmentAcquisition(cacheKey)
     ) {
-        promoteAdmittedAttachmentAcquisition(cacheKey)
+        downloads.promoteAdmittedAttachmentAcquisition(cacheKey) { attachmentUserActions.admissible(cacheKey, ticket) }
     }
 }
 

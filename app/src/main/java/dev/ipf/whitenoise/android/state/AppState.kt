@@ -2486,10 +2486,6 @@ class WhiteNoiseAppState private constructor(
     @Suppress("MaxLineLength")
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = downloads.hasActiveAttachmentAcquisition(cacheKey)
 
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
-    @Suppress("MaxLineLength")
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean = downloads.promoteAdmittedAttachmentAcquisition(cacheKey)
-
     /** Cancels one account-scoped memoized source attempt; see [AppAttachmentDownloads]. */
     @Suppress("MaxLineLength")
     internal fun cancelMemoizedAttachmentDownload(request: AttachmentTransferRequest): Boolean = downloads.cancelMemoizedAttachmentDownload(request)
