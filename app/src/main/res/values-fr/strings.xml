@@ -1645,6 +1645,20 @@
     <string name="chat_muted_badge">En sourdine</string>
     <string name="collapse_long_messages_subtitle">Affiche un aperçu des messages longs dans cette discussion.</string>
     <string name="search_members">Rechercher des membres</string>
+    <string name="member_list_sort_and_filter">Trier et filtrer</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Trier et filtrer, %1$d actif</item>
+        <item quantity="many">Trier et filtrer, %1$d actifs</item>
+        <item quantity="other">Trier et filtrer, %1$d actifs</item>
+    </plurals>
+    <string name="member_list_sort_by">Trier par</string>
+    <string name="member_list_show">Afficher</string>
+    <string name="member_list_sort_default">Ordre par défaut</string>
+    <string name="member_list_sort_name_ascending">Nom A–Z</string>
+    <string name="member_list_sort_name_descending">Nom Z–A</string>
+    <string name="member_list_role_all">Tous les membres</string>
+    <string name="member_list_role_admins">Administrateurs</string>
+    <string name="member_list_role_members">Membres standard</string>
     <string name="recent_chats">Discussions récentes</string>
     <string name="onboarding_login">Connexion</string>
     <string name="onboarding_login_with_amber">Se connecter avec Amber</string>

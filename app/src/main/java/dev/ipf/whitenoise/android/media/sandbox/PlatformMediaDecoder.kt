@@ -55,7 +55,7 @@ internal object PlatformMediaDecoder {
         }
         // Choose sampling without reducing the crop below its requested resolution. A codec's
         // power-of-two intermediate is independently bounded, then scaled down exactly.
-        val sample = MediaDecodePolicy.regionSampleSize(region, edge) ?: return null
+        val sample = MediaDecodePolicy.regionSampleSize(region, edge, decodedBytesPerPixel(bytes)) ?: return null
         val decoder = android.graphics.BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
         try {
             val options =
@@ -71,6 +71,17 @@ internal object PlatformMediaDecoder {
         } finally {
             decoder.recycle()
         }
+    }
+
+    /** The region codec picks the same output config as a full decode, read here from the header alone. */
+    private fun decodedBytesPerPixel(bytes: ByteArray): Int {
+        val bounds =
+            BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return WorkerBitmapOutput.decodedBytesPerPixel(bounds.outConfig)
     }
 
     private fun scaleRegion(

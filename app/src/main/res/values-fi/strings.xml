@@ -1841,6 +1841,19 @@
     <string name="vibration_pattern_android_override">%1$s · Androidin asetukset</string>
     <string name="chat_muted_badge">Mykistetty</string>
     <string name="search_members">Hae jäseniä</string>
+    <string name="member_list_sort_and_filter">Lajittele ja suodata</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Lajittele ja suodata, %1$d käytössä</item>
+        <item quantity="other">Lajittele ja suodata, %1$d käytössä</item>
+    </plurals>
+    <string name="member_list_sort_by">Lajitteluperuste</string>
+    <string name="member_list_show">Näytä</string>
+    <string name="member_list_sort_default">Oletusjärjestys</string>
+    <string name="member_list_sort_name_ascending">Nimi A–Ö</string>
+    <string name="member_list_sort_name_descending">Nimi Ö–A</string>
+    <string name="member_list_role_all">Kaikki jäsenet</string>
+    <string name="member_list_role_admins">Ylläpitäjät</string>
+    <string name="member_list_role_members">Tavalliset jäsenet</string>
     <string name="recent_chats">Viimeaikaiset keskustelut</string>
     <string name="onboarding_login">Kirjaudu sisään</string>
     <string name="onboarding_sign_up">Rekisteröidy</string>

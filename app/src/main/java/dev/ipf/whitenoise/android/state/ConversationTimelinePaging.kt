@@ -73,6 +73,7 @@ internal val ConversationController.isLoadingPage: Boolean
  * Waits for a page already in flight to finish, and is false at once when none is. A busy page answers no progress
  * without trying, so a caller that must reach an edge waits here instead of reading that answer as a finished page
  * (#4863). Cancelling the caller ends the wait; the page itself keeps running.
+ * `formal/conversation-window` models this wait; change its replay fake with it.
  */
 internal suspend fun ConversationController.awaitPageInFlight(): Boolean {
     if (!isLoadingPage) return false
@@ -202,6 +203,7 @@ private fun ConversationController.settleOlderPrefetchGuard(
  * conversation and the sent message are already correct, so the reader is told nothing, the
  * failure is logged with its privacy-safe operation code, and [AutomaticPagingGuards.newer] bounds
  * the retries so the effect cannot re-issue the page on every layout pass (#2764).
+ * `formal/conversation-window` models its in-flight check and guard use; change its replay fake with them.
  */
 @Suppress("TooGenericExceptionCaught", "ReturnCount")
 internal suspend fun ConversationController.loadNewerPageInternal(origin: PagingOrigin): ConversationPageLoad {
