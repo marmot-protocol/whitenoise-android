@@ -88,7 +88,7 @@ class LocalNotificationPresenter(
     internal val enrichmentRunner = NotificationEnrichmentRunner(enrichmentLauncher)
 
     private val tapTokens = NotificationTapTokens.create(context)
-    private val interactions = NotificationInteractionFactory(context, tapTokens)
+    private val interactions = NotificationInteractionFactory(context, tapTokens, emojiArtworkTimeoutMs)
     internal val cardContent = NotificationCardContent(context, contactAvatarOverride)
     internal val conversationShortcuts =
         NotificationConversationShortcuts(
