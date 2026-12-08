@@ -133,6 +133,10 @@ class ConversationWidgetBinderCallsTest {
             val afterRedact = updates()
             draw(rows.map { it.copy(title = "Renamed") })
             assertEquals("a blanked widget is drawn again", afterRedact + 1, updates())
+
+            RuntimeEnvironment.setQualifiers("fr")
+            draw(rows.map { it.copy(title = "Renamed") })
+            assertEquals("the same rows are drawn again in a new locale", afterRedact + 2, updates())
         }
 
     /** A refresh whose slow account read a redaction superseded never blanks the newer draw that followed (#4905). */

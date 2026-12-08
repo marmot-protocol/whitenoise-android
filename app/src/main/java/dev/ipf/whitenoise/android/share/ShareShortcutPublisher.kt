@@ -40,7 +40,7 @@ import dev.ipf.whitenoise.android.state.readyStoredAvatarBitmap
 
 internal const val MAX_SHARE_SHORTCUTS = 8
 private const val SHARE_SHORTCUT_SHORT_LABEL_MAX = 24
-private const val UNCHANGED_INPUT_WINDOW_MILLIS = 30_000L
+internal const val UNCHANGED_INPUT_WINDOW_MILLIS = 30_000L
 
 data class ShareShortcutTarget(
     val accountRef: String,
@@ -394,6 +394,9 @@ class ShareShortcutPublisher(
             }
         prepareLabels(candidates.map { it.title } + readbackLabels)
         synchronized(UserEventNotificationGroup.mutationLock) {
+            // Forgotten before the currency check: a newer request either saw this forget and takes the locked path,
+            // or replaced this one first, so the check below stops it before it can overwrite the newer inventory.
+            inputReceipt.forget()
             if (!isCurrent()) return@synchronized
             if (!PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return@synchronized
             val writesSeen = ConversationShortcutWrites.shared()
@@ -409,8 +412,6 @@ class ShareShortcutPublisher(
             if (publishUnlessUnchanged(publication, dynamic)) {
                 inputReceipt.record(signature, writesSeen)
                 inputVerifiedAt = elapsedMillis()
-            } else {
-                inputReceipt.forget()
             }
         }
     }

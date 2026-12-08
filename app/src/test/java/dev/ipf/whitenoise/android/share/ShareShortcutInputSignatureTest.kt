@@ -11,11 +11,16 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /**
  * #4905: a publication whose in-memory inputs equal the last verified one returns before any ShortcutManager or
@@ -149,6 +154,50 @@ class ShareShortcutInputSignatureTest {
         publish(chats("g1"))
 
         assertEquals("the lost shortcut is published again", 2, writes)
+    }
+
+    /**
+     * A publication replaced while its write is blocked cannot make the newer request skip: the newer request takes
+     * the locked path and its inventory lands last, even when it equals the one published before.
+     */
+    @Test
+    fun supersededBlockedWriteDoesNotLetTheNewerRequestSkip() {
+        publish(chats("g1"))
+        val newestIds = held.map { it.id }
+        val writing = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val blocking =
+            ShareShortcutPublisher(
+                context = context,
+                maxShortcutCount = { 8 },
+                setDynamicShortcuts = { shortcuts ->
+                    if (shortcuts.map { it.id } != newestIds) {
+                        writing.countDown()
+                        unblock.await(5, TimeUnit.SECONDS)
+                    }
+                    held = shortcuts
+                    true
+                },
+                existingShortcuts = { held },
+                dynamicShortcuts = { held },
+                cardShortcutIds = { emptySet() },
+                unchangedInputWindowMillis = WINDOW,
+                elapsedMillis = { clock },
+            )
+        blocking.publish(ACCOUNT, chats("g1")) { it.group.name }
+        val olderCurrent = AtomicBoolean(true)
+        val older = thread { blocking.publish(ACCOUNT, chats("g2"), olderCurrent::get) { it.group.name } }
+        assertTrue("the older write started", writing.await(5, TimeUnit.SECONDS))
+
+        olderCurrent.set(false)
+        val newer = thread { blocking.publish(ACCOUNT, chats("g1")) { it.group.name } }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (newer.isAlive && newer.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(5)
+        unblock.countDown()
+        older.join(5_000)
+        newer.join(5_000)
+
+        assertEquals("the newer request published after the superseded write", newestIds, held.map { it.id })
     }
 
     /** A rejected write is never remembered, so the next identical input retries it. */

@@ -216,18 +216,21 @@ internal object ConversationWidgets {
         refresh: WidgetRefresh,
     ) = synchronized(drawLock) {
         if (!refreshContextCurrent(refresh) || !widgetUnlocked(refresh.state, refresh.keyguard)) return@synchronized
-        if (shown[id] == content) return@synchronized
+        val configuration = context.resources.configuration
+        val drawn = content.copy(appearance = "${configuration.locales.toLanguageTags()}/${configuration.uiMode}")
+        if (shown[id] == drawn) return@synchronized
         refresh.manager.updateAppWidget(id, conversationWidgetViews(context, id, content.rows, content.choice))
-        shown[id] = content
+        shown[id] = drawn
     }
 
-    /** The saved choice and rows a widget was last drawn with. */
+    /** The saved choice and rows a widget was last drawn with, and the locales and night mode it was drawn in. */
     internal data class ShownWidget(
         val choice: ConversationWidgetChoice,
         val rows: List<ConversationWidgetRow>,
+        val appearance: String = "",
     )
 
-    /** Rereads the saved choice off Main, then checks on Main that nothing newer owns widget [id]. */
+    /** Rereads the saved choice off Main, then checks that nothing newer owns widget [id]. */
     private suspend fun refreshCurrent(
         id: Int,
         choice: ConversationWidgetChoice,
