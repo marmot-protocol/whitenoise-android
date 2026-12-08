@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerResidency.kt",
         "anchor": "fun trim(hidden: Boolean)",
         "test_ids": [
-          "MED-083"
+          "MED-084"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerResidency.kt",
         "anchor": "private object ScreenStarts",
         "test_ids": [
-          "MED-083"
+          "MED-084"
         ]
       }
     ]

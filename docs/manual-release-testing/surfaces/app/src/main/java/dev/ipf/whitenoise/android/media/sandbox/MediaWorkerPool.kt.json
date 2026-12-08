@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt",
         "anchor": "spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, unclaimedSpareIdleMs()) }",
         "test_ids": [
-          "MED-083"
+          "MED-084"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt",
         "anchor": "fun retireIdle()",
         "test_ids": [
-          "MED-083"
+          "MED-084"
         ]
       }
     ]
