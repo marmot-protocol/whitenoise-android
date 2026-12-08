@@ -2,9 +2,11 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +25,9 @@ import dev.ipf.whitenoise.android.R
 
 internal const val VIDEO_VIEWER_FAILURE_TAG = "conversation.media.viewer.video.failure"
 
+// The failed frame can stay bright, so the notice sits on its own dark backdrop.
+private const val FAILURE_BACKDROP_ALPHA = 0.6f
+
 /** The viewer's notice for a failed playback, with a Retry that starts the player again. */
 @Composable
 internal fun VideoViewerPlaybackFailure(
@@ -30,7 +35,11 @@ internal fun VideoViewerPlaybackFailure(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier.padding(24.dp).testTag(VIDEO_VIEWER_FAILURE_TAG),
+        modifier
+            .padding(24.dp)
+            .background(Color.Black.copy(alpha = FAILURE_BACKDROP_ALPHA), RoundedCornerShape(16.dp))
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .testTag(VIDEO_VIEWER_FAILURE_TAG),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

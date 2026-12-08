@@ -112,6 +112,8 @@ import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -825,10 +827,63 @@ class ConversationAttachmentRetryRecoveryTest {
         }
 
     /**
-     * A native boundary whose one attachment failed, counting each state read in [reads]. A Retry is admitted and
-     * queues the attachment again, as MDK does.
+     * A state read MDK is still answering when the user taps Retry is dropped: the card neither shows nor keeps the
+     * phase from before the Retry, and its next read asks MDK again (#4902).
      */
-    private fun retryRecoveryBoundary(reads: AtomicInteger): MarmotInterface {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aReadOvertakenByARetryIsDropped() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val reads = AtomicInteger()
+            val onRead = AtomicReference<(() -> Unit)?>(null)
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime("test", retryRecoveryBoundary(reads, onRead)))
+            val controller =
+                ConversationController(
+                    appState = state,
+                    initialGroup = group(),
+                    initialMemberSnapshot = memberSnapshot(),
+                    markdownParser = { emptyMarkdownDocument() },
+                )
+            val answering = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            try {
+                applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
+                onRead.set {
+                    answering.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+                val overtaken = async { controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0) }
+                withContext(Dispatchers.IO) { answering.await(5, TimeUnit.SECONDS) }
+                controller.retryAttachmentTransfer(CONFIRMED_MESSAGE_ID, 0, onAccepted = {}, onFailure = {})
+                release.countDown()
+
+                assertNull("the overtaken read is dropped", overtaken.await())
+                val beforeNext = reads.get()
+                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                assertEquals("the next read asks MDK again", beforeNext + 1, reads.get())
+            } finally {
+                release.countDown()
+                try {
+                    finishMediaFixture(controller, state)
+                } finally {
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+
+    /**
+     * A native boundary whose one attachment failed, counting each state read in [reads] and running [onRead] once in
+     * the next one. A Retry is admitted and queues the attachment again, as MDK does.
+     */
+    private fun retryRecoveryBoundary(
+        reads: AtomicInteger,
+        onRead: AtomicReference<(() -> Unit)?> = AtomicReference(null),
+    ): MarmotInterface {
         var nativeState = AttachmentTransferStateFfi.FAILED
         return Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -842,6 +897,7 @@ class ConversationAttachmentRetryRecoveryTest {
                 "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
                 "attachmentTransferSnapshot" -> {
                     reads.incrementAndGet()
+                    onRead.getAndSet(null)?.invoke()
                     AttachmentTransferSnapshotFfi(
                         listOf(
                             AttachmentTransferStatusFfi("native-job", nativeState, 1u, 0u, null, null),
