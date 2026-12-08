@@ -156,24 +156,13 @@ internal class ValidatedInternetNetworkTracker {
         return validatedNetworkHandles.isNotEmpty()
     }
 
+    /** Returns whether the set of validated upstream identities changed. */
     @Synchronized
     fun update(
         networkHandle: Long,
         available: Boolean,
-    ): Boolean {
-        if (available) {
-            validatedNetworkHandles += networkHandle
-        } else {
-            validatedNetworkHandles -= networkHandle
-        }
-        return validatedNetworkHandles.isNotEmpty()
-    }
-
-    @Synchronized
-    fun remove(networkHandle: Long): Boolean {
-        validatedNetworkHandles -= networkHandle
-        return validatedNetworkHandles.isNotEmpty()
-    }
+    ): Boolean =
+        if (available) validatedNetworkHandles.add(networkHandle) else validatedNetworkHandles.remove(networkHandle)
 
     @Synchronized
     fun identitySnapshot(): Set<Long> = validatedNetworkHandles.toSet()
