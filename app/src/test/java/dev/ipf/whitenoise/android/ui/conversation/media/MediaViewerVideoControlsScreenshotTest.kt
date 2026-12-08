@@ -203,8 +203,8 @@ class MediaViewerVideoControlsScreenshotTest {
 
     /**
      * A decode failure leaves the cached file valid, so the viewer replaces its controls with a notice and Retry while
-     * Save stays in the chrome, and Retry prepares the same player again. A missing file shows no notice: the page
-     * downloads it again instead (#4902).
+     * Save stays in the chrome, and Retry prepares the same player again and plays it. A missing file shows no notice:
+     * the page downloads it again instead (#4902).
      */
     @Test
     fun decodeFailureOffersRetryWhileSaveStays() {
@@ -229,6 +229,7 @@ class MediaViewerVideoControlsScreenshotTest {
 
         composeRule.runOnIdle { assertEquals(1, saves) }
         composeRule.runOnIdle { assertEquals(1, player.prepares) }
+        composeRule.runOnIdle { assertTrue("Retry plays the video again, not just readies it", player.playWhenReady) }
         composeRule.onNodeWithTag(VIDEO_VIEWER_FAILURE_TAG).assertDoesNotExist()
     }
 

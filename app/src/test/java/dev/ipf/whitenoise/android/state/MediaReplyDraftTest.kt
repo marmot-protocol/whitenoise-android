@@ -383,7 +383,29 @@ class MediaReplyDraftTest {
             engine.admitCapturedMediaReply("account", "group", emptyList(), retained, "token")
 
             assertEquals(listOf(restaged), engine.admitted)
-            assertSame(restaged, retained.replyRevision)
+            assertEquals("an admitted reply is not rolled back", emptyList<MessageDraftRevisionFfi>(), engine.cleared)
+        }
+
+    /**
+     * A restaged reply MDK still refuses is taken back out of the draft the user had cleared, under its own revision,
+     * and the refusal reaches the Retry (#4902).
+     */
+    @Test
+    fun aRestagedReplyMdkRefusesLeavesTheDraftAsItWas() =
+        runTest {
+            val captured = revision()
+            val restaged = revision()
+            val engine = ReplyEngine.scripted(captured, selected = SelectedMessageDraftFfi(revision(), null), restaged)
+            val refusal = MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 3uL, currentEpoch = 4uL)
+            engine.refuseRestaged = refusal
+
+            val failure =
+                runCatching {
+                    engine.admitCapturedMediaReply("account", "group", emptyList(), capturedReply(captured), "token")
+                }.exceptionOrNull()
+
+            assertSame(refusal, failure)
+            assertEquals(listOf(restaged), engine.cleared)
         }
 
     /**
@@ -508,7 +530,11 @@ private class ReplyEngine private constructor() : Marmot(NoPointer) {
     private lateinit var selected: SelectedMessageDraftFfi
     private lateinit var restaged: MessageDraftRevisionFfi
     lateinit var admitted: MutableList<MessageDraftRevisionFfi>
+    lateinit var cleared: MutableList<MessageDraftRevisionFfi>
     var saved = false
+
+    /** A refusal MDK gives the restaged reply's admission, when set. */
+    var refuseRestaged: MarmotKitException? = null
 
     /** Reports no prior native ownership, so admission is attempted. */
     override fun localSendStatus(
@@ -543,8 +569,18 @@ private class ReplyEngine private constructor() : Marmot(NoPointer) {
         clientToken: String,
     ): LocalSendAcceptanceFfi {
         if (revision === captured) throw MarmotKitException.MessageDraftRevisionConflict()
+        refuseRestaged?.let { throw it }
         admitted += revision
         return LocalSendAcceptanceFfi(clientToken, "sent")
+    }
+
+    /** Records a revision-guarded clear, as a rollback of the restaged reply makes. */
+    override fun clearMessageDraftIfRevision(
+        accountRef: String,
+        revision: MessageDraftRevisionFfi,
+    ): SelectedMessageDraftFfi {
+        cleared += revision
+        return SelectedMessageDraftFfi(revision, null)
     }
 
     companion object {
@@ -564,6 +600,7 @@ private class ReplyEngine private constructor() : Marmot(NoPointer) {
                 this.selected = selected
                 this.restaged = restaged
                 this.admitted = mutableListOf()
+                this.cleared = mutableListOf()
             }
         }
     }

@@ -917,8 +917,7 @@ class ConversationController(
      * Native transfer states idle tiles read once, by `messageId#index`, so a tile scrolled back into view never reads
      * again. Touched only on the main thread; a failed read is not kept, so the next composition tries again.
      */
-    internal val nativeAttachmentStateReads =
-        HashMap<String, Pair<Long, dev.ipf.marmotkit.AttachmentTransferStateFfi>>()
+    internal val nativeAttachmentStateReads = HashMap<String, NativeAttachmentStateRead>()
     private val stickers = appState.stickersFor(conversationAccountRef)
 
     /** The bound account's sticker packs, shared with its other conversations. */

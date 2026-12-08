@@ -80,6 +80,8 @@ class MediaRefusalLedgerTest {
         assertFalse(first.refused("decode:1024:1:$retried", NOW))
         assertFalse(second.refused("decode:512:0:$retried", NOW))
         assertTrue("other content stays quarantined", first.refused("decode:512:0:$other", NOW))
+        first.refuse("decode:512:0:$retried", UNTIL)
+        assertTrue("a fresh failure quarantines it again", first.refused("decode:512:0:$retried", NOW))
     }
 
     private companion object {

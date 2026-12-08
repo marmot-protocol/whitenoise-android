@@ -172,6 +172,7 @@ internal fun rememberTileTransfer(
     // An idle tile the cache cannot fill reads its native phase once, so a body this device removed offers Download
     // again even in a conversation opened after the removal, without every idle tile holding a subscription.
     val probing = tileProbesNative(observing, mine, host)
+    val revision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
     val probed by produceState<AttachmentTransferStateFfi?>(
         null,
         controller,
@@ -179,6 +180,7 @@ internal fun rememberTileTransfer(
         reference.ciphertextSha256,
         reference.sourceEpoch,
         probing,
+        revision,
     ) {
         value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null
     }
@@ -194,9 +196,10 @@ internal fun rememberTileTransfer(
 
 /**
  * A file card's native transfer progress. As for a tile, the engine feed is opened only while a transfer runs, MDK has
- * parked it for storage or the body was removed here, and an idle card the cache cannot fill reads its native phase
- * once, so a long conversation of file cards holds no idle subscriptions (#4902). Own files are watched the same way,
- * since a card downloads its own file again when the cache lost it.
+ * parked it for storage or the body was removed here, so a long conversation of file cards holds no idle
+ * subscriptions (#4902). An idle card the cache cannot fill reads its native phase once per media cache change, shows
+ * it, and watches a transfer that read finds, such as one a notification started before the card opened. Own files are
+ * watched the same way, since a card downloads its own file again when the cache lost it.
  */
 @Composable
 internal fun rememberFileNativeProgress(
@@ -206,17 +209,34 @@ internal fun rememberFileNativeProgress(
     reference: MediaAttachmentReferenceFfi,
     host: AttachmentTransferState,
 ): NativeAttachmentProgress? {
-    val observing = tileObservesNative(materializing = false, mine = false, host = host)
+    val hostObserving = tileObservesNative(materializing = false, mine = false, host = host)
     val identity = listOf(controller, messageIdHex, attachmentIndex, reference.ciphertextSha256, reference.sourceEpoch)
+    val revision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
+    val probing = tileProbesNative(hostObserving, mine = false, host = host)
+    val probed by produceState<AttachmentTransferStateFfi?>(null, identity, probing, revision) {
+        value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null
+    }
+    val observing = hostObserving || (probing && probed in NATIVE_TRANSFER_PHASES)
     val observed by remember(identity, observing) {
         if (observing) controller.attachmentNativeProgress(messageIdHex, attachmentIndex) else emptyFlow()
     }.collectAsStateWithLifecycle(initialValue = null)
-    val probing = tileProbesNative(observing, mine = false, host = host)
-    val probed by produceState<AttachmentTransferStateFfi?>(null, identity, probing) {
-        value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null
-    }
-    return if (observing) observed else locallyRemovedProgress(probed.takeIf { probing })
+    // An idle card shows the phase it read, a failure or a Cancel from before it opened included, so a tap retries.
+    val read = probed.takeIf { probing }?.let { NativeAttachmentProgress(it, 0uL, 0uL, null, null, null) }
+    return if (observing) observed else read
 }
+
+/** Native phases of a transfer still under way, which a file card watches even when another owner started it. */
+private val NATIVE_TRANSFER_PHASES =
+    setOf(
+        AttachmentTransferStateFfi.QUEUED,
+        AttachmentTransferStateFfi.DOWNLOADING,
+        AttachmentTransferStateFfi.VERIFYING_CIPHERTEXT,
+        AttachmentTransferStateFfi.DECRYPTING,
+        AttachmentTransferStateFfi.VERIFYING_PLAINTEXT,
+        AttachmentTransferStateFfi.PAUSED,
+        AttachmentTransferStateFfi.RETRY_SCHEDULED,
+        AttachmentTransferStateFfi.STORAGE_BLOCKED,
+    )
 
 /** A tile whose own load stopped for lack of free space, for surfaces that draw Retry without a live transfer. */
 internal fun storageBlockedTileTransfer(): TileTransfer =

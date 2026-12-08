@@ -19,11 +19,21 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
 import dev.ipf.whitenoise.android.R
 
 internal const val VIDEO_VIEWER_FAILURE_TAG = "conversation.media.viewer.video.failure"
 
-/** The viewer's notice for a failed playback, with a Retry that prepares the player again. */
+/**
+ * Starts a failed player again. A failure ends the play request, so preparing alone would leave it paused and black
+ * until the user also pressed Play.
+ */
+internal fun Player.retryPlayback() {
+    prepare()
+    play()
+}
+
+/** The viewer's notice for a failed playback, with a Retry that starts the player again. */
 @Composable
 internal fun VideoViewerPlaybackFailure(
     onRetry: () -> Unit,

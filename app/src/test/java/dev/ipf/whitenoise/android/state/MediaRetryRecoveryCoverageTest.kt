@@ -62,9 +62,11 @@ class MediaRetryRecoveryCoverageTest {
     fun aDecodeFailureOffersRetryWithoutDiscardingTheFile() {
         val controls = appModuleSource("$MEDIA/VideoViewerControls.kt")
         assertTrue(
-            "the notice must replace the controls and retry by preparing the player",
-            "if (playback.failed) VideoViewerPlaybackFailure(player::prepare" in controls,
+            "the notice must replace the controls and retry by starting the player again",
+            "if (playback.failed) VideoViewerPlaybackFailure(player::retryPlayback" in controls,
         )
+        val retry = appModuleSource("$MEDIA/VideoViewerPlaybackFailure.kt").functionBody("retryPlayback")
+        assertTrue("Retry must play, not only ready the player", "prepare()" in retry && "play()" in retry)
         val failed = controls.functionBody("of")
         assertTrue(
             "a cache-invalidating failure downloads again instead",

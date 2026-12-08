@@ -98,7 +98,8 @@ internal class MediaReplyDraftChangedException(
  * Admits a captured media reply under its revision. A draft edit since the capture moves that revision, and MDK then
  * refuses it every time, so each Retry would fail the same way (#4902). The reply is then staged again, into an empty
  * draft or one still holding exactly its media, and admitted under that revision. When the draft now holds something
- * else, [MediaReplyDraftChangedException] tells the user to deal with it first; nothing is overwritten.
+ * else, [MediaReplyDraftChangedException] tells the user to deal with it first; nothing is overwritten. A restaged
+ * reply MDK still refuses is rolled back under its own revision, so the next Retry stages it again.
  */
 internal suspend fun MarmotInterface.admitCapturedMediaReply(
     account: String,
@@ -111,11 +112,23 @@ internal suspend fun MarmotInterface.admitCapturedMediaReply(
         sendComposerMedia(account, group, references, retained.caption, token, retained.replyRevision)
     } catch (moved: MarmotKitException.MessageDraftRevisionConflict) {
         val target = requireNotNull(retained.replyTarget) { "a captured reply keeps its target" }
+        // A draft edit racing the restage or its admission is the same conflict as one made before it.
         val staged =
-            stageMediaReply(account, group, target, retained.caption, retained.attachments)
-                ?: throw MediaReplyDraftChangedException(moved)
-        retained.replyRevision = staged.revision
-        sendComposerMedia(account, group, references, retained.caption, token, staged.revision)
+            try {
+                stageMediaReply(account, group, target, retained.caption, retained.attachments)
+            } catch (_: MarmotKitException.MessageDraftRevisionConflict) {
+                null
+            } ?: throw MediaReplyDraftChangedException(moved)
+        var admitted = false
+        try {
+            sendComposerMedia(account, group, references, retained.caption, token, staged.revision)
+                .also { admitted = true }
+        } catch (raced: MarmotKitException.MessageDraftRevisionConflict) {
+            throw MediaReplyDraftChangedException(raced)
+        } finally {
+            // A refused attempt takes its reply back out of the draft the user cleared; an edit since is kept.
+            if (!admitted) runCatching { rollbackStagedMediaReply(account, staged) }
+        }
     }
 
 /** Gets the staged revision even when the caller cancels, so the admission guard can roll it back. */

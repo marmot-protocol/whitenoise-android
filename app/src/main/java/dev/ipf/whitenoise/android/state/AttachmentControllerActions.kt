@@ -99,6 +99,9 @@ internal fun ConversationController.attachmentNativeProgress(
     }
 }
 
+/** A card's native transfer state read, with the media cache revision it was read under. */
+internal typealias NativeAttachmentStateRead = Pair<Long, dev.ipf.marmotkit.AttachmentTransferStateFfi>
+
 /**
  * This attachment's native transfer state, read without requesting or watching it. A read stays valid until the media
  * cache changes (a download, an eviction, Manage Storage) or the user retries or cancels the attachment (#4902).
