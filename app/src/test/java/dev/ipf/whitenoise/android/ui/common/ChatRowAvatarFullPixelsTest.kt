@@ -74,9 +74,8 @@ class ChatRowAvatarFullPixelsTest {
 
     @Test
     fun aCopyPublishedForAnEarlierPictureIsDroppedWhenThePictureChanges() {
-        // Only the first picture has stored bytes; the replacement has nothing to load.
-        val fixture =
-            ReturnFixture(readAvatars = { references -> references.filter { it == REFERENCE }.map(::storedAvatar) })
+        // Full loads stay off, so only the published row copy can draw the first picture.
+        val fixture = ReturnFixture()
         fixture.appState.setAppInForeground(true)
         val first =
             AvatarAssetFfi(TARGET, REFERENCE, AvatarAvailabilityFfi.READY, AvatarAcquisitionStateFfi.IDLE, 1uL, 1_024uL)
@@ -84,7 +83,10 @@ class ChatRowAvatarFullPixelsTest {
         val asset = mutableStateOf(first)
         val frames = mutableListOf<ImageBitmap?>()
         rule.setContent {
-            CompositionLocalProvider(LocalChatRowAvatarEdgePx provides ROW_EDGE) {
+            CompositionLocalProvider(
+                LocalChatRowAvatarEdgePx provides ROW_EDGE,
+                LocalAvatarLoadsAllowed provides false,
+            ) {
                 val image = rememberDurableAvatar(fixture.appState, asset.value, ACCOUNT)
                 SideEffect { frames += image }
             }
@@ -95,6 +97,7 @@ class ChatRowAvatarFullPixelsTest {
         val firstKey = checkNotNull(first.cacheKey(ACCOUNT))
         assertTrue(ChatRowAvatarPixels.put(firstKey, rowCopy, ROW_EDGE, ChatRowAvatarPixels.epoch()))
         rule.waitForIdle()
+        assertSame("the row adopts the published copy", rowCopy, frames.last())
 
         rule.runOnIdle { asset.value = second }
         rule.waitForIdle()
