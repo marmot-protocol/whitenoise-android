@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -47,20 +50,19 @@ internal fun Modifier.scrollEdgeFade(
     state: ScrollState,
     reverseScrolling: Boolean = false,
     fadeEnabled: Boolean = true,
-    stableRenderTarget: Boolean = false,
 ): Modifier {
-    val source =
-        remember(state) {
-            ScrollEdgeSource(
-                owner = state,
-                backward = { state.canScrollBackward },
-                forward = { state.canScrollForward },
-                // ScrollState derives both edges from its position, so the layer block compares the position itself.
-                layerBackward = { state.value > 0 },
-                layerForward = { state.value < state.maxValue },
-            )
-        }
-    return scrollEdgeFade(source, reverseScrolling, fadeEnabled, SCROLL_EDGE_FADE_HEIGHT, stableRenderTarget)
+    val source = remember(state) { ScrollEdgeSource(state, { state.canScrollBackward }, { state.canScrollForward }) }
+    return scrollEdgeFade(source, reverseScrolling, fadeEnabled, SCROLL_EDGE_FADE_HEIGHT)
+}
+
+/**
+ * The theme background as an edge-fade backdrop, for a viewport whose screen paints exactly that colour behind it.
+ * Read while drawing, so a theme change repaints the bands without rebuilding the modifier.
+ */
+@Composable
+internal fun rememberThemeBackdrop(): () -> Color {
+    val background = rememberUpdatedState(MaterialTheme.colorScheme.background)
+    return remember(background) { { background.value } }
 }
 
 /** Decorative bands can outlive a keyed folder subtree without owning its scroll or input state. */
@@ -76,16 +78,22 @@ internal class ScrollEdgeFadeMotion(
 @Composable
 internal fun rememberScrollEdgeFadeMotion(owner: Any): ScrollEdgeFadeMotion = remember(owner) { ScrollEdgeFadeMotion() }
 
-/** List callers keep their own state, restoration, keys and gestures. */
+/**
+ * List callers keep their own state, restoration, keys and gestures. A caller that paints [backdrop] directly behind
+ * the whole viewport, and [backdropReach] beyond each side, passes it, and the bands are painted in that colour
+ * instead of masking the list offscreen.
+ */
 @Composable
 internal fun Modifier.scrollEdgeFade(
     state: LazyListState,
     reverseLayout: Boolean = false,
     fadeHeight: Dp = SCROLL_EDGE_FADE_HEIGHT,
     motion: ScrollEdgeFadeMotion? = null,
+    backdrop: (() -> Color)? = null,
+    backdropReach: Dp = 0.dp,
 ): Modifier {
     val source = remember(state) { ScrollEdgeSource(state, { state.canScrollBackward }, { state.canScrollForward }) }
-    return scrollEdgeFade(source, reverseLayout, true, fadeHeight, motion = motion)
+    return scrollEdgeFade(source, reverseLayout, true, fadeHeight, motion, backdrop, backdropReach)
 }
 
 /** Grid callers keep their own state and layout; only viewport painting changes. */
@@ -98,17 +106,11 @@ internal fun Modifier.scrollEdgeFade(
     return scrollEdgeFade(source, reverseLayout, true, SCROLL_EDGE_FADE_HEIGHT)
 }
 
-/**
- * One viewport's scroll edges. [backward] and [forward] are read while drawing and by the band animation.
- * [layerBackward] and [layerForward] give the same answers to the mask's layer block, which may only read plain
- * state, so a source whose edges are derived states supplies plain equivalents there.
- */
+/** One viewport's scroll edges, read while drawing and by the band animation. */
 private class ScrollEdgeSource(
     val owner: Any,
     val backward: () -> Boolean,
     val forward: () -> Boolean,
-    val layerBackward: () -> Boolean = backward,
-    val layerForward: () -> Boolean = forward,
 )
 
 /**
@@ -122,8 +124,9 @@ private fun Modifier.scrollEdgeFade(
     reverseScrolling: Boolean,
     fadeEnabled: Boolean,
     fadeHeight: Dp,
-    stableRenderTarget: Boolean = false,
     motion: ScrollEdgeFadeMotion? = null,
+    backdrop: (() -> Color)? = null,
+    backdropReach: Dp = 0.dp,
 ): Modifier {
     // Keyboard forms keep ordinary painting and their caller-owned scroll state.
     // Clear the mask immediately, and hiding the IME restores the same viewport's cues.
@@ -168,18 +171,9 @@ private fun Modifier.scrollEdgeFade(
             }
         },
         maxBandFraction = MAX_VIEWPORT_FADE_FRACTION,
-        stableRenderTarget = stableRenderTarget,
-        masked = { masking && source.paintsBand(reverseScrolling, localMotion) },
+        backdrop = backdrop,
+        backdropReach = backdropReach,
     )
-}
-
-/** Whether either band is taller than zero, answered from the layer-safe edge reads. */
-private fun ScrollEdgeSource.paintsBand(
-    reverseScrolling: Boolean,
-    motion: ScrollEdgeFadeMotion,
-): Boolean {
-    val edges = scrollEdgeFadeState(layerBackward(), layerForward(), reverseScrolling)
-    return (edges.top && motion.top.value > 0.dp) || (edges.bottom && motion.bottom.value > 0.dp)
 }
 
 private suspend fun Animatable<Dp, *>.updateEdge(
