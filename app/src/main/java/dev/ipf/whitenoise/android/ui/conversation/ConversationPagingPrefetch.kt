@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.parkFollowingWindowAt
@@ -86,6 +87,9 @@ internal suspend fun collectOlderPagingRequests(
     controller: ConversationController,
     initialTimelineAnchored: State<Boolean>,
 ) {
+    // Every scroll frame rereads the demand; count the rendered rows once per timeline publication.
+    var countedTimeline: List<TimelineMessage>? = null
+    var renderedSize = 0
     olderPagingRequests {
         // The reversed list emits the older-loading row, the top error row and the top spacer
         // after the messages, so they hold the highest indexes — exactly the oldest end, and
@@ -95,7 +99,12 @@ internal suspend fun collectOlderPagingRequests(
             listState.layoutInfo.visibleItemsInfo.lastOrNull { conversationAnchorMessageId(it.key) != null }
         // Observe the complete demand, including history flags and the initial anchor. A live
         // recovery may enable paging without changing visible keys or list geometry.
-        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+        val timeline = controller.timeline
+        if (timeline !== countedTimeline) {
+            renderedSize = timeline.count(::conversationTimelineRowVisible)
+            countedTimeline = timeline
+        }
+        val liveRenderedSize = renderedSize
         val oldestMessageListIndex =
             conversationTimelineListIndex(
                 timelineIndex = 0,
@@ -104,7 +113,7 @@ internal suspend fun collectOlderPagingRequests(
             )
         ConversationOlderPagingDemand(
             anchorMessageId = conversationAnchorMessageId(oldestVisible?.key),
-            oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
+            oldestLoadedMessageId = timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
             prefetch =
                 liveRenderedSize > 0 &&
                     shouldPrefetchOlder(
@@ -157,7 +166,7 @@ internal fun conversationAnchorMessageId(key: Any?): String? =
 /** Whether [value] is a hex-encoded message id of the length MDK issues. */
 private fun isMessageIdHex(value: String): Boolean {
     val sized = value.length == MESSAGE_ID_HEX_LENGTH
-    return sized && value.all { char -> char in HEX_DIGITS }
+    return sized && value.all { char -> char in '0'..'9' || char in 'a'..'f' || char in 'A'..'F' }
 }
 
 /**
@@ -278,6 +287,3 @@ private const val MESSAGE_KEY_PREFIX = "msg:"
 
 /** Length of a hex-encoded message id. */
 private const val MESSAGE_ID_HEX_LENGTH = 64
-
-/** Characters a hex-encoded message id may contain, in either case. */
-private const val HEX_DIGITS = "0123456789abcdefABCDEF"

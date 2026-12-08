@@ -59,11 +59,20 @@ class ConversationUpdateCostDeviceTest {
     private val swipes = arguments.getString("update_cost_swipes")?.toInt() ?: DEFAULT_SWIPES
     private val profile = arguments.getString("update_cost_profile") == "true"
 
-    private fun <T> profiled(case: String, block: () -> T): T {
+    private fun <T> profiled(
+        case: String,
+        block: () -> T,
+    ): T {
         if (!profile) return block()
         val sampler = MainThreadSampler()
         val compositions = CompositionProfile()
-        val result = try { block() } finally { compositions.close(); sampler.close() }
+        val result =
+            try {
+                block()
+            } finally {
+                compositions.close()
+                sampler.close()
+            }
         sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
         compositions.summary().forEachIndexed { index, line -> report("${case}_compose$index", line) }
         return result
@@ -76,30 +85,32 @@ class ConversationUpdateCostDeviceTest {
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
             val busy = mutableListOf<Pair<Long, Long>>()
-            profiled("arrival") { repeat(arrivals) { arrival ->
-                SystemClock.sleep(SETTLE_MS)
-                idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
-                val index = fixture.records.size + arrival
-                val text = richText(index)
-                val id = fixture.messageIdFor(index)
-                val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
-                published = published + record
-                var started = 0L
-                val cpu =
-                    mainCpuOver {
-                        started = SystemClock.uptimeMillis()
-                        fixture.subscription.emit(
-                            TimelinePageFfi(
-                                messages = fixture.records + published,
-                                hasMoreBefore = false,
-                                hasMoreAfter = false,
-                            ),
-                        )
-                        awaitTimelineSize(fixture, fixture.records.size + published.size)
-                        SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
-                    }
-                busy += cpu to (SystemClock.uptimeMillis() - started).coerceAtLeast(WINDOW_MS)
-            } }
+            profiled("arrival") {
+                repeat(arrivals) { arrival ->
+                    SystemClock.sleep(SETTLE_MS)
+                    idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
+                    val index = fixture.records.size + arrival
+                    val text = richText(index)
+                    val id = fixture.messageIdFor(index)
+                    val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
+                    published = published + record
+                    var started = 0L
+                    val cpu =
+                        mainCpuOver {
+                            started = SystemClock.uptimeMillis()
+                            fixture.subscription.emit(
+                                TimelinePageFfi(
+                                    messages = fixture.records + published,
+                                    hasMoreBefore = false,
+                                    hasMoreAfter = false,
+                                ),
+                            )
+                            awaitTimelineSize(fixture, fixture.records.size + published.size)
+                            SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                        }
+                    busy += cpu to (SystemClock.uptimeMillis() - started).coerceAtLeast(WINDOW_MS)
+                }
+            }
             val idleMedian = idle.median()
             // A slow arrival can overrun the window, so the idle baseline scales to the time each one took.
             val added = busy.map { (cpu, elapsed) -> cpu - idleMedian * elapsed / WINDOW_MS }
@@ -125,16 +136,18 @@ class ConversationUpdateCostDeviceTest {
             var ended = 0L
             probe.use {
                 cpu =
-                    mainCpuOver { profiled("scroll") {
-                        started = System.nanoTime()
-                        repeat(swipes) { swipe ->
-                            // Down drags reveal older rows; the same number back up returns toward the tail.
-                            val towardOlder = swipe < swipes / 2
-                            swipeOnce(bounds, towardOlder)
-                            SystemClock.sleep(SWIPE_SETTLE_MS)
+                    mainCpuOver {
+                        profiled("scroll") {
+                            started = System.nanoTime()
+                            repeat(swipes) { swipe ->
+                                // Down drags reveal older rows; the same number back up returns toward the tail.
+                                val towardOlder = swipe < swipes / 2
+                                swipeOnce(bounds, towardOlder)
+                                SystemClock.sleep(SWIPE_SETTLE_MS)
+                            }
+                            ended = System.nanoTime()
                         }
-                        ended = System.nanoTime()
-                    } }
+                    }
                 // Late callbacks still arrive here; only frames that began inside the CPU interval count.
                 SystemClock.sleep(FRAME_FLUSH_MS)
                 frames = it.drain().filter { frame -> frame.vsyncNanos in started..ended }

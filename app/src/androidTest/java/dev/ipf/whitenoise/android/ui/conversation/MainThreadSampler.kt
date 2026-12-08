@@ -51,7 +51,11 @@ internal class MainThreadSampler(
             val reader = (derived + 1 until stack.size).firstOrNull { stack[it].className.startsWith(APP) }
             derivedReaders.bump(reader?.let { stack[it].key() } ?: stack.getOrNull(derived + 1)?.key().orEmpty())
         }
-        stack.filter { it.className.startsWith(APP) }.map { "${it.className.removePrefix(APP)}.${it.methodName}" }.toSet().forEach { inclusiveApp.bump(it) }
+        stack
+            .filter { it.className.startsWith(APP) }
+            .map { "${it.className.removePrefix(APP)}.${it.methodName}" }
+            .toSet()
+            .forEach { inclusiveApp.bump(it) }
     }
 
     override fun close() {
@@ -78,8 +82,7 @@ internal class MainThreadSampler(
         this[key] = (this[key] ?: 0) + 1
     }
 
-    private fun HashMap<String, Int>.top(count: Int) =
-        entries.sortedByDescending { it.value }.take(count).joinToString(" | ") { "${it.value} ${it.key}" }
+    private fun HashMap<String, Int>.top(count: Int) = entries.sortedByDescending { it.value }.take(count).joinToString(" | ") { "${it.value} ${it.key}" }
 }
 
 private const val CHAIN = 5

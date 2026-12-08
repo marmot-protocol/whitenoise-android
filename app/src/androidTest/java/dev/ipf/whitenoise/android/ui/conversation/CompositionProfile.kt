@@ -10,8 +10,13 @@ import androidx.compose.runtime.InternalComposeTracingApi
  * inclusive and exclusive wall time, so a profile names exactly which scopes an update recomposed.
  */
 @OptIn(InternalComposeTracingApi::class)
-internal class CompositionProfile : CompositionTracer, AutoCloseable {
-    private class Frame(val info: String, val started: Long) {
+internal class CompositionProfile :
+    CompositionTracer,
+    AutoCloseable {
+    private class Frame(
+        val info: String,
+        val started: Long,
+    ) {
         var children = 0L
     }
 
