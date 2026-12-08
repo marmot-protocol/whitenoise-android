@@ -91,6 +91,8 @@ generation and revision cursor, cancellation of the walk's coroutine, and
 
 ## Changing the walk
 
+The [formal models guide](../../.agents/skills/formal-models/SKILL.md) covers changing and adding models.
+
 Change the spec first, run `--write`, and commit the spec and graph together
 with the code. If the replay test fails after a code change, the code no
 longer matches the model: fix the code, or change the model and say why in
