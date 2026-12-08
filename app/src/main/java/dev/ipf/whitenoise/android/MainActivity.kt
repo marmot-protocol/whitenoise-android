@@ -68,7 +68,6 @@ import dev.ipf.whitenoise.android.ui.keyboard.installHardwareShortcuts
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeLifecycleClass
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
-import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import dev.ipf.whitenoise.android.updates.AppUpdateTapState
@@ -506,11 +505,9 @@ class MainActivity : AppCompatActivity() {
             )
             // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
             // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
-            foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
-            appState.setAppInForeground(
-                foreground = true,
-                dismissRetainedVisibleConversation = false,
-            )
+            if (!appState.appInForeground) {
+                foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
+            }
             // A warm process already has usable local content and may not recompose merely because
             // the Activity restarted, so settle directly at the lifecycle boundary in that case.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
@@ -543,8 +540,6 @@ class MainActivity : AppCompatActivity() {
         if (::appState.isInitialized) {
             foregroundHostReady.cancel()
             retainAppLockBackgroundSecureFlagIfNeeded()
-            if (!isChangingConfigurations) appState.recordAccountSetupBackground()
-            appState.setAppInForeground(false)
         }
         WarmResumeTrace.foregroundStopped(warmResumeTraceToken, warmResumeEpoch)
         super.onStop()

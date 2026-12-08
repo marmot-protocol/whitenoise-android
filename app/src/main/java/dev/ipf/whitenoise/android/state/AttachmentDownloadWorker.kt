@@ -85,16 +85,13 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 if (ordinary && !AttachmentDownloadWorkData.hasInterruptionBackoff(inputData)) {
                     adoptInterruptionBackoff(request)
                 }
-                val foreground =
-                    attachmentExecutionClass(priority, userVisible = false, Build.VERSION.SDK_INT) ==
-                        AttachmentExecutionClass.ForegroundWork
-                runTransfer(application, request, priority, intentStore, foreground)
+                runTransfer(application, request, priority, intentStore)
             }
         }
     }
 
     /**
-     * Runs one transfer, counting it in the ledger while its card is live when it runs in the [foreground].
+     * Runs the durable transfer with or without a live card, according to its promotion result.
      *
      * The ledger entry always ends with this run's outcome, including when the scheduler cancels the run, and
      * carries only the owner and the attempt, so a repeated card can be matched to retry churn against a
@@ -105,28 +102,18 @@ class AttachmentDownloadWorker : CoroutineWorker {
         request: AttachmentTransferRequest,
         priority: AttachmentDownloadPriority,
         intentStore: AttachmentDownloadIntentStore,
-        foreground: Boolean,
     ): Result {
         val ledger = AttachmentTransfers.ledger
         val token =
-            if (foreground) {
-                ledger.begin(attachmentJobId(request), AttachmentTransferOwner.WorkManager, runAttemptCount)
+            if (shouldPromoteAttachmentWorker(priority, application.hasStartedAppActivity, Build.VERSION.SDK_INT)) {
+                ledger.admitPromotedWorker(attachmentJobId(request), runAttemptCount) {
+                    setForeground(attachmentWorkForegroundInfo(applicationContext, request))
+                }
             } else {
                 null
             }
         var outcome = AttachmentTransferOutcome.Stopped
         try {
-            if (foreground) {
-                try {
-                    setForeground(attachmentWorkForegroundInfo(applicationContext, request))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: IllegalStateException) {
-                    // A background retry may be denied foreground-service startup (a stopped run, also an
-                    // IllegalStateException, rethrows above). WorkManager can still run it as ordinary work.
-                    Log.w(TAG, "attachment_foreground_unavailable type=${failure.javaClass.simpleName}")
-                }
-            }
             return performDownload(application, request, priority, intentStore).also { outcome = outcomeOf(it) }
         } finally {
             token?.let { ledger.end(it, outcome) }
