@@ -112,6 +112,7 @@ internal class PartitionedProfileImageCache(
         try {
             avatars.trimToSize(trim.targetBytes(avatars.maxSize().toLong()).toInt())
             banners.trimToSize(trim.targetBytes(banners.maxSize().toLong()).toInt())
+            ChatRowAvatarPixels.trimMemory(trim)
         } finally {
             trimmingMemory = false
         }
@@ -122,6 +123,7 @@ internal class PartitionedProfileImageCache(
         // LruCache.evictAll() marks each callback as evicted, just like capacity trimming.
         avatars.snapshot().keys.forEach(avatars::remove)
         banners.evictAll()
+        ChatRowAvatarPixels.evictStoredAvatars { true }
     }
 
     /**
@@ -134,6 +136,7 @@ internal class PartitionedProfileImageCache(
             .keys
             .filter(retired)
             .forEach(avatars::remove)
+        ChatRowAvatarPixels.evictStoredAvatars(retired)
     }
 
     /** Bytes currently charged to [variant]'s budget, so each ceiling can be asserted directly. */

@@ -246,6 +246,10 @@ dev.ipf.whitenoise.android.ui.AppNavigationTest#actualSearchCloseAndReentryKeepO
 dev.ipf.whitenoise.android.ui.AppNavigationTest#actualAppearanceSampleResetsWithoutChangingAppOrSystemPreferences
 dev.ipf.whitenoise.android.ui.navigation.NavigationControlAndroidTest#realKeyboardKeepsDictationAndSelectionActionsAboveItsWindow
 
+# #4931: chat-list rows draw their resident picture on every frame of a device fling.
+dev.ipf.whitenoise.android.ui.chats.ChatListAvatarFirstFrameDeviceTest#seededRowsDrawTheirPictureOnEveryVisibleFrame
+dev.ipf.whitenoise.android.ui.chats.ChatListAvatarFirstFrameDeviceTest#rowColoursAreDistinct
+
 # #3376: scrubbed tagged fixtures lose location and date and keep every platform-extracted sample.
 dev.ipf.whitenoise.android.media.VideoMetadataScrubberDeviceTest#scrubbedFixturesLoseLocationAndDateAndKeepPlaybackMetadata
 dev.ipf.whitenoise.android.media.VideoMetadataScrubberDeviceTest#scrubbedFixturesKeepEveryMediaSample

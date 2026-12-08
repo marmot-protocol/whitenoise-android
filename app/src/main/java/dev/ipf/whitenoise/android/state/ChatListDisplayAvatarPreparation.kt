@@ -60,19 +60,6 @@ private suspend fun WhiteNoiseAppState.prepareDisplayAvatarWindow(
     }
 }
 
-/** Outside the visible prep window, read exact cached pixels and leave native misses to existing row demand. */
-internal suspend fun WhiteNoiseAppState.hydrateChatListDisplayAvatars(
-    accountRef: String,
-    rows: Iterable<ChatListItem>,
-) {
-    val generation = displayAvatars.generation(accountRef)
-    val lifetime = AvatarImageLoader.currentCacheLifetime()
-    for (item in rows) {
-        val key = item.selectedAvatarAsset?.let { item.displayAvatarKey(accountRef, it) } ?: continue
-        if (AvatarImageLoader.cachedImage(key.storedKey()) == null) restoreDisplayAvatar(key, generation, lifetime)
-    }
-}
-
 /** Backfill disk entries after the list settles, with one abandonable local decode at a time. */
 internal suspend fun WhiteNoiseAppState.backfillChatListDisplayAvatars(
     generation: DisplayAvatarGeneration,

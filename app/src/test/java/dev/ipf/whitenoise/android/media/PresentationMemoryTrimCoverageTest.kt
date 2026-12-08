@@ -40,11 +40,15 @@ class PresentationMemoryTrimCoverageTest {
         val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         AvatarImageLoader.putCached("trim-profile", image)
         GroupAvatarImageLoader.putCached("trim-group", image)
+        val rowKey = "${dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX}trim:row@1"
+        val rows = dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
+        rows.put(rowKey, image, 4, rows.epoch())
         assertNull(application.initializedAppState())
         val published = AvatarCacheChanges.revision.value
         application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertNull(AvatarImageLoader.peek("trim-profile"))
         assertNull(GroupAvatarImageLoader.peek("trim-group"))
+        assertNull("row-sized chat pixels follow the shared avatar trim", rows.get(rowKey, 4))
         assertFalse(image.asAndroidBitmap().isRecycled)
         org.junit.Assert.assertSame(
             "cache-only eviction must not rewrite launcher icons",

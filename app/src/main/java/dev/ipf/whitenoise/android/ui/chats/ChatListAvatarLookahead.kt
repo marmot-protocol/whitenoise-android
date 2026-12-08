@@ -8,20 +8,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatRowAvatarWindow
 import dev.ipf.whitenoise.android.state.FIRST_FRAME_DURABLE_AVATAR_ROWS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.backfillChatListDisplayAvatars
-import dev.ipf.whitenoise.android.state.hydrateChatListDisplayAvatars
+import dev.ipf.whitenoise.android.state.keepChatRowAvatarsResident
 import dev.ipf.whitenoise.android.state.prepareFolderDisplayAvatars
 import dev.ipf.whitenoise.android.ui.common.RetainedGroupAvatarPreparation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -43,11 +47,19 @@ internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
     val indicesByKey by rememberUpdatedState(rowIndices)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     val runtime = runtimeGeneration
-    LaunchedEffect(this, runtime, accountRef, listState, lifetime, lifecycle, preparation) {
+    val edgePx = with(LocalDensity.current) { CHAT_ROW_AVATAR_SIZE.roundToPx() }
+    LaunchedEffect(this, runtime, accountRef, listState, lifetime, lifecycle, preparation, edgePx) {
         val account = accountRef ?: return@LaunchedEffect
         val retained = preparation?.pixels?.takeIf { it.matchesOwner(account, runtime, lifetime) }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val attempted = mutableSetOf<DisplayAvatarKey>()
+            val residency = MutableStateFlow<ChatRowAvatarWindow<ChatListItem>?>(null)
+            val owns = {
+                activeAccountRef == account &&
+                    runtimeGeneration == runtime &&
+                    AvatarImageLoader.currentCacheLifetime() == lifetime
+            }
+            launch(Dispatchers.Default) { keepChatRowAvatarsResident(account, edgePx, residency, owns) }
             snapshotFlow {
                 val visible =
                     listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
@@ -62,17 +74,12 @@ internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
                 )
             }.collectLatest { window ->
                 if (window.first < 0 || activeAccountRef != account) return@collectLatest
-                val generation = displayAvatars.generation(account)
-                val nearby = avatarLookaheadIndices(window.first, window.last, window.rows.size, window.forward)
-                val nearbyRows = nearby.map(window.rows::get)
-                hydrateChatListDisplayAvatars(account, nearbyRows)
+                residency.value = ChatRowAvatarWindow(window.rows, window.first, window.last, window.forward)
                 if (!window.scrolling) {
                     delay(IDLE_AVATAR_START_MS)
-                    backfillChatListDisplayAvatars(generation, nearbyRows, attempted, retained) {
-                        activeAccountRef == account &&
-                            runtimeGeneration == runtime &&
-                            AvatarImageLoader.currentCacheLifetime() == lifetime
-                    }
+                    val generation = displayAvatars.generation(account)
+                    val nearby = avatarLookaheadIndices(window.first, window.last, window.rows.size, window.forward)
+                    backfillChatListDisplayAvatars(generation, nearby.map(window.rows::get), attempted, retained, owns)
                 }
             }
         }
