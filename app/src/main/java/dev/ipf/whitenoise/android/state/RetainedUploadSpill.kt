@@ -70,16 +70,22 @@ internal fun spillToStagedFiles(
     if (!fileUploadFits(attachments, batchCiphertextBytes, usableBytes)) return null
     val written = mutableListOf<StagedUploadSource>()
     try {
+        // Lazily, so the first failed write stops the spill before it stages anything else.
         val spilled =
-            attachments.map { attachment ->
-                val bytes = attachment.inMemoryBytes ?: return@map attachment
-                val read = readStagedDocument(directory, bytes.size.toLong()) { bytes.inputStream() }
-                val source = (read as? StagedDocumentRead.Success)?.source ?: return null
-                written += source
-                attachment.rememberingNativeDraftBody().copy(plaintextBytes = ByteArray(0), sourceFile = source)
-            }
-        written.clear()
-        return spilled
+            attachments
+                .asSequence()
+                .map { attachment ->
+                    val bytes = attachment.inMemoryBytes ?: return@map attachment
+                    val read = readStagedDocument(directory, bytes.size.toLong()) { bytes.inputStream() }
+                    val source = (read as? StagedDocumentRead.Success)?.source ?: return@map null
+                    written += source
+                    attachment.rememberingNativeDraftBody().copy(plaintextBytes = ByteArray(0), sourceFile = source)
+                }.takeWhile { it != null }
+                .filterNotNull()
+                .toList()
+        val complete = spilled.size == attachments.size
+        if (complete) written.clear()
+        return spilled.takeIf { complete }
     } finally {
         written.forEach(StagedUploadSource::closeQuietly)
     }
