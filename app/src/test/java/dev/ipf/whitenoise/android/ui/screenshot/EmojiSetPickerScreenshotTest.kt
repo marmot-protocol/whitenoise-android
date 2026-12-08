@@ -81,6 +81,8 @@ class EmojiSetPickerScreenshotTest : ShotsComposeTest() {
     ) {
         render(rtl = rtl)
         waitForHeader(BuiltinEmojiSet.Marmot)
+        // The built-in categories load after the sets; without them the bar holds only Recent and the sets.
+        waitForTag(emojiPickerCategoryTestTag(EmojiCategory.SmileysAndPeople))
         composeRule.onNodeWithTag(PANE_TAG).captureRoboImage("src/test/snapshots/emoji_set_picker_$name.png")
     }
 
@@ -111,12 +113,11 @@ class EmojiSetPickerScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    private fun waitForHeader(tab: EmojiPickerTab) {
+    private fun waitForHeader(tab: EmojiPickerTab) = waitForTag(emojiPickerHeaderTestTag(tab))
+
+    private fun waitForTag(tag: String) {
         composeRule.waitUntil(5_000) {
-            composeRule
-                .onAllNodesWithTag(emojiPickerHeaderTestTag(tab), useUnmergedTree = true)
-                .fetchSemanticsNodes()
-                .isNotEmpty()
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
