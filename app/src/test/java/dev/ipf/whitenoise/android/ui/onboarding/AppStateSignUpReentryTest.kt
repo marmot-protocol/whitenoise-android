@@ -46,6 +46,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -85,7 +86,7 @@ class AppStateSignUpReentryTest {
                         assertEquals("created", args!![0])
                         uploads.incrementAndGet()
                         uploadEntered.countDown()
-                        uploadRelease.await()
+                        check(uploadRelease.await(10, TimeUnit.SECONDS))
                         "https://images.example/profile.jpg"
                     }
                     "accountRelayLists" ->

@@ -57,9 +57,12 @@ class AppPerformanceTraceTest {
         logs.forEach { line -> assertTrue(line, privacySafe.matches(line)) }
     }
 
-    /** Every app-state line this trace logged, in order; none may carry a throwable. */
+    /**
+     * Every account-switch line this trace logged, in order; none may carry a throwable. Other app-state lines are
+     * skipped because an earlier test's background work in the same JVM can log under the same tag.
+     */
     private fun switchLogs(): List<String> {
-        val entries = ShadowLog.getLogsForTag("DMAppState")
+        val entries = ShadowLog.getLogsForTag("DMAppState").filter { it.msg.startsWith("account-switch") }
         entries.forEach { assertEquals(it.msg, null, it.throwable) }
         return entries.map { it.msg }
     }
