@@ -14,6 +14,8 @@ internal class MainThreadSampler(
     private val deepestApp = HashMap<String, Int>()
     private val innermost = HashMap<String, Int>()
     private val inclusiveApp = HashMap<String, Int>()
+    private val inclusiveAll = HashMap<String, Int>()
+    private val chains = HashMap<String, Int>()
     private var samples = 0
 
     @Volatile private var running = true
@@ -34,6 +36,8 @@ internal class MainThreadSampler(
         samples++
         innermost.bump(stack[0].key())
         stack.firstOrNull { it.className.startsWith(APP) }?.let { deepestApp.bump(it.key()) }
+        stack.map { "${it.className.substringAfterLast('.')}.${it.methodName}" }.toSet().forEach { inclusiveAll.bump(it) }
+        chains.bump(stack.take(CHAIN).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
         stack.filter { it.className.startsWith(APP) }.map { "${it.className.removePrefix(APP)}.${it.methodName}" }.toSet().forEach { inclusiveApp.bump(it) }
     }
 
@@ -49,6 +53,8 @@ internal class MainThreadSampler(
             "deepest_app=" + deepestApp.top(top),
             "innermost=" + innermost.top(top),
             "inclusive_app=" + inclusiveApp.top(top + 15),
+            "inclusive_all=" + inclusiveAll.top(top * 4),
+            "chains=" + chains.top(top),
         )
 
     private fun StackTraceElement.key() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
@@ -61,4 +67,5 @@ internal class MainThreadSampler(
         entries.sortedByDescending { it.value }.take(count).joinToString(" | ") { "${it.value} ${it.key}" }
 }
 
+private const val CHAIN = 5
 private const val APP = "dev.ipf.whitenoise.android."
