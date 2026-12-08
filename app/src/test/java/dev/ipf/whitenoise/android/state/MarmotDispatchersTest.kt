@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -17,12 +19,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class MarmotDispatchersTest {
     @Test
-    fun stalledMarmotIoCallsCannotStarvePlainIoOrExceedTheLane() =
+    fun stalledMarmotIoCallsCannotStarvePlainIoOrExceedTheLane() {
         assertLaneIsolated(MarmotDispatchers.marmotIo, MarmotDispatchers.MARMOT_IO_PARALLELISM)
+    }
 
     @Test
-    fun stalledNotificationCallsCannotStarvePlainIoOrExceedTheLane() =
+    fun stalledNotificationCallsCannotStarvePlainIoOrExceedTheLane() {
         assertLaneIsolated(MarmotDispatchers.notification, MarmotDispatchers.NOTIFICATION_PARALLELISM)
+    }
 
     private fun assertLaneIsolated(
         lane: CoroutineDispatcher,
@@ -39,15 +43,21 @@ class MarmotDispatchersTest {
                     stall.await()
                 }
             }
+        // Launched apart from the timeout: cancelling a withContext queued on a full lane would wait for a slot.
+        val probeRan = CompletableDeferred<Unit>()
+        val probe = launch(lane) { probeRan.complete(Unit) }
         try {
             assertEquals(true, allRunning.await(5, TimeUnit.SECONDS))
-            assertNull(withTimeoutOrNull(300) { withContext(lane) { 1 } })
+            assertNull("a full lane runs nothing more", withTimeoutOrNull(300) { probeRan.await() })
             assertEquals("the lane never runs more than its slots", slots, running.get())
             val plain = withTimeout(5_000) { withContext(Dispatchers.IO) { "plain" } }
             assertNotNull(plain)
         } finally {
             stall.countDown()
-            withTimeout(5_000) { stalled.forEach { it.await() } }
+            withTimeout(5_000) {
+                stalled.forEach { it.await() }
+                probe.join()
+            }
         }
     }
 }

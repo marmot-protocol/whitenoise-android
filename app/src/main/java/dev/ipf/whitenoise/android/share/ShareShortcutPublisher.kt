@@ -380,7 +380,8 @@ class ShareShortcutPublisher(
             }
         val inFlightRevision = InFlightConversationShortcuts.revision
         val signature = shareInputSignature(accountRef, previewToken, candidates, chatsByGroup, inFlightRevision)
-        if (unchangedInputWindowMillis > 0 && inputReceipt.matches(signature) &&
+        if (unchangedInputWindowMillis > 0 &&
+            inputReceipt.matches(signature) &&
             elapsedMillis() - inputVerifiedAt in 0 until unchangedInputWindowMillis
         ) {
             return

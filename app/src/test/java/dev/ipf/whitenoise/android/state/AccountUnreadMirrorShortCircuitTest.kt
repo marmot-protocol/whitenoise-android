@@ -55,8 +55,10 @@ class AccountUnreadMirrorShortCircuitTest {
         extra: ULong,
     ) = AccountAttentionTotalFfi(unread, 0uL, unread, extra)
 
-    private fun snapshot(state: AccountAttentionStateFfi) =
-        AccountAttentionSnapshotFfi("generation", 1uL, listOf(AccountAttentionEntryFfi(ACCOUNT_ID, state)))
+    private fun snapshot(state: AccountAttentionStateFfi): AccountAttentionSnapshotFfi {
+        val entry = AccountAttentionEntryFfi(ACCOUNT_ID, state)
+        return AccountAttentionSnapshotFfi("generation", 1uL, listOf(entry))
+    }
 
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(

@@ -8,7 +8,10 @@ import dev.ipf.marmotkit.AccountAttentionStateFfi
  * chat-list and roster fold would approximate and callers can skip that scan.
  */
 internal fun WhiteNoiseAppState.readyMirrorUnreadValue(accountIdHex: String): AccountUnreadValue? {
-    val account = runtimeMirrors.attention.latest?.accounts?.firstOrNull { it.accountIdHex == accountIdHex }
+    val account =
+        runtimeMirrors.attention.latest
+            ?.accounts
+            ?.firstOrNull { it.accountIdHex == accountIdHex }
     val ready = account?.state as? AccountAttentionStateFfi.Ready ?: return null
     return AccountUnreadValue(ready.total.badgeCount(), AccountUnreadFreshness.CONFIRMED, false)
 }
