@@ -25,10 +25,20 @@ internal class InFlightAttachmentAcquisitions(
 
     /**
      * Marks the active owner of [cacheKey] as the user's own download, so it asks MDK explicitly when its demand runs
-     * and no longer gives up on a lasting pause. Does nothing when no owner is active.
+     * and no longer gives up on a lasting pause, and moves it to the front of the download queue. Escalates nothing
+     * when no owner is active. A tap [admissible] refuses, since a user Cancel superseded it, throws
+     * [AttachmentTransferCancelledByUserException] and changes no owner, checked under the lock Cancel stops owners
+     * under (#4901).
      */
-    fun escalate(cacheKey: String) {
-        synchronized(lock) { if (entries[cacheKey]?.isActive == true) escalated += cacheKey }
+    fun escalate(
+        cacheKey: String,
+        admissible: () -> Boolean = { true },
+    ) {
+        synchronized(lock) {
+            if (!admissible()) throw AttachmentTransferCancelledByUserException()
+            if (entries[cacheKey]?.isActive == true) escalated += cacheKey
+            gate.promote(cacheKey)
+        }
     }
 
     /** Whether a tap escalated the active owner of [cacheKey]. */

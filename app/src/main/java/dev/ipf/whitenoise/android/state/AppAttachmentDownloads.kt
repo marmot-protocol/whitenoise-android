@@ -202,10 +202,12 @@ internal class AppAttachmentDownloads(
      * Promotes a queued owner, marks it escalated so its own demand asks MDK explicitly once it runs, and reports
      * whether native work is already admitted for that identity.
      */
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean {
+    internal fun promoteAdmittedAttachmentAcquisition(
+        cacheKey: String,
+        admissible: () -> Boolean = { true },
+    ): Boolean {
         // Marked before the admission read, so an owner admitted in between still sees the tap when its demand runs.
-        inFlightAttachmentAcquisitions.escalate(cacheKey)
-        attachmentDownloadGate.promote(cacheKey)
+        inFlightAttachmentAcquisitions.escalate(cacheKey, admissible)
         return attachmentDownloadGate.isAdmitted(cacheKey)
     }
 

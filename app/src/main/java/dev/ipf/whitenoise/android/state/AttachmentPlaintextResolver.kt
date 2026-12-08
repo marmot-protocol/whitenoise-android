@@ -114,7 +114,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
             loadNative = { openNative(request) },
             preferNative = outgoingAttachmentCachePublications.isPending(cacheKey),
             loadMiss = {
-                onCacheMiss()
+                if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss()
                 diagnostics?.phase(
                     phase = PerformancePhase.ATTACHMENT_ACQUISITION_START,
                     result = PerformanceResult.PENDING,
@@ -271,7 +271,8 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
     val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
     if (!promotes || owner == null) return
-    val admitted = promoteAdmittedAttachmentAcquisition(cacheKey)
+    val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
+    val admitted = downloads.promoteAdmittedAttachmentAcquisition(cacheKey, admissible)
     // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks
     // it escalated, so its own demand asks MDK explicitly once it owns a permit; native has nothing to escalate yet.
     if (!admitted) return

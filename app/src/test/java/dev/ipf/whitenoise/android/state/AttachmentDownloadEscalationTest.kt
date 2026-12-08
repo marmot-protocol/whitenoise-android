@@ -312,6 +312,54 @@ class AttachmentDownloadEscalationTest {
         }
 
     /**
+     * A request a Cancel superseded while it probed the caches changes nothing it meets afterwards: it neither queues
+     * its caller's durable work again nor makes the fresh automatic download queued since its own, so that one still
+     * asks MDK automatically and stays subject to the automatic policy (#4901).
+     */
+    @Test
+    fun aCancelledRequestNeitherEscalatesNorRequeuesAFreshDownload() =
+        runTest(dispatcher) {
+            (1..4).forEach { index -> async { download(index) } }
+            val busy =
+                List(4) { withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } } }
+            val probing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            fixture.onLocalAssetProbe = {
+                probing.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            val misses = AtomicInteger()
+            try {
+                val stale = async { runCatching { download(0, AttachmentDownloadPriority.Interactive, misses) } }
+                runCurrent()
+                withContext(Dispatchers.IO) { probing.await(5, TimeUnit.SECONDS) }
+                fixture.onLocalAssetProbe = {}
+                fixture.state.cancelAttachmentDownload(qualifiedRequest(0))
+                fixture.state.attachmentDownloadIntents.restoreAutomatic(qualifiedRequest(0))
+                val fresh = async { download(0) }
+                val key = qualifiedRequest(0).cacheKey()
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000L) { while (!fixture.state.hasActiveAttachmentAcquisition(key)) delay(5) }
+                }
+                release.countDown()
+                val outcome = withContext(Dispatchers.Default) { withTimeout(5_000L) { stale.await() } }
+                val failure = outcome.exceptionOrNull()
+
+                assertTrue("ended as cancelled: $failure", failure is AttachmentTransferCancelledByUserException)
+                assertEquals("the stale request queues no durable work", 0, misses.get())
+                assertFalse("the fresh download stays automatic", fixture.state.downloads.acquisitionEscalated(key))
+                busy.first().succeed(bytes("busy"))
+                val running = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+                running.succeed(bytes(reference(0).fileName))
+                assertArrayEquals(bytes(reference(0).fileName), fresh.await())
+                assertEquals("nothing asked MDK explicitly", 0, fixture.explicitDemands.get())
+            } finally {
+                release.countDown()
+                busy.drop(1).forEach { it.succeed(bytes("busy")) }
+            }
+        }
+
+    /**
      * A file bubble tapped while MDK is refusing its automatic download by policy still downloads: once the automatic
      * request is refused, the tap asks MDK itself, explicitly, instead of taking the refusal (#4901).
      */
@@ -374,15 +422,17 @@ class AttachmentDownloadEscalationTest {
         return started.result.isCancelled
     }
 
-    /** Downloads [index] as a visible bubble does, or as a tap with [priority] Interactive. */
+    /** Downloads [index] as a visible bubble does, or as a tap with [priority] Interactive, counting its [misses]. */
     private suspend fun download(
         index: Int,
         priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Automatic,
+        misses: AtomicInteger = AtomicInteger(),
     ) = fixture.state.downloadAttachmentPlaintext(
         request(index),
         reference(index),
         priority,
         persistInteractiveIntent = false,
+        onCacheMiss = { misses.incrementAndGet() },
     )
 
     /** Distinct bounded payloads catch accidental cross-attachment result reuse. */

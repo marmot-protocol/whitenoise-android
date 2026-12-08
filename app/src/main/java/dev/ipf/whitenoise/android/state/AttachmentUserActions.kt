@@ -10,6 +10,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 private const val CANCELLATION_ACK_DEADLINE_MILLIS = 5_000L
 
@@ -32,9 +34,10 @@ internal class AttachmentUserActions(
     private val lanes = mutableMapOf<String, Lane>()
 
     // Each Cancel takes the next stamp and records it for its attachment, which never forgets it: a later ticket is
-    // always larger, so only work begun before the Cancel is dropped.
-    private var cancelStamp = 0L
-    private val cancelledAt = mutableMapOf<String, Long>()
+    // always larger, so only work begun before the Cancel is dropped. Read without [lock], so the owner registry can
+    // check a ticket under its own lock while a Retry callback holds this one (#4901).
+    private val cancelStamp = AtomicLong()
+    private val cancelledAt = ConcurrentHashMap<String, Long>()
     private val pending = MutableStateFlow<Set<String>>(emptySet())
     val pendingRetries = pending.asStateFlow()
 
@@ -79,7 +82,7 @@ internal class AttachmentUserActions(
      * A ticket for download work starting now: a native admission made under it is dropped once a later Cancel of the
      * same attachment has run, wherever that admission reaches the lane (#4901).
      */
-    fun ticket(): Long = synchronized(lock) { cancelStamp }
+    fun ticket(): Long = cancelStamp.get()
 
     /**
      * Runs [demand], one native admission for download work started under [ticket] on behalf of the acquisition
@@ -120,7 +123,7 @@ internal class AttachmentUserActions(
         ticket: Long,
         owner: Job,
     ) {
-        if ((cancelledAt[key] ?: 0L) > ticket) throw AttachmentTransferCancelledByUserException()
+        if (!admissible(key, ticket)) throw AttachmentTransferCancelledByUserException()
         if (!owner.isActive) throw AttachmentAdmissionCancelledException()
     }
 
@@ -129,17 +132,14 @@ internal class AttachmentUserActions(
      * Cancel stops any owner, so a superseded request cannot slip a new owner in after the stop (#4901).
      */
     fun fence(key: String) {
-        synchronized(lock) {
-            cancelStamp += 1
-            cancelledAt[key] = cancelStamp
-        }
+        cancelledAt.merge(key, cancelStamp.incrementAndGet(), ::maxOf)
     }
 
     /** Whether download work started under [ticket] may still act for [key], no Cancel of it having come since. */
     fun admissible(
         key: String,
         ticket: Long,
-    ): Boolean = synchronized(lock) { (cancelledAt[key] ?: 0L) <= ticket }
+    ): Boolean = (cancelledAt[key] ?: 0L) <= ticket
 
     /** Fences pending handoffs immediately and executes native cancellation after any admitted retry. */
     fun cancel(

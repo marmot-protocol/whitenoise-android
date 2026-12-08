@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentUserActionsTest {
@@ -136,6 +137,27 @@ class AttachmentUserActionsTest {
 
             assertTrue("$dropped", dropped is AttachmentTransferCancelledByUserException)
             assertTrue("work started after the Cancel runs", ran)
+        }
+
+    /**
+     * A Cancel ticket is read without the lane's lock: an accepted Retry calls back with that lock held, and the
+     * callback can reach the owner registry, which checks tickets under its own lock, so a locked read could deadlock
+     * the two (#4901).
+     */
+    @Test
+    fun aTicketIsReadWhileARetryCallbackHoldsTheLane() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            var readWhileHeld = false
+            actions.retry("file", {}, {
+                val read = CompletableDeferred<Boolean>()
+                val reader = thread { read.complete(actions.admissible("other", actions.ticket())) }
+                reader.join(READ_WAIT_MILLIS)
+                readWhileHeld = read.isCompleted
+            }, {})
+            runCurrent()
+
+            assertTrue("another thread reads a ticket while the callback holds the lane", readWhileHeld)
         }
 
     /** A Cancel queued before the retry starts skips native admission entirely. */
@@ -272,4 +294,9 @@ class AttachmentUserActionsTest {
             runCurrent()
             assertTrue(actions.pendingRetries.value.isEmpty())
         }
+
+    private companion object {
+        /** Real time another thread has to read a ticket while the lane's lock is held; a locked read needs it all. */
+        const val READ_WAIT_MILLIS = 1_000L
+    }
 }
