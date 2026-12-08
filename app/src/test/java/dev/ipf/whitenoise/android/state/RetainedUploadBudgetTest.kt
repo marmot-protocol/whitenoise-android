@@ -4,7 +4,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -142,9 +141,15 @@ class RetainedUploadBudgetTest {
         states.put("b", "send", upload(payload(40, 2)))
         states.put("c", "send", upload(payload(40, 3)))
         assertEquals("one spill per overflowing send", 1, spillRequests)
-        assertNotNull(
-            "the send keeps its bytes while its spill runs",
-            states.retainedMediaUploads(ACCOUNT, "a").get("send"),
+        // Read from the held request: a lookup through the states would make conversation a the most recent.
+        assertArrayEquals(
+            "the oldest send spills first and keeps its bytes while its spill runs",
+            payload(40, 1),
+            deferred
+                .single()
+                .first
+                .single()
+                .inMemoryBytes,
         )
 
         while (deferred.isNotEmpty()) deferred.removeAt(0).second(null)

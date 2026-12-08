@@ -1807,7 +1807,7 @@ class ConversationFileBackedMediaSendTest {
             }
         }
 
-    /** In-memory sends that overflow the retained heap evict each other, never a failed file-backed send. */
+    /** In-memory sends that overflow the retained heap release each other's bytes, never a failed file-backed send. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedFileBackedSendSurvivesHeapPressureAndRetriesFromItsSnapshot() =
@@ -1833,10 +1833,8 @@ class ConversationFileBackedMediaSendTest {
 
                 assertTrue(controller.pendingAttachmentsList(failed.record.messageIdHex).isNotEmpty())
                 assertTrue(videoFile.exists())
-                assertTrue(
-                    "the older in-memory send made room",
-                    controller.pendingAttachmentsList(checkNotNull(first).tempId).isEmpty(),
-                )
+                // The budget moves the older send into a private file, or evicts it when the move fails.
+                awaitReleasedFromMemory { controller.pendingAttachmentsList(checkNotNull(first).tempId) }
                 controller.retryFailedSend(failed)
                 assertEquals(listOf(videoFile.absolutePath, videoFile.absolutePath), paths)
             } finally {
@@ -2335,6 +2333,15 @@ private fun oneAttachmentUpload() =
     )
 
 /** Waits for the off-Main deletion that follows a retained upload's release, running [drive] between checks. */
+private fun awaitReleasedFromMemory(pending: () -> List<PendingAttachment>) {
+    repeat(DELETE_POLL_ATTEMPTS) {
+        shadowOf(Looper.getMainLooper()).idle()
+        if (pending().all { it.inMemoryBytes == null }) return
+        Thread.sleep(DELETE_POLL_INTERVAL_MS)
+    }
+    throw AssertionError("the older in-memory send still holds its bytes")
+}
+
 private fun awaitDeleted(
     file: java.io.File,
     drive: () -> Unit = {},

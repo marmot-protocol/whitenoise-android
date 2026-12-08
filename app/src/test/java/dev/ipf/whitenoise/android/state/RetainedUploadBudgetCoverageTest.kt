@@ -65,7 +65,11 @@ class RetainedUploadBudgetCoverageTest {
             Regex("""retainedConversationStates\s*=\s*newRetainedConversationStates\([^)]*inFlightMediaUploads""")
                 .containsMatchIn(appModuleSource("$STATE/AppState.kt")),
         )
-        val factory = appModuleSource("$STATE/RetainedUploadSpill.kt").functionBody("newRetainedConversationStates")
+        // The factory has an expression body, so take its text up to the next declaration's KDoc.
+        val factory =
+            appModuleSource("$STATE/RetainedUploadSpill.kt")
+                .substringAfter("fun WhiteNoiseAppState.newRetainedConversationStates(")
+                .substringBefore("\n/**")
         assertTrue("isInFlight = inFlight::tracks" in factory)
         assertTrue("spiller = stagedFileUploadSpiller()" in factory)
     }
