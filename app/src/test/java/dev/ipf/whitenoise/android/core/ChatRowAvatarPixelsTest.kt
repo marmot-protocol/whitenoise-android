@@ -50,6 +50,15 @@ class ChatRowAvatarPixelsTest {
     }
 
     @Test
+    fun aMemoryTrimDuringAFillRejectsItsPixels() {
+        val epoch = ChatRowAvatarPixels.epoch()
+        ChatRowAvatarPixels.trimMemory(PresentationMemoryTrim.WARM)
+
+        assertFalse(ChatRowAvatarPixels.put(KEY, image(EDGE), EDGE, epoch))
+        assertNull(ChatRowAvatarPixels.get(KEY, EDGE))
+    }
+
+    @Test
     fun retiringStoredKeysKeepsOtherAccountsRows() {
         val epoch = ChatRowAvatarPixels.epoch()
         ChatRowAvatarPixels.put("${STORED_AVATAR_KEY_PREFIX}a:one@1", image(EDGE), EDGE, epoch)

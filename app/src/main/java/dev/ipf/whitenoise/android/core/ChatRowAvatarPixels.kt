@@ -132,8 +132,12 @@ internal object ChatRowAvatarPixels {
         woken.forEach { it.complete(Unit) }
     }
 
+    /** Trims to [trim]'s target and rejects fills that started before, so a fill in progress cannot undo the trim. */
     fun trimMemory(trim: PresentationMemoryTrim) {
-        synchronized(lock) { entries.trimTo(trim.targetBytes(budgetBytes.toLong())) }
+        synchronized(lock) {
+            epoch++
+            entries.trimTo(trim.targetBytes(budgetBytes.toLong()))
+        }
     }
 }
 
