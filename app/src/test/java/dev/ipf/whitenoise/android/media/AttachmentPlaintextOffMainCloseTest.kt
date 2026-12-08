@@ -9,9 +9,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +24,9 @@ import java.util.concurrent.Executors
  * UI-like thread, on success, failure and cancellation alike.
  */
 class AttachmentPlaintextOffMainCloseTest {
-    private val callerExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, CALLER_THREAD) }
+    @Volatile private var callerThread: Thread? = null
+    private val callerExecutor =
+        Executors.newSingleThreadExecutor { runnable -> Thread(runnable, CALLER_THREAD).also { callerThread = it } }
     private val caller = callerExecutor.asCoroutineDispatcher()
 
     /** Stops the caller thread. */
@@ -97,14 +99,15 @@ class AttachmentPlaintextOffMainCloseTest {
 
             withContext(caller) { plaintext.useClosingOffMain { it.readWithin(LIMIT) } }
 
-            assertEquals(CALLER_THREAD, plaintext.closedOn?.name)
+            // Compares threads, not names: coroutine debug mode renames a thread while a coroutine runs on it.
+            assertSame(callerThread, plaintext.closedOn)
         }
 
     private fun assertDeletedOffCaller(file: DeleteRecordingFile) {
         val thread = file.deletedOn
         assertNotNull("the lease file was never deleted", thread)
         assertFalse("the lease file is still on disk", file.exists())
-        assertTrue("the lease was deleted on the caller's thread", thread?.name != CALLER_THREAD)
+        assertNotSame("the lease was deleted on the caller's thread", callerThread, thread)
     }
 
     /** A lease file that remembers which thread deleted it. */

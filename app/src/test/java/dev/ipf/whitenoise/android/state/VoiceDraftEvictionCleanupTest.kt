@@ -335,14 +335,20 @@ class VoiceDraftEvictionCleanupTest {
             assertSame(earlier.await(), request)
             assertTrue(request.persisted)
 
-            val purged = async(start = CoroutineStart.UNDISPATCHED) {
-                cleanup.purgeActive(chat, request) { cleanup.draftStore.purge(chat) }
-            }
+            val purged =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    cleanup.purgeActive(chat, request) { cleanup.draftStore.purge(chat) }
+                }
             runWorker(worker)
             assertTrue(purged.await())
-            cleanup.complete(chat, request)
+            val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.complete(chat, request) }
             runWorker(worker)
+            completed.await()
 
+            assertFalse(
+                "the slower caller deleted again after the removal finished",
+                cleanup.purgeActive(chat, request) { cleanup.draftStore.purge(chat) },
+            )
             val superseded = async(start = CoroutineStart.UNDISPATCHED) { cleanup.isolate(chat, request) }
             runWorker(worker)
             assertTrue("the slower caller saw its removal fail", superseded.await())
