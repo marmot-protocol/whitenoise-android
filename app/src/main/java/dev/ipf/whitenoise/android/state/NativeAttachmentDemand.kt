@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
@@ -35,9 +36,19 @@ internal fun isForegroundAutomatic(
     demandIntent: AttachmentDemandIntent,
 ): Boolean = priority == AttachmentDownloadPriority.Automatic && demandIntent != AttachmentDemandIntent.Observe
 
-/** Admits one deliberate retry before platform work or a viewer can observe the replacement acquisition. */
+/**
+ * Admits one deliberate retry before platform work or a viewer can observe the replacement acquisition. A row the
+ * conversation never loaded is found in MDK's history, and its content's decode quarantine is lifted here, before
+ * the Retry is accepted and the viewer reloads it (#4902).
+ */
 internal suspend fun WhiteNoiseAppState.requestAttachmentRetry(request: AttachmentTransferRequest) {
-    val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
+    val target =
+        request.nativeTarget()
+            ?: runCatchingCancellable { findNativeAttachment(request) }
+                .getOrNull()
+                ?.also { MediaRefusalLedger.forgive(it.reference.plaintextSha256) }
+                ?.target
+            ?: throw AttachmentReferenceNotReadyException()
     val resolved = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
     if (hasNativeAttachment(resolved)) return
     marmotIo {

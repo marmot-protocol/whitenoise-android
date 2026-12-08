@@ -201,6 +201,37 @@ class MediaViewerVideoControlsScreenshotTest {
         assertEquals(target, player.currentPosition)
     }
 
+    /**
+     * A decode failure leaves the cached file valid, so the viewer replaces its controls with a notice and Retry while
+     * Save stays in the chrome, and Retry plays the same player again. A missing file shows no notice:
+     * the page downloads it again instead (#4902).
+     */
+    @Test
+    fun decodeFailureOffersRetryWhileSaveStays() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
+        render(player, WindowInsets(bottom = 48.dp), darkTheme = true)
+        composeRule.runOnUiThread { player.fail(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) }
+        settle()
+        composeRule.onNodeWithTag(VIDEO_VIEWER_FAILURE_TAG).assertDoesNotExist()
+
+        composeRule.runOnUiThread { player.fail(PlaybackException.ERROR_CODE_DECODING_FAILED) }
+        settle()
+        composeRule.onNodeWithTag(VIDEO_VIEWER_FAILURE_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(VIDEO_VIEWER_PLAY_PAUSE_TAG).assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_video_decode_failure.png")
+        composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
+        settle()
+        composeRule.onNodeWithText(context.getString(R.string.media_save)).assertIsDisplayed().performClick()
+        settle()
+        composeRule.onNodeWithText(context.getString(R.string.retry)).performClick()
+        settle()
+
+        composeRule.runOnIdle { assertEquals(1, saves) }
+        composeRule.runOnIdle { assertTrue("Retry plays the video again, not just readies it", player.playWhenReady) }
+        composeRule.onNodeWithTag(VIDEO_VIEWER_FAILURE_TAG).assertDoesNotExist()
+    }
+
     /** A horizontal drag on the picture itself still pages the gallery. */
     @Test
     fun dragOnThePictureStillPagesTheGallery() {
@@ -522,9 +553,26 @@ class MediaViewerVideoControlsScreenshotTest {
             invalidateState()
         }
 
-        /** Play/pause from the controller updates the scripted state. */
+        /** Fails playback with [errorCode] as an idle player, as Media3 requires. */
+        fun fail(errorCode: Int) {
+            update {
+                setPlaybackState(Player.STATE_IDLE)
+                setPlayerError(PlaybackException("Scripted playback failure", null, errorCode))
+            }
+        }
+
+        /** Play/pause updates the scripted state; playing a failed player restarts it, as the isolated player does. */
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            val restart = playWhenReady && state.playerError != null
             state = state.buildUpon().setPlayWhenReady(playWhenReady, PLAY_REQUEST).build()
+            if (restart) {
+                state =
+                    state
+                        .buildUpon()
+                        .setPlayerError(null)
+                        .setPlaybackState(Player.STATE_READY)
+                        .build()
+            }
             return Futures.immediateVoidFuture()
         }
 

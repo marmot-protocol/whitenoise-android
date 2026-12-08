@@ -60,6 +60,7 @@ import dev.ipf.whitenoise.android.media.minimalMp4Header
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
@@ -111,7 +112,10 @@ import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.Continuation
@@ -755,6 +759,159 @@ class ConversationMediaSendReconciliationIntegrationTest {
     @Test
     fun voiceReplyKeepsOriginalTargetWhenSelectionChangesDuringUpload() =
         assertDraftlessMediaUsesTokenBoundNativeAdmission("audio/mp4", "voice.m4a", replyTarget = POLL_MESSAGE_ID)
+}
+
+/** What an explicit Retry recovers that automatic loading keeps out (#4902). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class ConversationAttachmentRetryRecoveryTest {
+    /**
+     * A Retry tap lifts the decode quarantine of the content it retries, while other content stays quarantined against
+     * automatic crash loops. A card's native state read lasts until the media cache changes or the user retries.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aRetryLiftsItsContentsRefusalAndReadsItsStateAgain() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val reads = AtomicInteger()
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime("test", retryRecoveryBoundary(reads)))
+            val controller =
+                ConversationController(
+                    appState = state,
+                    initialGroup = group(),
+                    initialMemberSnapshot = memberSnapshot(),
+                    markdownParser = { emptyMarkdownDocument() },
+                )
+            val ledger = MediaRefusalLedger()
+            val retriedKey = "decode:512:0:" + mediaReference().plaintextSha256
+            val otherKey = "decode:512:0:" + "d".repeat(64)
+            ledger.refuse(retriedKey, Long.MAX_VALUE)
+            ledger.refuse(otherKey, Long.MAX_VALUE)
+            try {
+                applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
+                val firstRead = reads.get()
+                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                assertEquals("an unchanged cache keeps the read", firstRead + 1, reads.get())
+                state.removeMediaMemoryCacheEntry("evicted elsewhere")
+                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                assertEquals("a cache change reads MDK again", firstRead + 2, reads.get())
+
+                val accepted = CompletableDeferred<Unit>()
+                val retrying =
+                    controller.retryAttachmentTransfer(
+                        CONFIRMED_MESSAGE_ID,
+                        0,
+                        onAccepted = { accepted.complete(Unit) },
+                        onFailure = { accepted.completeExceptionally(it) },
+                    )
+                assertTrue(retrying)
+                accepted.await()
+                assertFalse("the retried content decodes again", ledger.refused(retriedKey, 0L))
+                assertTrue("other content stays quarantined", ledger.refused(otherKey, 0L))
+                val afterRetry = reads.get()
+                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                assertEquals("the retried card reads MDK again", afterRetry + 1, reads.get())
+            } finally {
+                try {
+                    finishMediaFixture(controller, state)
+                } finally {
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+
+    /**
+     * A state read MDK is still answering when the user taps Retry is dropped: the card neither shows nor keeps the
+     * phase from before the Retry, and its next read asks MDK again (#4902).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aReadOvertakenByARetryIsDropped() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val reads = AtomicInteger()
+            val onRead = AtomicReference<(() -> Unit)?>(null)
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime("test", retryRecoveryBoundary(reads, onRead)))
+            val controller =
+                ConversationController(
+                    appState = state,
+                    initialGroup = group(),
+                    initialMemberSnapshot = memberSnapshot(),
+                    markdownParser = { emptyMarkdownDocument() },
+                )
+            val answering = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            try {
+                applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
+                onRead.set {
+                    answering.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+                val overtaken = async { controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0) }
+                withContext(Dispatchers.IO) { answering.await(5, TimeUnit.SECONDS) }
+                controller.retryAttachmentTransfer(CONFIRMED_MESSAGE_ID, 0, onAccepted = {}, onFailure = {})
+                release.countDown()
+
+                assertNull("the overtaken read is dropped", overtaken.await())
+                val beforeNext = reads.get()
+                controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                assertEquals("the next read asks MDK again", beforeNext + 1, reads.get())
+            } finally {
+                release.countDown()
+                try {
+                    finishMediaFixture(controller, state)
+                } finally {
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+
+    /**
+     * A native boundary whose one attachment failed, counting each state read in [reads] and running [onRead] once in
+     * the next one. A Retry is admitted and queues the attachment again, as MDK does.
+     */
+    private fun retryRecoveryBoundary(
+        reads: AtomicInteger,
+        onRead: AtomicReference<(() -> Unit)?> = AtomicReference(null),
+    ): MarmotInterface {
+        var nativeState = AttachmentTransferStateFfi.FAILED
+        return Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, args ->
+            when (val name = method.name.substringBefore('-')) {
+                "toString" -> "retry-recovery-boundary"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === args?.firstOrNull()
+                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
+                "attachmentTransferSnapshot" -> {
+                    reads.incrementAndGet()
+                    onRead.getAndSet(null)?.invoke()
+                    AttachmentTransferSnapshotFfi(
+                        listOf(
+                            AttachmentTransferStatusFfi("native-job", nativeState, 1u, 0u, null, null),
+                        ),
+                    )
+                }
+                "downloadAttachmentAgain" -> {
+                    nativeState = AttachmentTransferStateFfi.QUEUED
+                    "new-job"
+                }
+                else -> error("Unexpected retry call: $name")
+            }
+        } as MarmotInterface
+    }
 }
 
 /** Covers which publish failures make a composer media Retry upload again (mdk#2891). */
