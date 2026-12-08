@@ -131,7 +131,7 @@ internal const val OLDER_PAGE_PREFETCH_ROWS = 25
 internal const val NEWER_PAGE_PREFETCH_ROWS = 25
 
 // How many pages already in flight one jump waits out before it gives the tap back (#4863).
-private const val CONVERSATION_TAIL_BUSY_WAITS = 3
+internal const val CONVERSATION_TAIL_BUSY_WAITS = 3
 
 /**
  * Restore a bounded timeline to its physical newest edge before a jump-to-bottom.
@@ -143,6 +143,7 @@ private const val CONVERSATION_TAIL_BUSY_WAITS = 3
  * tells that busy answer apart from a finished page: it waits for the page and is true
  * when one was running, and the walk then asks the window that page left to return to
  * the latest (#4863). Only [CONVERSATION_TAIL_BUSY_WAITS] such waits run per walk.
+ * `formal/conversation-window` models this walk, and `NewestEdgeWalkModelCoverageTest` replays it.
  */
 internal suspend fun loadConversationTimelineToNewest(
     hasMoreAfter: () -> Boolean,

@@ -4,22 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "Existing member decoder retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.retry",
-        "test_ids": [
-          "GRP-027"
-        ]
-      },
-      {
-        "surface": "Accessible local member resolution progress",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.recipient_preview_resolving",
-        "test_ids": [
-          "GRP-027"
-        ]
-      },
-      {
         "surface": "GroupDetailsMembersPage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         "anchor": "fun GroupDetailsMembersPage(",
@@ -30,33 +14,9 @@
     ],
     "settings_controls": [
       {
-        "surface": "string:no_matches",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.no_matches",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:search_members",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.search_members",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "string:see_all_members",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         "anchor": "R.string.see_all_members",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:members",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.members",
         "test_ids": [
           "GRP-001"
         ]
@@ -79,22 +39,6 @@
           "GRP-001",
           "GRP-005",
           "GRP-051"
-        ]
-      },
-      {
-        "surface": "R.string.no_matches",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.no_matches",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "R.string.search_members",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.search_members",
-        "test_ids": [
-          "GRP-001"
         ]
       },
       {

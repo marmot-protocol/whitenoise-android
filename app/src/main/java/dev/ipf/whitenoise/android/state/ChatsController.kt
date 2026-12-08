@@ -751,7 +751,7 @@ class ChatsController private constructor(
                     installGroupRecordSnapshot(initialGroups)
                     groupRecordsLoaded = true
                     chatRows.forEach { settleInvitationFromMdk(it) }
-                    groupRecordsById.values.forEach(::requestGroupProfiles)
+                    requestWindowGroupProfiles()
                     seedInitialMemberIdProjection(accountRef, epoch)
                     if (!isActiveBindEpoch(epoch)) break
                     recordMemberDerivedLocalReadyIfComplete()
@@ -1478,15 +1478,10 @@ class ChatsController private constructor(
         }
     }
 
-    private fun requestGroupProfiles(group: AppGroupRecordFfi) {
-        appState.requestProfiles(
-            listOfNotNull(group.welcomerAccountIdHex) + group.admins,
-        )
-    }
-
     /** Requests the profile of the row's last-message sender. */
     internal fun requestChatRowProfiles(row: ChatListRowFfi) {
         row.lastMessage?.sender?.let(appState::requestProfile)
+        groupRecordsById[row.groupIdHex]?.let(::requestGroupProfiles)
     }
 
     /** Navigation input: list or conversation shown; when hidden the recompute pauses and flushes on return (#6). */

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.ChatHistoryImportStateFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatHistoryImports
 import dev.ipf.whitenoise.android.state.ChatHistoryTransfer
@@ -73,7 +74,12 @@ internal fun rememberChatHistoryImports(
             )
         }
     LaunchedEffect(imports, lifecycle) {
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        appState.followEventsWhileStarted(
+            lifecycle,
+            matches = { event ->
+                event is MarmotEventFfi.ChatHistoryImportsChanged && event.accountLabel == accountRef
+            },
+        ) { nextEvent ->
             if (nextEvent == null) imports.refresh() else imports.observe(nextEvent)
         }
     }

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -9,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentUserActionsTest {
@@ -34,6 +37,127 @@ class AttachmentUserActionsTest {
             runCurrent()
             assertEquals(listOf("admit", "other", "open"), events)
             assertTrue(actions.pendingRetries.value.isEmpty())
+        }
+
+    /**
+     * A native admission already running is ordered before a later Cancel, so native cancellation runs after it and a
+     * confirmed Cancel is never followed by the download it starts (#4901).
+     */
+    @Test
+    fun cancelWaitsForAnAdmissionAlreadyRunning() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val owner = Job()
+            val release = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            val admission =
+                async {
+                    actions.admit("file", actions.ticket(), owner) {
+                        events += "admit"
+                        release.await()
+                        events += "admitted"
+                    }
+                }
+            runCurrent()
+            owner.cancel()
+            val cancellation =
+                actions.cancel("file", {
+                    events += "cancel"
+                    true
+                })
+            runCurrent()
+            assertEquals("Cancel waits for the admission", listOf("admit"), events)
+
+            release.complete(Unit)
+            admission.await()
+            assertTrue(cancellation.await())
+            assertEquals(listOf("admit", "admitted", "cancel"), events)
+        }
+
+    /** An admission whose owner a Cancel already stopped never reaches native code (#4901). */
+    @Test
+    fun anAdmissionForAStoppedOwnerNeverRuns() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val owner = Job().apply { cancel() }
+            var ran = false
+
+            val ticket = actions.ticket()
+            val failure = runCatching { actions.admit("file", ticket, owner) { ran = true } }.exceptionOrNull()
+
+            assertTrue("$failure", failure is AttachmentAdmissionCancelledException)
+            assertFalse(ran)
+        }
+
+    /** An admission still waiting behind an earlier action is dropped with the Cancel that stops its owner (#4901). */
+    @Test
+    fun anAdmissionWaitingItsTurnIsDroppedWhenItsOwnerStops() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val owner = Job()
+            val release = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            actions.retry("file", {
+                events += "retry"
+                release.await()
+            }, {}, {})
+            runCurrent()
+            val ticket = actions.ticket()
+            val admission = async { runCatching { actions.admit("file", ticket, owner) { events += "admit" } } }
+            runCurrent()
+            owner.cancel()
+            actions.fence("file")
+            val cancellation =
+                actions.cancel("file", {
+                    events += "cancel"
+                    true
+                })
+            release.complete(Unit)
+
+            assertTrue(cancellation.await())
+            assertTrue(admission.await().exceptionOrNull() is AttachmentTransferCancelledByUserException)
+            assertEquals(listOf("retry", "cancel"), events)
+        }
+
+    /**
+     * Work started before a Cancel of its attachment never reaches native code, even when its admission arrives only
+     * after the Cancel has finished; work started after the Cancel runs (#4901).
+     */
+    @Test
+    fun anAdmissionTicketedBeforeACancelIsDroppedWithIt() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val before = actions.ticket()
+            actions.fence("file")
+            assertTrue(actions.cancel("file", { true }).await())
+            var ran = false
+
+            val dropped = runCatching { actions.admit("file", before, Job()) { ran = true } }.exceptionOrNull()
+            actions.admit("file", actions.ticket(), Job()) { ran = true }
+
+            assertTrue("$dropped", dropped is AttachmentTransferCancelledByUserException)
+            assertTrue("work started after the Cancel runs", ran)
+        }
+
+    /**
+     * A Cancel ticket is read without the lane's lock: an accepted Retry calls back with that lock held, and the
+     * callback can reach the owner registry, which checks tickets under its own lock, so a locked read could deadlock
+     * the two (#4901).
+     */
+    @Test
+    fun aTicketIsReadWhileARetryCallbackHoldsTheLane() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            var readWhileHeld = false
+            actions.retry("file", {}, {
+                val read = CompletableDeferred<Boolean>()
+                val reader = thread { read.complete(actions.admissible("other", actions.ticket())) }
+                reader.join(READ_WAIT_MILLIS)
+                readWhileHeld = read.isCompleted
+            }, {})
+            runCurrent()
+
+            assertTrue("another thread reads a ticket while the callback holds the lane", readWhileHeld)
         }
 
     /** A Cancel queued before the retry starts skips native admission entirely. */
@@ -170,4 +294,9 @@ class AttachmentUserActionsTest {
             runCurrent()
             assertTrue(actions.pendingRetries.value.isEmpty())
         }
+
+    private companion object {
+        /** Real time another thread has to read a ticket while the lane's lock is held; a locked read needs it all. */
+        const val READ_WAIT_MILLIS = 1_000L
+    }
 }
