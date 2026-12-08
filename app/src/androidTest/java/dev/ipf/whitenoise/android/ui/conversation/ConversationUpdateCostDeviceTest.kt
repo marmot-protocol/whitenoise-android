@@ -62,8 +62,10 @@ class ConversationUpdateCostDeviceTest {
     private fun <T> profiled(case: String, block: () -> T): T {
         if (!profile) return block()
         val sampler = MainThreadSampler()
-        val result = try { block() } finally { sampler.close() }
+        val compositions = CompositionProfile()
+        val result = try { block() } finally { compositions.close(); sampler.close() }
         sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
+        compositions.summary().forEachIndexed { index, line -> report("${case}_compose$index", line) }
         return result
     }
 
