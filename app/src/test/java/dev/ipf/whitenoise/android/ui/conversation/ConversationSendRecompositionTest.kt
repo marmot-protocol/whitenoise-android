@@ -280,7 +280,10 @@ class ConversationSendRecompositionTest {
                 timelineRecord(order.toString(16).padStart(64, '0'), order.toULong(), "Incoming $order")
             }
         checkNotNull(liveTimeline).emitWindow(timelinePage(*(history + incoming).toTypedArray()))
-        awaitConversationCondition { conversation.timeline.size == history.size + count }
+        awaitConversationCondition {
+            composeRule.mainClock.advanceTimeByFrame()
+            conversation.timeline.size == history.size + count
+        }
     }
 
     /** Advances whole frames and drives each one through the production draw, so draw-time writes happen too. */
@@ -466,14 +469,23 @@ private class CompositionCounts {
 @OptIn(ExperimentalComposeRuntimeApi::class)
 private class ScreenRecompositionCauses : CompositionObserver {
     private val writers = IdentityHashMap<Any, String>()
+    private val readers = IdentityHashMap<Any, String>()
     private val invalidations = IdentityHashMap<RecomposeScope, MutableList<String>>()
     private var enteredScope: RecomposeScope? = null
     private val causes = linkedMapOf<String, Int>()
 
     /** Remembers the app frame that last wrote [value] on the global snapshot. */
     fun onWrite(value: Any) {
-        val frame = Throwable().stackTrace.firstOrNull { it.className.startsWith("dev.ipf.whitenoise") }
-        writers[value] = frame?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"
+        writers[value] = appFrame()
+    }
+
+    /** The first production frame on the current stack, skipping this test file's own hooks. */
+    private fun appFrame(): String {
+        val frame =
+            Throwable().stackTrace.firstOrNull {
+                it.className.startsWith("dev.ipf.whitenoise") && it.fileName != TEST_FILE
+            }
+        return frame?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"
     }
 
     override fun onScopeInvalidated(
@@ -484,7 +496,8 @@ private class ScreenRecompositionCauses : CompositionObserver {
             if (value == null) {
                 "direct"
             } else {
-                "${value.toString().take(STATE_DESCRIPTION_LENGTH)} by ${writers[value] ?: "unknown"}"
+                val state = value.toString().take(STATE_DESCRIPTION_LENGTH)
+                "$state computed at ${derivedSite(value)} by ${writers[value] ?: "unknown"}"
             }
         invalidations.getOrPut(scope) { mutableListOf() }.add(description)
     }
@@ -508,6 +521,21 @@ private class ScreenRecompositionCauses : CompositionObserver {
         value: Any,
     ) = Unit
 
+    /** Names a derived state by the app line of its calculation's first state read; other states get "-". */
+    private fun derivedSite(value: Any): String =
+        readers.getOrPut(value) {
+            val calculation =
+                runCatching {
+                    value.javaClass
+                        .getDeclaredField("calculation")
+                        .apply { isAccessible = true }
+                        .get(value) as? Function0<*>
+                }.getOrNull() ?: return@getOrPut "-"
+            val sites = linkedSetOf<String>()
+            Snapshot.observe(readObserver = { sites += appFrame() }) { runCatching { calculation() } }
+            sites.joinToString("|").take(STATE_DESCRIPTION_LENGTH)
+        }
+
     override fun onScopeExit(scope: RecomposeScope) = Unit
 
     override fun onEndComposition(composition: ObservableComposition) = Unit
@@ -518,6 +546,7 @@ private class ScreenRecompositionCauses : CompositionObserver {
 }
 
 private const val STATE_DESCRIPTION_LENGTH = 120
+private const val TEST_FILE = "ConversationSendRecompositionTest.kt"
 
 /** Observes the measured viewport so the test starts from the live tail. */
 private class TailEvidence : ConversationScrollEvidenceSink {
