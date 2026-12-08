@@ -174,8 +174,8 @@ internal class MediaWorkerPool(
             .filter(MediaWorker::starting)
             .maxByOrNull { it.reservedAtNanos }
             ?.let { youngest ->
-                val waited = System.nanoTime() - youngest.reservedAtNanos
-                val young = waited < TimeUnit.MILLISECONDS.toNanos(STARTING_GRACE_MS)
+                val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - youngest.reservedAtNanos)
+                val young = waitedMs < MediaWorkerResidency.startingGraceMs(STARTING_GRACE_MS)
                 if (young || generations.size >= capacity) return ClaimStep.Await(youngest.connected)
             }
         if (generations.size < capacity) {
@@ -284,7 +284,7 @@ internal class MediaWorkerPool(
                 retireNow
             }
         if (retireNow) retire(worker)
-        spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, SPARE_IDLE_MS) }
+        spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, unclaimedSpareIdleMs()) }
     }
 
     /**
@@ -449,13 +449,13 @@ internal class MediaWorkerPool(
                     if (closed) worker.retiring = true
                     worker.connected.countDown()
                     signalLocked()
-                    // A connected clean spare no claim took retires after its idle time, as an idle domain does.
+                    // A connected clean spare no claim took retires after its idle time, sooner while UI is hidden.
                     spareStamp = worker.useStamp.takeIf { worker.linked && !worker.retiring && worker.domain == null }
                 }
                 // Resume the existing retirement reason without shortening a served request's grace.
                 resumeRetirementAfterBinding(worker)
                 dispose(worker)
-                spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, SPARE_IDLE_MS) }
+                spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, unclaimedSpareIdleMs()) }
             }
 
             override fun onServiceDisconnected(name: ComponentName) = disconnected(worker)

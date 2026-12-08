@@ -39,6 +39,15 @@ internal object MediaWorkerResidency {
         IsolatedAvStream.retireParked()
     }
 
+    /**
+     * How long a claim waits on a starting worker before starting another: [shownMs] while the UI is shown, longer
+     * while it is hidden, so a cold start slower than the shown grace does not start a second process for one request.
+     */
+    fun startingGraceMs(shownMs: Long): Long = if (uiHidden) HIDDEN_STARTING_GRACE_MS else shownMs
+
+    /** Covers a measured Pixel 6a cold worker start (about 1.7 s) and leaves a decode's deadline time for another. */
+    private const val HIDDEN_STARTING_GRACE_MS = 3_000L
+
     /** Test seam: the next fixture starts with the UI shown. */
     internal fun showUiForTest() {
         check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
@@ -70,3 +79,12 @@ internal object MediaWorkerResidency {
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 }
+
+/**
+ * How long a connected clean spare no claim took stays: [MediaWorkerPool.SPARE_IDLE_MS] while the UI is shown. While
+ * hidden, a spare whose start straddled the trim goes as soon as a claim waiting on it could have taken it.
+ */
+internal fun unclaimedSpareIdleMs(): Long = if (MediaWorkerResidency.uiHidden) HIDDEN_SPARE_IDLE_MS else MediaWorkerPool.SPARE_IDLE_MS
+
+/** A waiting claim takes a connected worker within milliseconds; this leaves it ample time. */
+private const val HIDDEN_SPARE_IDLE_MS = 1_000L

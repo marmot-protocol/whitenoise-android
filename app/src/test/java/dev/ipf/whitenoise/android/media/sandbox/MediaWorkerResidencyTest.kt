@@ -123,6 +123,43 @@ class MediaWorkerResidencyTest {
         }
     }
 
+    /**
+     * While hidden, a request whose own worker is slow to start waits for it past the shown-UI grace instead of
+     * starting a second process, and still starts another within its deadline when the first never connects.
+     */
+    @Test
+    fun hiddenRequestWaitsLongerForItsStartingWorker() {
+        val context =
+            BindingFixture(
+                ApplicationProvider.getApplicationContext(),
+                connectAt = { it != 0 },
+                validReplyAt = { true },
+            )
+        val transport =
+            IsolatedMediaTransport(
+                context,
+                "images",
+                MediaWorkerPool.DOMAIN_SPARES,
+                deadlineMs = MediaDecodePolicy.DEADLINE_MS,
+                liveLimit = MediaWorkerPool.MAX_LIVE_GENERATIONS,
+            )
+        try {
+            MediaWorkerResidency.trim(hidden = true)
+            val call = startDecode(transport, 1, A, sized = true)
+            context.next()
+            Thread.sleep(PAST_SHOWN_GRACE_MS)
+            assertEquals("No second process within the shown-UI grace", 1, context.bindings.size)
+            context.next()
+            call.join()
+            assertNotNull("The request is served by the later start", call.result.get())
+            call.result.get()?.recycle()
+            assertEquals("A hidden request starts no spare", 2, context.bindings.size)
+        } finally {
+            context.dieAll()
+            transport.close()
+        }
+    }
+
     /** A foreground trim retires idle workers but keeps warming spares for the visible app. */
     @Test
     fun foregroundTrimKeepsSpareWarming() {
@@ -167,5 +204,8 @@ class MediaWorkerResidencyTest {
         const val DEADLINE_MS = 3_000L
         const val QUIET_MS = 200L
         const val POLL_MS = 5L
+
+        /** Past the shown-UI starting grace, well before the hidden one. */
+        const val PAST_SHOWN_GRACE_MS = 1_800L
     }
 }
