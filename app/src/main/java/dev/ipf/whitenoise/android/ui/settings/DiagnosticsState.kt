@@ -7,12 +7,12 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
-import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -21,15 +21,18 @@ private const val PERFORMANCE_STATUS_REFRESH_MILLIS = 1_000L
 
 /** Owns the editable status shown by Diagnostics and updates it during a recording. */
 @Composable
-internal fun rememberDiagnosticsPerformanceStatus(): MutableState<PerformanceDiagnosticStatus> {
-    val status = remember { mutableStateOf(PerformanceDiagnostics.status()) }
+internal fun rememberDiagnosticsPerformanceStatus(
+    readStatus: () -> PerformanceDiagnosticStatus,
+): MutableState<PerformanceDiagnosticStatus> {
+    val status = remember { mutableStateOf(readStatus()) }
+    val latestReader = rememberUpdatedState(readStatus)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, status.value.active) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            status.value = PerformanceDiagnostics.status()
+            status.value = latestReader.value()
             while (status.value.active) {
                 delay(PERFORMANCE_STATUS_REFRESH_MILLIS)
-                status.value = PerformanceDiagnostics.status()
+                status.value = latestReader.value()
             }
         }
     }

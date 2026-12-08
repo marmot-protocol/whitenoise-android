@@ -90,7 +90,7 @@ internal fun DiagnosticsScreen(
     // started, so only the current owner may clear the indicator. Never rendered, so not snapshot state.
     val streamingOwner = remember { arrayOfNulls<Any>(1) }
     var sendingPing by remember { mutableStateOf(false) }
-    var performanceStatus by rememberDiagnosticsPerformanceStatus()
+    var performanceStatus by rememberDiagnosticsPerformanceStatus(PerformanceDiagnostics::status)
     val scope = rememberCoroutineScope()
     val clipboard = rememberClipboardCopier()
     val sentPingFormat = stringResource(R.string.diagnostic_sent_ping_to_self)

@@ -38,7 +38,7 @@ class NotificationProfilePreferencesTest {
             now
         })
 
-    /** The badge and sheet share one clock and the clock stops when they both leave STARTED. */
+    /** The badge and sheet share one clock that stops when both unsubscribe. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun displayCollectorsShareOneTickerAndRestartFromTheCurrentTime() =

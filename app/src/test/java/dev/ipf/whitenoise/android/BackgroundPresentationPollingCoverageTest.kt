@@ -21,7 +21,7 @@ class BackgroundPresentationPollingCoverageTest {
     @Test
     fun notificationProfilePresentationUsesTheSharedLifecycleSubscription() {
         val profile = source("ui/settings/NotificationProfileText.kt").functionBody("rememberActiveNotificationProfile")
-        assertTrue("store.activeForDisplay.collectAsStateWithLifecycle(" in profile)
+        assertTrue("store.activeForDisplay.collectAsStateWithLifecycle(initialValue = initial)" in profile)
     }
 
     /** Each screen-owned timer is inside STARTED collection so a retained composition cannot keep it alive. */

@@ -59,6 +59,7 @@ class PollVotesLifecycleTest : PollMessageTestFixtures() {
         compose.runOnIdle {
             assertNotNull(host.open)
             lifecycle.lifecycle.currentState = Lifecycle.State.CREATED
+            pollController.removeProjectedRecord(item.record.messageIdHex)
             pollClockMillis += 120_000L
         }
         compose.mainClock.advanceTimeBy(61_000L)
