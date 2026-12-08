@@ -21,7 +21,7 @@
         ]
       },
       {
-        "surface": "File-backed, stored-draft and owned-copy composer uploads run outside the commit lock",
+        "surface": "Stored-draft and owned-copy composer file uploads run outside the commit lock",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSend.kt",
         "anchor": "internal suspend fun ConversationController.uploadFileBackedRetained(",
         "test_ids": [
