@@ -382,8 +382,13 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('scripts/test_check_viewport_restoration_coverage.py', self.tooling_contracts)
 
     def test_full_suite_compares_every_committed_golden(self):
-        """The one full suite must prove complete golden coverage without filters (see the precheck test)."""
+        """Each full suite must prove complete golden coverage without filters (see the precheck test)."""
         self.assertIn(FULL_SUITE_MATRIX, self.tests_job)
+        self.assertIn(
+            "CI_FLAVORS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+            "&& 'Zapstore Play' || 'Zapstore' }}",
+            self.coverage,
+        )
         self.assertNotIn('verifyRoborazziDev', self.workflow)
         self.assertNotIn('--tests ', self.tests_job)
         self.assertIn('app/build/test-results/roborazzi/dev${{ matrix.flavor }}Debug/results-summary.json',
