@@ -214,7 +214,7 @@ class AvStreamSourceOwnershipTest {
         val firstFailure = AtomicReference<Throwable?>()
         try {
             // A held owner never releases on failure, so a later request is refused at once; the finally restores it.
-            if (fails) IsolatedAvStream.reserveDeadlineMs = 0
+            if (fails) AvStreamReserveTiming.deadlineMs = 0
             calls +=
                 launch(firstFailure) {
                     if (staged) {
@@ -277,7 +277,7 @@ class AvStreamSourceOwnershipTest {
                 assertEquals(if (staged) 2 else 1, opens)
             }
         } finally {
-            IsolatedAvStream.reserveDeadlineMs = AvStreamProtocol.CALL_DEADLINE_MS
+            AvStreamReserveTiming.deadlineMs = AvStreamProtocol.CALL_DEADLINE_MS
             release.countDown()
             calls.forEach {
                 it.interrupt()

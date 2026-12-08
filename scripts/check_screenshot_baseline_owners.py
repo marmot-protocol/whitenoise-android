@@ -7,9 +7,11 @@ filters the PR precheck unit shards run. This script has four modes:
 * no arguments: static consistency check for the tooling job. Every registry filter
   must resolve to an existing capturing test, and every unit-test class that calls
   captureRoboImage must be selected (or declared `diagnostic:`). Every literal golden
-  path a capturing class names must have a committed PNG, and no capturing class may
-  derive a golden path from another (for example with `.replace(".png", ...)`), so
-  this check sees every path a test records before a shard runs it.
+  path a capturing class names must have a committed PNG, as must every path a String
+  helper builds from the literal arguments of its calls (`capture("dark")` with
+  `"src/test/snapshots/$name.png"`). Paths computed any other way are left to the
+  verification run, which fails on a missing golden. No capturing class may
+  derive a golden path from another (for example with `.replace(".png", ...)`).
 * --gradle-test-args: print the filters as `--tests` arguments, one per line, for
   the PR precheck unit shards to pass to Gradle.
 * --touched-class-args FILE: FILE lists the paths a PR changed. Print `--tests`
@@ -41,6 +43,10 @@ TEST_METHOD = re.compile(r'@Test\b(?:\s*(?://[^\n]*|@\w+(?:\([^)]*\))?))*\s*(?:\
 COMPARED_TYPES = frozenset({'unchanged', 'changed'})
 LITERAL_GOLDEN = re.compile(r'"(?:app/)?src/test/snapshots/([^"$]+\.png)"')
 DERIVED_GOLDEN = re.compile(r'\.(?:replace|removeSuffix|substringBefore(?:Last)?)\(\s*"\.png"')
+# A golden path with one `$name` or `${name}` template, and the String helper parameter it may come from.
+TEMPLATE_GOLDEN = re.compile(r'"(?:app/)?src/test/snapshots/([^"$]*)\$\{?(\w+)\}?([^"$]*\.png)"')
+STRING_HELPER = re.compile(r'\bfun\s+(\w+)\s*\(\s*(\w+)\s*:\s*String\b')
+CONDITIONAL_PATH = re.compile(r'\s*\.take(?:If|Unless)\b')
 
 
 def parse_registry(text):
@@ -142,10 +148,35 @@ def golden_path_problems(root, sources, capturing):
             text = path.read_text()
             if DERIVED_GOLDEN.search(text):
                 problems.append(f'{name} derives a golden path from another; pass each golden as a literal path')
-            for golden in sorted(set(LITERAL_GOLDEN.findall(text))):
+            for golden in sorted(set(LITERAL_GOLDEN.findall(text)) | helper_goldens(text)):
                 if not (root / SNAPSHOTS / golden).is_file():
                     problems.append(f'{name} records {golden}, which has no committed PNG under {SNAPSHOTS}')
     return problems
+
+
+def helper_goldens(text):
+    """Resolve golden paths a String helper builds from its first parameter, such as `"$name.png"`.
+
+    Each call to the helper in the same source must pass a string literal there, so `capture("dark")` names
+    dark.png. A helper with any other caller, or a capture it makes only conditionally (`if (record)` on the
+    same line, `.takeIf` or `.takeUnless` after the path), is left to the verification run, which fails on a
+    missing golden.
+    """
+    goldens = set()
+    for match in TEMPLATE_GOLDEN.finditer(text):
+        prefix, parameter, suffix = match.groups()
+        line = text[text.rfind('\n', 0, match.start()) + 1:match.start()]
+        if re.search(r'\bif\s*\(', line) or CONDITIONAL_PATH.match(text, match.end()):
+            continue
+        helpers = [helper for helper in STRING_HELPER.finditer(text, 0, match.start()) if helper[2] == parameter]
+        if not helpers:
+            continue
+        name = helpers[-1][1]
+        calls = re.findall(rf'(?<!fun )\b{name}\(\s*([^,)]*)', text)
+        literals = [re.fullmatch(r'"([^"$\\]+)"', call.strip()) for call in calls]
+        if calls and all(literals):
+            goldens.update(f'{prefix}{literal[1]}{suffix}' for literal in literals)
+    return goldens
 
 
 def gradle_test_args(registry_text):

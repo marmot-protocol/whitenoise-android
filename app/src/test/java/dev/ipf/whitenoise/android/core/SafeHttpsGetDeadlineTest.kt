@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,85 +15,57 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Behaviour coverage for the absolute request deadline around the response-header read and between pinned
- * address attempts. The injected transport is already connected, so these are the only guards that spend real
- * budget; each wait is bounded by the request's own short deadline. A runner stall that spends the budget early
- * meets an earlier deadline check, so each test accepts that outcome instead of timing out.
+ * address attempts. A fake monotonic clock spends the budget inside the transport call under test, so each
+ * test proves that call ran and that the deadline check after it, not an earlier one, stopped the request.
  */
 class SafeHttpsGetDeadlineTest {
+    private val clock = FakeClock()
+
     /** A header read that starts late in the budget gets only the remaining time, not the full read timeout. */
     @Test
     fun responseHeaderReadTimeoutIsClampedToTheRemainingRequestDeadline() {
         val response = DeadlineHttpConnection(URL(TEST_URL))
 
         val result =
-            SafeHttpsGet.get(
-                url = TEST_URL,
-                maxBodyBytes = 32,
-                connectTimeoutMillis = READ_TIMEOUT_MILLIS,
-                readTimeoutMillis = READ_TIMEOUT_MILLIS,
-                dependencies =
-                    SafeHttpsGetDependencies(
-                        resolve = { PUBLIC_ADDRESSES },
-                        openPinnedConnection = { request ->
-                            awaitRemainingBelow(request.requestDeadlineNanos, READ_TIMEOUT_MILLIS - CLAMP_MARGIN_MILLIS)
-                            response
-                        },
-                    ),
+            get(
+                openPinnedConnection = {
+                    clock.advanceMillis(REQUEST_BUDGET_MILLIS - REMAINING_MILLIS)
+                    response
+                },
             )
 
-        val observed = response.readTimeoutAtResponseRead
-        if (observed == null) {
-            // A stalled runner spent the whole budget before the header read; the clamp rejects that too.
-            assertNull(result)
-        } else {
-            assertTrue(
-                "header read timeout $observed must be clamped below the configured $READ_TIMEOUT_MILLIS ms",
-                observed in 1 until READ_TIMEOUT_MILLIS,
-            )
-        }
+        assertArrayEquals(BODY, result)
+        assertEquals(REMAINING_MILLIS.toInt(), response.readTimeoutAtResponseRead)
     }
 
     /** A deadline spent while the response headers arrive rejects the hop before content checks or body reads. */
     @Test
     fun deadlineSpentDuringTheResponseHeaderReadRejectsBeforeTheBody() {
         var contentTypeChecks = 0
-        var response: DeadlineHttpConnection? = null
+        val response = DeadlineHttpConnection(URL(TEST_URL)) { clock.advanceMillis(REQUEST_BUDGET_MILLIS) }
 
         val result =
-            SafeHttpsGet.get(
-                url = TEST_URL,
-                maxBodyBytes = 32,
-                connectTimeoutMillis = READ_TIMEOUT_MILLIS,
-                readTimeoutMillis = READ_TIMEOUT_MILLIS,
+            get(
                 contentTypeAllowed = {
                     contentTypeChecks += 1
                     true
                 },
-                dependencies =
-                    SafeHttpsGetDependencies(
-                        resolve = { PUBLIC_ADDRESSES },
-                        openPinnedConnection = { request ->
-                            DeadlineHttpConnection(URL(TEST_URL)) {
-                                awaitRemainingBelow(request.requestDeadlineNanos, belowMillis = 0)
-                            }.also { response = it }
-                        },
-                    ),
+                openPinnedConnection = { response },
             )
 
-        // A stalled runner can spend the budget before the header read; an earlier deadline check rejects that too.
         assertNull(result)
+        val headerReadTimeout = response.readTimeoutAtResponseRead
+        assertEquals("the header read must start inside the budget", READ_TIMEOUT_MILLIS, headerReadTimeout)
         assertEquals("content type must not be consulted after the deadline", 0, contentTypeChecks)
-        response?.let { hop ->
-            assertEquals("the body must not be opened after the deadline", 0, hop.inputStreamOpens)
-            assertTrue(hop.disconnected)
-        }
+        assertEquals("the body must not be opened after the deadline", 0, response.inputStreamOpens)
+        assertTrue(response.disconnected)
     }
 
     /** A connect attempt that outlives the request deadline ends address fallback instead of trying the next IP. */
     @Test
     fun pinnedAddressFallbackStopsOnceTheRequestDeadlineIsSpent() {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ADDRESS_BUDGET_MILLIS.toLong())
-        val first = DeadlineHttpConnection(URL(TEST_URL), connectUntilDeadline = deadline)
+        val deadline = clock.nanos + TimeUnit.MILLISECONDS.toNanos(ADDRESS_BUDGET_MILLIS)
+        val first = DeadlineHttpConnection(URL(TEST_URL), onConnect = { clock.advanceMillis(ADDRESS_BUDGET_MILLIS) })
         val attempts = mutableListOf<InetAddress>()
 
         val result =
@@ -105,40 +78,64 @@ class SafeHttpsGetDeadlineTest {
                         connectTimeoutMillis = 5_000,
                         readTimeoutMillis = 5_000,
                         requestHeaders = emptyMap(),
+                        nanoTime = clock::nanos,
                     ),
                 connectionFactory = { _, address, connectTimeout, readTimeout, _ ->
                     attempts += address
-                    assertTrue("connect timeout must fit the deadline", connectTimeout <= ADDRESS_BUDGET_MILLIS)
-                    assertTrue("read timeout must fit the deadline", readTimeout <= ADDRESS_BUDGET_MILLIS)
+                    assertEquals("connect timeout must fit the deadline", ADDRESS_BUDGET_MILLIS.toInt(), connectTimeout)
+                    assertEquals("read timeout must fit the deadline", ADDRESS_BUDGET_MILLIS.toInt(), readTimeout)
                     if (attempts.size == 1) first else DeadlineHttpConnection(URL(TEST_URL))
                 },
             )
 
         assertNull(result)
-        // A stalled runner can spend the budget before the first attempt, which the same check also stops.
-        assertTrue("no address may be tried after the deadline: $attempts", attempts.size <= 1)
-        if (attempts.isNotEmpty()) {
-            assertEquals(DUAL_ADDRESSES.first(), attempts.single())
-            assertTrue(first.disconnected)
+        assertEquals("no address may be tried after the deadline", listOf(DUAL_ADDRESSES.first()), attempts)
+        assertEquals(1, first.connects)
+        assertTrue(first.disconnected)
+    }
+
+    /** Runs [SafeHttpsGet.get] for [TEST_URL] on the fake clock with the given pinned transport. */
+    private fun get(
+        contentTypeAllowed: (String?) -> Boolean = { true },
+        openPinnedConnection: (SafeHttpsPinnedRequest) -> HttpURLConnection?,
+    ): ByteArray? =
+        SafeHttpsGet.get(
+            url = TEST_URL,
+            maxBodyBytes = 32,
+            connectTimeoutMillis = READ_TIMEOUT_MILLIS,
+            readTimeoutMillis = READ_TIMEOUT_MILLIS,
+            contentTypeAllowed = contentTypeAllowed,
+            dependencies = SafeHttpsGetDependencies({ PUBLIC_ADDRESSES }, openPinnedConnection, clock::nanos),
+        )
+
+    /** A monotonic clock that moves only when a test advances it. */
+    private class FakeClock {
+        var nanos = 1_000_000_000L
+            private set
+
+        fun advanceMillis(millis: Long) {
+            nanos += TimeUnit.MILLISECONDS.toNanos(millis)
         }
     }
 
     /**
-     * A connected hop that records the timeout in force when headers are read. [beforeResponse] stands in for a
-     * slow server; [connectUntilDeadline] makes connect fail only once that deadline has passed.
+     * A hop that records the timeout in force when headers are read. [beforeResponse] stands in for a slow
+     * server; [onConnect] runs before each connect attempt, which then fails when [onConnect] is set.
      */
     private class DeadlineHttpConnection(
         url: URL,
-        private val connectUntilDeadline: Long? = null,
+        private val onConnect: (() -> Unit)? = null,
         private val beforeResponse: () -> Unit = {},
     ) : HttpURLConnection(url) {
         var readTimeoutAtResponseRead: Int? = null
         var inputStreamOpens = 0
+        var connects = 0
         var disconnected = false
 
         override fun connect() {
-            val deadline = connectUntilDeadline ?: return
-            awaitRemainingBelow(deadline, belowMillis = 0)
+            connects += 1
+            val slowConnect = onConnect ?: return
+            slowConnect()
             throw IOException("connect timed out")
         }
 
@@ -169,20 +166,12 @@ class SafeHttpsGetDeadlineTest {
 
         // Equal connect and read timeouts give a request budget of twice the read timeout.
         const val READ_TIMEOUT_MILLIS = 250
-        const val CLAMP_MARGIN_MILLIS = 20
-        const val ADDRESS_BUDGET_MILLIS = 200
+        const val REQUEST_BUDGET_MILLIS = 2L * READ_TIMEOUT_MILLIS
+        const val REMAINING_MILLIS = 100L
+        const val ADDRESS_BUDGET_MILLIS = 200L
         val BODY = "{}".toByteArray()
         val PUBLIC_ADDRESSES: Array<InetAddress> = arrayOf(InetAddress.getByName("8.8.8.8"))
         val DUAL_ADDRESSES: Array<InetAddress> =
             arrayOf(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("1.1.1.1"))
-
-        /** Sleeps until less than [belowMillis] of the request budget remains; bounded by the deadline itself. */
-        fun awaitRemainingBelow(
-            deadlineNanos: Long,
-            belowMillis: Int,
-        ) {
-            val threshold = TimeUnit.MILLISECONDS.toNanos(belowMillis.toLong())
-            while (deadlineNanos - System.nanoTime() >= threshold) Thread.sleep(1)
-        }
     }
 }

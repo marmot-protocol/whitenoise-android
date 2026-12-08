@@ -72,6 +72,22 @@ class TestSeamProductionCallTest {
         )
     }
 
+    /** A seam call inside a string template expression is code, not string text. */
+    @Test
+    fun templateExpressionsInStringsAreScannedAsCode() {
+        val dollar = "$"
+        val source =
+            """
+            val text = "$dollar{pacer.setUnpacedForTests(true)} and resetForTest()"
+            val nested = "$dollar{if (on) "$dollar{pool.sizeForTests()}" else "{"} countForTest()"
+            val raw = ${"\"\"\""}$dollar{mapOf(1 to 2).let { pool.clearForTest() }}${"\"\"\""}; pool.drainForTests()
+            """.trimIndent()
+        assertEquals(
+            listOf("setUnpacedForTests(", "sizeForTests(", "clearForTest(", "drainForTests("),
+            seamUsesIn(source),
+        )
+    }
+
     /** The seam calls and references in [source], ignoring comments, string contents and seam bodies. */
     private fun seamUsesIn(source: String): List<String> {
         val code = source.withoutCommentsAndStrings()
@@ -107,38 +123,75 @@ class TestSeamProductionCallTest {
         return declaration.range.first until end
     }
 
+    /** The index of the line break ending the line at [index], or the end of the text. */
     private fun String.lineEndFrom(index: Int): Int = indexOf('\n', index).let { if (it < 0) length else it }
 
     /**
-     * Blanks comments (nested block comments included) and the contents of string and character literals, keeping
-     * quotes, newlines and offsets, so only code is matched.
+     * Blanks comments (nested block comments included) and the literal text of string and character literals,
+     * keeping quotes, newlines, offsets and `${…}` template expressions, so only code is matched.
      */
     private fun String.withoutCommentsAndStrings(): String {
         val out = StringBuilder(this)
-        var index = 0
-        while (index < length) {
-            val (blanked, next) = skippedAt(index) ?: (IntRange.EMPTY to index + 1)
-            blanked.forEach { if (out[it] != '\n') out.setCharAt(it, ' ') }
-            index = next
-        }
+        blankCode(out, start = 0, nested = false)
         return out.toString()
     }
 
-    /** The span to blank and the index after the comment or literal starting at [index], or null for code. */
-    private fun String.skippedAt(index: Int): Pair<IntRange, Int>? =
-        when {
-            startsWith("//", index) -> lineEndFrom(index).let { (index until it) to it }
-            startsWith("/*", index) -> blockCommentEnd(index).let { (index until it) to it }
-            startsWith(RAW_QUOTE, index) -> rawStringEnd(index).let { (index + 3 until it - 3) to it }
-            this[index] == '"' || this[index] == '\'' -> quotedEnd(index).let { (index + 1 until it - 1) to it }
-            else -> null
+    /**
+     * Blanks the comments and literal text in the code from [start] and returns the index where it ends. Code
+     * [nested] in a template expression ends at its unmatched closing brace; otherwise it runs to the end.
+     */
+    private fun String.blankCode(
+        out: StringBuilder,
+        start: Int,
+        nested: Boolean,
+    ): Int {
+        var index = start
+        var depth = 0
+        while (index < length) {
+            val char = this[index]
+            if (char == '}' && nested && depth == 0) return index
+            if (char == '{') depth += 1
+            if (char == '}') depth -= 1
+            index =
+                when {
+                    startsWith("//", index) -> lineEndFrom(index).also { out.blank(index until it) }
+                    startsWith("/*", index) -> blockCommentEnd(index).also { out.blank(index until it) }
+                    char == '"' -> blankString(out, index)
+                    char == '\'' -> quotedEnd(index).also { out.blank(index + 1 until it - 1) }
+                    else -> index + 1
+                }
         }
-
-    private fun String.rawStringEnd(start: Int): Int {
-        val close = indexOf(RAW_QUOTE, start + 3)
-        return if (close < 0) length else close + 3
+        return length
     }
 
+    /**
+     * Blanks the literal text of the string literal opening at [start], plain or raw, and returns the index after
+     * its closing quotes. Each `${…}` template expression inside stays code.
+     */
+    private fun String.blankString(
+        out: StringBuilder,
+        start: Int,
+    ): Int {
+        val raw = startsWith(RAW_QUOTE, start)
+        var index = start + if (raw) RAW_QUOTE.length else 1
+        while (index < length) {
+            when {
+                raw && startsWith(RAW_QUOTE, index) -> return index + RAW_QUOTE.length
+                !raw && (this[index] == '"' || this[index] == '\n') -> return index + 1
+                startsWith(TEMPLATE_OPEN, index) -> {
+                    index = blankCode(out, index + TEMPLATE_OPEN.length, nested = true) + 1
+                }
+                else -> {
+                    val next = if (!raw && this[index] == '\\') minOf(length, index + 2) else index + 1
+                    out.blank(index until next)
+                    index = next
+                }
+            }
+        }
+        return length
+    }
+
+    /** The index after the block comment opening at [start], counting nested block comments. */
     private fun String.blockCommentEnd(start: Int): Int {
         var depth = 0
         var index = start
@@ -159,6 +212,7 @@ class TestSeamProductionCallTest {
         return length
     }
 
+    /** The index after the character literal opening at [start], skipping escapes; a line break ends it. */
     private fun String.quotedEnd(start: Int): Int {
         val quote = this[start]
         var index = start + 1
@@ -168,8 +222,12 @@ class TestSeamProductionCallTest {
         return minOf(length, index + 1)
     }
 
+    /** Replaces every character in [range] except line breaks with a space. */
+    private fun StringBuilder.blank(range: IntRange) = range.forEach { if (this[it] != '\n') setCharAt(it, ' ') }
+
     private companion object {
         const val RAW_QUOTE = "\"\"\""
+        const val TEMPLATE_OPEN = "\${"
         val TEST_SOURCE_SETS = setOf("test", "testSupport", "testZapstore", "androidTest")
         val SEAM_DECLARATION = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?]+\.)?\w+ForTest(?:s|ing)?\s*\(""")
         val SEAM_USE = Regex("""::\w+ForTest(?:s|ing)?\b|(?<!@)\b\w+ForTest(?:s|ing)?\s*[({]""")
