@@ -125,6 +125,7 @@ class PresentationMemoryTrimCoverageTest {
         application.onLowMemory()
         assertTrue(MediaWorkerResidency.uiHidden)
         assertNull(application.initializedAppState())
+        MediaWorkerResidency.showUiForTest()
     }
 
     /** A UI-hidden callback stops spare decoder warming; a background-only trim of a shown app does not. */

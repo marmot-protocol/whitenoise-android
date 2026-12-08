@@ -56,7 +56,8 @@ class StaleOwnershipMapCoverageTest {
     @Test
     fun stickerImagesShareOneBudgetAcrossAccounts() {
         val actions = source("state/StickerConversationActions.kt")
-        assertEquals("one sticker image budget per process", 1, Regex("""StickerImages<\w+>\(""").findAll(actions).count())
+        val budgets = Regex("""StickerImages<\w+>\(""").findAll(actions).count()
+        assertEquals("one sticker image budget per process", 1, budgets)
         val registry = actions.substringAfter("internal class AccountStickerRegistry")
         assertTrue("images.forget(account)" in registry.functionBody("forget"))
         assertFalse("an account must not get a budget of its own", Regex("""maxBytes\s*=""").containsMatchIn(actions))

@@ -107,7 +107,7 @@ internal class AccountStickerRegistry(
     private val accounts = HashMap<String?, AccountStickers>()
     private val images = StickerImages<ImageBitmap>(STICKER_IMAGE_CACHE_BYTES) { it.asAndroidBitmap().byteCount }
 
-    fun forAccount(account: String?): AccountStickers = accounts.getOrPut(account) { AccountStickers(account, appState, images) }
+    fun forAccount(account: String?) = accounts.getOrPut(account) { AccountStickers(account, appState, images) }
 
     /** Drops [account]'s sticker state, cancels its downloads and releases its images after the account is removed. */
     fun forget(account: String) {
