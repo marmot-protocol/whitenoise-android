@@ -58,7 +58,7 @@ class NativeEntryDestinationCompositionTest {
                 false,
                 false,
                 false,
-                NewGroupRecipientActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }),
+                NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
                 isValidNpub = { true },
             )
         }
@@ -72,7 +72,7 @@ class NativeEntryDestinationCompositionTest {
                 false,
                 false,
                 false,
-                NewGroupRecipientActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }),
+                NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
                 isValidNpub = { true },
             )
         }

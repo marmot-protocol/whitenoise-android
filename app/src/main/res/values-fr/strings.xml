@@ -1063,7 +1063,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Sélectionné</string>
     <string name="review_selection">Vérifier la sélection</string>
-    <string name="review_selected_members">Vérifier les membres sélectionnés</string>
     <string name="remove_member_named">Retirer %1$s</string>
     <string name="select">Sélectionner</string>
     <plurals name="batch_delete_title">
@@ -2388,10 +2387,8 @@
     <string name="group_photo_emoji">Créer à partir d’un emoji</string>
     <string name="group_create_solo">Créer sans autres membres</string>
     <string name="group_continue">Continuer</string>
-    <string name="group_selected_people">Personnes sélectionnées</string>
     <string name="group_photo_label">Photo du groupe</string>
     <string name="group_photo_reselect">Choisissez à nouveau la photo après la restauration du brouillon, ou supprimez-la pour continuer.</string>
-    <string name="group_review_people">Vérifier les personnes sélectionnées</string>
 
     <string name="person_profile_title">Profil utilisateur</string>
     <string name="person_groups_in_common">Groupes en commun</string>
@@ -2576,7 +2573,8 @@
     <string name="profile_notification_precedence">Les règles de sourdine du chat et de mentions uniquement sont prioritaires. Viennent ensuite la sourdine ou les réglages Android personnalisés de cette personne. Les réglages par défaut rétablissent ceux du chat et les réglages globaux. Les notifications existantes gardent leur canal initial.</string>
     <string name="profile_notification_channel_name">%1$s · Notifications dans les discussions</string>
     <string name="destination_filter_all">Toutes les discussions</string>
-    <string name="destination_filter_selected">Voir la sélection (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Sélection (%1$d)</string>
     <string name="destination_filter_label">Filtrer les discussions</string>
     <string name="forward_select_by_folder">Sélectionner par dossier</string>
     <string name="destination_filter_incomplete">Certaines discussions peuvent manquer. Réessayez ou choisissez Toutes les discussions.</string>

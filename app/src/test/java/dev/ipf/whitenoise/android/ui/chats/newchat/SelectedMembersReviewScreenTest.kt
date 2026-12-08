@@ -45,42 +45,19 @@ class SelectedMembersReviewScreenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun summaryOpensReviewWithoutChangingTheSelection() {
-        var opens = 0
+    fun reviewNameSwitchesOffTheFrozenPlaceholderWhenTheProfileResolves() {
         val state = appState()
         composeRule.setContent {
             WhiteNoiseTheme {
-                SelectedMemberSummary(
-                    members = members,
-                    appState = state,
-                    onClick = { opens += 1 },
-                )
-            }
-        }
-
-        composeRule
-            .onNodeWithText(members.joinToString { member -> member.displayName })
-            .assertIsDisplayed()
-        composeRule
-            .onNodeWithText(context.resources.getQuantityString(R.plurals.selected_members_count, 2, 2))
-            .assertIsDisplayed()
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-            .performClick()
-
-        assertEquals(1, opens)
-        assertEquals(2, members.size)
-    }
-
-    @Test
-    fun summaryNameSwitchesOffTheFrozenPlaceholderWhenTheProfileResolves() {
-        val state = appState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SelectedMemberSummary(
+                SelectedMembersReviewScreen(
                     members = listOf(frozenPlaceholderMember),
                     appState = state,
-                    onClick = {},
+                    busy = false,
+                    onBack = {},
+                    onRemove = {},
+                    onConfirm = {},
+                    confirmIcon = Icons.Default.Check,
+                    confirmLabel = context.getString(R.string.add_member),
                 )
             }
         }
@@ -88,28 +65,6 @@ class SelectedMembersReviewScreenTest {
         composeRule.onNodeWithText(frozenPlaceholderMember.displayName).assertIsDisplayed()
         state.setContactNickname(frozenPlaceholderMember.accountIdHex, "Camille Example")
         composeRule.onNodeWithText("Camille Example").assertIsDisplayed()
-    }
-
-    @Test
-    fun busySummaryCannotOpenReview() {
-        var opens = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SelectedMemberSummary(
-                    members = members,
-                    appState = appState(),
-                    onClick = { opens += 1 },
-                    enabled = false,
-                )
-            }
-        }
-
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-            .assertIsNotEnabled()
-            .performClick()
-
-        assertEquals(0, opens)
     }
 
     @Test

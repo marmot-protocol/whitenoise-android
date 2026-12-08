@@ -203,6 +203,13 @@ internal enum class UiBypassRule(
             "/android/ui/design/AnimatedDropdownMenu.kt",
         ),
     ),
+    CHECKBOX(
+        "Checkbox( / TriStateCheckbox(",
+        """(?<![A-Za-z])(?:TriState)?Checkbox\(""",
+        "Mark a selectable list row with WhiteNoiseSelectionCheckbox from ui/common/WhiteNoiseSelection.kt, at the " +
+            "start of the row (PersonRow selectionIndicator, ChatPickerRow).",
+        setOf("${UI_COMMON}WhiteNoiseSelection.kt"),
+    ),
     FONT_SIZE(
         "fontSize =",
         """\bfontSize\s*=""",

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +29,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientUserSearchState
-import dev.ipf.whitenoise.android.ui.chats.newchat.SelectionIndicator
 import dev.ipf.whitenoise.android.ui.chats.newchat.aggregateRecipientSearchUpdates
 import dev.ipf.whitenoise.android.ui.common.FOLLOWED_PERSON_BADGE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -40,7 +40,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import android.graphics.Color as AndroidColor
 
 /** Visual regression coverage for relationship and discovery copy in recipient search rows. */
 @RunWith(RobolectricTestRunner::class)
@@ -171,7 +170,6 @@ class RecipientSearchStatusScreenshotTest {
                                 avatarUrl = null,
                                 isFollowed = true,
                                 selectionState = true,
-                                trailing = { SelectionIndicator(selected = true) },
                             )
                             PersonRow(
                                 title = "Katherine Johnson",
@@ -179,7 +177,6 @@ class RecipientSearchStatusScreenshotTest {
                                 avatarSeed = "katherine",
                                 avatarUrl = null,
                                 selectionState = false,
-                                trailing = { SelectionIndicator(selected = false) },
                             )
                         }
                     }

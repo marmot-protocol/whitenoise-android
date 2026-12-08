@@ -81,16 +81,22 @@ class NewGroupPresentationTest {
         assertEquals(1, selections)
     }
 
-    /** The selected chip removes the referenced person, preserving the separate full review capability. */
-    @Test fun selectedChipAndReviewDispatchCorrectCallbacks() {
-        var removed: RecipientSearch.Candidate? = null
-        var reviews = 0
-        picker(listOf(person), listOf(person), toggle = { removed = it }, review = { reviews++ })
-        composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").assertIsSelected()
-        composeRule.onNodeWithTag("new_group.selected.${person.candidate.accountIdHex}").performClick()
-        assertEquals(person.candidate, removed)
-        composeRule.onNodeWithTag("new_group.review").performClick()
-        assertEquals(1, reviews)
+    /** Selected (N) lists only the picked people, and unchecking one there dispatches the same toggle. */
+    @Test fun selectedFilterListsOnlyPickedPeople() {
+        val other = GroupCreationPerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
+        var toggled: RecipientSearch.Candidate? = null
+        picker(listOf(person, other), listOf(person), toggle = { toggled = it })
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertIsDisplayed()
+        composeRule.onNodeWithTag("new_group.continue").assertTextContains("(1)", substring = true)
+        composeRule.onNodeWithTag("new_group.filter.selected").performClick()
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("new_group.person.${person.candidate.accountIdHex}")
+            .assertIsSelected()
+            .performClick()
+        assertEquals(person.candidate, toggled)
+        composeRule.onNodeWithTag("new_group.filter.all").performClick()
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertIsDisplayed()
     }
 
     /** Partial network discovery keeps real available rows and exposes a retry action. */
@@ -360,7 +366,6 @@ class NewGroupPresentationTest {
         selected: List<GroupCreationPerson>,
         incomplete: Boolean = false,
         confirm: () -> Unit = {},
-        review: () -> Unit = {},
         retry: () -> Unit = {},
         toggle: (RecipientSearch.Candidate) -> Unit = {},
         profile: (RecipientSearch.Candidate) -> Unit = {},
@@ -376,7 +381,7 @@ class NewGroupPresentationTest {
                     false,
                     false,
                     incomplete,
-                    NewGroupRecipientActions({}, confirm, review, {}, {}, retry, toggle, { candidate, origin ->
+                    NewGroupRecipientActions({}, confirm, {}, {}, retry, toggle, { candidate, origin ->
                         profile(candidate)
                         profileOrigin(origin)
                     }),

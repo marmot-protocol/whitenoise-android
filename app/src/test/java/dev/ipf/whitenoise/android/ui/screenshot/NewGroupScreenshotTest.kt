@@ -37,7 +37,7 @@ class NewGroupScreenshotTest {
     /** Prototype unselected list and pinned solo action. */
     @Test fun peopleLight() = picker("new_group_people_light.png")
 
-    /** Selected chips, connected surfaces and bottom Continue in dark mode. */
+    /** Leading checkboxes, the Selected (N) filter and the counted Continue in dark mode. */
     @Test fun selectedDark() = picker("new_group_selected_dark.png", selected = true, dark = true)
 
     /** AMOLED action and row boundaries remain visible. */
@@ -68,7 +68,7 @@ class NewGroupScreenshotTest {
             largeRtl = true,
         )
 
-    /** Large RTL chips and field retain scrolling and native directionality. */
+    /** Large RTL selected filter and field retain scrolling and native directionality. */
     @Test fun selectedLargeRtl() = picker("new_group_selected_large_rtl.png", selected = true, largeRtl = true)
 
     /** The group name and selected identities lead the default form. */
@@ -179,7 +179,7 @@ class NewGroupScreenshotTest {
                         false,
                         false,
                         partial,
-                        NewGroupRecipientActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }),
+                        NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
                         isValidNpub = { true },
                         startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
                         addressLookupFailed = addressFailed,

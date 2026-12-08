@@ -1063,7 +1063,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Selecionado</string>
     <string name="review_selection">Revisar seleção</string>
-    <string name="review_selected_members">Revisar membros selecionados</string>
     <string name="remove_member_named">Remover %1$s</string>
     <string name="select">Selecionar</string>
     <plurals name="batch_delete_title">
@@ -2388,10 +2387,8 @@
     <string name="group_photo_emoji">Criar a partir de emoji</string>
     <string name="group_create_solo">Criar sem outros membros</string>
     <string name="group_continue">Continuar</string>
-    <string name="group_selected_people">Pessoas selecionadas</string>
     <string name="group_photo_label">Foto do grupo</string>
     <string name="group_photo_reselect">Escolha novamente a foto após restaurar este rascunho ou remova-a para continuar.</string>
-    <string name="group_review_people">Rever pessoas selecionadas</string>
 
     <string name="person_profile_title">Perfil do usuário</string>
     <string name="person_groups_in_common">Grupos em comum</string>
@@ -2576,7 +2573,8 @@
     <string name="profile_notification_precedence">As regras de silenciamento do chat e de apenas menções se aplicam primeiro. Depois, o silenciamento ou as configurações personalizadas do Android desta pessoa. Usar padrões restaura as configurações do chat e globais. As notificações existentes mantêm o canal original.</string>
     <string name="profile_notification_channel_name">%1$s · Notificações entre conversas</string>
     <string name="destination_filter_all">Todas as conversas</string>
-    <string name="destination_filter_selected">Rever seleção (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Selecionados (%1$d)</string>
     <string name="destination_filter_label">Filtrar conversas</string>
     <string name="forward_select_by_folder">Selecionar por pasta</string>
     <string name="destination_filter_incomplete">Algumas conversas podem estar em falta. Tente novamente ou escolha Todas as conversas.</string>

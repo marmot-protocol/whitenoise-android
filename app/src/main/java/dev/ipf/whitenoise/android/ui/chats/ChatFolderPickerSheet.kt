@@ -1,21 +1,25 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,12 +42,23 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.chatFolderDisplayName
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 
-/** Target dialog chrome retains production multi-folder/manual membership and the richer native New folder route. */
+/**
+ * Add to folder as a bottom sheet: leading tri-state checkboxes over manual membership, New folder, and Done, which
+ * saves any change (or just closes without one). A failed save keeps the sheet open with the error.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught")
 @Composable
 internal fun ChatFolderPickerSheet(
@@ -86,79 +102,129 @@ internal fun ChatFolderPickerSheet(
     val storeState by store.state.collectAsState()
     val folders = remember(storeState, account) { account?.let(store::foldersFor).orEmpty() }
     var failed by remember(session) { mutableStateOf(false) }
-    WhiteNoiseAlertDialog(
-        onDismissRequest = { dismiss() },
-        onDismissStart = session::dispose,
-        title = { Text(stringResource(R.string.chat_list_action_add_to_folder)) },
-        text = {
-            Column(
-                Modifier.heightIn(max = FolderPickerMaxHeight).fadingVerticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-            ) {
-                if (failed) Text(stringResource(R.string.folder_save_failed), color = MaterialTheme.colorScheme.error)
-                folders.forEach { folder ->
-                    val membership = account?.let { store.membershipFor(it, folder.id) }.orEmpty()
-                    val state =
-                        session.intents[folder.id]?.let { if (it) ToggleableState.On else ToggleableState.Off }
-                            ?: chatFolderTriState(draft.targets, membership)
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .triStateToggleable(state, role = Role.Checkbox) {
-                                session.choose(folder.id, state != ToggleableState.On)
-                            }.padding(vertical = WhiteNoiseSpacing.Related)
-                            .testTag("chat.folderChoice.${folder.id}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(FolderPickerIconSize))
-                        Spacer(Modifier.width(WhiteNoiseSpacing.FormField))
-                        Column(Modifier.weight(1f)) {
-                            EmojiLabel(chatFolderDisplayName(folder))
-                            if (folder.id in ruleMatchedFolderIds) {
-                                Text(
-                                    stringResource(R.string.chat_folder_included_by_rule),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        TriStateCheckbox(state, onClick = null)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val terminal = rememberSheetTerminalMotion(sheet, session)
+    // Closing ends the session first, so a save captured in the same frame cannot write.
+    val close = {
+        session.dispose()
+        terminal.close { dismiss() }
+    }
+    // Done with nothing changed just closes; otherwise it saves and stays open with the error if that fails.
+    val done = {
+        when {
+            !session.isCurrent() -> Unit
+            session.intents.isEmpty() -> close()
+            else -> {
+                val saved =
+                    try {
+                        session.save()
+                    } catch (_: Exception) {
+                        false
                     }
-                }
-                TextButton(
-                    onClick = { session.leave(onCreateFolder) },
+                if (saved) terminal.close { dismiss() } else failed = true
+            }
+        }
+    }
+    WhiteNoiseModalBottomSheet(onDismissRequest = close, sheetState = sheet, interactionEnabled = terminal.acceptsInput) {
+        WhiteNoiseSheetHeader(stringResource(R.string.chat_list_action_add_to_folder), onClose = close)
+        Column(
+            Modifier
+                .heightIn(max = FolderPickerMaxHeight)
+                .fadingVerticalScroll(rememberScrollState()),
+        ) {
+            if (failed) {
+                Text(
+                    stringResource(R.string.folder_save_failed),
+                    color = MaterialTheme.colorScheme.error,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("chat.folderCreate"),
-                ) {
-                    Icon(painterResource(R.drawable.ic_add), null, Modifier.size(FolderPickerIconSize))
-                    Spacer(Modifier.width(WhiteNoiseSpacing.FormField))
-                    Text(stringResource(R.string.chat_folder_new), Modifier.weight(1f))
-                }
+                        Modifier.padding(
+                            horizontal = WhiteNoiseSpacing.Section,
+                            vertical = WhiteNoiseSpacing.Related,
+                        ),
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (session.isCurrent()) {
-                    val saved =
-                        try {
-                            session.save()
-                        } catch (_: Exception) {
-                            false
-                        }
-                    if (saved) dismiss() else failed = true
-                }
-            }, enabled = session.intents.isNotEmpty(), modifier = Modifier.testTag("chat.folderSave")) {
-                Text(stringResource(R.string.save))
+            folders.forEachIndexed { index, folder ->
+                val membership = account?.let { store.membershipFor(it, folder.id) }.orEmpty()
+                val state =
+                    session.intents[folder.id]?.let { if (it) ToggleableState.On else ToggleableState.Off }
+                        ?: chatFolderTriState(draft.targets, membership)
+                ChatFolderChoiceRow(
+                    name = chatFolderDisplayName(folder),
+                    ruleMatched = folder.id in ruleMatchedFolderIds,
+                    state = state,
+                    index = index,
+                    count = folders.size,
+                    tag = "chat.folderChoice.${folder.id}",
+                    onToggle = { session.choose(folder.id, state != ToggleableState.On) },
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = this.dismiss, modifier = Modifier.testTag("chat.folderCancel")) {
-                Text(stringResource(R.string.cancel))
+            TextButton(
+                onClick = { session.leave(onCreateFolder) },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                        .testTag("chat.folderCreate"),
+            ) {
+                Icon(painterResource(R.drawable.ic_add), null, Modifier.size(FolderPickerIconSize))
+                Spacer(Modifier.width(WhiteNoiseSpacing.FormField))
+                Text(stringResource(R.string.chat_folder_new), Modifier.weight(1f))
             }
-        },
-    )
+        }
+        WhiteNoiseButton(
+            onClick = done,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(WhiteNoiseSpacing.CompactScreenMargin)
+                    .testTag("chat.folderSave"),
+        ) { Text(stringResource(R.string.done)) }
+    }
+}
+
+/** One folder: the shared leading checkbox, the folder icon, its name and whether a rule already includes the chat. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun ChatFolderChoiceRow(
+    name: String,
+    ruleMatched: Boolean,
+    state: ToggleableState,
+    index: Int,
+    count: Int,
+    tag: String,
+    onToggle: () -> Unit,
+) {
+    val shapes = WhiteNoiseListItemDefaults.segmentedShapes(index, count)
+    Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
+        Surface(
+            shape = shapes.shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.amoledSurfaceBorder(shapes.shape),
+        ) {
+            ListItem(
+                headlineContent = { EmojiLabel(name) },
+                supportingContent =
+                    if (ruleMatched) {
+                        { Text(stringResource(R.string.chat_folder_included_by_rule)) }
+                    } else {
+                        null
+                    },
+                leadingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WhiteNoiseSelectionCheckbox(state)
+                        Spacer(Modifier.width(Dimens.spaceSm))
+                        Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(FolderPickerIconSize))
+                    }
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier =
+                    Modifier
+                        .triStateToggleable(state, role = Role.Checkbox, onClick = onToggle)
+                        .testTag(tag),
+            )
+        }
+        if (index < count - 1) Spacer(Modifier.height(WhiteNoiseListItemDefaults.segmentedGap))
+    }
 }
 
 /** On when every target is a manual member, mixed when only some are; rules never alter the checkbox. */

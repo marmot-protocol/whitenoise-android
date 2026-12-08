@@ -39,9 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
-import dev.ipf.whitenoise.android.ui.icons.filled.RadioButtonUnchecked
 import dev.ipf.whitenoise.android.ui.onboarding.PublicIdentifierFieldTrailingAction
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -89,25 +86,6 @@ internal fun FlowSearchField(
             modifier
                 .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
                 .fillMaxWidth(),
-    )
-}
-
-@Composable
-internal fun SelectionIndicator(
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    dimmed: Boolean = false,
-) {
-    Icon(
-        if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-        contentDescription = null,
-        tint =
-            when {
-                selected -> MaterialTheme.colorScheme.primary
-                dimmed -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        modifier = modifier,
     )
 }
 

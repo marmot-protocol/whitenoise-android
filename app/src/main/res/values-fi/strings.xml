@@ -1382,7 +1382,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Valittu</string>
     <string name="review_selection">Tarkista valinta</string>
-    <string name="review_selected_members">Tarkista valitut jäsenet</string>
     <string name="remove_member_named">Poista %1$s</string>
     <string name="select">Valitse</string>
     <plurals name="batch_delete_title">
@@ -2482,10 +2481,8 @@
     <string name="group_photo_emoji">Luo emojista</string>
     <string name="group_create_solo">Luo ilman muita jäseniä</string>
     <string name="group_continue">Jatka</string>
-    <string name="group_selected_people">Valitut henkilöt</string>
     <string name="group_photo_label">Ryhmän kuva</string>
     <string name="group_photo_reselect">Valitse kuva uudelleen luonnoksen palauttamisen jälkeen tai poista se jatkaaksesi.</string>
-    <string name="group_review_people">Tarkista valitut henkilöt</string>
     <string name="person_profile_title">Käyttäjäprofiili</string>
     <string name="person_groups_in_common">Yhteiset ryhmät</string>
     <string name="person_no_groups_in_common">Ei yhteisiä ryhmiä.</string>
@@ -2665,7 +2662,8 @@
     <string name="profile_notification_precedence">Keskustelun mykistys ja vain maininnat -säännöt ovat ensisijaisia. Seuraavaksi sovelletaan tämän henkilön mykistystä tai mukautettuja Android-asetuksia. ”Käytä oletuksia” palauttaa keskustelun ja yleiset asetukset. Olemassa olevat ilmoitukset säilyttävät alkuperäisen kanavansa.</string>
     <string name="profile_notification_channel_name">%1$s · Ilmoitukset kaikista keskusteluista</string>
     <string name="destination_filter_all">Kaikki keskustelut</string>
-    <string name="destination_filter_selected">Tarkista valitut (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Valitut (%1$d)</string>
     <string name="destination_filter_label">Suodata keskusteluja</string>
     <string name="forward_select_by_folder">Valitse kansion mukaan</string>
     <string name="destination_filter_incomplete">Joitakin keskusteluja voi puuttua. Yritä uudelleen tai valitse Kaikki keskustelut.</string>

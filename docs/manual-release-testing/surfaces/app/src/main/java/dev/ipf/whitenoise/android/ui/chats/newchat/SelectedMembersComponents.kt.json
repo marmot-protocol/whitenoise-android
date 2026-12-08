@@ -65,22 +65,6 @@
     ],
     "composable_surfaces": [
       {
-        "surface": "Custom emoji authored labels: SelectedMembersComponents",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/SelectedMembersComponents.kt",
-        "anchor": "EmojiLabel(",
-        "test_ids": [
-          "MSG-037"
-        ]
-      },
-      {
-        "surface": "SelectedMemberSummary",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/SelectedMembersComponents.kt",
-        "anchor": "fun SelectedMemberSummary(",
-        "test_ids": [
-          "NCH-002"
-        ]
-      },
-      {
         "surface": "SelectedMembersReviewScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/SelectedMembersComponents.kt",
         "anchor": "fun SelectedMembersReviewScreen(",

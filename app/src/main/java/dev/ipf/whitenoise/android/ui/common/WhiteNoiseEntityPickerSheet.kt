@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -64,8 +64,16 @@ fun WhiteNoiseEntityPickerSheet(
     appState: WhiteNoiseAppState? = null,
 ) {
     var query by rememberSaveable(title) { mutableStateOf("") }
+    var showingSelected by rememberSaveable(title) { mutableStateOf(false) }
+    val filtering = multiple && onSelect != null
+    val selectedCount = if (filtering) items.count { it.id in selectedIds } else 0
+    // An emptied selection falls back to the whole list.
+    val narrowed = showingSelected && selectedCount > 0
     val needle = query.trim()
-    val visible = if (needle.isEmpty()) items else items.filter { it.title.contains(needle, ignoreCase = true) }
+    val visible =
+        items.filter {
+            (!narrowed || it.id in selectedIds) && (needle.isEmpty() || it.title.contains(needle, true))
+        }
     val windowHeightPx = LocalWindowInfo.current.containerSize.height
     val maxHeight = with(LocalDensity.current) { (windowHeightPx * SHEET_HEIGHT_SHARE).toDp() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -113,6 +121,7 @@ fun WhiteNoiseEntityPickerSheet(
                             vertical = WhiteNoiseSpacing.Related,
                         ).testTag(searchTag),
             )
+            WhiteNoiseSelectedFilter(selectedCount, narrowed, { showingSelected = it })
             WhiteNoiseLazyColumn(
                 modifier =
                     Modifier
@@ -184,8 +193,8 @@ private fun WhiteNoiseEntityPickerItemRow(
 }
 
 /**
- * One full-width row with an avatar, title and, for multi-select, a checkbox. Shared by this sheet and by pages that
- * list people inline, such as the smart-folder people filter, so both rows read and toggle alike.
+ * One full-width row with, for multi-select, a leading checkbox, then an avatar and title. Shared by this sheet and by
+ * pages that list people inline, such as the smart-folder people filter, so both rows read and toggle alike.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -219,19 +228,8 @@ internal fun WhiteNoisePickerRow(
         avatarUrl = item.avatarUrl,
         avatarDomain = MediaTrustDomain.Unique,
         modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
-        trailing =
-            if (multiple && onSelect != null) {
-                {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = null,
-                        enabled = item.enabled,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                }
-            } else {
-                null
-            },
+        enabled = item.enabled,
+        selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
     )
 }
 

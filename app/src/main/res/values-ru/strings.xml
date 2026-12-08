@@ -1109,7 +1109,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Выбрано</string>
     <string name="review_selection">Проверить выбор</string>
-    <string name="review_selected_members">Проверить выбранных участников</string>
     <string name="remove_member_named">Удалить %1$s</string>
     <string name="select">Выбрать</string>
     <plurals name="batch_delete_title">
@@ -2486,10 +2485,8 @@
     <string name="group_photo_emoji">Создать из эмодзи</string>
     <string name="group_create_solo">Создать без других участников</string>
     <string name="group_continue">Продолжить</string>
-    <string name="group_selected_people">Избранные люди</string>
     <string name="group_photo_label">Групповое фото</string>
     <string name="group_photo_reselect">Выберите фото повторно после восстановления черновика или удалите его, чтобы продолжить.</string>
-    <string name="group_review_people">Просмотреть выбранных людей</string>
 
     <string name="person_profile_title">Профиль пользователя</string>
     <string name="person_groups_in_common">Общие группы</string>
@@ -2682,7 +2679,8 @@
     <string name="profile_notification_precedence">Сначала действуют правила отключения уведомлений чата и уведомлений только об упоминаниях. Затем — отключение уведомлений или свои настройки Android для этого человека. Настройки по умолчанию возвращают настройки чата и общие настройки. Существующие уведомления сохраняют исходный канал.</string>
     <string name="profile_notification_channel_name">%1$s · Уведомления во всех чатах</string>
     <string name="destination_filter_all">Все чаты</string>
-    <string name="destination_filter_selected">Проверить выбранные (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Выбранные (%1$d)</string>
     <string name="destination_filter_label">Фильтр чатов</string>
     <string name="forward_select_by_folder">Выбрать по папке</string>
     <string name="destination_filter_incomplete">Некоторые чаты могут отсутствовать. Повторите попытку или выберите все чаты.</string>

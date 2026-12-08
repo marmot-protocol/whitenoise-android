@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,10 +13,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setUserBlocked
-import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
+import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 
 internal const val BLOCKED_USERS_CONTENT_TAG = "blocked-users-content"
 
@@ -57,7 +63,10 @@ internal fun BlockedUsersScreen(
     }
 }
 
-/** One unblock action per blocked user, titled by the app's display name for that account. */
+/**
+ * One person row per blocked user, drawn like every other people list: their picture, name and short key, with
+ * Unblock on the right. Holding a row explains what unblocking does.
+ */
 @Suppress("FunctionNaming")
 @Composable
 private fun BlockedUsersGroup(
@@ -66,23 +75,30 @@ private fun BlockedUsersGroup(
     busyUser: String?,
     onUnblock: (BlockedUserFfi) -> Unit,
 ) {
-    SettingsGroup(
-        modifier = Modifier.testTag("blocked_users.group"),
-        destination = SettingsDetail.BlockedUsers,
-        surface = "blocked-users",
-    ) {
-        users.forEach { user ->
-            row(user.publicKey) { rowContext ->
-                SettingsAction(
-                    context = rowContext,
-                    title = appState.chatMemberTitle(user.publicKey),
-                    subtitle = stringResource(R.string.profile_unblock),
-                    onClick = { onUnblock(user) },
-                    enabled = busyUser == null,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-                    explanation = stringResource(R.string.explanation_privacy_blocked_unblock),
-                )
-            }
+    val unblockExplanation = stringResource(R.string.explanation_privacy_blocked_unblock)
+    Column(Modifier.testTag("blocked_users.group")) {
+        users.forEachIndexed { index, user ->
+            val title = appState.chatMemberTitle(user.publicKey)
+            PersonRow(
+                title = title,
+                subtitle = appState.shortNpub(user.publicKey).takeIf { it.isNotBlank() },
+                avatarSeed = user.publicKey,
+                avatarUrl = appState.contactAvatarSource(user.publicKey),
+                avatarDomain = AvatarImageLoader.publicProfiles(),
+                index = index,
+                count = users.size,
+                modifier =
+                    Modifier
+                        .explainOnLongPress(Explanation(title, unblockExplanation))
+                        .testTag("blocked_users.row.${user.publicKey}"),
+                trailing = {
+                    TextButton(
+                        onClick = { onUnblock(user) },
+                        enabled = busyUser == null,
+                        modifier = Modifier.testTag("blocked_users.unblock.${user.publicKey}"),
+                    ) { Text(stringResource(R.string.profile_unblock)) }
+                },
+            )
         }
     }
 }

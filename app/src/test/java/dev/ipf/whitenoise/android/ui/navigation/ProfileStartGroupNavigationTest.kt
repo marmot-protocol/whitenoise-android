@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -40,7 +41,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -532,10 +532,7 @@ class ProfileStartGroupNavigationTest {
     /** Asserts selected member picker. */
     private fun assertSelectedMemberPicker(fixture: HandoffFixture) {
         composeRule.onNodeWithText(app.getString(R.string.new_group)).assertIsDisplayed()
-        composeRule
-            .onAllNodesWithText(app.getString(R.string.group_selected_people))
-            .onFirst()
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.destination_filter_selected, 1)).assertIsDisplayed()
         composeRule.onAllNodesWithText(fixture.targetLabel).onFirst().assertIsDisplayed()
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).assertIsEnabled()
     }

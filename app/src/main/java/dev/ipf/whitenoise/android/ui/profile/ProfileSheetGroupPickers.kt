@@ -53,8 +53,10 @@ import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Shield
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -112,13 +114,18 @@ internal fun ProfileAddToGroupsContent(
         remember(groups, groupTitleCopy) {
             groups.map { it to chatListItemDisplayTitle(it, appState, groupTitleCopy) }
         }
+    var showSelectedFilter by remember(appState.activeAccountRef, appState.runtimeGeneration, target.accountIdHex) {
+        mutableStateOf(false)
+    }
+    // Selected (N) narrows the list to the picked groups; an emptied selection returns to the whole list.
+    val showingSelected = showSelectedFilter && selected.isNotEmpty()
+    val selectedIds = selected.toSet()
     val filteredGroups =
-        remember(titledGroups, query) {
+        remember(titledGroups, query, showingSelected, selectedIds) {
             val needle = query.trim()
-            if (needle.isEmpty()) {
-                titledGroups
-            } else {
-                titledGroups.filter { (_, title) -> title.contains(needle, ignoreCase = true) }
+            titledGroups.filter { (item, title) ->
+                (!showingSelected || item.group.groupIdHex in selectedIds) &&
+                    (needle.isEmpty() || title.contains(needle, ignoreCase = true))
             }
         }
     LaunchedEffect(groups) {
@@ -165,8 +172,13 @@ internal fun ProfileAddToGroupsContent(
                                 value = query,
                                 onValueChange = { query = it },
                                 placeholder = stringResource(R.string.forward_search_chats),
-                                modifier =
-                                    Modifier.padding(horizontal = Dimens.spaceLg).padding(bottom = Dimens.spaceMd),
+                                modifier = Modifier.padding(horizontal = Dimens.spaceLg),
+                            )
+                            WhiteNoiseSelectedFilter(
+                                selectedCount = selected.size,
+                                showingSelected = showingSelected,
+                                onShowSelected = { showSelectedFilter = it },
+                                tagPrefix = "profile.add_groups.filter",
                             )
                         }
                     }
@@ -208,7 +220,12 @@ internal fun ProfileAddToGroupsContent(
                         Icon(painterResource(R.drawable.ic_add), contentDescription = null)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.profile_add_to_groups_confirm_label))
+                    Text(
+                        selectionConfirmLabel(
+                            stringResource(R.string.profile_add_to_groups_confirm_label),
+                            selectedGroups.size,
+                        ),
+                    )
                 }
             }
         }
