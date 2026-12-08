@@ -20,7 +20,6 @@ class GroupProjectorTest {
     fun memberReferencePrefersResolvedAccountId() {
         val resolved = member(memberId = "credential-a", account = "alice")
         val unresolved = member(memberId = "credential-b", account = null)
-
         assertEquals("alice", GroupProjector.memberRef(resolved))
         assertEquals("credential-b", GroupProjector.memberRef(unresolved))
     }
@@ -64,7 +63,6 @@ class GroupProjectorTest {
         // group and open a duplicate DM.
         val self = member(memberId = "alice", account = "alice", local = true)
         val bob = member(memberId = "bob", account = "bob", local = false)
-
         assertTrue(
             GroupProjector.isImplicitDmWith(
                 members = listOf(self, bob),
@@ -82,7 +80,6 @@ class GroupProjectorTest {
         // both present, resolves as the DM with Bob (hex or npub target form).
         val self = member(memberId = "alice", account = "alice", local = true)
         val bob = member(memberId = "bob", account = "bob", local = false)
-
         assertTrue(
             GroupProjector.isImplicitDmWith(
                 members = listOf(self, bob),
@@ -120,7 +117,6 @@ class GroupProjectorTest {
         // fresh DM rather than land in "Project planning".
         val self = member(memberId = "alice", account = "alice", local = true)
         val bob = member(memberId = "bob", account = "bob", local = false)
-
         assertFalse(
             GroupProjector.isImplicitDmWith(
                 members = listOf(self, bob),
@@ -137,7 +133,6 @@ class GroupProjectorTest {
         // #825 bug 2: after Bob is removed the live roster is {Alice} only, so a
         // "DM with Bob" lookup must not match — even unnamed.
         val self = member(memberId = "alice", account = "alice", local = true)
-
         assertFalse(
             GroupProjector.isImplicitDmWith(
                 members = listOf(self),
@@ -165,7 +160,6 @@ class GroupProjectorTest {
         // (e.g. a roster read before self was evicted) is not "my DM with Bob".
         val bob = member(memberId = "bob", account = "bob", local = false)
         val carol = member(memberId = "carol", account = "carol", local = false)
-
         assertFalse(
             GroupProjector.isImplicitDmWith(
                 members = listOf(bob, carol),
@@ -183,7 +177,6 @@ class GroupProjectorTest {
         // target — no match, so no wrong-conversation reuse.
         val self = member(memberId = "alice", account = "alice", local = true)
         val carol = member(memberId = "carol", account = "carol", local = false)
-
         assertFalse(
             GroupProjector.isImplicitDmWith(
                 members = listOf(self, carol),
@@ -199,7 +192,6 @@ class GroupProjectorTest {
     fun implicitDmRejectsBlankTarget() {
         val self = member(memberId = "alice", account = "alice", local = true)
         val bob = member(memberId = "bob", account = "bob", local = false)
-
         assertFalse(
             GroupProjector.isImplicitDmWith(
                 members = listOf(self, bob),
@@ -214,7 +206,6 @@ class GroupProjectorTest {
     @Test
     fun adminStatusAcceptsAccountOrMemberCredentialIds() {
         val group = group(admins = listOf("alice", "credential-b"))
-
         assertTrue(GroupProjector.isAdmin(group, member(memberId = "credential-a", account = "alice")))
         assertTrue(GroupProjector.isAdmin(group, member(memberId = "credential-b", account = "bob")))
         assertFalse(GroupProjector.isAdmin(group, member(memberId = "credential-c", account = "carol")))
@@ -244,7 +235,6 @@ class GroupProjectorTest {
     fun shouldDissolveAsSoleMemberUsesAuthoritativeRosterOnly() {
         val self = member(memberId = "credential-a", account = "alice", local = true)
         val other = member(memberId = "bob", account = "bob", local = false)
-
         assertTrue(
             GroupProjector.shouldDissolveAsSoleMember(
                 roster = listOf(self),
@@ -453,7 +443,6 @@ class GroupProjectorTest {
     @Test
     fun unnamedChatTitleUsesOtherMemberDisplayName() {
         val unnamed = group(name = "")
-
         assertEquals(
             "Bob",
             GroupProjector.displayTitle(
@@ -468,7 +457,6 @@ class GroupProjectorTest {
     @Test
     fun directConversationWithOnlySelfShowsExplicitSoleMemberTitle() {
         val selfOnly = listOf(member(memberId = "alice", account = "alice", local = true))
-
         assertEquals(
             "Just you",
             GroupProjector.displayTitle(
@@ -486,7 +474,6 @@ class GroupProjectorTest {
     @Test
     fun directConversationWithOnlyFormerPeerDoesNotShowSoleMemberTitle() {
         val peerOnly = listOf(member(memberId = "bob", account = "bob", local = false))
-
         assertEquals(
             "Unknown",
             GroupProjector.displayTitle(
@@ -504,7 +491,6 @@ class GroupProjectorTest {
     @Test
     fun namedChatTitleUsesGroupName() {
         val named = group(name = "Product")
-
         assertEquals(
             "Product",
             GroupProjector.displayTitle(
@@ -522,7 +508,6 @@ class GroupProjectorTest {
         // override/isolate controls that could visually reverse surrounding UI
         // text. Same policy as the transcript export and the #681 rename rows.
         val named = group(name = "\u202Egnp.exe\u202C safe")
-
         assertEquals(
             "gnp.exe safe",
             GroupProjector.displayTitle(
@@ -540,7 +525,6 @@ class GroupProjectorTest {
         // it as a real name would render a blank title. It must fall through to
         // the same fallbacks an unnamed chat uses.
         val invisible = group(name = "\u200B\u200E\uFEFF")
-
         assertEquals(
             "Bob",
             GroupProjector.displayTitle(
@@ -564,7 +548,6 @@ class GroupProjectorTest {
     @Test
     fun namedChatTitleIsCappedAt80CodePoints() {
         val named = group(name = "x".repeat(200))
-
         val title =
             GroupProjector.displayTitle(
                 group = named,
@@ -572,7 +555,6 @@ class GroupProjectorTest {
                 memberCount = 3,
                 memberTitle = { it },
             )
-
         assertEquals("x".repeat(80), title)
     }
 
@@ -581,7 +563,6 @@ class GroupProjectorTest {
         // NFKC compatibility folding, mirroring ProfileSanitizer.displayName:
         // fullwidth look-alikes must not impersonate another group's title.
         val named = group(name = "ＡＢＣ")
-
         assertEquals(
             "ABC",
             GroupProjector.displayTitle(
@@ -596,7 +577,6 @@ class GroupProjectorTest {
     @Test
     fun unnamedChatTitleUsesGroupSizeBeforeMemberNameForLargerGroups() {
         val unnamed = group(name = "")
-
         assertEquals(
             "Group of 3 people",
             GroupProjector.displayTitle(
@@ -611,7 +591,6 @@ class GroupProjectorTest {
     @Test
     fun unnamedTwoPersonChatTitleCanFallBackToOtherMemberNpub() {
         val unnamed = group(name = "")
-
         assertEquals(
             "npub1other",
             GroupProjector.displayTitle(
@@ -626,7 +605,6 @@ class GroupProjectorTest {
     @Test
     fun pendingInviteTitleUsesWelcomerBeforeRosterLoads() {
         val invite = group(name = "", pending = true, welcomer = "alice")
-
         assertEquals(
             "Invite from Alice",
             GroupProjector.displayTitle(
@@ -696,7 +674,6 @@ class GroupProjectorTest {
     @Test
     fun inviteAccountSkipsAWelcomerThatIsTheAccountItself() {
         val forwarded = group(name = "", pending = true, welcomer = "ME")
-
         assertEquals("bob", GroupProjector.inviteAccount(forwarded, "bob", selfAccountIdHex = "me"))
         assertNull(GroupProjector.inviteAccount(forwarded, otherMemberAccount = null, selfAccountIdHex = "me"))
         assertNull(GroupProjector.avatarAccount(forwarded, null, memberCount = 3, selfAccountIdHex = "me"))
@@ -707,7 +684,6 @@ class GroupProjectorTest {
     @Test
     fun inviteAccountNeverFallsBackToTheAccountItself() {
         val forwarded = group(name = "", pending = true, welcomer = "me")
-
         assertNull(GroupProjector.inviteAccount(forwarded, otherMemberAccount = "ME", selfAccountIdHex = "me"))
         assertNull(GroupProjector.avatarAccount(forwarded, "ME", memberCount = 2, selfAccountIdHex = "me"))
     }
@@ -719,7 +695,6 @@ class GroupProjectorTest {
         val title = { self: String? ->
             GroupProjector.displayTitle(forwarded, "bob", 2, memberTitle = { "name:$it" }, selfAccountIdHex = self)
         }
-
         assertTrue(title("me").contains("name:bob"))
         assertTrue(title(null).contains("name:me"))
     }
@@ -738,7 +713,6 @@ class GroupProjectorTest {
                 memberCount = 2,
                 name = "",
             )
-
         assertFalse(namedTwoMemberGroupIsDm)
         assertFalse(unnamedTwoMemberGroupIsDm)
         assertTrue(
@@ -852,163 +826,48 @@ class GroupProjectorTest {
     }
 
     @Test
-    fun otherMemberUsesMemberIdHexInsteadOfLocalAccountLabel() {
-        val members =
-            listOf(
-                member(memberId = "alice", account = "Jeff", local = true),
-                member(memberId = "bob", account = null, local = false),
-            )
-
-        assertEquals("bob", GroupProjector.otherMemberAccount(members, activeAccountIdHex = "alice"))
+    fun otherMemberSkipsTheLocalOrActiveSeat() {
+        val localAlice = listOf(member("alice", account = "Jeff", local = true), member("bob", account = null))
+        val unflagged = listOf(member("alice", account = null), member("bob", account = null))
+        assertEquals("bob", GroupProjector.otherMemberAccount(localAlice, activeAccountIdHex = "alice"))
+        assertEquals("bob", GroupProjector.otherMemberAccount(localAlice, activeAccountIdHex = null))
+        assertEquals("bob", GroupProjector.otherMemberAccount(unflagged, activeAccountIdHex = "alice"))
     }
 
     @Test
-    fun otherMemberFallsBackToNonLocalMemberIdWhenActiveAccountIsMissing() {
-        val members =
-            listOf(
-                member(memberId = "alice", account = "Jeff", local = true),
-                member(memberId = "bob", account = null, local = false),
-            )
-
-        assertEquals("bob", GroupProjector.otherMemberAccount(members, activeAccountIdHex = null))
+    fun activeAccountMemberMatchesOnlyTheActiveAccountBySeatOrResolvedAccount() {
+        listOf(
+            "member id" to Triple(member("alice", account = "alice", local = true), "alice", true),
+            "resolved account, other seat" to Triple(member("credential-a", "alice", local = true), "alice", true),
+            "hex case" to Triple(member("ALICE", account = null, local = true), "alice", true),
+            // Another local account on a multi-account install is not self for menu gating.
+            "other local account" to Triple(member("bob", account = "bob", local = true), "alice", false),
+            "remote member" to Triple(member("carol", account = null, local = false), "alice", false),
+            "no active account" to Triple(member("alice", account = null, local = true), null, false),
+            "blank active account" to Triple(member("alice", account = null, local = true), "", false),
+        ).forEach { (label, case) ->
+            val (row, active, expected) = case
+            assertEquals(label, expected, GroupProjector.isActiveAccountMember(row, activeAccountIdHex = active))
+        }
     }
 
     @Test
-    fun otherMemberFallsBackToActiveAccountComparisonWhenLocalFlagIsUnavailable() {
-        val members =
-            listOf(
-                member(memberId = "alice", account = null, local = false),
-                member(memberId = "bob", account = null, local = false),
-            )
-
-        assertEquals("bob", GroupProjector.otherMemberAccount(members, activeAccountIdHex = "alice"))
-    }
-
-    @Test
-    fun activeAccountMemberMatchesByMemberIdHex() {
+    fun selfRosterHelpersDropOnlyTheActiveAccount() {
         val self = member(memberId = "alice", account = "alice", local = true)
-
-        assertTrue(GroupProjector.isActiveAccountMember(self, activeAccountIdHex = "alice"))
-    }
-
-    @Test
-    fun activeAccountMemberMatchesResolvedAccountWhenSeatIdDiffers() {
-        val self = member(memberId = "credential-a", account = "alice", local = true)
-
-        assertTrue(GroupProjector.isActiveAccountMember(self, activeAccountIdHex = "alice"))
-    }
-
-    @Test
-    fun activeAccountMemberIgnoresHexCase() {
-        val self = member(memberId = "ALICE", account = null, local = true)
-
-        assertTrue(GroupProjector.isActiveAccountMember(self, activeAccountIdHex = "alice"))
-    }
-
-    @Test
-    fun activeAccountMemberRejectsOtherLocalAccountOnSameDevice() {
-        // Multi-account install: "bob" is another local account on this device
-        // (local=true), but the active account is "alice". The row is NOT self
-        // for menu-gating purposes.
-        val otherLocal = member(memberId = "bob", account = "bob", local = true)
-
-        assertFalse(GroupProjector.isActiveAccountMember(otherLocal, activeAccountIdHex = "alice"))
-    }
-
-    @Test
-    fun activeAccountMemberRejectsRemoteMember() {
-        val remote = member(memberId = "carol", account = null, local = false)
-
-        assertFalse(GroupProjector.isActiveAccountMember(remote, activeAccountIdHex = "alice"))
-    }
-
-    @Test
-    fun activeAccountMemberReturnsFalseWhenNoActiveAccount() {
-        val self = member(memberId = "alice", account = null, local = true)
-
-        assertFalse(GroupProjector.isActiveAccountMember(self, activeAccountIdHex = null))
-        assertFalse(GroupProjector.isActiveAccountMember(self, activeAccountIdHex = ""))
-    }
-
-    @Test
-    fun membersWithoutActiveAccountDropsSelfOnly() {
-        // #545: on a successful leave the cached snapshot is rewritten with self
-        // removed so the next ConversationController seeds seededSelfMember=false.
-        val self = member(memberId = "alice", account = "alice", local = true)
-        val other = member(memberId = "bob", account = "bob", local = false)
-
-        val remaining = GroupProjector.membersWithoutActiveAccount(listOf(self, other), activeAccountIdHex = "alice")
-
-        assertEquals(listOf(other), remaining)
-        assertFalse(remaining.any { GroupProjector.isActiveAccountMember(it, activeAccountIdHex = "alice") })
-    }
-
-    @Test
-    fun membersWithoutActiveAccountIgnoresHexCase() {
-        val self = member(memberId = "ALICE", account = null, local = true)
-        val other = member(memberId = "bob", account = "bob", local = false)
-
-        val remaining = GroupProjector.membersWithoutActiveAccount(listOf(self, other), activeAccountIdHex = "alice")
-
-        assertEquals(listOf(other), remaining)
-    }
-
-    @Test
-    fun membersWithoutActiveAccountLeavesRosterUntouchedForBlankActiveId() {
-        // No active account → nothing matches self, roster is returned as-is
-        // (mirrors isActiveAccountMember's blank-id contract).
-        val self = member(memberId = "alice", account = "alice", local = true)
+        val upperSelf = member(memberId = "ALICE", account = null, local = true)
         val other = member(memberId = "bob", account = "bob", local = false)
         val roster = listOf(self, other)
-
+        // #545: a successful leave rewrites the cached snapshot without self.
+        assertEquals(listOf(other), GroupProjector.membersWithoutActiveAccount(roster, activeAccountIdHex = "alice"))
+        assertEquals(listOf(other), GroupProjector.membersWithoutActiveAccount(listOf(upperSelf, other), "alice"))
         assertEquals(roster, GroupProjector.membersWithoutActiveAccount(roster, activeAccountIdHex = null))
         assertEquals(roster, GroupProjector.membersWithoutActiveAccount(roster, activeAccountIdHex = ""))
-    }
-
-    @Test
-    fun selfStillMemberReadsRosterWhenNotLeft() {
-        // Latch clear → ordinary roster membership check.
-        val self = member(memberId = "alice", account = "alice", local = true)
-        val other = member(memberId = "bob", account = "bob", local = false)
-        val roster = listOf(self, other)
-
         assertTrue(GroupProjector.isSelfStillMember(roster, activeAccountIdHex = "alice", selfLeft = false))
         assertFalse(GroupProjector.isSelfStillMember(listOf(other), activeAccountIdHex = "alice", selfLeft = false))
-    }
-
-    @Test
-    fun selfStillMemberHonoursLocalSelfLeftLatch() {
-        // #787: right after a self-leave the engine eviction may not have landed,
-        // so a transient roster round-trip can still list self. The latch must
-        // win so the composer stays blocked and the count excludes self.
-        val self = member(memberId = "alice", account = "alice", local = true)
-        val other = member(memberId = "bob", account = "bob", local = false)
-        val rosterStillIncludingSelf = listOf(self, other)
-
-        assertFalse(
-            GroupProjector.isSelfStillMember(rosterStillIncludingSelf, activeAccountIdHex = "alice", selfLeft = true),
-        )
-    }
-
-    @Test
-    fun rosterHonoringSelfLeftStripsSelfOnlyWhenLatched() {
-        // #787: applyGroupDetails commits this roster. With the latch set, a
-        // pre-eviction details read that still lists self must not re-add self
-        // (which would revive the member count and re-enable the composer).
-        val self = member(memberId = "alice", account = "alice", local = true)
-        val other = member(memberId = "bob", account = "bob", local = false)
-        val rosterFromDetails = listOf(self, other)
-
-        // Latch clear: details roster is taken as-is.
-        assertEquals(
-            rosterFromDetails,
-            GroupProjector.rosterHonoringSelfLeft(rosterFromDetails, activeAccountIdHex = "alice", selfLeft = false),
-        )
-        // Latch set: self is stripped, leaving the rest of the roster intact.
-        assertEquals(
-            listOf(other),
-            GroupProjector.rosterHonoringSelfLeft(rosterFromDetails, activeAccountIdHex = "alice", selfLeft = true),
-        )
+        // #787: the local self-left latch wins over a pre-eviction roster that still lists self.
+        assertFalse(GroupProjector.isSelfStillMember(roster, activeAccountIdHex = "alice", selfLeft = true))
+        assertEquals(roster, GroupProjector.rosterHonoringSelfLeft(roster, "alice", selfLeft = false))
+        assertEquals(listOf(other), GroupProjector.rosterHonoringSelfLeft(roster, "alice", selfLeft = true))
     }
 
     @Test
@@ -1019,7 +878,6 @@ class GroupProjectorTest {
                 member("abcdef", account = null),
                 member("123456", account = null),
             )
-
         assertEquals(2, GroupProjector.uniqueMemberCount(members))
     }
 
@@ -1032,7 +890,6 @@ class GroupProjectorTest {
                 member("", account = null),
                 member("", account = null),
             )
-
         assertEquals(3, GroupProjector.uniqueMemberCount(members))
     }
 
@@ -1040,7 +897,6 @@ class GroupProjectorTest {
     fun identityDistinctMembersDoesNotConflateMemberAndAccountNamespaces() {
         val memberIdentity = member("abc", account = null)
         val accountIdentity = member("", account = "ABC")
-
         assertEquals(
             listOf(memberIdentity, accountIdentity),
             GroupProjector.identityDistinctMembers(listOf(memberIdentity, accountIdentity)),
@@ -1061,7 +917,6 @@ class GroupProjectorTest {
                 member("alice00", account = null),
                 member("bob0000", account = null),
             )
-
         assertTrue(
             GroupProjector.isImplicitDmWith(
                 members = members,
@@ -1080,7 +935,6 @@ class GroupProjectorTest {
                 member("ALICE00", account = null),
                 member("alice00", account = null),
             )
-
         assertTrue(GroupProjector.isSelfSoleMember(members, activeAccountIdHex = "alice00"))
         assertFalse(GroupProjector.isSelfSoleMember(members, activeAccountIdHex = "bob0000"))
     }
@@ -1119,11 +973,7 @@ class GroupProjectorTest {
         memberId: String,
         account: String?,
         local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberId,
-        account = account,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = memberId, account = account, local = local)
 
     private fun group(
         admins: List<String> = emptyList(),

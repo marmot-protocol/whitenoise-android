@@ -27,127 +27,47 @@ class MentionComposerTest {
         )
     private val candidates = listOf(alice, bob)
 
-    // --- activeMentionQuery -------------------------------------------------
-
     @Test
-    fun bareAtAtCaretOpensEmptyQuery() {
-        val q = MentionComposer.activeMentionQuery("hey @", caret = 5)
-        assertEquals(MentionComposer.ActiveQuery(start = 4, query = ""), q)
-    }
-
-    @Test
-    fun atStartOfTextOpensQuery() {
-        val q = MentionComposer.activeMentionQuery("@al", caret = 3)
-        assertEquals(MentionComposer.ActiveQuery(start = 0, query = "al"), q)
-    }
-
-    @Test
-    fun queryStopsAtWhitespaceBeforeAt() {
-        // Caret after "world": the nearest thing left is a space, not an @.
-        assertNull(MentionComposer.activeMentionQuery("@al world", caret = 9))
-    }
-
-    @Test
-    fun atInsideWordDoesNotOpenQuery() {
-        // An email-like `foo@bar` must not trigger the picker.
-        assertNull(MentionComposer.activeMentionQuery("foo@bar", caret = 7))
-    }
-
-    @Test
-    fun caretBeforeAtIsNotAQuery() {
-        assertNull(MentionComposer.activeMentionQuery("a @bob", caret = 1))
-    }
-
-    @Test
-    fun completedChipDoesNotReopenQuery() {
-        // Caret at the end of an inserted chip: no picker.
-        val text = "hey @$aliceNpub"
-        assertNull(MentionComposer.activeMentionQuery(text, caret = text.length))
-    }
-
-    @Test
-    fun caretInsideInsertedChipDoesNotReopenQuery() {
-        // Caret a few chars into the npub body of an inserted chip must NOT be
-        // treated as a fresh `@np…` query (reviewer: the picker reopened
-        // mid-token).
-        val text = "hey @$aliceNpub "
-        // Just after "@np".
-        assertNull(MentionComposer.activeMentionQuery(text, caret = 7))
-        // Just after "@n".
-        assertNull(MentionComposer.activeMentionQuery(text, caret = 6))
-        // Deeper inside the body.
-        assertNull(MentionComposer.activeMentionQuery(text, caret = 20))
-    }
-
-    @Test
-    fun caretJustPastInsertedChipDoesNotReopenQuery() {
-        // Right edge of the chip (before the trailing space) is still the chip,
-        // not a query.
+    fun activeMentionQueryOpensOnlyForAWordStartAtBeforeTheCaret() {
+        assertEquals(MentionComposer.ActiveQuery(start = 4, query = ""), MentionComposer.activeMentionQuery("hey @", 5))
+        assertEquals(MentionComposer.ActiveQuery(start = 0, query = "al"), MentionComposer.activeMentionQuery("@al", 3))
         val chip = "@$aliceNpub"
-        val text = "hey $chip "
-        assertNull(MentionComposer.activeMentionQuery(text, caret = ("hey ").length + chip.length))
+        listOf(
+            "whitespace before caret" to ("@al world" to 9),
+            "email-like at inside a word" to ("foo@bar" to 7),
+            "caret before the at" to ("a @bob" to 1),
+            "caret at the end of a chip" to ("hey $chip" to "hey $chip".length),
+            // The picker must not reopen mid-token inside an inserted chip.
+            "just after @np" to ("hey $chip " to 7),
+            "just after @n" to ("hey $chip " to 6),
+            "deep inside the chip" to ("hey $chip " to 20),
+            "right chip edge before trailing space" to ("hey $chip " to "hey $chip".length),
+        ).forEach { (label, input) -> assertNull(label, MentionComposer.activeMentionQuery(input.first, input.second)) }
     }
 
-    // --- filter -------------------------------------------------------------
-
     @Test
-    fun emptyQueryReturnsAllInOrder() {
+    fun filterMatchesNameNip05LocalPartAndNpubBodyInInputOrder() {
         assertEquals(candidates, MentionComposer.filter("", candidates))
-    }
-
-    @Test
-    fun filterPreservesAvatarUrlOnMatchedCandidates() {
+        assertEquals(listOf(bob, alice), MentionComposer.filter("", listOf(bob, alice)))
         val withAvatar = alice.copy(avatarUrl = "https://example.com/alice.png")
-        assertEquals(
-            listOf(withAvatar),
-            MentionComposer.filter("alice", listOf(withAvatar)),
-        )
-    }
-
-    @Test
-    fun filtersByDisplayNameCaseInsensitiveContains() {
-        assertEquals(listOf(bob), MentionComposer.filter("rob", candidates))
-        assertEquals(listOf(alice), MentionComposer.filter("ALI", candidates))
+        assertEquals(listOf(withAvatar), MentionComposer.filter("alice", listOf(withAvatar)))
+        mapOf(
+            "rob" to listOf(bob),
+            "ALI" to listOf(alice),
+            // nip05 local part "bobby" matches by prefix; its domain never matches.
+            "bob" to listOf(bob),
+            "example" to emptyList(),
+            "qqqq" to listOf(alice),
+            "pppp" to listOf(bob),
+        ).forEach { (query, expected) -> assertEquals(query, expected, MentionComposer.filter(query, candidates)) }
     }
 
     @Test
     fun filtersByDisplayNameUsingLocaleRootCaseFolding() =
         withDefaultLocale(Locale.forLanguageTag("tr")) {
-            val candidate =
-                MentionComposer.Candidate(
-                    accountIdHex = "cc".repeat(32),
-                    npub = "npub1" + "c".repeat(58),
-                    displayName = "INDIGO",
-                    nip05 = null,
-                )
+            val candidate = MentionComposer.Candidate("cc".repeat(32), "npub1" + "c".repeat(58), "INDIGO", null)
             assertEquals(listOf(candidate), MentionComposer.filter("i", listOf(candidate)))
         }
-
-    @Test
-    fun filtersByNip05LocalPartPrefix() {
-        // "bob" matches Bob's nip05 local part "bobby" (prefix) but NOT the
-        // domain, and not Alice.
-        assertEquals(listOf(bob), MentionComposer.filter("bob", candidates))
-    }
-
-    @Test
-    fun nip05DomainDoesNotMatch() {
-        // "example" only appears in Alice's nip05 domain, which is not matched.
-        assertTrue(MentionComposer.filter("example", candidates).isEmpty())
-    }
-
-    @Test
-    fun filtersByNpubBody() {
-        // The body after npub1 is all "q" for Alice, all "p" for Bob.
-        assertEquals(listOf(alice), MentionComposer.filter("qqqq", candidates))
-        assertEquals(listOf(bob), MentionComposer.filter("pppp", candidates))
-    }
-
-    @Test
-    fun preservesInputOrderForTies() {
-        val both = MentionComposer.filter("", listOf(bob, alice))
-        assertEquals(listOf(bob, alice), both)
-    }
 
     // --- insertMention ------------------------------------------------------
 
@@ -188,7 +108,6 @@ class MentionComposerTest {
                 active = MentionComposer.ActiveQuery(start = 99, query = "alice"),
                 candidate = alice,
             )
-
         assertEquals("short@$aliceNpub ", result.text)
         assertEquals(result.text.length, result.selection)
     }
@@ -201,7 +120,6 @@ class MentionComposerTest {
                 active = MentionComposer.ActiveQuery(start = 4, query = "alice"),
                 candidate = alice,
             )
-
         assertEquals("say @$aliceNpub ", result.text)
         assertEquals(result.text.length, result.selection)
     }
@@ -214,7 +132,6 @@ class MentionComposerTest {
                 active = MentionComposer.ActiveQuery(start = 1, query = ""),
                 candidate = alice,
             )
-
         assertEquals("🙂@$aliceNpub rest", result.text)
         assertEquals(("🙂@$aliceNpub").length, result.selection)
     }
@@ -257,37 +174,18 @@ class MentionComposerTest {
     }
 
     @Test
-    fun backspacingTrailingSpaceNotAfterChipIsNotIntercepted() {
-        // A trailing space after plain text (no chip) is deleted verbatim.
-        val oldText = "hello "
-        val result = MentionComposer.wholeChipBackspace(oldText, 6, "hello", 5)
-        assertNull(result)
-    }
-
-    @Test
-    fun backspaceInPlainTextIsNotIntercepted() {
-        val oldText = "hello"
-        val result = MentionComposer.wholeChipBackspace(oldText, 5, "hell", 4)
-        assertNull(result)
-    }
-
-    @Test
-    fun backspaceNotAtChipEdgeIsNotIntercepted() {
-        // Caret in the middle of plain text following a chip.
-        val chip = "@$aliceNpub"
-        val oldText = "$chip world"
-        // Delete the 'd' at the very end — not a chip edge.
-        val result = MentionComposer.wholeChipBackspace(oldText, oldText.length, oldText.dropLast(1), oldText.length - 1)
-        assertNull(result)
-    }
-
-    @Test
-    fun multiCharEditIsNotTreatedAsBackspace() {
-        val chip = "@$aliceNpub"
-        val oldText = "x$chip"
-        // A two-char shrink isn't a single Backspace.
-        val result = MentionComposer.wholeChipBackspace(oldText, oldText.length, "x", 1)
-        assertNull(result)
+    fun wholeChipBackspaceIgnoresEditsThatAreNotASingleBackspaceAtAChipEdge() {
+        val afterChip = "@$aliceNpub world"
+        listOf(
+            "trailing space after plain text" to Triple("hello ", 6, "hello"),
+            "plain text" to Triple("hello", 5, "hell"),
+            "plain text after a chip" to Triple(afterChip, afterChip.length, afterChip.dropLast(1)),
+        ).forEach { (label, edit) ->
+            val (oldText, oldCaret, newText) = edit
+            assertNull(label, MentionComposer.wholeChipBackspace(oldText, oldCaret, newText, oldCaret - 1))
+        }
+        // A two-char shrink is not a single Backspace.
+        assertNull(MentionComposer.wholeChipBackspace("x@$aliceNpub", "x@$aliceNpub".length, "x", 1))
     }
 
     // --- repairChipDeletion (#607: swipe-delete partial-chip repair) --------
@@ -326,14 +224,7 @@ class MentionComposerTest {
         val oldText = "hey $chip following words"
         val deleteStart = "hey $chip".length
         val newText = oldText.removeRange(deleteStart, oldText.length)
-
-        val result =
-            MentionComposer.repairChipDeletion(
-                oldText,
-                newText,
-                includeAdjacentOwnedSeparator = true,
-            )
-
+        val result = MentionComposer.repairChipDeletion(oldText, newText, includeAdjacentOwnedSeparator = true)
         assertEquals("hey ", result!!.text)
         assertEquals("hey ".length, result.selection)
     }
@@ -344,14 +235,7 @@ class MentionComposerTest {
         val oldText = "$chip   following"
         val deleteStart = chip.length
         val newText = oldText.removeRange(deleteStart, deleteStart + 2)
-
-        val result =
-            MentionComposer.repairChipDeletion(
-                oldText,
-                newText,
-                includeAdjacentOwnedSeparator = true,
-            )
-
+        val result = MentionComposer.repairChipDeletion(oldText, newText, includeAdjacentOwnedSeparator = true)
         assertNull(result)
     }
 
@@ -363,14 +247,7 @@ class MentionComposerTest {
         val deleteStart = aliceChip.length
         val deleteEnd = deleteStart + 1 + 10
         val newText = oldText.removeRange(deleteStart, deleteEnd)
-
-        val result =
-            MentionComposer.repairChipDeletion(
-                oldText,
-                newText,
-                includeAdjacentOwnedSeparator = true,
-            )
-
+        val result = MentionComposer.repairChipDeletion(oldText, newText, includeAdjacentOwnedSeparator = true)
         assertEquals(" tail", result!!.text)
         assertEquals(0, result.selection)
         assertTrue(MentionComposer.chipRanges(result.text).isEmpty())
@@ -380,7 +257,6 @@ class MentionComposerTest {
     fun perCharacterSwipeBurstNeverPublishesAPartialChip() {
         val chip = "@$aliceNpub"
         var current = "hey $chip "
-
         repeat(3) {
             val proposed = current.dropLast(1)
             val repaired =
@@ -389,7 +265,6 @@ class MentionComposerTest {
             current = repaired?.text ?: proposed
             assertTrue(MentionComposer.chipRanges(current).all { range -> current.substring(range) == chip })
         }
-
         assertEquals("he", current)
     }
 
@@ -400,9 +275,7 @@ class MentionComposerTest {
         val chipEnd = "before $chip".length
         val deleteStart = chipEnd - 8
         val newText = oldText.removeRange(deleteStart, chipEnd)
-
         val result = MentionComposer.repairChipDeletion(oldText, newText)
-
         assertEquals("before  after", result!!.text)
         assertEquals("before ".length, result.selection)
     }
@@ -422,38 +295,14 @@ class MentionComposerTest {
     }
 
     @Test
-    fun repairLeavesFullyDeletedChipAlone() {
-        // Selecting the whole chip and deleting it is already clean — no repair.
+    fun repairLeavesCleanDeletionsAndInsertionsAlone() {
         val chip = "@$aliceNpub"
-        val oldText = "hey $chip rest"
-        val newText = "hey  rest" // chip removed in full
-        assertNull(MentionComposer.repairChipDeletion(oldText, newText))
-    }
-
-    @Test
-    fun repairLeavesPlainTextDeletionAlone() {
-        // A delete in plain text (no chip touched) is not intercepted.
-        val oldText = "hello world"
-        val newText = "hello orld" // dropped the 'w'
-        assertNull(MentionComposer.repairChipDeletion(oldText, newText))
-    }
-
-    @Test
-    fun repairLeavesIntactChipAlone() {
-        // Deleting trailing plain text after a chip leaves the chip whole.
-        val chip = "@$aliceNpub"
-        val oldText = "$chip world"
-        val newText = oldText.dropLast(1) // drop the 'd'
-        assertNull(MentionComposer.repairChipDeletion(oldText, newText))
-    }
-
-    @Test
-    fun repairIgnoresInsertions() {
-        // An edit that grows the text (typing) is never a deletion repair.
-        val chip = "@$aliceNpub"
-        val oldText = "hey $chip"
-        val newText = "${oldText}x"
-        assertNull(MentionComposer.repairChipDeletion(oldText, newText))
+        listOf(
+            "chip deleted in full" to ("hey $chip rest" to "hey  rest"),
+            "plain text deletion" to ("hello world" to "hello orld"),
+            "trailing text after an intact chip" to ("$chip world" to "$chip worl"),
+            "insertion" to ("hey $chip" to "hey ${chip}x"),
+        ).forEach { (label, edit) -> assertNull(label, MentionComposer.repairChipDeletion(edit.first, edit.second)) }
     }
 
     @Test
@@ -512,7 +361,6 @@ class MentionComposerTest {
     fun visualTextShowsCandidateDisplayNameButKeepsOriginalOffsets() {
         val text = "hey @$aliceNpub now"
         val visual = MentionComposer.visualText(text, candidates)
-
         assertEquals("hey @Alice now", visual.text)
         assertEquals(text.length, visual.transformedToOriginal(visual.text.length))
         assertEquals("hey @Alice".length, visual.originalToTransformed("hey @$aliceNpub".length))
@@ -523,7 +371,6 @@ class MentionComposerTest {
     fun editingVisualTextKeepsTerminalPastedNpubUntransformed() {
         val text = "hello @$aliceNpub"
         val visual = MentionComposer.editingVisualText(text, candidates)
-
         assertEquals(text, visual.text)
         assertTrue(visual.ranges.isEmpty())
         assertEquals(text.length, visual.originalToTransformed(text.length))
@@ -534,7 +381,6 @@ class MentionComposerTest {
     fun editingVisualTextStillTransformsChipsBeforeTerminalPastedNpub() {
         val text = "@$aliceNpub and @$bobNpub"
         val visual = MentionComposer.editingVisualText(text, candidates)
-
         assertEquals("@Alice and @$bobNpub", visual.text)
         assertEquals(1, visual.ranges.size)
         assertEquals("@Alice", visual.text.substring(visual.ranges.single().transformed))
@@ -545,7 +391,6 @@ class MentionComposerTest {
     fun visualTextFallsBackToShortNpubForUnresolvedChip() {
         val text = "hey @$aliceNpub"
         val visual = MentionComposer.visualText(text, emptyList())
-
         assertEquals("hey @npub1qqq...", visual.text)
         assertTrue(visual.text.length < text.length)
     }
@@ -554,7 +399,6 @@ class MentionComposerTest {
     fun visualTextDoesNotRenderFullNpubAsDisplayName() {
         val rawNpubCandidate = alice.copy(displayName = aliceNpub)
         val visual = MentionComposer.visualText("@$aliceNpub", listOf(rawNpubCandidate))
-
         assertEquals("@npub1qqq...", visual.text)
     }
 
@@ -566,7 +410,6 @@ class MentionComposerTest {
                 "@$aliceNpub",
                 MentionComposer.candidatesByNpub(listOf(npubNamedCandidate)),
             )
-
         assertEquals("@npub1_collector_of_things", visual.text)
     }
 
@@ -609,10 +452,7 @@ class MentionComposerTest {
     @Test
     fun clampLeavesPlainTextCaretsUntouched() {
         val text = "no chips here"
-        assertEquals(
-            MentionComposer.Selection(3, 7),
-            MentionComposer.clampSelectionOutOfChips(text, 3, 7),
-        )
+        assertEquals(MentionComposer.Selection(3, 7), MentionComposer.clampSelectionOutOfChips(text, 3, 7))
     }
 
     @Test
