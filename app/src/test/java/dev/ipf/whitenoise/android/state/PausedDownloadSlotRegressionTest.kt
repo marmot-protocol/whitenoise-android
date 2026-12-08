@@ -167,23 +167,23 @@ class PausedDownloadSlotRegressionTest {
 
     /**
      * A download waiting out MDK's retry backoff does no network work, so it gives its slot to the next download and
-     * finishes once it gets a slot again (#4901). Four such downloads must not stall every other download.
+     * finishes once it gets a slot again (#4901). With all four slots held by downloads waiting out a retry, a fifth
+     * ready download, here another account's, still starts at once.
      */
     @Test
     fun aDownloadWaitingOutARetryFreesItsSlot() =
         runTest(dispatcher) {
             val visible = (0 until 4).map { index -> async { download(index) } }
             val held = List(4) { fixture.entered.receive() }
-            val waiting = async { download(4) }
+            val waiting = async { download(4, account = OTHER_ACCOUNT) }
             runCurrent()
 
-            val retrying = held.first()
-            retrying.pause(AttachmentTransferStateFfi.RETRY_SCHEDULED)
+            held.forEach { it.pause(AttachmentTransferStateFfi.RETRY_SCHEDULED) }
             val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
-            assertEquals("the retrying download's slot went to the next one", reference(4), next.reference)
+            assertEquals("a retrying download's slot went to the ready one", reference(4), next.reference)
 
-            (held.drop(1) + next).forEach { it.succeed(bytes(it.reference.fileName)) }
-            retrying.succeed(bytes(retrying.reference.fileName))
+            next.succeed(bytes(next.reference.fileName))
+            held.forEach { it.succeed(bytes(it.reference.fileName)) }
             (visible + waiting).awaitAll().forEachIndexed { index, result ->
                 assertArrayEquals(bytes(reference(index).fileName), result)
             }
@@ -192,12 +192,13 @@ class PausedDownloadSlotRegressionTest {
     /** The app's download gate, owned by the attachment downloads owner. */
     private fun gate(): AttachmentDownloadGate = fixture.state.downloads.attachmentDownloadGate
 
-    /** Downloads [index] as a visible bubble does, or as a tap with [priority] Interactive. */
+    /** Downloads [index] for [account] as a visible bubble does, or as a tap with [priority] Interactive. */
     private suspend fun download(
         index: Int,
         priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Automatic,
+        account: String = MediaDownloadIntegrationFixture.ACCOUNT,
     ) = fixture.state.downloadAttachmentPlaintext(
-        request(index),
+        request(index, account),
         reference(index),
         priority,
         persistInteractiveIntent = false,
@@ -205,4 +206,9 @@ class PausedDownloadSlotRegressionTest {
 
     /** Distinct bounded payloads catch accidental cross-attachment result reuse. */
     private fun bytes(name: String): ByteArray = ByteArray(64 * 1024) { (name.hashCode() + it).toByte() }
+
+    private companion object {
+        /** A second signed-in account, whose downloads share the same four slots. */
+        const val OTHER_ACCOUNT = "synthetic-account-2"
+    }
 }
