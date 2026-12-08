@@ -322,8 +322,7 @@ internal class VoiceNoteSessionOwner(
     }
 
     /** Chats whose per-session bookkeeping this owner still holds, for the retention tests. */
-    internal fun retainedSessionEntries(): Int =
-        recovered.size + chatNames.size + restoredFiles.size + bindingVersions.size
+    internal fun retainedEntries(): Int = recovered.size + chatNames.size + restoredFiles.size + bindingVersions.size
 
     /** A purged account has no chats left to present, so its per-chat session bookkeeping goes with its drafts. */
     private fun forgetAccountSessions(accountRef: String) {

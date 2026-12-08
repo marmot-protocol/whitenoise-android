@@ -269,7 +269,7 @@ class VoiceNoteSessionOwnerTest {
             assertEquals(draft, fixture.owner.draft(chat))
             fixture.owner.activity(chat)
             fixture.owner.activity(foreign)
-            val live = fixture.owner.retainedSessionEntries()
+            val live = fixture.owner.retainedEntries()
             assertTrue("expected live bookkeeping", live > 0)
 
             fixture.owner.consume(chat, draft.file)
@@ -277,12 +277,12 @@ class VoiceNoteSessionOwnerTest {
             fixture.owner.purgeAccountDrafts(chat.accountRef)
             runCurrent()
 
-            val remaining = fixture.owner.retainedSessionEntries()
+            val remaining = fixture.owner.retainedEntries()
             assertTrue("purged account kept entries: $remaining of $live", remaining < live)
             fixture.owner.stopAccountCapture(foreign.accountRef)
             fixture.owner.purgeAccountDrafts(foreign.accountRef)
             runCurrent()
-            assertEquals(0, fixture.owner.retainedSessionEntries())
+            assertEquals(0, fixture.owner.retainedEntries())
             fixture.release()
         }
 
