@@ -72,6 +72,19 @@ class OutgoingDraftRegistryTest {
         assertEquals(1, registry.conversationCount)
     }
 
+    /** A forgotten conversation retires its composer's draft, and its emptied composer does not bring it back. */
+    @Test
+    fun aForgottenConversationRetiresItsDraftsAndStaysGone() {
+        val staged = registry.domain(ACCOUNT, GROUP, "slot-a")
+        registry.retain(ACCOUNT, GROUP, setOf("slot-a"))
+
+        registry.forgetConversation(ACCOUNT, GROUP)
+        assertEquals(listOf(staged), retired)
+        registry.retain(ACCOUNT, GROUP, emptySet())
+        assertEquals(0, registry.conversationCount)
+        assertNotEquals(staged, registry.domain(ACCOUNT, GROUP, "slot-a"))
+    }
+
     private companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"

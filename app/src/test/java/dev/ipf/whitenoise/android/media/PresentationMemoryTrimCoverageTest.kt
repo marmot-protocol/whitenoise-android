@@ -104,10 +104,14 @@ class PresentationMemoryTrimCoverageTest {
         }
     }
 
-    /** A device-wide low-memory call empties the global image caches but never marks a shown UI hidden. */
+    /**
+     * A device-wide low-memory call empties the global image caches but neither marks a shown UI hidden nor clears a
+     * hidden one, which a foreground service can receive it in.
+     */
     @Test
-    fun lowMemoryCallbackEmptiesGlobalPixelsWithoutHidingTheUi() {
+    fun lowMemoryCallbackEmptiesGlobalPixelsWithoutChangingUiVisibility() {
         val application = ApplicationProvider.getApplicationContext<PresentationTrimTestApplication>()
+        MediaWorkerResidency.showUiForTest()
         val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         AvatarImageLoader.putCached("low-profile", image)
         GroupAvatarImageLoader.putCached("low-group", image)
@@ -116,6 +120,10 @@ class PresentationMemoryTrimCoverageTest {
         assertNull(AvatarImageLoader.peek("low-profile"))
         assertNull(GroupAvatarImageLoader.peek("low-group"))
         assertFalse(MediaWorkerResidency.uiHidden)
+        application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        @Suppress("DEPRECATION")
+        application.onLowMemory()
+        assertTrue(MediaWorkerResidency.uiHidden)
         assertNull(application.initializedAppState())
     }
 

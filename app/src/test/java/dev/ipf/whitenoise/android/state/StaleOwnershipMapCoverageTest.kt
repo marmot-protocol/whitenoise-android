@@ -49,7 +49,7 @@ class StaleOwnershipMapCoverageTest {
         val removal = source("state/AppStateCaptureOwners.kt").functionBody("retireCaptureTarget")
         assertTrue(removal, "outgoingDrafts.forgetConversation(account, groupIdHex)" in removal)
         val forget = source("media/OutgoingDraftRegistry.kt").functionBody("forgetConversation")
-        assertTrue(forget, "hasRunningSend()" in forget)
+        assertTrue(forget, "hasRunningSend()" in forget && "retireAll()" in forget)
     }
 
     /** Every signed-in account's decoded stickers share one budget, which releases an account's images with it. */

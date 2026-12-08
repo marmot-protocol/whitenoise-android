@@ -40,7 +40,7 @@ internal class OutgoingDraftRegistry(
         if (account.isNullOrEmpty()) {
             OutgoingSend(null, emptySet())
         } else {
-            OutgoingSend(drafts(account, conversation), drafts(account, conversation).beginSend(picks, ownDraft))
+            drafts(account, conversation).let { owner -> OutgoingSend(owner, owner.beginSend(picks, ownDraft)) }
         }
 
     /** Ends a send [beginSend] started, retiring each of its drafts that nothing can still decode in. */
@@ -48,13 +48,15 @@ internal class OutgoingDraftRegistry(
         send.owner?.endSend(send.drafts)
     }
 
-    /** Records the [picks] now in [conversation]'s composer. */
+    /** Records the [picks] now in [conversation]'s composer. An empty composer of a forgotten one makes no entry. */
     fun retain(
         account: String?,
         conversation: String,
         picks: Set<String>,
     ) {
-        if (!account.isNullOrEmpty()) drafts(account, conversation).retain(picks)
+        if (account.isNullOrEmpty()) return
+        val drafts = if (picks.isEmpty()) conversations[account to conversation] else drafts(account, conversation)
+        drafts?.retain(picks)
     }
 
     /**
@@ -67,14 +69,24 @@ internal class OutgoingDraftRegistry(
 
     /**
      * Drops [conversation]'s drafts once [account] has left it or been removed, so a long session does not keep an
-     * entry for every chat it ever picked media in. While a send of the conversation still runs, its drafts stay, so a
-     * decode the send starts later cannot reach a draft begun after a rejoin; account teardown drops them then.
+     * entry for every chat it ever picked media in, and retires each of them. While a send of the conversation still
+     * runs, its drafts stay, so a decode the send starts later cannot reach a draft begun after a rejoin; account
+     * teardown drops them then.
      */
     fun forgetConversation(
         account: String,
         conversation: String,
     ) {
-        conversations.computeIfPresent(account to conversation) { _, drafts -> drafts.takeIf { it.hasRunningSend() } }
+        var dropped: OutgoingDrafts? = null
+        conversations.computeIfPresent(account to conversation) { _, drafts ->
+            if (drafts.hasRunningSend()) {
+                drafts
+            } else {
+                dropped = drafts
+                null
+            }
+        }
+        dropped?.retireAll()
     }
 
     /** How many conversations hold drafts, for the retention tests. */

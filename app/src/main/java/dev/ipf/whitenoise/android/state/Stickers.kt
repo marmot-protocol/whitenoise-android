@@ -305,7 +305,7 @@ class StickerImages<I : Any>(
     }
 
     /** Releases cached images down to [trim]'s share of the budget; shown stickers keep their bitmaps. */
-    fun trimMemory(trim: PresentationMemoryTrim) {
+    internal fun trimMemory(trim: PresentationMemoryTrim) {
         images.trimToSize(trim.targetBytes(capacity))
     }
 
