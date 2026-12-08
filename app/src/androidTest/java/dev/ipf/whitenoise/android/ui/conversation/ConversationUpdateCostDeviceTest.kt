@@ -57,6 +57,15 @@ class ConversationUpdateCostDeviceTest {
     private val messageCount = arguments.getString("update_cost_messages")?.toInt() ?: DEFAULT_MESSAGES
     private val arrivals = arguments.getString("update_cost_arrivals")?.toInt() ?: DEFAULT_ARRIVALS
     private val swipes = arguments.getString("update_cost_swipes")?.toInt() ?: DEFAULT_SWIPES
+    private val profile = arguments.getString("update_cost_profile") == "true"
+
+    private fun <T> profiled(case: String, block: () -> T): T {
+        if (!profile) return block()
+        val sampler = MainThreadSampler()
+        val result = try { block() } finally { sampler.close() }
+        sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
+        return result
+    }
 
     /** Each arrival costs the main thread the CPU it adds over an idle window of the same length. */
     @Test
@@ -65,7 +74,7 @@ class ConversationUpdateCostDeviceTest {
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
             val busy = mutableListOf<Pair<Long, Long>>()
-            repeat(arrivals) { arrival ->
+            profiled("arrival") { repeat(arrivals) { arrival ->
                 SystemClock.sleep(SETTLE_MS)
                 idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
                 val index = fixture.records.size + arrival
@@ -88,7 +97,7 @@ class ConversationUpdateCostDeviceTest {
                         SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
                     }
                 busy += cpu to (SystemClock.uptimeMillis() - started).coerceAtLeast(WINDOW_MS)
-            }
+            } }
             val idleMedian = idle.median()
             // A slow arrival can overrun the window, so the idle baseline scales to the time each one took.
             val added = busy.map { (cpu, elapsed) -> cpu - idleMedian * elapsed / WINDOW_MS }
@@ -114,7 +123,7 @@ class ConversationUpdateCostDeviceTest {
             var ended = 0L
             probe.use {
                 cpu =
-                    mainCpuOver {
+                    mainCpuOver { profiled("scroll") {
                         started = System.nanoTime()
                         repeat(swipes) { swipe ->
                             // Down drags reveal older rows; the same number back up returns toward the tail.
@@ -123,7 +132,7 @@ class ConversationUpdateCostDeviceTest {
                             SystemClock.sleep(SWIPE_SETTLE_MS)
                         }
                         ended = System.nanoTime()
-                    }
+                    } }
                 // Late callbacks still arrive here; only frames that began inside the CPU interval count.
                 SystemClock.sleep(FRAME_FLUSH_MS)
                 frames = it.drain().filter { frame -> frame.vsyncNanos in started..ended }
