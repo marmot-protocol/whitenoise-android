@@ -83,8 +83,9 @@ Roborazzi, coverage and Android lint checks. Play compilation and flavor-sensiti
 unit tests run separately. Both distributions retain Android-test Kotlin
 compilation. Tooling runs ktlint, detekt, signing/security contracts and Baseline
 Profile verification. Legacy drafts defer the heavier ready lanes. Master,
-scheduled and manual core runs lint both distributions; every run executes the
-unit suite once, for Zapstore, plus Play's flavor-sensitive tests. Separate runners
+scheduled and manual core runs lint both distributions; other runs execute the
+unit suite once, for Zapstore, plus Play's flavor-sensitive tests, and scheduled
+and manual runs execute it for both distributions. Separate runners
 shorten the serial path while repeating setup; compare wall time and summed
 runner minutes. Local contributors can use `-PciTestForks=3` when appropriate
 for their machine; agents run CI-covered checks on GitHub.

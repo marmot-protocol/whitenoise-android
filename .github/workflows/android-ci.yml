@@ -978,10 +978,10 @@ jobs:
     timeout-minutes: 35
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
-      # Prechecks skip secondary-variant, so they compile Play here.
+      # Prechecks skip secondary-variant, so they compile Play here; nightly and dispatch runs test it in full.
       fail-fast: false
       matrix:
-        flavor: ${{ fromJSON(needs.changes.outputs.precheck == 'true' && '["Zapstore", "Play"]' || '["Zapstore"]') }}
+        flavor: ${{ fromJSON((needs.changes.outputs.precheck == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["Zapstore", "Play"]' || '["Zapstore"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1238,10 +1238,11 @@ jobs:
       ORG_GRADLE_PROJECT_ciTestShardCount: '4'
     strategy:
       # Keep every shard's diagnostics.
-      # The full suite runs once, for Zapstore; secondary-variant runs Play's flavor-sensitive tests.
+      # PRs, merge groups and master pushes run the full suite once, for Zapstore, and secondary-variant runs
+      # Play's flavor-sensitive tests. Nightly and dispatch runs repeat the full suite for Play.
       fail-fast: false
       matrix:
-        flavor: [Zapstore]
+        flavor: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["Zapstore", "Play"]' || '["Zapstore"]') }}
         shard: [0, 1, 2, 3]
     steps:
       # Include setup time and let the supervisor dump threads and clean up before the 30-minute step limit.
@@ -1491,7 +1492,7 @@ jobs:
 
       - name: Require every committed screenshot golden to be compared
         env:
-          CI_FLAVORS: Zapstore
+          CI_FLAVORS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'Zapstore Play' || 'Zapstore' }}
         run: |
           for flavor in $CI_FLAVORS; do
             summaries=(build/golden-results/android-ci-golden-results-"$flavor"-*/results-summary.json)
@@ -1604,8 +1605,9 @@ jobs:
           path: build/reports/profile/
           if-no-files-found: ignore
           retention-days: 7
-  # The full unit suite runs once, for Zapstore: the distributions share every test
-  # except the ones that branch on Play's BuildConfig. Compile Play (main, unit-test and
+  # PRs, merge groups and master pushes run the full unit suite once, for Zapstore: the distributions
+  # share every test except the ones that branch on Play's BuildConfig. Nightly and dispatch runs also
+  # run Play's full suite, for code that branches on that flag without a test naming it. Compile Play (main, unit-test and
   # androidTest sources) and run those flavor-sensitive tests, so Play-only code still fails.
   secondary-variant:
     needs: changes

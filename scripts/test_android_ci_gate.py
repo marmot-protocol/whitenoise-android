@@ -19,7 +19,10 @@ from scripts.select_instrumented_lanes import matches
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/android-ci.yml'
-SINGLE_SUITE_MATRIX = '        flavor: [Zapstore]\n'
+FULL_SUITE_MATRIX = (
+    "        flavor: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+    "&& '[\"Zapstore\", \"Play\"]' || '[\"Zapstore\"]') }}\n"
+)
 PR_PRIMARY_LINT_MATRIX = (
     "        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '[\"Zapstore\"]' "
     "|| '[\"Zapstore\", \"Play\"]') }}\n"
@@ -380,7 +383,7 @@ class AndroidCiGateTest(unittest.TestCase):
 
     def test_full_suite_compares_every_committed_golden(self):
         """The one full suite must prove complete golden coverage without filters (see the precheck test)."""
-        self.assertIn(SINGLE_SUITE_MATRIX, self.tests_job)
+        self.assertIn(FULL_SUITE_MATRIX, self.tests_job)
         self.assertNotIn('verifyRoborazziDev', self.workflow)
         self.assertNotIn('--tests ', self.tests_job)
         self.assertIn('app/build/test-results/roborazzi/dev${{ matrix.flavor }}Debug/results-summary.json',
@@ -1281,9 +1284,12 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('    needs: changes\n', header)
         self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'\n", header)
         self.assertNotIn('draft', header)
-        # Prechecks skip secondary-variant, so only they compile Play here.
-        self.assertIn("""        flavor: ${{ fromJSON(needs.changes.outputs.precheck == 'true' && '["Zapstore", "Play"]' || '["Zapstore"]') }}\n""",
-                      header)
+        # Prechecks skip secondary-variant, so they compile Play here; nightly and dispatch runs test Play in full.
+        self.assertIn(
+            "        flavor: ${{ fromJSON((needs.changes.outputs.precheck == 'true' || github.event_name == 'schedule' "
+            "|| github.event_name == 'workflow_dispatch') && '[\"Zapstore\", \"Play\"]' || '[\"Zapstore\"]') }}\n",
+            header,
+        )
         self.assertIn('      fail-fast: false\n', header)
         self.assertIn('name: Compile test sources (${{ matrix.flavor }})', header)
         step = self.named_step(self.compile_tests, 'Compile main and test source sets')

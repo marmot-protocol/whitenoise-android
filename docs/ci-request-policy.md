@@ -267,10 +267,11 @@ including coverage, screenshots, baseline packaging and the loopback ZSP v2 publ
 contract. Zapstore is the PR primary because its own source set carries the
 self-updater, downloader and installer; Play's adds only a store-listing redirect.
 Play is checked on PRs by compiling its main, unit-test and androidTest sources
-and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`; every
-other unit test is distribution-independent, so the complete unit suite runs once,
-for Zapstore, on every event. The `master` push, nightly, manual dispatch and
-merge-queue runs also run that Play check and Play's lint. Every complete unit suite also verifies every committed
+and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`. Pull requests,
+merge-queue runs and `master` pushes run the complete unit suite once, for Zapstore.
+The `master` push, nightly, manual dispatch and merge-queue runs also run that Play
+check and Play's lint, and nightly and manual dispatch runs repeat the complete unit
+suite for Play, for code that branches on the flag without a test that names it. Every complete unit suite also verifies every committed
 screenshot golden in the same execution; there are no separate screenshot test
 runners. Each suite runs as four parallel hash-selected shards, and the `coverage`
 job merges the Zapstore shards' Kover reports and checks that the shards together
