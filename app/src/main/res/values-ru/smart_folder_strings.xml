@@ -2,7 +2,9 @@
     <string name="smart_folder_start">Сбросить фильтры</string>
     <string name="smart_folder_all">Все условия</string>
     <string name="smart_folder_any">Любое условие</string>
-    <string name="smart_folder_not">НЕ</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">НЕ · %1$s</string>
     <string name="smart_folder_not_hint">Исключать чаты, соответствующие этой группе</string>
     <string name="smart_folder_add">Добавить фильтр</string>
     <string name="smart_folder_group">Добавить группу</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">Личный чат</string>
     <string name="smart_folder_chat_group">Групповой чат</string>
     <string name="smart_folder_select_people">Выбрать участников</string>
+    <string name="smart_folder_select_people_count">Выбрать участников (%1$d)</string>
     <string name="smart_folder_key">Открытый ключ (npub или hex)</string>
     <string name="smart_folder_add_key">Добавить открытый ключ</string>
     <string name="smart_folder_invalid_key">Введите действительный открытый ключ.</string>

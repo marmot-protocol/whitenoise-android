@@ -2,7 +2,9 @@
     <string name="smart_folder_start">Reimposta filtri</string>
     <string name="smart_folder_all">Tutti i criteri</string>
     <string name="smart_folder_any">Qualsiasi criterio</string>
-    <string name="smart_folder_not">NON</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">NON · %1$s</string>
     <string name="smart_folder_not_hint">Escludi le chat che corrispondono a questo gruppo</string>
     <string name="smart_folder_add">Aggiungi filtro</string>
     <string name="smart_folder_group">Aggiungi gruppo</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">Chat diretta</string>
     <string name="smart_folder_chat_group">Chat di gruppo</string>
     <string name="smart_folder_select_people">Scegli persone</string>
+    <string name="smart_folder_select_people_count">Scegli persone (%1$d)</string>
     <string name="smart_folder_key">Chiave pubblica (npub o hex)</string>
     <string name="smart_folder_add_key">Aggiungi chiave pubblica</string>
     <string name="smart_folder_invalid_key">Inserisci una chiave pubblica valida.</string>

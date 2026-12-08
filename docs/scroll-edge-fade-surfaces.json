@@ -911,7 +911,8 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
       "calls": {
-        "WhiteNoiseLazyColumn": 1
+        "WhiteNoiseLazyColumn": 1,
+        "fadingVerticalScroll": 1
       },
       "family": "conversation/reactions",
       "policy": "ordinary",

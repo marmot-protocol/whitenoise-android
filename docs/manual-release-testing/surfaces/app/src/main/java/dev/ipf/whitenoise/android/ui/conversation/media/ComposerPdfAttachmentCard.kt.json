@@ -114,7 +114,7 @@
       {
         "surface": "Staged PDF remove action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerPdfAttachmentCard.kt",
-        "anchor": "R.string.media_attachment_remove",
+        "anchor": "R.string.media_attachment_remove_named",
         "test_ids": [
           "MED-064",
           "MED-065"

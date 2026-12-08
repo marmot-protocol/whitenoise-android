@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
@@ -235,12 +236,17 @@ internal fun ChatDepartureReview(
             )
         }
     } else {
+        val confirm = pluralStringResource(R.plurals.chat_departure_confirm, targetCount, targetCount)
         ConfirmDialog(
             ownerKey = ownerKey,
             title = actionLabel,
             message =
-                stringResource(R.string.chat_departure_confirm, targetCount) +
-                    if (forgetsDm) " " + stringResource(R.string.chat_departure_forget_dm) else "",
+                if (forgetsDm) {
+                    val forget = stringResource(R.string.chat_departure_forget_dm)
+                    stringResource(R.string.chat_departure_confirm_with_forget_dm, confirm, forget)
+                } else {
+                    confirm
+                },
             confirmLabel = actionLabel,
             identity = identity,
             confirmEnabled = confirmEnabled,

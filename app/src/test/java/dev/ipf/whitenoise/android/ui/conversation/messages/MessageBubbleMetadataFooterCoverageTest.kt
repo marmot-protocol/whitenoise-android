@@ -1,25 +1,26 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
-/** Source ownership complements the real-bubble bounds and projected-state screenshot tests. */
+/**
+ * The footer rules no rendered test fails on when they break. `MessageBubbleFooterPlacementTest`,
+ * `MessageBubbleMetadataFooterScreenshotTest`, `MessageInlineFooterScreenshotTest` and
+ * `RecipientConfirmedMessagePresentationTest` own the warning owner, recovery order, warning width and baselines,
+ * and ordinary footer measurement and placement.
+ */
 class MessageBubbleMetadataFooterCoverageTest {
+    /** Recovery calls the controller and sits outside a media clock; failed sends and both branches keep their rule. */
     @Test
-    fun ordinaryAndCollapsibleBodiesHaveOneWarningOwnerAfterRecoveryControls() {
-        val body = source("BubbleContentBlocks.kt").substringAfter("internal fun ColumnScope.BubbleBodyFooterAndRetry")
-        assertTrue("one measured warning owner", Regex("MessageBubbleMetadataFooter\\(").findAll(body).count() == 1)
-        assertTrue(body.contains("warning = invalidationWarning"))
-        assertFalse("no detached warning after the timestamp", body.contains("MessageBubbleInvalidationWarning("))
+    fun recoveryAndInlineEligibilityFollowTheBodyState() {
+        val body = source("BubbleContentBlocks.kt").functionBody("ColumnScope.BubbleBodyFooterAndRetry")
         assertTrue(body.contains("val recoveryInFooter = showTimestamp && showOuterMetadata"))
-        assertTrue(body.contains("if (recoveryInFooter) failedSendActions()"))
-        assertTrue(body.contains("if (!recoveryInFooter) failedSendActions()"))
-        val footerIndex = body.indexOf("MessageBubbleMetadataFooter(")
-        assertTrue(body.indexOf("retryFailedSend(item)") in 0 until footerIndex)
-        assertTrue(body.indexOf("discardFailedSend(item)") in 0 until footerIndex)
+        // Screenshot tests place these buttons without pressing them; a dropped call would leave a dead button.
+        assertTrue(body.contains("controller.retryFailedSend(item)"))
+        assertTrue(body.contains("controller.discardFailedSend(item)"))
         assertTrue(
             body.contains(
                 "val allowInlineFooter = invalidationWarning == null && " +
@@ -32,33 +33,30 @@ class MessageBubbleMetadataFooterCoverageTest {
         )
     }
 
+    /** The collapsed layout measures footer and Read more loosely and shares a row only with a one-line footer. */
     @Test
-    fun bodyFooterMeasurementRetainsTheParentWidthAndLogicalTrailingPlacement() {
+    fun collapsedFooterMeasurementRetainsTheParentWidthAndTheSingleBaselineRule() {
         val footer = source("MessageBubbleFooter.kt")
-        assertTrue(footer.contains("measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))"))
         assertTrue(footer.contains("measurables[2].measure(constraints.copy(minWidth = 0, minHeight = 0))"))
-        val placement = footer.functionBody("MeasureScope.layoutMeasuredBubbleFooter")
-        assertTrue(placement.contains("footer.hasSingleFooterBaseline()"))
-        assertTrue(placement.contains("footer.placeRelative(geometry.x, geometry.y)"))
+        val readMore = footer.substringAfter("val readMorePlaceable =").trimStart()
+        assertTrue(readMore.startsWith("measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))"))
         val collapsed = footer.functionBody("MeasureScope.layoutCollapsedBubbleFooter")
         assertTrue(collapsed.contains("footer.hasSingleFooterBaseline()"))
     }
 
+    /** The warning footer publishes both baselines, stays within its height bounds and places metadata logically. */
     @Test
-    fun warningReservesMetadataWidthAndUsesTheTerminalBaselineWithoutEllipsis() {
+    fun warningFooterPublishesBothBaselinesWithinItsBounds() {
         val footer = source("MessageBubbleMetadataFooter.kt").functionBody("MessageBubbleMetadataFooter")
+        // Reply previews measure intrinsically with an unbounded width, which no rendered test drives.
         assertTrue(footer.contains("constraints.hasBoundedWidth"))
-        assertTrue(footer.contains("constraints.maxWidth - metadataPlaceable.width - gap"))
-        assertTrue(footer.contains("metadataPlaceable[LastBaseline]"))
-        assertTrue(footer.contains("warningPlaceable[LastBaseline]"))
         assertTrue(footer.contains("FirstBaseline to firstBaseline"))
         assertTrue(footer.contains("LastBaseline to baseline"))
         assertTrue(footer.contains(".coerceIn(constraints.minHeight, constraints.maxHeight)"))
         assertTrue(footer.contains("metadataPlaceable.placeRelative(width - metadataPlaceable.width, metadataY)"))
-        assertFalse(footer.contains("TextOverflow.Ellipsis"))
-        assertFalse(footer.contains("maxLines = 1"))
     }
 
+    /** Both body footer callers pass the last line's extent in the current layout direction. */
     @Test
     fun allBodyFooterCallersUseTheCurrentLogicalLastLineExtent() {
         listOf("BubbleContentBlocks.kt", "FocusedMessagePreview.kt").forEach { name ->
@@ -72,9 +70,10 @@ class MessageBubbleMetadataFooterCoverageTest {
         }
     }
 
-    private fun source(name: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/$name"),
-        ).first { it.exists() }.readText()
+    /** Reads a message production source through the module-aware helper, failing when it moved. */
+    private fun source(name: String): String = appModuleSource("$MESSAGES/$name")
+
+    private companion object {
+        const val MESSAGES = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages"
+    }
 }

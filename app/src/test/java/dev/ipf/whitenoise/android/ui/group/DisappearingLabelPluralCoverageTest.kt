@@ -10,6 +10,14 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
 
+/** CLDR categories each shipped locale's [dir] needs so a count of one never falls back to the plural form. */
+internal fun requiredPluralQuantities(dir: String): Set<String> =
+    when {
+        dir.startsWith("values-ru") -> setOf("one", "few", "many", "other")
+        dir.startsWith("values-zh") || dir.startsWith("values-b+zh") -> setOf("other")
+        else -> setOf("one", "other")
+    }
+
 /** Every counted disappearing-timer unit renders through a plural resource, in the label and in every locale. */
 @RunWith(AndroidJUnit4::class)
 class DisappearingLabelPluralCoverageTest {
@@ -59,20 +67,12 @@ class DisappearingLabelPluralCoverageTest {
                     Regex("""quantity="(\w+)"""").findAll(block!!.groupValues[1]).map { it.groupValues[1] }.toSet()
                 assertEquals(
                     "${file.parentFile.name} disappearing_${unit}_count quantities",
-                    requiredQuantities(file.parentFile.name),
+                    requiredPluralQuantities(file.parentFile.name),
                     quantities,
                 )
             }
         }
     }
-
-    /** CLDR categories each shipped locale needs so a count of one never falls back to the plural form. */
-    private fun requiredQuantities(dir: String): Set<String> =
-        when {
-            dir.startsWith("values-ru") -> setOf("one", "few", "many", "other")
-            dir.startsWith("values-zh") || dir.startsWith("values-b+zh") -> setOf("other")
-            else -> setOf("one", "other")
-        }
 
     /** The spec variants that carry a count, read from the compiled sealed class. */
     private fun countedUnits(): List<String> =

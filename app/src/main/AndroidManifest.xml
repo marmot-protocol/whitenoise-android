@@ -23,6 +23,13 @@
          attachment sheet, for a single current-location share. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- MapLibre declares Wi-Fi state but never reads it; its map needs only network state. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_WIFI_STATE"
+        tools:node="remove" />
+    <uses-feature
+        android:name="android.hardware.wifi"
+        tools:node="remove" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -176,7 +183,10 @@
         <activity android:name=".widget.ConversationWidgetConfigureActivity" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
-        <activity android:name=".widget.ConversationWidgetTapActivity" android:exported="false" />
+        <activity
+            android:name=".widget.ConversationWidgetTapActivity"
+            android:exported="false"
+            android:theme="@style/Theme.WhiteNoise.Starting" />
         <activity
             android:name=".ui.conversation.media.ConversationCameraActivity"
             android:exported="false"
@@ -207,18 +217,6 @@
                      marmot://chat/<group-id>);
                      the flavored scheme above stays for the app's own links. -->
                 <data android:scheme="marmot" />
-            </intent-filter>
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="http" />
-                <data
-                    android:host="www.whitenoise.chat"
-                    android:path="/invite"
-                    android:scheme="https" />
             </intent-filter>
             <!-- Private bounded import validates all MIME families before staging. -->
             <intent-filter>

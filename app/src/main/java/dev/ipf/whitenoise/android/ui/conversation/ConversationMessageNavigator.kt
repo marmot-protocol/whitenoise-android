@@ -27,7 +27,6 @@ import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
 import dev.ipf.whitenoise.android.state.loadSearchResultMessageAvailable
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
-import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -291,11 +290,7 @@ internal class ConversationMessageNavigator(
                 controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
             },
             returnToNewest = {
-                loadConversationTimelineToNewest(
-                    hasMoreAfter = { controller.hasMoreAfterTimeline },
-                    loadNewer = controller::loadNewerTimelinePage,
-                    returnToLatest = controller::returnToLatestWindow,
-                )
+                controller.loadToNewestEdge(stillWanted = ownsNavigation)
                 withFrameNanos { }
                 tailIndex.value
             },

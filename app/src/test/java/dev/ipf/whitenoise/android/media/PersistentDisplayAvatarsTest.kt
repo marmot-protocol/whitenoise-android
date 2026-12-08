@@ -17,6 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import javax.crypto.spec.SecretKeySpec
 
@@ -200,6 +201,29 @@ class PersistentDisplayAvatarsTest {
     }
 
     @Test
+    fun pruneLeavesACacheWithinBudgetAloneAndEvictsTheOldestFileOnceOver() {
+        val cache = cache()
+        val now = System.currentTimeMillis()
+        val third = CACHE_BUDGET_BYTES / 3
+        // Sparse files: the cache budgets logical length, so no test writes 48 MiB.
+        val files =
+            listOf("newest", "middle", "oldest").mapIndexed { index, name ->
+                File(root, "acct-test/$name.dav1").apply {
+                    parentFile?.mkdirs()
+                    RandomAccessFile(this, "rw").use { it.setLength(third - 1) }
+                    setLastModified(now - index * 60_000L)
+                }
+            }
+
+        cache.prune()
+        assertEquals(listOf(true, true, true), files.map(File::exists))
+
+        RandomAccessFile(files[1], "rw").use { it.setLength(third + 16) }
+        cache.prune()
+        assertEquals(listOf(true, true, false), files.map(File::exists))
+    }
+
+    @Test
     fun oversizedPixelsAreScaledWithoutChangingTheOriginal() {
         val original = Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888)
         try {
@@ -236,4 +260,9 @@ class PersistentDisplayAvatarsTest {
             {},
             root::deleteRecursively,
         )
+
+    private companion object {
+        /** `PersistentDisplayAvatars.MAX_BYTES`. */
+        const val CACHE_BUDGET_BYTES = 48L * 1024 * 1024
+    }
 }

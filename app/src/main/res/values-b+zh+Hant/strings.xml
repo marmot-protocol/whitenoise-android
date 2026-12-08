@@ -237,7 +237,7 @@
     <string name="start_chat_not_on_white_noise">此人尚未加入 White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">傳送邀請給對方。對方安裝並開啟 White Noise 後，請再試一次。</string>
     <string name="send_invite">傳送邀請</string>
-    <string name="invite_message_personal">我是 White Noise 上的 %1$s。這是一款不需要手機號碼的私密通訊應用程式。開啟我的邀請即可傳訊息給我：%3$s\n我的公鑰：%2$s</string>
+    <string name="invite_message_personal">我是 White Noise 上的 %1$s，這是一款不需要手機號碼的私密通訊應用程式。安裝後點選「新聊天」，貼上我的公鑰即可傳訊息給我：%2$s\n下載：https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">該收件者不是有效的 Nostr 公鑰。使用 npub、設定檔連結或 hex 公鑰。</string>
     <string name="error_group_create_failed_retry">設定加密聊天時發生問題。請檢查連線，然後再試一次。</string>
     <string name="error_no_group_members_selected">無法加入任何選取的聯絡人。請對方檢查聊天設定，或變更你的選擇。</string>
@@ -521,14 +521,18 @@
     <string name="share_search_chats">搜尋聊天</string>
     <string name="share_no_chats">沒有可分享的聊天。</string>
     <string name="share_no_matches">沒有符合的聊天。</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d 個附件</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="other">%1$s\n+%2$d 個附件</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="other">分享到 %1$d 個聊天</item>
     </plurals>
     <plurals name="share_preview_attachments_count">
         <item quantity="other">%1$d 個附件</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">還在另外 %1$d 個聊天中暫存</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="other">還在另外 %1$d 個聊天中暫存</item>
+    </plurals>
     <string name="delete">刪除</string>
     <string name="delete_for_me">僅為我刪除</string>
     <string name="delete_for_everyone">為所有人刪除</string>
@@ -779,6 +783,7 @@
     <string name="notification_channel_mentions">提及</string>
     <string name="chat_list_mention_badge">包含一則提及</string>
     <string name="conversation_jump_to_mention">跳至提及</string>
+    <string name="conversation_jump_to_mention_label">%1$s，%2$s</string>
     <string name="notification_channel_reactions">回應</string>
     <string name="notification_channel_invites">邀請</string>
     <string name="notification_channel_direct_messages_default">私訊 · 所有聊天的預設設定</string>
@@ -856,7 +861,9 @@
     <string name="toast_background_connection_disabled">後台連線已停用</string>
     <string name="toast_couldnt_start_chat">無法開始聊天</string>
     <string name="toast_profile_published">簡介已發布</string>
-    <string name="toast_profile_published_detail">你的個人檔案已發布到 %1$d 個中繼站。</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="other">你的個人檔案已發布到 %1$d 個中繼站。</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">無法發布個人檔案</string>
     <string name="toast_send_failed">發送失敗</string>
     <string name="toast_message_too_long">訊息過長。請縮短後再傳送。</string>
@@ -937,7 +944,9 @@
     <string name="group_title_people_count">%1$d 人群組</string>
     <string name="just_you">只有你</string>
     <string name="one_member">1 位成員</string>
-    <string name="members_count">%1$d 位成員</string>
+    <plurals name="members_count">
+        <item quantity="other">%1$d 位成員</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">已選取 %1$d 位</item>
         <item quantity="other">已選取 %1$d 位</item>
@@ -1292,7 +1301,7 @@
     <string name="group_system_you_named">你將群組命名為「%1$s」</string>
     <string name="group_system_you_avatar_changed">你更換了群組頭像</string>
     <string name="media_attachment_add_more">新增更多</string>
-    <string name="media_attachment_remove">移除附件</string>
+    <string name="media_attachment_remove_named">移除附件：%1$s</string>
     <string name="voice_message_record">按住錄製</string>
     <string name="voice_message_too_short">按住更久以錄製</string>
     <string name="voice_message_permission_denied">需要麥克風權限才能錄製</string>
@@ -1435,8 +1444,12 @@
     <plurals name="wipe_finished_with_issues">
         <item quantity="other">清除完成，發現 %1$d 個問題</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">已退出 %1$d 個群組</string>
-    <string name="wipe_outcome_key_packages_deleted">已移除 %1$d 個邀請金鑰</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="other">已退出 %1$d 個群組</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="other">已移除 %1$d 個邀請金鑰</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">本機資料已清除</string>
     <string name="wipe_outcome_local_wipe_incomplete">本機資料未完全清除</string>
     <string name="wipe_media_ownership_unknown">部分暫存檔無法確認所屬的個人檔案。此裝置上仍有加密媒體、縮圖，或語音、影片、文件、附件、貼上內容或上傳內容的暫存檔。</string>
@@ -1566,7 +1579,9 @@
     <string name="quick_action_video">視訊</string>
     <string name="quick_action_add">新增</string>
     <string name="quick_action_search">搜尋</string>
-    <string name="group_details_subtitle">群組 · %1$d 位成員</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="other">群組 · %1$d 位成員</item>
+    </plurals>
     <string name="add_group_description">新增群組描述</string>
     <string name="see_all_members">查看全部</string>
     <string name="collapse_long_messages">摺疊長訊息</string>
@@ -1588,6 +1603,18 @@
     <string name="chat_muted_badge">已靜音</string>
     <string name="collapse_long_messages_subtitle">在此聊天中顯示長訊息的預覽。</string>
     <string name="search_members">搜尋成員</string>
+    <string name="member_list_sort_and_filter">排序與篩選</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="other">排序與篩選，已啟用 %1$d 項</item>
+    </plurals>
+    <string name="member_list_sort_by">排序方式</string>
+    <string name="member_list_show">顯示</string>
+    <string name="member_list_sort_default">預設順序</string>
+    <string name="member_list_sort_name_ascending">名稱 A–Z</string>
+    <string name="member_list_sort_name_descending">名稱 Z–A</string>
+    <string name="member_list_role_all">所有成員</string>
+    <string name="member_list_role_admins">管理員</string>
+    <string name="member_list_role_members">一般成員</string>
     <string name="recent_chats">最近的聊天</string>
     <string name="onboarding_login">登入</string>
     <string name="onboarding_login_with_amber">使用 Amber 登入</string>
@@ -2531,8 +2558,11 @@
     <string name="account_keys_session_running">帳戶工作階段執行中</string>
     <string name="account_keys_session_stopped">帳戶工作階段已停止</string>
     <string name="account_keys_session">帳戶工作階段</string>
-    <string name="chat_departure_confirm">從此裝置刪除 %1$d 個聊天。會先退出群組。</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="other">從此裝置刪除 %1$d 個聊天。會先退出群組。</item>
+    </plurals>
     <string name="chat_departure_forget_dm">私聊將不再傳送到此處。私聊不會傳送任何內容。</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s%2$s</string>
     <string name="chat_departure_result">%1$d 個已完成 · %2$d 個未完成 · %3$d 個已略過。重試會檢查成員身分，僅繼續未完成的操作。</string>
     <string name="chat_departure_admin_granted">管理員權限已轉移。退出群組尚未完成。</string>
     <string name="notification_push_storage_unavailable">無法讀取已儲存的推播設定。設定已保留，註冊已暫停。裝置解鎖後請重試。</string>

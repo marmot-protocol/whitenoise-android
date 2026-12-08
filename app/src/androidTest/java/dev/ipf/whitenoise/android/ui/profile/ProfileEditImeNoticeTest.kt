@@ -92,9 +92,7 @@ class ProfileEditImeNoticeTest {
         assertTheConfirmationSitsUnderTheEditorBarOverTheLiveKeyboard()
 
         composeRule.onNodeWithText(context.getString(R.string.toast_profile_published)).assertIsDisplayed()
-        composeRule
-            .onNodeWithText(context.getString(R.string.toast_profile_published_detail, RELAY_COUNT))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(publishedDetail).assertIsDisplayed()
         composeRule.onNodeWithTag(NAME_FIELD_TAG).assertIsFocused()
     }
 
@@ -110,9 +108,7 @@ class ProfileEditImeNoticeTest {
             composeRule.onAllNodesWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(context.getString(R.string.toast_profile_published)).assertIsDisplayed()
-        composeRule
-            .onNodeWithText(context.getString(R.string.toast_profile_published_detail, RELAY_COUNT))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(publishedDetail).assertIsDisplayed()
     }
 
     /**
@@ -133,11 +129,15 @@ class ProfileEditImeNoticeTest {
         composeRule.onNodeWithTag(NAME_FIELD_TAG).assertIsFocused()
     }
 
+    /** The detail line `publishProfile` shows for [RELAY_COUNT] relays. */
+    private val publishedDetail: String
+        get() = context.resources.getQuantityString(R.plurals.toast_profile_published_detail, RELAY_COUNT, RELAY_COUNT)
+
     /** Emits the confirmation `publishProfile` emits on success, and reports that success. */
     private fun publishedProfileConfirmation(): Boolean {
         appState.presentTransient(
             AppText.Resource(R.string.toast_profile_published),
-            AppText.Resource(R.string.toast_profile_published_detail, listOf(RELAY_COUNT)),
+            AppText.Plural(R.plurals.toast_profile_published_detail, RELAY_COUNT),
         )
         return true
     }

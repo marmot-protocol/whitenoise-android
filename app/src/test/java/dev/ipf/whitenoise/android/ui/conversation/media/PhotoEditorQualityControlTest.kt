@@ -75,7 +75,7 @@ class PhotoEditorQualityControlTest {
             .onNodeWithTag("photo.editor.quality")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(
-                string(R.string.photo_editor_quality) + ": " + string(R.string.photo_editor_quality_standard),
+                string(R.string.photo_editor_quality_level, string(R.string.photo_editor_quality_standard)),
             ).assertTextEquals(string(R.string.photo_editor_quality_standard))
         composeRule.onNodeWithTag("photo.editor.quality").performClick()
         composeRule.onNodeWithText(string(R.string.photo_editor_quality_explanation)).assertIsDisplayed()

@@ -377,14 +377,16 @@ private fun card(kind: NostrEventCardKind): NostrEventCardModel =
         metadata = fixtureMetadata(kind),
         readerBody = "The complete ${kind.name.lowercase()} body.",
         mediaUrl = "https://cdn.example/video.mp4".takeIf { kind == NostrEventCardKind.Video },
+        fileSizeBytes = 2_400_000L.takeIf { kind == NostrEventCardKind.File },
     )
 
+/** The mapped details of a [kind] card, which for a file leaves its size to the byte count the card formats. */
 private fun fixtureMetadata(kind: NostrEventCardKind): List<String> =
     when (kind) {
         NostrEventCardKind.Git -> listOf("30617:${"b".repeat(64)}:parser", "fix-event-parsing")
         NostrEventCardKind.Video -> listOf("3:42", "1920x1080")
         NostrEventCardKind.Release -> listOf("v0.17.0")
-        NostrEventCardKind.File -> listOf("application/pdf", "2.4 MB")
+        NostrEventCardKind.File -> listOf("application/pdf")
         else -> emptyList()
     }
 

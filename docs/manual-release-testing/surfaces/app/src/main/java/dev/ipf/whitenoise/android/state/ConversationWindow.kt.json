@@ -6,7 +6,7 @@
       {
         "surface": "A bounded history window returns directly to its live newest edge",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindow.kt",
-        "anchor": "suspend fun ConversationController.returnToLatestWindow()",
+        "anchor": "suspend fun ConversationController.returnToLatestWindow(",
         "test_ids": [
           "CON-003",
           "CON-005"
@@ -43,6 +43,22 @@
         "anchor": "suspend fun ConversationController.reportVisibleMessage(",
         "test_ids": [
           "CON-003"
+        ]
+      },
+      {
+        "surface": "Whether MDK's conversation window follows the newest message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindow.kt",
+        "anchor": "val followsLatest: Boolean",
+        "test_ids": [
+          "CON-077"
+        ]
+      },
+      {
+        "surface": "The newest message of a following window is not anchored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindow.kt",
+        "anchor": "fun keepsNewestInView(",
+        "test_ids": [
+          "CON-077"
         ]
       }
     ]

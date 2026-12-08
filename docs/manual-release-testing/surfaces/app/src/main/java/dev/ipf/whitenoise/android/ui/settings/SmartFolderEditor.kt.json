@@ -262,9 +262,25 @@
         ]
       },
       {
-        "surface": "smart_folder_not",
+        "surface": "smart_folder_not_summary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_not",
+        "anchor": "R.string.smart_folder_not_summary",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_group_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
+        "anchor": "R.string.smart_folder_group_summary",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_condition_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
+        "anchor": "R.string.smart_folder_condition_summary",
         "test_ids": [
           "FLD-004"
         ]

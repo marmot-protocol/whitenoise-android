@@ -1224,6 +1224,32 @@ physical device, pass the leave-APKs-installed property shown above; prefer the
 state-preserving script for a local fixture because it also restores the debug
 APK in place.
 
+### AMOLED Group Details scroll comparison
+
+`GroupDetailsScrollTimingDeviceTest` feeds a 200-member synthetic roster to
+Group Details and scrolls the overview in the real activity. It reports the
+window's frame durations and missed deadlines. The benchmark app is
+non-debuggable and unminified. Report the numbers as a matched benchmark-build
+comparison.
+
+In hosted build jobs, assemble the app and test pair with
+`./gradlew -I scripts/group-details-scroll-timing.init.gradle :app:assembleDevZapstoreBenchmarkRelease :app:assembleDevZapstoreBenchmarkReleaseAndroidTest`.
+For the comparison, use an empty install on a disposable emulator, with system
+animations enabled. Install each verified pair in place with `adb -s SERIAL install -r APK`.
+Use `adb -s SERIAL shell cmd package compile -m speed -f dev.ipf.whitenoise.android.dev`
+after each install. Test baseline, candidate, candidate, baseline on the same
+emulator. The test rejects populated installs and runs its own warmup swipes.
+
+```sh
+adb -s SERIAL shell am instrument -w -r \
+  -e class dev.ipf.whitenoise.android.ui.group.GroupDetailsScrollTimingDeviceTest \
+  dev.ipf.whitenoise.android.dev.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Retain the `group_details_timing` and `group_details_frame_samples_*` status rows
+for each revision. Direct instrumentation retains the dev test install.
+
+
 ## Generate and package the Baseline Profile
 
 `BaselineProfileGenerator` collects on the
@@ -1296,6 +1322,14 @@ Device limits found while regenerating (2026-11-01):
   Record the SHA-256 of each pulled file with the provenance so the merge can be
   checked.
 
+  The four journeys miss paths that earlier captures recorded, such as
+  backgrounding the app or dictation. Before replacing the committed files, keep
+  every old rule that still resolves against the rebuilt `benchmarkRelease` APK
+  (a method rule needs its exact method in the APK's DEX, a class rule its class),
+  pass those rules to the merge with the new dumps, and include the merged Startup
+  Profile in the Baseline Profile merge so it stays a subset. Drop old rules that no
+  longer resolve.
+
 The generated profile is merged into and committed from
 `app/src/main/generated/baselineProfiles/`. It is consumed by every supported
 release variant and by `benchmarkRelease`; generation does not run implicitly
@@ -1364,8 +1398,13 @@ composable that takes inline-class parameters (`ComposerBar-uw92nbY`), so a
 parameter change renames the method and its rule stops matching. ART ignores
 such rules and runs that code interpreted. CI's `Check Baseline Profile drift`
 step runs `scripts/baseline_profile_drift.py` on `devZapstoreBenchmarkRelease`
-and warns when more than 10% of the app's method rules (excluding
-`$$ExternalSynthetic` lambdas) name no method in it:
+and reports how many of the app's method rules (excluding `$$ExternalSynthetic`
+lambdas) name no method in it. Above 10% the nightly and dispatched runs fail
+and pull requests, merge groups and pushes warn: once develop crosses the limit,
+failing every pull request would block unrelated work until someone regenerates
+on a prepared device. A failed nightly drift check means the profiles need
+regenerating. When the check cannot read the APK or the profile, it fails on
+every event and writes no summary:
 
 ```bash
 python3 scripts/baseline_profile_drift.py \

@@ -35,6 +35,14 @@
         "test_ids": [
           "SYS-012"
         ]
+      },
+      {
+        "surface": "Unchanged pin presentation is not rewritten: receipt?.matches(fingerprint)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcuts.kt",
+        "anchor": "receipt?.matches(fingerprint)",
+        "test_ids": [
+          "SYS-012"
+        ]
       }
     ]
   },

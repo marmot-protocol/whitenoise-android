@@ -33,22 +33,32 @@ class ConversationWidgetProvider : AppWidgetProvider() {
         refresh(context)
     }
 
+    /** Forgets the removed widgets' saved choices off the broadcast thread. */
     override fun onDeleted(
         context: Context,
         ids: IntArray,
     ) {
-        val store = ConversationWidgetConfiguration(context)
-        ids.forEach(store::remove)
+        runAsync(context) {
+            val store = ConversationWidgetConfiguration(context)
+            ids.forEach { id -> store.remove(id) }
+        }
     }
 
+    /** Redraws every placed widget with whatever app state this process already has. */
     private fun refresh(context: Context) {
+        runAsync(context) { application -> ConversationWidgets.refresh(context, application.initializedAppState()) }
+    }
+
+    /** Runs [work] off the broadcast thread and keeps the broadcast open until it ends or times out. */
+    private fun runAsync(
+        context: Context,
+        work: suspend (WhiteNoiseApplication) -> Unit,
+    ) {
         val pending = goAsync()
         val application = context.applicationContext as WhiteNoiseApplication
         application.applicationScope.launch {
             try {
-                withTimeoutOrNull(WIDGET_BROADCAST_TIMEOUT_MS) {
-                    ConversationWidgets.refresh(context, application.initializedAppState())
-                }
+                withTimeoutOrNull(WIDGET_BROADCAST_TIMEOUT_MS) { work(application) }
             } finally {
                 pending?.finish()
             }

@@ -31,6 +31,7 @@ class VoiceDraftStoreTest {
         assertEquals(VoiceDraftRecovery.Ready(acknowledged), VoiceDraftStore(folder.root).recover(key))
     }
 
+    /** A take whose index never published is still walked as a draft and recovered after a restart. */
     @Test
     fun finalizedDraftIsRecoverableWhenIndexPublicationFails() {
         val store = VoiceDraftStore(folder.root)
@@ -39,7 +40,7 @@ class VoiceDraftStoreTest {
         assertTrue(index.mkdir())
         val draft = checkNotNull(store.commit(key, recording(store, "voice-9.m4a"), 3_000L, null))
         assertTrue(draft.file.isFile)
-        assertEquals(setOf(store.chatName(key)), store.persistedDrafts())
+        assertEquals(setOf(store.chatName(key)), store.draftDirectories())
         assertTrue(index.delete())
         val restarted = VoiceDraftStore(folder.root)
         assertEquals(VoiceDraftRecovery.Ready(draft), restarted.recover(key))
@@ -47,6 +48,7 @@ class VoiceDraftStoreTest {
         assertEquals(VoiceDraftRecovery.None, VoiceDraftStore(folder.root).recover(key))
     }
 
+    /** A consumption marker left by a stopped process hides the take from the walk and from recovery. */
     @Test
     fun interruptedConsumptionHidesAnUnpublishedTake() {
         val store = VoiceDraftStore(folder.root)
@@ -56,7 +58,7 @@ class VoiceDraftStoreTest {
         // Reopen the exact disk state left if the process stopped before cleanup.
         assertTrue(File(dir, "take.consumed").createNewFile())
         val restarted = VoiceDraftStore(folder.root)
-        assertTrue(restarted.persistedDrafts().isEmpty())
+        assertTrue(restarted.draftDirectories().isEmpty())
         assertEquals(VoiceDraftRecovery.None, restarted.recover(key))
         assertFalse(draft.file.exists())
         assertEquals(VoiceDraftRecovery.None, VoiceDraftStore(folder.root).recover(key))
@@ -99,14 +101,16 @@ class VoiceDraftStoreTest {
         assertEquals(VoiceDraftRecovery.Ready(kept), store.recover(other))
     }
 
+    /** Draft paths name no account or chat, and recovery never deletes a draft with unfinished `voice-*` files. */
     @Test
-    fun pathsAreHashedAndTheTempSweepNeverMatchesADraft() {
+    fun pathsAreHashedAndRecoveryNeverDeletesADraft() {
         val store = VoiceDraftStore(folder.root)
         val draft = checkNotNull(store.commit(key, recording(store, "voice-8.m4a"), 1_000L, null))
         val path = draft.file.relativeTo(folder.root).path
         assertFalse(path.contains(key.accountRef) || path.contains(key.groupIdHex))
-        draft.file.setLastModified(1L)
-        VoiceRecordingController.sweepStaleVoiceTempFiles(draft.file.parentFile!!, nowMillis = Long.MAX_VALUE / 2)
+        val unfinished = recording(store, "voice-9.m4a")
+        assertEquals(VoiceDraftRecovery.Ready(draft), store.recover(key))
+        assertFalse(unfinished.exists())
         assertTrue(draft.file.exists())
     }
 

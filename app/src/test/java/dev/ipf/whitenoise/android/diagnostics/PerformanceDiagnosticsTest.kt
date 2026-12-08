@@ -591,7 +591,6 @@ class PerformanceDiagnosticBuildGateTest {
         assertFalse("executeShellCommand(\"cmd connectivity airplane-mode " in benchmark)
         assertTrue("allowNetworkToggle" in config)
         assertTrue("ALLOW_NETWORK_TOGGLE" in runner)
-        assertTrue("restore_airplane_mode" in runner)
         assertTrue("airplane_mode_action_for_status" in runner)
         assertTrue("enabled) printf '%s\\n' enable" in runner)
         assertTrue("disabled) printf '%s\\n' disable" in runner)

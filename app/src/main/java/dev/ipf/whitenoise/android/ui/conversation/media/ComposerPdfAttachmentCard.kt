@@ -169,7 +169,7 @@ internal fun ComposerPdfAttachmentCard(
             ComposerAccessoryRemoveButton(
                 onClick = onRemove,
                 enabled = enabled,
-                description = stringResource(R.string.media_attachment_remove) + ": " + label,
+                description = stringResource(R.string.media_attachment_remove_named, label),
                 modifier = Modifier.align(Alignment.TopEnd),
             )
         }

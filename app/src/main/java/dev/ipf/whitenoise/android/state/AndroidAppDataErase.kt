@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
 import dev.ipf.whitenoise.android.widget.ConversationWidgets
 
@@ -33,8 +34,12 @@ internal fun clearPlatformSurfaces(context: Context) {
     runCatching { deleteEveryNotificationChannel(context) }
 }
 
-/** Redacts and disables pinned shortcuts, which only the launcher can remove, and drops every other shortcut. */
+/**
+ * Redacts and disables pinned shortcuts, which only the launcher can remove, and drops every other shortcut, after
+ * forgetting what the Direct Share and pin refreshes last wrote.
+ */
 private fun removeEveryShortcut(context: Context) {
+    ConversationShortcutWrites.forgetPublications()
     val flags =
         ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
             ShortcutManagerCompat.FLAG_MATCH_CACHED or
@@ -43,7 +48,7 @@ private fun removeEveryShortcut(context: Context) {
     val pinned = shortcuts.filter { it.isPinned }
     if (pinned.isNotEmpty()) {
         val redacted = pinned.map { genericNotificationShortcut(context, it) }
-        runCatching { ShortcutManagerCompat.updateShortcuts(context, redacted) }
+        runCatching { ConversationShortcutWrites.update(context, redacted) }
         ShortcutManagerCompat.disableShortcuts(context, pinned.map { it.id }, "")
     }
     ShortcutManagerCompat.removeAllDynamicShortcuts(context)

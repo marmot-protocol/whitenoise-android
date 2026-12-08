@@ -99,7 +99,7 @@
         "anchor": "navigationEnabled = backEnabled",
         "test_ids": [
           "GRP-005",
-          "GRP-054"
+          "GRP-055"
         ]
       },
       {

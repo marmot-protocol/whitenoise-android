@@ -252,7 +252,7 @@
     <string name="start_chat_not_on_white_noise">Esta persona aún no está en White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Envíale una invitación. Cuando haya instalado y abierto White Noise, vuelve a intentarlo.</string>
     <string name="send_invite">Enviar invitación</string>
-    <string name="invite_message_personal">Soy %1$s en White Noise, una app de mensajería privada que no necesita número de teléfono. Abre mi invitación para escribirme: %3$s\nMi clave pública: %2$s</string>
+    <string name="invite_message_personal">Soy %1$s en White Noise, una app de mensajería privada que no necesita número de teléfono. Instálala, toca Nuevo chat y pega mi llave para escribirme: %2$s\nDescarga: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Ese destinatario no es una clave pública Nostr válida. Utilice un npub, un enlace de perfil o una clave pública hex.</string>
     <string name="error_group_create_failed_retry">Algo salió mal al configurar el chat cifrado. Compruebe su conexión e inténtelo de nuevo.</string>
     <string name="error_no_group_members_selected">No se pudo añadir a ninguna de las personas seleccionadas. Pídeles que revisen la configuración del chat o cambia tu selección.</string>
@@ -536,7 +536,10 @@
     <string name="share_search_chats">Buscar chats</string>
     <string name="share_no_chats">No hay chats para compartir.</string>
     <string name="share_no_matches">Ningún chat coincide con tu búsqueda.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d archivos adjuntos</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d archivo adjunto</item>
+        <item quantity="other">%1$s\n+%2$d archivos adjuntos</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">Compartir en %1$d chat</item>
         <item quantity="other">Compartir en %1$d chats</item>
@@ -545,7 +548,10 @@
         <item quantity="one">1 archivo adjunto</item>
         <item quantity="other">%1$d archivos adjuntos</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">También preparado en %1$d chats más</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">También preparado en %1$d chat más</item>
+        <item quantity="other">También preparado en %1$d chats más</item>
+    </plurals>
     <string name="delete">Eliminar</string>
     <string name="delete_for_me">Eliminar para mí</string>
     <string name="delete_for_everyone">Eliminar para todos</string>
@@ -796,6 +802,7 @@
     <string name="notification_channel_mentions">Menciones</string>
     <string name="chat_list_mention_badge">Incluye una mención</string>
     <string name="conversation_jump_to_mention">Ir a la mención</string>
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Reacciones</string>
     <string name="notification_channel_invites">Invitaciones</string>
     <string name="notification_channel_direct_messages_default">Mensajes directos · Predeterminado para todos los chats</string>
@@ -873,7 +880,10 @@
     <string name="toast_background_connection_disabled">Conexión en segundo plano deshabilitada</string>
     <string name="toast_couldnt_start_chat">No se pudo iniciar el chat</string>
 <string name="toast_profile_published">Perfil publicado</string>
-    <string name="toast_profile_published_detail">Tu perfil ya está en %1$d relays.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Tu perfil ya está en %1$d relé.</item>
+        <item quantity="other">Tu perfil ya está en %1$d relés.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">No se pudo publicar el perfil</string>
     <string name="toast_send_failed">Envío fallido</string>
     <string name="toast_message_too_long">Mensaje demasiado largo. Acórtalo y vuelve a enviarlo.</string>
@@ -954,7 +964,10 @@
     <string name="group_title_people_count">Grupo de %1$d personas</string>
     <string name="just_you">Solo tú</string>
     <string name="one_member">1 miembro</string>
-    <string name="members_count">%1$d miembros</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d miembro</item>
+        <item quantity="other">%1$d miembros</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">%1$d seleccionado</item>
         <item quantity="other">%1$d seleccionados</item>
@@ -1317,7 +1330,7 @@
     <string name="group_system_you_named">Nombraste el grupo “%1$s”</string>
     <string name="group_system_you_avatar_changed">Cambiaste la imagen del grupo</string>
     <string name="media_attachment_add_more">Añadir más</string>
-    <string name="media_attachment_remove">Quitar archivo</string>
+    <string name="media_attachment_remove_named">Quitar archivo: %1$s</string>
     <string name="voice_message_record">Mantén pulsado para grabar</string>
     <string name="voice_message_too_short">Mantén más tiempo para grabar</string>
     <string name="voice_message_permission_denied">Se necesita permiso del micrófono</string>
@@ -1452,8 +1465,14 @@
         <item quantity="one">Borrado finalizado con %1$d problema</item>
         <item quantity="other">Borrado finalizado con %1$d problemas</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">Saliste de %1$d grupos</string>
-    <string name="wipe_outcome_key_packages_deleted">%1$d claves de invitación eliminadas</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">Saliste de %1$d grupo</item>
+        <item quantity="other">Saliste de %1$d grupos</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">%1$d clave de invitación eliminada</item>
+        <item quantity="other">%1$d claves de invitación eliminadas</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Datos locales borrados</string>
     <string name="wipe_outcome_local_wipe_incomplete">Borrado de datos locales incompleto</string>
     <string name="wipe_media_ownership_unknown">Algunos archivos de la caché no están asociados a un perfil. Quedan en este dispositivo archivos multimedia cifrados, miniaturas o archivos temporales de voz, vídeo, documentos, adjuntos, contenido pegado o subidas.</string>
@@ -1590,7 +1609,10 @@
     <string name="quick_action_video">Vídeo</string>
     <string name="quick_action_add">Añadir</string>
     <string name="quick_action_search">Buscar</string>
-    <string name="group_details_subtitle">Grupo · %1$d miembros</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Grupo · %1$d miembro</item>
+        <item quantity="other">Grupo · %1$d miembros</item>
+    </plurals>
     <string name="add_group_description">Añadir descripción del grupo</string>
     <string name="see_all_members">Ver todos</string>
     <string name="collapse_long_messages">Contraer mensajes largos</string>
@@ -1612,6 +1634,20 @@
     <string name="chat_muted_badge">Silenciado</string>
     <string name="collapse_long_messages_subtitle">Muestra una vista previa de los mensajes largos en este chat.</string>
     <string name="search_members">Buscar miembros</string>
+    <string name="member_list_sort_and_filter">Ordenar y filtrar</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Ordenar y filtrar, %1$d activo</item>
+        <item quantity="many">Ordenar y filtrar, %1$d activos</item>
+        <item quantity="other">Ordenar y filtrar, %1$d activos</item>
+    </plurals>
+    <string name="member_list_sort_by">Ordenar por</string>
+    <string name="member_list_show">Mostrar</string>
+    <string name="member_list_sort_default">Orden predeterminado</string>
+    <string name="member_list_sort_name_ascending">Nombre A–Z</string>
+    <string name="member_list_sort_name_descending">Nombre Z–A</string>
+    <string name="member_list_role_all">Todos los miembros</string>
+    <string name="member_list_role_admins">Administradores</string>
+    <string name="member_list_role_members">Miembros regulares</string>
     <string name="recent_chats">Chats recientes</string>
     <string name="onboarding_login">Iniciar sesión</string>
     <string name="onboarding_login_with_amber">Iniciar sesión con Amber</string>
@@ -2581,8 +2617,12 @@
     <string name="account_keys_session_running">Sesión de cuenta activa</string>
     <string name="account_keys_session_stopped">Sesión de cuenta detenida</string>
     <string name="account_keys_session">Sesión de cuenta</string>
-    <string name="chat_departure_confirm">Eliminar %1$d chats de este dispositivo. Primero se abandonan los grupos.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">Eliminar %1$d chat de este dispositivo. Primero se abandonan los grupos.</item>
+        <item quantity="other">Eliminar %1$d chats de este dispositivo. Primero se abandonan los grupos.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Los chats directos dejan de llegar aquí. No se envía nada por ellos.</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d completados · %2$d sin terminar · %3$d omitidos. Reintentar comprueba la pertenencia y continúa solo el trabajo pendiente.</string>
     <string name="chat_departure_admin_granted">La transferencia de administrador se completó. La salida del grupo sigue pendiente.</string>
     <string name="notification_push_storage_unavailable">No se pudieron leer los ajustes push guardados. Se conservan y el registro está en pausa. Reinténtalo cuando el dispositivo esté desbloqueado.</string>

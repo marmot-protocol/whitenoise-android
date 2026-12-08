@@ -29,7 +29,6 @@ val fuzzProductionIncludes =
         "dev/ipf/whitenoise/android/core/nostr/NostrEvent.kt",
         "dev/ipf/whitenoise/android/core/nostr/NostrRelayFrames.kt",
         "dev/ipf/whitenoise/android/core/CanonicalNpub.kt",
-        "dev/ipf/whitenoise/android/core/PersonalInviteLink.kt",
         "dev/ipf/whitenoise/android/core/ProfileLink.kt",
         "dev/ipf/whitenoise/android/core/RecipientReference.kt",
         "dev/ipf/whitenoise/android/core/GroupSystemEventJson.kt",

@@ -14,10 +14,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHARE_TARGET_CATEGORY
+import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.InFlightConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewToken
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.ShortcutFingerprint
+import dev.ipf.whitenoise.android.notifications.ShortcutPublicationReceipt
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtras
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
@@ -28,6 +31,7 @@ import dev.ipf.whitenoise.android.notifications.isConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.notificationConversationIcon
 import dev.ipf.whitenoise.android.notifications.preferredConversationShortcutTitle
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
+import dev.ipf.whitenoise.android.notifications.shortcutFingerprint
 import dev.ipf.whitenoise.android.notifications.shortcutPreviewAllowed
 import dev.ipf.whitenoise.android.notifications.stampShortcutPreview
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -72,6 +76,12 @@ internal fun selectShareShortcutTargets(
                     item.firstFrameAvatar?.image?.asAndroidBitmap() ?: item.readyStoredAvatarBitmap(accountRef),
             )
         }
+
+/** A shortcut ready to publish and the picture its icon was drawn from, which the platform cannot read back. */
+private class PicturedShortcut(
+    val shortcut: ShortcutInfoCompat,
+    val picture: Any?,
+)
 
 /** The ranked targets to publish and the card-backed dynamic shortcuts that must stay published beside them. */
 internal data class ShareShortcutPlan(
@@ -185,10 +195,10 @@ private fun retainCardBackedShortcut(
     existing: ShortcutInfoCompat,
     rank: Int,
     previewToken: NotificationPreviewToken,
-): ShortcutInfoCompat =
-    InFlightConversationShortcuts.retainedShortcut(existing.id) ?: run {
+): PicturedShortcut =
+    InFlightConversationShortcuts.retainedShortcut(existing.id)?.let { held -> PicturedShortcut(held, held) } ?: run {
         InFlightConversationShortcuts.markIdentityLost(existing.id)
-        rebuildCardBackedShortcut(context, existing, rank, previewToken)
+        PicturedShortcut(rebuildCardBackedShortcut(context, existing, rank, previewToken), null)
     }
 
 /**
@@ -279,14 +289,15 @@ private fun shareShortcutExtras(
 
 /**
  * Publishes the active account's recent chats as Direct Share targets. [dynamicShortcuts] and [cardShortcutIds]
- * identify the dynamic shortcuts that still back live cards, which every publication keeps.
+ * identify the dynamic shortcuts that still back live cards, which every publication keeps. A publication identical to
+ * this process's last one is skipped while Android still holds it and nothing else has rewritten a shortcut (#4847).
  */
 class ShareShortcutPublisher(
     private val context: Context,
     private val maxShortcutCount: () -> Int = {
         ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceAtLeast(0)
     },
-    private val setDynamicShortcuts: (List<ShortcutInfoCompat>) -> Unit = { shortcuts ->
+    private val setDynamicShortcuts: (List<ShortcutInfoCompat>) -> Boolean = { shortcuts ->
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
     },
     private val avatarOverride: (String, ChatListItem) -> Pair<Boolean, Bitmap?> = { _, _ -> false to null },
@@ -301,6 +312,8 @@ class ShareShortcutPublisher(
     },
     private val cardShortcutIds: () -> Set<String> = { liveCardShortcutIds(context) },
 ) {
+    private val receipt = ShortcutPublicationReceipt<List<ShortcutFingerprint>>(ConversationShortcutWrites::shared)
+
     /**
      * Publish recent-chat Direct Share targets for the active account only.
      * Preserves rich notification shortcuts (person + locus) instead of
@@ -329,6 +342,10 @@ class ShareShortcutPublisher(
         displayTitle: (ChatListItem) -> String,
     ) = publish(accountRef, chats, isCurrent, displayTitle) { labels -> context.prepareEmojiLabels(labels) }
 
+    /**
+     * Selects the targets outside the publication lock, then plans, privacy-gates and publishes them inside it,
+     * skipping the platform write when nothing changed since this process's last publication.
+     */
     @Suppress("LongMethod") // Selection and final privacy-gated publication form one platform operation.
     private inline fun publish(
         accountRef: String,
@@ -359,24 +376,47 @@ class ShareShortcutPublisher(
             if (!isCurrent()) return@synchronized
             if (!PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return@synchronized
             // Card posts hold this lock while they publish a shortcut, so the live-card read cannot miss one.
-            val plan = planShareShortcuts(candidates, cardBackedShortcuts(), maxShortcuts)
+            val dynamic = lazy(LazyThreadSafetyMode.NONE) { dynamicShortcuts() }
+            val plan = planShareShortcuts(candidates, cardBackedShortcuts(dynamic), maxShortcuts)
             val targetShortcuts = targetShortcuts(accountRef, plan.targets, existingById, previewToken)
             val retainedShortcuts =
                 plan.retained.mapIndexed { index, shortcut ->
                     retainCardBackedShortcut(context, shortcut, targetShortcuts.size + index, previewToken)
                 }
-            setDynamicShortcuts(currentPublicationShortcuts(accountRef, chats, targetShortcuts + retainedShortcuts))
+            val publication = currentPublicationShortcuts(accountRef, chats, targetShortcuts + retainedShortcuts)
+            publishUnlessUnchanged(publication, dynamic)
         }
     }
 
     /**
-     * Dynamic conversation shortcuts that still back a live card, or that the presenter published for a card it is
-     * about to post, which replacing the dynamic set must not delete. Both are read under the shared publication lock.
+     * Replaces the dynamic set with [publication] unless this process last published exactly it, Android's dynamic
+     * set still holds exactly those ids, and no other path has rewritten a shortcut since. Only a write Android
+     * accepts is remembered, so a rate-limited one is retried. The caller holds the publication lock, which
+     * notification posts take to push their shortcuts, so no push can land between the check and the write.
      */
-    private fun cardBackedShortcuts(): List<ShortcutInfoCompat> {
+    private fun publishUnlessUnchanged(
+        publication: List<PicturedShortcut>,
+        dynamic: Lazy<List<ShortcutInfoCompat>>,
+    ) {
+        val fingerprint = publication.map { shortcutFingerprint(it.shortcut, it.picture) }
+        val unchanged =
+            receipt.matches(fingerprint) &&
+                dynamic.value.mapTo(HashSet()) { it.id } == fingerprint.mapTo(HashSet()) { it.id }
+        if (unchanged) return
+        val writeCount = ConversationShortcutWrites.shared()
+        receipt.forget()
+        if (setDynamicShortcuts(publication.map { it.shortcut })) receipt.record(fingerprint, writeCount)
+    }
+
+    /**
+     * Dynamic conversation shortcuts that still back a live card, or that the presenter published for a card it is
+     * about to post, which replacing the dynamic set must not delete. Both are read under the shared publication lock,
+     * and [dynamic] is read only when a card needs it.
+     */
+    private fun cardBackedShortcuts(dynamic: Lazy<List<ShortcutInfoCompat>>): List<ShortcutInfoCompat> {
         val cards = cardShortcutIds() + InFlightConversationShortcuts.ids()
         if (cards.isEmpty()) return emptyList()
-        return dynamicShortcuts().filter { it.id in cards && isConversationShortcutId(it.id) }
+        return dynamic.value.filter { it.id in cards && isConversationShortcutId(it.id) }
     }
 
     /**
@@ -388,7 +428,7 @@ class ShareShortcutPublisher(
         targets: List<ShareShortcutTarget>,
         existingById: Map<String, ShortcutInfoCompat>,
         previewToken: NotificationPreviewToken,
-    ): List<ShortcutInfoCompat> =
+    ): List<PicturedShortcut> =
         targets.mapIndexedNotNull { rank, target ->
             val shortcutId =
                 conversationShortcutId(accountRef, target.groupIdHex)
@@ -397,7 +437,8 @@ class ShareShortcutPublisher(
             if (existing != null && conversationShortcutIsRich(existing)) {
                 val picture = target.avatarBitmap ?: AvatarImageLoader.peekBitmap(target.avatarUrl)
                 if (picture == null) InFlightConversationShortcuts.markIdentityLost(shortcutId, ifPictured = true)
-                rebuildRichShareShortcut(context, target, existing, picture, rank, previewToken)
+                val rebuilt = rebuildRichShareShortcut(context, target, existing, picture, rank, previewToken)
+                PicturedShortcut(rebuilt, picture)
             } else {
                 buildShareShortcut(
                     context,
@@ -405,7 +446,7 @@ class ShareShortcutPublisher(
                     existing?.longLabel?.toString(),
                     rank,
                     previewToken,
-                )
+                )?.let { PicturedShortcut(it, target.avatarBitmap.takeIf { target.localContactAvatar }) }
             }
         }
 
@@ -413,9 +454,10 @@ class ShareShortcutPublisher(
     private fun currentPublicationShortcuts(
         accountRef: String,
         chats: List<ChatListItem>,
-        shortcuts: List<ShortcutInfoCompat>,
-    ): List<ShortcutInfoCompat> =
-        shortcuts.map { shortcut ->
+        shortcuts: List<PicturedShortcut>,
+    ): List<PicturedShortcut> =
+        shortcuts.map { pictured ->
+            val shortcut = pictured.shortcut
             if (shortcutPreviewAllowed(context, shortcut)) {
                 val item =
                     chats.firstOrNull {
@@ -428,13 +470,15 @@ class ShareShortcutPublisher(
                 val current = item?.let { avatarOverride(accountRef, it) }
                 if (peer != null) stampPeerShortcut(shortcut, peer, item)
                 if (peer != null && current?.first == true) {
-                    dev.ipf.whitenoise.android.notifications
-                        .withContactPictureIcon(context, shortcut, peer, current.second)
+                    val withPicture =
+                        dev.ipf.whitenoise.android.notifications
+                            .withContactPictureIcon(context, shortcut, peer, current.second)
+                    PicturedShortcut(withPicture, current.second)
                 } else {
-                    shortcut
+                    pictured
                 }
             } else {
-                genericNotificationShortcut(context, shortcut)
+                PicturedShortcut(genericNotificationShortcut(context, shortcut), null)
             }
         }
 

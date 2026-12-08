@@ -73,7 +73,12 @@ private fun sharePickerPreviewText(
 ): String =
     when {
         previewText.isNotEmpty() && attachmentCount > 0 ->
-            stringResource(R.string.share_preview_text_and_attachments, previewText, attachmentCount)
+            pluralStringResource(
+                R.plurals.share_preview_text_and_attachments,
+                attachmentCount,
+                previewText,
+                attachmentCount,
+            )
         previewText.isNotEmpty() -> previewText
         attachmentCount > 0 ->
             pluralStringResource(

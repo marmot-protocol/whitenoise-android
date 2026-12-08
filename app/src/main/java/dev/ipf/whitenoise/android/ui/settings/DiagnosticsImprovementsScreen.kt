@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,14 +74,7 @@ internal fun DiagnosticsImprovementsScreen(
     var exportConfirmOpen by rememberSaveable { mutableStateOf(false) }
     var auditPickerOpen by rememberSaveable { mutableStateOf(false) }
     var deleteConfirmOpen by rememberSaveable { mutableStateOf(false) }
-    // The archive staged by the acknowledged export, held until the reader picks a destination.
-    // Saved as a path rather than a File so it survives the Activity recreation an open document
-    // picker can cause; without it the picker's result would arrive with nothing to write.
-    var stagedArchivePath by rememberSaveable { mutableStateOf<String?>(null) }
-    // One export at a time, from the acknowledgement through to the chosen destination. Each
-    // preparation clears the shared staging directory, so two overlapping exports would delete
-    // each other's archive.
-    var exportInFlight by rememberSaveable { mutableStateOf(false) }
+    val export = appState.auditLogExport
     LaunchedEffect(appState.runtimeGeneration) { appState.refreshSecurityPrivacySettings() }
 
     /** Runs an audit-log mutation with the busy flag. */
@@ -187,7 +181,7 @@ internal fun DiagnosticsImprovementsScreen(
                             modifier = Modifier.testTag("audit.files.open"),
                             subtitle = stringResource(R.string.choose_audit_files_subtitle),
                             onClick = { auditPickerOpen = true },
-                            enabled = !auditLogsBusy && !exportInFlight,
+                            enabled = !auditLogsBusy && !export.inFlight,
                             explanation = stringResource(R.string.explanation_privacy_audit_choose),
                             leading = { SettingsLeadingIcon(R.drawable.ic_file_open) },
                         )
@@ -196,9 +190,9 @@ internal fun DiagnosticsImprovementsScreen(
                         SettingsAction(
                             context = rowContext,
                             title = stringResource(R.string.export_audit_logs),
-                            onClick = { if (!exportInFlight) exportConfirmOpen = true },
+                            onClick = { if (!export.inFlight) exportConfirmOpen = true },
                             subtitle = stringResource(R.string.export_audit_logs_subtitle),
-                            enabled = !auditLogsBusy && !exportInFlight,
+                            enabled = !auditLogsBusy && !export.inFlight,
                             explanation = stringResource(R.string.explanation_privacy_audit_export),
                             leading = { SettingsLeadingIcon(R.drawable.ic_upload_file) },
                         )
@@ -210,7 +204,7 @@ internal fun DiagnosticsImprovementsScreen(
                             modifier = Modifier.semantics { contentDescription = clearLogsDescription },
                             onClick = { deleteConfirmOpen = true },
                             subtitle = stringResource(R.string.diagnostics_storage_device),
-                            enabled = !auditLogsBusy && !exportInFlight,
+                            enabled = !auditLogsBusy && !export.inFlight,
                             destructive = true,
                             explanation = stringResource(R.string.explanation_privacy_audit_clear),
                             leading = {
@@ -233,10 +227,9 @@ internal fun DiagnosticsImprovementsScreen(
         SelectAuditLogExportDialog(
             appState = appState,
             onDismiss = { auditPickerOpen = false },
-            onStaged = { export ->
+            onStaged = { archive ->
                 auditPickerOpen = false
-                stagedArchivePath = export.absolutePath
-                exportInFlight = true
+                export.offer(archive)
             },
         )
     }
@@ -244,10 +237,7 @@ internal fun DiagnosticsImprovementsScreen(
         appState = appState,
         confirmOpen = exportConfirmOpen,
         onConfirmOpenChange = { exportConfirmOpen = it },
-        inFlight = exportInFlight,
-        onInFlightChange = { exportInFlight = it },
-        stagedArchivePath = stagedArchivePath,
-        onStagedArchivePathChange = { stagedArchivePath = it },
+        export = export,
         runAuditMutation = ::runAuditMutation,
     )
     if (deleteConfirmOpen) {
@@ -302,41 +292,37 @@ private fun DiagnosticsDisclosure(appState: WhiteNoiseAppState) {
 /**
  * The acknowledged export, from staging one archive through to the destination the reader picks.
  *
- * State is hoisted so the export row can disable itself while an export owns the flow: each
- * preparation clears the shared staging directory, so two overlapping exports would delete each
- * other's archive.
+ * [export] belongs to the app state, so staging and the document write report to whichever composition is showing
+ * when they end; the archive handed to the document picker is saved with the picker's own launcher instead. That
+ * launcher's result reaches only this composition or its recreation, so leaving composition with the picker open
+ * releases the claim — a recreation's result claims it again for the write.
  */
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming")
 @Composable
 private fun AuditLogExportFlow(
     appState: WhiteNoiseAppState,
     confirmOpen: Boolean,
     onConfirmOpenChange: (Boolean) -> Unit,
-    inFlight: Boolean,
-    onInFlightChange: (Boolean) -> Unit,
-    stagedArchivePath: String?,
-    onStagedArchivePathChange: (String?) -> Unit,
+    export: AuditLogExportState,
     runAuditMutation: (suspend () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.export_audit_logs)
     val createDocument = remember { CreateAuditExportDocument() }
+    // The archive the open document picker will write. Saved as a path, like the launcher's own request, so the
+    // picker's result still finds it after the process restarts behind the picker.
+    var pickerArchivePath by rememberSaveable { mutableStateOf<String?>(null) }
+    // Reads the saved state itself, so a picker opened in the frame the screen leaves still releases its claim.
+    DisposableEffect(export) { onDispose { if (pickerArchivePath != null) export.finish() } }
     val saveLauncher =
         rememberLauncherForActivityResult(createDocument) { uri ->
-            // The picker ran outside this composition; the archive it writes is whichever one this
-            // export staged, read back from the retained path rather than from live state a
-            // recreation or a later export could have moved on.
-            val archive = stagedArchivePath?.let { File(it) }
-            onStagedArchivePathChange(null)
+            val archive = pickerArchivePath?.let { File(it) }
+            pickerArchivePath = null
             when {
-                uri == null || archive == null -> onInFlightChange(false)
+                uri == null || archive == null -> export.finish()
                 else ->
-                    runAuditMutation {
-                        try {
-                            appState.saveAuditLogArchiveToDocument(context.contentResolver, archive, uri)
-                        } finally {
-                            onInFlightChange(false)
-                        }
+                    export.write(runAuditMutation) {
+                        appState.saveAuditLogArchiveToDocument(context.contentResolver, archive, uri)
                     }
             }
         }
@@ -344,32 +330,28 @@ private fun AuditLogExportFlow(
         AuditLogExportConsentDialog(
             onDismiss = { onConfirmOpenChange(false) },
             onConfirm = {
-                if (inFlight) return@AuditLogExportConsentDialog
+                if (export.inFlight) return@AuditLogExportConsentDialog
                 onConfirmOpenChange(false)
-                onInFlightChange(true)
-                runAuditMutation { appState.stageAuditLogArchive(onStagedArchivePathChange, onInFlightChange) }
+                export.stage(runAuditMutation) { appState.prepareAuditLogArchiveForExport() }
             },
         )
     }
-    stagedArchivePath?.let { path ->
+    export.stagedArchivePath?.let { path ->
         val file = File(path)
         AuditLogExportDestinationDialog(
             singleFile = auditLogExportMimeType(file) == AUDIT_LOG_JSONL_MIME_TYPE,
-            onDismiss = {
-                onStagedArchivePathChange(null)
-                onInFlightChange(false)
-            },
+            onDismiss = export::finish,
             onSave = {
+                pickerArchivePath = export.takeStagedArchive()
                 runCatching { saveLauncher.launch(file) }
                     .onFailure {
-                        onStagedArchivePathChange(null)
-                        onInFlightChange(false)
+                        pickerArchivePath = null
+                        export.finish()
                         appState.present(R.string.toast_couldnt_save_audit_logs)
                     }
             },
             onShare = {
-                onStagedArchivePathChange(null)
-                onInFlightChange(false)
+                export.finish()
                 runCatching {
                     context.startActivity(auditLogShareChooserIntent(context, file, chooserTitle))
                 }.onFailure { appState.present(R.string.toast_couldnt_export_audit_logs) }
@@ -391,28 +373,6 @@ private class CreateAuditExportDocument : ActivityResultContract<File, Uri?>() {
         resultCode: Int,
         intent: Intent?,
     ): Uri? = intent?.data?.takeIf { resultCode == Activity.RESULT_OK }
-}
-
-/**
- * Stages one archive for the acknowledged export, releasing the export guard unless a destination
- * was established.
- *
- * Preparation rethrows cancellation, so the guard is released in a `finally`: leaving it set would
- * disable the export row for the life of the retained screen state with no way for the reader to
- * retry.
- */
-private suspend fun WhiteNoiseAppState.stageAuditLogArchive(
-    onStagedArchivePathChange: (String?) -> Unit,
-    onInFlightChange: (Boolean) -> Unit,
-) {
-    var staged = false
-    try {
-        val archive = prepareAuditLogArchiveForExport()
-        onStagedArchivePathChange(archive?.absolutePath)
-        staged = archive != null
-    } finally {
-        if (!staged) onInFlightChange(false)
-    }
 }
 
 /** Writes the staged archive to the picked document, reporting the outcome to the reader. */

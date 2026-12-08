@@ -1,8 +1,11 @@
 name: Gradle dependency submission
 
+# The repository dependency graph and Dependabot alerts follow the default branch,
+# develop. master keeps a snapshot per stable-pin commit for commit-level
+# dependency review of PRs that target it.
 on:
   push:
-    branches: [master]
+    branches: [develop, master]
 
 concurrency:
   group: dependency-submission-${{ github.ref }}

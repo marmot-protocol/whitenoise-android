@@ -215,7 +215,7 @@ internal fun SmartFolderPeopleConditionPage(
                             ) { Text(stringResource(R.string.smart_folder_ignore)) }
                         }
                         Text(
-                            stringResource(R.string.smart_folder_select_people) + " (${keys.size})",
+                            stringResource(R.string.smart_folder_select_people_count, keys.size),
                             style = MaterialTheme.typography.titleSmall,
                             modifier =
                                 Modifier

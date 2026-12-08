@@ -91,7 +91,7 @@ class ComposerAttachmentShelfTest {
         assertEquals(0, preview)
         composeRule
             .onNodeWithContentDescription(
-                context.getString(R.string.media_attachment_remove) + ": " + image.name,
+                context.getString(R.string.media_attachment_remove_named, image.name),
             ).performClick()
         assertEquals(slot, removed)
         assertEquals(0, preview)
@@ -167,7 +167,7 @@ class ComposerAttachmentShelfTest {
             .onNodeWithTag("conversation.composer.attachments")
             .captureRoboImage("src/test/snapshots/composer_attachment_shelf_utility_dark_large_rtl.png")
         composeRule
-            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove) + ": " + name)
+            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove_named, name))
             .performClick()
         assertEquals(0, removed)
     }
@@ -202,7 +202,7 @@ class ComposerAttachmentShelfTest {
         }
         composeRule.onNodeWithTag("pending.card").assertIsNotEnabled()
         composeRule
-            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove) + ": A.pdf")
+            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove_named, "A.pdf"))
             .assertIsNotEnabled()
         assertEquals(0, previews)
         assertEquals(0, removals)
@@ -275,7 +275,7 @@ class ComposerAttachmentShelfTest {
         assertEquals(Role.Button, semantics[SemanticsProperties.Role])
         assertEquals(context.getString(R.string.composer_preview_attachment), semantics[SemanticsActions.OnClick].label)
         composeRule
-            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove) + ": notes.pdf")
+            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove_named, "notes.pdf"))
             .performClick()
         assertEquals(1, removed)
         assertEquals(1, opened)
@@ -324,7 +324,7 @@ class ComposerAttachmentShelfTest {
         }
         composeRule.onNodeWithTag("conversation.composer.attachment.0").assertHasNoClickAction()
         composeRule
-            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove) + ": notes.txt")
+            .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove_named, "notes.txt"))
             .performClick()
         assertEquals(1, removed)
     }

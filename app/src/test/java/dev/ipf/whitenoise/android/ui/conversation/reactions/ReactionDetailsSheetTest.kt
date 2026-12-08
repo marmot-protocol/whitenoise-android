@@ -3,21 +3,31 @@ package dev.ipf.whitenoise.android.ui.conversation.reactions
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -66,6 +76,39 @@ class ReactionDetailsSheetTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.reaction_tap_to_remove)).performClick()
         composeRule.runOnIdle { assertEquals("🔥", removed) }
+    }
+
+    /** A card squeezed into a short band still reaches its wrapped filters and every reactor by scrolling. */
+    @Test
+    fun aShortCardKeepsFiltersAndReactorsReachable() {
+        // Five filters wrap onto several rows of a narrow card, pushing the viewer's own row out of a 96 dp band.
+        val emojis = listOf("👍", "🔥", "😂", "🎉")
+        val participants =
+            emojis.mapIndexed { index, emoji ->
+                participant(if (index == emojis.lastIndex) ACCOUNT_ID else OTHER_ACCOUNT_ID, emoji, index.toULong())
+            }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Box(Modifier.size(width = 200.dp, height = 96.dp)) {
+                    ReactionDetailsContent(
+                        participants,
+                        appState(),
+                        {},
+                        readState = ReactionDetailsReadState(viewerAccountId = ACCOUNT_ID),
+                    )
+                }
+            }
+        }
+        val ownRow = composeRule.onNodeWithText(context.getString(R.string.reaction_tap_to_remove))
+        val allLabel = "${context.getString(R.string.reaction_filter_all)} · ${emojis.size}"
+        val allFilter = composeRule.onNodeWithText(allLabel)
+        val card = composeRule.onAllNodes(hasScrollAction()).onFirst()
+        ownRow.assertIsNotDisplayed()
+        card.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        ownRow.assertIsDisplayed()
+        allFilter.assertIsNotDisplayed()
+        card.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -10_000f) }
+        allFilter.assertIsDisplayed()
     }
 
     /** Loading has an explicit label and cannot report zero or a truncated preview as the complete All count. */

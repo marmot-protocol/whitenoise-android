@@ -67,6 +67,8 @@ class ProfileLinkTest {
     fun rejectsNonProfilePayloads() {
         assertNull(ProfileLink.parse("https://example.com/$sampleNpub"))
         assertNull(ProfileLink.parse("https://whitenoise.chat/not-profile/$sampleNpub"))
+        // Web invitation links are not a supported profile format until the protocol defines one.
+        assertNull(ProfileLink.parse("https://www.whitenoise.chat/invite#$sampleNpub"))
         assertNull(ProfileLink.parse("whitenoise://profile/not-a-profile"))
         assertNull(ProfileLink.parse("0".repeat(64)))
         assertNull(ProfileLink.parse(""))

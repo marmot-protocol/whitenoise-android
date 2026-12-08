@@ -1724,7 +1724,7 @@ internal fun ConversationScreen(
         // window away from the newest edge. Page forward again as the reader reaches
         // that edge so chronological scrolling never ends at a stale window tail.
         LaunchedEffect(listState, controller) {
-            collectNewerPagingRequests(timelineViewport, controller, seededTailState.initialTimelineAnchored)
+            collectNewerPagingRequests(timelineViewport, controller, seededTailState, scrollCoordinator)
         }
     }
     searchBackAndPagingEffects()

@@ -75,8 +75,8 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
-private const val MIB = 1024L * 1024L
-private const val FILE_BYTES = 8 * MIB
+private const val MB = 1_000_000L
+private const val FILE_BYTES = 8 * MB
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -137,18 +137,18 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val pending = queueFileBacked(attachment)
         val retained =
             requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
-        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MIB)
+        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MB)
         val bubble = androidx.compose.runtime.mutableStateOf(pending)
         composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { FileMessage(bubble.value) } } }
 
-        composeRule.onNodeWithText("4.0 MB of 8.0 MB").assertExists()
-        composeRule.onNodeWithContentDescription("Uploading 4.0 MB of 8.0 MB").assertExists()
+        composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
+        composeRule.onNodeWithContentDescription("Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
 
         composeRule.runOnIdle {
             retained.clearTransferProgress()
             bubble.value = pending.copy(status = MessageStatus.Failed)
         }
-        composeRule.onAllNodesWithText("4.0 MB of 8.0 MB").assertCountEquals(0)
+        composeRule.onAllNodesWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Tap to retry").assertExists()
         source.close()
     }
@@ -163,10 +163,10 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val pending = queueFileBacked(video)
         val retained =
             requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
-        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MIB)
+        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MB)
         composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { FileMessage(pending) } } }
 
-        composeRule.onNodeWithContentDescription("Uploading 4.0 MB of 8.0 MB").assertExists()
+        composeRule.onNodeWithContentDescription("Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
         source.close()
     }
 
@@ -289,10 +289,10 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val pending = queueFileBacked(stagedFile("audio/mpeg", "song.mp3", dim = null))
         val retained =
             requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
-        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MIB)
+        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MB)
         composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { FileMessage(pending) } } }
 
-        composeRule.onNodeWithText("4.0 MB of 8.0 MB").assertExists()
+        composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
     }
 
     /** The album tile of a pending small video held in memory still resolves its file, so the count above is real. */
@@ -408,7 +408,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                MediaPendingPlaceholder(documents, failed = false, uploadProgress = { progressAt(4 * MIB) })
+                MediaPendingPlaceholder(documents, failed = false, uploadProgress = { progressAt(4 * MB) })
             }
         }
 
@@ -430,16 +430,17 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
             }
         }
         composeRule.onNodeWithText("Preparing").assertExists()
-        composeRule.onNodeWithContentDescription("Preparing 2.0 MB of 8.0 MB").assertExists()
+        composeRule.onNodeWithContentDescription("Preparing \u20682.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
         composeRule.onNodeWithText("Encrypting").assertExists()
-        composeRule.onNodeWithContentDescription("Encrypting 6.0 MB of 8.0 MB").assertExists()
-        composeRule.onNodeWithText("4.0 MB of 8.0 MB").assertExists()
+        composeRule.onNodeWithContentDescription("Encrypting \u20686.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
+        composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
         // The card's control and the video's play disc both speak the same step and bytes.
-        composeRule.onAllNodesWithContentDescription("Uploading 4.0 MB of 8.0 MB").assertCountEquals(2)
+        val spoken = "Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069"
+        composeRule.onAllNodesWithContentDescription(spoken).assertCountEquals(2)
         composeRule.onNodeWithText("Sending").assertExists()
         composeRule.onAllNodesWithText("Uploading…").assertCountEquals(0)
         composeRule.onNodeWithText("Upload failed").assertExists()
-        val uploading = requireNotNull(progressAt(2 * (FILE_BYTES + 16) + 4 * MIB).ringFraction)
+        val uploading = requireNotNull(progressAt(2 * (FILE_BYTES + 16) + 4 * MB).ringFraction)
         composeRule
             .onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(uploading, 0f..1f)))
             .assertCountEquals(2)
@@ -454,7 +455,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(8.dp),
         ) {
-            listOf(2 * MIB, FILE_BYTES + 6 * MIB, 2 * (FILE_BYTES + 16) + 4 * MIB, 3 * (FILE_BYTES + 16))
+            listOf(2 * MB, FILE_BYTES + 6 * MB, 2 * (FILE_BYTES + 16) + 4 * MB, 3 * (FILE_BYTES + 16))
                 .forEachIndexed { index, processed ->
                     PendingFilePill(
                         fileName = "report-$index.pdf",
@@ -472,10 +473,10 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
                 failed = true,
                 statusLabel = "Upload failed",
                 onRetry = {},
-                uploadProgress = progressAt(4 * MIB),
+                uploadProgress = progressAt(4 * MB),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                VideoDisc(progressAt(2 * (FILE_BYTES + 16) + 4 * MIB))
+                VideoDisc(progressAt(2 * (FILE_BYTES + 16) + 4 * MB))
                 VideoDisc(progressAt(3 * (FILE_BYTES + 16)))
             }
         }

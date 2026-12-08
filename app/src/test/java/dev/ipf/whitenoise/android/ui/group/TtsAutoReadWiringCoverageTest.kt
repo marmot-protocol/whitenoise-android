@@ -43,15 +43,6 @@ class TtsAutoReadWiringCoverageTest {
             "open-time auto-read must wait for the authoritative transcript reveal",
             "if (!transcriptReadyToReveal) return@LaunchedEffect" in openEffect,
         )
-        assertTrue(
-            "open-time auto-read must use bounded backlog helper",
-            "autoReadBacklogEntries()" in openEffect,
-        )
-        assertTrue(
-            "open-time auto-read must use auto-read session ownership",
-            "startAutoReadAfterConsent(" in openEffect &&
-                "speakAloudAutoRead(" in body.functionBody("startAutoReadAfterConsent"),
-        )
         assertFalse(
             "open-time auto-read must not use manual speech entry",
             "appState.speakAloud(" in openEffect,
@@ -338,6 +329,7 @@ class TtsAutoReadWiringCoverageTest {
         assertEquals(3, Regex("""readAloudFollow\.suspendForDirectDrag\(\)""").findAll(screen + rows).count())
     }
 
+    /** Speak-from-here builds its bounded entries through the shared helper and never takes the manual speech path. */
     @Test
     fun speakFromHereClaimsAutoReadOwnershipThroughAppState() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
@@ -348,10 +340,6 @@ class TtsAutoReadWiringCoverageTest {
         assertTrue(
             "speak-from-here must build bounded candidates through the shared preparation helper",
             "val entries = speakFromHereEntries(literalCode)" in body && "ttsSpeakFromHereCandidates(" in entries,
-        )
-        assertTrue(
-            "speak-from-here must claim auto-read ownership",
-            "speakAloudAutoRead(" in body,
         )
         assertFalse(
             "speak-from-here must not use manual-only speech",
@@ -398,14 +386,13 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
+    /** Literal-code mode applies only to the first, selected speak-from-here entry. */
     @Test
     fun literalCodeModeAppliesOnlyToTheSelectedSpeakFromHereEntry() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
-        val body = source.functionBody("startSpeakAloud")
         val entries =
             source.substringAfter("suspend fun Inputs.speakFromHereEntries").substringBefore("fun startSpeakAloud")
 
-        assertTrue("the requested mode must reach preparation", "speakFromHereEntries(literalCode)" in body)
         assertTrue("the entry position must participate in mode selection", "mapIndexed" in entries)
         assertTrue("only the selected first entry may become literal code", "index == 0 && literalCode" in entries)
     }

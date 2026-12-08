@@ -95,9 +95,9 @@ internal object AndroidConversationNotificationSettingsPlatform : ConversationNo
                 }
             val accepted =
                 if (existing) {
-                    ShortcutManagerCompat.updateShortcuts(context, listOf(payload))
+                    ConversationShortcutWrites.update(context, listOf(payload))
                 } else {
-                    ShortcutManagerCompat.pushDynamicShortcut(context, payload)
+                    ConversationShortcutWrites.push(context, payload)
                 }
             check(accepted) { "Android rejected the conversation shortcut" }
         }

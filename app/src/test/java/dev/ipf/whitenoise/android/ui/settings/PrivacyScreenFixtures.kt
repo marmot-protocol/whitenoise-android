@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AuditDeliveryStatusV5Ffi
+import dev.ipf.marmotkit.AuditLogFileFfi
 import dev.ipf.marmotkit.AuditLogRetentionFfi
 import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.AuditLogTrackerUpdateResultV5Ffi
@@ -118,12 +119,13 @@ internal fun privacyMarmot(
     } as MarmotInterface
 }
 
-/** Device-wide policy and delivery records used by the Android settings fixture. */
+/** Device-wide policy, delivery records and stored audit files ([auditFiles]) used by the settings fixture. */
 internal class PrivacyAuditFixture(
     val enabled: Boolean = false,
     @Volatile var retention: AuditLogRetentionFfi = AuditLogRetentionFfi(30u, 256uL * 1024uL * 1024uL),
     @Volatile var statuses: List<AuditDeliveryStatusV5Ffi> = emptyList(),
     val clearPauseOnResume: Boolean = true,
+    private val auditFiles: () -> List<AuditLogFileFfi> = { emptyList() },
 ) {
     @Volatile var clearInventoryReads = 0
 
@@ -145,7 +147,7 @@ internal class PrivacyAuditFixture(
             "setAuditLogSource", "setAuditOtlpConfigV5" -> arguments!!.first()
             "auditLogFiles" -> {
                 clearInventoryReads++
-                emptyList<dev.ipf.marmotkit.AuditLogFileFfi>()
+                auditFiles()
             }
             "auditLogSettings" -> auditSettings
             "auditLogRetention" -> retention

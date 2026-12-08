@@ -312,7 +312,7 @@
     <string name="start_chat_not_on_white_noise_detail">Send them an invite. When they’ve installed White Noise and opened it, try again.</string>
     <string name="send_invite">Send invite</string>
     <!-- %1$s is the sender’s profile name; %2$s is their full npub public key. Keep the download URL unchanged. -->
-    <string name="invite_message_personal">I’m %1$s on White Noise, a private messenger that doesn’t need a phone number. Open my invitation to message me: %3$s\nMy public key: %2$s</string>
+    <string name="invite_message_personal">I’m %1$s on White Noise, a private messenger that doesn’t need a phone number. Install it, tap New chat and paste my key to message me: %2$s\nDownload: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">That recipient is not a valid Nostr public key. Use an npub, profile link, or hex public key.</string>
     <string name="error_group_create_failed_retry">Something went wrong while setting up encrypted chat. Check your connection and try again.</string>
     <string name="error_no_group_members_selected">None of the selected people could be added. Ask them to check their chat setup, or edit your selection.</string>
@@ -670,7 +670,10 @@
     <string name="share_search_chats">Search chats</string>
     <string name="share_no_chats">No chats to share to.</string>
     <string name="share_no_matches">No chats match your search.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d attachments</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d attachment</item>
+        <item quantity="other">%1$s\n+%2$d attachments</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">Share to %1$d chat</item>
         <item quantity="other">Share to %1$d chats</item>
@@ -679,7 +682,10 @@
         <item quantity="one">%1$d attachment</item>
         <item quantity="other">%1$d attachments</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">Also staged in %1$d other chats</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">Also staged in %1$d other chat</item>
+        <item quantity="other">Also staged in %1$d other chats</item>
+    </plurals>
     <string name="delete">Delete</string>
     <string name="delete_for_me">Delete for me</string>
     <string name="delete_for_everyone">Delete for everyone</string>
@@ -994,8 +1000,14 @@
         <item quantity="one">Wipe finished with %1$d issue</item>
         <item quantity="other">Wipe finished with %1$d issues</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">Left %1$d groups</string>
-    <string name="wipe_outcome_key_packages_deleted">Removed %1$d invitation keys</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">Left %1$d group</item>
+        <item quantity="other">Left %1$d groups</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">Removed %1$d invitation key</item>
+        <item quantity="other">Removed %1$d invitation keys</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Local data wiped</string>
     <string name="wipe_outcome_local_wipe_incomplete">Local data wipe incomplete</string>
     <string name="export_nsec">Export private key</string>
@@ -1127,6 +1139,8 @@
     <string name="notification_channel_mentions_default_description">Default Android alert behavior for mentions in chats</string>
     <string name="chat_list_mention_badge">Includes a mention</string>
     <string name="conversation_jump_to_mention">Jump to mention</string>
+    <!-- The jump-to-mention control (%1$s) and how many mentions are unread (%2$s). -->
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Reactions</string>
     <string name="notification_channel_reactions_default">Reactions · Default for all chats</string>
     <string name="notification_channel_reactions_default_description">Default Android alert behavior for reactions in chats</string>
@@ -1201,7 +1215,10 @@
     <string name="toast_background_connection_disabled">Background connection disabled</string>
     <string name="toast_couldnt_start_chat">Couldn\'t start chat</string>
     <string name="toast_profile_published">Profile published</string>
-    <string name="toast_profile_published_detail">Your profile is now on %1$d relays.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Your profile is now on %1$d relay.</item>
+        <item quantity="other">Your profile is now on %1$d relays.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">Couldn\'t publish profile</string>
     <string name="notification_action_unlock_required">Unlock White Noise and try again.</string>
     <string name="toast_send_failed">Send failed</string>
@@ -1326,7 +1343,10 @@
     <string name="group_rejoin_success">Group rejoined.</string>
     <string name="group_rejoin_failed">Couldn’t apply this invitation</string>
     <string name="one_member">1 member</string>
-    <string name="members_count">%1$d members</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
@@ -1685,7 +1705,8 @@
     </plurals>
     <string name="relative_time_yesterday">Yesterday</string>
     <string name="media_attachment_add_more">Add more</string>
-    <string name="media_attachment_remove">Remove attachment</string>
+    <!-- Removes the named attachment (%1$s is its file name or kind) from the draft. -->
+    <string name="media_attachment_remove_named">Remove attachment: %1$s</string>
     <string name="voice_message_record">Hold to record voice message</string>
     <string name="voice_message_too_short">Hold longer to record</string>
     <string name="voice_message_permission_denied">Microphone permission needed to record</string>
@@ -1753,7 +1774,10 @@
     <string name="dictation_ostt_recommendation_open_failed">Couldn’t open Offline Speech to Text on Zapstore.</string>
     <string name="dictation_finish_title">Finish dictation</string>
     <string name="dictation_finish_manual">When I choose Paste or Send</string>
-    <string name="dictation_finish_after_silence">After %1$d seconds of silence</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">After %1$d second of silence</item>
+        <item quantity="other">After %1$d seconds of silence</item>
+    </plurals>
     <string name="dictation_result_title">When finished</string>
     <string name="dictation_result_paste">Paste into draft</string>
     <string name="dictation_result_paste_description">Review or edit the text before sending</string>
@@ -1879,7 +1903,10 @@
     <string name="quick_action_video">Video</string>
     <string name="quick_action_add">Add</string>
     <string name="quick_action_search">Search</string>
-    <string name="group_details_subtitle">Group · %1$d members</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Group · %1$d member</item>
+        <item quantity="other">Group · %1$d members</item>
+    </plurals>
     <string name="add_group_description">Add group description</string>
     <string name="see_all_members">See all</string>
     <string name="collapse_long_messages">Collapse long messages</string>
@@ -1901,6 +1928,20 @@
     <string name="vibration_pattern_android_override">%1$s · Android settings</string>
     <string name="chat_muted_badge">Muted</string>
     <string name="search_members">Search members</string>
+    <!-- Full group Members page: the menu beside member search that orders and narrows the roster. -->
+    <string name="member_list_sort_and_filter">Sort and filter</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Sort and filter, %1$d active</item>
+        <item quantity="other">Sort and filter, %1$d active</item>
+    </plurals>
+    <string name="member_list_sort_by">Sort by</string>
+    <string name="member_list_show">Show</string>
+    <string name="member_list_sort_default">Default order</string>
+    <string name="member_list_sort_name_ascending">Name A–Z</string>
+    <string name="member_list_sort_name_descending">Name Z–A</string>
+    <string name="member_list_role_all">All members</string>
+    <string name="member_list_role_admins">Admins</string>
+    <string name="member_list_role_members">Regular members</string>
     <string name="recent_chats">Recent chats</string>
     <string name="onboarding_login">Sign in</string>
     <string name="onboarding_sign_up">Sign up</string>
@@ -2181,6 +2222,8 @@
     <string name="photo_editor_width_large">Large</string>
     <string name="photo_editor_width_extra_large">Extra large</string>
     <string name="photo_editor_quality">Photo quality</string>
+    <!-- The output quality label (%1$s is a level such as Standard). -->
+    <string name="photo_editor_quality_level">Photo quality: %1$s</string>
     <string name="photo_editor_quality_sheet_description">Choose how this photo will be sent.</string>
     <string name="photo_editor_quality_standard">Standard</string>
     <string name="photo_editor_quality_hd" translatable="false">HD</string>
@@ -2781,8 +2824,13 @@
     <string name="account_keys_session_running">Account session running</string>
     <string name="account_keys_session_stopped">Account session stopped</string>
     <string name="account_keys_session">Account session</string>
-    <string name="chat_departure_confirm">Delete %1$d chats from this device. Groups are left first.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">Delete %1$d chat from this device. Groups are left first.</item>
+        <item quantity="other">Delete %1$d chats from this device. Groups are left first.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Direct chats stop arriving here. Nothing is sent for them.</string>
+    <!-- The departure confirmation (%1$s) followed by what forgetting a direct chat means (%2$s), joined the way this language joins two sentences. -->
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d completed · %2$d unfinished · %3$d skipped. Retry rechecks membership and continues only unfinished work.</string>
     <string name="chat_departure_admin_granted">Admin transfer succeeded. Leaving the group is unfinished.</string>
     <string name="reaction_details_loading">Loading reactions…</string>

@@ -1,10 +1,27 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+
+/** One chat's first-bind recovery while its disk work runs; a removal or purge makes its result stale. */
+private class PendingRecovery {
+    var stale = false
+
+    /** The recovery's coroutine; an account purge joins it so its renames and deletes finish first. */
+    lateinit var job: Job
+}
 
 /** Callbacks a chat's recorder reports to its process-level owner. */
 internal class VoiceRecorderHooks(
@@ -23,7 +40,8 @@ internal enum class VoiceNoteActivity { None, Recording, Paused, Draft }
 /**
  * Process-level owner of voice-note capture and unsent drafts, keyed by account and chat. A locked take keeps its
  * recorder when its chat closes; a finished take waits as that chat's draft until it is sent or discarded. Screens
- * bind to present a chat's recorder and draft and never own either.
+ * bind to present a chat's recorder and draft and never own either. Its state is confined to [scope]'s main thread;
+ * the index of drafts left by an earlier process, and each chat's recovery, run on [io] and publish into that state.
  */
 @Stable
 @Suppress("TooManyFunctions") // Chat, account and foreground events share this recorder owner.
@@ -34,6 +52,8 @@ internal class VoiceNoteSessionOwner(
     private val presentElsewhere: () -> Unit,
     private val hasMicrophonePermission: () -> Boolean = { false },
     private val startForeground: (String) -> Boolean = { false },
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val controllers = mutableStateMapOf<VoiceNoteKey, VoiceRecordingController>()
     private val drafts = mutableStateMapOf<VoiceNoteKey, VoiceDraft>()
@@ -41,14 +61,31 @@ internal class VoiceNoteSessionOwner(
     private val recovered = mutableSetOf<VoiceNoteKey>()
     private val permissionRequests = mutableMapOf<VoiceNoteKey, () -> Boolean>()
     private val bindingVersions = mutableStateMapOf<VoiceNoteKey, Int>()
-    private var persisted: Set<String>? = null
+
+    /** Chats whose recovery is still on disk: they cannot record yet, and eviction reads their draft as unknown. */
+    private val recoveries = mutableStateMapOf<VoiceNoteKey, PendingRecovery>()
+
+    /** The draft each chat's recovery published: it existed before this process, so it is not a new capture. */
+    private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
+
+    /** Accounts whose purge has begun: no recovery or recording starts in their chats until it ends. */
+    private val purgingAccounts = mutableSetOf<String>()
+
+    /** Chat directories holding an earlier process's draft; null until the current index load publishes. */
+    private var persisted by mutableStateOf<Set<String>?>(null)
+    private var indexLoad: Job? = null
     private var foregroundRequest: Pair<VoiceNoteKey, String>? = null
     private val sendOnArrival = mutableMapOf<VoiceNoteKey, File>()
     private val chatNames = mutableMapOf<VoiceNoteKey, String>()
 
+    init {
+        reloadDraftIndex()
+    }
+
     /**
      * Presents [key]'s recorder to a visible chat: the live one if this chat is recording, otherwise a fresh idle one.
-     * The first bind in a process restores the chat's draft from disk.
+     * The first bind in a process restores the chat's draft from disk off the main thread; the draft, or a lost take,
+     * publishes when that finishes.
      */
     fun bind(
         key: VoiceNoteKey,
@@ -94,6 +131,9 @@ internal class VoiceNoteSessionOwner(
     /** True once per lost take, so the chat can explain that a recording ended with the app. */
     fun takeLost(key: VoiceNoteKey): Boolean = lost.remove(key)
 
+    /** Whether a lost take waits to be explained; recovery can find one after the chat has composed. */
+    fun hasLostTake(key: VoiceNoteKey): Boolean = key in lost
+
     /** Whether a recording in a different chat holds the microphone. */
     fun recordingElsewhere(key: VoiceNoteKey): Boolean =
         controllers.any { (other, controller) -> other != key && (controller.isRecording || controller.isFinalizing) }
@@ -111,36 +151,54 @@ internal class VoiceNoteSessionOwner(
         return when {
             controller?.isRecording == true && controller.isPaused -> VoiceNoteActivity.Paused
             controller?.isRecording == true -> VoiceNoteActivity.Recording
-            draft(key) != null || persistedDraft(key) -> VoiceNoteActivity.Draft
+            draft(key) != null || persistedDraft(key) == true -> VoiceNoteActivity.Draft
             else -> VoiceNoteActivity.None
         }
     }
 
-    /** Whether eviction readback could close capture or clear a saved take for the exact chat. */
+    /**
+     * Whether eviction readback could close capture or clear a saved take for the exact chat. Until the draft index
+     * loads, and while the chat's own recovery runs, an earlier process's draft is unknown rather than absent, so the
+     * readback still runs.
+     */
     fun hasCaptureOrDraft(key: VoiceNoteKey): Boolean {
         val recorder = controllers[key]
-        return recorder?.isFinalizing == true || activity(key) != VoiceNoteActivity.None
+        return recorder?.isFinalizing == true || activity(key) != VoiceNoteActivity.None || persistedDraft(key) == null
     }
 
-    /** Captures the current recorder, start request and saved take so a delayed eviction cannot retire a newer one. */
+    /**
+     * Captures the current recorder, start request and saved take so a delayed eviction cannot retire a newer one. A
+     * recovery pending at capture may later publish the chat's existing draft; that is the same take, not a newer one.
+     */
     fun captureTargetIsCurrent(key: VoiceNoteKey): () -> Boolean {
         val recorder = controllers[key]
         val generation = recorder?.captureGeneration
         val file = drafts[key]?.file
+        val recovering = key in recoveries
         return {
             controllers[key] === recorder &&
                 recorder?.captureGeneration == generation &&
-                drafts[key]?.file == file
+                savedTakeIsCurrent(key, file, recovering)
         }
     }
 
-    /** Commits Discard for exactly [file] before clearing its presentation. */
+    /** The saved take is still [file], or a recovery pending at capture has since published the chat's old draft. */
+    private fun savedTakeIsCurrent(
+        key: VoiceNoteKey,
+        file: File?,
+        recovering: Boolean,
+    ): Boolean {
+        val current = drafts[key]?.file
+        return current == file || (recovering && file == null && current == restoredFiles[key])
+    }
+
+    /** Commits Discard for exactly the published draft [file] before clearing its presentation. */
     fun consume(
         key: VoiceNoteKey,
         file: File,
     ): Boolean {
-        if (!store.delete(key, file)) return false
-        if (drafts[key]?.file == file) drafts.remove(key)
+        if (drafts[key]?.file != file || !store.delete(key, file)) return false
+        drafts.remove(key)
         return true
     }
 
@@ -165,12 +223,24 @@ internal class VoiceNoteSessionOwner(
         controllers.keys.filter { it.accountRef == accountRef }.forEach(::forget)
     }
 
-    /** Deletes only this account's saved takes after it has been removed. */
-    fun purgeAccountDrafts(accountRef: String): Boolean {
-        drafts.keys.removeAll { it.accountRef == accountRef }
-        lost.removeAll { it.accountRef == accountRef }
-        persisted = null
-        return store.purgeAccount(accountRef)
+    /**
+     * Deletes only this account's saved takes after it has been removed and reports whether they are gone. A recovery
+     * can rename an index after a delete has listed its directory, so the delete first waits for the account's running
+     * recoveries, and no new one starts until it ends.
+     */
+    suspend fun purgeAccountDrafts(accountRef: String): Boolean {
+        purgingAccounts += accountRef
+        try {
+            val recovering = recoveries.filterKeys { it.accountRef == accountRef }
+            recovering.keys.forEach(::supersedeRecovery)
+            restoredFiles.keys.removeAll { it.accountRef == accountRef }
+            drafts.keys.removeAll { it.accountRef == accountRef }
+            lost.removeAll { it.accountRef == accountRef }
+            recovering.values.forEach { it.job.join() }
+            return store.purgeAccount(accountRef).also { reloadDraftIndex() }
+        } finally {
+            purgingAccounts -= accountRef
+        }
     }
 
     /** Revokes capture immediately and lets confirmed removal journal its work before deleting files. */
@@ -182,12 +252,13 @@ internal class VoiceNoteSessionOwner(
         val key = VoiceNoteKey(accountRef, groupIdHex)
         if (key in permissionRequests) bindingVersions[key] = bindingVersion(key) + 1
         forget(key)
+        supersedeRecovery(key)
+        restoredFiles.remove(key)
         drafts.remove(key)
         lost.remove(key)
         recovered.add(key)
-        persisted = null
         beforePurge()
-        return store.purge(key)
+        return store.purge(key).also { reloadDraftIndex() }
     }
 
     fun foregroundRecorder(token: String): VoiceRecordingController? {
@@ -208,11 +279,42 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
-    /** A draft left by an earlier process for a chat not opened since; the chat restores it when it binds. */
-    private fun persistedDraft(key: VoiceNoteKey): Boolean {
-        if (key in recovered) return false
-        val names = persisted ?: store.persistedDrafts().also { persisted = it }
-        return chatNames.getOrPut(key) { store.chatName(key) } in names
+    /**
+     * A draft left by an earlier process for a chat whose recovery has not published; the chat restores it when it
+     * binds. Null while the index loads, and while the chat's recovery runs unless the index lists it: callers never
+     * read the store for it.
+     */
+    private fun persistedDraft(key: VoiceNoteKey): Boolean? {
+        val names = persisted
+        val recovering = key in recoveries
+        return when {
+            key in recovered && !recovering -> false
+            names == null -> null
+            chatNames.getOrPut(key) { store.chatName(key) } in names -> true
+            recovering -> null
+            else -> false
+        }
+    }
+
+    /**
+     * Forgets the index and walks the store again off the main thread. A purge cancels the walk it may have
+     * overtaken, and a cancelled `withContext` never returns its result, so only a walk started after the latest
+     * purge publishes. A restored eviction isolates its directory and lifts its fence without telling this owner, so
+     * a walk that overlapped an isolation is run again. The eviction fence is main-thread state, so it filters the
+     * walked chats back on the main thread, as it stands when the index publishes.
+     */
+    private fun reloadDraftIndex() {
+        persisted = null
+        indexLoad?.cancel()
+        indexLoad =
+            scope.launch {
+                var walked: Set<String>
+                do {
+                    val isolations = store.isolations
+                    walked = withContext(io) { store.draftDirectories() }
+                } while (store.isolations != isolations)
+                persisted = store.withoutFenced(walked)
+            }
     }
 
     private fun forget(key: VoiceNoteKey) {
@@ -222,12 +324,54 @@ internal class VoiceNoteSessionOwner(
         controllers.remove(key)?.release()
     }
 
+    /**
+     * Restores the chat's draft on [io], after checking the main-thread eviction fence. Recording waits until the disk
+     * work ends, even after a removal or purge has made its result stale, because it deletes unfinished recorder files
+     * in the chat's directory.
+     */
     private fun recover(key: VoiceNoteKey) {
-        when (val recovery = store.recover(key)) {
-            is VoiceDraftRecovery.Ready -> drafts[key] = recovery.draft
+        if (!store.canRecord(key) || key.accountRef in purgingAccounts) return
+        val pending = PendingRecovery()
+        recoveries[key] = pending
+        pending.job =
+            scope.launch {
+                val recovery =
+                    try {
+                        withContext(io) { store.recover(key) }
+                    } finally {
+                        recoveries.remove(key)
+                    }
+                if (!pending.stale) publish(key, recovery)
+            }
+    }
+
+    /** Presents what the chat's current recovery found: its restored draft, or a take lost with the process. */
+    private fun publish(
+        key: VoiceNoteKey,
+        recovery: VoiceDraftRecovery,
+    ) {
+        when (recovery) {
+            is VoiceDraftRecovery.Ready -> {
+                restoredFiles[key] = recovery.draft.file
+                drafts[key] = recovery.draft
+            }
             VoiceDraftRecovery.Lost -> lost += key
             VoiceDraftRecovery.None -> Unit
         }
+    }
+
+    /**
+     * The take recovery restored still waits, possibly before review has adopted it, so a new recording would discard
+     * it unseen.
+     */
+    private fun restoredTakeWaits(key: VoiceNoteKey): Boolean {
+        val waiting = drafts[key]?.file ?: return false
+        return waiting == restoredFiles[key]
+    }
+
+    /** A removal or purge committed after the chat's recovery read the disk, so it must not publish. */
+    private fun supersedeRecovery(key: VoiceNoteKey) {
+        recoveries[key]?.stale = true
     }
 
     private fun hooks(key: VoiceNoteKey) =
@@ -245,9 +389,16 @@ internal class VoiceNoteSessionOwner(
             },
         )
 
-    /** Honors the visible chat's send gate before requesting permission or opening a new recording file. */
+    /**
+     * Waits for the chat's recovery, which deletes unfinished recorder files, and for the user to send or discard the
+     * take it restored, then honors the visible chat's send gate before requesting permission or opening a new file.
+     * An account whose drafts are being purged cannot start a take, since the purge is about to delete its directory.
+     */
     private fun prepareRecording(key: VoiceNoteKey): Boolean =
-        store.canRecord(key) &&
+        key.accountRef !in purgingAccounts &&
+            key !in recoveries &&
+            !restoredTakeWaits(key) &&
+            store.canRecord(key) &&
             (permissionRequests[key]?.invoke() ?: hasMicrophonePermission()) &&
             store.recordingDirectory(key).isDirectory
 

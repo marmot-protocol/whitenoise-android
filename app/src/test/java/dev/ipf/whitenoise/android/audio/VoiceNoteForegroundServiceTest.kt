@@ -65,6 +65,7 @@ class VoiceNoteForegroundServiceTest {
             val fixture = Fixture(this)
             VoiceNoteForegroundService.ownerResolver = { fixture.owner }
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(recorder.start())
             runCurrent()
             val queuedToken = requireNotNull(fixture.startedTokens.singleOrNull())
@@ -111,6 +112,7 @@ class VoiceNoteForegroundServiceTest {
             val fixture = Fixture(this)
             VoiceNoteForegroundService.ownerResolver = { fixture.owner }
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(recorder.start())
             runCurrent()
             val queuedToken = requireNotNull(fixture.startedTokens.singleOrNull())
@@ -170,6 +172,7 @@ class VoiceNoteForegroundServiceTest {
             val fixture = Fixture(this)
             VoiceNoteForegroundService.ownerResolver = { fixture.owner }
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(recorder.start())
             runCurrent()
             val queuedToken = requireNotNull(fixture.startedTokens.singleOrNull())
@@ -265,6 +268,7 @@ class VoiceNoteForegroundServiceTest {
             val fixture = Fixture(this)
             VoiceNoteForegroundService.ownerResolver = { fixture.owner }
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(recorder.start())
             runCurrent()
             val queuedToken = requireNotNull(fixture.startedTokens.singleOrNull())
@@ -304,6 +308,7 @@ class VoiceNoteForegroundServiceTest {
             val fixture = Fixture(this)
             VoiceNoteForegroundService.ownerResolver = { fixture.owner }
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(recorder.start())
             runCurrent()
             val staleToken = fixture.startedTokens.single()
@@ -371,6 +376,7 @@ class VoiceNoteForegroundServiceTest {
         val fixture = Fixture(this)
         VoiceNoteForegroundService.ownerResolver = { fixture.owner }
         val recorder = fixture.owner.bind(chat) { true }
+        runCurrent()
         assertTrue(recorder.start())
         runCurrent()
         val token = fixture.startedTokens.single()
@@ -490,6 +496,8 @@ class VoiceNoteForegroundServiceTest {
                     startedTokens += token
                     true
                 },
+                scope = scope,
+                io = dispatcher,
             )
 
         /** Releases every controller created during the test. */

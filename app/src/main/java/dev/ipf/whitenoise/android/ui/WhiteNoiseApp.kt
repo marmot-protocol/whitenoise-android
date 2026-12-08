@@ -43,7 +43,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
@@ -176,7 +175,6 @@ internal fun WhiteNoiseApp(
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
-    personalInviteAccountRef: String? = null,
 ) {
     SideEffect {
         mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
@@ -184,8 +182,6 @@ internal fun WhiteNoiseApp(
         )
     }
     val snackbarHostState = remember { SnackbarHostState() }
-    val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
-    val fromPersonalInvite = inboundProfilePayload?.let(PersonalInviteLink::isInviteUrl) == true
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -418,7 +414,6 @@ internal fun WhiteNoiseApp(
         onProfilePayloadHandled,
         onChatLinkResolved,
         showChatLinkOutcome,
-        personalInviteAccountRef,
         routeGenerations,
     )
     chatLinkChoice?.takeIf { it.routeGeneration == routeGeneration && !appState.appLock.screenVisible }?.let { choice ->
@@ -531,12 +526,11 @@ internal fun WhiteNoiseApp(
                         if (setupController != null) {
                             AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
                                 // Leaving unfinished setup returns to sign-in or the previous account.
-                                cancelPersonalInvite()
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
                             WarmResumeUsefulSurface {
-                                ForegroundProfileSignUp(appState, cancelPersonalInvite)
+                                ForegroundProfileSignUp(appState)
                             }
                         } else {
                             when (val phase = appState.phase) {
@@ -555,7 +549,7 @@ internal fun WhiteNoiseApp(
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            OnboardingRoute(appState, fromPersonalInvite, cancelPersonalInvite)
+                                            OnboardingRoute(appState)
                                         }
                                     }
                                 AppPhase.Ready -> {

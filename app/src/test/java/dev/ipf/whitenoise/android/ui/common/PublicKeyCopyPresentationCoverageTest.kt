@@ -523,7 +523,11 @@ class PublicKeyCopyPresentationCoverageTest {
         assertEquals(CandidateKeyPlacement(null, false, false), candidateKeyPlacement("Alice", FIRST_KEY, false))
     }
 
-    /** Supplement: each route call site still hands its canonical key to the shared presentation. */
+    /**
+     * Supplement: each route call site without a behavior test of its own still hands its canonical key to the shared
+     * presentation. The other routes are owned by this class's row tests, `PersonProfileRouteTest`,
+     * `SettingsHomeBehaviorTest` and `GroupMemberKeyCopyTest`.
+     */
     @Test
     fun routeCallSitesPassTheirCanonicalKey() {
         CALL_SITES.forEach { (path, call) ->
@@ -653,16 +657,11 @@ class PublicKeyCopyPresentationCoverageTest {
         /** Each classified route and the call that hands the shared presentation its canonical key. */
         val CALL_SITES =
             listOf(
-                "ui/profile/PersonProfileContent.kt" to """CopyablePublicKey\(\s*npub = person\.publicKey,""",
                 "ui/group/GroupDetailsHeader.kt" to """CopyablePublicKey\(\s*npub = copyValue,""",
-                "ui/search/GlobalPersonRow.kt" to """PublicKeyCopyText\(\s*IdentityFormatter\.short\(npub""",
                 "ui/account/ProfileSwitcherSheet.kt" to
                     """PublicKeyCopyText\(\s*shortNpub\(account\.accountIdHex\),\s*npub\(account\.accountIdHex\)""",
-                "ui/settings/SettingsScreen.kt" to """PublicKeyCopyText\(\s*account\.subtitle,\s*account\.npub""",
                 "ui/conversation/share/UserShare.kt" to
                     """UserShareIdentity\(title, shortened, resolvedName, user\.npub\)""",
-                "ui/group/GroupMembers.kt" to
-                    """npub = appState\.npubForDisplay\(member\.memberIdHex\),[\s\S]*?publicKey = keys\.publicKey,""",
                 "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",

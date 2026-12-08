@@ -150,9 +150,13 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         }
     }
 
+    /** The control's spoken label for [count] unread mentions. */
     private fun mentionLabel(count: Int): String =
-        context.getString(R.string.conversation_jump_to_mention) + ", " +
-            context.resources.getQuantityString(R.plurals.unread_mentions_count, count, count)
+        context.getString(
+            R.string.conversation_jump_to_mention_label,
+            context.getString(R.string.conversation_jump_to_mention),
+            context.resources.getQuantityString(R.plurals.unread_mentions_count, count, count),
+        )
 
     private fun mentionNodes() =
         composeRule.onAllNodesWithContentDescription(

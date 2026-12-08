@@ -238,6 +238,8 @@ class VoiceNoteFlowMotionCaptureTest {
                     },
                     presentError = {},
                     presentElsewhere = {},
+                    scope = scope,
+                    io = dispatcher,
                 )
             owner = sessionOwner
             show {
@@ -254,6 +256,8 @@ class VoiceNoteFlowMotionCaptureTest {
                     }
                 }
             }
+            // Finish the first bind's recovery so the gesture can start recording.
+            advance(0L)
         }
 
         private fun show(content: @Composable () -> Unit) {
@@ -333,7 +337,7 @@ class VoiceNoteFlowMotionCaptureTest {
         }
 
         /** Releases the recorder and removes private fixture drafts after the motion capture. */
-        fun release() {
+        suspend fun release() {
             controller.release()
             owner?.let {
                 it.stopAccountCapture(FlowKey.accountRef)

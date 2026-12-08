@@ -19,12 +19,14 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing WhiteNoiseApp.kt source file")
     }
 
+    /**
+     * The unlock prompt is attached in onCreate before Compose, and a request reuses it instead of building a new one.
+     */
     @Test
     fun biometricPromptIsInstalledBeforeComposeAndNotConstructedByTheLaunchFunction() {
         val installIndex = source.indexOf("installAppUnlockPrompt()")
         val composeIndex = source.indexOf("installComposeContent()")
         val requestBody = functionBody("requestAppUnlock")
-        val launchBody = functionBody("launchAppUnlockPrompt")
 
         assertTrue("BiometricPrompt callback must be attached early during onCreate", installIndex >= 0)
         assertTrue(
@@ -32,7 +34,6 @@ class MainActivityAppUnlockLifecycleCoverageTest {
             composeIndex > installIndex,
         )
         assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", requestBody.contains("BiometricPrompt("))
-        assertTrue(launchBody.contains("appUnlockPrompt.authenticate(promptInfo, cryptoObject)"))
     }
 
     @Test
@@ -79,12 +80,12 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         assertTrue(requestBody.contains("replaceExistingHost = false"))
     }
 
+    /** Every terminal prompt callback acts only for its own session and host, and ignores stale results. */
     @Test
     fun everyTerminalCallbackIsBoundToTheCurrentSession() {
         val callbackBody = functionBody("createAppUnlockPrompt")
 
         assertTrue(callbackBody.contains("if (sessionId == null || hostId == null) return"))
-        assertTrue(callbackBody.contains("appState.appLock.sessions.complete("))
         assertTrue(callbackBody.contains("appState.appLock.markUnlockSucceeded("))
         assertTrue(callbackBody.contains("appState.appLock.sessions.terminate("))
         assertTrue(

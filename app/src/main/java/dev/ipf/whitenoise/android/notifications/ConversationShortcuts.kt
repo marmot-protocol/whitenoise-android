@@ -115,7 +115,7 @@ internal fun accountConversationShortcutCleanupPlan(
 
 /**
  * Removes platform shortcuts and owned notification channels after the caller has durably revoked
- * and fenced account credentials.
+ * and fenced account credentials, and forgets what the Direct Share and pin refreshes last wrote.
  */
 internal fun clearRevokedConversationShortcutsForAccount(
     context: Context,
@@ -125,6 +125,7 @@ internal fun clearRevokedConversationShortcutsForAccount(
     knownGroupIds: Collection<String> = emptySet(),
 ) {
     synchronized(UserEventNotificationGroup.mutationLock) {
+        ConversationShortcutWrites.forgetPublications()
         val shortcuts =
             runCatching {
                 ShortcutManagerCompat.getShortcuts(
@@ -163,7 +164,7 @@ internal fun clearRevokedConversationShortcutsForAccount(
                 .map { genericNotificationShortcut(context, it) }
         val redacted =
             relabeled.isEmpty() ||
-                runCatching { ShortcutManagerCompat.updateShortcuts(context, relabeled) }.getOrDefault(false)
+                runCatching { ConversationShortcutWrites.update(context, relabeled) }.getOrDefault(false)
         if (!channelsCleared) return@synchronized
         // A pinned shortcut keeps its label on the launcher, so it is touched only once redacted. When redaction
         // fails, the pinned copies stay for the launcher scan in retention to retry, and the rest still go now.

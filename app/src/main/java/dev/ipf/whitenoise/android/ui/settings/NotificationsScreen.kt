@@ -4,8 +4,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -30,6 +28,9 @@ import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.PushStorageRecovery
+import dev.ipf.whitenoise.android.notifications.appNotificationSettingsIntent
+import dev.ipf.whitenoise.android.notifications.defaultConversationNotificationSettingsTrace
+import dev.ipf.whitenoise.android.notifications.launchNotificationSettingsIntent
 import dev.ipf.whitenoise.android.notifications.openNotificationBatterySettings
 import dev.ipf.whitenoise.android.notifications.openNotificationChannelSettings
 import dev.ipf.whitenoise.android.state.NotificationDeliveryMode
@@ -483,11 +484,11 @@ private fun notificationChannelTitle(channel: NotificationChannelSpec): String =
         },
     )
 
-/** Opens Android's notification settings page for this app. */
+/**
+ * Opens Android's notification settings page for this app, falling back to the app's details page and then to the
+ * unavailable notice, so a device without either page never crashes the screen.
+ */
 private fun openAppNotificationSettings(context: Context) {
-    val intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
+    val trace = defaultConversationNotificationSettingsTrace
+    launchNotificationSettingsIntent(context, appNotificationSettingsIntent(context), trace.clickReceived(), trace)
 }

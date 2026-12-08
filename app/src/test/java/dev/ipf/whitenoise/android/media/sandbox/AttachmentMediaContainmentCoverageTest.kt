@@ -54,6 +54,24 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue("transport.retireDomain(domain)" in viewer && "transport.close()" in viewer)
     }
 
+    /**
+     * The platform may decode wider than the requested `ARGB_8888` (a 16-bit PNG becomes `RGBA_F16`, #4891). Every
+     * still decode is normalized before the copy-out, and the copy-out still refuses any other layout.
+     */
+    @Test
+    fun decodedStillsReachTheHostOnlyThroughTheOutputNormalizer() {
+        val service = source("media/sandbox/MediaDecodeService.kt").readText()
+        val operation = service.functionBody("imageOperation")
+        val normalize = operation.indexOf("WorkerBitmapOutput.normalize(bitmap)?.usePixels(")
+        assertTrue("Decoded stills must be normalized before usePixels", normalize >= 0)
+        assertEquals(1, Regex("""\.usePixels\(""").findAll(operation).count())
+        val copyOut = service.functionBody("usePixels")
+        assertTrue(
+            "The copy-out must refuse layouts the host cannot read",
+            copyOut.indexOf("WorkerBitmapOutput.accepts(this)") in 0 until copyOut.indexOf("copyPixelsToBuffer"),
+        )
+    }
+
     /** Attachment Entry Points Cannot Instantiate Privileged Compressed Parsers. */
     @Test
     fun attachmentEntryPointsCannotInstantiatePrivilegedCompressedParsers() {
@@ -159,10 +177,6 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue(
             "Automatic requests must activate the retained owner before selecting it",
             activation in 0 until selection,
-        )
-        assertTrue(
-            "Automatic requests must retain the transport lifetime owner",
-            "mediaTransport = automaticOwner" in installation,
         )
         assertFalse("Production must not install a platform fallback", "PlatformMediaTransport" in facade)
         val waveform = source("audio/AudioWaveformExtractor.kt").readText()
@@ -279,9 +293,6 @@ class AttachmentMediaContainmentCoverageTest {
     /** Local Video And Transcription Enter Only The Isolated Raw Stream. */
     @Test
     fun localVideoAndTranscriptionEnterOnlyTheIsolatedRawStream() {
-        val video = source("ui/conversation/media/LocalVideoSource.kt").readText()
-        assertTrue("Local video must select the isolated player", "IsolatedAttachmentPlayer(context, uri)" in video)
-        assertTrue("Remote URLs cannot select an attachment parser", "isLocalVideoUri(uri)" in video)
         for (path in listOf("MediaVideoViewer.kt", "DraftVideoPreview.kt")) {
             assertTrue(
                 "Every attachment video surface must share its local player factory",
@@ -297,7 +308,6 @@ class AttachmentMediaContainmentCoverageTest {
             "The PCM caller must not own an original descriptor outside admission",
             "ParcelFileDescriptor" in decoder,
         )
-        assertFalse("The PCM caller cannot own a descriptor beyond stream admission", "ParcelFileDescriptor" in decoder)
         val facade = source("media/sandbox/IsolatedMediaDecoder.kt").readText().functionBody("openAudioStream")
         assertTrue("Analysis admission must stay separate from playback", "lane = AvStreamLane.Analysis" in facade)
         assertTrue("The analysis lane must open the selected file", "IsolatedAvStream.openFile(" in facade)

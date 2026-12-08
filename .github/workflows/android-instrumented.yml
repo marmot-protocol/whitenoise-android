@@ -156,6 +156,9 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/AvatarImageLoader.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupAvatarImageLoader.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/PrivateContactAvatarLoader.kt'
+      # The location picker and its map run in LocationPickerDeviceTest.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMap*.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
@@ -163,6 +166,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ProfileImageDialSafetyIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentProgressDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/HighBitDepthImageDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/OutgoingMediaNamesDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationActionDeviceLockDeviceTest.kt'
@@ -178,6 +182,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNativeForegroundMeasureAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/KeptMediaCardDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/SharedImageViewerPinchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveRollbackDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/PdfPreparationAndroidTest.kt'
@@ -189,6 +194,10 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/StagedDocumentRead.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/share/PrivateShareFiles.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/share/PrivateShareProvider.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPlacementAndroidTest.kt'
+      # The reactor card is a popup window placed against the composer edge in real window coordinates.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPositionProvider.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsBottomEdge.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReplyConstraintSafetyAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/medialibrary/AccountAttachmentLibraryFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'
