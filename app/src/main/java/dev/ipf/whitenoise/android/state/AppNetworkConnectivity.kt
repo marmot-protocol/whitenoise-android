@@ -304,8 +304,8 @@ internal class AppNetworkConnectivity(
                 activeNetworkTypesSnapshot = types
                 if (backupNetworkInputsChanged(previousTypes, types)) reportHistoryBackupConditions()
                 noteUsableValidatedInternetSnapshot()
-                // A pending validated edge will wake push recovery after the route settles.
-                isOnline && (!wasOnline || identityChanged) && pendingRecovery == null
+                // A reachable route can drain pending pushes even if it never remains OS-validated.
+                isOnline && (!wasOnline || identityChanged)
             }
         if (shouldDrain) host.schedulePendingPushWakeCatchUpDrain()
     }

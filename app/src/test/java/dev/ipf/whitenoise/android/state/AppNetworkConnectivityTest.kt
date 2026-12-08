@@ -147,7 +147,6 @@ class AppNetworkConnectivityTest {
         recoveryClock.advanceTimeBy(300)
         assertTrue(connectivity.hasValidatedInternet())
         assertEquals(emptyList<String>(), host.edges)
-        assertEquals("no independent catch-up while a validated recovery is settling", 0, host.drainSchedules)
         recoveryClock.advanceUntilIdle()
         assertEquals(listOf("restoring@0", "restored:1@1"), host.edges)
 
@@ -157,6 +156,32 @@ class AppNetworkConnectivityTest {
         recoveryClock.advanceUntilIdle()
         assertFalse(connectivity.hasValidatedInternet())
         assertEquals("no wake without a usable route", 1L, connectivity.validatedConnectivityRecoveryGeneration.value)
+    }
+
+    /** Both callback orders keep the route-based push check if validation falls away before settlement. */
+    @Test
+    fun routeRestorationStillChecksPendingPushWhenValidationIsBrief() {
+        connectivity.usableValidatedInternetRecovery.seed(false, false)
+
+        connectivity.noteActiveNetworkSnapshot(isOnline = true)
+        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = true)
+        connectivity.noteUsableValidatedInternetSnapshot()
+        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = false)
+        connectivity.noteUsableValidatedInternetSnapshot()
+        recoveryClock.advanceUntilIdle()
+        assertEquals("default callback first", 1, host.drainSchedules)
+        assertEquals(emptyList<String>(), host.edges)
+
+        connectivity.noteActiveNetworkSnapshot(isOnline = false)
+        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = true)
+        connectivity.noteUsableValidatedInternetSnapshot()
+        connectivity.noteActiveNetworkSnapshot(isOnline = true)
+        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = false)
+        connectivity.noteUsableValidatedInternetSnapshot()
+        recoveryClock.advanceUntilIdle()
+        assertEquals("physical callback first", 2, host.drainSchedules)
+        assertEquals(emptyList<String>(), host.edges)
+        assertTrue(connectivity.hasActiveNetwork())
     }
 
     /** A new default network starts with no transport types, so auto-download waits for its capabilities. */
