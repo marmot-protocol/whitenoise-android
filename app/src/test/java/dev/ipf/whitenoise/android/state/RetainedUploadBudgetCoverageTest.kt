@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * Invariant gate for the retained-upload memory budget (#4907): every retained conversation's in-memory upload
  * bytes count against one process-wide cap, an overflow moves settled sends into private files before anything is
- * evicted, and nothing a job, an intake hold or MDK still owns is released.
+ * evicted, nothing a job or MDK still owns is released, and a send holding intake resources is never evicted.
  *
  * The behavior is proven by [RetainedUploadBudgetTest] and [RetainedUploadSpillRetryTest]; this gate pins the
  * wiring those tests cannot reach: that no retained-upload queue exists outside the budget, that the app builds
@@ -85,6 +85,10 @@ class RetainedUploadBudgetCoverageTest {
             Regex("""val releasable\s*=\s*held\.filter\s*\{[^}]*it\.slot != added && isReleasable\(it\)""")
                 .containsMatchIn(reduce),
         )
+        assertTrue(
+            "a send holding intake resources may spill but is never evicted",
+            Regex("""val toEvict\s*=\s*\w+\.filter\s*\{\s*!it\.upload\.holdsSource\s*\}""").containsMatchIn(reduce),
+        )
         assertEquals("the budget evicts only from reduce", 1, Regex("""uploads\.remove\(""").findAll(budget).count())
         assertTrue("uploads.remove(" in reduce)
         assertTrue(
@@ -106,7 +110,6 @@ class RetainedUploadBudgetCoverageTest {
         val OWNERSHIP_GUARDS =
             listOf(
                 "!limits.isInFlight(",
-                "!upload.holdsSource",
                 "upload.localAcceptance == null",
                 "!upload.acceptedPending",
             )

@@ -83,30 +83,97 @@ class RetainedUploadBudgetTest {
     }
 
     @Test
-    fun inFlightIntakeHeldAcceptedAndJustQueuedSendsAreNeverSpilledOrEvicted() {
+    fun inFlightAcceptedAndJustQueuedSendsAreNeverReleasedAndAnIntakeHoldOnlySpills() {
         val states = states(immediate)
         inFlight += key("uploading") to "send"
         states.put("uploading", "send", upload(payload(40, 1)))
         var intakeReleases = 0
-        states.put("intake", "send", upload(payload(40, 2)).also { it.retainSource { intakeReleases++ } })
+        val intakeBytes = payload(40, 2)
+        states.put("intake", "send", upload(intakeBytes).also { it.retainSource { intakeReleases++ } })
         states.put("accepted", "send", upload(payload(40, 3)).also { it.acceptedPending = true })
         states.put("queued", "send", upload(payload(40, 4)))
 
-        assertEquals("nothing another owner holds is released", 0, spillRequests)
-        listOf("uploading", "intake", "accepted", "queued").forEach { conversation ->
-            assertEquals(conversation, 40L, states.upload(conversation, "send").inMemoryByteCount)
-        }
-        assertEquals(0, intakeReleases)
+        assertEquals("only the settled send holding intake resources spills", 1, spillRequests)
+        assertEquals(
+            listOf(40L, 0L, 40L, 40L),
+            ALL_FOUR.map { states.upload(it, "send").inMemoryByteCount },
+        )
+        val intake = states.upload("intake", "send")
+        assertTrue("spilling keeps the intake hold", intake.holdsSource)
+        assertArrayEquals(intakeBytes, checkNotNull(intake.attachments.single().sourceFile).file.readBytes())
 
         inFlight.clear()
         states.prune()
 
         assertEquals(
-            "settled sends spill once their job ends and their slot is no longer the one just queued",
-            listOf(0L, 40L, 40L, 0L),
+            "a settled send spills once its job ends and its slot is no longer the one just queued",
+            listOf(0L, 0L, 40L, 40L),
             ALL_FOUR.map { states.upload(it, "send").inMemoryByteCount },
         )
         assertEquals(0, intakeReleases)
+        assertTrue("spilling closes nothing", closed.isEmpty())
+    }
+
+    @Test
+    fun settledSendsHoldingIntakeResourcesStayWithinTheCapsAndAreReleasedOnce() {
+        val states = states(immediate)
+        var releases = 0
+        listOf("a", "b", "c").forEachIndexed { index, conversation ->
+            states.put(conversation, "send", upload(payload(40, index)).also { it.retainSource { releases++ } })
+        }
+
+        assertTrue("the process cap holds", states.inMemoryBytes(listOf("a", "b", "c")) <= PROCESS_MAX)
+        assertEquals(listOf(0L, 40L, 40L), listOf("a", "b", "c").map { states.upload(it, "send").inMemoryByteCount })
+        val spilled =
+            checkNotNull(
+                states
+                    .upload("a", "send")
+                    .attachments
+                    .single()
+                    .sourceFile,
+            )
+        assertEquals("spilling releases no intake hold", 0, releases)
+
+        states.clearAll()
+
+        assertEquals("the wipe releases each hold once", 3, releases)
+        assertEquals("and the spilled file once", listOf(spilled), closed)
+        assertFalse(spilled.file.exists())
+    }
+
+    @Test
+    fun aSendHoldingIntakeResourcesIsNeverEvicted() {
+        val states = states(spiller = null)
+        var releases = 0
+        listOf("a", "b", "c").forEachIndexed { index, conversation ->
+            states.put(conversation, "send", upload(payload(40, index)).also { it.retainSource { releases++ } })
+        }
+
+        assertEquals(listOf(40L, 40L, 40L), listOf("a", "b", "c").map { states.upload(it, "send").inMemoryByteCount })
+        assertEquals(0, releases)
+    }
+
+    @Test
+    fun aRefusedSpillLetsAnotherSendMakeUpTheBytes() {
+        val states = states(held)
+        states.put("a", "send", upload(payload(40, 1)))
+        states.put("b", "send", upload(payload(40, 2)))
+        states.put("c", "send", upload(payload(40, 3)))
+        assertEquals(1, deferred.size)
+
+        inFlight += key("a") to "send"
+        val refused = answer(deferred.single())
+
+        assertEquals("the refused snapshots are closed", refused, closed)
+        assertEquals("the next settled send spills in its place", 2, spillRequests)
+        assertArrayEquals(
+            payload(40, 2),
+            deferred
+                .last()
+                .first
+                .single()
+                .inMemoryBytes,
+        )
     }
 
     @Test
