@@ -12,9 +12,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.ui.common.LocalAvatarLoadsAllowed
+import dev.ipf.whitenoise.android.ui.common.LocalChatRowAvatarEdgePx
 
 private val CHAT_LIST_COMPOSITION_AHEAD = 900.dp
 private val CHAT_LIST_COMPOSITION_BEHIND = 450.dp
@@ -56,7 +58,11 @@ internal fun LazyListScope.chatListRows(
     ) { index, row ->
         val rowKey = key(row)
         val visible = remember(visibleKeys, rowKey) { derivedStateOf { rowKey in visibleKeys.value } }
-        CompositionLocalProvider(LocalAvatarLoadsAllowed provides visible.value) {
+        val rowEdgePx = with(LocalDensity.current) { CHAT_ROW_AVATAR_SIZE.roundToPx() }
+        CompositionLocalProvider(
+            LocalAvatarLoadsAllowed provides visible.value,
+            LocalChatRowAvatarEdgePx provides rowEdgePx,
+        ) {
             content(row, indexOffset + index)
         }
     }

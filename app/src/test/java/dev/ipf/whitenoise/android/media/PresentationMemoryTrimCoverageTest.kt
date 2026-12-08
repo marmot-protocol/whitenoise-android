@@ -40,11 +40,15 @@ class PresentationMemoryTrimCoverageTest {
         val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         AvatarImageLoader.putCached("trim-profile", image)
         GroupAvatarImageLoader.putCached("trim-group", image)
+        val rowKey = "${dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX}trim:row@1"
+        val rows = dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
+        rows.put(rowKey, image, 4, rows.epoch())
         assertNull(application.initializedAppState())
         val published = AvatarCacheChanges.revision.value
         application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertNull(AvatarImageLoader.peek("trim-profile"))
         assertNull(GroupAvatarImageLoader.peek("trim-group"))
+        assertNull("row-sized chat pixels follow the shared avatar trim", rows.get(rowKey, 4))
         assertFalse(image.asAndroidBitmap().isRecycled)
         org.junit.Assert.assertSame(
             "cache-only eviction must not rewrite launcher icons",
@@ -59,10 +63,12 @@ class PresentationMemoryTrimCoverageTest {
     /** Every image tier is wired, and trim cannot accidentally become account teardown or disk eviction. */
     @Test
     fun productionTrimKeepsTheCacheOwnershipBoundary() {
-        val callback =
-            source("WhiteNoiseApplication.kt")
-                .functionBody("onTrimMemory")
-                .filterNot(Char::isWhitespace)
+        val application = source("WhiteNoiseApplication.kt")
+        val callback = application.functionBody("releasePresentationMemory").filterNot(Char::isWhitespace)
+        listOf("onTrimMemory", "onLowMemory").forEach {
+            val body = application.functionBody(it).filterNot(Char::isWhitespace)
+            assertTrue("$it must release through the shared path", body.contains("releasePresentationMemory("))
+        }
         // Whole-name match, so the GroupAvatarImageLoader call cannot satisfy the AvatarImageLoader row.
         listOf(
             "AvatarImageLoader.trimMemory",
@@ -81,6 +87,7 @@ class PresentationMemoryTrimCoverageTest {
                 "mediaPlaintextCache.trimToSize",
                 "mediaThumbnailCache.trimToSize",
                 "publicJpegPreviewLoader.trimMemory",
+                "stickers.trimMemory",
             )
         stateTrims.forEach { assertTrue("missing app-cache trim: $it", state.contains(it)) }
         val trimBodies =
@@ -99,6 +106,30 @@ class PresentationMemoryTrimCoverageTest {
         destructiveCalls.forEach {
             assertFalse("trim must not retire active or durable ownership: $it", trimBodies.contains(it))
         }
+    }
+
+    /**
+     * A device-wide low-memory call empties the global image caches but neither marks a shown UI hidden nor clears a
+     * hidden one, which a foreground service can receive it in.
+     */
+    @Test
+    fun lowMemoryCallbackEmptiesGlobalPixelsWithoutChangingUiVisibility() {
+        val application = ApplicationProvider.getApplicationContext<PresentationTrimTestApplication>()
+        MediaWorkerResidency.showUiForTest()
+        val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
+        AvatarImageLoader.putCached("low-profile", image)
+        GroupAvatarImageLoader.putCached("low-group", image)
+        @Suppress("DEPRECATION")
+        application.onLowMemory()
+        assertNull(AvatarImageLoader.peek("low-profile"))
+        assertNull(GroupAvatarImageLoader.peek("low-group"))
+        assertFalse(MediaWorkerResidency.uiHidden)
+        application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        @Suppress("DEPRECATION")
+        application.onLowMemory()
+        assertTrue(MediaWorkerResidency.uiHidden)
+        assertNull(application.initializedAppState())
+        MediaWorkerResidency.showUiForTest()
     }
 
     /** A UI-hidden callback stops spare decoder warming; a background-only trim of a shown app does not. */

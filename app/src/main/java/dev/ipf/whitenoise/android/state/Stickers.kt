@@ -193,7 +193,8 @@ class StickerLibrary(
 
 /**
  * Loads and caches decoded sticker images for one account. MDK keeps no copy of a
- * sticker image, so this keeps a byte-bounded in-memory cache. Concurrent requests
+ * sticker image, so this keeps them in a byte-bounded in-memory cache, [images], which
+ * every account shares. Concurrent requests
  * for one sticker share one download, and a failed load stays failed until [retry],
  * so a broken sticker never re-dials its server from scrolling. A download finishes
  * and is kept even when every caller leaves; [scope] ends with the account.
@@ -202,11 +203,17 @@ class StickerLibrary(
 class StickerAssetCache<I : Any>(
     private val scope: CoroutineScope,
     private val load: suspend (StickerKey) -> LoadedSticker<I>?,
-    maxBytes: Long,
-    sizeOf: (I) -> Int,
+    private val images: StickerImages<I>,
+    private val account: String? = null,
 ) {
-    private val capacity = maxBytes
-    private val images = ByteSizeLruCache<StickerKey, LoadedSticker<I>>(maxBytes, sizeOf = { sizeOf(it.image) })
+    /** A cache with a budget of its own, for a single account. */
+    constructor(
+        scope: CoroutineScope,
+        load: suspend (StickerKey) -> LoadedSticker<I>?,
+        maxBytes: Long,
+        sizeOf: (I) -> Int,
+    ) : this(scope, load, StickerImages(maxBytes, sizeOf))
+
     private val failures = LinkedHashSet<StickerKey>()
     private val inFlight = HashMap<StickerKey, Deferred<LoadedSticker<I>?>>()
 
@@ -214,14 +221,14 @@ class StickerAssetCache<I : Any>(
     internal val downloadsInFlight: Int get() = inFlight.size
 
     /** The decoded image when it is in memory. */
-    fun cached(key: StickerKey): LoadedSticker<I>? = images.get(key)
+    fun cached(key: StickerKey): LoadedSticker<I>? = images.get(account, key)
 
     /** Whether the last load of [key] failed. */
     fun hasFailed(key: StickerKey): Boolean = key in failures
 
     /** The sticker's image, downloading it unless it already failed. */
     suspend fun image(key: StickerKey): LoadedSticker<I>? {
-        val cached = images.get(key)
+        val cached = images.get(account, key)
         return if (cached != null || key in failures) cached else download(key)
     }
 
@@ -230,7 +237,9 @@ class StickerAssetCache<I : Any>(
         // Lazy, so the entry is in place before the download can finish and remove it.
         val download =
             scope.async(start = CoroutineStart.LAZY) {
-                loadOrNull(key).also { loaded -> if (loaded != null) images.put(key, loaded) else recordFailure(key) }
+                loadOrNull(key).also { loaded ->
+                    if (loaded != null) images.put(account, key, loaded) else recordFailure(key)
+                }
             }
         inFlight[key] = download
         // Also runs when the account's scope is cancelled before the download starts.
@@ -254,11 +263,6 @@ class StickerAssetCache<I : Any>(
         return image(key)
     }
 
-    /** Releases cached images down to [trim]'s share of the budget; shown stickers keep their bitmaps. */
-    internal fun trimMemory(trim: PresentationMemoryTrim) {
-        images.trimToSize(trim.targetBytes(capacity))
-    }
-
     /** Loads [key]; a failed load returns null so the bubble shows its fallback. Cancellation still propagates. */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun loadOrNull(key: StickerKey): LoadedSticker<I>? =
@@ -273,4 +277,43 @@ class StickerAssetCache<I : Any>(
         /** Enough for every broken sticker a reader scrolls past; an evicted one is simply tried again. */
         const val MAX_FAILURES = 256
     }
+}
+
+/**
+ * Decoded sticker images of every account under one byte budget, so a signed-in account that is not in use gives up
+ * its stickers to the one that is instead of keeping a budget of its own. Entries are keyed by account: an account
+ * never reads an image decoded for another. Main-confined.
+ */
+class StickerImages<I : Any>(
+    private val capacity: Long,
+    sizeOf: (I) -> Int,
+) {
+    private val images =
+        ByteSizeLruCache<Pair<String?, StickerKey>, LoadedSticker<I>>(capacity, sizeOf = { sizeOf(it.image) })
+
+    internal fun get(
+        account: String?,
+        key: StickerKey,
+    ): LoadedSticker<I>? = images.get(account to key)
+
+    internal fun put(
+        account: String?,
+        key: StickerKey,
+        image: LoadedSticker<I>,
+    ) {
+        images.put(account to key, image)
+    }
+
+    /** Releases cached images down to [trim]'s share of the budget; shown stickers keep their bitmaps. */
+    internal fun trimMemory(trim: PresentationMemoryTrim) {
+        images.trimToSize(trim.targetBytes(capacity))
+    }
+
+    /** Drops [account]'s images once the account is removed. */
+    fun forget(account: String?) {
+        images.keysSnapshot().filter { it.first == account }.forEach { images.remove(it) }
+    }
+
+    /** Bytes held across every account, for the budget tests. */
+    internal fun residentBytes(): Long = images.residentBytes()
 }

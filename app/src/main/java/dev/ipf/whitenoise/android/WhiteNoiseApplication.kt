@@ -207,6 +207,26 @@ open class WhiteNoiseApplication :
         val trim =
             dev.ipf.whitenoise.android.media
                 .presentationMemoryTrim(level) ?: return
+        releasePresentationMemory(trim, uiHidden = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+    }
+
+    /**
+     * Android still sends this when the whole device runs low, including to a visible app, and older versions may send
+     * it without a matching trim level. It empties expendable caches like a critical trim, without marking the UI
+     * hidden.
+     */
+    @Suppress("OVERRIDE_DEPRECATION") // Deprecated on API 34 in favour of onTrimMemory, which is handled above.
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (android.os.Process.isIsolated()) return
+        releasePresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY, uiHidden = false)
+    }
+
+    /** Releases every process and app-state presentation cache to [trim]'s share; never bootstraps a cold runtime. */
+    private fun releasePresentationMemory(
+        trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim,
+        uiHidden: Boolean,
+    ) {
         dev.ipf.whitenoise.android.core.AvatarImageLoader
             .trimMemory(trim)
         dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
@@ -214,7 +234,7 @@ open class WhiteNoiseApplication :
         dev.ipf.whitenoise.android.ui.conversation.media
             .trimRemoteGiphyMemory(trim)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-            .trimMemory(uiHidden = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            .trimMemory(uiHidden = uiHidden)
         initializedAppState()?.trimPresentationMemory(trim)
     }
 

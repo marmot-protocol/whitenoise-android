@@ -127,13 +127,46 @@ class StickersTest {
     @Test
     fun memoryTrimDropsDecodedStickers() =
         runTest {
+            val images = StickerImages<String>(capacity = 1_000) { 1 }
             val cache =
                 StickerAssetCache(backgroundScope, load = { key ->
                     LoadedSticker("image", sticker(key.shortcode))
-                }, maxBytes = 1_000, sizeOf = { 1 })
+                }, images = images)
+
             cache.image(KEY)
-            cache.trimMemory(PresentationMemoryTrim.EMPTY)
+            images.trimMemory(PresentationMemoryTrim.WARM)
+            assertEquals("image", cache.cached(KEY)?.image)
+            images.trimMemory(PresentationMemoryTrim.EMPTY)
+
             assertNull(cache.cached(KEY))
+        }
+
+    /** Accounts share one image budget: an idle account gives way to the active one and never reads its images. */
+    @Test
+    fun accountsShareOneImageBudget() =
+        runTest {
+            val images = StickerImages<String>(capacity = 2) { 1 }
+
+            fun cacheFor(account: String) =
+                StickerAssetCache(backgroundScope, load = { key ->
+                    LoadedSticker("$account-${key.shortcode}", sticker(key.shortcode))
+                }, images = images, account = account)
+            val idle = cacheFor("idle")
+            val active = cacheFor("active")
+            val other = KEY.copy(shortcode = "other")
+
+            idle.image(KEY)
+            idle.image(other)
+            assertEquals("active-wave", active.image(KEY)?.image)
+
+            assertEquals(2L, images.residentBytes())
+            assertNull("the least recently used image gives way", idle.cached(KEY))
+            assertEquals("idle-other", idle.cached(other)?.image)
+            images.forget("idle")
+            assertNull(idle.cached(other))
+            assertEquals("active-wave", active.cached(KEY)?.image)
+            images.trimMemory(PresentationMemoryTrim.EMPTY)
+            assertNull(active.cached(KEY))
         }
 
     @Test
