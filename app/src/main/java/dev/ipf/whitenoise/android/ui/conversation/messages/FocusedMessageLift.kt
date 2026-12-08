@@ -35,6 +35,9 @@ internal class FocusedMessageLift(
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
+    var clearLandingPicture by mutableStateOf(false)
+        private set
+    private var landingPictureCleared by mutableStateOf(false)
 
     /** Latch the entry point after the destination and IME settle, while the source is still visible. */
     fun present() {
@@ -56,7 +59,7 @@ internal class FocusedMessageLift(
             )
     }
 
-    /** Keep the aligned popup picture until the visible row has painted its own copy again. */
+    /** Wait for the transcript and clear the popup picture before dismissal can move the row. */
     suspend fun awaitTranscriptDraw() {
         val transcript = source ?: return
         if (exit?.landing == null || transcript.bounds() == null) return
@@ -64,7 +67,15 @@ internal class FocusedMessageLift(
         withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
             snapshotFlow { transcript.drawnInTranscript }.first { it }
             withFrameNanos {}
+            clearLandingPicture = true
+            snapshotFlow { landingPictureCleared }.first { it }
+            withFrameNanos {}
         }
+    }
+
+    /** A completed overlay draw lets the close callback change the surrounding layout. */
+    fun onLandingPictureCleared() {
+        landingPictureCleared = true
     }
 
     /** On the last return frame, the host and popup share the landing position again. */
@@ -137,6 +148,10 @@ internal fun Modifier.focusedLiftPreview(
     }.drawWithContent {
         val destination = lift.target ?: return@drawWithContent
         if (!lift.ready || size.width <= 0f || size.height <= 0f) return@drawWithContent
+        if (lift.clearLandingPicture) {
+            lift.onLandingPictureCleared()
+            return@drawWithContent
+        }
         val frame = lift.frame(destination, presence.value)
         val bounds = frame.bounds.translate(-destination.topLeft)
         val clip = frame.clip.translate(-destination.topLeft)
