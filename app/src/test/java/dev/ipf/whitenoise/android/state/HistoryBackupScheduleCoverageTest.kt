@@ -113,13 +113,16 @@ class HistoryBackupScheduleCoverageTest {
             )
         """.trimIndent()
         assertTrue(inventoryObserver.filterNot(Char::isWhitespace) in application.filterNot(Char::isWhitespace))
-        assertTrue("historyBackupSchedulingReleased.value = true" in application.functionBody("ensurePeriodicWorkScheduled"))
+        val handoff = application.functionBody("ensurePeriodicWorkScheduled")
+        assertTrue("historyBackupSchedulingReleased.value = true" in handoff)
         assertEquals("(false)", application.propertyInitializerCall("historyBackupSchedulingReleased"))
     }
 
     /** Lists only the current persisted backup schedule. */
-    private fun activeWork(): List<WorkInfo> =
-        workManager.getWorkInfosForUniqueWork("history_backup").get().filterNot { it.state.isFinished }
+    private fun activeWork(): List<WorkInfo> {
+        val scheduled = workManager.getWorkInfosForUniqueWork("history_backup").get()
+        return scheduled.filterNot { it.state.isFinished }
+    }
 
     /** Supplies a locally signed-in account without constructing an MDK runtime. */
     private fun signingAccount(label: String): AccountSummaryFfi =
