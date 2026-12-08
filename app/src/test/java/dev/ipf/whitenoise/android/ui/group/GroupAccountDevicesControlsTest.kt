@@ -256,6 +256,51 @@ class GroupAccountDevicesControlsTest {
         assertEquals(2, report.issueCount)
     }
 
+    /**
+     * An admin's status names the accounts it waits on after MDK's reason: three names, then how many others,
+     * without the admin's own account, whose own row explains it. Every named account's profile is requested (#4389).
+     */
+    @Test
+    fun anAdminSeesWhomLinkedDevicesWaitFor() {
+        val requested = mutableListOf<String>()
+        val names = mapOf("b1" to "Bob", "c2" to "Carol", "d3" to "Dave", "e4" to "Erin", "f5" to "Frank")
+        val waiting = AccountDevicesWaitingNames(true, "AA", { names.getValue(it) }, { requested += it })
+        namedRows(listOf("aa", "b1", "c2", "d3", "e4", "f5"), waiting)
+
+        val reason = context.getString(R.string.group_account_devices_members_need_update)
+        compose.onNodeWithText("$reason Waiting for Bob, Carol, Dave, and 2 others.").assertExists()
+        compose.runOnIdle { assertEquals(listOf("b1", "c2", "d3", "e4", "f5"), requested) }
+    }
+
+    /** A member who is not an admin gets MDK's reason alone, never whom the group waits on. */
+    @Test
+    fun aMemberWhoIsNotAnAdminIsNotToldWhom() {
+        val waiting = AccountDevicesWaitingNames(false, "aa", { "Bob" }, { error("nothing to look up") })
+        namedRows(listOf("b1"), waiting)
+
+        val reason = context.getString(R.string.group_account_devices_members_need_update)
+        compose.onNodeWithText(reason).assertExists()
+        compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
+    }
+
+    /** Group Info rows for a group waiting on [blockers] to update, named through [waiting]. */
+    private fun namedRows(
+        blockers: List<String>,
+        waiting: AccountDevicesWaitingNames,
+    ) {
+        val readiness =
+            AccountDevicesReadinessFfi(
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                null,
+                blockers.map { AccountDevicesBlockerFfi(it, AccountDevicesBlockFfi.NEEDS_UPDATE) },
+            )
+        compose.setContent {
+            WhiteNoiseTheme {
+                SettingsGroup { groupAccountDevicesRows(readiness, waiting, enabled = true) {} }
+            }
+        }
+    }
+
     /** Renders the linked-devices rows of a group for [activation]. */
     private fun rows(
         activation: AccountDevicesActivationFfi?,

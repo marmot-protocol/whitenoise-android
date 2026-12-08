@@ -87,10 +87,12 @@ internal fun <T> rememberAccountDevicesRead(
 /**
  * The linked-devices row of a group's details. An eligible group offers the action behind
  * [onEnableRequested]'s confirmation. A group that already has it, or cannot take it, says so on a row with no
- * action. The waiting-for-admin answer needs no action row. The own-account reason is visible to any member.
+ * action, and an admin given [waitingNames] also sees whom it waits on. The waiting-for-admin answer needs no action
+ * row. The own-account reason is visible to any member.
  */
 internal fun SettingsGroupScope.groupAccountDevicesRows(
     readiness: AccountDevicesReadinessFfi?,
+    waitingNames: AccountDevicesWaitingNames? = null,
     enabled: Boolean,
     onEnableRequested: () -> Unit,
 ) {
@@ -111,10 +113,12 @@ internal fun SettingsGroupScope.groupAccountDevicesRows(
         else ->
             row("account_devices_status") { context ->
                 val reason = accountDevicesActivationReason(activation)
+                val status = stringResource(reason ?: R.string.group_account_devices_enabled)
+                val waiting = readiness?.let { read -> waitingNames?.let { accountDevicesWaitingSentence(read, it) } }
                 SettingsValue(
                     context = context,
                     title = stringResource(R.string.group_account_devices_title),
-                    value = stringResource(reason ?: R.string.group_account_devices_enabled),
+                    value = listOfNotNull(status, waiting).joinToString(" "),
                     modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_STATUS_TAG),
                     explanation = stringResource(R.string.group_account_devices_enable_detail),
                     leading = { SettingsLeadingIcon(R.drawable.ic_device) },

@@ -320,7 +320,7 @@ internal fun GroupDetailsOverviewLifecycle(
                         },
                         onDisbandRequested = { disbandConfirmOpen = true },
                     )
-                    groupAccountDevicesRows(accountDevicesReadiness, enabled = !mutationsBlocked) {
+                    groupAccountDevicesRows(accountDevicesReadiness, controller.waitingNames(), !mutationsBlocked) {
                         accountDevicesConfirmOpen = true
                     }
                 }

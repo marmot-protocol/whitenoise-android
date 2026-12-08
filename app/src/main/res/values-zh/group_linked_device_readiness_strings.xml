@@ -4,4 +4,8 @@
     <string name="group_linked_devices_block_update">有一台设备需要更新应用。</string>
     <string name="group_linked_devices_block_rejoin">有一台设备需要重新加入此聊天。</string>
     <string name="group_linked_devices_block_limit">此帐号在此聊天中的已关联设备过多。</string>
+    <string name="group_account_devices_waiting_for">正在等待%1$s。</string>
+    <plurals name="group_account_devices_waiting_others">
+        <item quantity="other">另外 %d 人</item>
+    </plurals>
 </resources>
