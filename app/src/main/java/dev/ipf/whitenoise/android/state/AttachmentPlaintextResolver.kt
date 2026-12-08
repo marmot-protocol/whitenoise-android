@@ -33,8 +33,10 @@ internal suspend fun resolveAttachmentCacheAvailability(
  * that declaration without being copied into a lease first. The lease is closed whether the copy completes, fails
  * or is cancelled. [onCacheMiss] admits caller-owned durable work only after every retained source misses.
  */
-// Byte budget, durable intent and miss-only admission are independent controls; useClosingOffMain closes the source.
-@Suppress("LongParameterList", "MissingUseCall")
+@Suppress(
+    "LongParameterList",
+    "MissingUseCall",
+) // Byte budget, durable intent and miss-only admission are independent; useClosingOffMain closes the source.
 internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
     request: AttachmentTransferRequest,
     reference: MediaAttachmentReferenceFfi,
