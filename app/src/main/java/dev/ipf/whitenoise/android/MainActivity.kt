@@ -675,10 +675,8 @@ class MainActivity : AppCompatActivity() {
                 hostId = appUnlockHostId.takeIf { reattachedSessionId != null },
             )
         reattachedSessionId?.let { sessionId -> traceAppUnlock(sessionId, "prompt-reattached") }
-        if (abandonedSession) {
-            appState.appLock.requestUnlock()
-            requestAppUnlock()
-        }
+        // The shell launches this request once Main can host the platform prompt.
+        if (abandonedSession) appState.appLock.requestUnlock()
     }
 
     private fun createAppUnlockPrompt(

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
@@ -43,6 +44,22 @@ class ShellAppLockLifetimeContractTest {
     val routeAudit = ShellRouteAuditRule()
 
     private val app = MountedContractApp(composeRule)
+
+    /** App Lock shields chats while the Main host is paused and presents authentication once that host resumes. */
+    @Test
+    fun platformUnlockWaitsForTheShellHostToResume() {
+        var launches = 0
+        app.withMountedApp(onRequestAppUnlock = { launches++ }) { fixture, _ ->
+            val scenario = composeRule.activityRule.scenario
+            scenario.moveToState(Lifecycle.State.STARTED)
+            app.lock(fixture.appState)
+            composeRule.runOnIdle { assertEquals(0, launches) }
+
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            app.awaitCondition { launches == 1 }
+            composeRule.runOnIdle { assertEquals(1, launches) }
+        }
+    }
 
     /**
      * Under the lock nothing of the open conversation is composed and its controller is detached. Unlocking

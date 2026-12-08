@@ -38,6 +38,7 @@ internal class MountedContractApp(
     /** Mounts the production root on its ready surface at a single-pane width and always releases its jobs. */
     fun withMountedApp(
         fixture: ReturnFixture = ReturnFixture(),
+        onRequestAppUnlock: () -> Unit = {},
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
         withGlobalSnapshotApply {
@@ -57,6 +58,7 @@ internal class MountedContractApp(
                                 mainShellStateHolder = holder,
                                 warmResumeTraceToken = 1,
                                 warmResumeEpoch = 1,
+                                onRequestAppUnlock = onRequestAppUnlock,
                             )
                         }
                     }
