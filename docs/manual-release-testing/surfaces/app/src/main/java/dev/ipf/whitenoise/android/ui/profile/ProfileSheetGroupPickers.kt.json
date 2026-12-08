@@ -21,6 +21,15 @@
         ]
       },
       {
+        "surface": "ProfileAddToGroupsAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
+        "anchor": "fun ProfileAddToGroupsAction(",
+        "test_ids": [
+          "ACC-008",
+          "GRP-034"
+        ]
+      },
+      {
         "surface": "ProfileGroupPickerPendingState",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
         "anchor": "fun ProfileGroupPickerPendingState(",

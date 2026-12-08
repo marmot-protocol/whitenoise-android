@@ -14,8 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -29,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -61,7 +60,7 @@ internal fun NewGroupRecipientContent(
     startingAs: StartingAccount? = null,
 ) {
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
-    var showSelectedFilter by rememberSaveable { mutableStateOf(false) }
+    var showSelectedFilter by rememberSelectedFilterState(selectedCount = selected.size, query = query.text.toString())
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
@@ -101,7 +100,7 @@ internal fun NewGroupRecipientContent(
                     WhiteNoiseSelectedFilter(
                         selectedCount = selected.size,
                         showingSelected = showingSelected,
-                        onShowSelected = { showSelectedFilter = it },
+                        onShowSelected = { query.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
                         tagPrefix = "new_group.filter",
                     )
                 }

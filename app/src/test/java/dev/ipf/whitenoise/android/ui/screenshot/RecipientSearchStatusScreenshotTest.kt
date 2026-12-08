@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.graphics.Color as AndroidColor
 
 /** Visual regression coverage for relationship and discovery copy in recipient search rows. */
 @RunWith(RobolectricTestRunner::class)

@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -76,12 +78,13 @@ private fun BlockedUsersGroup(
     onUnblock: (BlockedUserFfi) -> Unit,
 ) {
     val unblockExplanation = stringResource(R.string.explanation_privacy_blocked_unblock)
+    val unblockLabel = stringResource(R.string.profile_unblock)
     Column(Modifier.testTag("blocked_users.group")) {
         users.forEachIndexed { index, user ->
             val title = appState.chatMemberTitle(user.publicKey)
             PersonRow(
                 title = title,
-                subtitle = appState.shortNpub(user.publicKey).takeIf { it.isNotBlank() },
+                subtitle = appState.shortNpub(user.publicKey).takeIf { it.isNotBlank() && it != title },
                 avatarSeed = user.publicKey,
                 avatarUrl = appState.contactAvatarSource(user.publicKey),
                 avatarDomain = AvatarImageLoader.publicProfiles(),
@@ -95,8 +98,11 @@ private fun BlockedUsersGroup(
                     TextButton(
                         onClick = { onUnblock(user) },
                         enabled = busyUser == null,
-                        modifier = Modifier.testTag("blocked_users.unblock.${user.publicKey}"),
-                    ) { Text(stringResource(R.string.profile_unblock)) }
+                        modifier =
+                            Modifier
+                                .testTag("blocked_users.unblock.${user.publicKey}")
+                                .semantics { contentDescription = "$unblockLabel, $title" },
+                    ) { Text(unblockLabel) }
                 },
             )
         }

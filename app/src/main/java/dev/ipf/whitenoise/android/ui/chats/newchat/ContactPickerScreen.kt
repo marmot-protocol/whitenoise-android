@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
@@ -185,7 +186,12 @@ internal fun ContactPickerScreen(
     val selectedHexes = selected.map { it.accountIdHex.lowercase(Locale.ROOT) }.toSet()
     val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
-    var showSelectedFilter by remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf(false) }
+    var showSelectedFilter by rememberSelectedFilterState(
+        appState.activeAccountRef,
+        appState.runtimeGeneration,
+        selectedCount = selected.size,
+        query = query,
+    )
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
@@ -260,7 +266,7 @@ internal fun ContactPickerScreen(
             WhiteNoiseSelectedFilter(
                 selectedCount = selected.size,
                 showingSelected = showingSelected,
-                onShowSelected = { showSelectedFilter = it },
+                onShowSelected = { queryState.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
                 tagPrefix = "contact_picker.filter",
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
@@ -367,18 +373,7 @@ internal fun ContactPickerScreen(
                             !addressQuery && !candidate.isFollowing && candidate.searchProfile == null
                         val candidateNpub = appState.npubForDisplay(candidate.accountIdHex)
                         val keys = candidateKeyPlacement(candidate.displayName, candidateNpub, subtitleIsKey)
-                        val (profileModifier, profileClick) =
-                            rememberMeasuredControlClick { origin ->
-                                if (candidate.searchProfile != null) {
-                                    appState.presentDiscoveredProfile(
-                                        candidate.npub,
-                                        candidate.searchProfile,
-                                        origin = origin,
-                                    )
-                                } else {
-                                    appState.presentProfile(candidate.npub, origin = origin)
-                                }
-                            }
+                        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         PersonRow(
                             modifier = profileModifier,
                             index = index,
@@ -487,7 +482,9 @@ private fun LazyListScope.contactPickerSelectedRows(
         val npub = appState.npubForDisplay(hex)
         val name = selectedMemberDisplayName(member, appState)
         val keys = candidateKeyPlacement(name, npub, keySubtitle = true)
+        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
         PersonRow(
+            modifier = profileModifier,
             index = index,
             count = members.size,
             title = name,
@@ -502,7 +499,22 @@ private fun LazyListScope.contactPickerSelectedRows(
             selectionState = true,
             enabled = !busy,
             onClick = { onToggle(member) },
+            onLongClick = profileClick,
+            publicKeyCopyEnabled = !busy,
             avatarDomain = AvatarImageLoader.publicProfiles(),
         )
+    }
+}
+
+/** Long press that opens [candidate]'s profile, measured from the row so the profile opens from it. */
+@Composable
+private fun rememberCandidateProfileClick(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+) = rememberMeasuredControlClick { origin ->
+    if (candidate.searchProfile != null) {
+        appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
+    } else {
+        appState.presentProfile(candidate.npub, origin = origin)
     }
 }

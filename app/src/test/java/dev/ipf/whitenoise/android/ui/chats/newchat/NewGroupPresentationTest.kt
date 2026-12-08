@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import android.content.Context
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
@@ -97,6 +98,41 @@ class NewGroupPresentationTest {
         assertEquals(person.candidate, toggled)
         composeRule.onNodeWithTag("new_group.filter.all").performClick()
         composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertIsDisplayed()
+    }
+
+    /** Emptying the selection from Selected (N) returns to All for good, so the next pick keeps the whole list. */
+    @Test fun emptiedSelectionReturnsToAllForTheNextPick() {
+        val other = GroupCreationPerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
+        val people = listOf(person, other)
+        val selected = mutableStateListOf(person)
+        val query = TextFieldState()
+        val toggle = { candidate: RecipientSearch.Candidate ->
+            val picked = people.first { it.candidate == candidate }
+            if (!selected.remove(picked)) selected.add(picked)
+        }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NewGroupRecipientContent(
+                    query,
+                    people,
+                    selected.toList(),
+                    false,
+                    false,
+                    false,
+                    NewGroupRecipientActions({}, {}, {}, {}, {}, { toggle(it) }, { _, _ -> }),
+                    isValidNpub = { true },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("new_group.filter.selected").performClick()
+        composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").performClick()
+        composeRule.onNodeWithTag("new_group.filter.all").assertDoesNotExist()
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").performClick()
+        composeRule.onNodeWithTag("new_group.filter.all").assertIsSelected()
+        composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").assertIsDisplayed()
+        composeRule.onNodeWithTag("new_group.filter.selected").performClick()
+        query.edit { replace(0, length, "Gr") }
+        composeRule.onNodeWithTag("new_group.filter.all").assertIsSelected()
     }
 
     /** Partial network discovery keeps real available rows and exposes a retry action. */

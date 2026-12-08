@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Shield
@@ -114,9 +115,12 @@ internal fun ProfileAddToGroupsContent(
         remember(groups, groupTitleCopy) {
             groups.map { it to chatListItemDisplayTitle(it, appState, groupTitleCopy) }
         }
-    var showSelectedFilter by remember(appState.activeAccountRef, appState.runtimeGeneration, target.accountIdHex) {
-        mutableStateOf(false)
-    }
+    var showSelectedFilter by rememberSelectedFilterState(
+        appState.activeAccountRef,
+        appState.runtimeGeneration,
+        target.accountIdHex,
+        selectedCount = selected.size,
+    )
     // Selected (N) narrows the list to the picked groups; an emptied selection returns to the whole list.
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
     val onlyIds = selected.toSet().takeIf { showingSelected }

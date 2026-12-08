@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "ChatFolderSaveError",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "fun ChatFolderSaveError(",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
         "surface": "R.string.done",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
         "anchor": "R.string.done",

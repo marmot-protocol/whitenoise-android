@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,13 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -53,6 +58,8 @@ import dev.ipf.whitenoise.android.ui.settings.chatFolderDisplayName
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 
 /**
  * Add to folder as a bottom sheet: leading tri-state checkboxes over manual membership, New folder, and Done, which
@@ -104,17 +111,22 @@ internal fun ChatFolderPickerSheet(
     var failed by remember(session) { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheet, session)
+    // A swipe or Back ends the session as the sheet starts to hide, before Material reports the dismissal.
+    LaunchedEffect(sheet, session) {
+        snapshotFlow { sheet.targetValue }.dropWhile { it == SheetValue.Hidden }.first { it == SheetValue.Hidden }
+        session.dispose()
+    }
     // Closing ends the session first, so a save captured in the same frame cannot write.
     val close = {
         session.dispose()
         terminal.close { dismiss() }
     }
-    // Done with nothing changed just closes; otherwise it saves and stays open with the error if that fails.
+    // Done with nothing changed just closes; otherwise it saves once and stays open with the error if that fails.
     val done = {
         when {
-            !session.isCurrent() -> Unit
-            session.intents.isEmpty() -> close()
-            session.trySave() -> terminal.close { dismiss() }
+            !terminal.acceptsInput -> Unit
+            !session.isCurrent() || session.intents.isEmpty() -> close()
+            session.trySave() -> close()
             else -> failed = true
         }
     }
@@ -129,7 +141,6 @@ internal fun ChatFolderPickerSheet(
                 .heightIn(max = FolderPickerMaxHeight)
                 .fadingVerticalScroll(rememberScrollState()),
         ) {
-            if (failed) ChatFolderSaveError()
             folders.forEachIndexed { index, folder ->
                 val membership = account?.let { store.membershipFor(it, folder.id) }.orEmpty()
                 val state =
@@ -142,7 +153,10 @@ internal fun ChatFolderPickerSheet(
                     index = index,
                     count = folders.size,
                     tag = "chat.folderChoice.${folder.id}",
-                    onToggle = { session.choose(folder.id, state != ToggleableState.On) },
+                    onToggle = {
+                        failed = false
+                        session.choose(folder.id, state != ToggleableState.On)
+                    },
                 )
             }
             TextButton(
@@ -158,6 +172,7 @@ internal fun ChatFolderPickerSheet(
                 Text(stringResource(R.string.chat_folder_new), Modifier.weight(1f))
             }
         }
+        if (failed) ChatFolderSaveError()
         WhiteNoiseButton(
             onClick = done,
             modifier =
@@ -185,7 +200,10 @@ private fun ChatFolderSaveError() {
     Text(
         stringResource(R.string.folder_save_failed),
         color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related),
+        modifier =
+            Modifier
+                .padding(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related)
+                .semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

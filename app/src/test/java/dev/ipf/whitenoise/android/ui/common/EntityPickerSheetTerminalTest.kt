@@ -126,7 +126,7 @@ class EntityPickerSheetTerminalTest {
                 .action!!
         rule.mainClock.autoAdvance = false
         if (action == "Done") {
-            rule.onNodeWithText("Done").performClick()
+            rule.onNodeWithText("Done", substring = true).performClick()
         } else {
             rule.onNodeWithTag("sheet.header").assertExists()
             rule
