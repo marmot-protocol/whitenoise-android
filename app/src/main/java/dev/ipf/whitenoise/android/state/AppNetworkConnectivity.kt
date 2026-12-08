@@ -19,7 +19,10 @@ import kotlinx.coroutines.launch
 
 private const val USABLE_INTERNET_SETTLE_MILLIS = 750L
 
-/** Callbacks [AppNetworkConnectivity] needs from the process-wide app state. */
+/**
+ * Callbacks [AppNetworkConnectivity] needs from the process-wide app state.
+ * Permission and recovery callbacks run under the snapshot lock and must enqueue work without blocking.
+ */
 internal interface AppNetworkConnectivityHost {
     val appInForeground: Boolean
 

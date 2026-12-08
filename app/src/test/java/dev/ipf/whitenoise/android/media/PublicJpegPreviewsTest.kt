@@ -37,6 +37,7 @@ import java.security.MessageDigest
 class PublicJpegPreviewsTest {
     private val digest = "ab".repeat(32)
 
+    /** Direct JPEG previews require both validation and unmetered Wi-Fi. */
     @Test
     fun wifiRequiresValidatedInternetAndRejectsMeteredNetworks() {
         val account = testAccount("alice", "aa".repeat(32))
@@ -51,7 +52,7 @@ class PublicJpegPreviewsTest {
         state.network.activeNetworkTypesSnapshot =
             setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
         assertFalse(state.publicJpegPreviewNetworkAllowed())
-        tracker.remove(1L)
+        tracker.update(1L, available = false)
         assertFalse(state.publicJpegPreviewNetworkAllowed())
     }
 
