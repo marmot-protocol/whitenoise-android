@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
+import dev.ipf.whitenoise.android.ui.conversation.returnToLatestUnderGuard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 
@@ -519,6 +520,10 @@ internal suspend fun ConversationController.reportVisibleMessage(
  */
 suspend fun ConversationController.returnToLatestWindow(stillWanted: () -> Boolean = { true }): Boolean {
     val subscription = timelineSubscription ?: return false
-    timelineSubscriptionActiveCallMutex.withLock { stillWanted() && returnToLatestOn(subscription) }
-    return !hasMoreAfterTimeline
+    return returnToLatestUnderGuard(
+        guard = timelineSubscriptionActiveCallMutex,
+        stillWanted = stillWanted,
+        hasMoreAfter = { hasMoreAfterTimeline },
+        returnOn = { returnToLatestOn(subscription) },
+    )
 }

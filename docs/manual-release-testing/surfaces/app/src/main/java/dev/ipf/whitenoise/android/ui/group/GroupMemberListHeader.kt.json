@@ -1,0 +1,98 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupMemberListHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "fun GroupMemberListHeader(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "GroupMemberSearchFieldSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "fun GroupMemberSearchFieldSlot(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-027"
+        ]
+      },
+      {
+        "surface": "GroupMemberSearchStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "fun GroupMemberSearchStatus(",
+        "test_ids": [
+          "GRP-027",
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "Existing member decoder retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "GRP-027"
+        ]
+      },
+      {
+        "surface": "Accessible local member resolution progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.recipient_preview_resolving",
+        "test_ids": [
+          "GRP-027"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:no_matches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.no_matches",
+        "test_ids": [
+          "GRP-001",
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "string:search_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.search_members",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.members",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.no_matches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.no_matches",
+        "test_ids": [
+          "GRP-001",
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.search_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.search_members",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
