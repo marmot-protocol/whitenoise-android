@@ -500,19 +500,18 @@ class MainActivity : AppCompatActivity() {
             activityClass = warmResumeLifecycleClass,
         )
         if (::appState.isInitialized) {
-            foregroundHostReady.replace(
-                appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY),
-            )
+            foregroundHostReady.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY))
             // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
             // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
             if (!appState.appInForeground) {
                 foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
+                // A restored camera can start before AppState exists. Resolve lock for Main before its first frame.
+                appState.setAppInForeground(foreground = true, dismissRetainedVisibleConversation = false)
             }
             // A warm process already has usable local content and may not recompose merely because
             // the Activity restarted, so settle directly at the lifecycle boundary in that case.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }
 

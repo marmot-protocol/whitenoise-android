@@ -25,7 +25,7 @@ internal suspend fun AttachmentTransferLedger.admitPromotedWorker(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: IllegalStateException) {
-        Log.w("AttachmentDownloadWork", "attachment_foreground_unavailable type=${failure.javaClass.simpleName}")
+        Log.w("DMAttachmentWorker", "attachment_foreground_unavailable type=${failure.javaClass.simpleName}")
         return null
     }
     return begin(jobId, AttachmentTransferOwner.WorkManager, attempt)

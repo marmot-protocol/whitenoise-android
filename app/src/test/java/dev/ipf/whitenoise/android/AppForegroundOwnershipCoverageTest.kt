@@ -16,7 +16,21 @@ class AppForegroundOwnershipCoverageTest {
         assertTrue("it is MainActivity || it is ConversationCameraActivity" in owner)
         assertTrue("state.setAppInForeground(" in owner)
         assertFalse("setAppInForeground(" in activity.functionBody("onStop"))
-        assertFalse("setAppInForeground(" in activity.functionBody("onStart"))
+    }
+
+    /** Main restores an edge lost before AppState exists and makes its lock decision before releasing FLAG_SECURE. */
+    @Test
+    fun mainReconcilesForegroundBeforeResumingWhenCameraWasRestoredFirst() {
+        val activity = source("MainActivity.kt")
+        val start = activity.functionBody("onStart")
+        val resume = activity.functionBody("onResume")
+        val guard = "if (!appState.appInForeground) {"
+        val guardStart = start.indexOf(guard)
+        assertTrue("Main must recover a foreground edge when AppState is still backgrounded", guardStart >= 0)
+        val transition = start.kotlinBlockFrom(guardStart + guard.lastIndex, "Main activity foreground")
+        assertTrue("setAppInForeground(foreground = true, dismissRetainedVisibleConversation = false)" in transition)
+        assertFalse("appLockBackgroundSecureFlag.releaseUnless(" in start)
+        assertTrue("appLockBackgroundSecureFlag.releaseUnless(" in resume)
     }
 
     /** Transfer workers use the started-activity decision before setting foreground and taking a ledger token. */

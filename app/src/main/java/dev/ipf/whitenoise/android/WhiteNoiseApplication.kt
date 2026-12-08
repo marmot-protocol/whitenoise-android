@@ -122,7 +122,7 @@ open class WhiteNoiseApplication :
         AppForegroundActivities(
             tracks = { it is MainActivity || it is ConversationCameraActivity },
             onChanged = { activity, foreground ->
-                initializedAppState()?.let { state ->
+                initializedAppState()?.takeIf { it.appInForeground != foreground }?.let { state ->
                     if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
                     state.setAppInForeground(foreground, dismissRetainedVisibleConversation = false)
                 }
