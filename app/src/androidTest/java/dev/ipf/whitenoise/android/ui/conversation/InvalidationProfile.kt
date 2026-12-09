@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.runtime.DerivedState
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.RecomposeScope
 import androidx.compose.runtime.Recomposer
@@ -133,7 +132,6 @@ internal class InvalidationProfile(
 
     private fun Any.kind(): String =
         when (this) {
-            is DerivedState<*> -> "derived<${currentRecord.currentValue?.javaClass?.simpleName}>"
             is State<*> -> "${javaClass.simpleName}<${value?.javaClass?.simpleName}>"
             else -> javaClass.simpleName
         }
