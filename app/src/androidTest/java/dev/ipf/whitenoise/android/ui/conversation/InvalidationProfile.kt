@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.DerivedState
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.RecomposeScope
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.StateObject
 import androidx.compose.runtime.tooling.CompositionObserver
 import androidx.compose.runtime.tooling.CompositionObserverHandle
@@ -29,6 +31,7 @@ internal class InvalidationProfile(
     private val pendingCauses = IdentityHashMap<Any, MutableList<Any>>()
     private val enters = IdentityHashMap<Any, Int>()
     private val causedEnters = ArrayList<Pair<Any, List<Any>>>()
+    private val seenDerived = HashMap<Pair<Any, Any>, Any?>()
     private val handles = ArrayList<CompositionObserverHandle>()
 
     private val observer =
@@ -38,7 +41,8 @@ internal class InvalidationProfile(
             override fun onScopeEnter(scope: RecomposeScope) {
                 synchronized(lock) {
                     enters[scope] = (enters[scope] ?: 0) + 1
-                    causedEnters += scope to (pendingCauses.remove(scope) ?: emptyList())
+                    val causes = pendingCauses.remove(scope)?.map { heldOrChanged(scope, it) }
+                    causedEnters += scope to (causes ?: emptyList())
                     if (scope in scopeNames) return
                 }
                 // The innermost app frame is the composable whose restart group just opened. A library composable
@@ -52,6 +56,10 @@ internal class InvalidationProfile(
                 scope: RecomposeScope,
                 value: Any,
             ) {
+                if (value is DerivedState<*>) {
+                    val current = Snapshot.withoutReadObservation { value.value }
+                    synchronized(lock) { seenDerived[scope to value] = current }
+                }
                 // Claim the name before anything else runs, so no nested read of the same state re-enters here.
                 val unnamed =
                     synchronized(lock) {
@@ -89,6 +97,20 @@ internal class InvalidationProfile(
 
             override fun onScopeDisposed(scope: RecomposeScope) = Unit
         }
+
+    /**
+     * A derived state whose value held since the scope last read it did not make the scope run, so it is marked held:
+     * the scope ran for another reason, such as its parent recomposing.
+     */
+    private fun heldOrChanged(
+        scope: Any,
+        state: Any,
+    ): Any {
+        if (state !is DerivedState<*>) return state
+        val current = Snapshot.withoutReadObservation { state.value }
+        val key = scope to state
+        return if (key in seenDerived && seenDerived[key] == current) Held(state) else state
+    }
 
     private val registration =
         recomposer.observe(
@@ -154,7 +176,7 @@ internal class InvalidationProfile(
             val causes =
                 causedEnters
                     .groupingBy { (scope, states) ->
-                        val pending = states.map { "${stateNames[it] ?: "?"} ${it.kind()}" }.distinct().sorted()
+                        val pending = states.map(::describe).distinct().sorted()
                         "${scopeNames[scope] ?: "?"} <= ${pending.ifEmpty { listOf("first or parent") }}"
                     }.eachCount()
             listOf(
@@ -164,6 +186,11 @@ internal class InvalidationProfile(
                 "causes=" + causes.top(top),
             )
         }
+
+    private fun describe(state: Any): String {
+        if (state is Held) return "held ${describe(state.state)}"
+        return "${stateNames[state] ?: "?"} ${state.kind()}"
+    }
 
     private fun Map<String, Int>.top(top: Int): String {
         val sorted = entries.sortedByDescending { it.value }
@@ -194,6 +221,11 @@ private fun isLibraryFrame(frame: StackTraceElement) =
         !frame.className.startsWith("androidx.collection.") &&
         !frame.className.startsWith("androidx.compose.ui.platform.AndroidUi") &&
         !frame.className.contains("InvalidationProfile")
+
+/** A pending derived state whose value had not changed when its scope ran. */
+private class Held(
+    val state: Any,
+)
 
 private val EXPLICIT = Any()
 private const val APP_PACKAGE = "dev.ipf.whitenoise.android."
