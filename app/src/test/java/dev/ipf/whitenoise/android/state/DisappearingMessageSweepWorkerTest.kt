@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
@@ -22,12 +24,14 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 private typealias SweepOverride = PerformDisappearingMessageSweep
@@ -96,6 +100,23 @@ class DisappearingMessageSweepWorkerTest {
             runCurrent()
             assertNotEquals(previous.id, activeWork().single().id)
         }
+
+    /** Applies low-battery deferral to the persisted job while keeping its scheduled identity. */
+    @Test
+    fun existingSweepGetsTheBatteryConstraint() {
+        val manager = WorkManager.getInstance(appContext)
+        val previous = PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(1, TimeUnit.HOURS).build()
+        manager
+            .enqueueUniquePeriodicWork("disappearing_message_sweep", ExistingPeriodicWorkPolicy.KEEP, previous)
+            .result
+            .get()
+
+        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
+
+        val updated = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
+        assertEquals(previous.id, updated.id)
+        assertTrue(updated.constraints.requiresBatteryNotLow())
+    }
 
     /** A failed read after a signed-in inventory is unknown, so it must not cancel the armed job. */
     @OptIn(ExperimentalCoroutinesApi::class)
