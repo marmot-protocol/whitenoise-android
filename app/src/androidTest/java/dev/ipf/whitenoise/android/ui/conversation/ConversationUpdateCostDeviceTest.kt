@@ -75,7 +75,14 @@ class ConversationUpdateCostDeviceTest {
         block: () -> T,
     ): T {
         if (!profile) return block()
-        if (profileMode == "invalidations") return invalidationsProfiled(case, block)
+        return if (profileMode == "invalidations") invalidationsProfiled(case, block) else sampled(case, block)
+    }
+
+    /** Samples the main thread, and with "true" also times composable bodies. */
+    private fun <T> sampled(
+        case: String,
+        block: () -> T,
+    ): T {
         val sampler = MainThreadSampler()
         val compositions = if (profileMode == "true") CompositionProfile() else null
         val result =

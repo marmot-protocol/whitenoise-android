@@ -50,6 +50,21 @@ internal class MainThreadSampler(
                 "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"
             },
         )
+        recordComposition(stack)
+        recordApplyAndDraw(stack)
+        // The screen body is one large function; its innermost frame names the call that spent the time.
+        stack
+            .firstOrNull { it.className.endsWith(SCREEN_FILE) && it.methodName == SCREEN_BODY }
+            ?.let { screenLines.bump("${SCREEN_BODY}:${it.lineNumber}") }
+        stack
+            .filter { it.className.startsWith(APP) }
+            .map { "${it.className.removePrefix(APP)}.${it.methodName}" }
+            .toSet()
+            .forEach { inclusiveApp.bump(it) }
+    }
+
+    /** The scope each recomposition sample ran in, and the app code that read each derived state being recomputed. */
+    private fun recordComposition(stack: Array<StackTraceElement>) {
         val scope = stack.indexOfFirst { it.className.endsWith("RecomposeScopeImpl") && it.methodName == "compose" }
         if (scope > 0) {
             val callee = stack[scope - 1].key()
@@ -64,6 +79,10 @@ internal class MainThreadSampler(
             val reader = (derived + 1 until stack.size).firstOrNull { stack[it].className.startsWith(APP) }
             derivedReaders.bump(reader?.let { stack[it].key() } ?: stack.getOrNull(derived + 1)?.key().orEmpty())
         }
+    }
+
+    /** The snapshot apply observers and draw modifier nodes that a sample was inside. */
+    private fun recordApplyAndDraw(stack: Array<StackTraceElement>) {
         // Snapshot apply notifications run every observer; the frames inside name the observers that cost the time.
         val apply = stack.indexOfLast { it.methodName == "advanceGlobalSnapshot" }
         if (apply > 0) {
@@ -81,15 +100,6 @@ internal class MainThreadSampler(
                 .toSet()
                 .forEach { drawNodes.bump(it) }
         }
-        // The screen body is one large function; its innermost frame names the call that spent the time.
-        stack
-            .firstOrNull { it.className.endsWith(SCREEN_FILE) && it.methodName == SCREEN_BODY }
-            ?.let { screenLines.bump("${SCREEN_BODY}:${it.lineNumber}") }
-        stack
-            .filter { it.className.startsWith(APP) }
-            .map { "${it.className.removePrefix(APP)}.${it.methodName}" }
-            .toSet()
-            .forEach { inclusiveApp.bump(it) }
     }
 
     /** Stops sampling and waits for the sampler thread, so [summary] reads final counts. */

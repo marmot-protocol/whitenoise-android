@@ -182,7 +182,10 @@ internal class InvalidationProfile(
 }
 
 /** An app frame outside this profiler, which sits on every stack it captures. */
-private fun isAppFrame(frame: StackTraceElement) = frame.className.startsWith(APP) && !frame.className.contains("InvalidationProfile")
+private fun isAppFrame(frame: StackTraceElement): Boolean {
+    val name = frame.className
+    return name.startsWith(APP) && !name.contains("InvalidationProfile")
+}
 
 /** A frame of library UI code, outside the runtime that drives every recomposition and the platform beneath it. */
 private fun isLibraryFrame(frame: StackTraceElement) =

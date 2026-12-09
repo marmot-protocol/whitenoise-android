@@ -180,17 +180,18 @@ internal class ConversationTimelineViewport(
     val readingBoundsInWindow: Rect?
         get() = readingBounds.value
 
-    private val readingBounds = derivedStateOf(::currentReadingBoundsInWindow)
+    private val readingBounds = derivedStateOf { currentReadingBoundsInWindow }
 
     /**
      * [readingBoundsInWindow] computed now, for row placement callbacks that read it without observing it. Every
      * row's callback runs on every scroll frame, after list writes that make the derived state re-check each of its
      * inputs, which costs more than computing the band directly.
      */
-    fun currentReadingBoundsInWindow(): Rect? =
-        paintBoundsInWindow?.let { bounds ->
-            bounds.copy(bottom = (bounds.top + readingHeightPx()).coerceAtMost(bounds.bottom))
-        }
+    val currentReadingBoundsInWindow: Rect?
+        get() =
+            paintBoundsInWindow?.let { bounds ->
+                bounds.copy(bottom = (bounds.top + readingHeightPx()).coerceAtMost(bounds.bottom))
+            }
 
     /** The transcript's edge mask, published by the modifier that paints it over these paint bounds. */
     val edgeFade = TranscriptEdgeFadeGeometry()
@@ -382,7 +383,7 @@ private class TimelineReadingExposureNode(
         row.top = coordinates.positionInWindow().y
         row.bottom = row.top + coordinates.size.height
         row.placed = true
-        if (isAttached) expose(Snapshot.withoutReadObservation { viewport.currentReadingBoundsInWindow() })
+        if (isAttached) expose(Snapshot.withoutReadObservation { viewport.currentReadingBoundsInWindow })
     }
 
     /** The band moved, so the row's exposure may have changed without the row moving. */
