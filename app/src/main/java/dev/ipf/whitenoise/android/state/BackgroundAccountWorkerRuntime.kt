@@ -54,7 +54,9 @@ internal class BackgroundAccountWorkerRuntime(
             return if (eligible) work() else skipped
         } finally {
             // Cancellation at the return from IO can suppress the eligibility result, but the borrowed offer is owned.
-            borrowed?.let { release(it) }
+            borrowed?.let { offer ->
+                withContext(NonCancellable) { release(offer) }
+            }
         }
     }
 
@@ -72,7 +74,7 @@ internal class BackgroundAccountWorkerRuntime(
 
     /** Releases only this visit's share of its offer. Bootstrap owns the client once it takes the offer. */
     private suspend fun release(offer: Offer) =
-        withContext(Dispatchers.IO + NonCancellable) {
+        withContext(Dispatchers.IO) {
             MarmotClientRootGate.withLease {
                 offer.visits -= 1
                 if (offered === offer && offer.visits == 0) {
