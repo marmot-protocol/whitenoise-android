@@ -224,24 +224,10 @@ internal fun isConversationItemTopAligned(
 }
 
 /**
- * Scroll-backed near-bottom flag for the conversation timeline. Keyed on the
- * rendered timeline size so async hydration cannot capture an initial zero in
- * the derived-state closure (issue #1253).
- */
-@Composable
-internal fun rememberConversationNearBottom(
-    listState: LazyListState,
-    renderedTimelineSize: Int,
-    trailingRowCount: Int = 0,
-    timelineViewport: ConversationTimelineViewport? = null,
-): Boolean {
-    val state = rememberConversationNearBottomState(listState, renderedTimelineSize, trailingRowCount, timelineViewport)
-    return state.value
-}
-
-/**
- * The near-bottom flag as state, so the screen can hand it to the controls that show it without reading it: a
- * scroll across the newest edge then recomposes those controls, not the whole conversation.
+ * Scroll-backed near-bottom flag for the conversation timeline, as state, so the screen can hand it to the controls
+ * that show it without reading it: a scroll across the newest edge then recomposes those controls, not the whole
+ * conversation. Keyed on the rendered timeline size so async hydration cannot capture an initial zero in the
+ * derived-state closure (issue #1253).
  */
 @Composable
 internal fun rememberConversationNearBottomState(

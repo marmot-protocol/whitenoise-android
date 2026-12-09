@@ -56,7 +56,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         probe.listState = listState
         probe.coordinator = coordinator
         probe.scope = rememberCoroutineScope()
-        val nearBottom = rememberConversationNearBottom(listState, renderedTimelineSize = probe.rows.size)
+        val nearBottom = rememberConversationNearBottomState(listState, renderedTimelineSize = probe.rows.size).value
         val visible =
             conversationJumpToNewestVisible(
                 nearBottom = nearBottom,
