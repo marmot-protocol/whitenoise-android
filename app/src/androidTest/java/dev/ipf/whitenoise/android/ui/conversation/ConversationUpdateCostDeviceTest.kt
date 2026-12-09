@@ -12,6 +12,8 @@ import android.view.MotionEvent
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -61,7 +63,8 @@ class ConversationUpdateCostDeviceTest {
     // "true" samples the main thread and times composable bodies; "sampler" samples only, without the tracer's own
     // per-body cost skewing the stacks.
     private val profileMode = arguments.getString("update_cost_profile")
-    private val profile = profileMode == "true" || profileMode == "sampler"
+    private val profile = profileMode == "true" || profileMode == "sampler" || profileMode == "invalidations"
+    private var fixtureRoots: Map<String, Any> = emptyMap()
 
     /**
      * Runs [block] under the opt-in profilers and reports what they saw for [case]. The composition tracer is removed
@@ -72,6 +75,7 @@ class ConversationUpdateCostDeviceTest {
         block: () -> T,
     ): T {
         if (!profile) return block()
+        if (profileMode == "invalidations") return invalidationsProfiled(case, block)
         val sampler = MainThreadSampler()
         val compositions = if (profileMode == "true") CompositionProfile() else null
         val result =
@@ -83,6 +87,27 @@ class ConversationUpdateCostDeviceTest {
             }
         sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
         compositions?.summary()?.forEachIndexed { index, line -> report("${case}_compose$index", line) }
+        return result
+    }
+
+    /** Names which state invalidated which scope; its read hooks skew timing, so it runs without the sampler. */
+    private fun <T> invalidationsProfiled(
+        case: String,
+        block: () -> T,
+    ): T {
+        lateinit var invalidations: InvalidationProfile
+        instrumentation.runOnMainSync {
+            val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+            val recomposer = content.findViewTreeCompositionContext() as Recomposer
+            invalidations = InvalidationProfile(recomposer, fixtureRoots)
+        }
+        val result =
+            try {
+                block()
+            } finally {
+                instrumentation.runOnMainSync { invalidations.close() }
+            }
+        invalidations.summary().forEachIndexed { index, line -> report("${case}_invalidations$index", line) }
         return result
     }
 
@@ -186,6 +211,7 @@ class ConversationUpdateCostDeviceTest {
             )
         try {
             fixture.awaitLoaded()
+            fixtureRoots = mapOf("controller" to fixture.controller, "appState" to fixture.appState)
             // A plain activity keeps Compose on the real frame clock; a compose test rule's clock stops between its
             // own calls, so nothing would recompose or draw while the test thread sleeps or swipes.
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->

@@ -1,0 +1,144 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.runtime.DerivedState
+import androidx.compose.runtime.ExperimentalComposeRuntimeApi
+import androidx.compose.runtime.RecomposeScope
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshots.StateObject
+import androidx.compose.runtime.tooling.CompositionObserver
+import androidx.compose.runtime.tooling.CompositionObserverHandle
+import androidx.compose.runtime.tooling.CompositionRegistrationObserver
+import androidx.compose.runtime.tooling.ObservableComposition
+import androidx.compose.runtime.tooling.observe
+import java.lang.reflect.Modifier
+import java.util.IdentityHashMap
+
+/**
+ * Counts which state object invalidated which recompose scope while open. Scopes are named by the composable that
+ * owns them and states by the field holding them in [roots], or else by the first app line that read them.
+ */
+@OptIn(ExperimentalComposeRuntimeApi::class)
+internal class InvalidationProfile(
+    recomposer: Recomposer,
+    roots: Map<String, Any>,
+) : AutoCloseable {
+    private val lock = Any()
+    private val counts = HashMap<Pair<Any, Any>, Int>()
+    private val stateNames = IdentityHashMap<Any, String>()
+    private val scopeNames = IdentityHashMap<Any, String>()
+    private val pendingScopes = IdentityHashMap<Any, Boolean>()
+    private val handles = ArrayList<CompositionObserverHandle>()
+
+    private val observer =
+        object : CompositionObserver {
+            override fun onBeginComposition(composition: ObservableComposition) = Unit
+
+            override fun onScopeEnter(scope: RecomposeScope) {
+                synchronized(lock) {
+                    if (pendingScopes.remove(scope) == null) return
+                }
+                // The innermost app frame is the composable whose restart group just opened.
+                val owner = Thread.currentThread().stackTrace.firstOrNull { it.className.startsWith(APP) }
+                synchronized(lock) { scopeNames[scope] = owner?.short() ?: "?" }
+            }
+
+            override fun onReadInScope(
+                scope: RecomposeScope,
+                value: Any,
+            ) {
+                val unnamed = synchronized(lock) { value in stateNames && stateNames[value] == null }
+                if (!unnamed) return
+                val reader = Thread.currentThread().stackTrace.firstOrNull { it.className.startsWith(APP) }
+                synchronized(lock) { stateNames[value] = "read@" + (reader?.short() ?: "?") + " " + value.kind() }
+            }
+
+            override fun onScopeExit(scope: RecomposeScope) = Unit
+
+            override fun onEndComposition(composition: ObservableComposition) = Unit
+
+            override fun onScopeInvalidated(
+                scope: RecomposeScope,
+                value: Any?,
+            ) {
+                val state = value ?: EXPLICIT
+                synchronized(lock) {
+                    if (scope !in scopeNames) pendingScopes[scope] = true
+                    if (state !in stateNames) stateNames[state] = null
+                    val key = scope to state
+                    counts[key] = (counts[key] ?: 0) + 1
+                }
+            }
+
+            override fun onScopeDisposed(scope: RecomposeScope) = Unit
+        }
+
+    private val registration =
+        recomposer.observe(
+            object : CompositionRegistrationObserver {
+                override fun onCompositionRegistered(composition: ObservableComposition) {
+                    synchronized(lock) { handles += composition.setObserver(observer) }
+                }
+
+                override fun onCompositionUnregistered(composition: ObservableComposition) = Unit
+            },
+        )
+
+    init {
+        stateNames[EXPLICIT] = "explicit invalidate"
+        roots.forEach { (name, root) -> nameStates(name, root, depth = 2) }
+    }
+
+    private fun nameStates(
+        path: String,
+        holder: Any,
+        depth: Int,
+    ) {
+        var type: Class<*>? = holder.javaClass
+        while (type != null && type != Any::class.java) {
+            type.declaredFields.forEach { field ->
+                if (Modifier.isStatic(field.modifiers)) return@forEach
+                val value =
+                    runCatching {
+                        field.isAccessible = true
+                        field.get(holder)
+                    }.getOrNull() ?: return@forEach
+                val name = "$path.${field.name.removeSuffix("\$delegate")}"
+                if (value is StateObject) {
+                    stateNames.putIfAbsent(value, name)
+                } else if (depth > 0 && value.javaClass.name.startsWith(APP_PACKAGE)) {
+                    nameStates(name, value, depth - 1)
+                }
+            }
+            type = type.superclass
+        }
+    }
+
+    override fun close() {
+        registration.dispose()
+        synchronized(lock) { handles.forEach { it.dispose() } }
+    }
+
+    /** The [top] scope and state pairs by invalidation count. */
+    fun summary(top: Int = 40): List<String> =
+        synchronized(lock) {
+            val rows =
+                counts.entries.sortedByDescending { it.value }.take(top).joinToString(" | ") { (key, count) ->
+                    "$count ${scopeNames[key.first] ?: "?"} <= ${stateNames[key.second] ?: key.second.kind()}"
+                }
+            listOf("invalidations=${counts.values.sum()}", "pairs=$rows")
+        }
+
+    private fun StackTraceElement.short() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
+
+    private fun Any.kind(): String =
+        when (this) {
+            is DerivedState<*> -> "derived<${currentRecord.currentValue?.javaClass?.simpleName}>"
+            is State<*> -> "${javaClass.simpleName}<${value?.javaClass?.simpleName}>"
+            else -> javaClass.simpleName
+        }
+}
+
+private val EXPLICIT = Any()
+private const val APP_PACKAGE = "dev.ipf.whitenoise.android."
+private const val APP = "dev.ipf.whitenoise.android.ui."

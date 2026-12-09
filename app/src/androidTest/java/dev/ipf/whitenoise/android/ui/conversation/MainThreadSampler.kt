@@ -19,6 +19,8 @@ internal class MainThreadSampler(
     private val recomposed = HashMap<String, Int>()
     private val derivedReaders = HashMap<String, Int>()
     private val screenLines = HashMap<String, Int>()
+    private val applyObservers = HashMap<String, Int>()
+    private val drawNodes = HashMap<String, Int>()
     private var samples = 0
 
     @Volatile private var running = true
@@ -62,6 +64,23 @@ internal class MainThreadSampler(
             val reader = (derived + 1 until stack.size).firstOrNull { stack[it].className.startsWith(APP) }
             derivedReaders.bump(reader?.let { stack[it].key() } ?: stack.getOrNull(derived + 1)?.key().orEmpty())
         }
+        // Snapshot apply notifications run every observer; the frames inside name the observers that cost the time.
+        val apply = stack.indexOfLast { it.methodName == "advanceGlobalSnapshot" }
+        if (apply > 0) {
+            applyObservers.bump(
+                (apply - 1 downTo maxOf(0, apply - APPLY_DEPTH)).joinToString(" > ") {
+                    "${stack[it].className.substringAfterLast('.')}.${stack[it].methodName}"
+                },
+            )
+        }
+        // Inclusive draw time per draw modifier node class, for samples inside the view draw pass.
+        if (stack.any { it.methodName == "performDraw" && it.className.endsWith("ViewRootImpl") }) {
+            stack
+                .filter { it.methodName == "draw" && !it.className.startsWith("android.") }
+                .map { it.className.substringAfterLast('.') }
+                .toSet()
+                .forEach { drawNodes.bump(it) }
+        }
         // The screen body is one large function; its innermost frame names the call that spent the time.
         stack
             .firstOrNull { it.className.endsWith(SCREEN_FILE) && it.methodName == SCREEN_BODY }
@@ -92,6 +111,8 @@ internal class MainThreadSampler(
             "recomposed=" + recomposed.top(top + 15),
             "derived_readers=" + derivedReaders.top(top),
             "screen_lines=" + screenLines.top(top),
+            "apply_observers=" + applyObservers.top(top),
+            "draw_nodes=" + drawNodes.top(top + 15),
         )
 
     private fun StackTraceElement.key() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
@@ -107,6 +128,7 @@ internal class MainThreadSampler(
 }
 
 private const val CHAIN = 5
+private const val APPLY_DEPTH = 4
 private const val APP = "dev.ipf.whitenoise.android."
 private const val SCREEN_FILE = ".ui.conversation.ConversationScreenKt"
 private const val SCREEN_BODY = "ConversationScreen"
