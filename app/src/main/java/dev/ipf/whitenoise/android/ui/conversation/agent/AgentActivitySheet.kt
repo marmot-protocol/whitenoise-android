@@ -49,20 +49,22 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
-    // The entry keeps naming the agents it last saw while the viewport moves past their rows.
+    // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
-    if (windowAgents.isNotEmpty()) SideEffect { agents.value = windowAgents.distinct() }
+    val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
+    if (seen != agents.value) SideEffect { agents.value = seen }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val progress = rememberAgentRequestProgress(controller)
+    val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
     return remember(controller, showShortcut) {
-        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress)
+        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress, target)
     }
 }
 
@@ -75,6 +77,8 @@ internal class ConversationAgentActivity(
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
     val requestProgress: AgentRequestProgress,
+    /** The agent the viewer's messages go to, picked in the composer's agent menu. */
+    val messageTarget: AgentMessageTarget = AgentMessageTarget(),
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 

@@ -10,7 +10,11 @@ name: groups-members
     id: "chat_info.list"
 - scrollUntilVisible:
     element:
-      id: "chat_info.members"
+      text: "You"
+    direction: DOWN
+- assertVisible: "You"
+- scrollUntilVisible:
+    element:
+      text: "Maestro Bob"
     direction: DOWN
 - assertVisible: "Maestro Bob"
-- assertVisible: "You"

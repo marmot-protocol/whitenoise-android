@@ -110,10 +110,10 @@ internal fun WhiteNoiseAppState.releaseCaptureTarget(
 }
 
 /**
- * Stops both capture owners and durably retires the removed chat's voice directory after native confirmation, with
- * every journal write, rename and delete on the IO dispatcher. Must start on the main thread, so the in-memory release
- * and the recovery fence land before the first suspension. Once started it finishes even if the caller is cancelled,
- * so no fence or purge is left half applied.
+ * Forgets the removed chat's outgoing drafts, stops both capture owners and durably retires its voice directory after
+ * native confirmation, with every journal write, rename and delete on the IO dispatcher. Must start on the main
+ * thread, so the in-memory release and the recovery fence land before the first suspension. Once started it finishes
+ * even if the caller is cancelled, so no fence or purge is left half applied.
  */
 internal suspend fun WhiteNoiseAppState.retireCaptureTarget(
     account: String,
@@ -121,6 +121,7 @@ internal suspend fun WhiteNoiseAppState.retireCaptureTarget(
 ): Boolean =
     withContext(NonCancellable) {
         val key = VoiceNoteKey(account, groupIdHex)
+        outgoingDrafts.forgetConversation(account, groupIdHex)
         conversationDictation.onTargetRemoved(account, groupIdHex)
         var staged: VoiceDraftEvictionCleanup.Request? = null
         var journaled = false

@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import android.content.Context
-import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +31,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -68,25 +65,18 @@ class ChatListContinuityAndroidTest {
     private var search by mutableStateOf(GlobalSearchState())
     private var mounted by mutableStateOf(true)
     private var opens = 0
-    private var previousAnimationScale: String? = null
+    private lateinit var settings: ChatListDeviceSettings
     private val account = "continuity-emulator"
     private val firstRow = "c1".repeat(32)
     private val secondRow = "c2".repeat(32)
 
-    /** CI disables animations globally; enable the motion under test and restore that setting afterwards. */
+    /** CI disables animations globally; enable the motion under test and restore the device settings afterwards. */
     @Before
     fun prepareLocalProjection() {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.adoptShellPermissionIdentity("android.permission.WRITE_SECURE_SETTINGS")
         val context = rule.activity
-        previousAnimationScale =
-            Settings.Global.getString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE)
-        check(Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f))
-        context
-            .getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        // Assigned first, so @After restores whatever apply() changed before a failure.
+        settings = ChatListDeviceSettings(context)
+        settings.apply()
         rule.runOnUiThread {
             state =
                 WhiteNoiseAppState(
@@ -116,15 +106,7 @@ class ChatListContinuityAndroidTest {
                 rule.runOnUiThread { controller.onCleared() }
             }
         } finally {
-            try {
-                Settings.Global.putString(
-                    rule.activity.contentResolver,
-                    Settings.Global.ANIMATOR_DURATION_SCALE,
-                    previousAnimationScale,
-                )
-            } finally {
-                InstrumentationRegistry.getInstrumentation().uiAutomation.dropShellPermissionIdentity()
-            }
+            if (::settings.isInitialized) settings.restore()
         }
     }
 

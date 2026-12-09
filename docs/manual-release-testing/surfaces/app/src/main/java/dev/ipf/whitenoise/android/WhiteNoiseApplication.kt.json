@@ -50,6 +50,14 @@
         "test_ids": [
           "SET-099"
         ]
+      },
+      {
+        "surface": "Low-memory callback empties expendable image caches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "override fun onLowMemory(",
+        "test_ids": [
+          "SYS-017"
+        ]
       }
     ]
   },

@@ -21,8 +21,10 @@ import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
 import dev.ipf.whitenoise.android.ui.createRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
+import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.updates.AppUpdateWorker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -125,8 +127,26 @@ open class WhiteNoiseApplication :
         }
     internal val mainShellProcessState: MainShellProcessState by mainShellProcessStateDelegate
 
+    private val foregroundActivities =
+        AppForegroundActivities(
+            tracks = { it is MainActivity || it is ConversationCameraActivity },
+            hostsConversation = { it is MainActivity },
+            onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
+            onChanged = { activity, foreground ->
+                initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
+                    if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
+                    state.setAppInForeground(foreground, dismissRetainedVisibleConversation = false)
+                }
+            },
+        )
+
+    /** Reports the app's own started interactive activities without constructing AppState. */
+    internal val hasStartedAppActivity: Boolean
+        get() = foregroundActivities.hasStartedActivity
+
     /** Reset task-owned UI state without discarding the process-warm chat list. */
     internal fun onTaskRemoved() {
+        foregroundActivities.clearRemovedTask()
         if (mainShellProcessStateDelegate.isInitialized()) {
             mainShellProcessState.onTaskRemoved()
         }
@@ -157,6 +177,7 @@ open class WhiteNoiseApplication :
     override fun onCreate() {
         super.onCreate()
         if (android.os.Process.isIsolated()) return
+        registerActivityLifecycleCallbacks(foregroundActivities)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)
         dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
@@ -186,6 +207,26 @@ open class WhiteNoiseApplication :
         val trim =
             dev.ipf.whitenoise.android.media
                 .presentationMemoryTrim(level) ?: return
+        releasePresentationMemory(trim, uiHidden = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+    }
+
+    /**
+     * Android still sends this when the whole device runs low, including to a visible app, and older versions may send
+     * it without a matching trim level. It empties expendable caches like a critical trim, without marking the UI
+     * hidden.
+     */
+    @Suppress("OVERRIDE_DEPRECATION") // Deprecated on API 34 in favour of onTrimMemory, which is handled above.
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (android.os.Process.isIsolated()) return
+        releasePresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY, uiHidden = false)
+    }
+
+    /** Releases every process and app-state presentation cache to [trim]'s share; never bootstraps a cold runtime. */
+    private fun releasePresentationMemory(
+        trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim,
+        uiHidden: Boolean,
+    ) {
         dev.ipf.whitenoise.android.core.AvatarImageLoader
             .trimMemory(trim)
         dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
@@ -193,7 +234,7 @@ open class WhiteNoiseApplication :
         dev.ipf.whitenoise.android.ui.conversation.media
             .trimRemoteGiphyMemory(trim)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-            .trimMemory(uiHidden = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            .trimMemory(uiHidden = uiHidden)
         initializedAppState()?.trimPresentationMemory(trim)
     }
 

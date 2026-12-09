@@ -8,7 +8,7 @@ package dev.ipf.whitenoise.android
  */
 internal val sourceFileSizeBaseline: Map<String, Int> =
     mapOf(
-        "dev/ipf/whitenoise/android/MainActivity.kt" to 832,
+        "dev/ipf/whitenoise/android/MainActivity.kt" to 825,
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
         "dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt" to 788,
@@ -31,9 +31,9 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt" to 1400,
         "dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt" to 706,
         "dev/ipf/whitenoise/android/state/AppReviewDemo.kt" to 773,
-        "dev/ipf/whitenoise/android/state/AppState.kt" to 5202,
+        "dev/ipf/whitenoise/android/state/AppState.kt" to 5194,
         "dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt" to 1445,
-        "dev/ipf/whitenoise/android/state/AttachmentDownloadWorker.kt" to 617,
+        "dev/ipf/whitenoise/android/state/AttachmentDownloadWorker.kt" to 604,
         "dev/ipf/whitenoise/android/state/ChatFolderPreferences.kt" to 742,
         "dev/ipf/whitenoise/android/state/ChatsController.kt" to 1770,
         "dev/ipf/whitenoise/android/state/ChatsControllerOptimisticPreview.kt" to 643,

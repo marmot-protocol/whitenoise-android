@@ -48,7 +48,8 @@ internal class InFlightAttachmentAcquisitions(
     /**
      * Joins active work without choosing a second network path. Interactive demand promotes the queued owner, and a
      * [foreground] bubble's automatic demand only brings it to the front of the automatic queue. When an owner
-     * finishes, any such demand it never consumed is dropped, so a later owner of the key does not inherit it. Work
+     * finishes, or a new owner replaces it before it has finished stopping, any such demand it never consumed is
+     * dropped, so a later owner of the key does not inherit it (#4901). Work
      * [admissible] refuses, since a user Cancel superseded it, throws [AttachmentTransferCancelledByUserException].
      */
     fun acquire(
@@ -70,6 +71,9 @@ internal class InFlightAttachmentAcquisitions(
                 }
                 return@synchronized active
             }
+            // A predecessor still finishing, cancelled or just done, no longer clears what a tap or a visible bubble
+            // asked of it once replaced, so the new owner drops that before it can queue, rather than inherit it.
+            if (cacheKey in entries) gate.forgetPending(cacheKey)
             scope.async(block = block).also { deferred ->
                 // A new owner starts unescalated, even while a cancelled predecessor is still finishing.
                 escalated.remove(cacheKey)

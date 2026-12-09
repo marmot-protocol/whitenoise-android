@@ -38,6 +38,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntRect
@@ -74,6 +79,7 @@ internal fun AgentSelectorPopup(
     onDismiss: () -> Unit,
     onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
     onDetails: () -> Unit,
+    onTarget: ((AgentSelectorEntry) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val position =
@@ -105,6 +111,7 @@ internal fun AgentSelectorPopup(
                     },
                     onDetails = { popup.closeIfAccepting(onDismiss, onDetails) },
                     modifier = scrollModifier,
+                    onTarget = popup.closingTarget(onDismiss, onTarget),
                 )
             } else {
                 val (key, resolved) = shown
@@ -142,9 +149,19 @@ private fun PopupSurfaceMotion.closeIfAccepting(
     }
 }
 
+/** [onTarget] for a chosen agent, run as the menu closes; null when the menu offers no target. */
+private fun PopupSurfaceMotion.closingTarget(
+    onDismiss: () -> Unit,
+    onTarget: ((AgentSelectorEntry) -> Unit)?,
+): ((AgentSelectorEntry) -> Unit)? {
+    val target = onTarget ?: return null
+    return { entry -> closeIfAccepting(onDismiss) { target(entry) } }
+}
+
 /**
- * Every agent's group, with who it is, how it is doing and its session settings, then a final group linking to the
- * chat's agent details, which cover every agent.
+ * Every agent's group, with who it is, how it is doing, whether the viewer's messages go to it and its session
+ * settings, then a final group linking to the chat's agent details, which cover every agent. The message row shows only
+ * with [onTarget].
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -153,6 +170,7 @@ internal fun AgentSelectorMenuContent(
     onSetting: (AgentSelectorEntry, AgentSessionSetting) -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    onTarget: ((AgentSelectorEntry) -> Unit)? = null,
 ) {
     Column(
         modifier
@@ -170,12 +188,15 @@ internal fun AgentSelectorMenuContent(
                 shadowElevation = MenuDefaults.ShadowElevation,
             ) {
                 AgentSelectorHeader(entry)
+                val first = if (onTarget != null) 1 else 0
+                val rows = entry.settings.size + first
+                if (onTarget != null) AgentSelectorTargetRow(entry.targeted, rows) { onTarget(entry) }
                 entry.settings.forEachIndexed { row, setting ->
                     AgentSelectorRow(
                         icon = setting.setting.icon,
                         label = setting.setting.label,
                         value = setting.setting.value,
-                        position = row to entry.settings.size,
+                        position = row + first to rows,
                         enabled = setting.enabled,
                         onClick = if (setting.opensOptions) ({ onSetting(entry, setting.setting) }) else null,
                     )
@@ -294,6 +315,34 @@ private fun AgentSelectorRow(
 }
 
 /**
+ * The agent's first row: picks it to receive the viewer's messages, each sent with its mention first, or clears that
+ * choice when it is picked. A check replaces the @ while it is picked.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AgentSelectorTargetRow(
+    targeted: Boolean,
+    rows: Int,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        selected = targeted,
+        onClick = onClick,
+        text = { Text(stringResource(R.string.agent_selector_target), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        shapes = MenuDefaults.itemShape(0, rows),
+        // An on/off setting, read as a checked or unchecked checkbox rather than a selected option.
+        modifier =
+            Modifier.testTag(AGENT_SELECTOR_TARGET_ROW_TAG).semantics {
+                role = Role.Checkbox
+                toggleableState = ToggleableState(targeted)
+            },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(24.dp)) },
+        selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) },
+        colors = MenuDefaults.selectableItemColors(),
+    )
+}
+
+/**
  * One setting's options; the current one is selected and choosing it changes nothing. The first row goes back and
  * names the agent with the setting, so the options read as that agent's in a chat with several.
  */
@@ -360,6 +409,7 @@ private val AgentSessionSetting.icon: Int
 
 internal const val AGENT_SELECTOR_MENU_TAG = "composer.agent.menu"
 internal const val AGENT_SELECTOR_OPTIONS_TAG = "composer.agent.options"
+internal const val AGENT_SELECTOR_TARGET_ROW_TAG = "composer.agent.menu.target"
 private val AgentMenuMinWidth = 248.dp
 private val AgentMenuMaxWidth = 320.dp
 private val AgentValueMaxWidth = 140.dp

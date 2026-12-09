@@ -73,9 +73,8 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         assertTrue(installBody.contains("replaceExistingHost = true"))
         assertTrue(installBody.contains("appState.appLock.sessions.clear()"))
         assertTrue(installBody.contains("prompt-not-retained"))
-        assertTrue(installBody.contains("if (abandonedSession)"))
-        assertTrue(installBody.contains("appState.appLock.requestUnlock()"))
-        assertTrue(installBody.contains("requestAppUnlock()"))
+        assertTrue(installBody.contains("if (abandonedSession) appState.appLock.requestUnlock()"))
+        assertFalse("Recreated hosts wait for the shell to resume", installBody.contains("requestAppUnlock()"))
         assertTrue(requestBody.contains("attachedAppUnlockSessionId == sessionId"))
         assertTrue(requestBody.contains("replaceExistingHost = false"))
     }

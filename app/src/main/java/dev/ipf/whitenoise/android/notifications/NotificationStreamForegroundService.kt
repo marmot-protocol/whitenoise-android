@@ -364,7 +364,7 @@ class NotificationStreamForegroundService : Service() {
     /** The callback already persisted the generation; rejection transfers it without inventing another wake. */
     private fun recordPendingPushWakeCatchUpAfterStop() {
         val application = application as? WhiteNoiseApplication ?: return
-        application.applicationScope.launch { PushWakeRecoveryScheduler.schedule(applicationContext) }
+        application.applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(applicationContext) }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
