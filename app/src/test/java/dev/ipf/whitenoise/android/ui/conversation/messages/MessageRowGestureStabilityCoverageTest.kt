@@ -12,7 +12,6 @@ import java.io.File
  * pointerInput can pair or detach the live long-press node and cancel the held range (#3407).
  */
 class MessageRowGestureStabilityCoverageTest {
-    /** Each row gesture helper always installs its pointer node and gates availability inside it. */
     @Test
     fun rowGestureHelpersNeverOmitTheirPointerNode() {
         val helpers =
@@ -33,7 +32,6 @@ class MessageRowGestureStabilityCoverageTest {
         }
     }
 
-    /** The bubble passes availability to the hold detector instead of swapping it for a bare Modifier. */
     @Test
     fun messageBubbleKeepsTheHoldDetectorMounted() {
         val bubble = source("ui/conversation/messages/MessageBubble.kt")
@@ -56,7 +54,6 @@ class MessageRowGestureStabilityCoverageTest {
         return source.substring(start, source.indexOf(body, start) + body.length)
     }
 
-    /** Reads a production source from either the app module or the repository root. */
     private fun source(path: String): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/$path"),

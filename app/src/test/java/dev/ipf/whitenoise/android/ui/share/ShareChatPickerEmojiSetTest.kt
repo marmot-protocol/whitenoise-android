@@ -16,7 +16,7 @@ import dev.ipf.whitenoise.android.core.nip19Tlv
 import dev.ipf.whitenoise.android.core.nip19Uint
 import dev.ipf.whitenoise.android.core.utf8Ints
 import dev.ipf.whitenoise.android.share.SharePayload
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,18 +32,11 @@ import org.robolectric.annotation.GraphicsMode
 class ShareChatPickerEmojiSetTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
-    private val payload =
-        SharePayload(
-            text = "shared text",
-            streamUris = emptyList(),
-            intentMimeType = "text/plain",
-        )
+    private val payload = SharePayload(text = "shared text", streamUris = emptyList(), intentMimeType = "text/plain")
 
     /** A set shared to another profile opens for the chooser's profile, even with the active profile unchanged. */
-    @Test
-    fun sharedEmojiSetUsesTheSelectedSendingProfile() {
+    @Test fun sharedEmojiSetUsesTheSelectedSendingProfile() {
         val otherRef = "Second profile"
         val otherHex = "b3".repeat(32)
         val state =
@@ -53,17 +46,15 @@ class ShareChatPickerEmojiSetTest {
             )
         val opened = mutableListOf<String>()
         val otherTitle = state.networkDisplayName(otherHex)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ShareChatPickerFullScreenContent(
-                    appState = state,
-                    payload = payload,
-                    onDismiss = {},
-                    onStage = { _, _ -> false },
-                    controllerBinder = { _, _ -> },
-                    onOpenEmojiSet = opened::add,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ShareChatPickerFullScreenContent(
+                appState = state,
+                payload = payload,
+                onDismiss = {},
+                onStage = { _, _ -> false },
+                controllerBinder = { _, _ -> },
+                onOpenEmojiSet = opened::add,
+            )
         }
         composeRule.onNodeWithContentDescription(app.getString(R.string.share_choose_sending_account)).performClick()
         composeRule.onNodeWithText(otherTitle).performClick()
@@ -72,16 +63,13 @@ class ShareChatPickerEmojiSetTest {
         assertEquals(ACCOUNT_REF, state.activeAccountRef)
     }
 
-    /** Plain shared text never offers the emoji-set browser. */
-    @Test
-    fun plainSharedTextOffersNoEmojiSet() {
+    @Test fun plainSharedTextOffersNoEmojiSet() {
         showPicker(payload)
         composeRule.onAllNodesWithText(app.getString(R.string.emoji_sets_open)).assertCountEquals(0)
     }
 
     /** A shared set link offers the browser and opens it in place of the chat list. */
-    @Test
-    fun sharedSetLinkOpensTheEmojiSetBrowser() {
+    @Test fun sharedSetLinkOpensTheEmojiSetBrowser() {
         val coordinates = nip19Tlv(0, "forest".utf8Ints()) + nip19Tlv(2, List(32) { 1 })
         val set = nip19("naddr", coordinates + nip19Tlv(3, nip19Uint(30_030u)))
         showPicker(payload.copy(text = "https://njump.me/$set"))
@@ -90,26 +78,23 @@ class ShareChatPickerEmojiSetTest {
     }
 
     /** Actual in-app route with the fixture backend's unavailable-data state, not a populated set. */
-    @Test
-    fun captureInternalEmojiSetRouteFrames() {
+    @Test fun captureInternalEmojiSetRouteFrames() {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val coordinates = nip19Tlv(0, "forest".utf8Ints()) + nip19Tlv(2, List(32) { 1 })
         val address = nip19("naddr", coordinates + nip19Tlv(3, nip19Uint(30_030u)))
         val state = appStateWithDirectChats(GROUP_A to PEER_A)
         state.updateAllowChatScreenshotsInChats(true)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled provides true,
-                ) {
-                    ShareChatPickerFullScreen(
-                        appState = state,
-                        payload = payload.copy(text = "https://njump.me/$address"),
-                        onDismiss = {},
-                        onStage = { _, _ -> false },
-                        controllerBinder = { _, _ -> },
-                    )
-                }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled provides true,
+            ) {
+                ShareChatPickerFullScreen(
+                    appState = state,
+                    payload = payload.copy(text = "https://njump.me/$address"),
+                    onDismiss = {},
+                    onStage = { _, _ -> false },
+                    controllerBinder = { _, _ -> },
+                )
             }
         }
         try {
@@ -152,16 +137,14 @@ class ShareChatPickerEmojiSetTest {
     /** Renders the share sheet's full-screen picker for [shared] with one direct chat. */
     private fun showPicker(shared: SharePayload) {
         val state = appStateWithDirectChats(GROUP_A to PEER_A)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ShareChatPickerFullScreen(
-                    appState = state,
-                    payload = shared,
-                    onDismiss = {},
-                    onStage = { _, _ -> false },
-                    controllerBinder = { _, _ -> },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ShareChatPickerFullScreen(
+                appState = state,
+                payload = shared,
+                onDismiss = {},
+                onStage = { _, _ -> false },
+                controllerBinder = { _, _ -> },
+            )
         }
     }
 }

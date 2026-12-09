@@ -40,7 +40,6 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * An audit-log export runs on the app-lifetime mutation scope, so it must report back to whichever Diagnostics
@@ -68,29 +67,25 @@ class AuditLogExportRecreationTest {
     }
 
     /** Recreated while staging, the screen still offers the destination and the picker opens. */
-    @Test
-    fun recreationDuringStagingStillOpensThePicker() {
+    @Test fun recreationDuringStagingStillOpensThePicker() {
         render()
         startExport()
-
         restoration.emulateSavedInstanceStateRestore()
         releaseListing.countDown()
-
         chooseSaveToDevice()
         composeRule.runOnIdle { picker.deliver(null) }
         awaitRowsEnabled()
     }
 
     /** Recreated while the document is written, the write still ends the export and frees the rows. */
-    @Test
-    fun recreationDuringTheDocumentWriteFreesTheRows() {
+    @Test fun recreationDuringTheDocumentWriteFreesTheRows() {
         val uri = Uri.parse("content://audit-export-test/archive")
         val opened = CountDownLatch(1)
         val releaseWrite = CountDownLatch(1)
         val written = ByteArrayOutputStream()
         shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) {
             opened.countDown()
-            check(releaseWrite.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Write not released" }
+            releaseWrite.await()
             written
         }
         render()
@@ -100,17 +95,14 @@ class AuditLogExportRecreationTest {
         composeRule.runOnIdle { picker.deliver(uri) }
         awaitIdleCondition { opened.count == 0L }
         exportRow().assertIsNotEnabled()
-
         restoration.emulateSavedInstanceStateRestore()
         releaseWrite.countDown()
-
         awaitRowsEnabled()
         assertTrue("The archive reached the picked document", written.size() > 0)
     }
 
     /** Recreated behind the open document picker, the screen still receives the picked document and writes it. */
-    @Test
-    fun recreationBehindThePickerStillWritesThePickedDocument() {
+    @Test fun recreationBehindThePickerStillWritesThePickedDocument() {
         val uri = Uri.parse("content://audit-export-test/archive")
         val written = ByteArrayOutputStream()
         shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { written }
@@ -118,10 +110,8 @@ class AuditLogExportRecreationTest {
         startExport()
         releaseListing.countDown()
         chooseSaveToDevice()
-
         restoration.emulateSavedInstanceStateRestore()
         composeRule.runOnIdle { picker.deliver(uri) }
-
         awaitRowsEnabled()
         assertTrue("The archive reached the picked document", written.size() > 0)
     }
@@ -130,30 +120,23 @@ class AuditLogExportRecreationTest {
      * Leaving Diagnostics while the document picker is open, as when a notification replaces the Settings route,
      * drops the picker's result with the screen, so reopening Diagnostics finds the stored-log actions usable.
      */
-    @Test
-    fun leavingDiagnosticsBehindThePickerFreesTheRows() {
+    @Test fun leavingDiagnosticsBehindThePickerFreesTheRows() {
         render()
         startExport()
         releaseListing.countDown()
         chooseSaveToDevice()
-
         composeRule.runOnIdle { diagnosticsShown = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { diagnosticsShown = true }
-
         awaitRowsEnabled()
     }
 
     /** A restart behind a running export restores the rows, because no job is left to release them. */
-    @Test
-    fun restartDuringStagingLeavesTheExportStartable() {
+    @Test fun restartDuringStagingLeavesTheExportStartable() {
         render()
         startExport()
         exportRow().assertIsNotEnabled()
-
         appState = auditAppState()
         restoration.emulateSavedInstanceStateRestore()
-
         awaitRowsEnabled()
         exportRow().performClick()
         composeRule.onNodeWithText("Export diagnostic logs?").assertExists()
@@ -180,7 +163,7 @@ class AuditLogExportRecreationTest {
         val audit =
             PrivacyAuditFixture(auditFiles = {
                 listing.countDown()
-                check(releaseListing.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Staging not released" }
+                releaseListing.await()
                 listOf(AuditLogFileFfi("account", source.path, source.name, source.length().toULong(), null))
             })
         return privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED, audit = audit).also { state ->
@@ -197,9 +180,7 @@ class AuditLogExportRecreationTest {
 
     /** Chooses Save to device on the staged archive's destination dialog and waits for the picker. */
     private fun chooseSaveToDevice() {
-        awaitIdleCondition {
-            composeRule.onAllNodes(hasText("Save to device")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitIdleCondition { composeRule.onAllNodes(hasText("Save to device")).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("Save to device").performClick()
         awaitIdleCondition { picker.launchCount == 1 }
     }

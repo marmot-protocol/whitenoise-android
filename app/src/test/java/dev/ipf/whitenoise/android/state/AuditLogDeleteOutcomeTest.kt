@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AuditLogDeleteResultFfi
 import dev.ipf.marmotkit.AuditLogFileFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -30,9 +29,7 @@ class AuditLogDeleteOutcomeTest {
         runBlocking {
             val deleted = mutableListOf<String>()
             val state = appState(native(deleted, failing = setOf(SECOND)))
-
             assertFalse(state.deleteAuditLogs())
-
             assertEquals(listOf(FIRST), deleted)
             assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
         }
@@ -43,9 +40,7 @@ class AuditLogDeleteOutcomeTest {
         runBlocking {
             val deleted = mutableListOf<String>()
             val state = appState(native(deleted, failing = setOf(FIRST)))
-
             assertFalse(state.deleteAuditLogs())
-
             assertEquals(listOf(SECOND), deleted)
             assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
         }
@@ -56,9 +51,7 @@ class AuditLogDeleteOutcomeTest {
         runBlocking {
             val deleted = mutableListOf<String>()
             val state = appState(native(deleted, failing = emptySet()))
-
             assertTrue(state.deleteAuditLogs())
-
             assertEquals(listOf(FIRST, SECOND), deleted)
             assertNull("a full deletion raises no failure notice", state.toast)
         }
@@ -68,11 +61,9 @@ class AuditLogDeleteOutcomeTest {
     fun failedExportCleanupWithoutNativeLogsIsReported() =
         runBlocking {
             val state = appState(native(mutableListOf(), failing = emptySet(), listed = emptyList()))
-
             withUndeletableStagedExport {
                 assertFalse(state.deleteAuditLogs())
             }
-
             assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
         }
 
@@ -82,11 +73,9 @@ class AuditLogDeleteOutcomeTest {
         runBlocking {
             val deleted = mutableListOf<String>()
             val state = appState(native(deleted, failing = emptySet()))
-
             withUndeletableStagedExport {
                 assertFalse(state.deleteAuditLogs())
             }
-
             assertEquals(listOf(FIRST, SECOND), deleted)
             assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
         }
@@ -98,9 +87,7 @@ class AuditLogDeleteOutcomeTest {
             val deleted = mutableListOf<String>()
             val state = appState(native(deleted, failing = setOf(SECOND)))
             val staged = stagedExport()
-
             assertFalse(state.deleteAuditLogs())
-
             assertFalse(staged.exists())
             assertEquals(listOf(FIRST), deleted)
             assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
@@ -169,14 +156,9 @@ class AuditLogDeleteOutcomeTest {
             accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
             accounts =
                 listOf(
-                    AccountSummaryFfi(
+                    StateRecords.accountSummary(
                         label = "personal",
                         accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
                     ),
                 ),
             activeAccountRef = "personal",

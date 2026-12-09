@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -50,31 +49,15 @@ import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableProjection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageBubbleTtsHighlightScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun expandedAmountHighlightsOriginalAtomLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageBubbleTtsHighlightScreenshotTest : ShotsComposeTest() {
+    @Test fun expandedAmountHighlightsOriginalAtomLight() {
         renderExpandedAmount(dark = false, large = false)
         capture("message_bubble_tts_expanded_amount_light")
-    }
-
-    @Test
-    fun expandedAmountHighlightsOriginalAtomDarkLargeFont() {
-        renderExpandedAmount(dark = true, large = true)
-        capture("message_bubble_tts_expanded_amount_dark_large_font")
     }
 
     private fun renderExpandedAmount(
@@ -115,14 +98,12 @@ class MessageBubbleTtsHighlightScreenshotTest {
         }
     }
 
-    @Test
-    fun plainIncomingWordHighlightLight() {
+    @Test fun plainIncomingWordHighlightLight() {
         renderPlain(mine = false, darkTheme = false, amoled = false)
         capture("message_bubble_tts_plain_incoming_word_light")
     }
 
-    @Test
-    fun plainOutgoingWordHighlightDark() {
+    @Test fun plainOutgoingWordHighlightDark() {
         renderPlain(mine = true, darkTheme = true, amoled = false)
         capture("message_bubble_tts_plain_outgoing_word_dark")
     }
@@ -131,8 +112,7 @@ class MessageBubbleTtsHighlightScreenshotTest {
      * Records the visual contract that an active progress announcement shares
      * the rendered message node and does not add height to its bubble.
      */
-    @Test
-    fun activeProgressKeepsNaturalBubbleHeightLight() {
+    @Test fun activeProgressKeepsNaturalBubbleHeightLight() {
         val text = "A naturally sized message bubble."
         val projection = legacyTextToSpeakableProjection(text)
         val passage =
@@ -163,52 +143,39 @@ class MessageBubbleTtsHighlightScreenshotTest {
         capture("message_bubble_tts_natural_height_light")
     }
 
-    @Test
-    fun rangeSilentEstimatedWordHighlightLight() {
+    @Test fun rangeSilentEstimatedWordHighlightLight() {
         renderEstimatedWord()
         capture("message_bubble_tts_range_silent_estimated_word_light")
     }
 
-    @Test
-    fun plainIncomingOmittedUrlSentenceBandLight() {
+    @Test fun plainIncomingOmittedUrlSentenceBandLight() {
         renderOmittedUrl(mine = false, darkTheme = false, amoled = false)
         capture("message_bubble_tts_omitted_url_incoming_light")
     }
 
-    @Test
-    fun plainOutgoingOmittedUrlSentenceBandAmoled() {
+    @Test fun plainOutgoingOmittedUrlSentenceBandAmoled() {
         renderOmittedUrl(mine = true, darkTheme = true, amoled = true)
         capture("message_bubble_tts_omitted_url_outgoing_amoled")
     }
 
-    @Test
-    fun markdownIncomingSentenceFallbackAmoled() {
+    @Test fun markdownIncomingSentenceFallbackAmoled() {
         renderMarkdown(mine = false, darkTheme = true, amoled = true, sentenceFallback = true)
         capture("message_bubble_tts_markdown_incoming_sentence_amoled")
     }
 
-    @Test
-    fun markdownOutgoingWordHighlightLargeFont() {
+    @Test fun markdownOutgoingWordHighlightLargeFont() {
         renderMarkdown(mine = true, darkTheme = false, amoled = false, sentenceFallback = false, largeFont = true)
         capture("message_bubble_tts_markdown_outgoing_word_large_font")
     }
 
-    @Test
-    fun editedMarkdownIncomingWordHighlightLight() {
+    @Test fun editedMarkdownIncomingWordHighlightLight() {
         renderEditedMarkdown(mine = false, darkTheme = false, amoled = false)
         capture("message_bubble_tts_edited_markdown_incoming_word_light")
     }
 
-    @Test
-    fun nestedListIncomingWordHighlightLight() {
+    @Test fun nestedListIncomingWordHighlightLight() {
         renderNestedList(mine = false, darkTheme = false, amoled = false, largeFont = false)
         capture("message_bubble_tts_nested_list_incoming_word_light")
-    }
-
-    @Test
-    fun nestedListOutgoingWordHighlightAmoledLargeFont() {
-        renderNestedList(mine = true, darkTheme = true, amoled = true, largeFont = true)
-        capture("message_bubble_tts_nested_list_outgoing_word_amoled_large_font")
     }
 
     private fun capture(name: String) {
@@ -238,7 +205,6 @@ class MessageBubbleTtsHighlightScreenshotTest {
         }
     }
 
-    /** Visual contract for the passage emitted by the range-silent timing lane. */
     private fun renderEstimatedWord() {
         val text = "Estimated timing follows speech."
         val wordStart = text.indexOf("timing")

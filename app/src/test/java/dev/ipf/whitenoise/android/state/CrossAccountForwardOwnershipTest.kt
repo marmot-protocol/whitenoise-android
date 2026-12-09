@@ -131,15 +131,7 @@ class CrossAccountForwardOwnershipTest {
     private fun account(
         label: String,
         hexSeed: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = hexSeed.repeat(32),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = StateRecords.accountSummary(label = label, accountIdHex = hexSeed.repeat(32))
 
     /** Builds an app state wired to the scripted engine proxy. */
     private fun appState(
@@ -161,11 +153,7 @@ class CrossAccountForwardOwnershipTest {
 
     /** Builds one text payload rooted in the source group. */
     private fun textPayload(text: String = "forwarded body") =
-        ForwardMessagePayload.Text(
-            sourceGroupIdHex = SOURCE_GROUP,
-            sourceMessageIdHex = "01".repeat(32),
-            text = text,
-        )
+        ForwardMessagePayload.Text(sourceGroupIdHex = SOURCE_GROUP, sourceMessageIdHex = "01".repeat(32), text = text)
 
     /** Pumps the main looper until the operation leaves its active phases. */
     private fun awaitTerminal(
@@ -200,11 +188,7 @@ class CrossAccountForwardOwnershipTest {
     @Test
     fun destinationPublishesRunOnlyUnderTheSelectedAccountRegardlessOfTheActiveAccount() {
         val appState =
-            appState(
-                accounts = listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb"), account(ACCOUNT_C, "cc")),
-                activeAccountRef = ACCOUNT_C,
-            )
-
+            appState(listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb"), account(ACCOUNT_C, "cc")), ACCOUNT_C)
         val started =
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE, TARGET_TWO),
@@ -212,7 +196,6 @@ class CrossAccountForwardOwnershipTest {
                 sourceAccountRef = ACCOUNT_A,
                 destinationAccountRef = ACCOUNT_B,
             )
-
         assertTrue(started)
         val terminal = awaitTerminal(appState)
         assertEquals(ForwardOperationPhase.Completed, terminal.phase)
@@ -226,12 +209,7 @@ class CrossAccountForwardOwnershipTest {
     /** Start returns false when either bound owner is signed out. */
     @Test
     fun startIsRejectedWhenEitherBoundOwnerIsNotASignedInSigningAccount() {
-        val appState =
-            appState(
-                accounts = listOf(account(ACCOUNT_A, "aa")),
-                activeAccountRef = ACCOUNT_A,
-            )
-
+        val appState = appState(listOf(account(ACCOUNT_A, "aa")), ACCOUNT_A)
         assertFalse(
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
@@ -254,15 +232,10 @@ class CrossAccountForwardOwnershipTest {
     /** Mid-flight destination sign-out fails closed with zero sends and no retry. */
     @Test
     fun destinationSignOutMidFlightStopsBeforePublishWithoutAFallbackAccount() {
-        val appState =
-            appState(
-                accounts = listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb")),
-                activeAccountRef = ACCOUNT_A,
-            )
+        val appState = appState(listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb")), ACCOUNT_A)
         val gate = CountDownLatch(1)
         statusGate = gate
         onStatusEntered = { setAccounts(appState, listOf(account(ACCOUNT_A, "aa"))) }
-
         val started =
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
@@ -273,7 +246,6 @@ class CrossAccountForwardOwnershipTest {
         assertTrue(started)
         awaitCall("localSendStatus")
         gate.countDown()
-
         val terminal = awaitTerminal(appState)
         assertEquals(ForwardOperationPhase.Failed, terminal.phase)
         assertEquals(ForwardFailureStage.SessionChanged, terminal.targets.single().failureStage)
@@ -309,11 +281,7 @@ class CrossAccountForwardOwnershipTest {
     @Test
     fun mediaForwardMaterializesUnderTheSourceAndUploadsAndPublishesUnderTheDestination() {
         val appState =
-            appState(
-                accounts = listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb"), account(ACCOUNT_C, "cc")),
-                activeAccountRef = ACCOUNT_C,
-            )
-
+            appState(listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb"), account(ACCOUNT_C, "cc")), ACCOUNT_C)
         val started =
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
@@ -321,7 +289,6 @@ class CrossAccountForwardOwnershipTest {
                 sourceAccountRef = ACCOUNT_A,
                 destinationAccountRef = ACCOUNT_B,
             )
-
         assertTrue(started)
         val terminal = awaitTerminal(appState)
         assertEquals(ForwardOperationPhase.Completed, terminal.phase)
@@ -344,14 +311,10 @@ class CrossAccountForwardOwnershipTest {
     @Test
     fun sharedDownloadPoolInvalidationDuringMaterializationDoesNotCancelTheForward() {
         val appState =
-            appState(
-                accounts = listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb"), account(ACCOUNT_C, "cc")),
-                activeAccountRef = ACCOUNT_C,
-            )
+            appState(listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb"), account(ACCOUNT_C, "cc")), ACCOUNT_C)
         val gate = CountDownLatch(1)
         downloadGate = gate
         onDownloadEntered = { cancelSharedDownloads(appState) }
-
         val started =
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
@@ -362,14 +325,11 @@ class CrossAccountForwardOwnershipTest {
         assertTrue(started)
         awaitCall("downloadMedia")
         gate.countDown()
-
         val terminal = awaitTerminal(appState)
         assertEquals(ForwardOperationPhase.Completed, terminal.phase)
         assertEquals(listOf(ACCOUNT_A), calls.filter { it.method == "downloadMedia" }.map { it.accountRef })
         val mediaAdmissionAccounts =
-            calls
-                .filter { it.method == "sendPreparedMediaWithClientToken" }
-                .map { it.accountRef }
+            calls.filter { it.method == "sendPreparedMediaWithClientToken" }.map { it.accountRef }
         assertEquals(listOf(ACCOUNT_B), mediaAdmissionAccounts)
     }
 
@@ -385,13 +345,8 @@ class CrossAccountForwardOwnershipTest {
     /** Destination sign-out between upload and publish fails closed with no media send under any account. */
     @Test
     fun destinationSignOutDuringMediaUploadStopsBeforePublishWithoutAFallbackAccount() {
-        val appState =
-            appState(
-                accounts = listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb")),
-                activeAccountRef = ACCOUNT_A,
-            )
+        val appState = appState(listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb")), ACCOUNT_A)
         onUploadEntered = { setAccounts(appState, listOf(account(ACCOUNT_A, "aa"))) }
-
         val started =
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
@@ -399,7 +354,6 @@ class CrossAccountForwardOwnershipTest {
                 sourceAccountRef = ACCOUNT_A,
                 destinationAccountRef = ACCOUNT_B,
             )
-
         assertTrue(started)
         val terminal = awaitTerminal(appState)
         assertEquals(ForwardOperationPhase.Failed, terminal.phase)

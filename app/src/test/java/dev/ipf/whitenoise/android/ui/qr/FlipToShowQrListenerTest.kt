@@ -141,7 +141,6 @@ class FlipToShowQrListenerTest {
         hold(20f, 300)
         tilt(20f, 160f, 400)
         rule.runOnIdle { focused = false }
-        rule.waitForIdle()
         rule.runOnIdle { focused = true }
         rule.waitForIdle()
         hold(180f, 800)

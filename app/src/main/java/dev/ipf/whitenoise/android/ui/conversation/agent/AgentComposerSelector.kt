@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,13 +63,16 @@ internal fun rememberAgentComposerSelector(
     // Nothing is read while the viewer has removed the Agent shortcut from the toolbar.
     val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
     val known = if (pinned) activity?.knownAgents.orEmpty() else emptyList()
+    // Without the button the viewer can neither see nor clear the picked agent, so the pick ends with it.
+    if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
     val agents = rememberAgentSelectorAgents(appState, controller, known)
     val current by rememberUpdatedState(agents)
     val slot: ComposerAgentSlot =
         remember(appState, controller, activity) {
             { modifier, enabled, canActivate ->
                 val onDetails: () -> Unit = { activity?.show() }
-                AgentComposerSelector(appState, controller, current, onDetails, enabled, canActivate, modifier)
+                val target = activity?.messageTarget
+                AgentComposerSelector(appState, controller, current, target, onDetails, enabled, canActivate, modifier)
             }
         }
     return slot.takeIf { activity != null && agents.isNotEmpty() }
@@ -80,11 +85,14 @@ private fun AgentComposerSelector(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     agents: List<AgentSelectorSlot>,
+    messageTarget: AgentMessageTarget?,
     onDetails: () -> Unit,
     enabled: Boolean,
     canActivate: () -> Boolean,
     modifier: Modifier,
 ) {
+    // Agents in a direct chat hear every message, so only a group chat offers a target.
+    val target = messageTarget?.takeIf { !controller.isDirectConversation }
     val account = controller.conversationAccountRef
     val viewer = controller.conversationAccountIdHex
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
@@ -119,10 +127,11 @@ private fun AgentComposerSelector(
             }
         }
     AgentComposerSelector(
-        entries = entries,
+        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
         onSet = { entry, setting, value ->
             senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
         },
+        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
         onDetails = onDetails,
         enabled = enabled,
         canActivate = canActivate,
@@ -131,13 +140,14 @@ private fun AgentComposerSelector(
 }
 
 /**
- * The agent button and its menu. The button shows the first, most urgent, of [entries]; the menu lists them all in the
- * order they had when it opened, so live changes do not move groups under the finger. A setting row opens that
- * setting's options in place, and choosing one sends it through [onSet] and closes the menu. The button opens only
- * while [enabled] and [canActivate] allows, and the menu closes when the button is disabled.
+ * The agent button and its menu. The button shows the targeted agent, or else the first, most urgent, of [entries]; the
+ * menu lists them all in the order they had when it opened, so live changes do not move groups under the finger. A
+ * setting row opens that setting's options in place, and choosing one sends it through [onSet] and closes the menu.
+ * With [onTarget], each agent offers to receive the viewer's messages. The button opens only while [enabled] and
+ * [canActivate] allows, and the menu closes when the button is disabled.
  */
 @Composable
-@Suppress("LongParameterList") // The menu's content, its two actions and the toolbar slot's inputs.
+@Suppress("LongParameterList") // The menu's content, its actions and the toolbar slot's inputs.
 internal fun AgentComposerSelector(
     entries: List<AgentSelectorEntry>,
     onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
@@ -145,8 +155,9 @@ internal fun AgentComposerSelector(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     canActivate: () -> Boolean = { true },
+    onTarget: ((AgentSelectorEntry) -> Unit)? = null,
 ) {
-    val shown = entries.firstOrNull() ?: return
+    val shown = entries.firstOrNull { it.targeted } ?: entries.firstOrNull() ?: return
     var expanded by remember { mutableStateOf(false) }
     var order by remember { mutableStateOf(emptyList<String>()) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
@@ -183,13 +194,15 @@ internal fun AgentComposerSelector(
             onDismiss = { expanded = false },
             onSet = onSet,
             onDetails = onDetails,
+            onTarget = onTarget,
         )
     }
 }
 
 /**
  * The collapsed button: the agent's avatar in a 40 dp circle, ringed by a thin progress indicator while it works and
- * marked with a badge while it waits for the viewer. TalkBack reads the agent, its status and what the button opens.
+ * marked with a badge while it waits for the viewer, and with an @ while the viewer's messages go to it. TalkBack reads
+ * the agent, its status, whether messages go to it and what the button opens.
  */
 @Composable
 internal fun AgentSelectorButton(
@@ -199,7 +212,9 @@ internal fun AgentSelectorButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val description = stringResource(entry.status.selectorDescription, entry.name)
+    val status = stringResource(entry.status.selectorDescription, entry.name)
+    val targeted = stringResource(R.string.agent_selector_description_with_target, status, entry.name)
+    val description = if (entry.targeted) targeted else status
     val press = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -234,6 +249,7 @@ internal fun AgentSelectorButton(
             if (entry.status == AgentStatus.WaitingForYou) {
                 Badge(Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp))
             }
+            if (entry.targeted) AgentTargetBadge(Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -265,3 +281,19 @@ private val AgentButtonSize = 40.dp
 private val AgentRingSize = 34.dp
 private val AgentRingedAvatarSize = 26.dp
 private val AgentAvatarSize = 28.dp
+
+/** The small @ on the button's corner while the viewer's messages go to the shown agent. */
+@Composable
+private fun AgentTargetBadge(modifier: Modifier) {
+    Badge(
+        modifier.size(AgentTargetBadgeSize).testTag(AGENT_SELECTOR_TARGET_BADGE_TAG),
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(AgentTargetIconSize))
+    }
+}
+
+internal const val AGENT_SELECTOR_TARGET_BADGE_TAG = "composer.agent.target"
+private val AgentTargetBadgeSize = 16.dp
+private val AgentTargetIconSize = 12.dp

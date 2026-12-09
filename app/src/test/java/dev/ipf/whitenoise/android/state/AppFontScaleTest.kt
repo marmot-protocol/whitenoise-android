@@ -32,9 +32,6 @@ class AppFontScaleTest {
 
     @Test
     fun stepsAreOrderedSmallestToLargest() {
-        assertEquals(
-            AppFontScale.entries.sortedBy { it.factor },
-            AppFontScale.entries.toList(),
-        )
+        assertEquals(AppFontScale.entries.sortedBy { it.factor }, AppFontScale.entries.toList())
     }
 }

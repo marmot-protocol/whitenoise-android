@@ -61,11 +61,9 @@ class BlockListMirrorTest {
             val mirror = BlockListMirror()
             mirror.bind("acct") { subscription }
             awaitUntil { mirror.revision == 1uL }
-
             assertTrue(mirror.isBlocked("aa"))
             assertTrue(mirror.isBlocked("BB"))
             assertFalse(mirror.isBlocked("cc"))
-
             subscription.emit(snapshot(2uL, "cc"))
             awaitUntil { mirror.revision == 2uL }
             assertFalse(mirror.isBlocked("aa"))
@@ -93,7 +91,6 @@ class BlockListMirrorTest {
             mirror.stop().drain()
             assertEquals(null, mirror.accountRef)
             assertTrue(mirror.users.isEmpty())
-
             val second = FakeBlockList(initial = snapshot(7uL, "dd"))
             mirror.bind("acct") { second }
             awaitUntil { mirror.revision == 7uL }
@@ -119,7 +116,6 @@ class BlockListMirrorTest {
             // the test dispatcher for whichever class the runner schedules next.
             mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL, "aa"), endAfterSnapshot = true) }
             awaitUntil { mirror.revision == 1uL }
-
             var reads = 0
             val read: suspend () -> Boolean = {
                 reads += 1

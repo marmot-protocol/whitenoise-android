@@ -33,14 +33,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
@@ -51,7 +43,6 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -61,10 +52,14 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventImagePane
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,7 +86,6 @@ class ConversationMediaViewerProductionPathTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val fixtures = mutableListOf<Fixture>()
 
-    /** Releases every controller owned by this test even when a view assertion fails. */
     @After
     fun releaseControllers() {
         fixtures.forEach { it.controller.onCleared() }
@@ -100,7 +94,6 @@ class ConversationMediaViewerProductionPathTest {
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
     }
 
-    /** Tapping the actual viewer's playback body waits for its own motion, then the measured parent. */
     @Config(qualifiers = "en-w360dp-h780dp-mdpi")
     @Test
     fun playbackSourceWaitsForActualViewerAndMeasuredParent() = assertPlaybackExit(false)
@@ -127,47 +120,45 @@ class ConversationMediaViewerProductionPathTest {
         val events = mutableListOf<String>()
         val bytes = rendererFixturePngBytes(android.graphics.Color.GREEN)
         val lifecycle = ViewerPageTestLifecycleOwner()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                // The destination route is not rendered by this component fixture.
-                Box(Modifier.fillMaxSize().background(Color.Black))
-                CompositionLocalProvider(
-                    LocalLifecycleOwner provides lifecycle,
-                    LocalSystemAnimationsEnabled provides true,
-                    LocalConversationMotionEnabled provides true,
-                    LocalShellPlaybackHost provides ShellPlaybackHost(fixture.appState) { events += "route" },
-                ) {
-                    if (parentVisible) {
-                        MeasuredPlaybackDialog(
-                            origin = null,
-                            onDismissRequest = {
-                                events += "parent"
-                                parentVisible = false
-                            },
-                        ) {
-                            if (viewerVisible) {
-                                FullScreenMediaViewer(
-                                    controller = fixture.controller,
-                                    appState = fixture.appState,
-                                    pages =
-                                        listOf(
-                                            MediaViewerPage(
-                                                DIRECT_MESSAGE_ID,
-                                                0,
-                                                reference(0, "image/png"),
-                                                false,
-                                                SENDER_ID,
-                                                1uL,
-                                            ),
+        composeRule.setThemed(darkTheme = true, amoled = true, fontScale = 1f) {
+            // The destination route is not rendered by this component fixture.
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycle,
+                LocalSystemAnimationsEnabled provides true,
+                LocalConversationMotionEnabled provides true,
+                LocalShellPlaybackHost provides ShellPlaybackHost(fixture.appState) { events += "route" },
+            ) {
+                if (parentVisible) {
+                    MeasuredPlaybackDialog(
+                        origin = null,
+                        onDismissRequest = {
+                            events += "parent"
+                            parentVisible = false
+                        },
+                    ) {
+                        if (viewerVisible) {
+                            FullScreenMediaViewer(
+                                controller = fixture.controller,
+                                appState = fixture.appState,
+                                pages =
+                                    listOf(
+                                        MediaViewerPage(
+                                            DIRECT_MESSAGE_ID,
+                                            0,
+                                            reference(0, "image/png"),
+                                            false,
+                                            SENDER_ID,
+                                            1uL,
                                         ),
-                                    startIndex = 0,
-                                    onDismiss = {
-                                        events += "viewer"
-                                        viewerVisible = false
-                                    },
-                                    imageBytes = { bytes },
-                                )
-                            }
+                                    ),
+                                startIndex = 0,
+                                onDismiss = {
+                                    events += "viewer"
+                                    viewerVisible = false
+                                },
+                                imageBytes = { bytes },
+                            )
                         }
                     }
                 }
@@ -275,38 +266,36 @@ class ConversationMediaViewerProductionPathTest {
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
         val bytes = rendererFixturePngBytes()
         val lifecycle = ViewerPageTestLifecycleOwner()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
-                    FullScreenMediaViewer(
-                        controller = fixture.controller,
-                        appState = fixture.appState,
-                        pages =
-                            listOf(
-                                MediaViewerPage(
-                                    DIRECT_MESSAGE_ID,
-                                    0,
-                                    reference(0, mediaType),
-                                    false,
-                                    SENDER_ID,
-                                    1uL,
-                                    groupIdHex = source.group.groupIdHex,
-                                ),
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
+                FullScreenMediaViewer(
+                    controller = fixture.controller,
+                    appState = fixture.appState,
+                    pages =
+                        listOf(
+                            MediaViewerPage(
+                                DIRECT_MESSAGE_ID,
+                                0,
+                                reference(0, mediaType),
+                                false,
+                                SENDER_ID,
+                                1uL,
+                                groupIdHex = source.group.groupIdHex,
                             ),
-                        startIndex = 0,
-                        onDismiss = {},
-                        // Matches GlobalAttachmentViewerHost's missing-controller fallback.
-                        pageController = { if (validSource()) source else fixture.controller },
-                        imageBytes = {
-                            acquisitions.incrementAndGet()
-                            bytes
-                        },
-                        videoFileResolver = { _, _, _, _, _, _, _ ->
-                            acquisitions.incrementAndGet()
-                            throw java.io.IOException("No video fixture file")
-                        },
-                    )
-                }
+                        ),
+                    startIndex = 0,
+                    onDismiss = {},
+                    // Matches GlobalAttachmentViewerHost's missing-controller fallback.
+                    pageController = { if (validSource()) source else fixture.controller },
+                    imageBytes = {
+                        acquisitions.incrementAndGet()
+                        bytes
+                    },
+                    videoFileResolver = { _, _, _, _, _, _, _ ->
+                        acquisitions.incrementAndGet()
+                        throw java.io.IOException("No video fixture file")
+                    },
+                )
             }
         }
     }
@@ -324,7 +313,6 @@ class ConversationMediaViewerProductionPathTest {
             .toByteArray()
     }
 
-    /** Clearing a foreign-chat controller retires an export while its viewer and immutable binding still exist. */
     @Test
     fun crossChatExportRejectsItsClearedSourceController() {
         val fixture = fixture(DIRECT_MESSAGE_ID)
@@ -375,10 +363,9 @@ class ConversationMediaViewerProductionPathTest {
         }
     }
 
-    /** Account teardown retires a foreign-chat export before viewer disposal or a binding change. */
     @Test
     fun crossChatExportRejectsItsSourceAccountTeardown() =
-        runBlocking {
+        runTest {
             val fixture = fixture(DIRECT_MESSAGE_ID)
             val account = checkNotNull(fixture.controller.boundAccountRef)
             val owner =
@@ -411,7 +398,6 @@ class ConversationMediaViewerProductionPathTest {
             }
         }
 
-    /** A pending or failed image page can always receive the tap that restores hidden chrome. */
     @Test
     fun pendingImagePageCanRestoreHiddenChrome() {
         val fixture = fixture(DIRECT_MESSAGE_ID)
@@ -432,7 +418,6 @@ class ConversationMediaViewerProductionPathTest {
                 imageBytes = { kotlinx.coroutines.awaitCancellation() },
             )
         }
-
         composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).performTouchInput { click() }
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.awaitViewerImageWorkIdle()
@@ -450,35 +435,24 @@ class ConversationMediaViewerProductionPathTest {
             java.io.ByteArrayOutputStream().also {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
             }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (publicImage) {
-                    NostrEventImagePane(
-                        url = "https://images.example/shared-viewer",
-                        initiallyRequested = true,
-                        onFullscreenDismiss = { dismissed++ },
-                        loadImage = { _, _ -> bitmap.asImageBitmap() },
-                    )
-                } else {
-                    FullScreenMediaViewer(
-                        controller = fixture.controller,
-                        appState = fixture.appState,
-                        pages =
-                            listOf(
-                                MediaViewerPage(
-                                    DIRECT_MESSAGE_ID,
-                                    0,
-                                    reference(0, "image/png"),
-                                    false,
-                                    "Alex",
-                                    1uL,
-                                ),
-                            ),
-                        startIndex = 0,
-                        onDismiss = { dismissed++ },
-                        imageBytes = { bytes.toByteArray() },
-                    )
-                }
+        composeRule.setThemed {
+            if (publicImage) {
+                NostrEventImagePane(
+                    url = "https://images.example/shared-viewer",
+                    initiallyRequested = true,
+                    onFullscreenDismiss = { dismissed++ },
+                    loadImage = { _, _ -> bitmap.asImageBitmap() },
+                )
+            } else {
+                FullScreenMediaViewer(
+                    controller = fixture.controller,
+                    appState = fixture.appState,
+                    pages =
+                        listOf(MediaViewerPage(DIRECT_MESSAGE_ID, 0, reference(0, "image/png"), false, "Alex", 1uL)),
+                    startIndex = 0,
+                    onDismiss = { dismissed++ },
+                    imageBytes = { bytes.toByteArray() },
+                )
             }
         }
         val zoomLabel = context.getString(R.string.media_viewer_zoom_image)
@@ -610,30 +584,28 @@ class ConversationMediaViewerProductionPathTest {
                     }
             },
         )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalSystemAnimationsEnabled provides true,
-                    LocalLifecycleOwner provides lifecycle,
-                ) {
-                    ViewerPage(
-                        controller = fixture.controller,
-                        messageIdHex = DIRECT_MESSAGE_ID,
-                        attachmentIndex = 0,
-                        reference = reference(0, "image/gif"),
-                        scale = 1f,
-                        offset = Offset.Zero,
-                        onScaleChange = {},
-                        onOffsetChange = {},
-                        mine = false,
-                        isCurrent = visible(),
-                        onChromeToggle = {},
-                        imageBytes = {
-                            onRead()
-                            twoFrameGif()
-                        },
-                    )
-                }
+        composeRule.setThemed {
+            CompositionLocalProvider(
+                LocalSystemAnimationsEnabled provides true,
+                LocalLifecycleOwner provides lifecycle,
+            ) {
+                ViewerPage(
+                    controller = fixture.controller,
+                    messageIdHex = DIRECT_MESSAGE_ID,
+                    attachmentIndex = 0,
+                    reference = reference(0, "image/gif"),
+                    scale = 1f,
+                    offset = Offset.Zero,
+                    onScaleChange = {},
+                    onOffsetChange = {},
+                    mine = false,
+                    isCurrent = visible(),
+                    onChromeToggle = {},
+                    imageBytes = {
+                        onRead()
+                        twoFrameGif()
+                    },
+                )
             }
         }
     }
@@ -691,7 +663,7 @@ class ConversationMediaViewerProductionPathTest {
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoDrafts),
                 accountIdHexResolver = { null },
                 accounts =
                     if (withAccount) {
@@ -708,110 +680,39 @@ class ConversationMediaViewerProductionPathTest {
         ).also(fixtures::add)
     }
 
-    /** Creates a received kind-9 timeline message for the requested production bubble. */
     private fun timelineMessage(messageIdHex: String) =
         TimelineMessage(
             id = "msg:$messageIdHex",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                appMessageRecord(
                     messageIdHex = messageIdHex,
-                    direction = "received",
                     groupIdHex = GROUP_ID,
                     sender = SENDER_ID,
                     plaintext = "",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blankLinesBefore = byteArrayOf(),
-                            blocks = emptyList(),
-                        ),
-                    kind = 9uL,
-                    tags = emptyList(),
                     sourceEpoch = 1uL,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
                 ),
             status = MessageStatus.Received,
         )
 
-    /** Creates independently hashed image or video references for mixed-media identity checks. */
     private fun reference(
         attachmentIndex: Int,
         mediaType: String = "video/mp4",
-    ) = MediaAttachmentReferenceFfi(
-        locators = emptyList(),
+    ) = attachmentReference(
         ciphertextSha256 = "${attachmentIndex + 1}".repeat(64),
         plaintextSha256 = "${attachmentIndex + 2}".repeat(64),
         nonceHex = "c".repeat(24),
         fileName = if (mediaType.startsWith("video/")) "clip.mp4" else "still.jpg",
         mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
-        sourceEpoch = 1uL,
         dim = "320x180",
-        thumbhash = null,
     )
 
-    /** Creates a media-capable group record without starting network-backed state. */
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Video lifetime test",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = emptyList(),
-                    defaultBlobEndpoints = emptyList(),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
+    private fun group() = msgMediaGroup(GROUP_ID, "Video lifetime test", emptyList(), blobEndpoints = false)
 
     private data class Fixture(
         val appState: WhiteNoiseAppState,
         val controller: ConversationController,
         val item: TimelineMessage,
     )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Starts the production-path fixture without composer state. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Ignores unrelated draft writes during viewer-lifetime assertions. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "personal"

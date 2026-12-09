@@ -1,14 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -19,7 +17,6 @@ class MediaViewerMessageActionsTest {
     private val references = listOf(reference("photo.jpg"), reference("second.jpg"))
     private val page = MediaViewerPage("album", 1, references[1], false, "alice", 1uL)
 
-    /** A selected second photo must preserve both original source indices and the edited native caption. */
     @Test
     fun forwardingSecondPagePreservesWholeAlbumAndOriginalIndices() {
         val payload =
@@ -68,7 +65,6 @@ class MediaViewerMessageActionsTest {
         assertEquals(8uL, payload.attachments[1].reference.sourceEpoch)
     }
 
-    /** Captured actions reject page, mine, reference, owner, runtime, and disposed-session replacements. */
     @Test
     fun capturedActionsRejectEveryReplacementAndDispose() {
         val gate = MediaViewerActionGate(owner)
@@ -112,41 +108,25 @@ class MediaViewerMessageActionsTest {
         assertEquals(false, gate.ownerIsCurrent(owner))
     }
 
-    /** Builds a list item fixture. */
     private fun item(): TimelineMessage {
         val record =
-            AppMessageRecordFfi(
-                invalidated = false,
+            appMessageRecord(
                 messageIdHex = "album",
-                direction = "received",
                 groupIdHex = "group",
                 sender = "alice",
                 plaintext = "caption",
-                contentTokens = MarkdownDocumentFfi(emptyList(), false, ByteArray(0)),
-                kind = 9uL,
                 tags = listOf(MessageTagFfi(listOf("imeta", "first")), MessageTagFfi(listOf("imeta", "second"))),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
         return TimelineMessage("album", record, MessageStatus.Received)
     }
 
-    /** Builds a media reference fixture. */
     private fun reference(name: String) =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/blob")),
             ciphertextSha256 = "aa".repeat(32),
             plaintextSha256 = "bb".repeat(32),
             nonceHex = "cc".repeat(12),
             fileName = name,
             mediaType = "image/jpeg",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 }

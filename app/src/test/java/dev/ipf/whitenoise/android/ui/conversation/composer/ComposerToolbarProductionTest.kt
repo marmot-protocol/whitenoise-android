@@ -690,12 +690,7 @@ class ComposerToolbarProductionTest {
         composeRule.waitForIdle()
     }
 
-    /**
-     * Waits for the host preference save to settle. Its disk commit runs on Dispatchers.IO, and `saving` clears only
-     * once the save resumes on the main looper, which Robolectric runs only when idled — `waitUntil` advances the
-     * Compose clock but never idles the looper. A commit that outlasts the preceding idle, as on a loaded CI fork,
-     * would otherwise never settle, so each poll idles the looper itself.
-     */
+    /** Waits for the host preference save to settle. */
     private fun awaitToolbarSaveSettled() {
         composeRule.waitUntil(5_000) {
             ShadowLooper.idleMainLooper()

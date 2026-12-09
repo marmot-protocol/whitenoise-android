@@ -2,15 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.notifications.notificationUpdate
 import dev.ipf.whitenoise.android.widget.widgetRefreshSignals
 import kotlinx.coroutines.CompletableDeferred
@@ -57,21 +50,17 @@ class ChatsControllerOptimisticArchiveTest {
                     },
                 )
             seed(controller, GROUP_A, GROUP_B)
-
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(listOf(GROUP_A, GROUP_B), archived = true, notify = false)
                 }
-
             assertTrue("all selected rows should leave the active list before IO returns", controller.items.isEmpty())
             assertEquals(listOf(GROUP_A, GROUP_B), controller.archivedItems.map { it.id }.sorted())
-
             // A newer projection update arrives while the archive intent is
             // pending. B's failure must reveal this row rather than restoring
             // the stale pre-mutation snapshot.
             controller.applyChatListRow(row(GROUP_B).copy(hasUnread = true, unreadCount = 4uL, updatedAt = 2uL))
             releaseFirstCommit.complete(Unit)
-
             assertEquals(1, result.await())
             assertEquals(listOf(GROUP_A), controller.archivedItems.map { it.id })
             assertEquals(GROUP_B, controller.items.single().id)
@@ -109,13 +98,11 @@ class ChatsControllerOptimisticArchiveTest {
                     },
                 )
             seed(controller, GROUP_A)
-
             val oldArchive =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(listOf(GROUP_A), archived = true, notify = false)
                 }
             assertEquals(GROUP_A, controller.archivedItems.single().id)
-
             // A real bind reset clears every projection and advances bindEpoch.
             // Restore only the injected test account reference so this isolated
             // controller can seed the next account snapshot without opening
@@ -124,7 +111,6 @@ class ChatsControllerOptimisticArchiveTest {
             restoreTestAccountReference(controller, NEW_ACCOUNT_REF)
             seed(controller, GROUP_A)
             controller.applyLocalGroupUpdate(group(GROUP_A, name = "new account"))
-
             val newArchive =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(listOf(GROUP_A), archived = true, notify = false)
@@ -136,7 +122,6 @@ class ChatsControllerOptimisticArchiveTest {
                     .single()
                     .group.name,
             )
-
             releaseOldCommit.complete(Unit)
             assertEquals(0, oldArchive.await())
             assertEquals(GROUP_A, controller.archivedItems.single().id)
@@ -146,7 +131,6 @@ class ChatsControllerOptimisticArchiveTest {
                     .single()
                     .group.name,
             )
-
             releaseNewCommit.complete(Unit)
             assertEquals(1, newArchive.await())
             assertEquals(listOf(ACCOUNT_REF, NEW_ACCOUNT_REF), updateAccountRefs)
@@ -183,9 +167,7 @@ class ChatsControllerOptimisticArchiveTest {
                 }
             assertEquals(2, controller.archivedItems.size)
             controller.applyChatListRow(row(GROUP_B).copy(hasUnread = true, unreadCount = 3uL, updatedAt = 2uL))
-
             pending.cancelAndJoin()
-
             assertEquals(listOf(GROUP_A), startedGroups)
             assertTrue(controller.archivedItems.isEmpty())
             assertEquals(setOf(GROUP_A, GROUP_B), controller.items.map { it.id }.toSet())
@@ -205,12 +187,10 @@ class ChatsControllerOptimisticArchiveTest {
         seed(controller, GROUP_A)
         val archive = requireNotNull(controller.beginConversationArchiveIntent(GROUP_A, archived = true))
         val restore = requireNotNull(controller.beginConversationArchiveIntent(GROUP_A, archived = false))
-
         controller.applyLocalGroupUpdate(group(GROUP_A).copy(archived = true))
         controller.finishConversationArchiveIntent(GROUP_A, archive)
         assertEquals(GROUP_A, controller.items.single().id)
         assertTrue(controller.archivedItems.isEmpty())
-
         // A failed restore reveals the committed archive, not the old pre-archive row.
         controller.finishConversationArchiveIntent(GROUP_A, restore)
         assertTrue(controller.items.isEmpty())
@@ -240,7 +220,6 @@ class ChatsControllerOptimisticArchiveTest {
                 }
             controller.onCleared()
             releaseCommit.complete(Unit)
-
             assertEquals(false, pending.await())
             assertTrue(controller.items.isEmpty())
             assertTrue(controller.archivedItems.isEmpty())
@@ -268,10 +247,8 @@ class ChatsControllerOptimisticArchiveTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(listOf(GROUP_A, GROUP_B), archived = true, notify = false)
                 }
-
             assertTrue(controller.setArchived(GROUP_B, archived = false, notify = false))
             releaseFirstCommit.complete(Unit)
-
             assertEquals(1, olderBatch.await())
             assertEquals(listOf(GROUP_A to true, GROUP_B to false), writes)
             assertEquals(GROUP_B, controller.items.single().id)
@@ -306,11 +283,9 @@ class ChatsControllerOptimisticArchiveTest {
                     controller.setArchived(GROUP_A, archived = true, notify = false)
                 }
             assertEquals(GROUP_A, controller.archivedItems.single().id)
-
             controller.bind(null)
             releaseLock.complete(Unit)
             holder.await()
-
             assertEquals(false, pending.await())
             assertTrue(writes.isEmpty())
             assertTrue(controller.items.isEmpty())
@@ -350,7 +325,6 @@ class ChatsControllerOptimisticArchiveTest {
                 }
             releaseLock.complete(Unit)
             holder.await()
-
             assertEquals(false, archive.await())
             assertTrue(restore.await())
             assertEquals(listOf(false), writes)
@@ -508,104 +482,33 @@ class ChatsControllerOptimisticArchiveTest {
             context = ApplicationProvider.getApplicationContext<Context>(),
             draftStore = DraftStore(InMemoryDraftPersistence()),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = "a".repeat(64),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = "a".repeat(64))),
             activeAccountRef = ACCOUNT_REF,
         )
 
     /** Builds a stable native row whose unread fields can advance while an archive is suspended. */
     private fun row(groupIdHex: String) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        StateRecords.chatListRow(
             groupIdHex = groupIdHex,
-            archived = false,
-            pendingConfirmation = false,
             title = groupIdHex,
-            groupName = "",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = 1uL,
             activitySortAt = 1uL,
-            updatedAt = 1uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     /** Builds the authoritative group returned by the injected archive adapter. */
     private fun group(
         groupIdHex: String,
         name: String = "",
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = groupIdHex,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint-$groupIdHex",
         name = name,
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "nostr-$groupIdHex",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
+            StateRecords.encryptedMedia(
                 defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.primal.net",
-                        ),
-                    ),
+                    listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
             ),
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     /** Rebinds the isolated fixture after exercising the controller's real reset path. */

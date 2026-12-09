@@ -41,10 +41,8 @@ class DeviceLinkOffersTest {
     @Test
     fun signInOffersOnlyWhenAnotherInstallationWasFound() {
         val offers = DeviceLinkOffers(preferences)
-
         offers.recordSignIn(ACCOUNT, otherInstallationFound = true)
         offers.recordSignIn(OTHER, otherInstallationFound = false)
-
         assertEquals(DeviceLinkOfferStage.Offer, offers.stage(ACCOUNT))
         assertNull(offers.stage(OTHER))
         assertNull(offers.stage(null))
@@ -57,7 +55,6 @@ class DeviceLinkOffersTest {
             recordSignIn(ACCOUNT, otherInstallationFound = true)
             postpone(ACCOUNT)
         }
-
         assertEquals(DeviceLinkOfferStage.Reminder, DeviceLinkOffers(preferences).stage(ACCOUNT.uppercase()))
     }
 
@@ -67,9 +64,7 @@ class DeviceLinkOffersTest {
         val offers = DeviceLinkOffers(preferences)
         offers.recordSignIn(ACCOUNT, otherInstallationFound = true)
         offers.recordSignIn(OTHER, otherInstallationFound = true)
-
         offers.clear(ACCOUNT)
-
         assertNull(offers.stage(ACCOUNT))
         assertEquals(DeviceLinkOfferStage.Offer, offers.stage(OTHER))
     }
@@ -80,9 +75,7 @@ class DeviceLinkOffersTest {
         val offers = DeviceLinkOffers(preferences)
         offers.recordSignIn(ACCOUNT, otherInstallationFound = true)
         offers.postpone(ACCOUNT)
-
         offers.recordSignIn(ACCOUNT, otherInstallationFound = false)
-
         assertNull(offers.stage(ACCOUNT))
     }
 
@@ -90,10 +83,8 @@ class DeviceLinkOffersTest {
     @Test
     fun onlyTheOpeningTapStartsARequest() {
         val offers = DeviceLinkOffers(preferences)
-
         assertFalse(offers.takeStartRequest())
         offers.openLinking(ACCOUNT)
-
         assertTrue(offers.takeStartRequest())
         assertFalse(offers.takeStartRequest())
     }
@@ -104,9 +95,7 @@ class DeviceLinkOffersTest {
         val offers = DeviceLinkOffers(preferences)
         offers.recordSignIn(ACCOUNT, otherInstallationFound = true)
         offers.recordSignIn(OTHER, otherInstallationFound = true)
-
         offers.retainAccounts(listOf(OTHER.uppercase()))
-
         assertNull(offers.stage(ACCOUNT))
         assertEquals(DeviceLinkOfferStage.Offer, offers.stage(OTHER))
     }
@@ -116,11 +105,9 @@ class DeviceLinkOffersTest {
     fun closingTheStepsKeepsOnlyTheReminder() {
         val offers = DeviceLinkOffers(preferences)
         offers.recordSignIn(ACCOUNT, otherInstallationFound = true)
-
         offers.openLinking(ACCOUNT)
         assertEquals(ACCOUNT, offers.linkingFor)
         offers.closeLinking()
-
         assertNull(offers.linkingFor)
         assertFalse(offers.takeStartRequest())
         assertEquals(DeviceLinkOfferStage.Reminder, DeviceLinkOffers(preferences).stage(ACCOUNT))

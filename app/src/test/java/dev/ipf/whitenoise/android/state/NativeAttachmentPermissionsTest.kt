@@ -171,10 +171,7 @@ class NativeAttachmentPermissionsTest {
         assertEquals(denied, imagesOnly.nativePermission(wifi + MediaAutoDownloadNetwork.Metered, true, false))
     }
 
-    /**
-     * Waiting work is released only once its account's approval is applied for the latest host revision: a
-     * newer event reopens the wait, a failed grant never releases it, and other accounts are independent.
-     */
+    /** Waiting work releases only after its account's approval applies for the latest host revision. */
     @Test
     fun appliedApprovalReleasesOnlyItsAccountForTheLatestRevision() =
         runTest {
@@ -191,23 +188,19 @@ class NativeAttachmentPermissionsTest {
             val allow = AttachmentAutomaticPermissionFfi(true, true, true, true)
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { owner.awaitApplied("a") }
             assertFalse(waiting.isCompleted)
-
             owner.update(owner.invalidate(engine), engine, engine, listOf("b")) { allow }
             yield()
             assertFalse("another account's approval released the wait", waiting.isCompleted)
-
             grant = false
             owner.update(owner.invalidate(engine), engine, engine, listOf("a")) { allow }
             yield()
             assertFalse("a refused grant released the wait", waiting.isCompleted)
-
             grant = true
             val granted = owner.invalidate(engine)
             owner.update(granted, engine, engine, listOf("a")) { allow }
             assertEquals(granted, waiting.await())
             assertEquals(granted, owner.appliedRevision("a"))
             assertEquals(null, owner.appliedRevision("b"))
-
             owner.invalidate(engine)
             assertEquals("a revoked approval still reported as applied", null, owner.appliedRevision("a"))
             val reopened = async(start = CoroutineStart.UNDISPATCHED) { owner.awaitApplied("a") }
@@ -235,7 +228,6 @@ class NativeAttachmentPermissionsTest {
             yield()
             assertFalse("an approval denying video released a video wait", video.isCompleted)
             assertEquals(denied, owner.awaitApplied("a") { it.allows(MediaAutoDownloadType.Image) })
-
             val everything = AttachmentAutomaticPermissionFfi(true, true, true, true)
             val granted = owner.invalidate(engine)
             owner.update(granted, engine, engine, listOf("a")) { everything }
@@ -311,14 +303,12 @@ class NativeAttachmentPermissionsTest {
                     }
                 }
             val revision = owner.invalidate(engine)
-
             val failed =
                 owner.update(revision, engine, engine, listOf("broken", "healthy")) {
                     AttachmentAutomaticPermissionFfi(true, false, false, false)
                 }
             assertEquals(setOf("broken"), failed)
             assertTrue("setAttachmentAutomaticPermission:healthy" in calls)
-
             val retryFailed =
                 owner.update(revision, engine, engine, failed.toList()) {
                     AttachmentAutomaticPermissionFfi(true, false, false, false)
@@ -343,12 +333,10 @@ class NativeAttachmentPermissionsTest {
                 }
             val replacement = nativeBoundary { method, _ -> error("unexpected replacement call: $method") }
             val revision = permissions.invalidate(original)
-
             permissions.update(revision, original, original, listOf("account")) {
                 permissions.invalidate(replacement)
                 AttachmentAutomaticPermissionFfi(true, true, true, true)
             }
-
             assertEquals(listOf("beginAttachmentPermissionUpdate"), calls)
             assertFalse(permissions.isCurrent(revision, original))
         }

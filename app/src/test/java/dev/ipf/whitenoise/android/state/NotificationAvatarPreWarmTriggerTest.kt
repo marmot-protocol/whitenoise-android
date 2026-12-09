@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.graphics.Bitmap
 import dev.ipf.marmotkit.NotificationTriggerFfi
-import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,7 +37,6 @@ class NotificationAvatarPreWarmTriggerTest {
         val sender = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         val group = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         val warmed = PreWarmedNotificationAvatars(null, null, sender, group, storedConversationBitmap = stored)
-
         assertSame(stored, warmed.conversationBitmap(isDm = true))
         assertSame(stored, warmed.conversationBitmap(isDm = false))
     }
@@ -50,7 +48,6 @@ class NotificationAvatarPreWarmTriggerTest {
                 update = update(isDm = true, pictureUrl = "https://example.com/alice.png"),
                 appLockScreenVisible = false,
             )
-
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(false, target.resolveGroupAvatar)
@@ -65,7 +62,6 @@ class NotificationAvatarPreWarmTriggerTest {
                 update = update(isDm = false, pictureUrl = "https://example.com/alice.png"),
                 appLockScreenVisible = true,
             )
-
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(true, target.resolveGroupAvatar)
@@ -80,7 +76,6 @@ class NotificationAvatarPreWarmTriggerTest {
                 update = update(isDm = false, pictureUrl = "https://example.com/alice.png", reactionEmoji = "👍"),
                 appLockScreenVisible = false,
             )
-
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(false, target.resolveGroupAvatar)
@@ -144,7 +139,6 @@ class NotificationAvatarPreWarmTriggerTest {
     @Test
     fun preWarmEligibilityRequiresAPostableMessagingNotification() {
         val message = update(isDm = true, pictureUrl = null)
-
         assertTrue(shouldPreWarmNotificationAvatars(message, shouldPost = true, canPost = true))
         assertFalse(shouldPreWarmNotificationAvatars(message, shouldPost = false, canPost = true))
         assertFalse(shouldPreWarmNotificationAvatars(message, shouldPost = true, canPost = false))
@@ -179,25 +173,18 @@ class NotificationAvatarPreWarmTriggerTest {
         trigger: NotificationTriggerFfi = NotificationTriggerFfi.NEW_MESSAGE,
         reactionEmoji: String? = null,
         isFromSelf: Boolean = false,
-    ) = NotificationUpdateFfi(
+    ) = stateBNotificationUpdate().copy(
         notificationKey = "message:account-a:message-a",
-        conversationKey = "conversation:account-a:group-a",
         trigger = trigger,
         trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
-        accountRef = "account-a",
         accountIdHex = "account-id-a",
         groupIdHex = "group-a",
-        groupName = null,
         isDm = isDm,
-        isMention = false,
         messageIdHex = "message-a",
         sender = NotificationUserFfi(accountIdHex = "alice", displayName = "Alice", pictureUrl = pictureUrl),
         receiver = NotificationUserFfi(accountIdHex = "bob", displayName = "Bob", pictureUrl = null),
         previewText = "hello",
         reactionEmoji = reactionEmoji,
-        reactedToPreview = null,
-        timestampMs = 1L,
         isFromSelf = isFromSelf,
-        sticker = null,
     )
 }

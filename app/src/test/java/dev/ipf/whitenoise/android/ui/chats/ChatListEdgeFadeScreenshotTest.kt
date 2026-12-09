@@ -19,82 +19,68 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Render contract for the chat list's theme-independent edge mask. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w320dp-h480dp-mdpi")
-class ChatListEdgeFadeScreenshotTest {
-    @get:Rule val rule = createComposeRule()
+@Config(qualifiers = "w320dp-h480dp-mdpi")
+class ChatListEdgeFadeScreenshotTest : ShotsComposeV2Test() {
     private lateinit var list: LazyListState
     private lateinit var scope: CoroutineScope
     private lateinit var view: View
 
     /** A list parked in its middle dissolves at both visible edges while keeping its body opaque. */
-    @Test
-    fun scrollableListDissolvesAtBothEdges() {
+    @Test fun scrollableListDissolvesAtBothEdges() {
         render(rowCount = 40)
-        rule.runOnIdle { scope.launch { list.scrollToItem(10) } }
-        rule.waitForIdle()
-        val node = rule.onNodeWithTag(FRAME)
+        composeRule.runOnIdle { scope.launch { list.scrollToItem(10) } }
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(FRAME)
         val pixels = node.captureToImage().toPixelMap()
         node.captureRoboImage(SNAPSHOT)
-
         assertTrue(pixels[COLUMN, 14].isPartlyFaded())
         assertEquals(ROW, pixels[COLUMN, 240])
         assertTrue(pixels[COLUMN, 466].isPartlyFaded())
     }
 
     /** A short list has no scroll boundary and therefore keeps every row fully opaque. */
-    @Test
-    fun shortListKeepsBothEdgesOpaque() {
+    @Test fun shortListKeepsBothEdgesOpaque() {
         render(rowCount = 4)
-        val pixels = rule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
-
+        val pixels = composeRule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
         assertEquals(ROW, pixels[COLUMN, 1])
         assertEquals(ROW, pixels[COLUMN, 159])
     }
 
     /** The keyboard suspends the mask in place: the clipped production list keeps its start edge. */
-    @Test
-    fun keyboardSuspendsMaskWithoutClippingStartEdge() {
+    @Test fun keyboardSuspendsMaskWithoutClippingStartEdge() {
         render(rowCount = 40, clipped = true)
-        rule.runOnIdle { scope.launch { list.scrollToItem(10) } }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { list.scrollToItem(10) } }
+        composeRule.waitForIdle()
         dispatchIme(bottom = 300)
-        val keyboard = rule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
-
+        val keyboard = composeRule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
         assertEquals("start edge under the keyboard", ROW, keyboard[START_COLUMN, 240])
         assertEquals("keyboard viewport stays unmasked", ROW, keyboard[COLUMN, 1])
         dispatchIme(bottom = 0)
-        val restored = rule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
+        val restored = composeRule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
         assertEquals("start edge after the keyboard", ROW, restored[START_COLUMN, 240])
         assertTrue(restored[COLUMN, 14].isPartlyFaded())
     }
 
-    /** Mounts a normal, non-reversed list over a known background, optionally clipped like the chat list. */
     private fun render(
         rowCount: Int,
         clipped: Boolean = false,
     ) {
-        rule.setContent {
+        composeRule.setContent {
             list = rememberLazyListState()
             scope = rememberCoroutineScope()
             view = LocalView.current
@@ -113,12 +99,11 @@ class ChatListEdgeFadeScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
+        composeRule.waitForIdle()
     }
 
-    /** Dispatches window insets so Compose sees the IME settle as visible or hidden. */
     private fun dispatchIme(bottom: Int) {
-        rule.runOnIdle {
+        composeRule.runOnIdle {
             val insets =
                 WindowInsetsCompat
                     .Builder()
@@ -127,10 +112,9 @@ class ChatListEdgeFadeScreenshotTest {
                     .build()
             ViewCompat.dispatchApplyWindowInsets(view.rootView, insets)
         }
-        rule.waitForIdle()
+        composeRule.waitForIdle()
     }
 
-    /** Reports a pixel blended between the cyan row and white page. */
     private fun Color.isPartlyFaded(): Boolean = red > 0.3f && red < 0.7f
 
     private companion object {

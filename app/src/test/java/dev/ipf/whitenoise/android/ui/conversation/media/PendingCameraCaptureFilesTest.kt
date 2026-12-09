@@ -1,14 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.content.Context
 import android.net.Uri
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertFalse
@@ -26,7 +22,6 @@ import org.robolectric.annotation.Config
 class PendingCameraCaptureFilesTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    /** Holding a capture twice is idempotent and transfers it only to the native source it matches. */
     @Test
     fun restoredHoldIsIdempotentAndTransfersOnlyToTheMatchingNativeSource() {
         val directory = temporary.newFolder("camera")
@@ -48,11 +43,9 @@ class PendingCameraCaptureFilesTest {
         assertFalse(file.exists())
     }
 
-    /** Retiring the outgoing controller cannot delete a capture retained by the same group's new controller. */
     @Test
     fun retiringAnOutgoingControllerCannotDeleteARetainedSameGroupCapture() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val app = WhiteNoiseAppState(context, DraftStore(EmptyDrafts), { null }, emptyList(), "account")
+        val app = conversationAppState("account")
         val group = conversationTimelineTestGroup()
         val process = MainShellProcessState(app)
         process.conversationController("chat", "account", 0, 1) {
@@ -76,7 +69,6 @@ class PendingCameraCaptureFilesTest {
         app.mutationsScope.cancel()
     }
 
-    /** Retiring an owner deletes only its own pending capture and releases the hold. */
     @Test
     fun retiringAnOwnerDiscardsOnlyItsOwnPendingOutputAndReleasesTheHold() {
         val directory = temporary.newFolder("camera")
@@ -115,16 +107,5 @@ class PendingCameraCaptureFilesTest {
         leases.retainOwner("4:other-account")
         assertTrue("a capture native staging already owns must survive the switch", staged.isFile)
         assertFalse("an unstaged capture of the retired account is removed", pending.exists())
-    }
-
-    private object EmptyDrafts : DraftPersistence {
-        /** Starts every run with no persisted drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes, the test never reads them back. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

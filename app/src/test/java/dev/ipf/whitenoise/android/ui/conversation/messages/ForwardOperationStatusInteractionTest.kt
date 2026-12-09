@@ -12,7 +12,7 @@ import dev.ipf.whitenoise.android.state.ForwardOperationPhase
 import dev.ipf.whitenoise.android.state.ForwardOperationSnapshot
 import dev.ipf.whitenoise.android.state.ForwardTargetPhase
 import dev.ipf.whitenoise.android.state.ForwardTargetProgress
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,44 +31,40 @@ class ForwardOperationStatusInteractionTest {
     @Test
     fun activeForwardKeepsCancellationInsideTappableDetails() {
         var cancellations = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ForwardOperationStatus(
-                        snapshot =
-                            ForwardOperationSnapshot(
-                                phase = ForwardOperationPhase.Running,
-                                preparedAttachments = 2,
-                                totalAttachments = 4,
-                                targets =
-                                    listOf(
-                                        ForwardTargetProgress(
-                                            groupIdHex = "family",
-                                            phase = ForwardTargetPhase.Uploading,
-                                            uploadedAttachments = 2,
-                                            totalAttachments = 4,
-                                            totalMessages = 3,
-                                        ),
-                                        ForwardTargetProgress(
-                                            groupIdHex = "work",
-                                            phase = ForwardTargetPhase.Waiting,
-                                            totalAttachments = 4,
-                                            totalMessages = 3,
-                                        ),
+        composeRule.setThemed {
+            Surface {
+                ForwardOperationStatus(
+                    snapshot =
+                        ForwardOperationSnapshot(
+                            phase = ForwardOperationPhase.Running,
+                            preparedAttachments = 2,
+                            totalAttachments = 4,
+                            targets =
+                                listOf(
+                                    ForwardTargetProgress(
+                                        groupIdHex = "family",
+                                        phase = ForwardTargetPhase.Uploading,
+                                        uploadedAttachments = 2,
+                                        totalAttachments = 4,
+                                        totalMessages = 3,
                                     ),
-                            ),
-                        targetTitles = mapOf("family" to "Family", "work" to "Design team"),
-                        onCancel = { cancellations += 1 },
-                        onRetry = {},
-                        onDismiss = {},
-                    )
-                }
+                                    ForwardTargetProgress(
+                                        groupIdHex = "work",
+                                        phase = ForwardTargetPhase.Waiting,
+                                        totalAttachments = 4,
+                                        totalMessages = 3,
+                                    ),
+                                ),
+                        ),
+                    targetTitles = mapOf("family" to "Family", "work" to "Design team"),
+                    onCancel = { cancellations += 1 },
+                    onRetry = {},
+                    onDismiss = {},
+                )
             }
         }
-
         composeRule.onNodeWithText("Forwarding").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").assertDoesNotExist()
-
         composeRule.onNodeWithTag(FORWARD_OPERATION_STATUS_TEST_TAG).performClick()
         composeRule.onNodeWithText("Family").assertIsDisplayed()
         composeRule.onNodeWithText("Design team").assertIsDisplayed()
@@ -80,43 +76,40 @@ class ForwardOperationStatusInteractionTest {
     fun failedForwardExposesRetryAndDismissButNotCancellation() {
         var retries = 0
         var dismissals = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ForwardOperationStatus(
-                        snapshot =
-                            ForwardOperationSnapshot(
-                                phase = ForwardOperationPhase.PartialFailure,
-                                preparedAttachments = 1,
-                                totalAttachments = 1,
-                                targets =
-                                    listOf(
-                                        ForwardTargetProgress(
-                                            groupIdHex = "family",
-                                            phase = ForwardTargetPhase.Completed,
-                                            uploadedAttachments = 1,
-                                            totalAttachments = 1,
-                                            sentMessages = 1,
-                                            totalMessages = 1,
-                                        ),
-                                        ForwardTargetProgress(
-                                            groupIdHex = "work",
-                                            phase = ForwardTargetPhase.Failed,
-                                            totalAttachments = 1,
-                                            totalMessages = 1,
-                                            failureStage = dev.ipf.whitenoise.android.state.ForwardFailureStage.Upload,
-                                        ),
+        composeRule.setThemed {
+            Surface {
+                ForwardOperationStatus(
+                    snapshot =
+                        ForwardOperationSnapshot(
+                            phase = ForwardOperationPhase.PartialFailure,
+                            preparedAttachments = 1,
+                            totalAttachments = 1,
+                            targets =
+                                listOf(
+                                    ForwardTargetProgress(
+                                        groupIdHex = "family",
+                                        phase = ForwardTargetPhase.Completed,
+                                        uploadedAttachments = 1,
+                                        totalAttachments = 1,
+                                        sentMessages = 1,
+                                        totalMessages = 1,
                                     ),
-                            ),
-                        targetTitles = emptyMap(),
-                        onCancel = {},
-                        onRetry = { retries += 1 },
-                        onDismiss = { dismissals += 1 },
-                    )
-                }
+                                    ForwardTargetProgress(
+                                        groupIdHex = "work",
+                                        phase = ForwardTargetPhase.Failed,
+                                        totalAttachments = 1,
+                                        totalMessages = 1,
+                                        failureStage = dev.ipf.whitenoise.android.state.ForwardFailureStage.Upload,
+                                    ),
+                                ),
+                        ),
+                    targetTitles = emptyMap(),
+                    onCancel = {},
+                    onRetry = { retries += 1 },
+                    onDismiss = { dismissals += 1 },
+                )
             }
         }
-
         composeRule.onNodeWithText("Cancel").assertDoesNotExist()
         composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed().performClick()
@@ -131,35 +124,32 @@ class ForwardOperationStatusInteractionTest {
     fun preparationTimeoutExposesActionableDetails() {
         var retries = 0
         var dismissals = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ForwardOperationStatus(
-                        snapshot =
-                            ForwardOperationSnapshot(
-                                phase = ForwardOperationPhase.Failed,
-                                preparedAttachments = 0,
-                                totalAttachments = 1,
-                                targets =
-                                    listOf(
-                                        ForwardTargetProgress(
-                                            groupIdHex = "family",
-                                            phase = ForwardTargetPhase.Failed,
-                                            totalAttachments = 1,
-                                            totalMessages = 1,
-                                            failureStage = ForwardFailureStage.PreparationTimeout,
-                                        ),
+        composeRule.setThemed {
+            Surface {
+                ForwardOperationStatus(
+                    snapshot =
+                        ForwardOperationSnapshot(
+                            phase = ForwardOperationPhase.Failed,
+                            preparedAttachments = 0,
+                            totalAttachments = 1,
+                            targets =
+                                listOf(
+                                    ForwardTargetProgress(
+                                        groupIdHex = "family",
+                                        phase = ForwardTargetPhase.Failed,
+                                        totalAttachments = 1,
+                                        totalMessages = 1,
+                                        failureStage = ForwardFailureStage.PreparationTimeout,
                                     ),
-                            ),
-                        targetTitles = mapOf("family" to "Family"),
-                        onCancel = {},
-                        onRetry = { retries += 1 },
-                        onDismiss = { dismissals += 1 },
-                    )
-                }
+                                ),
+                        ),
+                    targetTitles = mapOf("family" to "Family"),
+                    onCancel = {},
+                    onRetry = { retries += 1 },
+                    onDismiss = { dismissals += 1 },
+                )
             }
         }
-
         composeRule.onNodeWithTag(FORWARD_OPERATION_STATUS_TEST_TAG).performClick()
         composeRule
             .onNodeWithText("Preparation timed out. Retry, or dismiss to stop forwarding.")
@@ -174,7 +164,6 @@ class ForwardOperationStatusInteractionTest {
         }
     }
 
-    /** A slow send explains itself in the details and offers no Cancel, Retry or Dismiss while it is still sending. */
     @Test
     fun slowSendExplainsItselfWithoutOfferingCancelRetryOrDismiss() {
         renderStatus(
@@ -194,7 +183,6 @@ class ForwardOperationStatusInteractionTest {
                     ),
             ),
         )
-
         composeRule.onNodeWithTag(FORWARD_OPERATION_STATUS_TEST_TAG).performClick()
         composeRule
             .onNodeWithText(
@@ -208,7 +196,6 @@ class ForwardOperationStatusInteractionTest {
         }
     }
 
-    /** A slow upload keeps showing how far it got, with the notice added beneath rather than replacing the count. */
     @Test
     fun slowUploadKeepsItsProgressCountBesideTheNotice() {
         renderStatus(
@@ -229,14 +216,12 @@ class ForwardOperationStatusInteractionTest {
                     ),
             ),
         )
-
         composeRule.onNodeWithTag(FORWARD_OPERATION_STATUS_TEST_TAG).performClick()
         composeRule
             .onNodeWithText("Uploading attachments 2 of 3\nUploading is taking longer than usual")
             .assertIsDisplayed()
     }
 
-    /** An upload that never started names that cause and keeps explicit Retry available. */
     @Test
     fun uploadThatNeverStartedNamesTheCauseAndOffersRetry() {
         var retries = 0
@@ -258,7 +243,6 @@ class ForwardOperationStatusInteractionTest {
             ),
             onRetry = { retries += 1 },
         )
-
         composeRule.onNodeWithTag(FORWARD_OPERATION_STATUS_TEST_TAG).performClick()
         composeRule.onNodeWithText("Upload didn’t start. Retry, or dismiss to stop forwarding.").assertIsDisplayed()
         composeRule.onNodeWithText("Couldn't upload attachments").assertDoesNotExist()
@@ -267,22 +251,19 @@ class ForwardOperationStatusInteractionTest {
         composeRule.runOnIdle { assertEquals(1, retries) }
     }
 
-    /** Hosts the persistent forward status for [snapshot] with the shared Family title. */
     private fun renderStatus(
         snapshot: ForwardOperationSnapshot,
         onRetry: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ForwardOperationStatus(
-                        snapshot = snapshot,
-                        targetTitles = mapOf("family" to "Family"),
-                        onCancel = {},
-                        onRetry = onRetry,
-                        onDismiss = {},
-                    )
-                }
+        composeRule.setThemed {
+            Surface {
+                ForwardOperationStatus(
+                    snapshot = snapshot,
+                    targetTitles = mapOf("family" to "Family"),
+                    onCancel = {},
+                    onRetry = onRetry,
+                    onDismiss = {},
+                )
             }
         }
     }

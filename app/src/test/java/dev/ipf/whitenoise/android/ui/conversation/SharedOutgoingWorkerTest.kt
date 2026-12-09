@@ -40,22 +40,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 
-/**
- * One draft's picks share one outgoing worker, and no later draft of the same conversation ever reaches it (#3373).
- * Removing some picks keeps the draft and its worker. Emptying the composer, or sending the draft, ends it: the next
- * pick starts a new draft in a fresh worker, and the ended draft's worker retires once its send, which still decodes
- * the just-sent thumbnails in it, has ended.
- */
+/** One draft's picks share one outgoing worker, and no later draft of the same conversation ever reaches it (#3373). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SharedOutgoingWorkerTest {
-    /**
-     * Two picks share their draft's worker, and removing one keeps it. Emptying the composer retires it, and a pick of
-     * the next draft decodes in a fresh worker that holds nothing of the earlier draft. Late work for the emptied
-     * draft's pick, such as a preparation that resumes now, still names that pick's own draft.
-     */
+    /** Two picks share their draft's worker, and removing one keeps it. */
     @Test
     fun aLaterDraftNeverReachesAnEmptiedDraftsWorker() =
         withDraft { controller, owner, fixture, transport ->
@@ -79,11 +70,7 @@ class SharedOutgoingWorkerTest {
             assertEquals(listOf(3), fresh.remote.inputs.toList())
         }
 
-    /**
-     * A sent pick keeps decoding in its draft's worker while its send runs, as its just-sent thumbnail does, while a
-     * pick made during the send starts the next draft elsewhere. The sent draft's worker retires once the send has
-     * ended and its picks have left the composer, and the next draft's later picks never reach it.
-     */
+    /** A sent pick keeps its draft's worker until the send ends; picks made meanwhile start a new draft's worker. */
     @Test
     fun aPickMadeDuringASendNeverReachesTheSentDraftsWorker() =
         withDraft { controller, owner, fixture, transport ->

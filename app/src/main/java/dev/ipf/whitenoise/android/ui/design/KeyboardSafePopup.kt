@@ -127,6 +127,8 @@ internal typealias KeyboardSafePopupBackRegistration = (priority: Int, callback:
  * pure dismissal. [modifier] sizes the zero-content anchor the position provider receives, and
  * [backRegistration] replaces the platform dispatcher as the single Back owner where [platformBackCallbacksEnabled].
  * [consumeBack] runs first on Back and returns true when it handled Back itself, keeping the overlay open.
+ * A measured overlay can supply [surfaceMotion] so its own drawing and geometry share the popup lifetime.
+ * Set [guardContentInput] to false when the content gates its controls and handles outside dismissal separately.
  */
 @Composable
 internal fun KeyboardSafePopup(
@@ -138,9 +140,11 @@ internal fun KeyboardSafePopup(
     backRegistration: KeyboardSafePopupBackRegistration? = null,
     animateWindowContent: Boolean = true,
     consumeBack: () -> Boolean = { false },
+    surfaceMotion: PopupSurfaceMotion? = null,
+    guardContentInput: Boolean = true,
     content: @Composable PopupSurfaceMotion.() -> Unit,
 ) {
-    val surface = rememberPopupSurfaceMotion(expanded = expanded, onDismiss = onDismissRequest)
+    val surface = surfaceMotion ?: rememberPopupSurfaceMotion(expanded = expanded, onDismiss = onDismissRequest)
     val requestDismiss = surface.dismiss
     val currentRequestDismiss by rememberUpdatedState(requestDismiss)
     val currentConsumeBack by rememberUpdatedState(consumeBack)
@@ -195,7 +199,7 @@ internal fun KeyboardSafePopup(
                     } else {
                         Modifier
                     }
-                ).then(surface.inputModifier()),
+                ).then(if (guardContentInput) surface.inputModifier() else Modifier),
             ) { content(surface) }
         }
     }

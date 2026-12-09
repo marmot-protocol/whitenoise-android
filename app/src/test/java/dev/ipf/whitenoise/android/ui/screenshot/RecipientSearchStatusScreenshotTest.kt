@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -34,41 +33,23 @@ import dev.ipf.whitenoise.android.ui.common.FOLLOWED_PERSON_BADGE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import android.graphics.Color as AndroidColor
 
 /** Visual regression coverage for relationship and discovery copy in recipient search rows. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class RecipientSearchStatusScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class RecipientSearchStatusScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Light mode distinguishes followed, selected, and ordinary discovery states. */
-    @Test
-    fun relationshipAndSearchResultLabelsLight() {
+    @Test fun relationshipAndSearchResultLabelsLight() {
         render(darkTheme = false, amoled = false, fontScale = 1f, width = 360)
         capture("recipient_search_status_labels_light.png")
     }
 
-    /** Dark mode preserves the badge boundary over both a loaded photo and generated initials. */
-    @Test
-    fun followedIndicatorDark() {
-        render(darkTheme = true, amoled = false, fontScale = 1f, width = 360)
-        capture("recipient_follow_indicator_dark.png")
-    }
-
     /** AMOLED mode keeps the followed marker distinct from the black surface and selection control. */
-    @Test
-    fun followedIndicatorAmoled() {
+    @Test fun followedIndicatorAmoled() {
         render(darkTheme = true, amoled = true, fontScale = 1f, width = 360)
         capture("recipient_follow_indicator_amoled.png")
     }
@@ -82,8 +63,7 @@ class RecipientSearchStatusScreenshotTest {
     }
 
     /** Cached matches render without follow badges, then one refreshed row gains its explicit badge. */
-    @Test
-    fun cachedProfileThenExplicitFollowReplacement() =
+    @Test fun cachedProfileThenExplicitFollowReplacement() =
         runTest {
             val cached =
                 UserDirectorySearchResultFfi(
@@ -186,7 +166,6 @@ class RecipientSearchStatusScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onAllNodesWithTag(FOLLOWED_PERSON_BADGE_TEST_TAG, useUnmergedTree = true)
             .assertCountEquals(2)

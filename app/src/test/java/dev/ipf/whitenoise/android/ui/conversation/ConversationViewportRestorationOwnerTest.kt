@@ -49,10 +49,7 @@ class ConversationViewportRestorationOwnerTest {
         assertFalse(requireNotNull(conversationViewportEntryPosition(rows(5), null, 1)).readingStart)
     }
 
-    /**
-     * A first unread message taller than the viewport, such as a long body shown expanded, opens at its beginning:
-     * the write scrolls through its overhang instead of leaving the newest edge against the composer.
-     */
+    /** A first unread message taller than the viewport opens at its beginning, scrolling through its overhang. */
     @Test
     fun tallUnreadEntryOpensAtItsBeginningAndOwnsTheReadingStart() =
         runTest {
@@ -392,7 +389,6 @@ class ConversationViewportRestorationOwnerTest {
             assertEquals(listOf(7 to 300), fixture.writer.writes)
         }
 
-    /** A later commit that completes clears the supersession of an earlier one. */
     @Test
     fun aCompletedLandingCommitClearsAnEarlierSupersession() =
         runTest {
@@ -480,11 +476,7 @@ class ConversationViewportRestorationOwnerTest {
             assertEquals(listOf(7 to 300, 7 to 400), fixture.writer.writes)
         }
 
-    /**
-     * A wheel, key or accessibility scroll raises no drag, so the landed row leaves the screen while the landing is
-     * still current. A new message then changes the structure, and neither the landing nor the ordinary reanchor may
-     * drag the reader back to the notified message. The reader's own position becomes the reading position instead.
-     */
+    /** A non-drag scroll away from the landing makes the reader's position current; later structure changes keep it. */
     @Test
     fun aStructureChangeAfterANonDragScrollAwayKeepsTheReadersPosition() =
         runTest {
@@ -509,11 +501,7 @@ class ConversationViewportRestorationOwnerTest {
             assertEquals(ConversationScrollMode.ReadingHistory("message-1", 40), fixture.coordinator.mode)
         }
 
-    /**
-     * A wheel, key or accessibility scroll that leaves the landed row partly visible moves its offset without any
-     * drag. When the row's height then changes, the reader keeps the position they scrolled to and the landing is
-     * retired, instead of the settle returning the list to the row's beginning.
-     */
+    /** A non-drag scroll within the landed row survives a height change and retires the landing. */
     @Test
     fun aPartialNonDragScrollThenRowGrowthKeepsTheReadersPosition() =
         runTest {
@@ -533,11 +521,7 @@ class ConversationViewportRestorationOwnerTest {
             assertEquals(ConversationScrollMode.ReadingHistory("message-4", 240), fixture.coordinator.mode)
         }
 
-    /**
-     * An animated navigation that starts after the landing moves the original row itself, so a changed offset is not
-     * the reader's scroll. With a non-null reader anchor available, the movement check still must not adopt it,
-     * because adopting would cancel the newer command mid-flight.
-     */
+    /** A newer animated navigation moving the landed row is not read as a reader scroll and is not cancelled. */
     @Test
     fun aNewerAnimatedJumpIsNotCancelledByTheLandingMovementCheck() =
         runTest {
@@ -741,10 +725,7 @@ class ConversationViewportRestorationOwnerTest {
 
     private fun rows(count: Int) = List(count) { "item-$it" to "message-$it" }
 
-    /**
-     * The entry position the unread entry falls back to when its row stays unmeasurable: the row reached by its
-     * newest edge under the stable-layout history commit. A tail entry is unchanged by the copy.
-     */
+    /** The newest-edge stable-layout entry the unread entry falls back to; a tail entry is unchanged. */
     private fun newestEdgeEntry(unread: String?): ConversationViewportInitialPosition {
         val entry = requireNotNull(conversationViewportEntryPosition(rows(5), unread, 1))
         return entry.copy(readingStart = false)

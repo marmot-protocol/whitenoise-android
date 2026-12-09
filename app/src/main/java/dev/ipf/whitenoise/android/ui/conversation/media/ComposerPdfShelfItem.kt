@@ -60,6 +60,7 @@ internal class ComposerPdfPageRenderer(
     suspend fun firstPage(
         source: Uri,
         document: DraftPreparedPhoto?,
+        storedPdf: StoredComposerPdf,
     ): ComposerPdfFirstPage? =
         runCatchingCancellable {
             started = true
@@ -71,10 +72,11 @@ internal class ComposerPdfPageRenderer(
                     val page = withContext(Dispatchers.IO) { transport.pdf(file, domain, 0, FIRST_PAGE_EDGE, true) }
                     result = page?.let { ComposerPdfFirstPage(it.pages, it.bitmap?.asImageBitmap()) }
                 }
-                if (document != null) {
-                    withComposerPdfFile(context, document, render)
-                } else {
-                    withProviderPdfSnapshot(context, source) { file -> render(file) }
+                when {
+                    document == null -> withProviderPdfSnapshot(context, source) { file -> render(file) }
+                    document.attachment.hasInlineBody() -> withComposerPdfFile(context, document, render)
+                    document.storedBytes in 1..PdfPagePolicy.MAX_INPUT -> storedPdf.withFile(document, render)
+                    else -> Unit
                 }
             } finally {
                 transport.retireDomain(domain)
@@ -131,37 +133,50 @@ private fun ReadComposerPdfMetadata(
 ) {
     val context = LocalContext.current
     val currentNames by rememberUpdatedState(names)
-    val read = remember(choices) { mutableMapOf<Uri, String>() }
-    LaunchedEffect(choices, documentUris, preparedDocuments, preparing) {
+    val read = remember(choices) { mutableMapOf<Uri, Pair<String, Long>?>() }
+    LaunchedEffect(choices, documentUris, preparedDocuments, preparing, choices.inspectionRetry) {
         read.keys.retainAll(documentUris.toSet())
         val pending =
             documentUris.distinct().mapNotNull { uri ->
-                val key = preparedDocuments[uri]?.attachmentDigest ?: uri.toString()
-                (uri to key).takeIf { read[uri] != key }
+                val key = preparedDocuments[uri]?.pdfInspectionKey()
+                (uri to key).takeIf { uri !in read || read[uri] != key }
             }
         pending.forEach { (uri, _) -> choices.reading(uri) }
         pending.forEach { (uri, key) ->
             val document = preparedDocuments[uri]
             if (document == null && preparing) return@forEach
             val name = currentNames(uri)
-            val metadata = inspectComposerPdf(context, uri, name, document)
-            read[uri] = key
-            choices.record(uri, ComposerPdfState(safeDocumentDisplayName(name), metadata))
+            val metadata = inspectComposerPdf(context, uri, name, document, choices.storedPdf)
+            if (metadata == null) read.remove(uri) else read[uri] = key
+            choices.record(uri, ComposerPdfState(safeDocumentDisplayName(name), metadata, document))
         }
     }
 }
 
-/** Works on app-owned bytes or a bounded private copy, even when a provider only exposes a stream. */
+/** Inspects the prepared draft bytes or snapshots the picker for a document that still has no draft body. */
 internal suspend fun inspectComposerPdf(
     context: Context,
     uri: Uri,
     name: String?,
     document: DraftPreparedPhoto? = null,
-): PdfMetadataResult =
+    storedPdf: StoredComposerPdf = StoredComposerPdf { _, _ -> StoredPdfRead.Unavailable },
+): PdfMetadataResult? =
     withContext(Dispatchers.IO) {
         val attachment = document?.attachment
         if (attachment?.hasInlineBody() == true) {
             return@withContext PdfMetadataScrubber.inspect(attachment.plaintext)
+        }
+        if (document != null) {
+            var metadata: PdfMetadataResult? = null
+            val read =
+                runCatchingCancellable {
+                    storedPdf.withFile(document) { metadata = PdfMetadataScrubber.inspect(it) }
+                }
+            return@withContext when (read.getOrNull()) {
+                StoredPdfRead.NotPdf -> PdfMetadataResult.NotPdf
+                StoredPdfRead.Read -> metadata
+                StoredPdfRead.Unavailable, null -> null
+            }
         }
         val mediaType = safeGetType(context.contentResolver, uri)
         val named = documentAttachmentKind(mediaType, name.orEmpty()) == DocumentAttachmentKind.Pdf
@@ -243,7 +258,10 @@ internal fun ComposerPdfShelfItem(
         )
     }
     val firstPage by produceState<ComposerPdfFirstPage?>(null, uri, document, state) {
-        value = state?.takeUnless { it.metadata == PdfMetadataResult.NotPdf }?.let { renderer.firstPage(uri, document) }
+        value =
+            state?.metadata?.takeUnless { it == PdfMetadataResult.NotPdf }?.let {
+                renderer.firstPage(uri, document, choices.storedPdf)
+            }
     }
     ComposerPdfAttachmentCard(
         label = label,

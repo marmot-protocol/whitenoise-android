@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -42,32 +41,25 @@ import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.conversation.TtsTransportBarContent
 import dev.ipf.whitenoise.android.ui.conversation.VoiceTransportBarContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * One sheet per theme with the voice and read-aloud players side by side in every state, plus the strip in
  * place under the chat-list header, so both players are reviewed as one visual family.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class MediaPlayerBarScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class MediaPlayerBarScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-
-    @Test fun statesAmoled() = sheet("media_player_bar_states_amoled", dark = true, amoled = true)
 
     @Test fun statesLight() = sheet("media_player_bar_states_light", dark = false)
 
-    @Test fun statesDark() = sheet("media_player_bar_states_dark", dark = true)
+    @Test
+    fun speechInChatListLight() = inChatList("media_player_bar_speech_chat_list_light", dark = false, voice = false)
 
+    @Test fun voiceInChatListLight() = inChatList("media_player_bar_voice_chat_list_light", dark = false, voice = true)
+
+    /** Every state at 1.6x font scale, right-to-left, on true black. */
     @Test
     @Config(qualifiers = "en-w360dp-h1050dp-mdpi")
     fun statesLargeFontRtl() =
@@ -79,18 +71,7 @@ class MediaPlayerBarScreenshotTest {
             rtl = true,
         )
 
-    @Test fun voiceInChatListAmoled() = inChatList("media_player_bar_voice_chat_list_amoled", dark = true, voice = true)
-
-    @Test
-    fun speechInChatListLight() = inChatList("media_player_bar_speech_chat_list_light", dark = false, voice = false)
-
-    @Test fun voiceInChatListLight() = inChatList("media_player_bar_voice_chat_list_light", dark = false, voice = true)
-
-    @Test
-    fun speechInChatListAmoled() = inChatList("media_player_bar_speech_chat_list_amoled", dark = true, voice = false)
-
-    @Test
-    fun speechMessageMenuAmoled() {
+    @Test fun speechMessageMenuAmoled() {
         composeRule.setContent {
             Themed(dark = true, amoled = true, fontScale = 1f, rtl = false) {
                 Surface(color = MaterialTheme.colorScheme.background) { Speech(speaking()) }

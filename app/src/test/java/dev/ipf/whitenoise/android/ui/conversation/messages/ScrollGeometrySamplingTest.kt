@@ -78,17 +78,14 @@ class ScrollGeometrySamplingTest {
         assertNotNull(swipe.bubbleCoordinates)
         assertNull(swipe.rowBoundsInRoot)
         assertNull(swipe.bubbleBoundsInRoot)
-
         repeat(5) {
             shift += 7
             rule.waitForIdle()
         }
-
         assertEquals(readsAfterFirstFrame, observedBoundsReads)
         assertNull(swipe.rowBoundsInRoot)
     }
 
-    /** The bounds a drag uses are the at-rest bounds from the moment it starts, and stay frozen while it runs. */
     @Test
     fun dragStartFreezesTheAtRestBounds() {
         renderSwipeRow()
@@ -96,7 +93,6 @@ class ScrollGeometrySamplingTest {
         rule.waitForIdle()
         val restRow = rowRoot
         val restBubble = bubbleRoot
-
         rule.runOnIdle { swipe.dragTo(30f) }
         rule.waitForIdle()
         assertEquals(restRow, swipe.rowBoundsInRoot)
@@ -111,13 +107,11 @@ class ScrollGeometrySamplingTest {
         assertEquals(restBubble, swipe.bubbleBoundsInRoot)
     }
 
-    /** A drag that returns to zero and leaves rest again before layout still samples the at-rest bubble. */
     @Test
     fun reversalBeforeLayoutKeepsTheAtRestBubbleBounds() {
         renderSwipeRow()
         rule.waitForIdle()
         val restBubble = bubbleRoot
-
         rule.runOnIdle { swipe.dragTo(30f) }
         rule.waitForIdle()
         assertNotEquals(restBubble, bubbleRoot)

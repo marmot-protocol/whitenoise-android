@@ -82,7 +82,6 @@ class ViewerViewportGeometryTest {
         assertNull(geometry.copy(width = 0).detailRegion())
     }
 
-    /** The whole-source fallback is admitted only when its bounded decode can improve the base. */
     @Test
     fun fallbackOnlyImprovesSourcesInsideItsEdgeAndPixelBudget() {
         assertEquals(4096, viewerFallbackEdge(16000, 1000))

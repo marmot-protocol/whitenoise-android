@@ -23,7 +23,6 @@ class InboundShareAccountOwnershipTest {
         val work = account("work", "a1".repeat(32))
         val appState = appState(listOf(personal, work), activeAccountRef = personal.label)
         val uri = Uri.parse("content://example/shared.jpg")
-
         assertTrue(
             appState.stageInboundShare(
                 accountRef = work.label,
@@ -31,10 +30,8 @@ class InboundShareAccountOwnershipTest {
                 payload = SharePayload(text = null, streamUris = listOf(uri), intentMimeType = "image/jpeg"),
             ),
         )
-
         assertNull(appState.shareStaging.consume(personal.accountIdHex, "group-work"))
         assertEquals(listOf(uri), appState.shareStaging.consume(work.accountIdHex, "group-work")?.mediaUris)
-
         assertTrue(
             appState.stageInboundShare(
                 accountRef = work.label,
@@ -59,7 +56,6 @@ class InboundShareAccountOwnershipTest {
                 persistence = persistence,
             )
         val payload = SharePayload(text = "private draft", streamUris = emptyList(), intentMimeType = "text/plain")
-
         assertFalse(appState.stageInboundShare("missing", listOf("group"), payload))
         assertTrue(persistence.isEmpty())
         assertFalse(appState.stageInboundShare(signedOut.label, listOf("group"), payload))
@@ -73,7 +69,6 @@ class InboundShareAccountOwnershipTest {
     fun duplicateRecipientIdsStageThePayloadExactlyOnce() {
         val personal = account("personal", "a0".repeat(32))
         val appState = appState(listOf(personal), activeAccountRef = personal.label)
-
         assertTrue(
             appState.stageInboundShare(
                 accountRef = personal.label,
@@ -81,7 +76,6 @@ class InboundShareAccountOwnershipTest {
                 payload = SharePayload("private draft", emptyList(), "text/plain"),
             ),
         )
-
         assertEquals("private draft", appState.draftStore.get(personal.label, "group"))
         assertEquals(1, appState.shareStaging.revision)
     }
@@ -148,15 +142,7 @@ class InboundShareAccountOwnershipTest {
         label: String,
         accountIdHex: String,
         signedOut: Boolean = false,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = signedOut,
-        running = !signedOut,
-        unlinked = false,
-    )
+    ) = stateBAccount(label, accountIdHex).copy(signedOut = signedOut, running = !signedOut)
 
     private class InMemoryDraftPersistence : DraftPersistence {
         private val values = mutableMapOf<String, String>()

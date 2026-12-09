@@ -33,7 +33,6 @@ class TtsAutoReadPreferencesTest {
     @Test
     fun freshInstallDefaultsToGlobalOffAndInherit() {
         val prefs = TtsAutoReadPreferences(context)
-
         assertFalse(prefs.state.value.globalDefaultEnabled)
         assertEquals(emptyMap<String, TtsAutoReadOverride>(), prefs.state.value.overrides)
         assertFalse(prefs.isConversationAutoRead("account-a", "group-a"))
@@ -46,24 +45,16 @@ class TtsAutoReadPreferencesTest {
             .edit()
             .putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a", "account-a|group-b"))
             .commit()
-
         val prefs = TtsAutoReadPreferences(context)
-
         assertEquals(
-            mapOf(
-                "account-a|group-a" to TtsAutoReadOverride.ON,
-                "account-a|group-b" to TtsAutoReadOverride.ON,
-            ),
+            mapOf("account-a|group-a" to TtsAutoReadOverride.ON, "account-a|group-b" to TtsAutoReadOverride.ON),
             prefs.state.value.overrides,
         )
         assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
         assertFalse(prefs.isConversationAutoRead("account-a", "group-c"))
-
         val reloaded = TtsAutoReadPreferences(context)
         assertEquals(prefs.state.value.overrides, reloaded.state.value.overrides)
-        assertNull(
-            reloaded.preferencesForTest().getStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, null),
-        )
+        assertNull(reloaded.preferencesForTest().getStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, null))
     }
 
     @Test
@@ -73,20 +64,14 @@ class TtsAutoReadPreferencesTest {
             .edit()
             .putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a"))
             .commit()
-
         val prefs = TtsAutoReadPreferences(context)
-
         assertNull(prefs.overrideFor("account-a", "group-b"))
         assertFalse(prefs.isConversationAutoRead("account-a", "group-b"))
     }
 
     @Test
     fun legacyMigrationMergesExistingOverridesWithoutDataLoss() {
-        val raw =
-            context.getSharedPreferences(
-                TtsAutoReadPreferences.PREFERENCES_NAME,
-                Context.MODE_PRIVATE,
-            )
+        val raw = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
         raw
             .edit()
             .putStringSet("autoReadConversations", setOf("acct|legacy-on"))
@@ -94,9 +79,7 @@ class TtsAutoReadPreferencesTest {
             .putStringSet("overrideOffConversations", setOf("acct|existing-off"))
             .putBoolean("legacyBinaryMigrated", false)
             .commit()
-
         val migrated = TtsAutoReadPreferences(context)
-
         assertEquals(TtsAutoReadOverride.ON, migrated.overrideFor("acct", "legacy-on"))
         assertEquals(TtsAutoReadOverride.ON, migrated.overrideFor("acct", "existing-on"))
         assertEquals(TtsAutoReadOverride.OFF, migrated.overrideFor("acct", "existing-off"))
@@ -111,9 +94,7 @@ class TtsAutoReadPreferencesTest {
                 TtsAutoReadPreferences.KEY_LEGACY_ENABLED,
                 setOf("", "|group", "account|", "bad", "account-a|group-a"),
             ).commit()
-
         val prefs = TtsAutoReadPreferences(context)
-
         assertEquals(mapOf("account-a|group-a" to TtsAutoReadOverride.ON), prefs.state.value.overrides)
     }
 
@@ -121,10 +102,8 @@ class TtsAutoReadPreferencesTest {
     fun globalDefaultPersistsInOneWrite() {
         val prefs = TtsAutoReadPreferences(context)
         prefs.setGlobalDefaultEnabled(true)
-
         assertTrue(prefs.state.value.globalDefaultEnabled)
         assertTrue(TtsAutoReadPreferences(context).state.value.globalDefaultEnabled)
-
         prefs.setGlobalDefaultEnabled(false)
         assertFalse(TtsAutoReadPreferences(context).state.value.globalDefaultEnabled)
     }
@@ -132,14 +111,11 @@ class TtsAutoReadPreferencesTest {
     @Test
     fun explicitOverridesPersistPerAccountGroup() {
         val prefs = TtsAutoReadPreferences(context)
-
         prefs.setConversationOverride("account-a", "group-a", TtsAutoReadOverride.ON)
         prefs.setConversationOverride("account-b", "group-a", TtsAutoReadOverride.OFF)
-
         assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
         assertFalse(prefs.isConversationAutoRead("account-b", "group-a"))
         assertFalse(prefs.isConversationAutoRead("account-a", "group-b"))
-
         val reloaded = TtsAutoReadPreferences(context)
         assertEquals(prefs.state.value.overrides, reloaded.state.value.overrides)
     }
@@ -149,11 +125,8 @@ class TtsAutoReadPreferencesTest {
         val prefs = TtsAutoReadPreferences(context)
         prefs.setGlobalDefaultEnabled(true)
         prefs.setConversationOverride("account-a", "group-a", TtsAutoReadOverride.OFF)
-
         assertFalse(prefs.isConversationAutoRead("account-a", "group-a"))
-
         prefs.clearConversationOverride("account-a", "group-a")
-
         assertNull(prefs.overrideFor("account-a", "group-a"))
         assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
         assertFalse("account-a|group-a" in TtsAutoReadPreferences(context).state.value.overrides)
@@ -163,7 +136,6 @@ class TtsAutoReadPreferencesTest {
     fun accountIsolation() {
         val prefs = TtsAutoReadPreferences(context)
         prefs.setConversationOverride("account-a", "GROUP-A", TtsAutoReadOverride.ON)
-
         assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
         assertFalse(prefs.isConversationAutoRead("account-b", "group-a"))
     }
@@ -190,14 +162,12 @@ class TtsAutoReadPreferencesTest {
                     )
                 }
             }
-
         try {
             start.countDown()
             futures.forEach { it.get(5, TimeUnit.SECONDS) }
         } finally {
             executor.shutdownNow()
         }
-
         assertEquals(expectedOverrides, prefs.state.value.overrides)
         assertEquals(expectedOverrides, TtsAutoReadPreferences(context).state.value.overrides)
     }
@@ -209,7 +179,6 @@ class TtsAutoReadPreferencesTest {
             .edit()
             .putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a"))
             .commit()
-
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(8)
         val futures =
@@ -225,7 +194,6 @@ class TtsAutoReadPreferencesTest {
         } finally {
             executor.shutdownNow()
         }
-
         val prefs = TtsAutoReadPreferences(context)
         assertEquals(mapOf("account-a|group-a" to TtsAutoReadOverride.ON), prefs.state.value.overrides)
     }

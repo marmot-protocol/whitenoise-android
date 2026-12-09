@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_selector_target">In meinen Nachrichten erwähnen</string>
+    <string name="agent_selector_description_with_target">%1$s. Deine Nachrichten erwähnen %2$s</string>
+</resources>

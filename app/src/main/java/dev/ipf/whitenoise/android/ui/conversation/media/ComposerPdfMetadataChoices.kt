@@ -3,16 +3,36 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.net.Uri
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
+import java.io.File
 
-/** What the composer learned about one staged PDF: its [name] and what its prepared bytes say about metadata. */
+/** Distinguishes a readable native PDF, confirmed other content and a failed read. */
+internal enum class StoredPdfRead {
+    Read,
+    NotPdf,
+    Unavailable,
+}
+
+/** Lends a private copy of a selected native PDF for one inspection or thumbnail operation. */
+internal fun interface StoredComposerPdf {
+    /** Runs [use] only when the native draft can still provide [document]'s PDF bytes. */
+    suspend fun withFile(
+        document: DraftPreparedPhoto,
+        use: suspend (File) -> Unit,
+    ): StoredPdfRead
+}
+
+/** What the composer learned about one staged document, with null [metadata] on a failed native read. */
 internal data class ComposerPdfState(
     val name: String,
-    val metadata: PdfMetadataResult,
+    val metadata: PdfMetadataResult?,
+    val preparedDocument: DraftPreparedPhoto? = null,
 )
 
 /** A send waiting for the person to choose whether PDFs that keep their metadata go as they are. */
@@ -36,9 +56,13 @@ private class ComposerPdfPendingSend(
  * The composer's staged PDFs whose metadata cannot be removed, and the person's choice to send them as they are
  * (#3377). The shelf reads each prepared PDF whether or not its card is on screen. Only the explicit per-file
  * toggle remains on the shelf. A confirmation for an uncleanable PDF is handed directly to one send.
+ * [onInspectionUnavailable] reports that a send was blocked because a staged attachment could not be inspected.
  */
 @Stable
-internal class ComposerPdfMetadataChoices {
+internal class ComposerPdfMetadataChoices(
+    internal val storedPdf: StoredComposerPdf = StoredComposerPdf { _, _ -> StoredPdfRead.Unavailable },
+    private val onInspectionUnavailable: () -> Unit = {},
+) {
     private val states = mutableStateMapOf<Uri, ComposerPdfState>()
     private val reading = mutableStateMapOf<Uri, Unit>()
     private var keepMetadata by mutableStateOf(emptySet<Uri>())
@@ -46,6 +70,10 @@ internal class ComposerPdfMetadataChoices {
 
     /** The send waiting for a choice, shown as a dialog until it is confirmed or cancelled. */
     var decision by mutableStateOf<ComposerPdfDecision?>(null)
+        private set
+
+    /** A send that encountered an unavailable inspection asks the shelf to refresh that result. */
+    var inspectionRetry by mutableIntStateOf(0)
         private set
 
     fun state(uri: Uri): ComposerPdfState? = states[uri]
@@ -113,6 +141,11 @@ internal class ComposerPdfMetadataChoices {
         when {
             decision != null || pendingSend != null -> onCancel()
             uris.any { it !in states || it in reading } -> pendingSend = ComposerPdfPendingSend(uris, onCancel, send)
+            uris.any { states.getValue(it).metadata == null } -> {
+                inspectionRetry++
+                onCancel()
+                onInspectionUnavailable()
+            }
             refused.isEmpty() -> send(selected)
             else ->
                 decision =
@@ -139,6 +172,19 @@ internal class ComposerPdfMetadataChoices {
         queued?.onCancel?.invoke()
     }
 }
+
+/** Rejects a Keep or Send as is decision if the shelf now holds a different prepared attachment at the URI. */
+internal fun ComposerPdfMetadataChoices.consentMatchesPreparedDocuments(
+    consent: Set<Uri>,
+    prepared: Map<Uri, DraftPreparedPhoto>,
+): Boolean =
+    consent.all { uri ->
+        val inspected = state(uri) ?: return@all false
+        inspected.preparedDocument?.pdfInspectionKey() == prepared[uri]?.pdfInspectionKey()
+    }
+
+/** The exact draft attachment digest and stored size, including across equivalent shelf projections. */
+internal fun DraftPreparedPhoto.pdfInspectionKey(): Pair<String, Long> = attachmentDigest to storedBytes
 
 /** The question for [undecided] PDFs, whose read states are [pending]. */
 private fun decisionFor(

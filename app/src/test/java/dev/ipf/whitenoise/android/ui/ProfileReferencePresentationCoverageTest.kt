@@ -27,8 +27,7 @@ class ProfileReferencePresentationCoverageTest {
     private val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace)
 
     /** Both native profile node kinds retain the same name, style and canonical tap destination. */
-    @Test
-    fun equivalentParsedProfilesShareTheirLabelWithoutRosterAuthority() {
+    @Test fun equivalentParsedProfilesShareTheirLabelWithoutRosterAuthority() {
         for (inline in profiles()) {
             val entity = entity(inline)
             val rendered =
@@ -75,8 +74,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** Focused excerpts apply direction once across their authored separators and remain inert. */
-    @Test
-    fun focusedProfilePreviewHasOneDirectionRangeForTheCompleteExcerpt() {
+    @Test fun focusedProfilePreviewHasOneDirectionRangeForTheCompleteExcerpt() {
         val first = document(profiles().last())
         val second = document(MarkdownInlineFfi.Text("second"))
         for (blocks in listOf(first.blocks, first.blocks + second.blocks)) {
@@ -91,8 +89,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** A missing name remains a bounded clickable identity and can resolve without changing its target. */
-    @Test
-    fun unresolvedUriAndMentionKeepTheSameSafeFallback() {
+    @Test fun unresolvedUriAndMentionKeepTheSameSafeFallback() {
         for (inline in profiles()) {
             val entity = entity(inline)
             val display =
@@ -105,8 +102,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** UTF-16 highlight coordinates still address the visible URI label beside supplementary characters. */
-    @Test
-    fun profileUriSpeechSpansMatchVisibleTextWithoutDirectionCharacters() {
+    @Test fun profileUriSpeechSpansMatchVisibleTextWithoutDirectionCharacters() {
         val uri = profiles().last()
         val parsed = document(MarkdownInlineFfi.Text("😀 "), uri, MarkdownInlineFfi.Text("!"))
         val projection = markdownDocumentToSpeakableProjection(parsed, mentionDisplayName = { "Alice" })
@@ -127,8 +123,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** Display hydration accepts profile URIs without broadening the existing self-mention collector. */
-    @Test
-    fun profileHydrationAndSelfMentionDetectionStayDistinct() {
+    @Test fun profileHydrationAndSelfMentionDetectionStayDistinct() {
         val uri = MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE))
         assertEquals(setOf(MEMBER_NPROFILE), markdownDocumentProfileReferenceBech32s(document(uri)))
         assertEquals(emptySet<String>(), markdownDocumentMentionBech32s(document(uri)))
@@ -138,8 +133,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** Duplicate profile references resolve once per parsed representation in a notification projection. */
-    @Test
-    fun notificationPreviewHydratesUrisAndMentionsBeforeFlattening() {
+    @Test fun notificationPreviewHydratesUrisAndMentionsBeforeFlattening() {
         runTest {
             val references = profiles()
             val parsed = document(*(references + references).toTypedArray())
@@ -159,8 +153,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** Code, hashes, secrets and non-profile Nostr entities remain literal or inert and never hydrate. */
-    @Test
-    fun nonProfileAndLiteralInputsDoNotAcquireProfileIdentity() {
+    @Test fun nonProfileAndLiteralInputsDoNotAcquireProfileIdentity() {
         val note = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, "note1" + "q".repeat(58))
         val parsed =
             MarkdownDocumentFfi(
@@ -184,8 +177,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** Presentation collection obeys the same sibling/depth budgets as the visible Markdown projection. */
-    @Test
-    fun collectionIsBoundedForPeerControlledTrees() {
+    @Test fun collectionIsBoundedForPeerControlledTrees() {
         val uri = profiles().last()
         val broad = List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownInlineFfi.Text("") } + uri
         assertEquals(emptySet<String>(), markdownInlineProfileReferenceBech32s(broad))
@@ -196,8 +188,7 @@ class ProfileReferencePresentationCoverageTest {
     }
 
     /** Typed disclosure previews hydrate profile labels while semantic mention collection is unchanged. */
-    @Test
-    fun disclosureProjectionIncludesItsProfileNames() {
+    @Test fun disclosureProjectionIncludesItsProfileNames() {
         val uri = profiles().last()
         val parsed =
             MarkdownDocumentFfi(

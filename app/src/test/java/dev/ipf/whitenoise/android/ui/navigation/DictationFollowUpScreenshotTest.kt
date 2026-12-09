@@ -40,23 +40,17 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 internal class DictationFollowUpScreenshotTest : DictationNavigationRenderFixture() {
-    @Test
-    fun followUpLight() = capture(dark = false)
+    @Test fun followUpLight() = capture(dark = false)
 
-    @Test
-    fun followUpAmoledLargeRtl() = capture(dark = true)
+    @Test fun followUpAmoledLargeRtl() = capture(dark = true)
 
-    @Test
-    fun pasteKeepsActionsFixedWithMotion() = assertStableHandoff(transcriptPasteLabel, motion = true)
+    @Test fun pasteKeepsActionsFixedWithMotion() = assertStableHandoff(transcriptPasteLabel, motion = true)
 
-    @Test
-    fun sendKeepsActionsFixedWithMotion() = assertStableHandoff("Send", motion = true)
+    @Test fun sendKeepsActionsFixedWithMotion() = assertStableHandoff("Send", motion = true)
 
-    @Test
-    fun pasteKeepsActionsFixedWithoutMotion() = assertStableHandoff(transcriptPasteLabel, motion = false)
+    @Test fun pasteKeepsActionsFixedWithoutMotion() = assertStableHandoff(transcriptPasteLabel, motion = false)
 
-    @Test
-    fun sendKeepsActionsFixedWithoutMotion() = assertStableHandoff("Send", motion = false)
+    @Test fun sendKeepsActionsFixedWithoutMotion() = assertStableHandoff("Send", motion = false)
 
     private fun assertStableHandoff(
         action: String,
@@ -94,7 +88,6 @@ internal class DictationFollowUpScreenshotTest : DictationNavigationRenderFixtur
         composeRule.mainClock.advanceTimeBy(256)
         resume.assertDoesNotExist()
         assertEquals(originalBounds, measured.map { it.getUnclippedBoundsInRoot() })
-
         composeRule.runOnIdle { checkNotNull(fixture.platform.closeCapture).invoke() }
         repeat(16) {
             composeRule.mainClock.advanceTimeByFrame()

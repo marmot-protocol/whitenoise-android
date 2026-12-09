@@ -9,7 +9,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -67,11 +66,7 @@ class ConversationDictationCaptureOwnerTest {
         assertNull(owner.acquire(allowCreate = false))
     }
 
-    private fun await(predicate: () -> Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (!predicate() && System.nanoTime() < deadline) Thread.sleep(5)
-        assertTrue(predicate())
-    }
+    private fun await(predicate: () -> Boolean) = awaitCondition(predicate = predicate)
 
     private class FakeCaptureDevice(
         private var samples: ShortArray? = null,

@@ -32,12 +32,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h112dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReceivedGenericFileScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     /** Unknown remote filenames use a neutral file label in the actual received card. */
-    @Test
-    fun unnamedGeneralFileUsesNeutralFallback() {
+    @Test fun unnamedGeneralFileUsesNeutralFallback() {
         val reference = fileReference("", "application/octet-stream")
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -61,7 +59,6 @@ class ReceivedGenericFileScreenshotTest : MessageBubbleFileAttachmentFixtures() 
                 }
             }
         }
-
         composeRule.onNodeWithText("file").assertExists()
         composeRule.onRoot().captureRoboImage(SNAPSHOT_PATH)
     }

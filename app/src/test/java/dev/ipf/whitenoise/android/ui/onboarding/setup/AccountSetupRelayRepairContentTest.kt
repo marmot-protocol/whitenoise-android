@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
@@ -32,9 +33,7 @@ class AccountSetupRelayRepairContentTest {
 
     /** The proposed summary omits raw native event data until Details is opened. */
     @Test fun repairSummaryDoesNotRepeatRawNativeData() {
-        composeRule.setContent {
-            WhiteNoiseTheme { Column { SetupRelayRepairContent(relayRepairFixture()) } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { Column { SetupRelayRepairContent(relayRepairFixture()) } } }
         composeRule.onAllNodesWithText("[\"r\",\"wss://Custom.example/path/\"]").assertCountEquals(0)
         composeRule.onAllNodesWithText("preserved content").assertCountEquals(0)
         composeRule.onNodeWithTag("setup.repair.technical").assertDoesNotExist()
@@ -42,9 +41,7 @@ class AccountSetupRelayRepairContentTest {
 
     /** Shared Details preserves ordered tags and plain event content without inventing JSON arrays. */
     @Test fun repairDetailsDisplaysReadableTagsAndPlainContent() {
-        composeRule.setContent {
-            WhiteNoiseTheme { Column { SetupRelayRepairDetails(relayRepairFixture()) } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { Column { SetupRelayRepairDetails(relayRepairFixture()) } } }
         composeRule.onAllNodesWithText("[\"r\",\"wss://Custom.example/path/\"]").assertCountEquals(2)
         composeRule.onAllNodesWithText("preserved content").assertCountEquals(2)
         composeRule.onNodeWithText("[\"preserved content\"]").assertDoesNotExist()
@@ -52,12 +49,8 @@ class AccountSetupRelayRepairContentTest {
 
     /** Empty native content is labelled without inventing an empty JSON array. */
     @Test fun emptyContentUsesEmptyValueLabel() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column {
-                    SetupRelayRepairDetails(relayRepairFixture().copy(originalContent = "", proposedContent = ""))
-                }
-            }
+        composeRule.setUiOtherContent {
+            Column { SetupRelayRepairDetails(relayRepairFixture().copy(originalContent = "", proposedContent = "")) }
         }
         composeRule.onAllNodesWithText("None").assertCountEquals(2)
         composeRule.onNodeWithText("[\"\"]").assertDoesNotExist()

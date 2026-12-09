@@ -8,10 +8,7 @@ import org.junit.Test
 
 /** Exercises the real settle transaction without pretending repeated no-op scrolls are free. */
 class ConversationTailSettleWritesTest {
-    /**
-     * A measured tail that never changes runs every settle frame yet writes only the initial resets, not one scroll per
-     * frame.
-     */
+    /** An unchanging measured tail writes only the initial resets, not one scroll per settle frame. */
     @Test
     fun unchangedMeasuredTailKeepsInitialResetsWithoutPerFrameWrites() =
         runTest {
@@ -45,9 +42,7 @@ class ConversationTailSettleWritesTest {
             assertEquals(6, writer.writes.size)
         }
 
-    /**
-     * Replacing the tail row with identical geometry but a new key still resets its key anchor with a fresh correction.
-     */
+    /** A replaced tail row with identical geometry but a new key gets a fresh key-anchor correction. */
     @Test
     fun replacementWithIdenticalGeometryStillResetsItsKeyAnchor() =
         runTest {
@@ -79,9 +74,6 @@ class ConversationTailSettleWritesTest {
             assertEquals(listOf(0, 0, 1), writer.writes)
         }
 
-    /**
-     * A delayed composer change and a covered tail keep their corrections and hold the settle until the tail is clear.
-     */
     @Test
     fun delayedComposerChangeAndCoveredTailKeepCorrectionsAndSettlementWait() =
         runTest {
@@ -132,10 +124,7 @@ class ConversationTailSettleWritesTest {
             assertEquals(listOf(0, 0), writer.writes)
         }
 
-    /**
-     * Physical-tail follows keep writing offset zero for an oversized row (#2627), and only the distinct incoming
-     * landing adds the overhang that places that row's beginning at the top.
-     */
+    /** Tail follows write offset zero for an oversized row (#2627); only the incoming landing adds the overhang. */
     @Test
     fun physicalTailStaysAtOffsetZeroWhileIncomingLandingWritesItsBeginning() =
         runTest {

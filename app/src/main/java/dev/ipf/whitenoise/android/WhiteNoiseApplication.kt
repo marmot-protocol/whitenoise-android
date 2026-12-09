@@ -14,10 +14,12 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
+import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
 import dev.ipf.whitenoise.android.state.DisappearingMessageSweepWorker
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
@@ -57,6 +59,12 @@ open class WhiteNoiseApplication :
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
     private val historyBackupSchedulingReleased = MutableStateFlow(false)
+    internal val backgroundAccountWorkerRuntime by lazy {
+        BackgroundAccountWorkerRuntime(
+            existingRuntime = { initializedAppState()?.retentionSweepRuntimeOrNull() },
+            openRuntime = { openMarmotRuntime(this) },
+        )
+    }
 
     // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
     private val pushWakeRecoveryStart =

@@ -9,15 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,28 +35,19 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.VIEWER_ID
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The agent sheet's overview, its no-session fallback and the entry that opens it, from a recorded Codex session. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1400dp-mdpi")
-class AgentOverviewScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h1400dp-mdpi")
+class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
     /** A working agent whose viewer may prompt: settings, actions and commands; approval settings stay read-only. */
-    @Test
-    fun overviewLight() {
+    @Test fun overviewLight() {
         val requests = record(overview(AgentStatus.Working, rights = PROMPT_ONLY), dark = false, "agent_overview_light")
         composeRule.onNodeWithText("Working").assertExists()
         composeRule.onNodeWithText("Can prompt: You, Alice").assertExists()
@@ -77,14 +65,12 @@ class AgentOverviewScreenshotTest {
     }
 
     /** The same overview keeps its hierarchy and read-only settings in the dark theme. */
-    @Test
-    fun overviewDark() {
+    @Test fun overviewDark() {
         record(overview(AgentStatus.Working, rights = PROMPT_ONLY), dark = true, "agent_overview_dark")
     }
 
     /** The overview keeps its order, values and read-only states in AMOLED, right-to-left, with a large font. */
-    @Test
-    fun overviewAmoledRtlLargeFont() {
+    @Test fun overviewAmoledRtlLargeFont() {
         val overview = overview(AgentStatus.WaitingForYou, rights = PROMPT_ONLY)
         record(overview, dark = true, "agent_overview_amoled_rtl_large", rtlLarge = true)
         composeRule.onNodeWithText("Waiting for you").assertExists()
@@ -94,8 +80,7 @@ class AgentOverviewScreenshotTest {
     }
 
     /** A viewer the agent lists for neither right sees every value, read-only, and the agent's last refusal. */
-    @Test
-    fun overviewReadOnlyLight() {
+    @Test fun overviewReadOnlyLight() {
         val rights =
             AgentSessionRights(prompt = AgentRightHolders.Members(listOf(ALICE)), approve = PROMPT_ONLY.approve)
         val overview = overview(AgentStatus.Waiting, rights).copy(refusal = refusal())
@@ -107,8 +92,7 @@ class AgentOverviewScreenshotTest {
     }
 
     /** An admin can name the group after the session's title from Actions; one tap runs the rename once. */
-    @Test
-    fun renameLight() {
+    @Test fun renameLight() {
         var renames = 0
         val rename = AgentGroupRename("Fix the greeting", enabled = true) { renames++ }
         record(overview(AgentStatus.Idle, rights = PROMPT_ONLY), dark = false, "agent_overview_rename_light", rename)
@@ -117,28 +101,22 @@ class AgentOverviewScreenshotTest {
     }
 
     /** The rename row while another group change runs, in the dark theme. */
-    @Test
-    fun renameBusyDark() {
+    @Test fun renameBusyDark() {
         val rename = AgentGroupRename("Fix the greeting", enabled = false) {}
         record(overview(AgentStatus.Idle, rights = PROMPT_ONLY), dark = true, "agent_overview_rename_busy_dark", rename)
         composeRule.onNodeWithText("Use as group name").assertIsNotEnabled()
     }
 
     /** An agent without a session item keeps the activity log under its old title, here at its empty state. */
-    @Test
-    fun noSessionLight() = recordNoSession(dark = false, "agent_overview_no_session_light")
+    @Test fun noSessionLight() = recordNoSession(dark = false, "agent_overview_no_session_light")
 
     /** The no-session fallback in the dark theme. */
-    @Test
-    fun noSessionDark() = recordNoSession(dark = true, "agent_overview_no_session_dark")
+    @Test fun noSessionDark() = recordNoSession(dark = true, "agent_overview_no_session_dark")
 
     /** The top bar's agent entry and the Chat details row share the agents icon and name the agent. */
-    @Test
-    fun entryLight() = recordEntry(dark = false, "agent_entry_light")
+    @Test fun entryLight() = recordEntry(dark = false, "agent_entry_light")
 
-    /** The agent entry in the dark theme. */
-    @Test
-    fun entryDark() = recordEntry(dark = true, "agent_entry_dark")
+    @Test fun entryDark() = recordEntry(dark = true, "agent_entry_dark")
 
     /** Renders [overview] in the sheet's layout below its header and returns the requests its controls send. */
     private fun record(
@@ -203,19 +181,21 @@ class AgentOverviewScreenshotTest {
     ) {
         composeRule.setContent {
             val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = rtlLarge, fontScale = if (rtlLarge) LARGE_FONT else 1f) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
-                            content()
-                        }
+            ShotsTheme(
+                darkTheme = dark,
+                amoled = rtlLarge,
+                fontScale = if (rtlLarge) LARGE_FONT else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
+                        content()
                     }
                 }
             }
         }
     }
 
-    /** The recorded session with a title, rights, commands and a choice for the reasoning effort. */
     private fun overview(
         status: AgentStatus,
         rights: AgentSessionRights,

@@ -2,21 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -50,17 +38,13 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     releaseCommit.await()
                     group().copy(groupIdHex = groupIdHex, archived = archived)
                 }
-
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(true)
                 }
-
             assertTrue("the accepted action must present before commit I/O returns", controller.presentedArchived)
             assertFalse("the authoritative group stays untouched while pending", controller.group.archived)
-
             releaseCommit.complete(Unit)
-
             assertTrue(result.await())
             assertTrue(controller.presentedArchived)
             assertTrue("success settles into the returned authoritative group", controller.group.archived)
@@ -75,17 +59,13 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     releaseCommit.await()
                     group().copy(groupIdHex = groupIdHex, archived = archived)
                 }
-
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(false)
                 }
-
             assertFalse("the accepted restore must present before commit I/O returns", controller.presentedArchived)
             assertTrue(controller.group.archived)
-
             releaseCommit.complete(Unit)
-
             assertTrue(result.await())
             assertFalse(controller.presentedArchived)
             assertFalse(controller.group.archived)
@@ -100,15 +80,12 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     releaseCommit.await()
                     throw MarmotKitException.Publish("relay rejected event")
                 }
-
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(true)
                 }
             assertTrue(controller.presentedArchived)
-
             releaseCommit.complete(Unit)
-
             assertFalse(result.await())
             assertFalse(
                 "failure reveals the authoritative state instead of a captured snapshot",
@@ -128,29 +105,22 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     // The late completion returns a pre-rename snapshot.
                     group().copy(groupIdHex = groupIdHex, archived = archived, name = "stale name")
                 }
-
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(true)
                 }
             assertTrue(controller.presentedArchived)
-
             // A newer authoritative subscription update lands while the commit
             // is still suspended in engine I/O.
             controller.applyGroupStateForTest(group().copy(name = "renamed while committing"))
-
             releaseCommit.complete(Unit)
             assertTrue(result.await())
-
             assertEquals(
                 "the newer authoritative record must survive the late success",
                 "renamed while committing",
                 controller.group.name,
             )
-            assertFalse(
-                "the late completion's snapshot must not replace newer authority",
-                controller.group.archived,
-            )
+            assertFalse("the late completion's snapshot must not replace newer authority", controller.group.archived)
         }
 
     @Test
@@ -162,16 +132,13 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     releaseCommit.await()
                     group()
                 }
-
             val action =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(true)
                 }
             assertTrue(controller.presentedArchived)
-
             action.cancel()
             action.join()
-
             assertFalse("a cancelled action must not leave its presentation behind", controller.presentedArchived)
             assertNull(controller.lastMutationError)
         }
@@ -187,7 +154,6 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     releaseCommit.await()
                     group().copy(groupIdHex = groupIdHex, archived = archived)
                 }
-
             val first =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(true)
@@ -195,9 +161,7 @@ class ConversationArchiveOptimisticAcceptanceTest {
             // A second tap while the first is in flight toggles off the
             // presented state, so it targets restore — and must be dropped.
             val second = controller.setArchived(!controller.presentedArchived)
-
             releaseCommit.complete(Unit)
-
             assertTrue(first.await())
             assertFalse("in-flight taps are dropped, not queued as duplicates", second)
             assertEquals(1, commits)
@@ -210,11 +174,9 @@ class ConversationArchiveOptimisticAcceptanceTest {
                 conversationController { _, groupIdHex, archived ->
                     group().copy(groupIdHex = groupIdHex, archived = archived)
                 }
-
             assertTrue(controller.setArchived(true))
             assertTrue(controller.presentedArchived)
             assertTrue(controller.group.archived)
-
             assertTrue(controller.setArchived(false))
             assertFalse(controller.presentedArchived)
             assertFalse(controller.group.archived)
@@ -238,24 +200,20 @@ class ConversationArchiveOptimisticAcceptanceTest {
                     releaseCommit.await()
                     throw MarmotKitException.Publish("relay rejected event")
                 }
-
             val action =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setArchived(true)
                 }
-
             assertEquals(
                 "the chat-list row must move in the same accepted frame",
                 listOf(GROUP_ID),
                 chats.archivedItems.map { it.id },
             )
             assertTrue(chats.items.isEmpty())
-
             // A newer authoritative projection lands while the commit is
             // pending; the failed action must reveal it, not a snapshot.
             chats.applyChatListRow(row().copy(hasUnread = true, unreadCount = 3uL, updatedAt = 2uL))
             releaseCommit.complete(Unit)
-
             assertFalse(action.await())
             assertEquals(GROUP_ID, chats.items.single().id)
             assertTrue(chats.items.single().hasUnread)
@@ -349,8 +307,7 @@ class ConversationArchiveOptimisticAcceptanceTest {
                 )
             state.attachChatsController(chats)
             seed(chats)
-            val controller =
-                conversationController(appState = state) { _, _, archived -> group(archived) }
+            val controller = conversationController(appState = state) { _, _, archived -> group(archived) }
             try {
                 assertEquals(listOf(GROUP_ID), chats.items.map { it.id })
                 assertTrue(controller.setArchived(true))
@@ -387,135 +344,40 @@ class ConversationArchiveOptimisticAcceptanceTest {
             context = ApplicationProvider.getApplicationContext<Context>(),
             draftStore = DraftStore(archiveTestDraftPersistence()),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
     private fun memberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = ACCOUNT_ID,
-                    account = ACCOUNT_REF,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
         )
 
     private fun group(archived: Boolean = false) =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             groupIdHex = GROUP_ID,
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Archive group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
             archived = archived,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     /** Returns an active row with explicit capabilities for optimistic archive assertions. */
     private fun row() =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        StateRecords.chatListRow(
             groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
             title = "Archive group",
             groupName = "Archive group",
-            avatarUrl = null,
-            avatar = null,
             lastMessage =
-                ChatListMessagePreviewFfi(
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
+                StateRecords.chatListPreview(
                     messageIdHex = "d4".repeat(32),
                     sender = ACCOUNT_ID,
-                    senderDisplayName = null,
                     plaintext = "before archive",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
-                    timelineAt = 10uL,
-                    deleted = false,
-                    deletionSource = DeletionSourceFfi.UNKNOWN,
-                    attachmentKind = null,
-                    attachmentCount = 0u,
-                    groupSystem = null,
-                    deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                    sticker = null,
                 ),
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
             activitySortAt = 10uL,
             updatedAt = 10uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     private companion object {

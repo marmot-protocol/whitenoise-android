@@ -26,18 +26,14 @@ import org.robolectric.annotation.Config
 class OfflineSpeechToTextRecommendationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun unsignedPackageDoesNotHideTheRecommendation() {
+    @Test fun unsignedPackageDoesNotHideTheRecommendation() {
         assertFalse(offlineSpeechToTextInstalled(context))
-
         installProvider()
         assertFalse(offlineSpeechToTextInstalled(context))
     }
 
-    @Test
-    fun readsTheSingleCurrentSignerAndRejectsAnUnrecognizedCertificate() {
+    @Test fun readsTheSingleCurrentSignerAndRejectsAnUnrecognizedCertificate() {
         installProvider(Signature(byteArrayOf(1, 2, 3)))
-
         assertEquals(
             "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
             context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)?.signer,
@@ -45,19 +41,15 @@ class OfflineSpeechToTextRecommendationTest {
         assertFalse(offlineSpeechToTextInstalled(context))
     }
 
-    @Test
-    fun multiSignerPackageDoesNotEstablishOneTrustedSigner() {
+    @Test fun multiSignerPackageDoesNotEstablishOneTrustedSigner() {
         installProvider(Signature(byteArrayOf(1, 2, 3)), Signature(byteArrayOf(4, 5, 6)))
-
         assertNull(context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)?.signer)
         assertFalse(offlineSpeechToTextInstalled(context))
     }
 
     /** Opening the dictation provider listing targets Zapstore in a new task when available. */
-    @Test
-    fun listingOpensInZapstoreWhenItCanHandleTheLink() {
+    @Test fun listingOpensInZapstoreWhenItCanHandleTheLink() {
         val started = mutableListOf<Intent>()
-
         assertTrue(openOfflineSpeechToTextListing(context) { started += it })
         assertEquals(1, started.size)
         val intent = started.single()
@@ -68,10 +60,8 @@ class OfflineSpeechToTextRecommendationTest {
     }
 
     /** Falling back to the web listing keeps both Zapstore and browser intents in their own tasks. */
-    @Test
-    fun listingFallsBackToTheSameWebPageWhenZapstoreCannotHandleIt() {
+    @Test fun listingFallsBackToTheSameWebPageWhenZapstoreCannotHandleIt() {
         val started = mutableListOf<Intent>()
-
         assertTrue(
             openOfflineSpeechToTextListing(context) { intent ->
                 started += intent
@@ -87,10 +77,8 @@ class OfflineSpeechToTextRecommendationTest {
         assertTrue((started[1].flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
     }
 
-    @Test
-    fun listingReportsFailureWhenNeitherZapstoreNorBrowserCanOpenIt() {
+    @Test fun listingReportsFailureWhenNeitherZapstoreNorBrowserCanOpenIt() {
         var attempts = 0
-
         assertFalse(
             openOfflineSpeechToTextListing(context) {
                 attempts++

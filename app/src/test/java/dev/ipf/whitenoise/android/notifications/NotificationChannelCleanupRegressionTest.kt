@@ -9,6 +9,8 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.share.buildShareShortcutIntent
 import dev.ipf.whitenoise.android.state.LocalGroupDeleteCleanupJournal
 import dev.ipf.whitenoise.android.state.PendingLocalGroupDeleteCleanup
@@ -25,7 +27,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -143,7 +144,7 @@ class NotificationChannelCleanupRegressionTest {
         synchronized(UserEventNotificationGroup.mutationLock) {
             convWriter.start()
             profileWriter.start()
-            assertTrue(started.await(2, TimeUnit.SECONDS))
+            started.awaitSignal()
             waitUntilBlocked(convWriter)
             waitUntilBlocked(profileWriter)
             assertTrue(deleteConversationNotificationChannels(context, "account-a", "group-race"))
@@ -506,14 +507,7 @@ class NotificationChannelCleanupRegressionTest {
         manager.createNotificationChannel(channel)
     }
 
-    /** Waits until [thread] is blocked on a monitor, failing the test after the barrier deadline. */
-    private fun waitUntilBlocked(thread: Thread) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (thread.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
-            Thread.sleep(5)
-        }
-        assertEquals(Thread.State.BLOCKED, thread.state)
-    }
+    private fun waitUntilBlocked(thread: Thread) = awaitCondition { thread.state == Thread.State.BLOCKED }
 
     /** Asserts no remaining channel name or description contains any of [forbiddenTexts]. */
     private fun assertNoChannelContainsText(vararg forbiddenTexts: String) {

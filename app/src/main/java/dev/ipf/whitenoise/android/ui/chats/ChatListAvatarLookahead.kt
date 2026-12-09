@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.media.DisplayAvatarGeneration
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatRowAvatarWindow
@@ -52,7 +53,7 @@ internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
         val account = accountRef ?: return@LaunchedEffect
         val retained = preparation?.pixels?.takeIf { it.matchesOwner(account, runtime, lifetime) }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val attempted = mutableSetOf<DisplayAvatarKey>()
+            val attempted = mutableMapOf<DisplayAvatarKey, DisplayAvatarGeneration>()
             val residency = MutableStateFlow<ChatRowAvatarWindow<ChatListItem>?>(null)
             val owns = {
                 activeAccountRef == account &&

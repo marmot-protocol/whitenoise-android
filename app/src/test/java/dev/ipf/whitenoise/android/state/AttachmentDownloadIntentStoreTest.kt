@@ -40,11 +40,9 @@ class AttachmentDownloadIntentStoreTest {
     @Test
     fun stoppedAutomaticBacklogSurvivesRecreationUntilExplicitRestart() {
         AttachmentDownloadIntentStore(preferences).pauseAutomatic(ACCOUNT_A)
-
         val recreated = AttachmentDownloadIntentStore(preferences)
         assertTrue(recreated.isAutomaticPaused(ACCOUNT_A))
         assertFalse(recreated.isAutomaticPaused(ACCOUNT_B))
-
         recreated.restartAutomatic(ACCOUNT_A)
         assertFalse(AttachmentDownloadIntentStore(preferences).isAutomaticPaused(ACCOUNT_A))
     }
@@ -54,7 +52,6 @@ class AttachmentDownloadIntentStoreTest {
         val store = AttachmentDownloadIntentStore(preferences)
         store.setInteractive(REQUEST_A, interactive = true)
         store.pauseAutomatic(ACCOUNT_A)
-
         val recreated = AttachmentDownloadIntentStore(preferences)
         assertTrue(recreated.isInteractive(REQUEST_A))
         assertFalse(recreated.isInteractive(REQUEST_B))
@@ -68,7 +65,6 @@ class AttachmentDownloadIntentStoreTest {
             markOpenIntent(OPEN_REQUEST_A)
         }
         val recreated = AttachmentDownloadIntentStore(preferences)
-
         assertTrue(recreated.hasOpenIntent(OPEN_REQUEST_A))
         assertFalse(recreated.hasOpenIntent(OPEN_REQUEST_B))
         assertTrue(recreated.consumeOpenIntent(OPEN_REQUEST_A))
@@ -80,12 +76,10 @@ class AttachmentDownloadIntentStoreTest {
     fun navigationSessionScopesFreshAndPermissionRecoveryIntents() {
         val store = AttachmentDownloadIntentStore(preferences)
         store.markOpenIntent(OPEN_REQUEST_A)
-
         assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A.copy(navigationGeneration = 8L)))
         assertTrue(store.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.Fresh)
         assertTrue(store.beginInstallPermissionRequest(OPEN_REQUEST_A))
         store.abandonInstallPermissionRequest(OPEN_REQUEST_A)
-
         assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A.copy(navigationGeneration = 8L)))
         assertTrue(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
     }
@@ -93,17 +87,11 @@ class AttachmentDownloadIntentStoreTest {
     @Test
     fun coldNavigationSessionCannotClaimAnOlderSessionsPersistedOpen() {
         val olderSession =
-            OPEN_REQUEST_A.copy(
-                navigationGeneration = newAttachmentOpenNavigationGeneration(UUID(1L, 2L)),
-            )
+            OPEN_REQUEST_A.copy(navigationGeneration = newAttachmentOpenNavigationGeneration(UUID(1L, 2L)))
         val coldSession =
-            OPEN_REQUEST_A.copy(
-                navigationGeneration = newAttachmentOpenNavigationGeneration(UUID(4L, 8L)),
-            )
+            OPEN_REQUEST_A.copy(navigationGeneration = newAttachmentOpenNavigationGeneration(UUID(4L, 8L)))
         val store = AttachmentDownloadIntentStore(preferences)
-
         store.markOpenIntent(olderSession)
-
         assertTrue(store.hasDispatchableOpenIntent(olderSession))
         assertFalse(store.hasDispatchableOpenIntent(coldSession))
         assertFalse(store.consumeOpenIntent(coldSession))
@@ -115,9 +103,7 @@ class AttachmentDownloadIntentStoreTest {
         val store = AttachmentDownloadIntentStore(preferences)
         store.markOpenIntent(OPEN_REQUEST_A)
         store.setInteractive(REQUEST_A, interactive = true)
-
         store.retainOpenIntentsForDestination(OPEN_REQUEST_B.destination)
-
         assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
         assertTrue(store.isInteractive(REQUEST_A))
     }
@@ -130,7 +116,6 @@ class AttachmentDownloadIntentStoreTest {
     fun aDownloadIntentCanNeverBeClaimedAsAnOpen() {
         AttachmentDownloadIntentStore(preferences).markDownloadIntent(OPEN_REQUEST_A)
         val store = intentStore()
-
         assertTrue(store.hasDownloadIntent(OPEN_REQUEST_A))
         assertFalse(store.hasDownloadIntent(OPEN_REQUEST_B))
         assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
@@ -149,7 +134,6 @@ class AttachmentDownloadIntentStoreTest {
         store.markDownloadIntent(OPEN_REQUEST_A)
         store.retainOpenIntentsForDestination(OPEN_REQUEST_B.destination)
         assertFalse(store.hasDownloadIntent(OPEN_REQUEST_A))
-
         store.markDownloadIntent(OPEN_REQUEST_A)
         store.retainOpenIntentsForDestination(OPEN_REQUEST_A.destination)
         assertTrue(store.hasDownloadIntent(OPEN_REQUEST_A))
@@ -163,9 +147,7 @@ class AttachmentDownloadIntentStoreTest {
         val store = intentStore()
         assertTrue(store.markInstallerHandoff(INSTALLER_REQUEST_A))
         store.markOpenIntent(OPEN_REQUEST_A)
-
         store.retainOpenIntentsForDestination(OPEN_REQUEST_B.destination)
-
         assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
         assertEquals(INSTALLER_REQUEST_A, intentStore().pendingInstallerHandoff())
     }
@@ -176,7 +158,6 @@ class AttachmentDownloadIntentStoreTest {
         val store = intentStore()
         val differentEpoch = INSTALLER_REQUEST_A.copy(sourceEpoch = 8uL)
         assertTrue(store.markInstallerHandoff(INSTALLER_REQUEST_A))
-
         val recreated = intentStore()
         assertEquals(INSTALLER_REQUEST_A, recreated.pendingInstallerHandoff())
         assertNull(recreated.claimInstallerHandoff(differentEpoch))
@@ -189,7 +170,6 @@ class AttachmentDownloadIntentStoreTest {
         val store = intentStore()
         assertTrue(store.markInstallerHandoff(INSTALLER_REQUEST_A))
         assertTrue(store.markInstallerHandoff(INSTALLER_REQUEST_B))
-
         assertEquals(INSTALLER_REQUEST_B, store.pendingInstallerHandoff())
         assertNull(store.claimInstallerHandoff(INSTALLER_REQUEST_A))
         assertEquals(AttachmentOpenIntentClaim.Fresh, store.claimInstallerHandoff(INSTALLER_REQUEST_B))
@@ -200,11 +180,7 @@ class AttachmentDownloadIntentStoreTest {
     @Test
     fun installerHandoffClaimIsExactlyOnceAcrossProcessOwners() {
         intentStore().markInstallerHandoff(INSTALLER_REQUEST_A)
-
-        assertEquals(
-            AttachmentOpenIntentClaim.Fresh,
-            intentStore().claimInstallerHandoff(INSTALLER_REQUEST_A),
-        )
+        assertEquals(AttachmentOpenIntentClaim.Fresh, intentStore().claimInstallerHandoff(INSTALLER_REQUEST_A))
         assertNull(intentStore().claimInstallerHandoff(INSTALLER_REQUEST_A))
     }
 
@@ -214,9 +190,7 @@ class AttachmentDownloadIntentStoreTest {
         val store = intentStore()
         store.markInstallerHandoff(INSTALLER_REQUEST_A)
         assertEquals(AttachmentOpenIntentClaim.Fresh, store.claimInstallerHandoff(INSTALLER_REQUEST_A))
-
         store.markInstallerHandoff(INSTALLER_REQUEST_B)
-
         assertFalse(store.beginInstallerPermissionHandoff(INSTALLER_REQUEST_A))
         assertFalse(store.restoreInstallerHandoff(INSTALLER_REQUEST_A))
         assertEquals(INSTALLER_REQUEST_B, store.pendingInstallerHandoff())
@@ -230,9 +204,7 @@ class AttachmentDownloadIntentStoreTest {
         assertEquals(AttachmentOpenIntentClaim.Fresh, store.claimInstallerHandoff(INSTALLER_REQUEST_A))
         assertTrue(store.beginInstallerPermissionHandoff(INSTALLER_REQUEST_A))
         assertNull(store.pendingInstallerHandoff())
-
         store.abandonInstallerPermissionHandoff(INSTALLER_REQUEST_A)
-
         val recreated = intentStore()
         assertEquals(INSTALLER_REQUEST_A, recreated.pendingInstallerHandoff())
         assertEquals(
@@ -253,22 +225,16 @@ class AttachmentDownloadIntentStoreTest {
                 override fun secretKey() = key
             }
         val firstRecords =
-            EncryptedAttachmentInstallerHandoffRecordStore(
-                KeystoreSecureStore(context, fileName, keyProvider),
-            )
+            EncryptedAttachmentInstallerHandoffRecordStore(KeystoreSecureStore(context, fileName, keyProvider))
         assertTrue(AttachmentDownloadIntentStore(preferences, firstRecords).markInstallerHandoff(INSTALLER_REQUEST_A))
-
         val raw = context.getSharedPreferences(fileName, Context.MODE_PRIVATE).all
         val sealed = raw.values.joinToString()
         assertEquals(setOf("payload"), raw.keys)
         assertFalse(sealed.contains(INSTALLER_REQUEST_A.transfer.accountRef))
         assertFalse(sealed.contains(INSTALLER_REQUEST_A.transfer.groupIdHex))
         assertFalse(sealed.contains(INSTALLER_REQUEST_A.transfer.messageIdHex))
-
         val recreatedRecords =
-            EncryptedAttachmentInstallerHandoffRecordStore(
-                KeystoreSecureStore(context, fileName, keyProvider),
-            )
+            EncryptedAttachmentInstallerHandoffRecordStore(KeystoreSecureStore(context, fileName, keyProvider))
         assertEquals(
             INSTALLER_REQUEST_A,
             AttachmentDownloadIntentStore(preferences, recreatedRecords).pendingInstallerHandoff(),
@@ -279,18 +245,14 @@ class AttachmentDownloadIntentStoreTest {
     fun installPermissionHandoffRecoversOnlyAfterItsProcessOwnerIsGone() {
         val store = AttachmentDownloadIntentStore(preferences)
         store.markOpenIntent(OPEN_REQUEST_A)
-
         assertTrue(store.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.Fresh)
         assertTrue(store.beginInstallPermissionRequest(OPEN_REQUEST_A))
         assertFalse(store.hasDispatchableOpenIntent(OPEN_REQUEST_A))
         assertFalse(AttachmentDownloadIntentStore(preferences).hasDispatchableOpenIntent(OPEN_REQUEST_A))
-
         store.abandonInstallPermissionRequest(OPEN_REQUEST_A)
         val recreated = AttachmentDownloadIntentStore(preferences)
         assertTrue(recreated.hasDispatchableOpenIntent(OPEN_REQUEST_A))
-        assertTrue(
-            recreated.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.InstallPermissionRecovery,
-        )
+        assertTrue(recreated.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.InstallPermissionRecovery)
         assertFalse(recreated.hasDispatchableOpenIntent(OPEN_REQUEST_A))
     }
 
@@ -300,11 +262,9 @@ class AttachmentDownloadIntentStoreTest {
         store.markOpenIntent(OPEN_REQUEST_A)
         assertTrue(store.claimOpenIntent(OPEN_REQUEST_A) == AttachmentOpenIntentClaim.Fresh)
         assertTrue(store.beginInstallPermissionRequest(OPEN_REQUEST_A))
-
         store.markOpenIntent(OPEN_REQUEST_A)
         store.restoreOpenIntent(OPEN_REQUEST_A)
         assertFalse(store.hasOpenIntent(OPEN_REQUEST_A))
-
         assertTrue(store.finishInstallPermissionRequest(OPEN_REQUEST_A))
         store.restoreOpenIntent(OPEN_REQUEST_A)
         assertTrue(store.hasOpenIntent(OPEN_REQUEST_A))
@@ -321,13 +281,11 @@ class AttachmentDownloadIntentStoreTest {
             assertFalse(store.hasOpenIntent(OPEN_REQUEST_A))
             observedMissingBeforeRecovery = true
         }
-
         assertFalse(store.consumeOpenIntent(OPEN_REQUEST_A))
         assertTrue(observedMissingBeforeRecovery)
         assertTrue(failingPreferences.recoveryApplied)
         assertTrue(store.hasOpenIntent(OPEN_REQUEST_A))
         assertTrue(AttachmentDownloadIntentStore(preferences).hasOpenIntent(OPEN_REQUEST_A))
-
         assertTrue(AttachmentDownloadIntentStore(preferences).consumeOpenIntent(OPEN_REQUEST_A))
         assertFalse(AttachmentDownloadIntentStore(preferences).hasOpenIntent(OPEN_REQUEST_A))
     }
@@ -336,11 +294,9 @@ class AttachmentDownloadIntentStoreTest {
     fun aCancelledAttachmentStaysSuppressedUntilItIsExplicitlyRequested() {
         val store = AttachmentDownloadIntentStore(preferences)
         store.suppressAutomatic(REQUEST_A)
-
         val recreated = AttachmentDownloadIntentStore(preferences)
         assertTrue(recreated.isAutomaticSuppressed(REQUEST_A))
         assertFalse("suppression is per attachment", recreated.isAutomaticSuppressed(REQUEST_B))
-
         recreated.restoreAutomatic(REQUEST_A)
         assertFalse(AttachmentDownloadIntentStore(preferences).isAutomaticSuppressed(REQUEST_A))
     }
@@ -353,14 +309,11 @@ class AttachmentDownloadIntentStoreTest {
         store.suppressAutomatic(REQUEST_A)
         store.suppressAutomatic(second)
         store.suppressAutomatic(REQUEST_B)
-
         AttachmentDownloadIntentStore(preferences).clearSuppressedAutomatic(ACCOUNT_A)
-
         val recreated = AttachmentDownloadIntentStore(preferences)
         assertFalse(recreated.isAutomaticSuppressed(REQUEST_A))
         assertFalse(recreated.isAutomaticSuppressed(second))
         assertTrue("another account's cancel survives", recreated.isAutomaticSuppressed(REQUEST_B))
-
         recreated.clearSuppressedAutomatic(ACCOUNT_B)
         assertFalse(AttachmentDownloadIntentStore(preferences).isAutomaticSuppressed(REQUEST_B))
     }
@@ -372,9 +325,7 @@ class AttachmentDownloadIntentStoreTest {
         store.suppressAutomatic(REQUEST_A)
         store.restoreAutomatic(REQUEST_A)
         store.suppressAutomatic(REQUEST_B)
-
         store.clearSuppressedAutomatic(ACCOUNT_A)
-
         assertFalse(store.isAutomaticSuppressed(REQUEST_A))
         assertTrue(store.isAutomaticSuppressed(REQUEST_B))
     }
@@ -384,10 +335,8 @@ class AttachmentDownloadIntentStoreTest {
     fun cancelRecordedWithoutAnOwnerSurvivesAccountRestart() {
         AttachmentDownloadIntentStore(preferences).suppressAutomatic(REQUEST_A)
         preferences.edit().remove(CANCELLED_OWNERS_KEY).commit()
-
         val upgraded = AttachmentDownloadIntentStore(preferences)
         upgraded.clearSuppressedAutomatic(ACCOUNT_A)
-
         assertTrue(
             "an unowned cancel cannot be attributed to the resumed account",
             AttachmentDownloadIntentStore(preferences).isAutomaticSuppressed(REQUEST_A),
@@ -398,12 +347,10 @@ class AttachmentDownloadIntentStoreTest {
     fun aFreshTapSupersedesACancelWhoseRevocationHasNotLandedYet() {
         val store = AttachmentDownloadIntentStore(preferences)
         store.markOpenIntent(OPEN_REQUEST_A)
-
         // The cancel's durable revocation is still in flight when the user taps
         // again; it must not remove the intent that second tap just created.
         assertFalse(store.consumeOpenIntentUnlessSuperseded(OPEN_REQUEST_A) { true })
         assertTrue(store.hasOpenIntent(OPEN_REQUEST_A))
-
         assertTrue(store.consumeOpenIntentUnlessSuperseded(OPEN_REQUEST_A) { false })
         assertFalse(store.hasOpenIntent(OPEN_REQUEST_A))
     }
@@ -418,9 +365,7 @@ class AttachmentDownloadIntentStoreTest {
             store.suppressAutomatic(request)
         }
         val departed = attachmentIdentityDigest(ACCOUNT_A)
-
         store.forgetAccounts(emptySet()) { it == departed }
-
         assertFalse(store.isInteractive(REQUEST_A))
         assertFalse(store.hasSpentTransientRetry(REQUEST_A))
         assertFalse(store.isAutomaticSuppressed(REQUEST_A))

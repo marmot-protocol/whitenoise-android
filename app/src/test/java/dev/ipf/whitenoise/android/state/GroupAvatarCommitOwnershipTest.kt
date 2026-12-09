@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
@@ -73,10 +72,7 @@ class GroupAvatarCommitOwnershipTest {
         runTest {
             val writes = AtomicInteger()
             val controller =
-                ConversationController(
-                    appState(writes),
-                    conversationTimelineTestGroup().copy(avatarUrl = OLD_AVATAR),
-                )
+                ConversationController(appState(writes), conversationTimelineTestGroup().copy(avatarUrl = OLD_AVATAR))
             val committed =
                 controller.updateGroupAvatarUrl(
                     ScopedGroupImageMutation(NEW_AVATAR) { true },
@@ -129,11 +125,7 @@ class GroupAvatarCommitOwnershipTest {
         runTest {
             val writes = AtomicInteger()
             val ioDispatcher = QueuedIoDispatcher()
-            val controller =
-                ConversationController(
-                    appState(writes, ioDispatcher),
-                    conversationTimelineTestGroup(),
-                )
+            val controller = ConversationController(appState(writes, ioDispatcher), conversationTimelineTestGroup())
             val result = async { controller.updateGroupAvatarUrl(ScopedGroupImageMutation(NEW_AVATAR) { true }) }
             runCurrent()
             assertFalse(result.isCompleted)
@@ -145,10 +137,7 @@ class GroupAvatarCommitOwnershipTest {
             assertEquals(NEW_AVATAR, controller.group.avatarUrl)
         }
 
-    /**
-     * Once the user continued past MDK's warning, the retry reaches MDK even if the editor closed while the
-     * acknowledgement was recorded; bailing out there would leave that consent for some later, different change.
-     */
+    /** An acknowledged retry reaches MDK even if the editor closed while the acknowledgement was recorded. */
     @Test
     fun anAcknowledgedRetryReachesMdkAfterTheEditorCloses() =
         runBlocking {
@@ -188,7 +177,6 @@ class GroupAvatarCommitOwnershipTest {
             check(!result.isCompleted) { "finished without asking: ${controller.lastMutationError}" }
             checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = true)
             awaitWithMainLooper { result.isCompleted }
-
             val writes = calls.count { it == "updateGroupAvatarUrl" }
             assertEquals("the acknowledgement was left for another change", 2, writes)
             assertEquals(1, calls.count { it == "acknowledgeGroupCatchingUp" })
@@ -258,17 +246,7 @@ class GroupAvatarCommitOwnershipTest {
             draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
             accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT,
-                        accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT, ConversationTimelineTestIds.ACCOUNT_ID)),
             activeAccountRef = ACCOUNT,
             initialMarmotRuntime = AppMarmotRuntime("test", runtime),
             marmotIoDispatcher = ioDispatcher,

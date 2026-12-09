@@ -8,13 +8,8 @@ import dev.ipf.whitenoise.android.core.MentionComposer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Rendered `:shortcode:` emoji in the composer: visible slots, offset mapping and whole-emoji editing. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ComposerEmojiTextTest {
     @Test
     fun renderedShortcodeBecomesOneArtworkSlot() {

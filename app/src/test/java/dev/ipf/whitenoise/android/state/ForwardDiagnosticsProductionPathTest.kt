@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
@@ -41,11 +40,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 
-/**
- * The shipping forward path emits one closed phase line per source lookup,
- * source download, destination upload, commit-lock wait, publication and
- * terminal outcome, and none of those lines can carry an identifier.
- */
+/** Each forward phase emits one closed diagnostic line that never carries an identifier. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -132,16 +127,12 @@ class ForwardDiagnosticsProductionPathTest {
         }
     }
 
-    /**
-     * One uncached single-attachment forward to one destination emits the full phase sequence and nothing else; a
-     * healthy forward never asks for convergence.
-     */
+    /** An uncached single-attachment forward emits the full phase sequence and never asks for convergence. */
     @Test
     fun uncachedMediaForwardEmitsClosedPhasesWithoutIdentifiers() {
         PerformanceDiagnostics.stop()
         assumeTrue(PerformanceDiagnostics.start().active)
         val appState = appState()
-
         val started =
             appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_GROUP),
@@ -152,7 +143,6 @@ class ForwardDiagnosticsProductionPathTest {
         assertTrue(started)
         val terminal = awaitTerminalDiagnostics(appState)
         assertEquals(ForwardOperationPhase.Completed, terminal.phase)
-
         val lines = PerformanceDiagnostics.exportLines().filter { " op=message_forward " in it }
         val phases = lines.map { line -> line.substringAfter(" phase=").substringBefore(' ') }
         assertEquals(
@@ -209,7 +199,6 @@ class ForwardDiagnosticsProductionPathTest {
         }
     }
 
-    /** Builds an app state wired to the scripted engine proxy. */
     private fun appState(ioDispatcher: CoroutineDispatcher = Dispatchers.IO): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -226,17 +215,7 @@ class ForwardDiagnosticsProductionPathTest {
                 .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
         }
 
-    /** Builds one signed-in signing-account summary. */
-    private fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT,
-            accountIdHex = "ab".repeat(32),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account() = stateBAccount(ACCOUNT, "ab".repeat(32))
 
     /** Waits for both terminal UI state and the independently scheduled terminal diagnostic before exporting. */
     private fun awaitTerminalDiagnostics(
@@ -266,7 +245,6 @@ class ForwardDiagnosticsProductionPathTest {
         )
     }
 
-    /** Builds one complete authoritative media reference. */
     private fun mediaReference(
         fileName: String,
         hashPrefix: String,

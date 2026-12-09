@@ -6,7 +6,6 @@ import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
-import dev.ipf.marmotkit.PushRegistrationShareStatusFfi
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.KEY_PENDING_CLEARS
 import dev.ipf.whitenoise.android.notifications.KEY_PENDING_DISABLES
@@ -37,11 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.SecretKey
 
-/**
- * The push registration sync is started on the main thread. A push state write is a Keystore round
- * trip and a read can wait behind a background writer, so the sync does both on the storage
- * dispatcher. Each test fails when one of those hops is removed.
- */
+/** The main-thread registration sync does Keystore writes and reads on the storage dispatcher. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PushRegistrationSyncMainThreadTest {
@@ -94,7 +89,6 @@ class PushRegistrationSyncMainThreadTest {
             assertTrue(seed(PushTokenStore.create(context)))
             shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
             seals.armed.set(true)
-
             fixture.appState.setAppInForeground(true)
             fixture.runWithMainLooperPumping {
                 withTimeout(2_000L) {
@@ -102,7 +96,6 @@ class PushRegistrationSyncMainThreadTest {
                 }
             }
             seals.armed.set(false)
-
             seals.assertSealedOnlyOffTheMainThread()
         } finally {
             fixture.appState.setAppInForeground(false)
@@ -115,18 +108,13 @@ class PushRegistrationSyncMainThreadTest {
     fun unavailableCapabilitySyncSealsOffTheMainThread() =
         runBlocking {
             val seals = countSeals()
-            val fixture = fixture(NativePushCapability.MissingPushServerConfiguration, nativeEnabled = false)
-            try {
+            fixture(NativePushCapability.MissingPushServerConfiguration, nativeEnabled = false).use { fixture ->
                 fixture.bootstrap()
                 seals.armed.set(true)
-
                 val complete = fixture.runOnMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 seals.armed.set(false)
-
                 assertTrue(complete)
                 seals.assertSealedOnlyOffTheMainThread()
-            } finally {
-                fixture.close()
             }
         }
 
@@ -138,39 +126,33 @@ class PushRegistrationSyncMainThreadTest {
             val live = AtomicBoolean(false)
             val upserted = AtomicBoolean(false)
             val clearCalls = AtomicInteger()
-            val fixture =
-                fixture(
-                    capability = NativePushCapability.Available,
-                    nativeEnabled = false,
-                    onUpsert = {
-                        if (live.get()) {
-                            // A clear queued while the upsert runs is still pending when the rollback clears it.
-                            assertTrue(PushTokenStore.create(context).recordPendingClear(ACCOUNT_A))
-                            upserted.set(true)
-                        }
-                    },
-                    // Enabled until the upsert lands, so the re-read after it sees a disable that won.
-                    onNotificationSettings = { settings(nativeEnabled = live.get() && !upserted.get()) },
-                    onClear = {
-                        if (live.get()) clearCalls.incrementAndGet()
-                        completedPushRegistrationClear()
-                    },
-                )
-            try {
+            fixture(
+                capability = NativePushCapability.Available,
+                nativeEnabled = false,
+                onUpsert = {
+                    if (live.get()) {
+                        // A clear queued while the upsert runs is still pending when the rollback clears it.
+                        assertTrue(PushTokenStore.create(context).recordPendingClear(ACCOUNT_A))
+                        upserted.set(true)
+                    }
+                },
+                // Enabled until the upsert lands, so the re-read after it sees a disable that won.
+                onNotificationSettings = { settings(nativeEnabled = live.get() && !upserted.get()) },
+                onClear = {
+                    if (live.get()) clearCalls.incrementAndGet()
+                    completedPushRegistrationClear()
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 live.set(true)
                 seals.armed.set(true)
-
                 val complete = fixture.runOnMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 seals.armed.set(false)
-
                 assertTrue(complete)
                 assertTrue(upserted.get())
                 assertEquals(1, clearCalls.get())
                 assertTrue(PushTokenStore.create(context).pendingClears().isEmpty())
                 seals.assertSealedOnlyOffTheMainThread()
-            } finally {
-                fixture.close()
             }
         }
 
@@ -180,22 +162,20 @@ class PushRegistrationSyncMainThreadTest {
         runBlocking {
             val seals = countSeals()
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                fixture(NativePushCapability.MissingPushServerConfiguration, nativeEnabled = false, platform = platform)
-            try {
+            fixture(
+                NativePushCapability.MissingPushServerConfiguration,
+                nativeEnabled = false,
+                platform = platform,
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(nativeEnabled = true))
                 assertFalse(fixture.runOnMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
                 seals.armed.set(true)
-
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
                 seals.armed.set(false)
-
                 assertEquals(listOf(ACCOUNT_A), fixture.clearedPushRegistrations.toList())
                 assertTrue(PushTokenStore.create(context).pendingClears().isEmpty())
                 seals.assertSealedOnlyOffTheMainThread()
-            } finally {
-                fixture.close()
             }
         }
 
@@ -206,17 +186,14 @@ class PushRegistrationSyncMainThreadTest {
             val access = PushStateAccessRecorder(Thread.currentThread())
             val preferences = context.getSharedPreferences("push-sync-main-thread-test", Context.MODE_PRIVATE)
             val store = PushTokenStore(access.wrap(preferences))
-            val fixture = fixture(NativePushCapability.Available, nativeEnabled = true)
-            try {
+            fixture(NativePushCapability.Available, nativeEnabled = true).use { fixture ->
                 fixture.bootstrap()
                 fixture.replacePushTokenStore(store)
                 assertTrue(store.recordPendingClear(ACCOUNT_B))
                 assertTrue(store.recordPendingDisable(ACCOUNT_B))
                 access.armed.set(true)
-
                 val complete = fixture.runOnMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 access.armed.set(false)
-
                 assertTrue(complete)
                 // Both drains ran. How often the store rereads a set while removing an entry is its own business.
                 assertEquals(
@@ -224,8 +201,6 @@ class PushRegistrationSyncMainThreadTest {
                     access.keys.filter { it == KEY_PENDING_CLEARS || it == KEY_PENDING_DISABLES }.distinct(),
                 )
                 assertEquals(emptyList<String>(), access.onMainThread.toList())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -261,14 +236,7 @@ class PushRegistrationSyncMainThreadTest {
     private fun settings(nativeEnabled: Boolean) = NotificationSettingsFfi(ACCOUNT_A, ACCOUNT_A_ID, true, nativeEnabled)
 
     /** Successful zero-group result for a registration clear. */
-    private fun completedPushRegistrationClear() =
-        PushRegistrationShareOutcomeFfi(
-            status = PushRegistrationShareStatusFfi.COMPLETE,
-            attemptedGroups = 0u,
-            succeededGroups = 0u,
-            failedGroups = 0u,
-            pendingGroups = 0u,
-        )
+    private fun completedPushRegistrationClear() = stateBShareOutcome()
 
     private companion object {
         const val ACCOUNT_A = "account-a"
@@ -277,10 +245,7 @@ class PushRegistrationSyncMainThreadTest {
     }
 }
 
-/**
- * Counts Keystore key requests made after arming, and separately those made on [mainThread]. The key
- * comes from [delegate], so a payload sealed before this counter was installed still opens.
- */
+/** Counts Keystore key requests after arming, and those on [mainThread]; keys come from [delegate]. */
 private class MainThreadSealCounter(
     private val mainThread: Thread,
     private val delegate: SecureStoreKeyProvider,

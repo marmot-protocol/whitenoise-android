@@ -6,21 +6,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -30,43 +26,31 @@ import dev.ipf.whitenoise.android.state.GroupSyncIndicator
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** A quiet chat list and in-chat sync warnings, captured on their own surfaces. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupSyncStatusScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
     /** A stalled chat keeps its ordinary list row in the light theme. */
-    @Test
-    fun syncStatesLight() = captureChatList(Theme.LIGHT)
+    @Test fun syncStatesLight() = captureChatList(Theme.LIGHT)
 
     /** The quiet list row is legible in the dark theme. */
-    @Test
-    fun syncStatesDark() = captureChatList(Theme.DARK)
+    @Test fun syncStatesDark() = captureChatList(Theme.DARK)
 
     /** The quiet list row is legible on pure black. */
-    @Test
-    fun syncStatesAmoled() = captureChatList(Theme.AMOLED)
+    @Test fun syncStatesAmoled() = captureChatList(Theme.AMOLED)
 
     /** The quiet list row wraps cleanly at 200% RTL text. */
     @Test
     @Config(qualifiers = "en-w600dp-h1600dp-mdpi")
     fun syncStatesLargeRtl() = captureChatList(Theme.LARGE_RTL)
 
-    /** A delay remains visible inside the affected chat. */
-    @Test
-    fun delayedConversation() =
+    @Test fun delayedConversation() =
         captureConversation(
             Theme.DARK,
             DELAYED_CHAT,
@@ -75,8 +59,7 @@ class GroupSyncStatusScreenshotTest {
         )
 
     /** The recovery notice wraps, with Details visible inside the named conversation at 200% RTL text. */
-    @Test
-    fun parkedConversationLargeRtl() =
+    @Test fun parkedConversationLargeRtl() =
         captureConversation(
             Theme.LARGE_RTL,
             PARKED_CHAT,
@@ -84,9 +67,7 @@ class GroupSyncStatusScreenshotTest {
             "src/test/snapshots/group_sync_conversation_recovery_large_rtl.png",
         )
 
-    /** Details opens the recovery card. */
-    @Test
-    fun detailsOpensForTheRecoveryNotice() {
+    @Test fun detailsOpensForTheRecoveryNotice() {
         var details = 0
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -98,8 +79,7 @@ class GroupSyncStatusScreenshotTest {
     }
 
     /** A line without Details shows no button. */
-    @Test
-    fun activityLineHasNoDetails() {
+    @Test fun activityLineHasNoDetails() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ConversationSyncStrip(
@@ -108,12 +88,10 @@ class GroupSyncStatusScreenshotTest {
                 )
             }
         }
-
         composeRule.onNodeWithText(text(R.string.group_sync_delayed)).assertIsDisplayed()
         composeRule.onAllNodesWithTag("conversation.sync.details").assertCountEquals(0)
     }
 
-    /** Records the real row for a chat that MDK marked as stalled. */
     private fun captureChatList(theme: Theme) {
         val app = ChatRowPortFixtures.state(context)
         val row = ChatRowPortFixtures.item()
@@ -170,17 +148,14 @@ class GroupSyncStatusScreenshotTest {
         val largeRtl = theme == Theme.LARGE_RTL
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WhiteNoiseTheme(
+            ShotsTheme(
                 darkTheme = theme != Theme.LIGHT,
                 amoled = theme == Theme.AMOLED,
                 fontScale = if (largeRtl) 2f else 1f,
+                rtl = largeRtl,
             ) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column(Modifier.fillMaxWidth().testTag(TAG)) { content() }
-                    }
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxWidth().testTag(TAG)) { content() }
                 }
             }
         }

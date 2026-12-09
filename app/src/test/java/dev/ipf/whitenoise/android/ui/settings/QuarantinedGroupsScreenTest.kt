@@ -15,9 +15,10 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.QuarantineRecoveryOutcome
 import dev.ipf.whitenoise.android.state.QuarantinedGroupRow
 import dev.ipf.whitenoise.android.state.QuarantinedGroupsUiState
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,28 +34,24 @@ class QuarantinedGroupsScreenTest {
 
     @Test fun restoredRecoveryRouteRedirectsWhenDeveloperModeIsDisabled() {
         val state =
-            WhiteNoiseAppState(
-                context = ApplicationProvider.getApplicationContext<Context>(),
+            UiOtherFixtures.appState(
+                ApplicationProvider.getApplicationContext<Context>(),
+                "fixture",
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "fixture",
             )
         state.updateDeveloperMode(false)
         val destinations = mutableListOf<SettingsDetail?>()
-        compose.setContent {
-            WhiteNoiseTheme {
-                SettingsScreen(
-                    appState = state,
-                    onBackToChats = {},
-                    onOpenDiagnostics = {},
-                    onOpenSupportChat = {},
-                    stack = settingsChain(SettingsDetail.QuarantinedGroups),
-                    onStackChange = { destinations += it.last().detail },
-                    homeViewport = SettingsHomeViewport.Top,
-                    onHomeViewportChange = {},
-                )
-            }
+        compose.setUiOtherContent {
+            SettingsScreen(
+                appState = state,
+                onBackToChats = {},
+                onOpenDiagnostics = {},
+                onOpenSupportChat = {},
+                stack = settingsChain(SettingsDetail.QuarantinedGroups),
+                onStackChange = { destinations += it.last().detail },
+                homeViewport = SettingsHomeViewport.Top,
+                onHomeViewportChange = {},
+            )
         }
         compose.runOnIdle { assertEquals(listOf(SettingsDetail.Developer), destinations) }
         compose.onNodeWithTag("quarantine.list").assertDoesNotExist()
@@ -155,11 +152,7 @@ class QuarantinedGroupsScreenTest {
 
     @Test fun recoveredOutcomeAndReloadFailureRemainVisibleTogether() {
         content(
-            QuarantinedGroupsUiState(
-                loaded = true,
-                loadFailed = true,
-                outcome = QuarantineRecoveryOutcome.Recovered,
-            ),
+            QuarantinedGroupsUiState(loaded = true, loadFailed = true, outcome = QuarantineRecoveryOutcome.Recovered),
         )
         compose.onNodeWithTag("quarantine.outcome").assertIsDisplayed()
         compose.onNodeWithTag("quarantine.error").assertIsDisplayed()

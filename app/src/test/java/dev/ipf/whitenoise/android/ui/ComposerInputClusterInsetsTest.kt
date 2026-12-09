@@ -15,22 +15,15 @@ import org.junit.Test
  * owner, and starting a reply re-anchors the bottom transcript exactly once.
  */
 class ComposerInputClusterInsetsTest {
-    @Test
-    fun keyboardOpenClusterAppliesImePadding() {
-        assertTrue(
-            composerBottomClusterAppliesImePadding(showEmojiPane = false),
-        )
+    @Test fun keyboardOpenClusterAppliesImePadding() {
+        assertTrue(composerBottomClusterAppliesImePadding(showEmojiPane = false))
     }
 
-    @Test
-    fun emojiPaneOpenClusterSkipsImePadding() {
-        assertFalse(
-            composerBottomClusterAppliesImePadding(showEmojiPane = true),
-        )
+    @Test fun emojiPaneOpenClusterSkipsImePadding() {
+        assertFalse(composerBottomClusterAppliesImePadding(showEmojiPane = true))
     }
 
-    @Test
-    fun openingEmojiFromKeyboardHoldsKeyboardHeightOnFirstFrame() {
+    @Test fun openingEmojiFromKeyboardHoldsKeyboardHeightOnFirstFrame() {
         // The IME padding stops on this frame while the animated height is still 0.
         assertEquals(
             300.dp,
@@ -38,8 +31,7 @@ class ComposerInputClusterInsetsTest {
         )
     }
 
-    @Test
-    fun closingEmojiToKeyboardKeepsOnlyUncoveredPart() {
+    @Test fun closingEmojiToKeyboardKeepsOnlyUncoveredPart() {
         assertEquals(
             120.dp,
             resolveRenderedEmojiPaneHeight(showEmojiPane = false, animatedHeight = 300.dp, imePaneHeight = 180.dp),
@@ -50,33 +42,15 @@ class ComposerInputClusterInsetsTest {
         )
     }
 
-    @Test
-    fun startingReplyReanchorsBottomInputCluster() {
-        assertTrue(
-            shouldReanchorBottomInputForReplyTargetChange(
-                hadReplyTarget = false,
-                hasReplyTarget = true,
-            ),
-        )
+    @Test fun startingReplyReanchorsBottomInputCluster() {
+        assertTrue(shouldReanchorBottomInputForReplyTargetChange(hadReplyTarget = false, hasReplyTarget = true))
     }
 
-    @Test
-    fun activeReplyRecompositionDoesNotKeepReanchoring() {
-        assertFalse(
-            shouldReanchorBottomInputForReplyTargetChange(
-                hadReplyTarget = true,
-                hasReplyTarget = true,
-            ),
-        )
+    @Test fun activeReplyRecompositionDoesNotKeepReanchoring() {
+        assertFalse(shouldReanchorBottomInputForReplyTargetChange(hadReplyTarget = true, hasReplyTarget = true))
     }
 
-    @Test
-    fun clearingReplyDoesNotReanchor() {
-        assertFalse(
-            shouldReanchorBottomInputForReplyTargetChange(
-                hadReplyTarget = true,
-                hasReplyTarget = false,
-            ),
-        )
+    @Test fun clearingReplyDoesNotReanchor() {
+        assertFalse(shouldReanchorBottomInputForReplyTargetChange(hadReplyTarget = true, hasReplyTarget = false))
     }
 }

@@ -22,13 +22,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateAccountUnreadCount
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.chats.ConnectivityBannerState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,32 +38,22 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Quick-switch avatars are separated, independently tappable targets (#2796).
- *
- * The parent-owned hit map PR #2217 introduced is preserved; what changes is that every target now
- * owns one Material-width slot, so adjacent avatars never overlap and a slice never spans two of them.
- */
+/** Quick-switch avatars are separated, independently tappable targets (#2796) (#2217). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class QuickSwitchTargetSpacingTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Three visible avatars keep visible air between them at normal phone width. */
-    @Test
-    fun threeVisibleAvatarsKeepVisibleSeparationAtNormalWidth() {
+    @Test fun threeVisibleAvatarsKeepVisibleSeparationAtNormalWidth() {
         renderTopBar(testAppState(accountCount = 4))
         val labels = listOf("account-2", "account-3", "account-4")
         val bounds = labels.map { boundsForTag(otherAccountAvatarTag(it)) }
         val minimumGap = with(composeRule.density) { 8.dp.toPx() }
         bounds.zipWithNext { leading, trailing ->
-            assertTrue(
-                "adjacent quick-switch avatars must not overlap",
-                trailing.left >= leading.right,
-            )
+            assertTrue("adjacent quick-switch avatars must not overlap", trailing.left >= leading.right)
             assertTrue(
                 "adjacent quick-switch avatars must be separated by at least 8dp",
                 trailing.left - leading.right >= minimumGap,
@@ -73,25 +62,21 @@ class QuickSwitchTargetSpacingTest {
     }
 
     /** Every visible avatar's centre and both edges dispatch only to its own account in LTR. */
-    @Test
-    fun threeVisibleAvatarsRouteCentreAndEdgeTapsToTheirOwnAccountInLtr() {
+    @Test fun threeVisibleAvatarsRouteCentreAndEdgeTapsToTheirOwnAccountInLtr() {
         assertAvatarEdgeTapsRouteToTheirOwnAccount(rtl = false, accountCount = 4)
     }
 
     /** Every visible avatar's centre and both edges dispatch only to its own account in RTL. */
-    @Test
-    fun threeVisibleAvatarsRouteCentreAndEdgeTapsToTheirOwnAccountInRtl() {
+    @Test fun threeVisibleAvatarsRouteCentreAndEdgeTapsToTheirOwnAccountInRtl() {
         assertAvatarEdgeTapsRouteToTheirOwnAccount(rtl = true, accountCount = 4)
     }
 
-    /** Two visible avatars route their own centre and edge taps on a narrow bar in LTR. */
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
     fun twoVisibleAvatarsRouteCentreAndEdgeTapsToTheirOwnAccountInLtr() {
         assertAvatarEdgeTapsRouteToTheirOwnAccount(rtl = false, accountCount = 3)
     }
 
-    /** Two visible avatars route their own centre and edge taps on a narrow bar in RTL. */
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
     fun twoVisibleAvatarsRouteCentreAndEdgeTapsToTheirOwnAccountInRtl() {
@@ -99,8 +84,7 @@ class QuickSwitchTargetSpacingTest {
     }
 
     /** Consecutive taps across the whole stack in one gesture stream never leak into a neighbour. */
-    @Test
-    fun rapidTapsAcrossTheStackStayWithTheirOwnAccounts() {
+    @Test fun rapidTapsAcrossTheStackStayWithTheirOwnAccounts() {
         val switched = mutableListOf<String>()
         renderStack(testAppState(accountCount = 4), onSwitchAccount = switched::add)
         val labels = listOf("account-2", "account-3", "account-4")
@@ -114,15 +98,10 @@ class QuickSwitchTargetSpacingTest {
     }
 
     /** A long press on any avatar opens the full switcher instead of switching accounts. */
-    @Test
-    fun longPressOnAnyAvatarOpensTheFullSwitcher() {
+    @Test fun longPressOnAnyAvatarOpensTheFullSwitcher() {
         val switched = mutableListOf<String>()
         var opened = 0
-        renderStack(
-            testAppState(accountCount = 4),
-            onSwitchAccount = switched::add,
-            onOpenSwitcher = { opened++ },
-        )
+        renderStack(testAppState(accountCount = 4), onSwitchAccount = switched::add, onOpenSwitcher = { opened++ })
         val stack = boundsForTag(OTHER_ACCOUNT_STACK_TAG)
         listOf("account-2", "account-4").forEach { label ->
             composeRule.onNodeWithTag(OTHER_ACCOUNT_STACK_TAG).performTouchInput {
@@ -139,11 +118,7 @@ class QuickSwitchTargetSpacingTest {
     fun narrowBarCollapsesSurplusAccountsIntoTheOverflowChip() {
         val switched = mutableListOf<String>()
         var opened = 0
-        renderStack(
-            testAppState(accountCount = 5),
-            onSwitchAccount = switched::add,
-            onOpenSwitcher = { opened++ },
-        )
+        renderStack(testAppState(accountCount = 5), onSwitchAccount = switched::add, onOpenSwitcher = { opened++ })
         composeRule.onNodeWithTag(otherAccountAvatarTag("account-2"), useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(otherAccountAvatarTag("account-3"), useUnmergedTree = true).assertDoesNotExist()
         val stack = boundsForTag(OTHER_ACCOUNT_STACK_TAG)
@@ -170,10 +145,7 @@ class QuickSwitchTargetSpacingTest {
         assertTrue("the stack must stay inside the top bar", stack.right <= harness.right)
         val dot = boundsForTag(otherAccountUnreadDotTag("account-2"))
         val owner = boundsForTag(otherAccountAvatarTag("account-2"))
-        assertTrue(
-            "an unread dot must stay on its own avatar",
-            dot.left >= owner.left && dot.right <= owner.right,
-        )
+        assertTrue("an unread dot must stay on its own avatar", dot.left >= owner.left && dot.right <= owner.right)
     }
 
     /**
@@ -246,33 +218,27 @@ class QuickSwitchTargetSpacingTest {
         composeRule.waitForIdle()
     }
 
-    /**
-     * Renders the production chat-list header so the stack is measured beside the real top-bar
-     * controls. [hostWidth], when given, hosts the bar in a pane narrower than the Robolectric
-     * window itself — simulating a multi-pane layout where the bar is not the full window width.
-     */
+    /** Renders the production chat-list header so the stack is measured beside the real top-bar controls. */
     private fun renderTopBar(
         appState: WhiteNoiseAppState,
         fontScale: Float = 1f,
         hostWidth: Dp? = null,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                Box(Modifier.testTag(HARNESS_TAG).let { if (hostWidth != null) it.width(hostWidth) else it }) {
-                    ChatListTopBar(
-                        appState = remember { appState },
-                        searchOpen = false,
-                        searchQuery = "",
-                        searchFocusRequester = remember { FocusRequester() },
-                        onSearchQueryChange = {},
-                        onSearchOpen = {},
-                        onSearchClose = {},
-                        onMic = {},
-                        onOpenSettings = {},
-                        onSwitchAccount = {},
-                        connectivityState = ConnectivityBannerState.Hidden,
-                    )
-                }
+        composeRule.setUiOtherContent(fontScale = fontScale) {
+            Box(Modifier.testTag(HARNESS_TAG).let { if (hostWidth != null) it.width(hostWidth) else it }) {
+                ChatListTopBar(
+                    appState = remember { appState },
+                    searchOpen = false,
+                    searchQuery = "",
+                    searchFocusRequester = remember { FocusRequester() },
+                    onSearchQueryChange = {},
+                    onSearchOpen = {},
+                    onSearchClose = {},
+                    onMic = {},
+                    onOpenSettings = {},
+                    onSwitchAccount = {},
+                    connectivityState = ConnectivityBannerState.Hidden,
+                )
             }
         }
         composeRule.waitForIdle()
@@ -287,35 +253,17 @@ class QuickSwitchTargetSpacingTest {
 
     /** App state carrying [accountCount] signed-in signing accounts, the first of them active. */
     private fun testAppState(accountCount: Int): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
+        UiOtherFixtures.appState(
+            context,
+            "personal",
             accounts =
                 (1..accountCount).map { index ->
-                    AccountSummaryFfi(
-                        label = if (index == 1) "personal" else "account-$index",
-                        accountIdHex = index.toString(16).padStart(2, '0').repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
+                    UiOtherFixtures.account(
+                        if (index == 1) "personal" else "account-$index",
+                        index.toString(16).padStart(2, '0').repeat(32),
                     )
                 },
-            activeAccountRef = "personal",
         )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        /** No persisted drafts back this fixture. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Draft writes are discarded by this fixture. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val HARNESS_TAG = "quick-switch-target-spacing-harness"

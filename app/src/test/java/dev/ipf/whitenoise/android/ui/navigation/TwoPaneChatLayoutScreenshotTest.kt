@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -23,39 +22,27 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The tablet chat layout: the list beside an empty pane, then beside an open chat (#3685), and the
  * balanced split on a phone held horizontally (#3866). The light phone capture adds a camera cutout on
  * the list's edge, so incoming messages must still start next to the divider.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
-class TwoPaneChatLayoutScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
+class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
+    @Test fun listBesideEmptyPaneLight() = capture(darkTheme = false, openChat = false, name = "two_pane_empty_light")
 
-    @Test
-    fun listBesideEmptyPaneLight() = capture(darkTheme = false, openChat = false, name = "two_pane_empty_light")
+    @Test fun listBesideEmptyPaneDark() = capture(darkTheme = true, openChat = false, name = "two_pane_empty_dark")
 
-    @Test
-    fun listBesideEmptyPaneDark() = capture(darkTheme = true, openChat = false, name = "two_pane_empty_dark")
+    @Test fun listBesideOpenChatLight() = capture(darkTheme = false, openChat = true, name = "two_pane_open_chat_light")
 
-    @Test
-    fun listBesideOpenChatLight() = capture(darkTheme = false, openChat = true, name = "two_pane_open_chat_light")
-
-    @Test
-    fun listBesideOpenChatDark() = capture(darkTheme = true, openChat = true, name = "two_pane_open_chat_dark")
+    @Test fun listBesideOpenChatDark() = capture(darkTheme = true, openChat = true, name = "two_pane_open_chat_dark")
 
     /** Golden: phone landscape with an open chat and a start-edge cutout, light theme. */
     @Test
@@ -77,7 +64,6 @@ class TwoPaneChatLayoutScreenshotTest {
         capture(darkTheme = true, openChat = true, name = "two_pane_phone_landscape_dark", window = PHONE)
     }
 
-    /** Golden: phone landscape with an open chat, right-to-left. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h432dp-mdpi")
     fun phoneLandscapeOpenChatRtl() {

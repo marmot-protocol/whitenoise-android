@@ -31,12 +31,10 @@ class StartupSelfProfilePresentationTest {
     fun retainedProfileIsReadyAtActivationWithoutRosterOrNetworkReads() =
         runBlocking {
             val readOffMain = AtomicBoolean(false)
-            val fixture =
-                fixture { id ->
-                    readOffMain.set(Looper.myLooper() != Looper.getMainLooper())
-                    profile(id)
-                }
-            try {
+            fixture { id ->
+                readOffMain.set(Looper.myLooper() != Looper.getMainLooper())
+                profile(id)
+            }.use { fixture ->
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals("Alice", fixture.appState.chatMemberTitleCached(SELF))
@@ -44,8 +42,6 @@ class StartupSelfProfilePresentationTest {
                 assertTrue(readOffMain.get())
                 assertEquals(0, fixture.memberProjectionCalls.get())
                 assertEquals("Alice", fixture.appState.userProfileCached(SELF)?.displayName)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -56,13 +52,11 @@ class StartupSelfProfilePresentationTest {
             val profileStarted = CountDownLatch(1)
             val releaseProfile = CountDownLatch(1)
             val rowsRead = CountDownLatch(1)
-            val fixture =
-                fixture(rememberedAccount = null, onRowsRead = rowsRead::countDown) { id ->
-                    profileStarted.countDown()
-                    check(releaseProfile.await(10, TimeUnit.SECONDS))
-                    profile(id)
-                }
-            try {
+            fixture(rememberedAccount = null, onRowsRead = rowsRead::countDown) { id ->
+                profileStarted.countDown()
+                check(releaseProfile.await(10, TimeUnit.SECONDS))
+                profile(id)
+            }.use { fixture ->
                 val bootstrap = async { fixture.bootstrap() }
                 try {
                     withTimeout(5_000) {
@@ -76,8 +70,6 @@ class StartupSelfProfilePresentationTest {
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals("Alice", fixture.appState.chatMemberTitleCached(SELF))
                 assertEquals("self", fixture.appState.consumeAccountSwitchLocalSnapshot("self")?.accountRef)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -86,19 +78,15 @@ class StartupSelfProfilePresentationTest {
     fun failedChatRowReadStillPublishesTheRetainedProfile() =
         runBlocking {
             val rowReadFailed = CountDownLatch(1)
-            val fixture =
-                fixture(failRows = true, rememberedAccount = null, onRowsRead = rowReadFailed::countDown) { id ->
-                    check(rowReadFailed.await(10, TimeUnit.SECONDS))
-                    profile(id)
-                }
-            try {
+            fixture(failRows = true, rememberedAccount = null, onRowsRead = rowReadFailed::countDown) { id ->
+                check(rowReadFailed.await(10, TimeUnit.SECONDS))
+                profile(id)
+            }.use { fixture ->
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals("Alice", fixture.appState.chatMemberTitleCached(SELF))
                 assertEquals(AVATAR, fixture.appState.avatarUrl(SELF))
                 assertNull(fixture.appState.consumeAccountSwitchLocalSnapshot("self"))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -107,8 +95,7 @@ class StartupSelfProfilePresentationTest {
     fun sameAccountRestorationPreservesTransientMissAndHonorsAuthoritativeRemoval() =
         runBlocking {
             val persisted = AtomicReference<UserProfileMetadataFfi?>(profile(SELF))
-            val fixture = fixture { persisted.get() }
-            try {
+            fixture { persisted.get() }.use { fixture ->
                 fixture.bootstrap()
                 persisted.set(null)
                 fixture.appState.setActiveAccount(
@@ -123,8 +110,6 @@ class StartupSelfProfilePresentationTest {
                 )
                 assertNull(fixture.appState.avatarUrl(SELF))
                 assertEquals("Updated", fixture.appState.chatMemberTitleCached(SELF))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -172,8 +157,7 @@ class StartupSelfProfilePresentationTest {
     @Test
     fun genuineLocalMissStillReachesReady() =
         runBlocking {
-            val fixture = fixture { null }
-            try {
+            fixture { null }.use { fixture ->
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertNull(fixture.appState.avatarUrl(SELF))
@@ -183,8 +167,6 @@ class StartupSelfProfilePresentationTest {
                         ?.profiles
                         ?.isEmpty() == true,
                 )
-            } finally {
-                fixture.close()
             }
         }
 

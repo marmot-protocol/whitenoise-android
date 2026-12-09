@@ -141,7 +141,6 @@ class ComposerDictationControlTest {
         assertEquals(REPLY_MESSAGE_ID, controller.state.target?.replyToMessageIdHex)
     }
 
-    /** Focusing unfolds the editor without displacing emoji from its action row. */
     @Test
     fun focusingUnfoldsTheEditorWithoutDisplacingEmojiFromItsActionRow() {
         render()
@@ -267,7 +266,6 @@ class ComposerDictationControlTest {
         assertFalse(controller.ownsMicrophone)
     }
 
-    /** Compact large font rtl layout keeps the emoji action reachable without clipping. */
     @Test
     fun compactLargeFontRtlLayoutKeepsTheEmojiActionReachableWithoutClipping() {
         render(fontScale = 2f, rtl = true)
@@ -720,10 +718,8 @@ class ComposerDictationControlTest {
     private data object FakeDictationPlatform : ConversationDictationPlatform {
         lateinit var listener: ConversationDictationRecognitionListener
 
-        /** Has record audio permission. */
         override fun hasRecordAudioPermission() = true
 
-        /** Recognition available. */
         override fun recognitionAvailable() = true
 
         /** Fake recognizer: creates a session. */

@@ -24,7 +24,6 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -43,7 +42,6 @@ import java.io.File
 class PhotoEditorComponentMotionCaptureTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
     private var bitmap: Bitmap? = null
 
@@ -53,8 +51,7 @@ class PhotoEditorComponentMotionCaptureTest {
         bitmap?.recycle()
     }
 
-    @Test
-    fun captureComponentOpeningAndCleanToolbarCancel() {
+    @Test fun captureComponentOpeningAndCleanToolbarCancel() {
         assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val shown = mutableStateOf(false)
         var cancels = 0
@@ -62,9 +59,7 @@ class PhotoEditorComponentMotionCaptureTest {
             cancels += 1
             shown.value = false
         })
-        capture("photo-editor-component/open") {
-            composeRule.runOnIdle { shown.value = true }
-        }
+        capture("photo-editor-component/open") { composeRule.runOnIdle { shown.value = true } }
         composeRule.onNodeWithTag("photo.editor").assertIsDisplayed()
         assertEquals(0, cancels)
         capture("photo-editor-component/clean-toolbar-cancel") {
@@ -74,8 +69,7 @@ class PhotoEditorComponentMotionCaptureTest {
         composeRule.onNodeWithTag("photo.editor").assertDoesNotExist()
     }
 
-    @Test
-    fun captureDirtyToolbarCancelConfirmationAndDiscardExit() {
+    @Test fun captureDirtyToolbarCancelConfirmationAndDiscardExit() {
         assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val shown = mutableStateOf(true)
         var cancels = 0
@@ -114,27 +108,25 @@ class PhotoEditorComponentMotionCaptureTest {
                 orientedSize = EditorPixelSize(64, 48),
                 newStrokeId = { "component-capture-stroke" },
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    // Empty themed host deliberately does not impersonate a viewer or Edit source.
-                    Surface(modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
-                    if (shown()) {
-                        PhotoEditorDialog(
-                            previewBitmap = preview,
-                            sourceInfo =
-                                PhotoEditorSourceInfo(
-                                    encodedSize = EditorPixelSize(64, 48),
-                                    orientedSize = EditorPixelSize(64, 48),
-                                    exifOrientation = 1,
-                                    mediaType = "image/png",
-                                    mayHaveAlpha = true,
-                                ),
-                            stateHolder = holder,
-                            onCancel = onCancel,
-                            onSave = { _, _, _ -> error("Component capture must never save") },
-                        )
-                    }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                // Empty themed host deliberately does not impersonate a viewer or Edit source.
+                Surface(modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
+                if (shown()) {
+                    PhotoEditorDialog(
+                        previewBitmap = preview,
+                        sourceInfo =
+                            PhotoEditorSourceInfo(
+                                encodedSize = EditorPixelSize(64, 48),
+                                orientedSize = EditorPixelSize(64, 48),
+                                exifOrientation = 1,
+                                mediaType = "image/png",
+                                mayHaveAlpha = true,
+                            ),
+                        stateHolder = holder,
+                        onCancel = onCancel,
+                        onSave = { _, _, _ -> error("Component capture must never save") },
+                    )
                 }
             }
         }

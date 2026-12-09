@@ -71,7 +71,6 @@ class AppLauncherShortcutsTest {
             host.activeAccountRef = OTHER_ACCOUNT
             shortcuts.shareShortcutPublishJob?.join()
             assertEquals(emptyList<String>(), dynamicShortcutIds())
-
             host.activeAccountRef = ACCOUNT
             shortcuts.publishShareShortcuts(listOf(chat(GROUP, pending = false)))
             shortcuts.shareShortcutPublishJob?.join()
@@ -110,7 +109,6 @@ class AppLauncherShortcutsTest {
             shortcuts.publishShareShortcuts(listOf(chat(GROUP, pending = false)))
             older.join()
             shortcuts.shareShortcutPublishJob?.join()
-
             assertFalse(OLDER_GROUP in host.pictureRequests)
             assertTrue(GROUP in host.pictureRequests)
             assertEquals(listOf(conversationShortcutId(ACCOUNT, GROUP)), dynamicShortcutIds())
@@ -122,12 +120,10 @@ class AppLauncherShortcutsTest {
         runTest {
             host.mutationsScope = this
             pin("Old title")
-
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Stale title")))
             host.activeAccountRef = OTHER_ACCOUNT
             shortcuts.pinnedShortcutRefreshJob?.join()
             assertEquals(listOf("Old title"), pinnedLabels())
-
             host.activeAccountRef = ACCOUNT
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "New title")))
             shortcuts.pinnedShortcutRefreshJob?.join()
@@ -140,7 +136,6 @@ class AppLauncherShortcutsTest {
         runTest {
             host.mutationsScope = this
             pin("Old title")
-
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Stale title")))
             host.runtimeGeneration++
             shortcuts.pinnedShortcutRefreshJob?.join()
@@ -156,7 +151,6 @@ class AppLauncherShortcutsTest {
         runTest {
             host.mutationsScope = this
             pin("Old title")
-
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Stale title")))
             PinnedConversationTokens.create(context).revokeGroup(ACCOUNT, OLDER_GROUP)
             shortcuts.pinnedShortcutRefreshJob?.join()
@@ -169,13 +163,11 @@ class AppLauncherShortcutsTest {
         runTest {
             host.mutationsScope = this
             pin("Old title")
-
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "First")))
             val older = checkNotNull(shortcuts.pinnedShortcutRefreshJob)
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Second")))
             older.join()
             shortcuts.pinnedShortcutRefreshJob?.join()
-
             assertFalse("First" in host.titleRequests)
             assertEquals(listOf("Second"), pinnedLabels())
         }
@@ -191,9 +183,7 @@ class AppLauncherShortcutsTest {
             pin("Old title")
             publishAndJoin(recentChats() + chat(GROUP, pending = false, name = "First"))
             val dynamicSetWrites = CountingShortcutManager.dynamicSetWrites
-
             publishAndJoin(recentChats() + chat(GROUP, pending = false, name = "Second"))
-
             assertEquals("Direct Share set replaced", dynamicSetWrites, CountingShortcutManager.dynamicSetWrites)
             assertEquals(listOf("Second"), pinnedLabels())
         }
@@ -207,9 +197,7 @@ class AppLauncherShortcutsTest {
             val chats = recentChats() + chat(GROUP, pending = false, name = "First")
             publishAndJoin(chats)
             val updates = CountingShortcutManager.updates
-
             publishAndJoin(chats)
-
             assertEquals("pin rewritten", updates, CountingShortcutManager.updates)
             assertEquals(listOf("First"), pinnedLabels())
         }

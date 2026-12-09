@@ -43,11 +43,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
@@ -60,7 +56,6 @@ import dev.ipf.marmotkit.ConversationOpenReadStateFfi
 import dev.ipf.marmotkit.ConversationParticipationFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
@@ -70,26 +65,26 @@ import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationWindowFrame
 import dev.ipf.whitenoise.android.state.DestructiveAccountWipeRuntimeState
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.conversationSourceGroup
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.retainedAvatarBytesReader
@@ -101,6 +96,7 @@ import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
 import dev.ipf.whitenoise.android.ui.common.durableGroupAvatarPresentation
 import dev.ipf.whitenoise.android.ui.common.legacyGroupAnimationReader
+import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupAvatarPresentation
@@ -108,6 +104,8 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationTopBar
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.GroupEditScreen
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsContent
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -126,10 +124,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
@@ -141,10 +136,8 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.startCoroutine
 
 /** Production composition, local-store admission and current-owner pixel binding share one resolver. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class GroupAvatarLocalAssetScreenshotTest {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class GroupAvatarLocalAssetScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     @get:Rule val screenshotErrors = ErrorCollector()
@@ -159,12 +152,10 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** Actual row-to-header-to-details-to-editor navigation never reacquires a warm selected picture. */
-    @Test
-    fun productionGroupSurfacesReuseWarmPublicPixels() = captureProductionSurfaces(encrypted = false)
+    @Test fun productionGroupSurfacesReuseWarmPublicPixels() = captureProductionSurfaces(encrypted = false)
 
     /** The same production navigation works for encrypted selections without their legacy download. */
-    @Test
-    fun productionGroupSurfacesReuseWarmEncryptedPixels() = captureProductionSurfaces(encrypted = true)
+    @Test fun productionGroupSurfacesReuseWarmEncryptedPixels() = captureProductionSurfaces(encrypted = true)
 
     /** A route change retains the current MDK identity while all network adapters are unavailable. */
     private fun captureProductionSurfaces(encrypted: Boolean) {
@@ -236,8 +227,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** Header hydration/name lag must retain the current row asset, but an image-identity mismatch cannot. */
-    @Test
-    fun detailsReuseTheHiddenRowSelectionAcrossRenameWithoutLegacyFallback() {
+    @Test fun detailsReuseTheHiddenRowSelectionAcrossRenameWithoutLegacyFallback() {
         val fixture = AvatarLocalFixture()
         val selected = asset()
         val chats =
@@ -264,14 +254,7 @@ class GroupAvatarLocalAssetScreenshotTest {
         val conversation = ConversationController(fixture.state, initialGroup = original.copy(name = "Renamed group"))
         assertNull(conversation.window.header)
         assertSame(selected, conversationGroupAvatarAsset(fixture.state, conversation))
-        val cached =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(
-                    checkNotNull(selected.cacheKey(ACCOUNT_REF)),
-                    solidPng(),
-                    AvatarImageLoader.currentCacheLifetime(),
-                ),
-            )
+        val cached = warm(selected)
         var observed: ImageBitmap? = null
         try {
             composeRule.setContent {
@@ -297,18 +280,10 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** Warm public and encrypted selections have pixels in the first populated composition without I/O. */
-    @Test
-    fun warmSelectedAssetsNeverUseLegacyAcquisition() {
+    @Test fun warmSelectedAssetsNeverUseLegacyAcquisition() {
         val fixture = AvatarLocalFixture()
         val selected = asset()
-        val cached =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(
-                    checkNotNull(selected.cacheKey(ACCOUNT_REF)),
-                    solidPng(),
-                    AvatarImageLoader.currentCacheLifetime(),
-                ),
-            )
+        val cached = warm(selected)
         val firstFrames = mutableListOf<ImageBitmap?>()
         AvatarImageLoader.attachProfileImageFetcher { _, _ -> error("unexpected URL acquisition") }
         composeRule.setContent {
@@ -336,8 +311,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** Cold local decoding never withholds navigation; warm-cache first frames remain synchronous. */
-    @Test
-    fun evictedSelectionKeepsNavigationAvailableWhileDecoding() {
+    @Test fun evictedSelectionKeepsNavigationAvailableWhileDecoding() {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val fixture =
@@ -377,8 +351,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** A recovery event that retires a cold local read must let the unchanged visible slot retry. */
-    @Test
-    fun networkRecoveryRetriesTheVisibleColdStoredPicture() {
+    @Test fun networkRecoveryRetriesTheVisibleColdStoredPicture() {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val fixture =
@@ -409,18 +382,10 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** A changed reference/revision or explicit invalidation cannot borrow the remembered old bitmap. */
-    @Test
-    fun replacementAndRemovalDropOldPixelsSynchronously() {
+    @Test fun replacementAndRemovalDropOldPixelsSynchronously() {
         val fixture = AvatarLocalFixture { emptyList() }
         val current = mutableStateOf(asset())
-        val cached =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(
-                    checkNotNull(current.value.cacheKey(ACCOUNT_REF)),
-                    solidPng(),
-                    AvatarImageLoader.currentCacheLifetime(),
-                ),
-            )
+        val cached = warm(current.value)
         var observed: ImageBitmap? = null
         composeRule.setContent {
             val image = rememberDurableAvatar(fixture.state, current.value)
@@ -440,17 +405,10 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** The add-to-group production row consumes the warm selected bitmap instead of its stale URL. */
-    @Test
-    fun addToGroupsUsesSelectedPixelsOnItsFirstFrame() {
+    @Test fun addToGroupsUsesSelectedPixelsOnItsFirstFrame() {
         val fixture = AvatarLocalFixture()
         val selected = asset()
-        assertNotNull(
-            AvatarImageLoader.decodeAndCache(
-                checkNotNull(selected.cacheKey(ACCOUNT_REF)),
-                solidPng(),
-                AvatarImageLoader.currentCacheLifetime(),
-            ),
-        )
+        warm(selected)
         val item =
             ChatListItem(
                 group = group().copy(avatarUrl = "https://unavailable.example/old.png"),
@@ -482,8 +440,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** A known missing asset never waits for a local read or revives an old URL/encrypted image. */
-    @Test
-    fun missingSelectionPublishesPlaceholderWithoutPreparation() {
+    @Test fun missingSelectionPublishesPlaceholderWithoutPreparation() {
         val fixture = AvatarLocalFixture()
         val missing = asset().copy(availability = AvatarAvailabilityFfi.MISSING)
         var observed: ImageBitmap? = null
@@ -499,7 +456,6 @@ class GroupAvatarLocalAssetScreenshotTest {
                 Text("available")
             }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("available").assertExists()
         assertNull(observed)
         assertEquals(0, fixture.reads.get())
@@ -507,8 +463,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** A renderable projection without a usable reference is still a lazy miss, never a preparation crash. */
-    @Test
-    fun missingReferenceDoesNotEnterPreparation() {
+    @Test fun missingReferenceDoesNotEnterPreparation() {
         val fixture = AvatarLocalFixture()
         val selected = asset().copy(reference = null)
         var observed: ImageBitmap? = null
@@ -519,7 +474,6 @@ class GroupAvatarLocalAssetScreenshotTest {
                 Text("reference unavailable")
             }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("reference unavailable").assertExists()
         assertNull(observed)
         assertEquals(0, fixture.reads.get())
@@ -527,18 +481,10 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** A stale asset retains its current pixels while native refresh cannot provide another payload. */
-    @Test
-    fun staleRefreshMissDoesNotBlankTheCurrentPicture() {
+    @Test fun staleRefreshMissDoesNotBlankTheCurrentPicture() {
         val fixture = AvatarLocalFixture { emptyList() }
         val selected = asset().copy(availability = AvatarAvailabilityFfi.STALE)
-        val cached =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(
-                    checkNotNull(selected.cacheKey(ACCOUNT_REF)),
-                    solidPng(),
-                    AvatarImageLoader.currentCacheLifetime(),
-                ),
-            )
+        val cached = warm(selected)
         val frames = mutableListOf<ImageBitmap?>()
         composeRule.setContent {
             val image = rememberDurableAvatar(fixture.state, selected)
@@ -554,8 +500,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** Clearing a lifetime resets even a retained same-account/same-reference composition immediately. */
-    @Test
-    fun sameOwnerAfterLifetimeClearCannotKeepRememberedPixels() {
+    @Test fun sameOwnerAfterLifetimeClearCannotKeepRememberedPixels() {
         val release = CompletableDeferred<Unit>()
         val fixture =
             AvatarLocalFixture {
@@ -564,14 +509,7 @@ class GroupAvatarLocalAssetScreenshotTest {
             }
         val selected = asset()
         var observed: ImageBitmap? = null
-        val cached =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(
-                    checkNotNull(selected.cacheKey(ACCOUNT_REF)),
-                    solidPng(),
-                    AvatarImageLoader.currentCacheLifetime(),
-                ),
-            )
+        val cached = warm(selected)
         try {
             composeRule.setContent {
                 val image = rememberDurableAvatar(fixture.state, selected)
@@ -590,8 +528,7 @@ class GroupAvatarLocalAssetScreenshotTest {
         }
     }
 
-    @Test
-    fun cacheInvalidationPreservesEditableSurfaceState() {
+    @Test fun cacheInvalidationPreservesEditableSurfaceState() {
         val fixture = AvatarLocalFixture { emptyList() }
         composeRule.setContent {
             PreparedGroupAvatarContent(fixture.state, emptyList()) {
@@ -602,12 +539,10 @@ class GroupAvatarLocalAssetScreenshotTest {
         composeRule.onNodeWithText("Original").performClick()
         composeRule.onNodeWithText("Edited draft").assertExists()
         composeRule.runOnIdle { AvatarImageLoader.clearStoredAvatars() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited draft").assertExists()
     }
 
-    @Test
-    fun peerDisplayPictureKeepsTheSelectedAssetBeforeHeaderHydration() {
+    @Test fun peerDisplayPictureKeepsTheSelectedAssetBeforeHeaderHydration() {
         val fixture = AvatarLocalFixture { emptyList() }
         val source = group().copy(name = "", avatarUrl = null)
         val selected = selectedPicture(PresentationSourceFfi.PEER_PROFILE)
@@ -617,8 +552,7 @@ class GroupAvatarLocalAssetScreenshotTest {
         assertEquals(asset(), conversationGroupAvatarAsset(fixture.state, production.controller))
     }
 
-    @Test
-    fun recreatedAvatarOwnersPreserveSavedEditableSurfaceState() {
+    @Test fun recreatedAvatarOwnersPreserveSavedEditableSurfaceState() {
         val restoration = StateRestorationTester(composeRule)
         val owners = mutableListOf<WhiteNoiseAppState>()
         restoration.setContent {
@@ -637,8 +571,7 @@ class GroupAvatarLocalAssetScreenshotTest {
         composeRule.onNodeWithText("Edited draft").assertExists()
     }
 
-    @Test
-    fun sameAccountRuntimeReplacementPreservesEditableSurfaceState() {
+    @Test fun sameAccountRuntimeReplacementPreservesEditableSurfaceState() {
         val fixture = AvatarLocalFixture { emptyList() }
         composeRule.setContent {
             PreparedGroupAvatarContent(fixture.state, emptyList()) {
@@ -656,12 +589,10 @@ class GroupAvatarLocalAssetScreenshotTest {
                     DestructiveAccountWipeRuntimeState(ACCOUNT_REF, null, null, fixture.state.runtimeGeneration + 1),
                 )
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited draft").assertExists()
     }
 
-    @Test
-    fun scrollingWithinTheSameAvatarWindowDoesNotRecomposeListContent() {
+    @Test fun scrollingWithinTheSameAvatarWindowDoesNotRecomposeListContent() {
         val fixture = AvatarLocalFixture { emptyList() }
         val listState = LazyListState()
         val rows = (0 until 30).map { "group-$it" }
@@ -687,8 +618,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** A same-account runtime generation replacement cannot reuse private pixels from the old runtime. */
-    @Test
-    fun productionRuntimeGenerationReplacementRetiresStoredPixels() {
+    @Test fun productionRuntimeGenerationReplacementRetiresStoredPixels() {
         val fixture = AvatarLocalFixture { emptyList() }
         val selected = asset()
         val imageKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
@@ -716,8 +646,7 @@ class GroupAvatarLocalAssetScreenshotTest {
     }
 
     /** Native runtime teardown retires decoded plaintext before a same-reference owner can re-enter. */
-    @Test
-    fun productionNativeRuntimeClearRetiresStoredPixels() {
+    @Test fun productionNativeRuntimeClearRetiresStoredPixels() {
         val fixture = AvatarLocalFixture()
         val imageKey = checkNotNull(asset().cacheKey(ACCOUNT_REF))
         val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -742,10 +671,8 @@ class GroupAvatarLocalAssetScreenshotTest {
 }
 
 /** Cached group animation shares first-frame bytes and keeps native/cache ownership pinned. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class CachedGroupAvatarSourceTest {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class CachedGroupAvatarSourceTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     @Before
@@ -756,8 +683,7 @@ class CachedGroupAvatarSourceTest {
         GroupAvatarImageLoader.clear()
     }
 
-    @Test
-    fun displayPictureDoesNotEraseTheSourceGroupAvatarIdentity() {
+    @Test fun displayPictureDoesNotEraseTheSourceGroupAvatarIdentity() {
         val fixture = AvatarLocalFixture { emptyList() }
         val source = group().copy(avatarUrl = SELECTED_PICTURE_URL, imageHashHex = "group-picture-hash")
         val production = productionSurfaceFixture(fixture, false, source, selectedPicture(PresentationSourceFfi.GROUP))
@@ -767,8 +693,7 @@ class CachedGroupAvatarSourceTest {
     }
 
     /** Static and source-evicted legacy URLs never turn visibility changes into a second fetch. */
-    @Test
-    fun legacyUrlAnimationUsesOnlyAlreadyRetainedGifBytes() =
+    @Test fun legacyUrlAnimationUsesOnlyAlreadyRetainedGifBytes() =
         runBlocking {
             val fixture = AvatarLocalFixture()
             val url = "https://example.invalid/group-avatar"
@@ -778,10 +703,7 @@ class CachedGroupAvatarSourceTest {
                 fetches++
                 solidPng()
             }
-            val image =
-                checkNotNull(
-                    AvatarImageLoader.decodeAndCache(url, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-                )
+            val image = warm(url)
             val reader =
                 fixture.state.legacyGroupAnimationReader(ACCOUNT_REF, url) {
                     originalReads++
@@ -789,8 +711,7 @@ class CachedGroupAvatarSourceTest {
                 }
             repeat(3) { assertNull(reader()) }
             val gif =
-                dev.ipf.whitenoise.android.core
-                    .twoFrameGif()
+                twoFrameGif()
             AvatarImageLoader.putCachedAnimated(url, image, gif)
             assertSame(gif, reader())
             val wrongAccount = fixture.state.legacyGroupAnimationReader("other-account", url) { error("wrong owner") }
@@ -802,18 +723,13 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** An old legacy callback cannot borrow cached URL bytes after an owner/cache replacement. */
-    @Test
-    fun legacyAnimationRejectsRetiredOwnerAndKeepsEncryptedMissCacheOnly() =
+    @Test fun legacyAnimationRejectsRetiredOwnerAndKeepsEncryptedMissCacheOnly() =
         runBlocking {
             val fixture = AvatarLocalFixture()
             val url = "https://example.invalid/group-avatar"
-            val image =
-                checkNotNull(
-                    AvatarImageLoader.decodeAndCache(url, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-                )
+            val image = warm(url)
             val gif =
-                dev.ipf.whitenoise.android.core
-                    .twoFrameGif()
+                twoFrameGif()
             AvatarImageLoader.putCachedAnimated(url, image, gif)
             val retired =
                 fixture.state.legacyGroupAnimationReader(ACCOUNT_REF, url) {
@@ -836,19 +752,14 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** Thumbnail playback reuses the first-frame source and rejects an old owner after cache replacement. */
-    @Test
-    fun warmGroupGifUsesRetainedSourceWithoutAnotherNativeRead() =
+    @Test fun warmGroupGifUsesRetainedSourceWithoutAnotherNativeRead() =
         kotlinx.coroutines.runBlocking {
             val fixture = AvatarLocalFixture()
             val selected = asset()
             val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
-            val image =
-                checkNotNull(
-                    AvatarImageLoader.decodeAndCache(cacheKey, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-                )
+            val image = warm(cacheKey)
             val gif =
-                dev.ipf.whitenoise.android.core
-                    .twoFrameGif()
+                twoFrameGif()
             AvatarImageLoader.putCachedAnimated(cacheKey, image, gif)
             val presentation =
                 fixture.state.durableGroupAvatarPresentation(
@@ -878,16 +789,12 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** A decoded static first frame does not reread its original bytes on repeated visibility. */
-    @Test
-    fun knownStaticDurableFrameSkipsOriginalByteReads() =
+    @Test fun knownStaticDurableFrameSkipsOriginalByteReads() =
         runBlocking {
             val fixture = AvatarLocalFixture { error("known static pixels must not reread bytes") }
             val selected = asset()
             val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
-            val image =
-                checkNotNull(
-                    AvatarImageLoader.decodeAndCache(cacheKey, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-                )
+            val image = warm(cacheKey)
             val classification = AvatarImageLoader.cachedAnimationClassification(cacheKey)
             AvatarImageLoader.clearStoredAvatars()
             AvatarImageLoader.restoreStoredAvatar(cacheKey, image, null, classification)
@@ -899,19 +806,14 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** Pixels injected without original bytes remain unknown rather than being mistaken for a static image. */
-    @Test
-    fun unclassifiedDurableFrameStillUsesBoundedLocalSourceRecovery() =
+    @Test fun unclassifiedDurableFrameStillUsesBoundedLocalSourceRecovery() =
         runBlocking {
             val gif =
-                dev.ipf.whitenoise.android.core
-                    .twoFrameGif()
+                twoFrameGif()
             val fixture = AvatarLocalFixture { listOf(payload().copy(bytes = gif)) }
             val selected = asset()
             val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
-            val image =
-                checkNotNull(
-                    AvatarImageLoader.decodeAndCache(cacheKey, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-                )
+            val image = warm(cacheKey)
             AvatarImageLoader.putCached(cacheKey, image)
             assertNull(AvatarImageLoader.cachedAnimationClassification(cacheKey))
             val presentation =
@@ -922,19 +824,14 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** A warm first frame does not strand a durable GIF when only the smaller source LRU evicts it. */
-    @Test
-    fun evictedDurableGifRecoversFromOneBoundedLocalRead() =
+    @Test fun evictedDurableGifRecoversFromOneBoundedLocalRead() =
         runBlocking {
             val gif =
-                dev.ipf.whitenoise.android.core
-                    .twoFrameGif()
+                twoFrameGif()
             val fixture = AvatarLocalFixture { listOf(payload().copy(bytes = gif)) }
             val selected = asset()
             val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
-            val image =
-                checkNotNull(
-                    AvatarImageLoader.decodeAndCache(cacheKey, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-                )
+            val image = warm(cacheKey)
             AvatarImageLoader.putCachedAnimated(cacheKey, image, gif)
             // Cross the 4 MiB encoded budget while keeping the small first-frame bitmap warm.
             repeat(3) { AvatarImageLoader.putCachedAnimated("source-pressure-$it", image, gif.copyOf(1_500_000)) }
@@ -959,12 +856,10 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** The local reader rejects another revision, another reference and payloads over its source budget. */
-    @Test
-    fun durableAnimationRejectsStaleOrOversizedLocalBytes() =
+    @Test fun durableAnimationRejectsStaleOrOversizedLocalBytes() =
         runBlocking {
             val gif =
-                dev.ipf.whitenoise.android.core
-                    .twoFrameGif()
+                twoFrameGif()
             val rejected =
                 listOf(
                     payload().copy(bytes = gif, contentRevision = 2uL),
@@ -983,8 +878,7 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** A late local read cannot return pixels to an account/cache owner that has already retired. */
-    @Test
-    fun durableAnimationDiscardsLocalReadAfterOwnerRetires() =
+    @Test fun durableAnimationDiscardsLocalReadAfterOwnerRetires() =
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -995,8 +889,7 @@ class CachedGroupAvatarSourceTest {
                     listOf(
                         payload().copy(
                             bytes =
-                                dev.ipf.whitenoise.android.core
-                                    .twoFrameGif(),
+                                twoFrameGif(),
                         ),
                     )
                 }
@@ -1017,8 +910,7 @@ class CachedGroupAvatarSourceTest {
         }
 
     /** Cancelling a visible thumbnail's source job cannot complete a pending read as a usable source. */
-    @Test
-    fun durableAnimationLocalReadRemainsCancellable() =
+    @Test fun durableAnimationLocalReadRemainsCancellable() =
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -1029,8 +921,7 @@ class CachedGroupAvatarSourceTest {
                     listOf(
                         payload().copy(
                             bytes =
-                                dev.ipf.whitenoise.android.core
-                                    .twoFrameGif(),
+                                twoFrameGif(),
                         ),
                     )
                 }
@@ -1055,12 +946,8 @@ class CachedGroupAvatarSourceTest {
         val selected = asset()
         val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
         val gif =
-            dev.ipf.whitenoise.android.core
-                .twoFrameGif()
-        val image =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(cacheKey, gif, AvatarImageLoader.currentCacheLifetime()),
-            )
+            twoFrameGif()
+        val image = warm(cacheKey, gif)
         repeat(3) { AvatarImageLoader.putCachedAnimated("source-pressure-$it", image, gif.copyOf(1_500_000)) }
         assertNull(AvatarImageLoader.peekAnimatedSource(cacheKey))
         assertEquals(true, AvatarImageLoader.cachedAnimationClassification(cacheKey))
@@ -1069,20 +956,15 @@ class CachedGroupAvatarSourceTest {
     }
 
     /** Cached encoded bytes alone cannot authorize playback without a live native runtime owner. */
-    @Test
-    fun cachedGroupGifRequiresNativeRuntimeOwnership() {
+    @Test fun cachedGroupGifRequiresNativeRuntimeOwnership() {
         val fixture = AvatarLocalFixture(withRuntime = false)
         val selected = asset()
         val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
-        val image =
-            checkNotNull(
-                AvatarImageLoader.decodeAndCache(cacheKey, solidPng(), AvatarImageLoader.currentCacheLifetime()),
-            )
+        val image = warm(cacheKey)
         AvatarImageLoader.putCachedAnimated(
             cacheKey,
             image,
-            dev.ipf.whitenoise.android.core
-                .twoFrameGif(),
+            twoFrameGif(),
         )
         val presentation =
             fixture.state.durableGroupAvatarPresentation(
@@ -1098,10 +980,8 @@ class CachedGroupAvatarSourceTest {
 }
 
 /** Frozen route entry binds the selected picture before the live conversation header hydrates. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class GroupAvatarFrozenEntryScreenshotTest {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class GroupAvatarFrozenEntryScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     /** Retires only process-local test pixels and adapters between independent screenshot cases. */
@@ -1114,8 +994,7 @@ class GroupAvatarFrozenEntryScreenshotTest {
     }
 
     /** The opening transition uses the tapped display row while preserving the selected peer's warm pixels. */
-    @Test
-    fun peerDisplayPictureSurvivesFrozenConversationEntry() {
+    @Test fun peerDisplayPictureSurvivesFrozenConversationEntry() {
         val fixture = AvatarLocalFixture(withRuntime = false)
         val production =
             productionSurfaceFixture(
@@ -1169,16 +1048,12 @@ private fun assertBlueAvatarPixels(node: SemanticsNodeInteraction) {
 }
 
 /** Header selection comes from the native frame, even before the Android roster hydrates. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
-class ConversationHeaderAvatarSelectionTest {
+class ConversationHeaderAvatarSelectionTest : ShotsRobolectricTest() {
     @Before
     @After
     fun clearLoader() = AvatarImageLoader.clear()
 
-    @Test
-    fun loadedPeerHeaderUsesNativeMemberCountBeforeRosterHydration() {
+    @Test fun loadedPeerHeaderUsesNativeMemberCountBeforeRosterHydration() {
         val fixture = AvatarLocalFixture { emptyList() }
         val production = productionSurfaceFixture(fixture, false, group().copy(name = "", avatarUrl = null))
         assertEquals(0, production.controller.presentedMemberCount)
@@ -1186,8 +1061,7 @@ class ConversationHeaderAvatarSelectionTest {
         assertEquals(asset(), conversationGroupAvatarAsset(fixture.state, production.controller))
     }
 
-    @Test
-    fun loadedGroupHeaderRejectsChangedSourceIdentity() {
+    @Test fun loadedGroupHeaderRejectsChangedSourceIdentity() {
         val fixture = AvatarLocalFixture { emptyList() }
         val production = productionSurfaceFixture(fixture, false)
         production.controller.window.install(avatarHeaderFrame(selectedPicture(PresentationSourceFfi.GROUP)))
@@ -1240,18 +1114,14 @@ private fun avatarDraftRevisionStub(): MessageDraftRevisionFfi {
 }
 
 /** Original local-image export remains independent of rendered UI and never creates another download. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
-class StoredAvatarExportTest {
+class StoredAvatarExportTest : ShotsRobolectricTest() {
     /** Clears only the test fixture's decoded process pixels. */
     @Before
     @After
     fun clearPixels() = AvatarImageLoader.clear()
 
     /** Saving a locally displayed picture exports original validated bytes and never acquires them again. */
-    @Test
-    fun storedPictureExportUsesOriginalBytesAndRejectsRetiredReaders() =
+    @Test fun storedPictureExportUsesOriginalBytesAndRejectsRetiredReaders() =
         runBlocking {
             val fixture = AvatarLocalFixture()
             val reader = checkNotNull(fixture.state.retainedAvatarBytesReader(asset(), ACCOUNT_REF))
@@ -1271,8 +1141,7 @@ class StoredAvatarExportTest {
         }
 
     /** Original plaintext bytes returning after an account clear cannot complete a gallery export. */
-    @Test
-    fun storedPictureExportRejectsAnAccountChangeDuringRead() =
+    @Test fun storedPictureExportRejectsAnAccountChangeDuringRead() =
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -1340,24 +1209,14 @@ private class AvatarLocalFixture(
         WhiteNoiseAppState(
             context = context,
             draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+                DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, ACCOUNT_ID, true, false, false, true, false)),
+            accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
             initialMarmotRuntime = if (withRuntime) AppMarmotRuntime("local-avatar-test", native) else null,
         )
 }
 
-/** Actual current-row projection and pinned controller reused by the four production entry points. */
 private data class ProductionSurfaceFixture(
     val chats: ChatsController,
     val item: ChatListItem,
@@ -1472,7 +1331,14 @@ private fun ProductionAvatarSurface(
     }
 }
 
-/** Immutable MDK selection for local-store and first-frame tests. */
+private fun warm(asset: AvatarAssetFfi) = warm(checkNotNull(asset.cacheKey(ACCOUNT_REF)))
+
+/** Decodes [bytes] under [key] in the current cache lifetime and returns the cached pixels. */
+private fun warm(
+    key: String,
+    bytes: ByteArray = solidPng(),
+) = checkNotNull(AvatarImageLoader.decodeAndCache(key, bytes, AvatarImageLoader.currentCacheLifetime()))
+
 private fun asset() =
     AvatarAssetFfi(
         "group-target",
@@ -1483,7 +1349,6 @@ private fun asset() =
         1_024uL,
     )
 
-/** The payload retains the exact selected reference and revision, independent of legacy URLs. */
 private fun payload() =
     AvatarBytesFfi(
         "stored-avatar",
@@ -1505,45 +1370,15 @@ private fun solidPng(): ByteArray {
 }
 
 private fun group() =
-    AppGroupRecordFfi(
-        groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
-        profilePresent = true,
-        name = GROUP_NAME,
-        description = "",
-        admins = listOf(ACCOUNT_ID),
-        relays = emptyList(),
-        nostrGroupIdHex = "03".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.example")),
-            ),
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-    )
+    ShotsFixtures
+        .group(
+            groupIdHex = GROUP_ID,
+            name = GROUP_NAME,
+            admins = listOf(ACCOUNT_ID),
+            nostrGroupIdHex = "03".repeat(32),
+        ).copy(
+            profilePresent = true,
+        )
 
 private const val ACCOUNT_REF = "personal"
 private const val GROUP_NAME = "Stored avatar room"
@@ -1551,10 +1386,8 @@ private val ACCOUNT_ID = "01" + "00".repeat(31)
 private val GROUP_ID = "04" + "00".repeat(31)
 
 /** Private account images compose with existing MDK public selection without changing its ownership. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class PrivateContactGroupAvatarTest {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class PrivateContactGroupAvatarTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     /** Resets every avatar cache so no test inherits another test's pixels. */
@@ -1582,8 +1415,7 @@ class PrivateContactGroupAvatarTest {
             "",
             "",
             dev.ipf.whitenoise.android.state.ContactPictureChange.Replace(
-                dev.ipf.whitenoise.android.state
-                    .contactPicturePng(Color.RED),
+                contactPicturePng(Color.RED),
             ),
         ) { true }
         val source = checkNotNull(fixture.state.contactAvatarSource("peer"))
@@ -1633,8 +1465,7 @@ class PrivateContactGroupAvatarTest {
             "",
             "",
             dev.ipf.whitenoise.android.state.ContactPictureChange.Replace(
-                dev.ipf.whitenoise.android.state
-                    .contactPicturePng(Color.RED),
+                contactPicturePng(Color.RED),
             ),
         ) { true }
         runBlocking { AvatarImageLoader.load(checkNotNull(fixture.state.contactAvatarSource("peer"))) }
@@ -1677,8 +1508,7 @@ class PrivateContactGroupAvatarTest {
             "",
             "",
             dev.ipf.whitenoise.android.state.ContactPictureChange.Replace(
-                dev.ipf.whitenoise.android.state
-                    .contactPicturePng(Color.RED),
+                contactPicturePng(Color.RED),
             ),
         ) { true }
         val privateSource = checkNotNull(fixture.state.contactAvatarSource("peer"))
@@ -1689,8 +1519,7 @@ class PrivateContactGroupAvatarTest {
         try {
             composeRule.setContent {
                 val rowImage =
-                    dev.ipf.whitenoise.android.ui.common
-                        .rememberChatListGroupAvatar(fixture.state, production.item)
+                    rememberChatListGroupAvatar(fixture.state, production.item)
                 val headerImage = rememberConversationGroupAvatar(fixture.state, production.controller)
                 val groupImage =
                     dev.ipf.whitenoise.android.ui.common.rememberGroupAvatarPresentation(

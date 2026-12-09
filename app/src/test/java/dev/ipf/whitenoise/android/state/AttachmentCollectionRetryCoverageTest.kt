@@ -18,13 +18,11 @@ class AttachmentCollectionRetryCoverageTest {
                 .functionBody("retryCollectionChunk")
         assertTrue("retryFailedSend(queued)" in panel)
         assertTrue("else if (chunk.clientToken == null)" in panel)
-
         val bubble = appModuleSource("$mainSource/state/ConversationController.kt").functionBody("retryFailedSend")
         assertTrue("retryFailedMediaSend(account, key, current)" in bubble)
         val retry = appModuleSource("$mainSource/state/ConversationControllerSendRetry.kt")
         val retryMedia = retry.functionBody("retryFailedMediaSend")
         assertTrue("if (recoverCollectionRetry(account, key, current)) return" in retryMedia)
-
         val recovery = retry.functionBody("recoverCollectionRetry")
         val transactionStart = recovery.indexOf("optimisticKeyOverride = key) {")
         assertTrue("A collection retry must use the guarded withdrawal", transactionStart >= 0)

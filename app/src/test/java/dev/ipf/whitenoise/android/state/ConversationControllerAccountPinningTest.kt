@@ -2,17 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsConfirmationKind
 import dev.ipf.whitenoise.android.ui.group.groupActionMemberHex
 import kotlinx.coroutines.CompletableDeferred
@@ -47,17 +38,10 @@ class ConversationControllerAccountPinningTest {
                     accountRefOverride = TARGET_REF,
                     textPublisher = { _, account, _, _ ->
                         sendAccount = account
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
+                        StateRecords.sendSummary(messageIds = listOf(MESSAGE_ID))
                     },
                 )
-
             controller.send("hello from the pinned account")
-
             assertEquals(TARGET_REF, sendAccount)
             assertEquals(TARGET_REF, controller.boundAccountRef)
         }
@@ -76,18 +60,11 @@ class ConversationControllerAccountPinningTest {
                     accountRefOverride = TARGET_REF,
                     textPublisher = { _, account, _, _ ->
                         assertEquals(TARGET_REF, account)
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
+                        StateRecords.sendSummary(messageIds = listOf(MESSAGE_ID))
                     },
                 )
-
             assertEquals("target-account draft", appState.draftFor(controller.boundAccountRef, GROUP_ID))
             appState.sendConversationText(controller, "target-account draft")
-
             assertEquals(null, appState.draftFor(TARGET_REF, GROUP_ID))
             assertEquals("previous-account draft", appState.draftFor(PREVIOUS_REF, GROUP_ID))
         }
@@ -101,7 +78,6 @@ class ConversationControllerAccountPinningTest {
                 initialMemberSnapshot = targetMemberSnapshot(),
                 accountRefOverride = TARGET_REF,
             )
-
         assertEquals(TARGET_ID, controller.boundAccountIdHex)
         listOf(
             GroupDetailsConfirmationKind.StepDown,
@@ -122,7 +98,6 @@ class ConversationControllerAccountPinningTest {
                 initialGroup = group(),
                 accountRefOverride = "vanished-account",
             )
-
         assertEquals("vanished-account", controller.boundAccountRef)
         assertEquals(null, controller.boundAccountIdHex)
         listOf(
@@ -146,22 +121,14 @@ class ConversationControllerAccountPinningTest {
             ),
         )
         assertFalse(
-            conversationStartsLoading(
-                startOnConstruction = true,
-                accountRefOverride = null,
-                activeAccountRef = null,
-            ),
+            conversationStartsLoading(startOnConstruction = true, accountRefOverride = null, activeAccountRef = null),
         )
     }
 
     @Test
     fun unpinnedControllerKeepsBindingToTheActiveAccount() {
         val controller =
-            ConversationController(
-                appState = appState(activeAccountRef = PREVIOUS_REF),
-                initialGroup = group(),
-            )
-
+            ConversationController(appState = appState(activeAccountRef = PREVIOUS_REF), initialGroup = group())
         assertEquals(PREVIOUS_REF, controller.boundAccountRef)
         assertEquals(PREVIOUS_ID, controller.boundAccountIdHex)
     }
@@ -189,11 +156,10 @@ class ConversationControllerAccountPinningTest {
                         nativeCalls += 1
                         entered.complete(Unit)
                         acknowledge.await()
-                        SendSummaryFfi(
+                        StateRecords.sendSummary(
                             published = 0u,
                             messageIds = listOf(MESSAGE_ID),
                             acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
                         )
                     },
                 )
@@ -275,8 +241,7 @@ class ConversationControllerAccountPinningTest {
     @Test
     fun attachmentPresentationKeepsItsPinnedAccountAndGroupCacheIdentity() {
         val state = appState(activeAccountRef = PREVIOUS_REF)
-        val controller =
-            ConversationController(state, group(), targetMemberSnapshot(), accountRefOverride = TARGET_REF)
+        val controller = ConversationController(state, group(), targetMemberSnapshot(), accountRefOverride = TARGET_REF)
         try {
             state.cacheMediaPlaintext(mediaCacheKey(PREVIOUS_REF, GROUP_ID, MESSAGE_ID, 0), byteArrayOf(1))
             state.cacheMediaPlaintext(mediaCacheKey(TARGET_REF, "other-group", MESSAGE_ID, 0), byteArrayOf(2))
@@ -297,83 +262,25 @@ class ConversationControllerAccountPinningTest {
             accountIdHexResolver = { PREVIOUS_ID },
             accounts =
                 listOf(
-                    AccountSummaryFfi(
-                        label = PREVIOUS_REF,
-                        accountIdHex = PREVIOUS_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                    AccountSummaryFfi(
-                        label = TARGET_REF,
-                        accountIdHex = TARGET_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
+                    StateRecords.accountSummary(label = PREVIOUS_REF, accountIdHex = PREVIOUS_ID),
+                    StateRecords.accountSummary(label = TARGET_REF, accountIdHex = TARGET_ID),
                 ),
             activeAccountRef = activeAccountRef,
         )
 
     private fun targetMemberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = TARGET_ID,
-                    account = TARGET_REF,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = TARGET_ID, account = TARGET_REF, local = true)),
         )
 
     private fun group() =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Pinned group",
-            description = "",
             admins = listOf(TARGET_ID),
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     private class NoopDraftPersistence : DraftPersistence {

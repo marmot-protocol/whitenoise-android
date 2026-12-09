@@ -36,11 +36,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class ChatListConnectivityLifecycleTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** A retained list ignores background route updates and reconciles the latest value at START. */
@@ -74,15 +73,13 @@ class ChatListConnectivityLifecycleTest {
     }
 
     /** A STOP/START cycle with no relay sample still revalidates once on resume, with no visible banner. */
-    @Test
-    fun healthyStopStartWithZeroRelaySampleRevalidatesWithoutRenderingAConnectivityTransition() {
+    @Test fun healthyStopStartWithZeroRelaySampleRevalidatesWithoutRenderingAConnectivityTransition() {
         val fixture = HealthyResumeFixture()
         composeRule.setContent { fixture.Content() }
         composeRule.waitForIdle()
         val revalidationsBeforeResume = fixture.revalidationCount
         val foregroundBeforeResume = fixture.foregroundCount
         val relayBeforeResume = fixture.relayCount
-
         composeRule.runOnUiThread {
             fixture.lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             fixture.lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
@@ -90,7 +87,6 @@ class ChatListConnectivityLifecycleTest {
             fixture.lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
         }
         composeRule.waitForIdle()
-
         assertEquals(revalidationsBeforeResume + 1, fixture.revalidationCount)
         assertEquals(foregroundBeforeResume + 1, fixture.foregroundCount)
         assertEquals("resume must not manufacture a relay edge", relayBeforeResume, fixture.relayCount)
@@ -110,12 +106,10 @@ class ChatListConnectivityLifecycleTest {
      * through STOP however long that lasts, and resumes with one fresh sample on START rather than
      * waiting out another full cadence (#2815).
      */
-    @Test
-    fun steadyConnectedPollSuspendsThroughStopAndResumesWithOneFreshSample() {
+    @Test fun steadyConnectedPollSuspendsThroughStopAndResumesWithOneFreshSample() {
         val lifecycleOwner = StartedLifecycleOwner()
         var refreshCount = 0
         val relaysConnectedFlow = MutableStateFlow(true)
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -142,7 +136,6 @@ class ChatListConnectivityLifecycleTest {
         // scheduler can advance through that race once while otherwise idle, so the exact count this
         // far is not the claim under test — only the two deltas below are.
         val countBeforeStop = refreshCount
-
         composeRule.runOnUiThread {
             lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
@@ -153,7 +146,6 @@ class ChatListConnectivityLifecycleTest {
         composeRule.mainClock.advanceTimeBy(CONNECTIVITY_RELAY_STEADY_POLL_MILLIS * 4)
         composeRule.waitForIdle()
         assertEquals("no poll during STOP, however long it lasts", countBeforeStop, refreshCount)
-
         composeRule.runOnUiThread {
             lifecycleOwner.handle(Lifecycle.Event.ON_START)
             lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
@@ -172,13 +164,11 @@ class ChatListConnectivityLifecycleTest {
      * The fast 2s problem-state cadence is suspended the same way, and the readiness nudge it can
      * trigger never fires while stopped even though relays read down the whole time (#2815).
      */
-    @Test
-    fun fastDisconnectedPollAndReadinessNudgeSuspendThroughStop() {
+    @Test fun fastDisconnectedPollAndReadinessNudgeSuspendThroughStop() {
         val lifecycleOwner = StartedLifecycleOwner()
         var refreshCount = 0
         var revalidateCount = 0
         val relaysConnectedFlow = MutableStateFlow(false)
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -204,7 +194,6 @@ class ChatListConnectivityLifecycleTest {
         assertEquals(1, refreshCount)
         assertTrue("relays down with usable internet nudges readiness", revalidateCount >= 1)
         val revalidationsBeforeStop = revalidateCount
-
         composeRule.runOnUiThread {
             lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
@@ -217,7 +206,6 @@ class ChatListConnectivityLifecycleTest {
         composeRule.waitForIdle()
         assertEquals("no fast-cadence poll during STOP", refreshesAtStop, refreshCount)
         assertEquals("no readiness nudge during STOP", revalidationsBeforeStop, revalidateCount)
-
         composeRule.runOnUiThread {
             lifecycleOwner.handle(Lifecycle.Event.ON_START)
             lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
@@ -237,13 +225,11 @@ class ChatListConnectivityLifecycleTest {
      * being replaced by an account switch — still polls nothing until START, then takes one fresh
      * sample under the new owner (#2815).
      */
-    @Test
-    fun ownerReplacedWhileStoppedStillWaitsForStartBeforePolling() {
+    @Test fun ownerReplacedWhileStoppedStillWaitsForStartBeforePolling() {
         val lifecycleOwner = StartedLifecycleOwner()
         var refreshCount = 0
         var owner by mutableStateOf("account-a")
         val relaysConnectedFlow = MutableStateFlow(true)
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -267,7 +253,6 @@ class ChatListConnectivityLifecycleTest {
         }
         composeRule.waitForIdle()
         assertEquals(1, refreshCount)
-
         composeRule.runOnUiThread {
             lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
@@ -281,7 +266,6 @@ class ChatListConnectivityLifecycleTest {
         composeRule.mainClock.advanceTimeBy(CONNECTIVITY_RELAY_STEADY_POLL_MILLIS * 2)
         composeRule.waitForIdle()
         assertEquals("the new owner's effect still polls nothing while stopped", countAtStop, refreshCount)
-
         composeRule.runOnUiThread {
             lifecycleOwner.handle(Lifecycle.Event.ON_START)
             lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
@@ -298,8 +282,7 @@ class ChatListConnectivityLifecycleTest {
      * because each foreground revalidation starts an account catch-up; a real STOP/START while the
      * list was away still revalidates once on its return.
      */
-    @Test
-    fun returningToTheListRevalidatesOnlyAfterARealForeground() {
+    @Test fun returningToTheListRevalidatesOnlyAfterARealForeground() {
         val lifecycleOwner = StartedLifecycleOwner()
         val owner = Any()
         var listShown by mutableStateOf(true)
@@ -328,7 +311,6 @@ class ChatListConnectivityLifecycleTest {
         composeRule.waitForIdle()
         assertNotSame("the shell gives the list its own scene lifecycle", lifecycleOwner, sceneOwner)
         assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
-
         repeat(2) {
             composeRule.runOnUiThread { listShown = false }
             composeRule.waitForIdle()
@@ -336,7 +318,6 @@ class ChatListConnectivityLifecycleTest {
             composeRule.waitForIdle()
         }
         assertEquals("returning within the same foreground is not a resume", 1, foregroundCount)
-
         composeRule.runOnUiThread { listShown = false }
         composeRule.waitForIdle()
         composeRule.runOnUiThread {
@@ -354,8 +335,7 @@ class ChatListConnectivityLifecycleTest {
      * Settings keeps the shell in place and replaces only the list's content, so the list leaves
      * composition and returns under the same host. That return is not a resume either.
      */
-    @Test
-    fun returningFromSettingsInTheSameShellDoesNotRevalidate() {
+    @Test fun returningFromSettingsInTheSameShellDoesNotRevalidate() {
         val lifecycleOwner = StartedLifecycleOwner()
         val owner = Any()
         var stack by mutableStateOf(listOf<ShellRoute>(ShellRoute.Chats))
@@ -386,7 +366,6 @@ class ChatListConnectivityLifecycleTest {
         }
         composeRule.waitForIdle()
         assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
-
         repeat(2) {
             composeRule.runOnUiThread { stack = listOf(ShellRoute.Chats, ShellRoute.Settings(detail = null)) }
             composeRule.waitForIdle()
@@ -464,7 +443,6 @@ class ChatListConnectivityLifecycleTest {
     /** A [LifecycleOwner] test double that starts already resumed, so tests drive STOP/START directly. */
     private class StartedLifecycleOwner : LifecycleOwner {
         private val registry = LifecycleRegistry(this)
-
         override val lifecycle: Lifecycle = registry
 
         init {

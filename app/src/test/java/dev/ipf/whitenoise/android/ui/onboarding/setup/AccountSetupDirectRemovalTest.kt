@@ -72,29 +72,15 @@ class AccountSetupDirectRemovalTest {
     @Test fun oneRemoveStagesExactEndpointAndRequiresSeparateApproval() =
         runTest {
             val preview = removablePreview()
-            val review =
-                preview.copy(
-                    revision = 5uL,
-                    proposal = preview.proposal!!.copy(revision = 5uL),
-                )
+            val review = preview.copy(revision = 5uL, proposal = preview.proposal!!.copy(revision = 5uL))
             val client = removalClient(preview, review)
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
             controller.reconnect()
             runCurrent()
-
-            controller.edit(
-                OnboardingStepFfi.RELAYS,
-                OnboardingActionFfi.EDIT_RELAYS,
-                3uL,
-                endpoint = RETIRED,
-            )
+            controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL, endpoint = RETIRED)
             runCurrent()
-
             assertEquals(
-                listOf(
-                    OnboardingActionFfi.USE_RECOMMENDED_RELAYS,
-                    OnboardingActionFfi.EDIT_RELAYS,
-                ),
+                listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS, OnboardingActionFfi.EDIT_RELAYS),
                 client.requests.map { it.action },
             )
             val staged = client.requests.last()
@@ -111,13 +97,7 @@ class AccountSetupDirectRemovalTest {
         runTest {
             val preview = removablePreview()
             val client =
-                removalClient(
-                    preview,
-                    preview.copy(
-                        revision = 5uL,
-                        proposal = preview.proposal!!.copy(revision = 5uL),
-                    ),
-                )
+                removalClient(preview, preview.copy(revision = 5uL, proposal = preview.proposal!!.copy(revision = 5uL)))
             val wait = CompletableDeferred<Unit>()
             client.hold = wait
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -163,22 +143,12 @@ class AccountSetupDirectRemovalTest {
             for ((index, preview) in previews.withIndex()) {
                 val client = removalClient(preview, preview)
                 val controller =
-                    AccountSetupController(
-                        SETUP_TEST_ACCOUNT,
-                        client,
-                        backgroundScope,
-                        { true },
-                        { true },
-                        {},
-                    )
+                    AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
                 controller.reconnect()
                 runCurrent()
                 controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL, RETIRED)
                 runCurrent()
-                assertEquals(
-                    listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS),
-                    client.requests.map { it.action },
-                )
+                assertEquals(listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS), client.requests.map { it.action })
                 assertEquals(
                     if (index == 0) RelayRemovalIssue.UNSAFE_DECLARATION else RelayRemovalIssue.ADD_REQUIRED_RELAY,
                     controller.state.value.relayRemovalIssue,
@@ -230,7 +200,6 @@ class AccountSetupDirectRemovalTest {
                 controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL, RETIRED, "initial")
                 runCurrent()
                 assertEquals(OnboardingActionFfi.EDIT_RELAYS, client.requests.last().action)
-
                 val newer =
                     when (case) {
                         "newer revision" -> retiredDecision().copy(revision = 6uL, recoveryEpoch = "initial")
@@ -248,7 +217,6 @@ class AccountSetupDirectRemovalTest {
                 if (case == "replaced owner") ownerCurrent = false
                 wait.complete(Unit)
                 runCurrent()
-
                 assertFalse("$case entered removal review", controller.state.value.removalReview)
                 assertEquals(newer ?: preview, controller.state.value.snapshot)
                 if (ownerCurrent) assertTrue("$case was not marked stale", controller.state.value.staleDecision)

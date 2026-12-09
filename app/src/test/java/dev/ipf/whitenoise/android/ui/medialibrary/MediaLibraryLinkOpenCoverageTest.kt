@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +42,6 @@ import java.util.UUID
 class MediaLibraryLinkOpenCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val fixture = MediaDownloadIntegrationFixture()
     private val application = ApplicationProvider.getApplicationContext<Application>()
 
@@ -57,22 +56,19 @@ class MediaLibraryLinkOpenCoverageTest {
         val run = UUID.randomUUID()
         val messages = urls.mapIndexed { index, url -> linkMessage("link-$run-$index", url, index.toULong() + 1uL) }
         val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 100uL)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                UrlLibraryTab(
-                    tiles = tiles,
-                    listState = rememberLazyListState(),
-                    appState = fixture.state,
-                    onJumpToMessage = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(
+                tiles = tiles,
+                listState = rememberLazyListState(),
+                appState = fixture.state,
+                onJumpToMessage = {},
+            )
         }
     }
 
     private fun launchedUrl(): String? = shadowOf(application).nextStartedActivity?.data?.toString()
 
-    @Test
-    fun linksTheChatRefusesHaveNoRowAndAnOnlyRefusedTabIsEmpty() {
+    @Test fun linksTheChatRefusesHaveNoRowAndAnOnlyRefusedTabIsEmpty() {
         val userInfo = "https://good.example@evil.example/path"
         val backslash = "https://good.example\\@evil.example/path"
         assertNull(parsedOpenableMarkdownLink(userInfo))
@@ -84,8 +80,7 @@ class MediaLibraryLinkOpenCoverageTest {
         assertNull(launchedUrl())
     }
 
-    @Test
-    fun refusedLinkNextToAnAcceptedOneLeavesOnlyTheAcceptedRow() {
+    @Test fun refusedLinkNextToAnAcceptedOneLeavesOnlyTheAcceptedRow() {
         val refused = "https://good.example@evil.example/path"
         showTab(refused, "https://example.com/page")
         composeRule.onNodeWithText("example.com").assertIsDisplayed()
@@ -93,8 +88,7 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("evil.example").assertDoesNotExist()
     }
 
-    @Test
-    fun tappingAnOrdinaryRowConfirmsFirstAndLaunchesOnlyOnOpen() {
+    @Test fun tappingAnOrdinaryRowConfirmsFirstAndLaunchesOnlyOnOpen() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
@@ -105,8 +99,7 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://example.com/page", launchedUrl())
     }
 
-    @Test
-    fun internationalHostRowShowsAsciiAuthorityAndConfirmsBeforeLaunch() {
+    @Test fun internationalHostRowShowsAsciiAuthorityAndConfirmsBeforeLaunch() {
         val url = "https://bücher.example/path"
         assertNotNull(parsedOpenableMarkdownLink(url))
         showTab(url)
@@ -118,19 +111,16 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
-    @Test
-    fun cancellingTheConfirmationLaunchesNothing() {
+    @Test fun cancellingTheConfirmationLaunchesNothing() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         assertNull(launchedUrl())
     }
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
-    @Test
-    fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
+    @Test fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
         val directory =
             listOf(
                 File("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),

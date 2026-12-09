@@ -30,12 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * A flick is one gesture from the finger landing to the list coming to rest. The drag interaction
- * stops at release, before Compose has started the fling, so the settle wait must not mistake that
- * gap for the list being at rest: settling early hands history re-anchoring a stale release anchor
- * and lets it snap a coasting transcript back to it (#2727).
- */
+/** A flick is one gesture from the finger landing to the list coming to rest. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")

@@ -8,36 +8,28 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Coroutine-level coverage for the awaited local-profile primitive. Production
- * route-barrier behavior is covered by ConversationInitialPresentationWarmCoordinatorTest.
- */
+/** Awaited local-profile primitive; route barriers: ConversationInitialPresentationWarmCoordinatorTest. */
 class WarmProfilesBeforePublishTest {
     /** Minimal stand-in for the presentation cache the rows read on first paint. */
     private class FakePresentationCache {
         private val byId = mutableMapOf<String, String>()
 
-        // Off-main local read + apply, mirroring materializeProfileLocally:
-        // the value isn't visible until this suspending read completes.
+        // Off-main local read then apply, like materializeProfileLocally.
         suspend fun materialize(
             id: String,
             value: String,
         ) {
             withContext(Dispatchers.IO) {
-                // Simulate the FFI/local-storage read latency that, under the
-                // old fire-and-forget warm, lost the race against publish.
+                // Simulated read latency that lost the race to publish under the old fire-and-forget warm.
                 yieldThenSet { byId[id] = value }
             }
         }
 
-        // Snapshot what a row would read at publish time. A missing entry is the
-        // ProfilePresentation.Empty -> flicker case.
+        // Snapshot what a row reads at publish; a missing entry is the Empty-flicker case.
         fun read(id: String): String = byId[id] ?: EMPTY
 
         private suspend fun yieldThenSet(set: () -> Unit) {
-            // Hand control back at least once so a non-awaited (launched) warm
-            // genuinely interleaves after the synchronous publish, the way the
-            // production coroutine did.
+            // Yield once so a launched warm would interleave after the synchronous publish.
             kotlinx.coroutines.yield()
             set()
         }
@@ -58,10 +50,7 @@ class WarmProfilesBeforePublishTest {
             val observedAtRelease = senders.associateWith(cache::read)
 
             // Every sender's name is present on the first (and only) paint.
-            assertEquals(
-                mapOf("alice" to "Alice", "bob" to "Bob"),
-                observedAtRelease,
-            )
+            assertEquals(mapOf("alice" to "Alice", "bob" to "Bob"), observedAtRelease)
         }
 
     @Test
@@ -73,7 +62,6 @@ class WarmProfilesBeforePublishTest {
             // The local presentation is available after the suspend call returns.
             cache.materialize(peerId, name(peerId))
             val observedFirstFrame = cache.read(peerId)
-
             assertEquals("Alice", observedFirstFrame)
         }
 
@@ -93,10 +81,7 @@ class WarmProfilesBeforePublishTest {
 
             // This is the flicker: the publish painted before the warm landed.
             assertEquals(
-                mapOf(
-                    "alice" to FakePresentationCache.EMPTY,
-                    "bob" to FakePresentationCache.EMPTY,
-                ),
+                mapOf("alice" to FakePresentationCache.EMPTY, "bob" to FakePresentationCache.EMPTY),
                 observedAtPublish,
             )
 

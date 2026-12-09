@@ -18,8 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -49,15 +47,12 @@ import org.robolectric.annotation.GraphicsMode
 class ConversationMentionJumpFirstFrameCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun knownUnreadMentionShowsAndAcceptsATapBeforeAnyRowLoads() {
+    @Test fun knownUnreadMentionShowsAndAcceptsATapBeforeAnyRowLoads() {
         var taps = 0
         composeRule.setContent { MentionControl(sessionIdentity = "alice/busy", row = row(mentions = 2uL)) { taps++ } }
         composeRule.waitForIdle()
-
         val button = composeRule.onNodeWithContentDescription(mentionLabel(2), useUnmergedTree = true)
         button.assertIsDisplayed()
         button.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
@@ -65,21 +60,16 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         assertEquals(1, taps)
     }
 
-    @Test
-    fun chatWithoutUnreadMentionsShowsNoControl() {
+    @Test fun chatWithoutUnreadMentionsShowsNoControl() {
         composeRule.setContent { MentionControl(sessionIdentity = "alice/quiet", row = row(mentions = 0uL)) {} }
         composeRule.waitForIdle()
-
         mentionNodes().assertCountEquals(0)
     }
 
-    @Test
-    fun movingToAChatOrAccountWithoutMentionsDropsTheSeededControl() {
+    @Test fun movingToAChatOrAccountWithoutMentionsDropsTheSeededControl() {
         var open by mutableStateOf("alice/busy" to row(mentions = 3uL))
         composeRule.setContent { MentionControl(sessionIdentity = open.first, row = open.second) {} }
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(mentionLabel(3), useUnmergedTree = true).assertIsDisplayed()
-
         open = "bob/busy" to row(mentions = 0uL)
         composeRule.waitForIdle()
         // A seed carried over from the previous session would keep its count of 3 here.
@@ -87,8 +77,7 @@ class ConversationMentionJumpFirstFrameCoverageTest {
     }
 
     /** The screen gives the mention projection its entry session and row, then displays its count. */
-    @Test
-    fun conversationScreenSeedsTheControlFromTheEntryRow() {
+    @Test fun conversationScreenSeedsTheControlFromTheEntryRow() {
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
         val body = screen.functionBody("ConversationScreen")
         val controls =
@@ -97,7 +86,6 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         val jump =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
         val mentions = jump.functionBody("rememberConversationUnreadMentions")
-
         val mentionsCall = body.substringAfter("rememberConversationUnreadMentions(").substringBefore(")")
         assertTrue(
             "the screen's mentions are keyed on its entry session and captured entry row",
@@ -167,37 +155,18 @@ class ConversationMentionJumpFirstFrameCoverageTest {
 
     /** A busy chat: dozens of unread rows after the read anchor, [mentions] of them mentioning this account. */
     private fun row(mentions: ULong) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = mentions,
-            unreadMention = mentions > 0uL,
-            groupIdHex = "01".repeat(32),
-            archived = false,
-            pendingConfirmation = false,
-            title = "Busy group",
+        UiOtherFixtures.chatListRow("01".repeat(32), "Busy group").copy(
             groupName = "Busy group",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
             unreadCount = 60uL,
             hasUnread = true,
+            unreadMentionCount = mentions,
+            unreadMention = mentions > 0uL,
             firstUnreadMessageIdHex = "f1".repeat(32),
             lastReadMessageIdHex = "e1".repeat(32),
             lastReadTimelineAt = 1uL,
             conversationCreatedAt = 1uL,
             activitySortAt = 2uL,
             updatedAt = 2uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 }

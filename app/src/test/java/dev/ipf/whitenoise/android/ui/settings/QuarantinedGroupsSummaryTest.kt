@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupHydrationQuarantineReasonFfi
 import dev.ipf.marmotkit.AppQuarantinedGroupFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -17,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
@@ -90,7 +90,6 @@ class QuarantinedGroupsSummaryTest {
             compose.runOnIdle { appState.signOutInProgress = true }
             awaitText(context.getString(R.string.quarantine_unavailable))
             pending.getAndSet(null)!!.resume(rows())
-            compose.waitForIdle()
             compose.onNodeWithText(context.getString(R.string.quarantine_unavailable)).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.quarantine_count, 1)).assertDoesNotExist()
             compose.runOnIdle { appState.signOutInProgress = false }
@@ -124,14 +123,9 @@ class QuarantinedGroupsSummaryTest {
             accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
             accounts =
                 listOf(
-                    AccountSummaryFfi(
+                    UiOtherFixtures.account(
                         ConversationTimelineTestIds.ACCOUNT_REF,
                         ConversationTimelineTestIds.ACCOUNT_ID,
-                        true,
-                        false,
-                        false,
-                        true,
-                        false,
                     ),
                 ),
             activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,

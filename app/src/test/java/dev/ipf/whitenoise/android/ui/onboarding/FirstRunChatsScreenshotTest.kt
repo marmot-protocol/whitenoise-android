@@ -5,28 +5,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class FirstRunChatsScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    @Test
-    fun light() {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class FirstRunChatsScreenshotTest : ShotsComposeTest() {
+    @Test fun light() {
         renderChats("first_run_chats_light", failed = false)
         composeRule.onNodeWithText("Your account is ready", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Change name").assertIsEnabled()
@@ -40,8 +31,7 @@ class FirstRunChatsScreenshotTest {
 
     @Test fun rtlLargeText() = renderChats("first_run_chats_rtl_200", failed = false, amoled = true, rtl = true)
 
-    @Test
-    fun retryKeepsSignInAvailable() {
+    @Test fun retryKeepsSignInAvailable() {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsEnabled()
@@ -49,15 +39,13 @@ class FirstRunChatsScreenshotTest {
         composeRule.onNodeWithText("Sign in with an existing account").assertIsEnabled()
     }
 
-    @Test
-    fun settingUpReplacesTheChoices() {
+    @Test fun settingUpReplacesTheChoices() {
         renderChats("first_run_chats_setting_up", failed = false, connecting = true)
         composeRule.onNodeWithText("Setting up your account…").assertIsDisplayed()
         composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
     }
 
-    @Test
-    fun findPage() {
+    @Test fun findPage() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 FirstRunFindPage(resolve = { null }, onBack = {}, onContact = {}, onSearchByName = {})

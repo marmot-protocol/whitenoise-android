@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -47,19 +48,17 @@ import org.robolectric.annotation.GraphicsMode
 /** Contract of the per-chat Read aloud row and its override picker: semantics, provenance and selection. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class TtsAutoReadComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     /** Resolves a string resource in the test context. */
     private fun string(resId: Int): String = app.getString(resId)
 
     /** Every provenance label the row can show renders beside the title. */
-    @Test
-    fun groupActionRowRendersEachProvenanceLabel() {
+    @Test fun groupActionRowRendersEachProvenanceLabel() {
         val title = string(R.string.tts_auto_read_title)
         val cases =
             listOf(
@@ -69,31 +68,27 @@ class TtsAutoReadComposeTest {
                 string(R.string.tts_auto_read_override_off),
             )
         var provenance by mutableStateOf(cases.first())
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("auto_read") { rowContext ->
-                        TtsAutoReadGroupActionRow(
-                            context = rowContext,
-                            title = title,
-                            provenanceLabel = provenance,
-                            onClick = {},
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("auto_read") { rowContext ->
+                    TtsAutoReadGroupActionRow(
+                        context = rowContext,
+                        title = title,
+                        provenanceLabel = provenance,
+                        onClick = {},
+                    )
                 }
             }
         }
         for (label in cases) {
             provenance = label
-            composeRule.waitForIdle()
             composeRule.onNodeWithText(title).assertIsDisplayed()
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
     }
 
     /** TalkBack hears the title and the provenance as one announcement. */
-    @Test
-    fun groupActionRowMergesTitleAndProvenanceForTalkBack() {
+    @Test fun groupActionRowMergesTitleAndProvenanceForTalkBack() {
         val title = string(R.string.tts_auto_read_title)
         val provenance = string(R.string.tts_auto_read_use_default_on)
         renderGroupRow(provenanceLabel = provenance)
@@ -108,8 +103,7 @@ class TtsAutoReadComposeTest {
     }
 
     /** The row is a button and a tap reaches the caller. */
-    @Test
-    fun groupActionRowIsButtonAndInvokesClick() {
+    @Test fun groupActionRowIsButtonAndInvokesClick() {
         var clicked = false
         val provenance = string(R.string.tts_auto_read_use_default_on)
         renderGroupRow(provenanceLabel = provenance, onClick = { clicked = true })
@@ -123,7 +117,7 @@ class TtsAutoReadComposeTest {
 
     /** At 200 % type on a narrow screen the title sits above an unclipped provenance line inside the row. */
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
     fun groupActionRowAtLargeFontKeepsFullTitleAndProvenanceVisible() {
         val title = string(R.string.tts_auto_read_title)
         val provenance = string(R.string.tts_auto_read_use_default_off)
@@ -152,10 +146,7 @@ class TtsAutoReadComposeTest {
                 .fetchSemanticsNode()
                 .boundsInRoot
         val titleBounds =
-            composeRule
-                .onNode(hasText(title), useUnmergedTree = true)
-                .fetchSemanticsNode()
-                .boundsInRoot
+            composeRule.onNode(hasText(title), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val provenanceNode = composeRule.onNode(hasText(provenance), useUnmergedTree = true)
         val provenanceBounds = provenanceNode.fetchSemanticsNode().boundsInRoot
         val provenanceUnclipped = provenanceNode.getUnclippedBoundsInRoot()
@@ -168,8 +159,7 @@ class TtsAutoReadComposeTest {
     }
 
     /** The row reads and taps the same way under RTL. */
-    @Test
-    fun groupActionRowSupportsRtlLayoutAndInteraction() {
+    @Test fun groupActionRowSupportsRtlLayoutAndInteraction() {
         val title = string(R.string.tts_auto_read_title)
         val provenance = string(R.string.tts_auto_read_use_default_on)
         var clicked = false
@@ -196,116 +186,82 @@ class TtsAutoReadComposeTest {
     }
 
     /** The default option is named by the global default's current value and is selected when no override is set. */
-    @Test
-    fun pickerContentShowsResolvedDefaultOnAndOffOptions() {
+    @Test fun pickerContentShowsResolvedDefaultOnAndOffOptions() {
         var globalDefault by mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TtsAutoReadPickerContent(
-                    globalDefaultEnabled = globalDefault,
-                    selectedOverride = null,
-                    onSelect = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            TtsAutoReadPickerContent(globalDefaultEnabled = globalDefault, selectedOverride = null, onSelect = {})
         }
         composeRule.onNodeWithText(string(R.string.tts_auto_read_use_default_off)).assertIsSelected()
         globalDefault = true
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.tts_auto_read_use_default_on)).assertIsSelected()
     }
 
     /** Explicit on and off overrides select their own row. */
-    @Test
-    fun pickerContentMarksExplicitOnAndOffSelections() {
+    @Test fun pickerContentMarksExplicitOnAndOffSelections() {
         var selected by mutableStateOf<TtsAutoReadOverride?>(TtsAutoReadOverride.ON)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TtsAutoReadPickerContent(
-                    globalDefaultEnabled = false,
-                    selectedOverride = selected,
-                    onSelect = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            TtsAutoReadPickerContent(globalDefaultEnabled = false, selectedOverride = selected, onSelect = {})
         }
         composeRule.onNodeWithText(string(R.string.tts_auto_read_override_on)).assertIsSelected()
         selected = TtsAutoReadOverride.OFF
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.tts_auto_read_override_off)).assertIsSelected()
     }
 
     /** Every option carries radio-style selectable semantics. */
-    @Test
-    fun pickerContentUsesRadioSelectableSemantics() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TtsAutoReadPickerContent(
-                    globalDefaultEnabled = false,
-                    selectedOverride = null,
-                    onSelect = {},
-                )
-            }
+    @Test fun pickerContentUsesRadioSelectableSemantics() {
+        composeRule.setUiOtherContent {
+            TtsAutoReadPickerContent(globalDefaultEnabled = false, selectedOverride = null, onSelect = {})
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.tts_auto_read_use_default_off)).assert(isSelectable())
         composeRule.onNodeWithText(string(R.string.tts_auto_read_override_on)).assert(isSelectable())
         composeRule.onNodeWithText(string(R.string.tts_auto_read_override_off)).assert(isSelectable())
     }
 
     /** Exactly one option reports itself selected. */
-    @Test
-    fun pickerContentSelectsExactlyOneOption() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TtsAutoReadPickerContent(
-                    globalDefaultEnabled = false,
-                    selectedOverride = TtsAutoReadOverride.ON,
-                    onSelect = {},
-                )
-            }
+    @Test fun pickerContentSelectsExactlyOneOption() {
+        composeRule.setUiOtherContent {
+            TtsAutoReadPickerContent(
+                globalDefaultEnabled = false,
+                selectedOverride = TtsAutoReadOverride.ON,
+                onSelect = {},
+            )
         }
         composeRule.onAllNodes(isSelected()).assertCountEquals(1)
         composeRule.onNodeWithText(string(R.string.tts_auto_read_override_on)).assertIsSelected()
     }
 
     /** Tapping an option reports that override; tapping the default reports null. */
-    @Test
-    fun pickerContentInvokesSelectedOverrideCallback() {
+    @Test fun pickerContentInvokesSelectedOverrideCallback() {
         var globalDefault by mutableStateOf(false)
         var selected: TtsAutoReadOverride? = TtsAutoReadOverride.ON
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TtsAutoReadPickerContent(
-                    globalDefaultEnabled = globalDefault,
-                    selectedOverride = selected,
-                    onSelect = { selected = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            TtsAutoReadPickerContent(
+                globalDefaultEnabled = globalDefault,
+                selectedOverride = selected,
+                onSelect = { selected = it },
+            )
         }
         composeRule.onNodeWithText(string(R.string.tts_auto_read_override_off)).performClick()
         composeRule.runOnIdle { assertEquals(TtsAutoReadOverride.OFF, selected) }
         globalDefault = true
         selected = TtsAutoReadOverride.OFF
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.tts_auto_read_use_default_on)).performClick()
         composeRule.runOnIdle { assertEquals(null, selected) }
     }
 
-    /** Renders group row. */
     private fun renderGroupRow(
         provenanceLabel: String,
         onClick: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("auto_read") { rowContext ->
-                        TtsAutoReadGroupActionRow(
-                            context = rowContext,
-                            title = string(R.string.tts_auto_read_title),
-                            provenanceLabel = provenanceLabel,
-                            onClick = onClick,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("auto_read") { rowContext ->
+                    TtsAutoReadGroupActionRow(
+                        context = rowContext,
+                        title = string(R.string.tts_auto_read_title),
+                        provenanceLabel = provenanceLabel,
+                        onClick = onClick,
+                    )
                 }
             }
         }

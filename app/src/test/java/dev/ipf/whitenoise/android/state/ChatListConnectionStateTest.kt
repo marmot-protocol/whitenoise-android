@@ -24,12 +24,7 @@ class ChatListConnectionStateTest {
         runTest {
             val coordinator = AccountCatchUpCoordinator(this)
             val release = CompletableDeferred<Unit>()
-            val key =
-                AccountCatchUpKey(
-                    accountRef = "personal",
-                    runtimeGeneration = 4,
-                    networkGeneration = 8L,
-                )
+            val key = AccountCatchUpKey(accountRef = "personal", runtimeGeneration = 4, networkGeneration = 8L)
             val first =
                 coordinator.launch(key) {
                     release.await()
@@ -42,7 +37,6 @@ class ChatListConnectionStateTest {
                     release.await()
                     true
                 }
-
             assertSame(first, shared)
             assertNotSame(first, newerNetwork)
             release.complete(Unit)
@@ -60,13 +54,7 @@ class ChatListConnectionStateTest {
             val secondStarted = CompletableDeferred<Unit>()
             var inFlight = 0
             var maximumInFlight = 0
-            val firstKey =
-                AccountCatchUpKey(
-                    accountRef = "personal",
-                    runtimeGeneration = 4,
-                    networkGeneration = 8L,
-                )
-
+            val firstKey = AccountCatchUpKey(accountRef = "personal", runtimeGeneration = 4, networkGeneration = 8L)
             val first =
                 coordinator.launch(firstKey) {
                     inFlight += 1
@@ -86,7 +74,6 @@ class ChatListConnectionStateTest {
                     true
                 }
             runCurrent()
-
             assertFalse("a successor must wait for the active native call", secondStarted.isCompleted)
             releaseFirst.complete(Unit)
             assertEquals(AccountCatchUpOutcome.Succeeded, first.await().outcome)
@@ -100,12 +87,7 @@ class ChatListConnectionStateTest {
         runTest {
             val coordinator = AccountCatchUpCoordinator(this)
             val releaseFirst = CompletableDeferred<Unit>()
-            val firstKey =
-                AccountCatchUpKey(
-                    accountRef = "personal",
-                    runtimeGeneration = 4,
-                    networkGeneration = 8L,
-                )
+            val firstKey = AccountCatchUpKey(accountRef = "personal", runtimeGeneration = 4, networkGeneration = 8L)
             val attempts = mutableListOf<Long>()
             val first =
                 coordinator.launch(firstKey) {
@@ -124,7 +106,6 @@ class ChatListConnectionStateTest {
                     attempts += 10L
                     true
                 }
-
             releaseFirst.complete(Unit)
             assertEquals(AccountCatchUpOutcome.Succeeded, first.await().outcome)
             assertEquals(AccountCatchUpOutcome.Superseded, superseded.await().outcome)
@@ -137,12 +118,7 @@ class ChatListConnectionStateTest {
     fun catchUpAfterATriggerQueuesBehindOlderMatchingWork() =
         runTest {
             val coordinator = AccountCatchUpCoordinator(this)
-            val key =
-                AccountCatchUpKey(
-                    accountRef = "personal",
-                    runtimeGeneration = 4,
-                    networkGeneration = 8L,
-                )
+            val key = AccountCatchUpKey(accountRef = "personal", runtimeGeneration = 4, networkGeneration = 8L)
             val oldStarted = CompletableDeferred<Unit>()
             val releaseOld = CompletableDeferred<Unit>()
             val freshStarted = CompletableDeferred<Unit>()
@@ -153,14 +129,12 @@ class ChatListConnectionStateTest {
                     true
                 }
             oldStarted.await()
-
             val observedStartSequence = coordinator.captureStartSequence()
             val fresh =
                 coordinator.launchAfter(observedStartSequence, key) {
                     freshStarted.complete(Unit)
                     true
                 }
-
             assertNotSame(old, fresh)
             assertFalse(freshStarted.isCompleted)
             releaseOld.complete(Unit)
@@ -174,18 +148,12 @@ class ChatListConnectionStateTest {
     fun pushWakeClearsOnlyAfterTheFreshSuccessorCompletes() =
         runTest {
             val coordinator = AccountCatchUpCoordinator(this)
-            val key =
-                AccountCatchUpKey(
-                    accountRef = "personal",
-                    runtimeGeneration = 4,
-                    networkGeneration = 8L,
-                )
+            val key = AccountCatchUpKey(accountRef = "personal", runtimeGeneration = 4, networkGeneration = 8L)
             val oldStarted = CompletableDeferred<Unit>()
             val releaseOld = CompletableDeferred<Unit>()
             val freshStarted = CompletableDeferred<Unit>()
             val releaseFresh = CompletableDeferred<Unit>()
             var markerCleared = false
-
             coordinator.launch(key) {
                 oldStarted.complete(Unit)
                 releaseOld.await()
@@ -211,12 +179,10 @@ class ChatListConnectionStateTest {
                     )
                 }
             runCurrent()
-
             releaseOld.complete(Unit)
             freshStarted.await()
             assertFalse("the older success must leave the push marker pending", markerCleared)
             releaseFresh.complete(Unit)
-
             assertEquals(AccountCatchUpOutcome.Succeeded, drain.await().outcome)
             assertTrue(markerCleared)
         }
@@ -227,7 +193,6 @@ class ChatListConnectionStateTest {
         runTest {
             var launches = 0
             var markerCleared = false
-
             val result =
                 runCatchUpAfterTrigger(
                     observedStartSequence = 8L,
@@ -241,7 +206,6 @@ class ChatListConnectionStateTest {
                     },
                     maxSupersededReplacements = 2,
                 )
-
             assertEquals(AccountCatchUpOutcome.Failed, result.outcome)
             assertEquals(3, launches)
             assertFalse(markerCleared)
@@ -255,8 +219,7 @@ class ChatListConnectionStateTest {
                 runtimeGeneration = 4,
                 bindEpoch = 7,
             )
-        val firstReady =
-            firstValidation.readyFromCatchUp(requireNotNull(firstValidation.evidenceTokenOrNull()))
+        val firstReady = firstValidation.readyFromCatchUp(requireNotNull(firstValidation.evidenceTokenOrNull()))
         val dropped =
             firstReady.finishSessionAttempt(
                 accountRef = "personal",
@@ -264,12 +227,7 @@ class ChatListConnectionStateTest {
                 bindEpoch = 7,
                 sessionAttemptId = firstValidation.sessionAttemptId,
             )
-        val retry =
-            dropped.beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
+        val retry = dropped.beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         val recovered =
             retry.readyFromLiveUpdate(
                 accountRef = "personal",
@@ -278,7 +236,6 @@ class ChatListConnectionStateTest {
                 sessionAttemptId = retry.sessionAttemptId,
                 hasValidatedInternet = true,
             )
-
         assertEquals(ChatListConnectionPhase.Validating, firstValidation.phase)
         assertEquals(ChatListConnectionPhase.Ready, firstReady.phase)
         assertEquals(ChatListConnectionPhase.Idle, dropped.phase)
@@ -295,10 +252,8 @@ class ChatListConnectionStateTest {
                     runtimeGeneration = 4,
                     bindEpoch = 7,
                 ).let { it.readyFromCatchUp(requireNotNull(it.evidenceTokenOrNull())) }
-
         val validating = ready.beginReadinessRefresh(presentAttempt = false)
         val refreshed = validating.readyFromCatchUp(requireNotNull(validating.evidenceTokenOrNull()))
-
         assertEquals(ChatListConnectionPhase.Validating, validating.phase)
         assertEquals(ChatListConnectionPhase.Ready, refreshed.phase)
     }
@@ -312,10 +267,8 @@ class ChatListConnectionStateTest {
                     runtimeGeneration = 4,
                     bindEpoch = 7,
                 ).let { it.readyFromCatchUp(requireNotNull(it.evidenceTokenOrNull())) }
-
         val attempting = ready.beginReadinessRefresh(presentAttempt = true)
         val recovered = attempting.readyFromCatchUp(requireNotNull(attempting.evidenceTokenOrNull()))
-
         assertEquals(ChatListConnectionPhase.Attempting, attempting.phase)
         assertEquals(ChatListConnectionPhase.Ready, recovered.phase)
     }
@@ -323,34 +276,18 @@ class ChatListConnectionStateTest {
     @Test
     fun staleCatchUpCannotReadyANewerRefreshOrSession() {
         val firstAttempt =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         val staleCatchUp = requireNotNull(firstAttempt.evidenceTokenOrNull())
         val refreshed = firstAttempt.beginReadinessRefresh(presentAttempt = false)
-
         assertEquals(refreshed, refreshed.readyFromCatchUp(staleCatchUp))
-
-        val nextSession =
-            refreshed.beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
+        val nextSession = refreshed.beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         assertEquals(nextSession, nextSession.readyFromCatchUp(staleCatchUp))
     }
 
     @Test
     fun currentCatchUpReadiesOnlyItsExactAttempt() {
         val attempting =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
-
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         assertEquals(
             ChatListConnectionPhase.Ready,
             attempting.readyFromCatchUp(requireNotNull(attempting.evidenceTokenOrNull())).phase,
@@ -360,14 +297,9 @@ class ChatListConnectionStateTest {
     @Test
     fun offlineInvalidationRejectsCompletionThatWasAlreadyInFlight() {
         val attempting =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         val staleCatchUp = requireNotNull(attempting.evidenceTokenOrNull())
         val offline = attempting.invalidateReadiness()
-
         assertEquals(ChatListConnectionPhase.Idle, offline.phase)
         assertEquals(offline, offline.readyFromCatchUp(staleCatchUp))
     }
@@ -375,12 +307,7 @@ class ChatListConnectionStateTest {
     @Test
     fun failedCatchUpReturnsToNoAttemptWithoutAFalseReadyEdge() {
         val attempting =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
-
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         assertEquals(
             ChatListConnectionPhase.Idle,
             attempting
@@ -395,12 +322,7 @@ class ChatListConnectionStateTest {
     @Test
     fun supersededCatchUpPreservesTheCurrentReadinessPhase() {
         val attempting =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
-
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         assertEquals(
             attempting,
             attempting.applyCatchUpResult(
@@ -459,17 +381,12 @@ class ChatListConnectionStateTest {
                 )
             try {
                 owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
-                owner.observe(
-                    CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Superseded)),
-                )
+                owner.observe(CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Superseded)))
                 runCurrent()
-
                 assertEquals(1, replacementJoinCount)
                 assertEquals(ChatListConnectionPhase.Attempting, owner.state.phase)
-
                 replacement.complete(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
                 runCurrent()
-
                 assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
             } finally {
                 owner.clear()
@@ -495,11 +412,8 @@ class ChatListConnectionStateTest {
                 )
             try {
                 owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
-                owner.observe(
-                    CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Superseded)),
-                )
+                owner.observe(CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Superseded)))
                 runCurrent()
-
                 assertEquals(CATCH_UP_MAX_SUPERSEDED_REPLACEMENTS, replacementJoinCount)
                 assertEquals(ChatListConnectionPhase.Idle, owner.state.phase)
             } finally {
@@ -526,7 +440,6 @@ class ChatListConnectionStateTest {
                 owner.observe(failed)
                 runCurrent()
                 assertEquals(ChatListConnectionPhase.Attempting, owner.state.phase)
-
                 failed.completeExceptionally(IllegalStateException("fixture catch-up failure"))
                 runCurrent()
                 assertEquals(ChatListConnectionPhase.Idle, owner.state.phase)
@@ -539,12 +452,7 @@ class ChatListConnectionStateTest {
     @Test
     fun liveUpdateRequiresCurrentSessionAndValidatedInternet() {
         val attempting =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
-
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         assertEquals(
             ChatListConnectionPhase.Idle,
             attempting
@@ -583,25 +491,17 @@ class ChatListConnectionStateTest {
     @Test
     fun staleSessionFinishCannotClearNewerReadyState() {
         val first =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         val second =
             first
-                .beginSessionAttempt(
-                    accountRef = "personal",
-                    runtimeGeneration = 4,
-                    bindEpoch = 7,
-                ).readyFromLiveUpdate(
+                .beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
+                .readyFromLiveUpdate(
                     accountRef = "personal",
                     runtimeGeneration = 4,
                     bindEpoch = 7,
                     sessionAttemptId = first.sessionAttemptId + 1L,
                     hasValidatedInternet = true,
                 )
-
         assertEquals(
             second,
             second.finishSessionAttempt(
@@ -616,11 +516,7 @@ class ChatListConnectionStateTest {
     @Test
     fun queuedLiveUpdateCannotReadyAFinishedSession() {
         val attempting =
-            ChatListConnectionState().beginSessionAttempt(
-                accountRef = "personal",
-                runtimeGeneration = 4,
-                bindEpoch = 7,
-            )
+            ChatListConnectionState().beginSessionAttempt(accountRef = "personal", runtimeGeneration = 4, bindEpoch = 7)
         val finished =
             attempting.finishSessionAttempt(
                 accountRef = "personal",
@@ -628,7 +524,6 @@ class ChatListConnectionStateTest {
                 bindEpoch = 7,
                 sessionAttemptId = attempting.sessionAttemptId,
             )
-
         assertEquals(
             finished,
             finished.readyFromLiveUpdate(

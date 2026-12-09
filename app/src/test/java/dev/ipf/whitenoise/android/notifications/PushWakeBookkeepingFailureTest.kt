@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrigger
 import dev.ipf.whitenoise.android.state.AccountCatchUpResult
@@ -411,7 +412,7 @@ class PushWakeBookkeepingFailureTest {
                 dispatcher.dispatch(context) {
                     if (nativeReturned.get() && postNativeDispatches.incrementAndGet() == 2) {
                         clearQueued.countDown()
-                        check(releaseClear.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                        releaseClear.awaitSignal()
                     }
                     block.run()
                 }

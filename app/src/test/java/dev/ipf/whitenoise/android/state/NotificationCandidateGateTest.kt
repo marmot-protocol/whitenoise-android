@@ -1,10 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
-import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,9 +34,7 @@ class NotificationCandidateGateTest {
     @Test
     fun theInvitationRingsWithoutAnyRead() {
         val host = FakeHost()
-
         val state = host.stateOf(message().copy(trigger = NotificationTriggerFfi.GROUP_INVITE, messageIdHex = null))
-
         assertEquals(NotificationCandidateState.Unread, state)
         assertEquals(0, host.rowReads.get())
     }
@@ -47,7 +43,6 @@ class NotificationCandidateGateTest {
     @Test
     fun aRecordedRemovalIsWithheldBeforeAnyRead() {
         val host = FakeHost(removed = setOf(MESSAGE_ID))
-
         assertEquals(NotificationCandidateState.Removed, host.stateOf(message()))
         assertEquals(0, host.hiddenReads.get())
     }
@@ -56,7 +51,6 @@ class NotificationCandidateGateTest {
     @Test
     fun aHiddenMessageIsWithheldBeforeItsRowIsRead() {
         val host = FakeHost(hidden = listOf(MESSAGE_ID.uppercase()))
-
         assertEquals(NotificationCandidateState.Removed, host.stateOf(message()))
         assertEquals(0, host.rowReads.get())
     }
@@ -65,7 +59,6 @@ class NotificationCandidateGateTest {
     @Test
     fun aConfirmedPendingInviteWithholdsAMessageBeforeItsTimeline() {
         val host = FakeHost(row = row(pending = true), groupPending = { true })
-
         assertEquals(NotificationCandidateState.PendingInvite, host.stateOf(message()))
         assertEquals(emptyList<UInt>(), host.pageLimits)
     }
@@ -74,7 +67,6 @@ class NotificationCandidateGateTest {
     @Test
     fun anUnconfirmablePendingRowStillJudgesAMessage() {
         val host = FakeHost(row = row(pending = true), groupPending = { error("unavailable") })
-
         assertEquals(NotificationCandidateState.Unread, host.stateOf(message()))
         assertEquals(listOf(LATEST, WIDER), host.pageLimits)
     }
@@ -83,7 +75,6 @@ class NotificationCandidateGateTest {
     @Test
     fun aMessageInTheLatestPageNeedsNoWiderRead() {
         val host = FakeHost(row = row(marker = MESSAGE_ID), pages = { listOf(record(MESSAGE_ID, 5uL)) })
-
         assertEquals(NotificationCandidateState.Read, host.stateOf(message()))
         assertEquals(listOf(LATEST), host.pageLimits)
     }
@@ -92,7 +83,6 @@ class NotificationCandidateGateTest {
     @Test
     fun anUnreadableStateIsUnknownAfterTwoAttempts() {
         val host = FakeHost(rowRead = { error("runtime unavailable") })
-
         assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
         assertEquals(2, host.rowReads.get())
     }
@@ -101,7 +91,6 @@ class NotificationCandidateGateTest {
     @Test
     fun anUngovernedUpdateIsWithheldOnlyForAConfirmedPendingInvite() {
         val adminChange = message().copy(trigger = NotificationTriggerFfi.MADE_ADMIN, messageIdHex = null)
-
         assertEquals(NotificationCandidateState.Unread, FakeHost(row = row()).stateOf(adminChange))
         assertEquals(
             NotificationCandidateState.PendingInvite,
@@ -118,7 +107,6 @@ class NotificationCandidateGateTest {
     fun anUngovernedUpdateRingsWhenItsRowCannotBeRead() {
         val host = FakeHost(rowRead = { error("runtime unavailable") })
         val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
-
         assertEquals(NotificationCandidateState.Unread, host.stateOf(reaction))
     }
 
@@ -144,7 +132,6 @@ class NotificationCandidateGateTest {
             messageIdHex: String,
         ) = messageIdHex in removed
 
-        /** The fixed hidden ids, counting the read. */
         override fun hiddenMessageIds(
             accountRef: String,
             groupIdHex: String,
@@ -190,34 +177,21 @@ class NotificationCandidateGateTest {
             hasUnread = false,
         )
 
-    /** One timeline row at [timelineAt]. */
     private fun record(
         id: String,
         timelineAt: ULong,
     ) = requireNotNull(projectedTimelineMessage(timelineAppMessage(id, timelineAt)).projected)
 
-    /** An incoming message notification for the fixture conversation. */
     private fun message() =
-        NotificationUpdateFfi(
+        stateBNotificationUpdate().copy(
             notificationKey = "message:account-a:$GROUP_ID",
             conversationKey = "conversation:account-a:$GROUP_ID",
-            trigger = NotificationTriggerFfi.NEW_MESSAGE,
-            trafficClass = NotificationTrafficClassFfi.STANDARD,
-            accountRef = "account-a",
             accountIdHex = "self",
             groupIdHex = GROUP_ID,
             groupName = "Group",
             isDm = false,
-            isMention = false,
             messageIdHex = MESSAGE_ID,
-            sender = NotificationUserFfi("alice", displayName = "Alice", pictureUrl = null),
-            receiver = NotificationUserFfi("self", displayName = "Me", pictureUrl = null),
             previewText = "hello",
-            reactionEmoji = null,
-            reactedToPreview = null,
-            timestampMs = 1L,
-            isFromSelf = false,
-            sticker = null,
         )
 
     private companion object {

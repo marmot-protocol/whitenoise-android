@@ -40,12 +40,10 @@ import org.robolectric.annotation.GraphicsMode
 class RelayExplanationsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var clicks = 0
 
-    @Test
-    fun postingValueRowHoldShowsExplanation() {
+    @Test fun postingValueRowHoldShowsExplanation() {
         val body = R.string.explanation_relays_posting
         render(body) { explanation ->
             SettingsGroup {
@@ -58,8 +56,7 @@ class RelayExplanationsTest {
         assertEquals(0, clicks)
     }
 
-    @Test
-    fun refreshActionHoldExplainsAndQuickClickRuns() =
+    @Test fun refreshActionHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_relays_refresh) { explanation ->
             SettingsGroup {
                 row("refresh") { rowContext ->
@@ -75,8 +72,7 @@ class RelayExplanationsTest {
             }
         }
 
-    @Test
-    fun relayRowHoldExplainsAndQuickClickRuns() =
+    @Test fun relayRowHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_relays_relay_row) { explanation ->
             SettingsGroup {
                 row("relay") { rowContext ->
@@ -92,8 +88,7 @@ class RelayExplanationsTest {
             }
         }
 
-    @Test
-    fun removeActionHoldExplainsAndQuickClickRuns() =
+    @Test fun removeActionHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_relays_remove) { explanation ->
             SettingsGroup {
                 row("remove") { rowContext ->
@@ -109,15 +104,12 @@ class RelayExplanationsTest {
             }
         }
 
-    @Test
-    fun textButtonHoldExplainsAndQuickClickRuns() =
+    @Test fun textButtonHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_relays_setup_undo) { explanation ->
             TextButton(
                 onClick = { clicks++ },
                 modifier = Modifier.testTag(TAG).explainOnLongPress(Explanation(TITLE, explanation)),
-            ) {
-                Text(TITLE)
-            }
+            ) { Text(TITLE) }
         }
 
     private fun assertHoldThenClick(
@@ -134,7 +126,6 @@ class RelayExplanationsTest {
 
     private fun holdAndAssertSheet(body: Int) {
         composeRule.onNode(hasText(TITLE)).performTouchInput { longClick() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("explanation.body").assertTextEquals(context.getString(body))
         composeRule.onNode(hasText(TITLE) and hasAnyAncestor(hasTestTag("explanation.sheet"))).assertIsDisplayed()
@@ -144,9 +135,7 @@ class RelayExplanationsTest {
         body: Int,
         content: @Composable (explanation: String) -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme { ExplanationHost { Surface { content(context.getString(body)) } } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ExplanationHost { Surface { content(context.getString(body)) } } } }
     }
 
     private companion object {

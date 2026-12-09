@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.contactPicturePng
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Real private editor controls stay reachable with all supported surfaces and large RTL text. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ContactPictureEditorScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -53,21 +54,19 @@ class ContactPictureEditorScreenTest {
         var cropped = 0
         var cleared = 0
         var saved = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ContactPrivateDetailsDialog(
-                    "Maya Chen",
-                    "Maya",
-                    "Local note",
-                    {},
-                    { _, _ -> saved++ },
-                    viewportInsets = WindowInsets(0),
-                    pictureState = ContactPictureEditorState(hasPicture = true),
-                    onPickPicture = { picked++ },
-                    onRepositionPicture = { cropped++ },
-                    onClearPicture = { cleared++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ContactPrivateDetailsDialog(
+                "Maya Chen",
+                "Maya",
+                "Local note",
+                {},
+                { _, _ -> saved++ },
+                viewportInsets = WindowInsets(0),
+                pictureState = ContactPictureEditorState(hasPicture = true),
+                onPickPicture = { picked++ },
+                onRepositionPicture = { cropped++ },
+                onClearPicture = { cleared++ },
+            )
         }
         composeRule.onNodeWithTag("contact_picture.pick").performScrollTo().performClick()
         composeRule.onNodeWithTag("contact_picture.crop").performScrollTo().performClick()
@@ -78,18 +77,16 @@ class ContactPictureEditorScreenTest {
 
     /** Preparation disables conflicting editor mutations and Save until a bounded draft is ready. */
     @Test fun busyPreparationDisablesMutationsAndSave() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ContactPrivateDetailsDialog(
-                    "Maya",
-                    "",
-                    "",
-                    {},
-                    { _, _ -> },
-                    viewportInsets = WindowInsets(0),
-                    pictureState = ContactPictureEditorState(busy = true),
-                )
-            }
+        composeRule.setUiOtherContent {
+            ContactPrivateDetailsDialog(
+                "Maya",
+                "",
+                "",
+                {},
+                { _, _ -> },
+                viewportInsets = WindowInsets(0),
+                pictureState = ContactPictureEditorState(busy = true),
+            )
         }
         composeRule.onNodeWithTag("contact_picture.pick").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("person_profile.private_save").assertIsNotEnabled()
@@ -119,10 +116,7 @@ class ContactPictureEditorScreenTest {
                         { _, _ -> },
                         viewportInsets = WindowInsets(0),
                         pictureState =
-                            ContactPictureEditorState(
-                                hasPicture = picture,
-                                preview = bitmap.takeIf { picture },
-                            ),
+                            ContactPictureEditorState(hasPicture = picture, preview = bitmap.takeIf { picture }),
                     )
                 }
             }

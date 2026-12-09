@@ -15,7 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,33 +32,29 @@ class ChoiceDialogTest {
     val composeRule = createComposeRule()
 
     /** Tapping a choice reports that value exactly once and Cancel only dismisses. */
-    @Test
-    fun dialogReportsSelectionOnceAndCancelOnlyDismisses() {
+    @Test fun dialogReportsSelectionOnceAndCancelOnlyDismisses() {
         val selections = mutableListOf<String>()
         var dismissals = 0
         val shown = mutableStateOf(true)
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (shown.value) {
-                    ChoiceDialog(
-                        title = "Font size",
-                        values = listOf("Small", "Default", "Large"),
-                        selected = "Default",
-                        label = { it },
-                        onDismiss = {
-                            dismissals++
-                            shown.value = false
-                        },
-                        onSelect = {
-                            selections += it
-                            shown.value = false
-                        },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (shown.value) {
+                ChoiceDialog(
+                    title = "Font size",
+                    values = listOf("Small", "Default", "Large"),
+                    selected = "Default",
+                    label = { it },
+                    onDismiss = {
+                        dismissals++
+                        shown.value = false
+                    },
+                    onSelect = {
+                        selections += it
+                        shown.value = false
+                    },
+                )
             }
         }
-
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onAllNodes(isSelectable()).assertCountEquals(3)
         composeRule.onNodeWithText("Default").assertIsSelected()
@@ -86,22 +82,16 @@ class ChoiceDialogTest {
     }
 
     /** Each dialog row exposes one radio target; the decorative radio button adds no second node. */
-    @Test
-    fun dialogRowsCarryOneRadioRoleEach() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseDialogChoiceRow(
-                    title = "Deutsch",
-                    selected = false,
-                    onClick = {},
-                    modifier = Modifier.testTag(ROW),
-                )
-            }
+    @Test fun dialogRowsCarryOneRadioRoleEach() {
+        composeRule.setUiOtherContent {
+            WhiteNoiseDialogChoiceRow(
+                title = "Deutsch",
+                selected = false,
+                onClick = {},
+                modifier = Modifier.testTag(ROW),
+            )
         }
-
-        composeRule
-            .onNodeWithTag(ROW)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        composeRule.onNodeWithTag(ROW).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         composeRule.onAllNodes(isSelectable()).assertCountEquals(1)
     }
 

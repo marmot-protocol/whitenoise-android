@@ -13,24 +13,20 @@ class ImportIdentityPolicyTest {
     private val sampleNpub = "npub1" + "a".repeat(58)
     private val sampleHexPubkey = "0000000000000000000000000000000000000000000000000000000000000001"
 
-    @Test
-    fun publicKeyMapsToDedicatedErrorNotGenericImportFailure() {
+    @Test fun publicKeyMapsToDedicatedErrorNotGenericImportFailure() {
         assertEquals(IdentityEntryInput.Kind.PublicKey, IdentityEntryInput.classify(sampleNpub))
         assertEquals(R.string.sign_in_error_public_key, importIdentityErrorRes(sampleNpub))
     }
 
-    @Test
-    fun invalidKeyStillMapsToInvalidKeyError() {
+    @Test fun invalidKeyStillMapsToInvalidKeyError() {
         assertEquals(R.string.identity_entry_error_invalid_key, importIdentityErrorRes("not-a-key"))
     }
 
-    @Test
-    fun secretKeyFailureStillMapsToImportFailed() {
+    @Test fun secretKeyFailureStillMapsToImportFailed() {
         assertEquals(R.string.identity_entry_error_import_failed, importIdentityErrorRes(sampleNsec))
     }
 
-    @Test
-    fun rawHexPublicKeyBlockedFromDirectImport() {
+    @Test fun rawHexPublicKeyBlockedFromDirectImport() {
         assertEquals(IdentityEntryInput.Kind.Invalid, IdentityEntryInput.classify(sampleHexPubkey))
         assertFalse(permitsDirectIdentityImport(sampleHexPubkey))
         // Encrypted backups are recognized input but never direct-importable:
@@ -38,13 +34,11 @@ class ImportIdentityPolicyTest {
         assertFalse(permitsDirectIdentityImport("ncryptsec1" + "q".repeat(80)))
     }
 
-    @Test
-    fun npubBlockedFromDirectImport() {
+    @Test fun npubBlockedFromDirectImport() {
         assertFalse(permitsDirectIdentityImport(sampleNpub))
     }
 
-    @Test
-    fun nsecPermittedForDirectImport() {
+    @Test fun nsecPermittedForDirectImport() {
         assertTrue(permitsDirectIdentityImport(sampleNsec))
     }
 }

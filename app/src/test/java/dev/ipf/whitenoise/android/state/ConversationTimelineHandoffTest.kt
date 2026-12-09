@@ -21,9 +21,7 @@ class ConversationTimelineHandoffTest {
             val later = handoff.received()
             val waiting = async { captured.await() }
             assertFalse(waiting.isCompleted)
-
             handoff.settled(listOf(first), applied = true)
-
             assertTrue(waiting.await())
             assertFalse(later.isCompleted)
             handoff.close()
@@ -37,9 +35,7 @@ class ConversationTimelineHandoffTest {
             val handoff = ConversationTimelineHandoff()
             val receipts = List(32) { handoff.received() }
             assertTrue(receipts.none { it.isCompleted })
-
             handoff.settled(receipts, applied = true)
-
             assertTrue(receipts.all { it.await() })
             assertNull(handoff.pendingAtForeground())
         }
@@ -57,7 +53,6 @@ class ConversationTimelineHandoffTest {
             old.settled(listOf(pending), applied = true)
             assertFalse(pending.await())
             assertFalse(old.received().await())
-
             val replacement = ConversationTimelineHandoff()
             val current = replacement.received()
             assertFalse(current.isCompleted)

@@ -134,6 +134,7 @@ class ChatRowAvatarResidencyTest {
             assertTrue(ChatRowAvatarPixels.contains(key(2), EDGE))
         }
 
+    /** Rows beyond the decode range take only stored copies, and decode once the viewport comes near them. */
     @Test
     fun aFarRowWithNoStoredCopyDecodesOnlyOnceItNearsTheViewport() =
         runTest {
@@ -159,6 +160,58 @@ class ChatRowAvatarResidencyTest {
             assertEquals((36 until ROWS).toList(), attempts.filter { it >= 36 })
         }
 
+    /** In a sparse list the decode range counts rows, not pictures, so a far picture waits instead of decoding. */
+    @Test
+    fun aFarPictureInASparseListDoesNotDecodeOnOpen() =
+        runTest {
+            val rows = (0 until ROWS).toList()
+            val pictured = setOf(0, 1, ROWS - 1)
+            val windows =
+                MutableStateFlow<ChatRowAvatarWindow<Int>?>(ChatRowAvatarWindow(rows, 0, 3, forward = true))
+            val attempts = mutableListOf<Int>()
+            val decoded = mutableListOf<Int>()
+            residency(
+                windows,
+                attempts,
+                edge = SMALL_EDGE,
+                stored = { false },
+                decoded = decoded,
+                keyOf = { row -> key(row).takeIf { row in pictured } },
+            )
+            runCurrent()
+
+            assertEquals("pictured rows in the viewport decode", listOf(0, 1), decoded.sorted())
+            assertEquals("the far picture is tried once", 1, attempts.count { it == ROWS - 1 })
+            assertTrue("the far picture waits for the viewport", !held(ROWS - 1))
+        }
+
+    /** A deferred row that later decoded is no longer waiting, so after eviction it reads the copy its decode wrote. */
+    @Test
+    fun aDeferredRowThatDecodedReadsItsStoredCopyAfterEviction() =
+        runTest {
+            val rows = (0 until ROWS).toList()
+            val windows =
+                MutableStateFlow<ChatRowAvatarWindow<Int>?>(ChatRowAvatarWindow(rows, 0, 3, forward = true))
+            val attempts = mutableListOf<Int>()
+            val decoded = mutableListOf<Int>()
+            // Rows from 20 on start with no stored copy; a decode writes one, as MDK's decode writes the display copy.
+            residency(windows, attempts, edge = SMALL_EDGE, stored = { it < 20 || it in decoded }, decoded = decoded)
+            runCurrent()
+            windows.value = ChatRowAvatarWindow(rows, 24, 27, forward = true)
+            runCurrent()
+            assertTrue("row 30 decodes near the viewport", 30 in decoded)
+
+            windows.value = ChatRowAvatarWindow(rows, 0, 3, forward = true)
+            runCurrent()
+            ChatRowAvatarPixels.evictStoredAvatars { it == key(30) }
+            windows.value = ChatRowAvatarWindow(rows, 0, 3, forward = false)
+            runCurrent()
+
+            assertTrue("the far row reads its stored copy again", held(30))
+            assertEquals("it decoded only once", 1, decoded.count { it == 30 })
+        }
+
+    /** Once the owner leaves, the worker starts no fill and publishes nothing for it. */
     @Test
     fun theWorkerStopsOnceItsOwnerHasGone() =
         runTest {
@@ -178,6 +231,12 @@ class ChatRowAvatarResidencyTest {
             assertEquals("no pixels are published for a gone owner", emptyList<Int>(), published)
         }
 
+    /**
+     * Runs the residency loop over [windows], recording each row a fill starts for in [attempts]. A row [stored]
+     * reports has a copy in memory or on disk; any other row fills only when its fill may decode, and [decoded]
+     * records those rows. [keyOf] names a row's picture, or null for a row without one.
+     */
+    @Suppress("LongParameterList") // Each test overrides a different part of the fill.
     private fun TestScope.residency(
         windows: MutableStateFlow<ChatRowAvatarWindow<Int>?>,
         attempts: MutableList<Int>,
@@ -185,15 +244,21 @@ class ChatRowAvatarResidencyTest {
         publish: (Int) -> Boolean = { true },
         edge: Int = EDGE,
         stored: (Int) -> Boolean = { true },
+        decoded: MutableList<Int> = mutableListOf(),
+        keyOf: (Int) -> String? = ::key,
         read: suspend (Int) -> Unit = {},
     ) = backgroundScope.launch {
-        keepRowAvatarsResident(windows, edge, owns, ::key) { window, index, key, start ->
+        keepRowAvatarsResident(windows, edge, owns, keyOf) { window, index, key, start ->
             val row = window.rows[index]
             attempts += row
             read(row)
+            val decodes = !stored(row)
             when {
-                !start.mayDecode && !stored(row) -> RowFill.DEFERRED
-                publish(row) && owns() && ChatRowAvatarPixels.put(key, image(edge), edge, start.epoch) -> RowFill.FILLED
+                decodes && !start.mayDecode -> RowFill.DEFERRED
+                publish(row) && owns() && ChatRowAvatarPixels.put(key, image(edge), edge, start.epoch) -> {
+                    if (decodes) decoded += row
+                    RowFill.FILLED
+                }
                 else -> RowFill.MISSING
             }
         }
@@ -201,6 +266,7 @@ class ChatRowAvatarResidencyTest {
 
     private fun key(row: Int) = "${STORED_AVATAR_KEY_PREFIX}acct:row$row@1"
 
+    /** Whether [row]'s picture is in the tier at [SMALL_EDGE], the edge the decode-range tests use. */
     private fun held(row: Int) = ChatRowAvatarPixels.contains(key(row), SMALL_EDGE)
 
     private fun image(edge: Int = EDGE) = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888).asImageBitmap()

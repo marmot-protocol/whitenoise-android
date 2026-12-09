@@ -47,40 +47,34 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h640dp-mdpi")
+@Config(qualifiers = "w360dp-h640dp-mdpi")
 class ConversationRouteFrameStabilityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     /** Samples a cached DM at 60 Hz while late chrome hydration lands near settlement. */
-    @Test
-    fun cachedDmConvergesMonotonicallyWhenFinalFramesHydrateAt60HzInLtr() {
+    @Test fun cachedDmConvergesMonotonicallyWhenFinalFramesHydrateAt60HzInLtr() {
         verifyForwardRoute(LayoutDirection.Ltr, "Cached DM", frameMillis = 16L)
     }
 
     /** Samples an RTL cached group at 90 Hz while late chrome hydration lands. */
-    @Test
-    fun cachedGroupConvergesMonotonicallyWhenFinalFramesHydrateAt90HzInRtl() {
+    @Test fun cachedGroupConvergesMonotonicallyWhenFinalFramesHydrateAt90HzInRtl() {
         verifyForwardRoute(LayoutDirection.Rtl, "Cached group", frameMillis = 11L)
     }
 
     /** Samples a cached DM at 120 Hz to expose single-frame terminal reversals. */
-    @Test
-    fun cachedDmConvergesMonotonicallyWhenFinalFramesHydrateAt120HzInLtr() {
+    @Test fun cachedDmConvergesMonotonicallyWhenFinalFramesHydrateAt120HzInLtr() {
         verifyForwardRoute(LayoutDirection.Ltr, "Cached DM", frameMillis = 8L)
     }
 
     /** A Back interruption continues from the exact current draw-layer position. */
-    @Test
-    fun rapidBackReversalDoesNotSnapReturningChatListLayerAt120Hz() {
+    @Test fun rapidBackReversalDoesNotSnapReturningChatListLayerAt120Hz() {
         val progressBefore =
             ConversationRouteEasing.transform(
                 EIGHT_FORWARD_120_HZ_FRAMES_MILLIS.toFloat() / CONVERSATION_ROUTE_TRANSITION_MILLIS,
             )
         val firstReverseFraction =
-            ConversationRouteEasing.transform(
-                FRAME_120_HZ_MILLIS.toFloat() / CONVERSATION_ROUTE_TRANSITION_MILLIS,
-            )
+            ConversationRouteEasing.transform(FRAME_120_HZ_MILLIS.toFloat() / CONVERSATION_ROUTE_TRANSITION_MILLIS)
         val progressAfter = progressBefore * (1f - firstReverseFraction)
         val sourceBefore =
             conversationRouteLayerTranslation(
@@ -94,24 +88,16 @@ class ConversationRouteFrameStabilityTest {
                 conversationRoute = false,
                 suppressMotion = false,
             )
-
         assertContinuousReversalStep("source", sourceBefore, sourceAfter)
         assertTrue(kotlin.math.abs(sourceAfter) <= CONVERSATION_ROUTE_LAYER_TRAVEL.value)
     }
 
     /** Reduced motion keeps both route layers fully opaque and untranslated. */
-    @Test
-    fun reducedMotionNeverTranslatesOrFadesEitherLayer() {
+    @Test fun reducedMotionNeverTranslatesOrFadesEitherLayer() {
         listOf(0f, 0.5f, 1f).forEach { progress ->
             listOf(false, true).forEach { conversationRoute ->
-                assertEquals(
-                    0f,
-                    conversationRouteLayerTranslation(progress, conversationRoute, suppressMotion = true),
-                )
-                assertEquals(
-                    1f,
-                    conversationRouteLayerAlpha(progress, conversationRoute, suppressMotion = true),
-                )
+                assertEquals(0f, conversationRouteLayerTranslation(progress, conversationRoute, suppressMotion = true))
+                assertEquals(1f, conversationRouteLayerAlpha(progress, conversationRoute, suppressMotion = true))
             }
         }
     }
@@ -135,9 +121,7 @@ class ConversationRouteFrameStabilityTest {
         frameMillis: Long,
     ) {
         val state = SeekableRouteHarnessState()
-        composeRule.setContent {
-            SeekableRouteHarness(state, layoutDirection, destinationLabel)
-        }
+        composeRule.setContent { SeekableRouteHarness(state, layoutDirection, destinationLabel) }
         composeRule.mainClock.autoAdvance = false
         val outgoingBounds = mutableListOf<DpRect>()
         val forward = captureSeekableForwardFrames(state, destinationLabel, outgoingBounds, frameMillis)
@@ -145,7 +129,6 @@ class ConversationRouteFrameStabilityTest {
         assertConverges(forward, "forward destination")
         assertAlphaConverges(forward, conversationRoute = true, label = "forward destination")
         composeRule.onNodeWithTag(DESTINATION_TAG).assertIsDisplayed()
-
         snapSeekableRoute(state, destinationLabel)
         val back = captureSeekableBackFrames(state, frameMillis)
         assertConverges(back, "back destination")
@@ -218,9 +201,7 @@ class ConversationRouteFrameStabilityTest {
                                     .fillMaxSize()
                                     .background(MaterialTheme.colorScheme.surface)
                                     .testTag(DESTINATION_TAG),
-                            ) {
-                                HydratingRouteChrome(hydrationStage, destinationLabel)
-                            }
+                            ) { HydratingRouteChrome(hydrationStage, destinationLabel) }
                         }
                     }
                 }
@@ -272,9 +253,7 @@ class ConversationRouteFrameStabilityTest {
         fractions.forEachIndexed { frame, fraction ->
             if (frame == firstHydrationFrame || frame == secondHydrationFrame) {
                 assertTrue("hydration stage $frame is not a running frame", fraction < 1f)
-                composeRule.runOnUiThread {
-                    state.hydrationStage = if (frame == firstHydrationFrame) 1 else 2
-                }
+                composeRule.runOnUiThread { state.hydrationStage = if (frame == firstHydrationFrame) 1 else 2 }
             }
             seekRoute(state, fraction, destinationLabel)
             captureRouteFrame(samples, outgoingBounds, running = fraction < 1f)
@@ -355,9 +334,7 @@ class ConversationRouteFrameStabilityTest {
         operation: suspend () -> Unit,
     ): Job {
         lateinit var job: Job
-        composeRule.runOnUiThread {
-            job = state.coroutineScope.launch { operation() }
-        }
+        composeRule.runOnUiThread { job = state.coroutineScope.launch { operation() } }
         return job
     }
 

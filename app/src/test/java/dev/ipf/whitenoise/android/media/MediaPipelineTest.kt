@@ -8,156 +8,82 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 
 class MediaPipelineTest {
-    // ---- targetDimensions ---------------------------------------------------
-
+    /** Target dimensions shrink the long edge into the box, keep the aspect and report 0x0 for a failed decode. */
     @Test
-    fun targetDimensions_withinMax_returnsSource() {
-        // Inside the box on both axes — no upscaling.
-        assertEquals(800 to 600, MediaPipeline.targetDimensions(800, 600, maxEdgePx = 1920))
+    fun targetDimensions_scalesLongEdgeIntoTheBoxPreservingAspect() {
+        listOf(
+            Triple(800, 600, 1920) to (800 to 600),
+            Triple(1920, 1920, 1920) to (1920 to 1920),
+            Triple(4000, 3000, 1920) to (1920 to 1440),
+            Triple(3024, 4032, 1920) to (1440 to 1920),
+            // The short edge is coerced to at least one pixel.
+            Triple(19200, 10, 1920) to (1920 to 1),
+            // (0, 0) is the decode-failure sentinel.
+            Triple(0, 100, 1920) to (0 to 0),
+            Triple(100, 0, 1920) to (0 to 0),
+            Triple(-1, 100, 1920) to (0 to 0),
+            Triple(100, 100, 0) to (0 to 0),
+        ).forEach { (input, expected) ->
+            val (w, h, max) = input
+            assertEquals("$input", expected, MediaPipeline.targetDimensions(w, h, maxEdgePx = max))
+        }
     }
 
+    /** The sample size is the largest power of two that keeps the decode at least as large as the target. */
     @Test
-    fun targetDimensions_squareAtBoundary_returnsSource() {
-        // Exact match on longest edge — still no-op.
-        assertEquals(1920 to 1920, MediaPipeline.targetDimensions(1920, 1920, maxEdgePx = 1920))
+    fun inSampleSize_isThePowerOfTwoThatKeepsTheDecodeAtLeastTheTarget() {
+        listOf(
+            listOf(800, 600, 1000, 1000) to 1,
+            listOf(800, 600, 800, 600) to 1,
+            listOf(4000, 3000, 1920, 1440) to 2,
+            listOf(8000, 6000, 1920, 1440) to 4,
+            // A non-positive target must not loop forever.
+            listOf(1000, 1000, 0, 0) to 1,
+        ).forEach { (input, expected) ->
+            assertEquals("$input", expected, MediaPipeline.computeInSampleSize(input[0], input[1], input[2], input[3]))
+        }
     }
 
+    /** Converting to JPEG swaps only the final real extension and gives blank names a default. */
     @Test
-    fun targetDimensions_landscape_scalesPreservingAspect() {
-        // 4000x3000 (4:3 landscape) → 1920x1440. Width is the long edge.
-        assertEquals(1920 to 1440, MediaPipeline.targetDimensions(4000, 3000, maxEdgePx = 1920))
+    fun swapExtensionToJpg_replacesOnlyTheLastRealExtension() {
+        mapOf(
+            "photo.png" to "photo.jpg",
+            "img.HEIC" to "img.jpg",
+            "scan.webp" to "scan.jpg",
+            "photo" to "photo.jpg",
+            // Overwriting a leading-dot name would produce a hidden ".jpg".
+            ".env" to ".env.jpg",
+            "my.photo.from.2026.png" to "my.photo.from.2026.jpg",
+            "" to "image.jpg",
+            "   " to "image.jpg",
+        ).forEach { (input, expected) -> assertEquals(input, expected, MediaPipeline.swapExtensionToJpg(input)) }
     }
 
+    /** Remote filenames lose any path components and fall back to a default name when nothing usable remains. */
     @Test
-    fun targetDimensions_portrait_scalesPreservingAspect() {
-        // 3024x4032 iPhone-portrait → height is the long edge.
-        val (w, h) = MediaPipeline.targetDimensions(3024, 4032, maxEdgePx = 1920)
-        assertEquals(1920, h)
-        // 3024 * (1920 / 4032) = 1440
-        assertEquals(1440, w)
-    }
-
-    @Test
-    fun targetDimensions_extremeAspectRatio_coercesShortEdgeToAtLeastOne() {
-        // 19200x10 → long edge scaled to 1920, short edge would round to 1.
-        val (w, h) = MediaPipeline.targetDimensions(19200, 10, maxEdgePx = 1920)
-        assertEquals(1920, w)
-        assertEquals(1, h)
-    }
-
-    @Test
-    fun targetDimensions_zeroOrNegativeInput_returnsZeros() {
-        // Sentinel for "give up" — caller treats (0, 0) as decode failure.
-        assertEquals(0 to 0, MediaPipeline.targetDimensions(0, 100, maxEdgePx = 1920))
-        assertEquals(0 to 0, MediaPipeline.targetDimensions(100, 0, maxEdgePx = 1920))
-        assertEquals(0 to 0, MediaPipeline.targetDimensions(-1, 100, maxEdgePx = 1920))
-        assertEquals(0 to 0, MediaPipeline.targetDimensions(100, 100, maxEdgePx = 0))
-    }
-
-    // ---- computeInSampleSize ------------------------------------------------
-
-    @Test
-    fun inSampleSize_neverBelowOne() {
-        assertEquals(1, MediaPipeline.computeInSampleSize(800, 600, 1000, 1000))
-        assertEquals(1, MediaPipeline.computeInSampleSize(800, 600, 800, 600))
-    }
-
-    @Test
-    fun inSampleSize_powersOfTwo() {
-        // 4000x3000 source, target 1920x1440 → sampleSize = 2 keeps decoded
-        // ≥ target on both axes (2000x1500 ≥ 1920x1440); next step would
-        // underflow on the height.
-        assertEquals(2, MediaPipeline.computeInSampleSize(4000, 3000, 1920, 1440))
-        // 8000x6000 → sampleSize = 4 (2000x1500 still ≥ target, 1000x750 < target)
-        assertEquals(4, MediaPipeline.computeInSampleSize(8000, 6000, 1920, 1440))
-    }
-
-    @Test
-    fun inSampleSize_oneWhenTargetNonPositive() {
-        // Defensive — caller shouldn't pass zero, but the function shouldn't loop forever if it does.
-        assertEquals(1, MediaPipeline.computeInSampleSize(1000, 1000, 0, 0))
-    }
-
-    // ---- swapExtensionToJpg -------------------------------------------------
-
-    @Test
-    fun swapExtension_replacesExistingExtension() {
-        assertEquals("photo.jpg", MediaPipeline.swapExtensionToJpg("photo.png"))
-        assertEquals("img.jpg", MediaPipeline.swapExtensionToJpg("img.HEIC"))
-        assertEquals("scan.jpg", MediaPipeline.swapExtensionToJpg("scan.webp"))
-    }
-
-    @Test
-    fun swapExtension_appendsWhenNoExtension() {
-        assertEquals("photo.jpg", MediaPipeline.swapExtensionToJpg("photo"))
-    }
-
-    @Test
-    fun swapExtension_appendsWhenLeadingDot() {
-        // ".env"-style names — overwriting would produce ".jpg", a hidden file.
-        assertEquals(".env.jpg", MediaPipeline.swapExtensionToJpg(".env"))
-    }
-
-    @Test
-    fun swapExtension_preservesPathBeforeDot() {
-        // Multiple dots — only the last one is the extension.
-        assertEquals("my.photo.from.2026.jpg", MediaPipeline.swapExtensionToJpg("my.photo.from.2026.png"))
-    }
-
-    @Test
-    fun swapExtension_blankInputFallsBackToImageJpg() {
-        assertEquals("image.jpg", MediaPipeline.swapExtensionToJpg(""))
-        assertEquals("image.jpg", MediaPipeline.swapExtensionToJpg("   "))
-    }
-
-    // ---- safeDisplayName (remote-supplied filename hardening) ----------------
-
-    @Test
-    fun safeDisplayName_keepsPlainBasename() {
-        assertEquals("photo.jpg", MediaPipeline.safeDisplayName("photo.jpg"))
-    }
-
-    @Test
-    fun safeDisplayName_stripsUnixPathTraversal() {
-        // A malicious imeta filename must not escape the target directory.
-        assertEquals("evil.jpg", MediaPipeline.safeDisplayName("../../../databases/evil.jpg"))
-    }
-
-    @Test
-    fun safeDisplayName_stripsWindowsAndMixedSeparators() {
-        assertEquals("x.jpg", MediaPipeline.safeDisplayName("..\\..\\x.jpg"))
-        assertEquals("x.jpg", MediaPipeline.safeDisplayName("a/b\\c/x.jpg"))
-    }
-
-    @Test
-    fun safeDisplayName_dotAndDotDotAndBlankFallBack() {
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName(""))
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName("   "))
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName("."))
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName(".."))
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName("foo/.."))
-    }
-
-    @Test
-    fun safeDisplayName_stripsControlCharacters() {
-        assertEquals("photo.jpg", MediaPipeline.safeDisplayName("pho\u0000to.jpg"))
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName("\u0000\u001F\u007F"))
-    }
-
-    @Test
-    fun safeDisplayName_stripsBidiAndInvisibleFormatCharacters() {
-        // Right-to-left override would display "invoice\u202Efdp.apk" as "invoicekpa.pdf".
-        assertEquals("invoicefdp.apk", MediaPipeline.safeDisplayName("invoice\u202Efdp.apk"))
-        assertEquals("report.pdf", MediaPipeline.safeDisplayName("\u2066report\u2069.pdf"))
-        assertEquals("ab.txt", MediaPipeline.safeDisplayName("a\u200Bb\uFEFF.txt"))
-        assertEquals("image.jpg", MediaPipeline.safeDisplayName("\u200B.\u200B."))
+    fun safeDisplayName_hardensRemoteSuppliedFilenames() {
+        mapOf(
+            "photo.jpg" to "photo.jpg",
+            // A malicious imeta filename must not escape the target directory.
+            "../../../databases/evil.jpg" to "evil.jpg",
+            "..\\..\\x.jpg" to "x.jpg",
+            "a/b\\c/x.jpg" to "x.jpg",
+            "" to "image.jpg",
+            "   " to "image.jpg",
+            "." to "image.jpg",
+            ".." to "image.jpg",
+            "foo/.." to "image.jpg",
+            "pho\u0000to.jpg" to "photo.jpg",
+            "\u0000\u001F\u007F" to "image.jpg",
+            // Right-to-left override would display "invoice\u202Efdp.apk" as "invoicekpa.pdf".
+            "invoice\u202Efdp.apk" to "invoicefdp.apk",
+            "\u2066report\u2069.pdf" to "report.pdf",
+            "a\u200Bb\uFEFF.txt" to "ab.txt",
+            "\u200B.\u200B." to "image.jpg",
+        ).forEach { (input, expected) -> assertEquals(input, expected, MediaPipeline.safeDisplayName(input)) }
         assertEquals("file", MediaPipeline.safeDisplayName("\u202E\u2066", "file"))
-    }
-
-    @Test
-    fun safeDisplayName_clampsLongNamesAndPreservesExtension() {
         val sanitized = MediaPipeline.safeDisplayName("a".repeat(240) + ".jpeg")
-
         assertEquals(120, sanitized.length)
         assertEquals(".jpeg", sanitized.takeLast(5))
     }
@@ -165,14 +91,12 @@ class MediaPipelineTest {
     @Test
     fun jpegExifOrientation_readsBigEndianOrientationTag() {
         val jpeg = minimalJpegWith(exifOrientationSegment(MediaPipeline.EXIF_ORIENTATION_ROTATE_90))
-
         assertEquals(MediaPipeline.EXIF_ORIENTATION_ROTATE_90, MediaPipeline.jpegExifOrientation(jpeg))
     }
 
     @Test
     fun jpegExifOrientation_readsLittleEndianOrientationTag() {
         val jpeg = minimalJpegWith(exifOrientationSegment(MediaPipeline.EXIF_ORIENTATION_ROTATE_270, littleEndian = true))
-
         assertEquals(MediaPipeline.EXIF_ORIENTATION_ROTATE_270, MediaPipeline.jpegExifOrientation(jpeg))
     }
 
@@ -184,7 +108,6 @@ class MediaPipelineTest {
         val prefixOnly =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
                 exifOrientationSegment(MediaPipeline.EXIF_ORIENTATION_ROTATE_90)
-
         assertEquals(MediaPipeline.EXIF_ORIENTATION_ROTATE_90, MediaPipeline.jpegExifOrientation(prefixOnly))
     }
 
@@ -222,9 +145,7 @@ class MediaPipelineTest {
                 jpegSegment(0xdb, byteArrayOf(1, 2, 3)) +
                 jpegSegment(0xda, byteArrayOf(0, 1, 2, 3)) +
                 scan
-
         val stripped = MediaPipeline.stripOriginalImageMetadata(jpeg)!!
-
         assertTrue(stripped.startsWithSubsequence(byteArrayOf(0xff.toByte(), 0xd8.toByte())))
         assertFalse(stripped.containsAscii("Exif"))
         assertFalse(stripped.containsAscii("camera comment"))
@@ -235,9 +156,7 @@ class MediaPipelineTest {
     @Test
     fun originalGifStripDropsCommentsWhileKeepingFramesAndLooping() {
         val gif = animatedGifWithMetadata()
-
         val stripped = MediaPipeline.stripOriginalImageMetadata(gif)!!
-
         assertTrue(MediaPipeline.isGif(stripped))
         assertFalse(stripped.containsAscii("private comment"))
         assertTrue(stripped.containsAscii("NETSCAPE2.0"))
@@ -252,11 +171,8 @@ class MediaPipelineTest {
             assertFalse(gif.containsAscii("private comment"))
             assertTrue(gif.containsAscii("NETSCAPE2.0"))
             assertEquals(2, gif.count { it == 0x2c.toByte() })
-
             val (webp, firstFrame, secondFrame) = animatedWebpWithMetadata()
-
             val sanitizedWebp = MediaPipeline.sanitizeAnimatedImageMetadata(webp)!!
-
             assertFalse(sanitizedWebp.containsAscii("gps"))
             assertFalse(sanitizedWebp.containsAscii("private xmp"))
             assertFalse(sanitizedWebp.containsAscii("private profile"))
@@ -334,9 +250,7 @@ class MediaPipelineTest {
                 jpegSegment(0xda, byteArrayOf(4, 5, 6, 7)) +
                 scan2 +
                 trailingMetadata
-
         val stripped = MediaPipeline.stripOriginalImageMetadata(jpeg)!!
-
         assertFalse(stripped.containsAscii("progressive gps"))
         assertFalse(stripped.containsAscii("trailing gps"))
         assertTrue(stripped.containsSubsequence(scan1))
@@ -353,9 +267,7 @@ class MediaPipelineTest {
                 pngChunk("eXIf", "camera".encodeToByteArray()) +
                 pngChunk("IDAT", idatPayload) +
                 pngChunk("IEND", ByteArray(0))
-
         val stripped = MediaPipeline.stripOriginalImageMetadata(png)!!
-
         assertFalse(stripped.containsAscii("GPS=secret"))
         assertFalse(stripped.containsAscii("camera"))
         assertTrue(stripped.containsAscii("IHDR"))
@@ -375,9 +287,7 @@ class MediaPipelineTest {
                 webpChunk("ICCP", "device profile".encodeToByteArray()) +
                 webpChunk("VP8 ", vp8Payload)
         val webp = "RIFF".encodeToByteArray() + u32le(webpPayload.size) + webpPayload
-
         val stripped = MediaPipeline.stripOriginalImageMetadata(webp)!!
-
         assertFalse(stripped.containsAscii("gps"))
         assertFalse(stripped.containsAscii("xmp"))
         assertFalse(stripped.containsAscii("device profile"))
@@ -509,15 +419,7 @@ class MediaPipelineTest {
     private fun animatedGifWithMetadata(): ByteArray {
         val headerAndScreen =
             "GIF89a".encodeToByteArray() +
-                byteArrayOf(
-                    0x01,
-                    0x00,
-                    0x01,
-                    0x00,
-                    0x80.toByte(),
-                    0x00,
-                    0x00,
-                )
+                byteArrayOf(0x01, 0x00, 0x01, 0x00, 0x80.toByte(), 0x00, 0x00)
         val globalColors = byteArrayOf(0, 0, 0, 0xff.toByte(), 0xff.toByte(), 0xff.toByte())
         val loop =
             byteArrayOf(0x21, 0xff.toByte(), 0x0b) +
@@ -526,24 +428,7 @@ class MediaPipelineTest {
         val commentBytes = "private comment".encodeToByteArray()
         val comment = byteArrayOf(0x21, 0xfe.toByte(), commentBytes.size.toByte()) + commentBytes + byteArrayOf(0)
         val graphicsControl = byteArrayOf(0x21, 0xf9.toByte(), 0x04, 0, 1, 0, 0, 0)
-        val frame =
-            byteArrayOf(
-                0x2c,
-                0,
-                0,
-                0,
-                0,
-                1,
-                0,
-                1,
-                0,
-                0,
-                2,
-                2,
-                0x4c,
-                0x01,
-                0,
-            )
+        val frame = byteArrayOf(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x4c, 0x01, 0)
         return headerAndScreen +
             globalColors +
             loop +
@@ -681,7 +566,6 @@ class MediaPipelineTest {
                 "WEBP".encodeToByteArray() +
                 "VP8 ".encodeToByteArray() +
                 byteArrayOf(0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0x7f)
-
         assertFalse(MediaPipeline.hasWebpAnimChunk(craftedWebp))
     }
 

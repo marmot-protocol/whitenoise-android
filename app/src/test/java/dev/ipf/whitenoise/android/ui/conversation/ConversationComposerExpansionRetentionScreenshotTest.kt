@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +20,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties.EditableText
@@ -44,14 +42,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.dropbox.differ.SimpleImageComparator
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.MarmotKitException
@@ -86,6 +82,10 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerOverlayBackRe
 import dev.ipf.whitenoise.android.ui.conversation.messages.composerSendDestinationTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -93,37 +93,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 import kotlin.math.abs
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 @Suppress("LargeClass") // Production-route screenshot cases share one deterministic app/controller fixture.
-class ConversationComposerExpansionRetentionScreenshotTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val controllers = mutableListOf<ConversationController>()
-    private val originalTimeZone = TimeZone.getDefault()
 
-    /** Pins the default time zone to UTC so message timestamps and date buckets are deterministic. */
-    @Before
-    fun pinMessageTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule()
 
     /** A live drag uses its compact minimum; cancellation keeps the original retained owner unchanged. */
-    @Test
-    fun heldDragCanCrossTheLegacyManualMinimumWithoutPublishingIt() {
+    @Test fun heldDragCanCrossTheLegacyManualMinimumWithoutPublishingIt() {
         val owner = appState()
         val full = RetainedComposerExpansion(RetainedComposerExpansionMode.FullScreen, null)
         owner.composerExpansionStateRetention.update(
@@ -175,8 +161,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
      * the border anywhere but could not leave it there. The capture is the settled composer, which is
      * the only thing a screenshot can show about a gesture that has already ended.
      */
-    @Test
-    fun releasedDragKeepsItsOwnHeightOnTheProductionRoute() {
+    @Test fun releasedDragKeepsItsOwnHeightOnTheProductionRoute() {
         val draftStore = DraftStore(InMemoryDraftPersistence())
         val appState = appState(draftStore)
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(longDraft("free resize")))
@@ -211,12 +196,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         )
     }
 
-    /** Releases all production fixture owners after the test, including failed assertion paths. */
-    @After
-    fun releaseControllers() {
-        controllers.forEach { it.onCleared() }
-        TimeZone.setDefault(originalTimeZone)
-    }
+    @After fun releaseControllers() = controllers.forEach { it.onCleared() }
 
     /**
      * Exercises the low-level composer owner contract across route disposal,
@@ -226,12 +206,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
     @Test
     fun expandedDraftSurvivesReentryAndRemainsIsolatedByConversationAndAccount() {
         val appState = appState()
-        appState.composerExpansionStateRetention.update(
-            ACCOUNT_A,
-            GROUP_A,
-            manualPreference(240f),
-            draftGeneration = appState.composerDraftGeneration(ACCOUNT_A, GROUP_A),
-        )
+        appState.retainManualExpansion()
         var route by mutableStateOf(Route(ACCOUNT_A, GROUP_A))
         var overlayCallback: OnBackInvokedCallback? = null
         val overlayRegistrar =
@@ -293,7 +268,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         composeRule.runOnIdle { checkNotNull(overlayCallback).onBackInvoked() }
         editor.assertIsNotFocused()
         assertTrue("focused Back should retain manual height", kotlin.math.abs(composerHeight() - manualHeight) <= 1f)
-
         pressBack()
         composeRule.onNodeWithTag(COMPOSER).assertDoesNotExist()
         composeRule.onNodeWithTag(CHAT_LIST).assertExists()
@@ -303,13 +277,10 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
         assertTrue("refocusing should retain manual height", kotlin.math.abs(composerHeight() - manualHeight) <= 1f)
         composeRule.runOnIdle { checkNotNull(overlayCallback).onBackInvoked() }
-
         composeRule.runOnIdle { route = Route(ACCOUNT_A, GROUP_B) }
         assertTrue("another conversation should stay automatic", composerHeight() > manualHeight + 64f)
-
         composeRule.runOnIdle { route = Route(ACCOUNT_B, GROUP_A) }
         assertTrue("another account should stay automatic", composerHeight() > manualHeight + 64f)
-
         composeRule.runOnIdle { route = Route(ACCOUNT_A, GROUP_A) }
         performAccessibleResizeAction()
         assertResizeHandleToggleLabel(R.string.composer_collapse)
@@ -318,7 +289,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         assertResizeHandleToggleLabel(R.string.composer_collapse)
         pressBack()
         composeRule.onNodeWithTag(COMPOSER).assertDoesNotExist()
-
         composeRule.runOnIdle { route = Route(ACCOUNT_A, GROUP_A) }
         awaitResizeHandleAfterReentry()
         assertResizeHandleToggleLabel(R.string.composer_collapse)
@@ -330,18 +300,12 @@ class ConversationComposerExpansionRetentionScreenshotTest {
      * A real conversation route must preserve manual geometry when Back first
      * dismisses focus and then disposes/recreates the destination.
      */
-    @Test
-    fun productionConversationRetainsManualHeightAcrossFocusBackAndReentry() {
+    @Test fun productionConversationRetainsManualHeightAcrossFocusBackAndReentry() {
         val draftStore = DraftStore(InMemoryDraftPersistence())
         val appState = appState(draftStore)
         val draft = longDraft("production route")
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(draft))
-        appState.composerExpansionStateRetention.update(
-            ACCOUNT_A,
-            GROUP_A,
-            manualPreference(240f),
-            draftGeneration = appState.composerDraftGeneration(ACCOUNT_A, GROUP_A),
-        )
+        appState.retainManualExpansion()
         val fixture = productionConversation(appState, ACCOUNT_A, GROUP_A)
         var conversationVisible by mutableStateOf(true)
         composeRule.setContent {
@@ -364,9 +328,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         val editor = composeRule.onNode(hasSetTextAction())
         editor.performClick()
         editor.assertIsFocused()
-
         pressBack()
-
         editor.assertIsNotFocused()
         assertTrue(
             "focus Back must not collapse explicit geometry",
@@ -375,9 +337,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         pressBack()
         composeRule.onNodeWithTag(CHAT_LIST).assertExists()
         composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).assertDoesNotExist()
-
         composeRule.runOnIdle { conversationVisible = true }
-
         awaitResizeHandleAfterReentry()
         assertManualRouteReentry(appState, draft, retainedHeight)
         composeRule.onRoot().captureRoboImage(
@@ -389,17 +349,11 @@ class ConversationComposerExpansionRetentionScreenshotTest {
      * Saved-state recreation restores only geometry, then a production screen
      * joins it with the separately restored MDK-owned draft.
      */
-    @Test
-    fun savedGeometryAndAuthoritativeDraftRenderTogetherAfterOwnerRecreation() {
+    @Test fun savedGeometryAndAuthoritativeDraftRenderTogetherAfterOwnerRecreation() {
         val savedState = SavedStateHandle()
         val firstState = appState()
         val firstHolder = MainShellStateHolder(firstState, savedState)
-        firstState.composerExpansionStateRetention.update(
-            ACCOUNT_A,
-            GROUP_A,
-            manualPreference(240f),
-            draftGeneration = firstState.composerDraftGeneration(ACCOUNT_A, GROUP_A),
-        )
+        firstState.retainManualExpansion()
         val savedGeometry = checkNotNull(savedState.get<android.os.Bundle>(SAVED_EXPANSION_KEY))
         firstHolder.release()
 
@@ -413,7 +367,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         val restoredDraft = longDraft("restored independently from MDK")
         restoredDraftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(restoredDraft))
         val fixture = productionConversation(restoredState, ACCOUNT_A, GROUP_A)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 ConversationScreen(
@@ -425,7 +378,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-
         awaitResizeHandleAfterReentry()
         composeRule.onNodeWithText(restoredDraft).assertExists()
         val restoredPillHeight = productionComposerPillContentHeight()
@@ -446,20 +398,14 @@ class ConversationComposerExpansionRetentionScreenshotTest {
      * A definite publisher failure after optimistic acceptance restores both
      * the draft field and its exact expansion on the still-mounted screen.
      */
-    @Test
-    fun productionSendFailureRestoresDraftAndGeometryOnTheMountedRoute() {
+    @Test fun productionSendFailureRestoresDraftAndGeometryOnTheMountedRoute() {
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseFailure = CompletableDeferred<Unit>()
         val draftStore = DraftStore(InMemoryDraftPersistence())
         val appState = appState(draftStore)
         val draft = longDraft("terminal failure")
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(draft))
-        appState.composerExpansionStateRetention.update(
-            ACCOUNT_A,
-            GROUP_A,
-            manualPreference(240f),
-            draftGeneration = appState.composerDraftGeneration(ACCOUNT_A, GROUP_A),
-        )
+        appState.retainManualExpansion()
         val fixture =
             productionConversation(appState, ACCOUNT_A, GROUP_A) { _, _, _, _ ->
                 publisherStarted.complete(Unit)
@@ -468,19 +414,15 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             }
         showProductionConversation(appState, fixture)
         val retainedHeight = productionComposerPillContentHeight()
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         awaitConversationCondition(timeoutMs = 5_000) { publisherStarted.isCompleted }
-
         assertEquals("", productionComposerText())
         assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_A, GROUP_A))
-
         releaseFailure.complete(Unit)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             productionComposerText() == draft &&
                 appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_A, GROUP_A) != null
         }
-
         assertEquals(draft, productionComposerText())
         assertEquals(
             manualPreference(240f),
@@ -501,7 +443,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
     @Test
     @Suppress("LongMethod")
     fun acceptedSendStaysVisibleWhenBottomInputGrowsNextFrame() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseSuccess = CompletableDeferred<Unit>()
         val draftStore = DraftStore(InMemoryDraftPersistence())
@@ -528,7 +469,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             .onNodeWithTag(messageBubbleRowTestTag(seededPreview.messageIdHex), useUnmergedTree = true)
             .assertIsDisplayed()
         val compactComposerHeight = productionComposerPillContentHeight()
-
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
@@ -543,16 +483,10 @@ class ConversationComposerExpansionRetentionScreenshotTest {
                         .record.messageIdHex
                 }
             composeRule.runOnUiThread {
-                appState.composerExpansionStateRetention.update(
-                    ACCOUNT_A,
-                    DICTATION_GROUP,
-                    manualPreference(240f),
-                    draftGeneration = appState.composerDraftGeneration(ACCOUNT_A, DICTATION_GROUP),
-                )
+                appState.retainManualExpansion(DICTATION_GROUP)
             }
             repeat(30) { composeRule.mainClock.advanceTimeByFrame() }
             composeRule.waitForIdle()
-
             assertTrue(
                 "the synthetic post-send input must grow after the optimistic row is published",
                 productionComposerPillContentHeight() > compactComposerHeight + 100f,
@@ -576,7 +510,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             composeRule.mainClock.autoAdvance = true
             releaseSuccess.complete(Unit)
         }
-
         composeRule.waitUntil(timeoutMillis = 5_000) {
             fixture.controller.timeline.any { message ->
                 message.record.messageIdHex == CONFIRMED_MESSAGE_ID && message.status == MessageStatus.Sent
@@ -585,12 +518,10 @@ class ConversationComposerExpansionRetentionScreenshotTest {
     }
 
     /** The shipped route must animate the retained viewport, not only a fixed leaf target. */
-    @Test
-    fun expandedAcceptedSendCollapsesGraduallyAndPreservesTheNextDraft() = acceptedSendTrajectory(expanded = true)
+    @Test fun expandedAcceptedSendCollapsesGraduallyAndPreservesTheNextDraft() = acceptedSendTrajectory(expanded = true)
 
     /** A short accepted send flies upward once and lands exactly on its measured bubble frame. */
-    @Test
-    fun shortAcceptedSendHasOneUpwardTrajectoryAndAnExactLanding() = acceptedSendTrajectory(expanded = false)
+    @Test fun shortAcceptedSendHasOneUpwardTrajectoryAndAnExactLanding() = acceptedSendTrajectory(expanded = false)
 
     /** A short right-to-left send at 2x font scale still flies upward once, without reversing. */
     @Test
@@ -611,12 +542,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         val nextDraft = "The next draft stays editable."
         draftStore.set(ACCOUNT_A, DICTATION_GROUP, TextFieldValue(sentDraft))
         if (expanded) {
-            appState.composerExpansionStateRetention.update(
-                ACCOUNT_A,
-                DICTATION_GROUP,
-                manualPreference(240f),
-                draftGeneration = appState.composerDraftGeneration(ACCOUNT_A, DICTATION_GROUP),
-            )
+            appState.retainManualExpansion(DICTATION_GROUP)
         }
         // A normal fully read chat-list open includes its cached projection. The
         // matching authoritative upsert below keeps this peer after sending.
@@ -657,37 +583,32 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         var observedMotion: ComposerSendMotion? = null
         val routeSurface = ConversationSurfaceState()
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(fontScale = if (rtl) 2f else 1f) {
-                    ConversationScreen(
-                        appState = appState,
-                        chat = fixture.chat,
-                        controller = fixture.controller,
-                        onBack = {},
-                        surfaceState = routeSurface,
-                        // This existing composable slot is invoked inside the real header/host.
-                        // Observe its presentation owner without adding UI or a production test hook.
-                        playbackTransport = {
-                            val motion = LocalComposerSendMotion.current
-                            SideEffect { observedMotion = motion }
-                        },
-                    )
-                }
+            ShotsTheme(fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                ConversationScreen(
+                    appState = appState,
+                    chat = fixture.chat,
+                    controller = fixture.controller,
+                    onBack = {},
+                    surfaceState = routeSurface,
+                    // This existing composable slot is invoked inside the real header/host.
+                    // Observe its presentation owner without adding UI or a production test hook.
+                    playbackTransport = {
+                        val motion = LocalComposerSendMotion.current
+                        SideEffect { observedMotion = motion }
+                    },
+                )
             }
         }
         composeRule.waitForIdle()
         // Initial transcript admission commits after a real draw, then a queued frame.
         // Keep auto advancement enabled until that normal route gate has settled.
-        composeRule.onRoot().captureToImage()
+        composeRule.drawFrame()
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Ready when you are.").assertIsDisplayed()
         composeRule
             .onNodeWithTag(messageBubbleRowTestTag(peerRecord.messageIdHex), useUnmergedTree = true)
             .assertIsDisplayed()
-        composeRule.onRoot().captureToImage()
+        composeRule.drawFrame()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
@@ -893,7 +814,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             else -> "Ready to fly."
         }
 
-    /** Names a trajectory case for its snapshot and diagnostic files: expanded, short_rtl_large or short. */
     private fun trajectoryCaseName(
         expanded: Boolean,
         rtl: Boolean,
@@ -955,7 +875,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         source: ComposerSendSource?,
         rows: MutableList<String>,
     ) {
-        composeRule.onRoot().captureToImage()
+        composeRule.drawFrame()
         val canonical =
             composeRule
                 .onAllNodesWithTag(
@@ -1093,7 +1013,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         assertEquals(message, expected.bottom, actual.bottom, 1f)
     }
 
-    /** Writes the sampled flight geometry as a JSON array under build/ for offline inspection. */
     private fun writeTrajectory(
         name: String,
         frames: List<ComposerSendFlightGeometry>,
@@ -1112,8 +1031,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
      * A durable callback from an older accepted send cannot delete text or
      * full-screen geometry created while that publish was in flight.
      */
-    @Test
-    fun lateProductionSendSuccessCannotClearANewerDraftOrExpansion() {
+    @Test fun lateProductionSendSuccessCannotClearANewerDraftOrExpansion() {
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseSuccess = CompletableDeferred<Unit>()
         val draftStore = DraftStore(InMemoryDraftPersistence())
@@ -1121,12 +1039,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         val sentDraft = longDraft("accepted send")
         val newerDraft = longDraft("newer generation")
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(sentDraft))
-        appState.composerExpansionStateRetention.update(
-            ACCOUNT_A,
-            GROUP_A,
-            manualPreference(240f),
-            draftGeneration = appState.composerDraftGeneration(ACCOUNT_A, GROUP_A),
-        )
+        appState.retainManualExpansion()
         val fixture =
             productionConversation(appState, ACCOUNT_A, GROUP_A) { _, _, _, _ ->
                 publisherStarted.complete(Unit)
@@ -1134,14 +1047,12 @@ class ConversationComposerExpansionRetentionScreenshotTest {
                 successfulSendSummary()
             }
         showProductionConversation(appState, fixture)
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         awaitConversationCondition(timeoutMs = 5_000) { publisherStarted.isCompleted }
         composeRule.onNode(hasSetTextAction()).performTextReplacement(newerDraft)
         composeRule.waitForIdle()
         performAccessibleResizeAction()
         assertResizeHandleToggleLabel(R.string.composer_collapse)
-
         releaseSuccess.complete(Unit)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             fixture.controller.timeline.any { message ->
@@ -1150,7 +1061,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
                     message.status == MessageStatus.Sent
             }
         }
-
         assertEquals(newerDraft, productionComposerText())
         assertEquals(
             RetainedComposerExpansion(RetainedComposerExpansionMode.FullScreen, manualHeightDp = null),
@@ -1159,7 +1069,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         assertResizeHandleToggleLabel(R.string.composer_collapse)
     }
 
-    /** Dispatches through the activity so the production BackHandler chain runs. */
     private fun pressBack() {
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
@@ -1168,10 +1077,8 @@ class ConversationComposerExpansionRetentionScreenshotTest {
     /** Pointer input targets the border so taps never reposition the editor caret. */
     private fun resizeGesture() = composeRule.onNodeWithTag(COMPOSER_RESIZE_GESTURE_TAG, useUnmergedTree = true)
 
-    /** Returns the accessible resize action exposed by the composer pill. */
     private fun resizeHandle() = composeRule.onNodeWithContentDescription(context.getString(R.string.composer_resize))
 
-    /** Invokes the named resize path retained for accessibility services. */
     private fun performAccessibleResizeAction() {
         val action =
             resizeHandle()
@@ -1181,7 +1088,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         composeRule.runOnUiThread { check(action.action()) }
     }
 
-    /** Verifies the localized custom action exposed by the visible resize handle. */
     private fun assertResizeHandleToggleLabel(labelRes: Int) {
         val label =
             resizeHandle()
@@ -1192,7 +1098,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         assertEquals(context.getString(labelRes), label)
     }
 
-    /** Re-entry restores the accessible surface and persistent border drag target. */
     private fun awaitResizeHandleAfterReentry() {
         val description = context.getString(R.string.composer_resize)
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -1216,14 +1121,12 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         composeRule.onNodeWithTag(COMPOSER_RESIZE_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** Measures the low-level fixture wrapper used by the isolation matrix. */
     private fun composerHeight(): Float =
         composeRule
             .onNodeWithTag(COMPOSER)
             .fetchSemanticsNode()
             .boundsInRoot.height
 
-    /** Measures the tagged pill rendered by the production conversation route. */
     private fun productionComposerPillContentHeight(): Float =
         composeRule
             .onNodeWithTag(COMPOSER_PILL_SURFACE_TAG)
@@ -1256,7 +1159,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             .getOrNull(EditableText)
             ?.text
 
-    /** Builds an account-aware production state with an injectable draft cache. */
     private fun appState(draftStore: DraftStore = DraftStore(InMemoryDraftPersistence())): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -1272,19 +1174,10 @@ class ConversationComposerExpansionRetentionScreenshotTest {
             activeAccountRef = ACCOUNT_A,
         )
 
-    /** Builds the account record whose id also seeds the matching roster. */
     private fun account(
         label: String,
         idCharacter: Char,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = idCharacter.toString().repeat(64),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = ShotsFixtures.account(label, idCharacter.toString().repeat(64))
 
     /** Keeps fixture text long enough to surface resize semantics. */
     private fun longDraft(owner: String): String {
@@ -1292,7 +1185,14 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         return prefix + "keeps enough text to expose the accessible resize handle. ".repeat(12)
     }
 
-    /** Produces the retained representation of a manual dp height. */
+    private fun WhiteNoiseAppState.retainManualExpansion(group: String = GROUP_A) =
+        composerExpansionStateRetention.update(
+            ACCOUNT_A,
+            group,
+            manualPreference(240f),
+            draftGeneration = composerDraftGeneration(ACCOUNT_A, group),
+        )
+
     private fun manualPreference(heightDp: Float) =
         RetainedComposerExpansion(
             mode = RetainedComposerExpansionMode.Manual,
@@ -1362,7 +1262,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         )
     }
 
-    /** Mounts the real route used by send lifecycle assertions. */
     private fun showProductionConversation(
         appState: WhiteNoiseAppState,
         fixture: ProductionConversation,
@@ -1380,7 +1279,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** Builds a typed durable send result for stale-callback coverage. */
     private fun successfulSendSummary() =
         SendSummaryFfi(
             published = 1u,
@@ -1399,7 +1297,6 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         ) = Unit
     }
 
-    /** Low-level destination identity used to assert cross-owner isolation. */
     private data class Route(
         val accountRef: String,
         val groupIdHex: String,

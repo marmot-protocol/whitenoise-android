@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,15 +73,10 @@ class MessageBubbleFooterPlacementTest {
     fun multiBlockBodyKeepsTheFooterOnItsLastLine() {
         composeRule.setContent { MultiBlockBubble() }
         composeRule.waitForIdle()
-
         val firstBlock = composeRule.onNodeWithTag(FIRST_BLOCK_TAG).fetchSemanticsNode().boundsInRoot
         val lastBlock = composeRule.onNodeWithTag(LAST_BLOCK_TAG).fetchSemanticsNode().boundsInRoot
         val footer = composeRule.onNodeWithTag(FOOTER_TAG).fetchSemanticsNode().boundsInRoot
-
-        assertTrue(
-            "the body must actually render as two stacked blocks",
-            lastBlock.top >= firstBlock.bottom - 1f,
-        )
+        assertTrue("the body must actually render as two stacked blocks", lastBlock.top >= firstBlock.bottom - 1f)
         assertTrue(
             "the footer must sit beside the last block, not an earlier one",
             footer.top >= firstBlock.bottom - 1f,
@@ -97,27 +93,25 @@ class MessageBubbleFooterPlacementTest {
     /** A wrapped edited label cannot rise into earlier body lines even with a short final line. */
     @Test
     fun wrappedMetadataRemainsBelowTheWholeMultiBlockBody() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                BubbleFooterLayout(
-                    modifier = Modifier.width(130.dp).testTag(ROOT_TAG),
-                    lastLineWidth = { 8 },
-                    lastLineBaseline = { 100 },
-                    footer = {
-                        MessageInlineFooter(
-                            timeText = "12:45",
-                            color = Color.Black,
-                            showStatus = true,
-                            status = MessageStatus.Sent,
-                            editedLabel = "A long translated edited label",
-                            onEditedClick = {},
-                        )
-                    },
-                ) {
-                    Column {
-                        Text("Several earlier lines of message text fill this bubble.")
-                        Text("Hi", modifier = Modifier.testTag(LAST_BLOCK_TAG))
-                    }
+        composeRule.setThemed(darkTheme = false) {
+            BubbleFooterLayout(
+                modifier = Modifier.width(130.dp).testTag(ROOT_TAG),
+                lastLineWidth = { 8 },
+                lastLineBaseline = { 100 },
+                footer = {
+                    MessageInlineFooter(
+                        timeText = "12:45",
+                        color = Color.Black,
+                        showStatus = true,
+                        status = MessageStatus.Sent,
+                        editedLabel = "A long translated edited label",
+                        onEditedClick = {},
+                    )
+                },
+            ) {
+                Column {
+                    Text("Several earlier lines of message text fill this bubble.")
+                    Text("Hi", modifier = Modifier.testTag(LAST_BLOCK_TAG))
                 }
             }
         }
@@ -133,24 +127,21 @@ class MessageBubbleFooterPlacementTest {
         assertTrue("the timestamp must follow the wrapped label", time.top >= edited.bottom)
     }
 
-    /** Read more and recovery content stay before the terminal warning/time region. */
     @Test
     fun collapsedBodyKeepsWarningAndTimeAfterReadMore() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                BubbleCollapsibleFooterLayout(
-                    modifier = Modifier.width(180.dp),
-                    maxBodyHeight = 48.dp,
-                    readMore = { Text("Read more") },
-                    allowInline = false,
-                    footer = {
-                        MessageBubbleMetadataFooter(warning = "Delivery not confirmed", color = Color.Black) {
-                            Text("12:45", style = MaterialTheme.typography.labelSmall)
-                        }
-                    },
-                ) {
-                    Box(Modifier.height(200.dp)) { Text("A long body") }
-                }
+        composeRule.setThemed(darkTheme = false) {
+            BubbleCollapsibleFooterLayout(
+                modifier = Modifier.width(180.dp),
+                maxBodyHeight = 48.dp,
+                readMore = { Text("Read more") },
+                allowInline = false,
+                footer = {
+                    MessageBubbleMetadataFooter(warning = "Delivery not confirmed", color = Color.Black) {
+                        Text("12:45", style = MaterialTheme.typography.labelSmall)
+                    }
+                },
+            ) {
+                Box(Modifier.height(200.dp)) { Text("A long body") }
             }
         }
         composeRule.waitForIdle()
@@ -161,7 +152,6 @@ class MessageBubbleFooterPlacementTest {
         assertTrue("warning cannot extend below time", warning.bottom <= time.bottom + 1f)
     }
 
-    /** An explicitly left-aligned final line exposes physical-right/logical-end confusion in RTL. */
     @Test
     fun leftAlignedLatinInRtlReservesItsActualLogicalExtent() {
         composeRule.setContent {
@@ -194,23 +184,21 @@ class MessageBubbleFooterPlacementTest {
     /** Default inline placement must recognize the wrapper's true first and terminal baselines. */
     @Test
     fun multilineWarningCannotRiseIntoBodyWithDefaultInlinePolicy() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                BubbleFooterLayout(
-                    modifier = Modifier.width(220.dp),
-                    lastLineWidth = { 8 },
-                    footer = {
-                        Box(Modifier.width(120.dp)) {
-                            MessageBubbleMetadataFooter(warning = "Delivery not confirmed", color = Color.Black) {
-                                Text("12:45", style = MaterialTheme.typography.labelSmall)
-                            }
+        composeRule.setThemed(darkTheme = false) {
+            BubbleFooterLayout(
+                modifier = Modifier.width(220.dp),
+                lastLineWidth = { 8 },
+                footer = {
+                    Box(Modifier.width(120.dp)) {
+                        MessageBubbleMetadataFooter(warning = "Delivery not confirmed", color = Color.Black) {
+                            Text("12:45", style = MaterialTheme.typography.labelSmall)
                         }
-                    },
-                ) {
-                    Column {
-                        Text("Earlier paragraph lines use the full bubble width before the final short word.")
-                        Text("Hi", modifier = Modifier.testTag(LAST_BLOCK_TAG))
                     }
+                },
+            ) {
+                Column {
+                    Text("Earlier paragraph lines use the full bubble width before the final short word.")
+                    Text("Hi", modifier = Modifier.testTag(LAST_BLOCK_TAG))
                 }
             }
         }
@@ -232,33 +220,31 @@ class MessageBubbleFooterPlacementTest {
         val widths = mutableListOf<Int>()
         var maxWidthDp by mutableStateOf(320)
         var measuredText: TextLayoutResult? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                BubbleFooterLayout(
-                    modifier =
-                        Modifier.widthIn(max = maxWidthDp.dp).layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            widths += placeable.width
-                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                        },
-                    footer = { Box(Modifier.size(width = 80.dp, height = 14.dp)) },
-                    lastLineWidth = {
-                        textLayout?.let { ceil(it.getLineRight(it.lineCount - 1)).toInt() }
+        composeRule.setThemed(darkTheme = false) {
+            var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            BubbleFooterLayout(
+                modifier =
+                    Modifier.widthIn(max = maxWidthDp.dp).layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        widths += placeable.width
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     },
-                    lastLineBaseline = {
-                        textLayout?.let { it.getLineBaseline(it.lineCount - 1).toInt() }
+                footer = { Box(Modifier.size(width = 80.dp, height = 14.dp)) },
+                lastLineWidth = {
+                    textLayout?.let { ceil(it.getLineRight(it.lineCount - 1)).toInt() }
+                },
+                lastLineBaseline = {
+                    textLayout?.let { it.getLineBaseline(it.lineCount - 1).toInt() }
+                },
+            ) {
+                Text(
+                    "A wider line\nEnd",
+                    style = MaterialTheme.typography.bodyLarge,
+                    onTextLayout = {
+                        textLayout = it
+                        measuredText = it
                     },
-                ) {
-                    Text(
-                        "A wider line\nEnd",
-                        style = MaterialTheme.typography.bodyLarge,
-                        onTextLayout = {
-                            textLayout = it
-                            measuredText = it
-                        },
-                    )
-                }
+                )
             }
         }
         composeRule.waitForIdle()

@@ -46,7 +46,6 @@ class AttachmentDownloadSlotReleaseTest {
                 assertTrue("the next request took the paused holder's slot", gate.isAdmitted("next"))
                 pauseEnds.complete(Unit)
                 yield()
-
                 assertTrue("the holder went on while its slot request queued", resumedWithoutASlot)
                 nextDone.complete(Unit)
                 next.await()
@@ -80,7 +79,6 @@ class AttachmentDownloadSlotReleaseTest {
                         }
                     }
                 next.await()
-
                 assertTrue("$failure", failure is IOException)
                 assertTrue("the slot was free for the next request", blocker.isCompleted)
             }
@@ -96,7 +94,6 @@ class AttachmentDownloadSlotReleaseTest {
                 gate.withPermit("paused", ACCOUNT, AttachmentDownloadPriority.Automatic) {
                     withDownloadSlotReleased { admittedDuringPause = gate.isAdmitted("paused") }
                 }
-
                 assertTrue(admittedDuringPause)
                 assertFalse("the finished request is no longer admitted", gate.isAdmitted("paused"))
             }
@@ -124,7 +121,6 @@ class AttachmentDownloadSlotReleaseTest {
                 val holder = startHolding(gate, "holder", holderDone)
                 pauseEnds.complete(Unit)
                 while (!gate.isQueuedForTest("paused")) yield()
-
                 assertTrue("a queued resumed request still counts as admitted", gate.isAdmitted("paused"))
                 holderDone.complete(Unit)
                 holder.await()
@@ -152,7 +148,6 @@ class AttachmentDownloadSlotReleaseTest {
                 val holder = startHolding(gate, "holder", holderDone)
                 pauseEnds.complete(Unit)
                 paused.await()
-
                 assertFalse("no request is left queuing", gate.isQueuedForTest("paused"))
                 assertFalse(gate.isAdmitted("paused"))
                 assertTrue("the other download still holds the only slot", holder.isActive)
@@ -198,7 +193,6 @@ class AttachmentDownloadSlotReleaseTest {
                 yield()
                 holderDone.complete(Unit)
                 listOf(paused, holder, background).awaitAll()
-
                 assertTrue(admittedDuringSecondPause)
                 assertTrue("the queued request was withdrawn for the second pause", withdrawnDuringSecondPause)
                 assertEquals("the tapped request goes before background work", listOf("paused", "background"), started)
@@ -228,7 +222,6 @@ class AttachmentDownloadSlotReleaseTest {
                 holder.await()
                 val next = CompletableDeferred<Unit>()
                 startHolding(gate, "next", next).also { next.complete(Unit) }.await()
-
                 assertFalse(gate.isAdmitted("paused"))
                 assertFalse(gate.isQueuedForTest("paused"))
             }
@@ -257,7 +250,6 @@ class AttachmentDownloadSlotReleaseTest {
                 val holder = startHolding(gate, "holder", holderDone)
                 pauseEnds.complete(Unit)
                 runCatching { paused.await() }
-
                 assertTrue(paused.isCancelled)
                 assertFalse("the key no longer counts as admitted", gate.isAdmitted("paused"))
                 assertFalse(gate.isQueuedForTest("paused"))
@@ -288,12 +280,10 @@ class AttachmentDownloadSlotReleaseTest {
                 val holder = startHolding(gate, "holder", holderDone)
                 pauseEnds.complete(Unit)
                 while (!gate.isQueuedForTest("paused")) yield()
-
                 assertEquals("only the queued slot request is withdrawn", 1, gate.cancelQueuedAutomatic(ACCOUNT))
                 yield()
                 assertFalse(gate.isQueuedForTest("paused"))
                 assertTrue("the transfer goes on, so its key stays admitted", gate.isAdmitted("paused"))
-
                 workDone.complete(Unit)
                 paused.await()
                 assertFalse("the ended work no longer counts as admitted", gate.isAdmitted("paused"))
@@ -327,7 +317,6 @@ class AttachmentDownloadSlotReleaseTest {
                 otherRunning.await()
                 pauseEnds.complete(Unit)
                 paused.await()
-
                 assertTrue("the other download still holds the only slot", other.isActive)
                 otherDone.complete(Unit)
                 other.await()
@@ -365,7 +354,6 @@ class AttachmentDownloadSlotReleaseTest {
                 yield()
                 holderDone.complete(Unit)
                 (queued + older + holder).awaitAll()
-
                 assertEquals(listOf("newer", "older", "background"), started)
             }
         }
@@ -393,7 +381,6 @@ class AttachmentDownloadSlotReleaseTest {
                 val queued = listOf(startRecording(gate, "background", started), startRecording(gate, "image", started))
                 holderDone.complete(Unit)
                 (queued + holder).awaitAll()
-
                 assertEquals("the later owner queues as automatic work", listOf("background", "image"), started)
             }
         }

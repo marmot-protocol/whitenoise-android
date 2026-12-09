@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.Manifest
 import android.content.Context
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
@@ -70,21 +69,17 @@ class NativePushCapabilityFallbackIntegrationTest {
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
                 tokenStore.recordPendingNativePushRegistrationSync()
                 assertFalse(fixture.appState.nativePushCapability().isAvailable)
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertEquals(1, platform.starts.size)
                 assertTrue(tokenStore.nativePushRegistrationSyncPending())
-
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.single())
-
                 assertEquals(listOf("account-a" to false), fixture.nativePushSettingWrites)
                 assertEquals(listOf("account-a"), fixture.clearedPushRegistrations)
                 assertFalse(fixture.appState.localNotificationSettings?.nativePushEnabled == true)
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(tokenStore.nativePushRegistrationSyncPending())
-
                 assertTrue(fixture.appState.syncNativePushRegistrationIfEnabled())
                 assertEquals("a reconciled preference must be idempotent", 1, fixture.nativePushSettingWrites.size)
                 assertEquals("a reconciled registration must clear once", 1, fixture.clearedPushRegistrations.size)
@@ -103,9 +98,7 @@ class NativePushCapabilityFallbackIntegrationTest {
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", false))
-
                 assertTrue(fixture.appState.syncNativePushRegistrationIfEnabled())
-
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertTrue(fixture.clearedPushRegistrations.isEmpty())
                 assertTrue(platform.starts.isEmpty())
@@ -134,10 +127,8 @@ class NativePushCapabilityFallbackIntegrationTest {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", false))
                 tokenStore.recordPendingNativePushRegistrationSync()
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.distinct().single())
-
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertTrue(fixture.clearedPushRegistrations.isEmpty())
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
@@ -165,11 +156,9 @@ class NativePushCapabilityFallbackIntegrationTest {
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.distinct().single())
-
                 assertEquals(listOf(ACCOUNT_A to false), fixture.nativePushSettingWrites)
                 assertEquals(listOf(ACCOUNT_A), fixture.clearedPushRegistrations)
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
@@ -197,10 +186,8 @@ class NativePushCapabilityFallbackIntegrationTest {
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.single())
-
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
@@ -249,15 +236,12 @@ class NativePushCapabilityFallbackIntegrationTest {
                         while (disableStarted.count > 0L) yield()
                     }
                 }
-
                 syncJob.cancel()
                 releaseDisable.countDown()
                 fixture.runWithMainLooperPumping { syncJob.cancelAndJoin() }
-
                 assertEquals(setOf(ACCOUNT_A), tokenStore.pendingClears())
                 assertTrue(fixture.clearedPushRegistrations.isEmpty())
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
-
                 assertTrue(fixture.appState.syncNativePushRegistrationIfEnabled())
                 assertEquals(listOf(ACCOUNT_A), fixture.clearedPushRegistrations)
                 assertTrue(tokenStore.pendingClears().isEmpty())
@@ -278,11 +262,7 @@ class NativePushCapabilityFallbackIntegrationTest {
                 fixture(
                     localNotificationsEnabled = true,
                     otherSettings =
-                        notificationSettings(
-                            ACCOUNT_B,
-                            localNotificationsEnabled = true,
-                            nativePushEnabled = false,
-                        ),
+                        notificationSettings(ACCOUNT_B, localNotificationsEnabled = true, nativePushEnabled = false),
                     platform = platform,
                     onSetNativePushEnabled = { accountRef, enabled ->
                         disableStarted.countDown()
@@ -307,7 +287,6 @@ class NativePushCapabilityFallbackIntegrationTest {
                         while (disableStarted.count > 0L) yield()
                     }
                 }
-
                 val settingsBeforeSwitch = fixture.appState.localNotificationSettings
                 val switchToBJob = async { holdAccountSwitchAfterActivation(fixture, ACCOUNT_B) }
                 switchToB = switchToBJob
@@ -321,7 +300,6 @@ class NativePushCapabilityFallbackIntegrationTest {
                 }
                 assertEquals(settingsBeforeSwitch, fixture.appState.localNotificationSettings)
                 releaseDisable.countDown()
-
                 fixture.runWithMainLooperPumping { syncJob.join() }
                 assertEquals(settingsBeforeSwitch, fixture.appState.localNotificationSettings)
                 assertTrue(fixture.appState.localNotificationSettings?.nativePushEnabled == true)
@@ -342,9 +320,7 @@ class NativePushCapabilityFallbackIntegrationTest {
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
-
                 assertEquals(1, platform.persistCalls)
                 assertTrue(
                     "failed commit may still change the in-memory preference",
@@ -353,11 +329,9 @@ class NativePushCapabilityFallbackIntegrationTest {
                 assertFalse(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(platform.starts.isEmpty())
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 assertEquals(2, platform.persistCalls)
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.single())
-
                 assertEquals(3, platform.persistCalls)
                 assertEquals(listOf(ACCOUNT_A to false), fixture.nativePushSettingWrites)
             } finally {
@@ -375,13 +349,10 @@ class NativePushCapabilityFallbackIntegrationTest {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
-
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.single())
-
                 assertEquals(1, platform.clearCalls)
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
-
                 assertTrue(fixture.appState.syncNativePushRegistrationIfEnabled())
                 assertEquals(2, platform.clearCalls)
                 assertEquals(listOf(ACCOUNT_A to false), fixture.nativePushSettingWrites)
@@ -399,17 +370,14 @@ class NativePushCapabilityFallbackIntegrationTest {
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 val rejectedGeneration = platform.starts.single()
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 val acceptedGeneration = platform.starts.last()
                 assertTrue(acceptedGeneration > rejectedGeneration)
-
                 fixture.acknowledgeNativePushFallbackRuntime(rejectedGeneration)
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 fixture.acknowledgeNativePushFallbackRuntime(acceptedGeneration)
-
                 assertEquals(listOf(ACCOUNT_A to false), fixture.nativePushSettingWrites)
             } finally {
                 closeFixtureAfterJobs(fixture)
@@ -425,19 +393,15 @@ class NativePushCapabilityFallbackIntegrationTest {
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings(ACCOUNT_A, "self", true))
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 val unavailableGeneration = platform.starts.single()
                 fixture.rejectNativePushFallbackRuntime(unavailableGeneration)
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
                 val replacementGeneration = platform.starts.last()
                 assertTrue(replacementGeneration > unavailableGeneration)
-
                 fixture.acknowledgeNativePushFallbackRuntime(unavailableGeneration)
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 fixture.acknowledgeNativePushFallbackRuntime(replacementGeneration)
-
                 assertEquals(listOf(ACCOUNT_A to false), fixture.nativePushSettingWrites)
             } finally {
                 closeFixtureAfterJobs(fixture)
@@ -465,9 +429,7 @@ class NativePushCapabilityFallbackIntegrationTest {
                 fixture.bootstrap()
                 tokenStore.recordPendingNativePushRegistrationSync()
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
-
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.distinct().single())
-
                 assertEquals(listOf(ACCOUNT_A to false), fixture.nativePushSettingWrites)
                 assertTrue(tokenStore.nativePushRegistrationSyncPending())
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
@@ -499,11 +461,9 @@ class NativePushCapabilityFallbackIntegrationTest {
                 withTimeout(2_000L) {
                     while (persistStarted.count > 0L) yield()
                 }
-
                 syncJob.cancel()
                 releasePersist.countDown()
                 syncJob.cancelAndJoin()
-
                 assertTrue(platform.starts.isEmpty())
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
@@ -598,15 +558,7 @@ class NativePushCapabilityFallbackIntegrationTest {
     private fun account(
         accountRef: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = accountRef,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = stateBAccount(accountRef, accountIdHex)
 
     /** Builds one authoritative native-push preference for the requested account. */
     private fun notificationSettings(

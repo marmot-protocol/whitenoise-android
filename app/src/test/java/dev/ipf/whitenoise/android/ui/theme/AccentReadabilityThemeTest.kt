@@ -24,11 +24,9 @@ class AccentReadabilityThemeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun everyAccentKeepsPrimaryReadableOnEverySurface() {
+    @Test fun everyAccentKeepsPrimaryReadableOnEverySurface() {
         val accents = tonalBubbleColorPresets() + listOf(0xFF000080L, 0xFFFFC107L, 0xFF808080L)
         val captured = mutableMapOf<Pair<Long, Boolean>, ColorScheme>()
-
         composeRule.setContent {
             accents.forEach { accent ->
                 listOf(false, true).forEach { dark ->
@@ -39,7 +37,6 @@ class AccentReadabilityThemeTest {
                 }
             }
         }
-
         composeRule.runOnIdle {
             captured.forEach { (key, scheme) ->
                 val (accent, dark) = key
@@ -52,18 +49,15 @@ class AccentReadabilityThemeTest {
     }
 
     /** An accent that already reads on the surfaces is used exactly as picked. */
-    @Test
-    fun readableAccentIsUsedUnchanged() {
+    @Test fun readableAccentIsUsedUnchanged() {
         val accent = 0xFF1D4ED8L
         var scheme: ColorScheme? = null
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, accentColorArgb = accent) {
                 val colorScheme = MaterialTheme.colorScheme
                 SideEffect { scheme = colorScheme }
             }
         }
-
         composeRule.runOnIdle {
             assertEquals(Color(accent), requireNotNull(scheme).primary)
             assertEquals(Color.White, requireNotNull(scheme).onPrimary)

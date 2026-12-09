@@ -11,13 +11,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentDownloadIntentStore
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,7 +32,6 @@ import org.robolectric.annotation.GraphicsMode
 class AutoDownloadBacklogControlTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences by lazy {
         context.getSharedPreferences("auto-download-backlog-control-test", Context.MODE_PRIVATE)
@@ -46,93 +44,58 @@ class AutoDownloadBacklogControlTest {
     }
 
     /** Stop opens a confirmation that names only waiting automatic downloads. */
-    @Test
-    fun stopConfirmationClearlyLimitsTheActionToQueuedAutomaticWork() {
+    @Test fun stopConfirmationClearlyLimitsTheActionToQueuedAutomaticWork() {
         render()
-
         composeRule
             .onNodeWithTag("data_usage.queue.action")
             .performScrollTo()
             .assertHasClickAction()
             .performClick()
-
         composeRule.onNodeWithText(context.getString(R.string.download_stop_confirmation)).assertIsDisplayed()
         composeRule.onNodeWithTag("download.stop.confirm").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/auto_download_stop_automatic_confirmation_light.png")
     }
 
-    /** The same confirmation in the dark theme. */
-    @Test
-    fun stopConfirmationUsesDarkThemeColors() {
+    @Test fun stopConfirmationUsesDarkThemeColors() {
         render(darkTheme = true)
-
         composeRule
             .onNodeWithTag("data_usage.queue.action")
             .performScrollTo()
             .assertHasClickAction()
             .performClick()
-
         composeRule.onNodeWithText(context.getString(R.string.download_stop_confirmation)).assertIsDisplayed()
         composeRule.onNodeWithTag("download.stop.confirm").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/auto_download_stop_automatic_confirmation_dark.png")
     }
 
     /** A paused account shows Restart with the paused subtitle. */
-    @Test
-    fun pausedAccountOffersAnExplicitRestartBoundary() {
+    @Test fun pausedAccountOffersAnExplicitRestartBoundary() {
         AttachmentDownloadIntentStore(preferences).pauseAutomatic(ACCOUNT_REF)
-
         render()
-
-        composeRule
-            .onNodeWithText(context.getString(R.string.download_restart))
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.download_restart)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.download_paused)).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/auto_download_paused_restart_light.png")
     }
 
-    /** The paused Restart boundary in the dark theme. */
-    @Test
-    fun pausedAccountRestartBoundaryUsesDarkThemeColors() {
+    @Test fun pausedAccountRestartBoundaryUsesDarkThemeColors() {
         AttachmentDownloadIntentStore(preferences).pauseAutomatic(ACCOUNT_REF)
-
         render(darkTheme = true)
-
-        composeRule
-            .onNodeWithText(context.getString(R.string.download_restart))
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.download_restart)).performScrollTo().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/auto_download_paused_restart_dark.png")
     }
 
     /** Renders Data Usage for the test account. */
     private fun render(darkTheme: Boolean = false) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
-                DataUsageScreen(appState(), onBack = {})
-            }
-        }
+        composeRule.setUiOtherContent(darkTheme = darkTheme) { DataUsageScreen(appState(), onBack = {}) }
     }
 
     /** One signed-in account on the test preference file. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyBacklogDraftPersistence),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = "ab".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
             activeAccountRef = ACCOUNT_REF,
             preferences = preferences,
         )
@@ -140,14 +103,4 @@ class AutoDownloadBacklogControlTest {
     private companion object {
         const val ACCOUNT_REF = "account-a"
     }
-}
-
-/** Draft storage that never persists. */
-private object EmptyBacklogDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

@@ -154,10 +154,7 @@ class NostrEventReaderTest {
         assertEquals(1, dismissals)
     }
 
-    /**
-     * An article reader shows one date, its publication time in the reader's own time zone, never the event time
-     * beside it, and never prints its raw address, while Copy reference stays available (#3317).
-     */
+    /** The article reader shows one local-time publication date and no raw address, keeping Copy (#3317). */
     @Test
     fun articleReaderShowsOnePublicationDateAndNoRawAddress() {
         var copies = 0

@@ -18,9 +18,7 @@ class CanonicalTimelineRecordsTest {
                 localTimelineMessage(timelineAppMessage("temp1", recordedAt = 3uL)),
                 localTimelineMessage(timelineAppMessage("dbg1", recordedAt = 4uL)),
             )
-
         val records = canonicalTimelineRecords(items)
-
         assertEquals(listOf("m1", "m2"), records.map { it.messageIdHex })
         assertEquals("m2", records.last().messageIdHex)
     }
@@ -28,10 +26,6 @@ class CanonicalTimelineRecordsTest {
     @Test
     fun anAllProjectedWindowKeepsEveryRowInOrder() {
         val items = (1..3).map { projectedTimelineMessage(timelineAppMessage("m$it", recordedAt = it.toULong())) }
-
-        assertEquals(
-            listOf("m1", "m2", "m3"),
-            canonicalTimelineRecords(items).map { it.messageIdHex },
-        )
+        assertEquals(listOf("m1", "m2", "m3"), canonicalTimelineRecords(items).map { it.messageIdHex })
     }
 }

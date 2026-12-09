@@ -115,7 +115,7 @@ internal fun WhiteNoiseAppState.refreshStartupDisplayAvatars(
         (keys - restored).mapNotNull { key ->
             val image = AvatarImageLoader.cachedImage(key.storedKey()) ?: return@mapNotNull null
             val animated = AvatarImageLoader.cachedAnimationClassification(key.storedKey())
-            key to DisplayAvatarPixels(image.asAndroidBitmap(), animated)
+            (key to DisplayAvatarPixels(image.asAndroidBitmap(), animated)).takeIf { key.admits(it.second) }
         }
     if (decoded.isEmpty() && !rebuildPack) return
     mutationsScope.launch(Dispatchers.IO) {
@@ -133,12 +133,14 @@ internal fun durableDisplayAvatarKey(
     accountRef: String?,
     groupIdHex: String,
     asset: AvatarAssetFfi,
+    personPicture: Boolean = false,
 ): DisplayAvatarKey? {
     val reference = asset.reference
     return if (accountRef == null || reference == null || !asset.isRenderable()) {
         null
     } else {
-        DisplayAvatarKey(accountRef, groupIdHex.lowercase(Locale.ROOT), asset.target, reference, asset.contentRevision)
+        val groupId = groupIdHex.lowercase(Locale.ROOT)
+        DisplayAvatarKey(accountRef, groupId, asset.target, reference, asset.contentRevision, personPicture)
     }
 }
 
@@ -161,6 +163,7 @@ internal fun WhiteNoiseAppState.persistDisplayAvatar(
     prepared: DisplayAvatarPixels? = null,
 ) {
     val pixels = prepared ?: cachedDisplayAvatarPixels(key) ?: return
+    if (!key.admits(pixels)) return
     mutationsScope.launch(Dispatchers.IO) {
         runCatchingCancellable {
             if (!keepExisting || !displayAvatars.hasEntry(key)) {
@@ -177,12 +180,13 @@ private fun cachedDisplayAvatarPixels(key: DisplayAvatarKey): DisplayAvatarPixel
     return DisplayAvatarPixels(image.asAndroidBitmap(), animated)
 }
 
+/** The display copy of this row's [asset]: the group's own picture, or the direct-chat peer's when it is still. */
 internal fun ChatListItem.displayAvatarKey(
     accountRef: String?,
     asset: AvatarAssetFfi,
 ): DisplayAvatarKey? {
-    if (!GroupProjector.ownsGroupPicture(this)) return null
-    return durableDisplayAvatarKey(accountRef, foldedId, asset)
+    val personPicture = !GroupProjector.ownsGroupPicture(this)
+    return durableDisplayAvatarKey(accountRef, foldedId, asset, personPicture)
 }
 
 /** After a memory trim, repopulate the current chat-list window without starting native workers. */

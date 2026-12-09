@@ -2,17 +2,24 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
@@ -46,15 +53,13 @@ class KeptMediaLiveStateTest {
         surface.controller.cacheThumbnail(SWIPE_TEST_MESSAGE_ID, 0, bitmap)
         val mounted = androidx.compose.runtime.mutableStateOf(true)
         var presentation: KeptMessagePresentation? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (mounted.value) {
-                    KeptMediaTestHost(
-                        surface.item,
-                        conversation = surface.controller,
-                        onPresentation = { presentation = it },
-                    )
-                }
+        composeRule.setThemed {
+            if (mounted.value) {
+                KeptMediaTestHost(
+                    surface.item,
+                    conversation = surface.controller,
+                    onPresentation = { presentation = it },
+                )
             }
         }
         composeRule.runOnIdle {
@@ -93,14 +98,12 @@ class KeptMediaLiveStateTest {
     fun lateThumbnailPublicationUpdatesTheVisibleCard() {
         val surface = surface("image/png")
         var presentation: KeptMessagePresentation? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                KeptMediaTestHost(
-                    surface.item,
-                    conversation = surface.controller,
-                    onPresentation = { presentation = it },
-                )
-            }
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { presentation = it },
+            )
         }
         composeRule.runOnIdle { assertNull(presentation!!.attachments.single().thumbnail) }
         val plaintextRevision = surface.appState.mediaCacheRevision.value
@@ -142,14 +145,12 @@ class KeptMediaLiveStateTest {
         val surface = surface("audio/ogg")
         val native = KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.DOWNLOADING)
         var presentation: KeptMessagePresentation? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                KeptMediaTestHost(
-                    surface.item,
-                    conversation = surface.controller,
-                    onPresentation = { presentation = it },
-                )
-            }
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { presentation = it },
+            )
         }
         awaitPresentation { presentation?.attachments?.singleOrNull()?.statusLabel == "Downloading" }
         native.publish(AttachmentTransferStateFfi.FAILED)
@@ -165,20 +166,17 @@ class KeptMediaLiveStateTest {
         assertNoAcquisition(native)
     }
 
-    /** A sent video with an existing native failure is observed even when no host download was started. */
     @Test
     fun ownVideoShowsExistingNativeFailure() {
         val surface = surface("video/mp4", mine = true)
         val native = KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.FAILED)
         var presentation: KeptMessagePresentation? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                KeptMediaTestHost(
-                    surface.item,
-                    conversation = surface.controller,
-                    onPresentation = { presentation = it },
-                )
-            }
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { presentation = it },
+            )
         }
         awaitPresentation {
             presentation?.attachments?.singleOrNull()?.statusLabel == "Download failed. Open the original to retry"
@@ -187,7 +185,6 @@ class KeptMediaLiveStateTest {
         assertNoAcquisition(native)
     }
 
-    /** A completed cached observer must reopen when eviction reveals native failure behind the kept card. */
     @Test
     fun cacheEvictionRestartsReadOnlyNativeObservation() {
         val surface = surface("video/mp4")
@@ -195,14 +192,12 @@ class KeptMediaLiveStateTest {
         val cacheKey = mediaCacheKey(SWIPE_TEST_ACCOUNT_REF, SWIPE_TEST_GROUP_ID, SWIPE_TEST_MESSAGE_ID, 0)
         surface.appState.cacheMediaPlaintext(cacheKey, byteArrayOf(1, 2, 3))
         var presentation: KeptMessagePresentation? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                KeptMediaTestHost(
-                    surface.item,
-                    conversation = surface.controller,
-                    onPresentation = { presentation = it },
-                )
-            }
+        composeRule.setThemed {
+            KeptMediaTestHost(
+                surface.item,
+                conversation = surface.controller,
+                onPresentation = { presentation = it },
+            )
         }
         composeRule.runOnIdle {
             val status = presentation!!.attachments.single().statusLabel
@@ -216,7 +211,6 @@ class KeptMediaLiveStateTest {
         assertNoAcquisition(native)
     }
 
-    /** A native failure cannot replace verified own-file availability while competing probes are unresolved. */
     @Test
     fun firstOwnFileProbeCommitsBeforeNativeFailureCanAppear() {
         val surface = surface("video/mp4", mine = true)
@@ -231,14 +225,12 @@ class KeptMediaLiveStateTest {
             }
         var presentation: KeptMessagePresentation? = null
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    KeptMediaTestHost(
-                        surface.item,
-                        conversation = surface.controller,
-                        onPresentation = { presentation = it },
-                    )
-                }
+            composeRule.setThemed {
+                KeptMediaTestHost(
+                    surface.item,
+                    conversation = surface.controller,
+                    onPresentation = { presentation = it },
+                )
             }
             awaitPresentation { "subscribeAttachmentTransfers" in native.calls && probes.get() > 0 }
             composeRule.runOnIdle {
@@ -309,5 +301,73 @@ class KeptMediaLiveStateTest {
     private fun assertNoAcquisition(native: KeptMediaNativeFixture) {
         val allowed = setOf("displayName", "recordHostTiming", "attachmentLocalAssets", "subscribeAttachmentTransfers")
         assertFalse(native.calls.toString(), native.calls.any { it !in allowed })
+    }
+
+    /** A file without a caption is recognizable instead of leaving an empty card. */
+    @Test
+    fun mediaOnlyFileShowsItsName() {
+        render(keptMediaTestMessage("application/pdf", SWIPE_TEST_FILE_NAME))
+        composeRule.onNodeWithText(SWIPE_TEST_FILE_NAME).assertIsDisplayed()
+        composeRule.onNodeWithText("File · Open the original to view").assertIsDisplayed()
+    }
+
+    @Test
+    fun captionedImageShowsTypeNameAndCaption() {
+        render(keptMediaTestMessage("image/png", "Sketch.png", "The revised sketch"))
+        composeRule.onNodeWithText("Sketch.png").assertIsDisplayed()
+        composeRule.onNodeWithText("Image · Open the original to view").assertIsDisplayed()
+        composeRule.onNodeWithText("The revised sketch").assertIsDisplayed()
+    }
+
+    @Test
+    fun audioOnlyMessageIsRecognizable() {
+        render(keptMediaTestMessage("audio/ogg", "Voice note.ogg"))
+        composeRule.onNodeWithText("Voice note.ogg").assertIsDisplayed()
+        composeRule.onNodeWithText("Audio · Open the original to view").assertIsDisplayed()
+    }
+
+    @Test
+    fun unnamedVideoHasAUsefulTitle() {
+        render(keptMediaTestMessage("video/mp4", ""))
+        composeRule.onNodeWithText("Video", substring = false).assertIsDisplayed()
+    }
+
+    /** Native tombstones remove the kept content immediately, even if the row still exists. */
+    @Test
+    fun deletionPrunesTheKeptMedia() {
+        var item by mutableStateOf(keptMediaTestMessage("image/png", "Sketch.png"))
+        composeRule.setContent { WhiteNoiseTheme { KeptMediaTestHost(item) } }
+        composeRule.onNodeWithText("Sketch.png").assertIsDisplayed()
+        composeRule.runOnIdle { item = item.copy(projected = item.projected!!.copy(deleted = true)) }
+        composeRule.onNodeWithTag(KEPT_MESSAGE_CARD_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { item = item.copy(projected = item.projected!!.copy(deleted = false)) }
+        composeRule.onNodeWithTag(KEPT_MESSAGE_CARD_TAG).assertDoesNotExist()
+    }
+
+    /** Expiry or removal from the authoritative timeline clears the reference, not just the preview. */
+    @Test
+    fun missingRowPrunesTheKeptMedia() {
+        var item by mutableStateOf<TimelineMessage?>(keptMediaTestMessage("audio/ogg", "Voice.ogg"))
+        composeRule.setContent { WhiteNoiseTheme { KeptMediaTestHost(item) } }
+        composeRule.onNodeWithText("Voice.ogg").assertIsDisplayed()
+        composeRule.runOnIdle { item = null }
+        composeRule.onNodeWithTag(KEPT_MESSAGE_CARD_TAG).assertDoesNotExist()
+    }
+
+    /** The existing jump action continues to identify the exact kept account, conversation and message. */
+    @Test
+    fun goToOriginalUsesTheKeptTarget() {
+        val item = keptMediaTestMessage("application/pdf", SWIPE_TEST_FILE_NAME)
+        var opened: KeptMessageKey? = null
+        composeRule.setContent { WhiteNoiseTheme { KeptMediaTestHost(item, onOpen = { opened = it }) } }
+        composeRule.onNodeWithTag(KEPT_MESSAGE_MENU_TAG).performClick()
+        composeRule.onNodeWithText("Go to message").performClick()
+        composeRule.waitForIdle()
+        assertEquals(KeptMessageKey(SWIPE_TEST_ACCOUNT_REF, SWIPE_TEST_GROUP_ID, SWIPE_TEST_MESSAGE_ID), opened)
+    }
+
+    /** Installs one fixture in the real card. */
+    private fun render(item: TimelineMessage) {
+        composeRule.setContent { WhiteNoiseTheme { KeptMediaTestHost(item) } }
     }
 }

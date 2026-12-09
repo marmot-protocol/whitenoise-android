@@ -1,12 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,47 +20,23 @@ class MessageBubbleTtsProjectionContractTest {
         // The old gate ignored deletion and considered only the passage's message id.
         val legacyGateIgnoresDeleted = true
         val legacyCandidate = activePassage.messageIdHex == MESSAGE_ID && legacyGateIgnoresDeleted
-
         assertTrue(legacyCandidate)
-        assertNull(
-            messageBubbleTtsSpeakableIdentity(
-                bodyText = DELETED_BODY,
-                deleted = true,
-                persistedFailure = false,
-            ),
-        )
-        assertFalse(
-            messageBubbleTtsProjectionCandidate(
-                gateInput(
-                    deleted = true,
-                    speakableIdentity = null,
-                ),
-            ),
-        )
+        assertNull(messageBubbleTtsSpeakableIdentity(bodyText = DELETED_BODY, deleted = true, persistedFailure = false))
+        assertFalse(messageBubbleTtsProjectionCandidate(gateInput(deleted = true, speakableIdentity = null)))
     }
 
     @Test
     fun deletedDisplayedBodyBlocksSpeakableIdentityAndProjectionCandidate() {
         assertNotNull(MessageProjector.copyableText(record(), editedText = null))
-
         val identity =
-            messageBubbleTtsSpeakableIdentity(
-                bodyText = DELETED_BODY,
-                deleted = true,
-                persistedFailure = false,
-            )
-        val gateInput =
-            gateInput(
-                deleted = true,
-                speakableIdentity = identity,
-            )
+            messageBubbleTtsSpeakableIdentity(bodyText = DELETED_BODY, deleted = true, persistedFailure = false)
+        val gateInput = gateInput(deleted = true, speakableIdentity = identity)
         val state =
             resolveMessageBubbleTtsProjectionState(
                 gateInput = gateInput,
                 projectionId = MATCHING_PROJECTION_ID,
                 progress = progress(),
             )
-
         assertNull(identity)
         assertFalse(messageBubbleTtsProjectionCandidate(gateInput))
         assertFalse(state.candidate)
@@ -72,23 +47,14 @@ class MessageBubbleTtsProjectionContractTest {
     @Test
     fun persistedFailureBlocksSpeakableIdentityAndProjectionCandidate() {
         val identity =
-            messageBubbleTtsSpeakableIdentity(
-                bodyText = INVALIDATED_BODY,
-                deleted = false,
-                persistedFailure = true,
-            )
-        val gateInput =
-            gateInput(
-                persistedFailure = true,
-                speakableIdentity = identity,
-            )
+            messageBubbleTtsSpeakableIdentity(bodyText = INVALIDATED_BODY, deleted = false, persistedFailure = true)
+        val gateInput = gateInput(persistedFailure = true, speakableIdentity = identity)
         val state =
             resolveMessageBubbleTtsProjectionState(
                 gateInput = gateInput,
                 projectionId = MATCHING_PROJECTION_ID,
                 progress = progress(),
             )
-
         assertNull(identity)
         assertFalse(messageBubbleTtsProjectionCandidate(gateInput))
         assertFalse(state.candidate)
@@ -99,12 +65,7 @@ class MessageBubbleTtsProjectionContractTest {
     @Test
     fun textSelectionModeBlocksProjectionCandidate() {
         val identity = speakableIdentity(bodyText = "Hello world")
-        val gateInput =
-            gateInput(
-                textSelectionMode = true,
-                speakableIdentity = identity,
-            )
-
+        val gateInput = gateInput(textSelectionMode = true, speakableIdentity = identity)
         assertFalse(messageBubbleTtsProjectionCandidate(gateInput))
         assertNull(
             resolveMessageBubbleTtsProjectionState(
@@ -119,12 +80,7 @@ class MessageBubbleTtsProjectionContractTest {
     fun messageMismatchBlocksProjectionCandidate() {
         val identity = speakableIdentity(bodyText = "Hello world")
         val gateInput =
-            gateInput(
-                messageIdHex = MESSAGE_ID,
-                passageMessageIdHex = OTHER_MESSAGE_ID,
-                speakableIdentity = identity,
-            )
-
+            gateInput(messageIdHex = MESSAGE_ID, passageMessageIdHex = OTHER_MESSAGE_ID, speakableIdentity = identity)
         assertFalse(messageBubbleTtsProjectionCandidate(gateInput))
     }
 
@@ -138,7 +94,6 @@ class MessageBubbleTtsProjectionContractTest {
                 projectionId = "current-projection",
                 progress = progress(),
             )
-
         assertTrue(state.candidate)
         assertNull(state.effectivePassage)
         assertNull(state.effectiveProgress)
@@ -155,7 +110,6 @@ class MessageBubbleTtsProjectionContractTest {
                 projectionId = MATCHING_PROJECTION_ID,
                 progress = expectedProgress,
             )
-
         assertTrue(state.candidate)
         assertEquals(passage(), state.effectivePassage)
         assertEquals(expectedProgress, state.effectiveProgress)
@@ -194,12 +148,9 @@ class MessageBubbleTtsProjectionContractTest {
             messageCount = 2,
         )
 
-    /** Builds a received record whose markdown is the literal text "Hello **world**". */
     private fun record() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        appMessageRecord(
             messageIdHex = MESSAGE_ID,
-            direction = "received",
             groupIdHex = "group",
             sender = "alice",
             plaintext = "Hello **world**",
@@ -208,20 +159,8 @@ class MessageBubbleTtsProjectionContractTest {
                     truncated = false,
                     blankLinesBefore = byteArrayOf(),
                     blocks =
-                        listOf(
-                            MarkdownBlockFfi.Paragraph(
-                                inlines = listOf(MarkdownInlineFfi.Text("Hello **world**")),
-                            ),
-                        ),
+                        listOf(MarkdownBlockFfi.Paragraph(inlines = listOf(MarkdownInlineFfi.Text("Hello **world**")))),
                 ),
-            kind = 9uL,
-            tags = emptyList<MessageTagFfi>(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
     private companion object {

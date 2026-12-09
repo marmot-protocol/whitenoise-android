@@ -33,15 +33,16 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountShowsUnreadDot
 import dev.ipf.whitenoise.android.state.confirmedUnreadCountForAccount
 import dev.ipf.whitenoise.android.state.updateAccountUnreadCount
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.chats.ConnectivityBannerState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,36 +59,25 @@ import org.robolectric.annotation.Config
 class AccountSwitcherUnreadDotLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-
     private val unreadDescription
         get() = context.getString(R.string.account_unread_indicator)
 
     /** Three equal 48dp slots slice the stack, and every avatar edge stays inside its own slice. */
-    @Test
-    fun stackRoutesEveryVisibleSliceToItsAccountInLtrAndRtl() {
+    @Test fun stackRoutesEveryVisibleSliceToItsAccountInLtrAndRtl() {
         // 3 slots x 48dp. Each 34dp avatar is centred in its slot, so its own
         // edges (7/41, 55/89, 103/137) sit well inside the slice boundaries.
         val width = 144f
         val positions = listOf(0f, 7f, 41f, 47f, 48f, 55f, 89f, 95f, 96f, 103f, 137f, 144f)
         val ltrExpected = listOf(0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2)
         val rtlExpected = ltrExpected.map { 2 - it }
-
-        assertEquals(
-            ltrExpected,
-            positions.map { accountStackTargetIndex(it, width, 3, LayoutDirection.Ltr) },
-        )
-        assertEquals(
-            rtlExpected,
-            positions.map { accountStackTargetIndex(it, width, 3, LayoutDirection.Rtl) },
-        )
+        assertEquals(ltrExpected, positions.map { accountStackTargetIndex(it, width, 3, LayoutDirection.Ltr) })
+        assertEquals(rtlExpected, positions.map { accountStackTargetIndex(it, width, 3, LayoutDirection.Rtl) })
         assertEquals(1, accountStackTargetIndex(150f, width * 2f, 3, LayoutDirection.Ltr))
     }
 
     /** Points outside the stack, and empty stacks, dispatch to no account at all. */
-    @Test
-    fun stackRoutesNothingOutsideItsOwnBounds() {
+    @Test fun stackRoutesNothingOutsideItsOwnBounds() {
         assertNull(accountStackTargetIndex(-1f, 144f, 3, LayoutDirection.Ltr))
         assertNull(accountStackTargetIndex(145f, 144f, 3, LayoutDirection.Ltr))
         assertNull(accountStackTargetIndex(10f, 144f, 0, LayoutDirection.Ltr))
@@ -95,8 +85,7 @@ class AccountSwitcherUnreadDotLayoutTest {
     }
 
     /** A normal phone bar fits three quick targets; a narrow one gives up slots rather than compressing them. */
-    @Test
-    fun slotCapacityFallsBackToFewerTargetsOnNarrowBars() {
+    @Test fun slotCapacityFallsBackToFewerTargetsOnNarrowBars() {
         assertEquals(3, quickSwitchSlotCapacity(360f))
         assertEquals(4, quickSwitchSlotCapacity(411f))
         assertEquals(2, quickSwitchSlotCapacity(320f))
@@ -104,8 +93,7 @@ class AccountSwitcherUnreadDotLayoutTest {
     }
 
     /** Accounts beyond the fitting slots collapse into the overflow chip, which keeps a slot of its own. */
-    @Test
-    fun visibleAvatarCountLeavesRoomForTheOverflowChip() {
+    @Test fun visibleAvatarCountLeavesRoomForTheOverflowChip() {
         assertEquals(3, quickSwitchVisibleAvatarCount(slotCapacity = 3, otherAccountCount = 3))
         assertEquals(3, quickSwitchVisibleAvatarCount(slotCapacity = 4, otherAccountCount = 5))
         assertEquals(2, quickSwitchVisibleAvatarCount(slotCapacity = 3, otherAccountCount = 5))
@@ -114,9 +102,7 @@ class AccountSwitcherUnreadDotLayoutTest {
         assertEquals(0, quickSwitchVisibleAvatarCount(slotCapacity = 3, otherAccountCount = 0))
     }
 
-    /** Selector rows receive rapid center taps without neighbor dispatch. */
-    @Test
-    fun selectorRowsReceiveRapidCenterTapsWithoutNeighborDispatch() {
+    @Test fun selectorRowsReceiveRapidCenterTapsWithoutNeighborDispatch() {
         val switched = mutableListOf<String>()
         renderSelector(testAppState(accountCount = 4), onSelect = switched::add)
         val sheet = boundsForTag(ACCOUNT_SELECTOR_CONTENT_TAG)
@@ -124,19 +110,15 @@ class AccountSwitcherUnreadDotLayoutTest {
             listOf("account-2", "account-3", "account-4").map { label ->
                 boundsForTag(profileRowTag(label)).center - sheet.topLeft
             }
-        composeRule.onNodeWithTag(ACCOUNT_SELECTOR_CONTENT_TAG).performTouchInput {
-            centers.forEach { click(it) }
-        }
+        composeRule.onNodeWithTag(ACCOUNT_SELECTOR_CONTENT_TAG).performTouchInput { centers.forEach { click(it) } }
         assertEquals(listOf("account-2", "account-3", "account-4"), switched)
     }
 
-    @Test
-    fun stackGesturesUseLatestCallbacksAfterCallbackOnlyRecomposition() {
+    @Test fun stackGesturesUseLatestCallbacksAfterCallbackOnlyRecomposition() {
         val appState = testAppState(accountCount = 2)
         val callbackGeneration = mutableStateOf(0)
         val switched = mutableListOf<String>()
         val opened = mutableListOf<Int>()
-
         composeRule.setContent {
             val generation = callbackGeneration.value
             WhiteNoiseTheme {
@@ -151,19 +133,15 @@ class AccountSwitcherUnreadDotLayoutTest {
             }
         }
         composeRule.runOnIdle { callbackGeneration.value = 1 }
-
         composeRule.onNodeWithTag(OTHER_ACCOUNT_STACK_TAG).performTouchInput {
             click(center)
             longClick(center)
         }
-
         assertEquals(listOf("1:account-2"), switched)
         assertEquals(listOf(1), opened)
     }
 
-    /** Selector exposes one named accessibility action per account and pinned destination. */
-    @Test
-    fun selectorExposesOneNamedAccessibilityActionPerAccountAndPinnedDestination() {
+    @Test fun selectorExposesOneNamedAccessibilityActionPerAccountAndPinnedDestination() {
         val switched = mutableListOf<String>()
         var added = 0
         var settings = 0
@@ -171,10 +149,7 @@ class AccountSwitcherUnreadDotLayoutTest {
         renderSelector(app, onSelect = switched::add, onAdd = { added++ }, onSettings = { settings++ })
         app.accounts.forEach { account ->
             val row =
-                composeRule
-                    .onNodeWithTag(profileRowTag(account.label))
-                    .assertIsDisplayed()
-                    .assertHasClickAction()
+                composeRule.onNodeWithTag(profileRowTag(account.label)).assertIsDisplayed().assertHasClickAction()
             row.assertTextContains(app.accountDisplayNameCached(account.accountIdHex))
             val action = row.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
             composeRule.runOnIdle { action() }
@@ -186,9 +161,7 @@ class AccountSwitcherUnreadDotLayoutTest {
         assertEquals(1, settings)
     }
 
-    /** Adjacent selector unread badges remain inside their own rows. */
-    @Test
-    fun adjacentSelectorUnreadBadgesRemainInsideTheirOwnRows() {
+    @Test fun adjacentSelectorUnreadBadgesRemainInsideTheirOwnRows() {
         renderSelector(
             testAppState(accountCount = 3).also {
                 it.updateAccountUnreadCount("account-2", 1uL)
@@ -200,9 +173,7 @@ class AccountSwitcherUnreadDotLayoutTest {
         assertUnreadBadgeOwnedByRow("account-3", neighbor = "account-2")
     }
 
-    /** Rtl adjacent selector unread badges remain inside their own rows. */
-    @Test
-    fun rtlAdjacentSelectorUnreadBadgesRemainInsideTheirOwnRows() {
+    @Test fun rtlAdjacentSelectorUnreadBadgesRemainInsideTheirOwnRows() {
         renderSelector(
             testAppState(accountCount = 3).also {
                 it.updateAccountUnreadCount("account-2", 1uL)
@@ -215,8 +186,7 @@ class AccountSwitcherUnreadDotLayoutTest {
     }
 
     /** With quick switching off, active account unread announces unread on the profile selector action. */
-    @Test
-    fun activeAccountUnreadAnnouncesUnreadOnTheProfileSelectorAction() {
+    @Test fun activeAccountUnreadAnnouncesUnreadOnTheProfileSelectorAction() {
         renderTopBar(
             testAppState(accountCount = 2).also {
                 it.updateQuickAccountSwitching(false)
@@ -233,21 +203,16 @@ class AccountSwitcherUnreadDotLayoutTest {
         composeRule.onNodeWithTag(OTHER_ACCOUNT_STACK_TAG).assertDoesNotExist()
     }
 
-    /** Active unread marker remains fully inside the circular button clip in LTR. */
-    @Test
-    fun activeAccountUnreadMarkerRemainsInsideButtonClipInLtr() {
+    @Test fun activeAccountUnreadMarkerRemainsInsideButtonClipInLtr() {
         assertActiveAccountUnreadMarkerInsideButtonClip(rtl = false)
     }
 
-    /** Active unread marker remains fully inside the circular button clip in RTL. */
-    @Test
-    fun activeAccountUnreadMarkerRemainsInsideButtonClipInRtl() {
+    @Test fun activeAccountUnreadMarkerRemainsInsideButtonClipInRtl() {
         assertActiveAccountUnreadMarkerInsideButtonClip(rtl = true)
     }
 
     /** With quick switching off, other account unread announces its count on the actual selector row. */
-    @Test
-    fun otherAccountUnreadAnnouncesItsCountOnTheActualSelectorRow() {
+    @Test fun otherAccountUnreadAnnouncesItsCountOnTheActualSelectorRow() {
         renderTopBar(
             testAppState(accountCount = 2).also {
                 it.updateQuickAccountSwitching(false)
@@ -265,20 +230,11 @@ class AccountSwitcherUnreadDotLayoutTest {
         assertUnreadBadgeOwnedByRow("account-2", neighbor = "personal")
     }
 
-    /** Read accounts render no unread dots. */
-    @Test
-    fun readAccounts_renderNoUnreadDots() {
+    @Test fun readAccounts_renderNoUnreadDots() {
         renderTopBar(appState = testAppState(accountCount = 3))
-
-        composeRule
-            .onNodeWithContentDescription(unreadDescription, substring = true)
-            .assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(otherAccountUnreadDotTag("account-2"), useUnmergedTree = true)
-            .assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(otherAccountUnreadDotTag("account-3"), useUnmergedTree = true)
-            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(unreadDescription, substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(otherAccountUnreadDotTag("account-2"), useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(otherAccountUnreadDotTag("account-3"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** With quick switching off, active-account changes move unread ownership within the selector path. */
@@ -292,24 +248,22 @@ class AccountSwitcherUnreadDotLayoutTest {
                     it.updateAccountUnreadCount("account-2", 1uL)
                 },
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val app = appStateHolder.value
-                Box(Modifier.testTag(HARNESS_TAG)) {
-                    ChatListTopBar(
-                        app,
-                        false,
-                        "",
-                        remember { FocusRequester() },
-                        {},
-                        {},
-                        {},
-                        {},
-                        {},
-                        {},
-                        connectivityState = ConnectivityBannerState.Hidden,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            val app = appStateHolder.value
+            Box(Modifier.testTag(HARNESS_TAG)) {
+                ChatListTopBar(
+                    app,
+                    false,
+                    "",
+                    remember { FocusRequester() },
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    connectivityState = ConnectivityBannerState.Hidden,
+                )
             }
         }
         composeRule.onNodeWithContentDescription(unreadDescription, substring = true).assertDoesNotExist()
@@ -338,9 +292,7 @@ class AccountSwitcherUnreadDotLayoutTest {
             .assertHasClickAction()
     }
 
-    /** Last selector unread badge is not covered by another row or pinned actions. */
-    @Test
-    fun lastSelectorUnreadBadgeIsNotCoveredByAnotherRowOrPinnedActions() {
+    @Test fun lastSelectorUnreadBadgeIsNotCoveredByAnotherRowOrPinnedActions() {
         renderSelector(testAppState(accountCount = 5).also { it.updateAccountUnreadCount("account-5", 1uL) })
         assertUnreadBadgeOwnedByRow("account-5", neighbor = "account-4")
         val badge = unreadBadgeBounds("account-5")
@@ -348,32 +300,27 @@ class AccountSwitcherUnreadDotLayoutTest {
         assertFalse(badge.overlaps(boundsForTag("profile_switcher.settings")))
     }
 
-    @Test
-    fun oneAccount_rendersNoOtherAccountUnreadDots() {
+    @Test fun oneAccount_rendersNoOtherAccountUnreadDots() {
         renderTopBar(
             appState =
                 testAppState(accountCount = 1).also { state ->
                     state.updateAccountUnreadCount("personal", 1uL)
                 },
         )
-
-        composeRule
-            .onNodeWithTag(otherAccountUnreadDotTag("account-2"), useUnmergedTree = true)
-            .assertDoesNotExist()
+        composeRule.onNodeWithTag(otherAccountUnreadDotTag("account-2"), useUnmergedTree = true).assertDoesNotExist()
         composeRule
             .onNodeWithContentDescription(unreadDescription, substring = true, useUnmergedTree = true)
             .assertIsDisplayed()
     }
 
-    @Test
-    fun coldIdentityAccountLabelsDoNotAccessMarmotDuringTopBarComposition() {
+    @Test fun coldIdentityAccountLabelsDoNotAccessMarmotDuringTopBarComposition() {
         var marmotAccesses = 0
         val activeId = "aa".repeat(32)
         val otherId = "bb".repeat(32)
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(InMemoryDraftPersistence()),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { activeId },
                 accounts =
                     listOf(
@@ -386,13 +333,10 @@ class AccountSwitcherUnreadDotLayoutTest {
                 profileRefreshRequest = {},
                 marmotAccessObserver = { marmotAccesses += 1 },
             )
-
         renderTopBar(appState)
-
         assertEquals(0, marmotAccesses)
     }
 
-    /** Renders top bar. */
     private fun renderTopBar(
         appState: WhiteNoiseAppState,
         rtl: Boolean = false,
@@ -438,13 +382,11 @@ class AccountSwitcherUnreadDotLayoutTest {
             appState = testAppState(accountCount = 1).also { it.updateAccountUnreadCount("personal", 1uL) },
             rtl = rtl,
         )
-
         val button = boundsForTag("chats.switchProfile")
         val marker = boundsForTag(ACTIVE_ACCOUNT_UNREAD_DOT_TAG)
         val buttonRadius = minOf(button.width, button.height) / 2f
         val markerRadius = minOf(marker.width, marker.height) / 2f
         val centerDistance = (marker.center - button.center).getDistance()
-
         assertTrue(
             "marker must stay inside the button bounds in rtl=$rtl",
             marker.left >= button.left &&
@@ -464,10 +406,8 @@ class AccountSwitcherUnreadDotLayoutTest {
         assertTrue("marker must remain on the lower edge", marker.center.y > button.center.y)
     }
 
-    /** Test tag of a profile row. */
     private fun profileRowTag(label: String): String = "profile_switcher.profile.$label"
 
-    /** Bounds of the unread badge node. */
     private fun unreadBadgeBounds(label: String): Rect =
         composeRule
             .onNode(
@@ -478,7 +418,6 @@ class AccountSwitcherUnreadDotLayoutTest {
             .fetchSemanticsNode()
             .boundsInRoot
 
-    /** Asserts unread badge owned by row. */
     private fun assertUnreadBadgeOwnedByRow(
         label: String,
         neighbor: String,
@@ -536,48 +475,23 @@ class AccountSwitcherUnreadDotLayoutTest {
         accountCount: Int,
         activeAccountRef: String = "personal",
     ): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
+        UiOtherFixtures.appState(
+            context,
+            activeAccountRef,
             accounts =
                 (1..accountCount).map { index ->
-                    AccountSummaryFfi(
-                        label = if (index == 1) "personal" else "account-$index",
-                        accountIdHex = index.toString(16).padStart(2, '0').repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
+                    UiOtherFixtures.account(
+                        if (index == 1) "personal" else "account-$index",
+                        index.toString(16).padStart(2, '0').repeat(32),
                     )
                 },
-            activeAccountRef = activeAccountRef,
         )
 
     /** Builds a running, locally signing account summary with the given label and id. */
     private fun accountSummary(
         label: String,
         accountIdHex: String,
-    ): AccountSummaryFfi =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = accountIdHex,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    ): AccountSummaryFfi = UiOtherFixtures.account(label, accountIdHex)
 
     private companion object {
         const val HARNESS_TAG = "account-switcher-unread-dot-harness"

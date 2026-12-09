@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.globalBubbleColorArgb
 import dev.ipf.whitenoise.android.state.updateActionColor
 import dev.ipf.whitenoise.android.state.updateChatBubbleColor
 import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -34,8 +35,7 @@ class AccountColorThemeRestorationTest {
     val composeRule = createComposeRule()
 
     /** AMOLED uses a saved bubble colour as its outline while light mode restores it as the fill. */
-    @Test
-    fun amoledUsesStoredBubbleColorAsBorderAndLightRestoresFill() {
+    @Test fun amoledUsesStoredBubbleColorAsBorderAndLightRestoresFill() {
         val appState = stateWithSavedColors()
         var renderedAction = Color.Unspecified
         var renderedBubble = 0L
@@ -43,11 +43,7 @@ class AccountColorThemeRestorationTest {
         composeRule.setContent {
             val amoled = appState.themeMode == AppThemeMode.Amoled
             val theme = if (amoled) BubbleTheme.Amoled else BubbleTheme.Light
-            WhiteNoiseTheme(
-                darkTheme = amoled,
-                amoled = amoled,
-                accentColorArgb = appState.actionColorArgb(theme),
-            ) {
+            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, accentColorArgb = appState.actionColorArgb(theme)) {
                 val action = accountActionColors(appState)
                 val bubble =
                     messageBubblePresentation(
@@ -92,13 +88,7 @@ class AccountColorThemeRestorationTest {
             .clear()
             .commit()
         val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "alice",
-            )
+            UiOtherFixtures.appState(context, "alice", draftStore = DraftStore.forContext(context))
         appState.updateThemeMode(AppThemeMode.Light)
         appState.updateActionColor(BubbleTheme.Light, LIGHT_ACCENT)
         appState.updateActionColor(BubbleTheme.Amoled, AMOLED_ACCENT)

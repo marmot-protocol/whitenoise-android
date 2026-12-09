@@ -57,7 +57,6 @@ class AttachmentDownloadWorkerClassTest {
                 TestListenableWorkerBuilder
                     .from<AttachmentDownloadWorker>(appContext, AttachmentDownloadWorker::class.java)
                     .build()
-
             assertTrue(worker.doWork() is Result.Failure)
         }
 
@@ -70,7 +69,6 @@ class AttachmentDownloadWorkerClassTest {
                     .from<AttachmentDownloadWorker>(wrapped, AttachmentDownloadWorker::class.java)
                     .setInputData(AttachmentDownloadWorkData.encode(testRequest()))
                     .build()
-
             assertTrue(worker.doWork() is Result.Failure)
         }
 
@@ -83,22 +81,18 @@ class AttachmentDownloadWorkerClassTest {
                 markOpenIntent(AttachmentOpenRequest(request, navigationGeneration = 0L))
                 pauseAutomatic(request.accountRef)
             }
-
             val worker =
                 TestListenableWorkerBuilder
                     .from<AttachmentDownloadWorker>(appContext, AttachmentDownloadWorker::class.java)
                     .setInputData(AttachmentDownloadWorkData.encode(request))
                     .build()
-
             assertEquals(Result.success(), worker.doWork())
         }
 
     @Test
     fun doWorkSucceedsWhenDurableDownloadCompletes() =
         runTest {
-            val worker =
-                buildWorkerWithDownloadOverride(downloadOverride = { _, _, _ -> true })
-
+            val worker = buildWorkerWithDownloadOverride(downloadOverride = { _, _, _ -> true })
             assertEquals(Result.success(), worker.doWork())
         }
 
@@ -106,7 +100,6 @@ class AttachmentDownloadWorkerClassTest {
     @Test
     fun interactiveForegroundInfoUsesDataSyncServiceType() {
         val info = attachmentWorkForegroundInfo(appContext, testRequest())
-
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, info.foregroundServiceType)
     }
 
@@ -118,7 +111,6 @@ class AttachmentDownloadWorkerClassTest {
                 attempts += 1
                 throw java.io.IOException("synthetic transport interruption")
             }
-
             assertEquals(Result.retry(), buildWorkerWithDownloadOverride(download, runAttemptCount = 0).doWork())
             assertEquals(Result.failure(), buildWorkerWithDownloadOverride(download, runAttemptCount = 1).doWork())
             assertEquals(2, attempts)
@@ -133,7 +125,6 @@ class AttachmentDownloadWorkerClassTest {
             }
             val intents =
                 AttachmentDownloadIntentStore(appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
-
             assertEquals(Result.retry(), buildWorkerWithDownloadOverride(download, runAttemptCount = 40).doWork())
             assertTrue(intents.hasSpentTransientRetry(testRequest()))
             assertEquals(Result.failure(), buildWorkerWithDownloadOverride(download, runAttemptCount = 41).doWork())
@@ -161,9 +152,7 @@ class AttachmentDownloadWorkerClassTest {
                         },
                     ).setInputData(AttachmentDownloadWorkData.encode(testRequest(), retired = true))
                     .build()
-
             assertEquals(Result.success(), worker.doWork())
-
             assertEquals(0, downloads)
             assertTrue(intents.isInteractive(testRequest()))
             assertTrue(intents.hasSpentTransientRetry(testRequest()))
@@ -176,9 +165,7 @@ class AttachmentDownloadWorkerClassTest {
             val intents =
                 AttachmentDownloadIntentStore(appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
             intents.spendTransientRetry(testRequest())
-
             assertEquals(Result.success(), buildWorkerWithDownloadOverride({ _, _, _ -> true }).doWork())
-
             assertFalse(intents.hasSpentTransientRetry(testRequest()))
         }
 
@@ -202,7 +189,6 @@ class AttachmentDownloadWorkerClassTest {
                         },
                         runAttemptCount = 0,
                     )
-
                 val startedAt = currentTime
                 assertEquals(Result.failure(), worker.doWork())
                 assertEquals(startedAt, currentTime)
@@ -251,7 +237,6 @@ class AttachmentDownloadWorkerClassTest {
                     buildWorkerWithDownloadOverride(
                         downloadOverride = { _, _, _ -> CompletableDeferred<Boolean>().apply { cancel() }.await() },
                     )
-
                 assertEquals(Result.failure(), worker.doWork())
                 assertFalse(intents.isInteractive(request))
                 assertFalse(intents.isAutomaticSuppressed(request))
@@ -281,7 +266,6 @@ class AttachmentDownloadWorkerClassTest {
             enteredDownload.await()
             run.cancel(CancellationException("fixture://private-stop-context"))
             runCurrent()
-
             assertTrue(run.isCancelled)
             assertTrue(runCatching { run.await() }.exceptionOrNull() is CancellationException)
             assertTrue(intents.isInteractive(request))
@@ -317,7 +301,6 @@ class AttachmentDownloadWorkerClassTest {
             for ((failure, expected) in cases) {
                 ShadowLog.clear()
                 buildWorkerWithDownloadOverride(downloadOverride = { _, _, _ -> throw failure }).doWork()
-
                 val failed =
                     ShadowLog
                         .getLogsForTag("DMAttachmentWorker")
@@ -336,7 +319,6 @@ class AttachmentDownloadWorkerClassTest {
                         throw MarmotKitException.InvalidMediaReference("media decryption failed")
                     },
                 )
-
             assertEquals(Result.failure(), worker.doWork())
         }
 
@@ -345,16 +327,12 @@ class AttachmentDownloadWorkerClassTest {
         val request = testRequest()
         val other = request.copy(attachmentIndex = 1)
         val intentStore =
-            AttachmentDownloadIntentStore(
-                appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE),
-            )
+            AttachmentDownloadIntentStore(appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Interactive)
         AttachmentDownloadWorker.enqueue(appContext, other, AttachmentDownloadPriority.Interactive)
         assertTrue(intentStore.isInteractive(request))
         assertEquals(1, enqueuedWorkCount(request))
-
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
-
         assertFalse(
             "process restoration must not find an interactive intent to resurrect",
             intentStore.isInteractive(request),
@@ -369,10 +347,8 @@ class AttachmentDownloadWorkerClassTest {
         val request = testRequest()
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Interactive)
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
-
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Interactive)
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Interactive)
-
         assertEquals("KEEP still dedupes repeated taps into one transfer", 1, enqueuedWorkCount(request))
     }
 
@@ -380,17 +356,13 @@ class AttachmentDownloadWorkerClassTest {
     fun aCancelledAttachmentIsNotResurrectedByLaterAutomaticWork() {
         val request = testRequest()
         val intentStore =
-            AttachmentDownloadIntentStore(
-                appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE),
-            )
+            AttachmentDownloadIntentStore(appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Interactive)
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
         assertTrue(intentStore.isAutomaticSuppressed(request))
-
         // Receipt-pipeline and composition fast paths both enqueue automatic
         // work; neither may restart what the user cancelled.
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Automatic)
-
         assertEquals(0, enqueuedWorkCount(request))
     }
 
@@ -398,14 +370,10 @@ class AttachmentDownloadWorkerClassTest {
     fun anExplicitRequestOutranksAnEarlierCancel() {
         val request = testRequest()
         val intentStore =
-            AttachmentDownloadIntentStore(
-                appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE),
-            )
+            AttachmentDownloadIntentStore(appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
         assertTrue(intentStore.isAutomaticSuppressed(request))
-
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Interactive)
-
         assertFalse(intentStore.isAutomaticSuppressed(request))
         assertEquals(1, enqueuedWorkCount(request))
     }
@@ -423,7 +391,6 @@ class AttachmentDownloadWorkerClassTest {
                         true
                     },
                 )
-
             assertEquals(Result.success(), worker.doWork())
             assertEquals("a cancelled attachment must not be downloaded by a queued worker", 0, downloads)
         }
@@ -458,9 +425,7 @@ class AttachmentDownloadWorkerClassTest {
     fun anAutomaticRequestIsOrdinaryWorkAndNeverAUserInitiatedJob() {
         val request = testRequest()
         val intents = AttachmentDownloadIntentStore(appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
-
         AttachmentDownloadWorker.enqueue(appContext, request, AttachmentDownloadPriority.Automatic, userVisible = true)
-
         assertEquals(1, enqueuedWorkCount(request))
         assertFalse(intents.isInteractive(request))
         val scheduler = appContext.getSystemService(JobScheduler::class.java)

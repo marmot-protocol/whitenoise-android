@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedCollectionOrder
 import dev.ipf.whitenoise.android.ui.conversation.media.photoApprovalOutputQuality
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -64,7 +63,6 @@ class MediaPreviewContentTest {
     /** Schedules recomposition on the test clock when background media decoding updates state. */
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     private fun string(
@@ -101,47 +99,41 @@ class MediaPreviewContentTest {
                 ByteArrayInputStream(decodableImageBytes())
             }
         }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                var media by remember { mutableStateOf(initialSlots) }
-                MediaPreviewContent(
-                    mediaSlots = media,
-                    documentUris = emptyList(),
-                    chatTitle = "Test chat",
-                    onClose = onClose,
-                    onSend = onSend,
-                    onRemoveMediaAt = { index ->
-                        media = media.toMutableList().apply { if (index in indices) removeAt(index) }
-                    },
-                    onRemoveDocumentAt = {},
-                    onAddPhotos = {},
-                    onAddDocuments = {},
-                    preparingPhotoSlotIds = preparingSlotIds,
-                    preparedPhotoQualities = qualitiesBySlot,
-                    onEditMediaAt = onEditMediaAt,
-                    onSelectMediaQuality = onSelectMediaQuality,
-                    previewOnly = previewOnly,
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            var media by remember { mutableStateOf(initialSlots) }
+            MediaPreviewContent(
+                mediaSlots = media,
+                documentUris = emptyList(),
+                chatTitle = "Test chat",
+                onClose = onClose,
+                onSend = onSend,
+                onRemoveMediaAt = { index ->
+                    media = media.toMutableList().apply { if (index in indices) removeAt(index) }
+                },
+                onRemoveDocumentAt = {},
+                onAddPhotos = {},
+                onAddDocuments = {},
+                preparingPhotoSlotIds = preparingSlotIds,
+                preparedPhotoQualities = qualitiesBySlot,
+                onEditMediaAt = onEditMediaAt,
+                onSelectMediaQuality = onSelectMediaQuality,
+                previewOnly = previewOnly,
+            )
         }
     }
 
-    @Test
-    fun badgesNumberItemsInSendOrder() {
+    @Test fun badgesNumberItemsInSendOrder() {
         renderPreview(listOf(uri(1), uri(2), uri(3)))
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 1)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 2)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 3)).assertIsDisplayed()
     }
 
-    @Test
-    fun uncheckingAFrameAndPressingDoneRemovesItAndRenumbers() {
+    @Test fun uncheckingAFrameAndPressingDoneRemovesItAndRenumbers() {
         // The shelf tap is the only production entry into this screen and it always previews.
         renderPreview(listOf(uri(1), uri(2), uri(3)), previewOnly = true)
         val inclusionTargets = composeRule.onAllNodesWithTag("conversation.media.inclusion.target")
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            inclusionTargets.fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { inclusionTargets.fetchSemanticsNodes().isNotEmpty() }
         inclusionTargets.onFirst().performClick()
         composeRule.onNodeWithText(string(R.string.done)).performClick()
         // Exclusions apply one frame at a time across recompositions, and a single idle pass
@@ -156,8 +148,7 @@ class MediaPreviewContentTest {
             .assertIsSelected()
     }
 
-    @Test
-    fun cancelUsesTheMediaChangesDescriptionAndKeepsEveryFrame() {
+    @Test fun cancelUsesTheMediaChangesDescriptionAndKeepsEveryFrame() {
         var closed = 0
         renderPreview(listOf(uri(1), uri(2)), onClose = { closed++ })
         composeRule.onNodeWithContentDescription(string(R.string.cancel_media_changes)).performClick()
@@ -165,16 +156,13 @@ class MediaPreviewContentTest {
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 2)).assertIsDisplayed()
     }
 
-    @Test
-    fun tappingAThumbnailMovesTheSelection() {
+    @Test fun tappingAThumbnailMovesTheSelection() {
         renderPreview(listOf(uri(1), uri(2)))
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 2)).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 2)).assertIsSelected()
     }
 
-    @Test
-    fun sendCarriesTheTypedCaption() {
+    @Test fun sendCarriesTheTypedCaption() {
         var sentCaption: String? = null
         renderPreview(
             listOf(uri(1)),
@@ -189,13 +177,9 @@ class MediaPreviewContentTest {
         assertEquals("hello", sentCaption)
     }
 
-    @Test
-    fun rejectedSendReEnablesThePreview() {
+    @Test fun rejectedSendReEnablesThePreview() {
         var onResult: ((Boolean) -> Unit)? = null
-        renderPreview(
-            listOf(uri(1)),
-            onSend = { _, result -> onResult = result },
-        )
+        renderPreview(listOf(uri(1)), onSend = { _, result -> onResult = result })
         val send = composeRule.onNodeWithContentDescription(string(R.string.send))
         send.performClick()
         composeRule.waitForIdle()
@@ -205,150 +189,101 @@ class MediaPreviewContentTest {
         send.assertIsEnabled()
     }
 
-    @Test
-    fun preparingPhotoDisablesSendUntilItsDraftArtifactIsReady() {
+    @Test fun preparingPhotoDisablesSendUntilItsDraftArtifactIsReady() {
         val staged = uri(1)
         renderPreview(listOf(staged), preparingMedia = setOf(staged))
-
         composeRule.onNodeWithContentDescription(string(R.string.send)).assertIsNotEnabled()
     }
 
-    @Test
-    fun editablePhotoShowsEditAction() {
+    @Test fun editablePhotoShowsEditAction() {
         val staged = uri(1)
         var editedIndex: Int? = null
-        renderPreview(
-            initialMedia = listOf(staged),
-            onEditMediaAt = { index, _ -> editedIndex = index },
-        )
-
-        composeRule
-            .onNodeWithContentDescription(string(R.string.photo_editor_edit_action))
-            .performClick()
+        renderPreview(initialMedia = listOf(staged), onEditMediaAt = { index, _ -> editedIndex = index })
+        composeRule.onNodeWithContentDescription(string(R.string.photo_editor_edit_action)).performClick()
         assertEquals(0, editedIndex)
     }
 
-    @Test
-    fun selectedLowAndOriginalTiersKeepTheirTruthfulOutputProfiles() {
-        assertEquals(
-            MediaQuality.Low,
-            photoApprovalOutputQuality(MediaQuality.Low, MediaQuality.Standard),
-        )
-        assertEquals(
-            MediaQuality.Original,
-            photoApprovalOutputQuality(MediaQuality.Original, MediaQuality.High),
-        )
-        assertEquals(
-            MediaQuality.Standard,
-            photoApprovalOutputQuality(MediaQuality.High, MediaQuality.Standard),
-        )
-        assertEquals(
-            MediaQuality.High,
-            photoApprovalOutputQuality(MediaQuality.Standard, MediaQuality.High),
-        )
+    @Test fun selectedLowAndOriginalTiersKeepTheirTruthfulOutputProfiles() {
+        assertEquals(MediaQuality.Low, photoApprovalOutputQuality(MediaQuality.Low, MediaQuality.Standard))
+        assertEquals(MediaQuality.Original, photoApprovalOutputQuality(MediaQuality.Original, MediaQuality.High))
+        assertEquals(MediaQuality.Standard, photoApprovalOutputQuality(MediaQuality.High, MediaQuality.Standard))
+        assertEquals(MediaQuality.High, photoApprovalOutputQuality(MediaQuality.Standard, MediaQuality.High))
     }
 
-    @Test
-    fun duplicateUriOccurrencesKeepIndependentPreviewPositions() {
+    @Test fun duplicateUriOccurrencesKeepIndependentPreviewPositions() {
         val duplicate = uri(1)
         var editedIndex: Int? = null
-        renderPreview(
-            initialMedia = listOf(duplicate, duplicate),
-            onEditMediaAt = { index, _ -> editedIndex = index },
-        )
-
+        renderPreview(initialMedia = listOf(duplicate, duplicate), onEditMediaAt = { index, _ -> editedIndex = index })
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 2)).performClick()
-        composeRule
-            .onNodeWithContentDescription(string(R.string.photo_editor_edit_action))
-            .performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.photo_editor_edit_action)).performClick()
         assertEquals(1, editedIndex)
     }
 
-    @Test
-    fun editedPhotoReturnKeepsThePreviouslySelectedAlbumPosition() {
+    @Test fun editedPhotoReturnKeepsThePreviouslySelectedAlbumPosition() {
         val slots = listOf(PendingMediaSlot("slot-0", uri(1)), PendingMediaSlot("slot-1", uri(2)))
         slots.forEach { slot ->
-            shadowOf(app.contentResolver).registerInputStreamSupplier(slot.uri) {
-                ByteArrayInputStream(ByteArray(1))
-            }
+            shadowOf(app.contentResolver).registerInputStreamSupplier(slot.uri) { ByteArrayInputStream(ByteArray(1)) }
         }
         var previewVisible by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                val stateHolder = rememberSaveableStateHolder()
-                if (previewVisible) {
-                    stateHolder.SaveableStateProvider("preview") {
-                        MediaPreviewContent(
-                            mediaSlots = slots,
-                            documentUris = emptyList(),
-                            chatTitle = "Test chat",
-                            onClose = {},
-                            onSend = { _, onResult -> onResult(true) },
-                            onRemoveMediaAt = {},
-                            onRemoveDocumentAt = {},
-                            onAddPhotos = {},
-                            onAddDocuments = {},
-                        )
-                    }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            val stateHolder = rememberSaveableStateHolder()
+            if (previewVisible) {
+                stateHolder.SaveableStateProvider("preview") {
+                    MediaPreviewContent(
+                        mediaSlots = slots,
+                        documentUris = emptyList(),
+                        chatTitle = "Test chat",
+                        onClose = {},
+                        onSend = { _, onResult -> onResult(true) },
+                        onRemoveMediaAt = {},
+                        onRemoveDocumentAt = {},
+                        onAddPhotos = {},
+                        onAddDocuments = {},
+                    )
                 }
             }
         }
         val secondBadge = string(R.string.media_preview_position_badge, 2)
         composeRule.onNodeWithContentDescription(secondBadge).performClick().assertIsSelected()
-
         composeRule.runOnIdle { previewVisible = false }
         composeRule.runOnIdle { previewVisible = true }
-
         composeRule.onNodeWithContentDescription(secondBadge).assertIsSelected()
     }
 
-    @Test
-    fun preparedArtifactReplacesHeroAndThumbnailForTheSameStableSlot() {
+    @Test fun preparedArtifactReplacesHeroAndThumbnailForTheSameStableSlot() {
         val staged = uri(1)
         val slot = PendingMediaSlot("stable-slot", staged)
         val original = imageBytes(Color.BLUE)
         val edited = imageBytes(Color.RED)
-        shadowOf(app.contentResolver).registerInputStreamSupplier(staged) {
-            ByteArrayInputStream(original)
-        }
+        shadowOf(app.contentResolver).registerInputStreamSupplier(staged) { ByteArrayInputStream(original) }
         var prepared by mutableStateOf<Map<String, PreparedPhotoPreview>>(emptyMap())
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                MediaPreviewContent(
-                    mediaSlots = listOf(slot),
-                    documentUris = emptyList(),
-                    chatTitle = "Test chat",
-                    onClose = {},
-                    onSend = { _, onResult -> onResult(true) },
-                    onRemoveMediaAt = {},
-                    onRemoveDocumentAt = {},
-                    onAddPhotos = {},
-                    onAddDocuments = {},
-                    preparedPhotoPreviews = prepared,
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            MediaPreviewContent(
+                mediaSlots = listOf(slot),
+                documentUris = emptyList(),
+                chatTitle = "Test chat",
+                onClose = {},
+                onSend = { _, onResult -> onResult(true) },
+                onRemoveMediaAt = {},
+                onRemoveDocumentAt = {},
+                onAddPhotos = {},
+                onAddDocuments = {},
+                preparedPhotoPreviews = prepared,
+            )
         }
-
         val preparedDescription = string(R.string.photo_editor_prepared)
-        composeRule
-            .onAllNodesWithContentDescription(preparedDescription, useUnmergedTree = true)
-            .assertCountEquals(0)
-        composeRule.runOnIdle {
-            prepared = mapOf(slot.id to PreparedPhotoPreview(revision = "edited", bytes = edited))
-        }
+        composeRule.onAllNodesWithContentDescription(preparedDescription, useUnmergedTree = true).assertCountEquals(0)
+        composeRule.runOnIdle { prepared = mapOf(slot.id to PreparedPhotoPreview(revision = "edited", bytes = edited)) }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule
                 .onAllNodesWithContentDescription(preparedDescription, useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .size == 2
         }
-        composeRule
-            .onAllNodesWithContentDescription(preparedDescription, useUnmergedTree = true)
-            .assertCountEquals(2)
+        composeRule.onAllNodesWithContentDescription(preparedDescription, useUnmergedTree = true).assertCountEquals(2)
     }
 
-    @Test
-    fun addTileIsAvailableForGrowingTheSelection() {
+    @Test fun addTileIsAvailableForGrowingTheSelection() {
         renderPreview(listOf(uri(1)))
         composeRule.onNodeWithContentDescription(string(R.string.media_attachment_add_more)).assertIsDisplayed()
     }
@@ -368,27 +303,25 @@ class MediaPreviewContentTest {
                 ByteArrayInputStream(decodableImageBytes())
             }
         }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                var media by remember { mutableStateOf(slots) }
-                var docs by remember { mutableStateOf(documents) }
-                MediaPreviewContent(
-                    mediaSlots = media,
-                    documentUris = docs,
-                    chatTitle = "Test chat",
-                    onClose = {},
-                    onSend = { _, onResult -> onResult(true) },
-                    onRemoveMediaAt = {},
-                    onRemoveDocumentAt = {},
-                    onAddPhotos = {},
-                    onAddDocuments = {},
-                    onCollectionChange = { order ->
-                        collectionOrder = order
-                        media = order.media
-                        docs = order.documents
-                    },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            var media by remember { mutableStateOf(slots) }
+            var docs by remember { mutableStateOf(documents) }
+            MediaPreviewContent(
+                mediaSlots = media,
+                documentUris = docs,
+                chatTitle = "Test chat",
+                onClose = {},
+                onSend = { _, onResult -> onResult(true) },
+                onRemoveMediaAt = {},
+                onRemoveDocumentAt = {},
+                onAddPhotos = {},
+                onAddDocuments = {},
+                onCollectionChange = { order ->
+                    collectionOrder = order
+                    media = order.media
+                    docs = order.documents
+                },
+            )
         }
     }
 
@@ -403,8 +336,7 @@ class MediaPreviewContentTest {
     }
 
     /** One hundred mixed items open on a lazily composed grid that shows `selected / total`. */
-    @Test
-    fun hundredMixedItemsOpenOnAVirtualizedGridWithCounts() {
+    @Test fun hundredMixedItemsOpenOnAVirtualizedGridWithCounts() {
         renderCollection(mediaCount = 80, documentCount = 20)
         composeRule.onNodeWithTag("conversation.media.collection.grid").assertIsDisplayed()
         composeRule
@@ -416,8 +348,7 @@ class MediaPreviewContentTest {
     }
 
     /** Select all, clear selection and remove selected act on the whole collection and keep counts honest. */
-    @Test
-    fun bulkSelectClearAndRemoveSelected() {
+    @Test fun bulkSelectClearAndRemoveSelected() {
         renderCollection(mediaCount = 12, documentCount = 3)
         composeRule.onNodeWithText(string(R.string.media_collection_select_all)).performClick()
         assertCount(15, 15)
@@ -442,8 +373,7 @@ class MediaPreviewContentTest {
     }
 
     /** Move later swaps a selected item with its neighbour; it keeps its identity and its selection. */
-    @Test
-    fun moveLaterReordersWithStableIdentity() {
+    @Test fun moveLaterReordersWithStableIdentity() {
         renderCollection(mediaCount = 12, documentCount = 0)
         composeRule
             .onNodeWithContentDescription(string(R.string.media_collection_item_photo, 1, 12))
@@ -458,8 +388,7 @@ class MediaPreviewContentTest {
     }
 
     /** Documents announce their name and position; every cell offers move actions to accessibility services. */
-    @Test
-    fun cellsCarryTalkBackLabelsAndMoveActions() {
+    @Test fun cellsCarryTalkBackLabelsAndMoveActions() {
         renderCollection(mediaCount = 80, documentCount = 20)
         composeRule.onNodeWithTag("conversation.media.collection.grid").performScrollToIndex(99)
         composeRule
@@ -469,8 +398,7 @@ class MediaPreviewContentTest {
     }
 
     /** A tap with nothing selected opens the single-item preview at that item; the toggle returns to the grid. */
-    @Test
-    fun tappingACellOpensTheSingleItemPreview() {
+    @Test fun tappingACellOpensTheSingleItemPreview() {
         renderCollection(mediaCount = 12, documentCount = 0)
         composeRule.onNodeWithContentDescription(string(R.string.media_collection_item_photo, 3, 12)).performClick()
         composeRule.onNodeWithTag("conversation.media.preview.pager").assertIsDisplayed()

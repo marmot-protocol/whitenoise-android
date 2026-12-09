@@ -13,12 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A scroll run that nothing in the app started is the reader's own movement (#3603): screen-reader scroll
- * actions, focus moving past the visible rows, keyboard paging and mouse wheels never emit a drag
- * interaction, yet they must leave tail following and re-arm older paging exactly like a touch drag.
- * Runs the app owns, and a touch drag that reports itself, must never be counted twice.
- */
+/** #3603: unclaimed non-drag scrolls count as reader movement exactly once, like a touch drag. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationNonDragScrollIntentCoverageTest {
     private class Harness {

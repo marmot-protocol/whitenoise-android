@@ -2,17 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,16 +15,11 @@ class ChatListSortingTest {
         val pinnedFirst = item("pinned-first", latestAt = 100uL, pinned = true, pinnedPosition = 0u)
         val recent = item("recent", latestAt = 50_000uL)
         val invited = item("invited", latestAt = 10uL, pending = true)
-
         val sorted = sortChatListItems(listOf(recent, pinnedSecond, pinnedFirst, invited))
-
         // The pinned block leads in the engine's manual order regardless of
         // recency, pending invites head the unpinned rows, the rest keep the
         // recency chain.
-        assertEquals(
-            listOf("pinned-first", "pinned-second", "invited", "recent"),
-            sorted.map { it.id },
-        )
+        assertEquals(listOf("pinned-first", "pinned-second", "invited", "recent"), sorted.map { it.id })
     }
 
     /** Verifies every input order of pins, several invites and ordinary rows keeps the pinned prefix intact. */
@@ -48,7 +33,6 @@ class ChatListSortingTest {
                 item("invite-old", latestAt = 80uL, pending = true),
                 item("ordinary", latestAt = 99uL),
             )
-
         permutations(rows).forEach { input ->
             assertEquals(
                 "input ${input.map { it.id }}",
@@ -69,7 +53,6 @@ class ChatListSortingTest {
                     item("invite", latestAt = 5uL, pending = true),
                 ),
             )
-
         assertEquals(listOf("pin0", "pinned-invite", "invite"), sorted.map { it.id })
     }
 
@@ -85,7 +68,6 @@ class ChatListSortingTest {
                     item("pin0", latestAt = 1uL, pinned = true, pinnedPosition = 0u),
                 ),
             )
-
         assertEquals(listOf("invite", "ordinary"), withoutPins.map { it.id })
         assertEquals(listOf("pin0", "pin1"), allPinned.map { it.id })
     }
@@ -104,9 +86,7 @@ class ChatListSortingTest {
     fun chatsWithoutMessagesSortAfterChatsWithMessages() {
         val withLatest = item("with-latest", latestAt = 25uL)
         val withoutLatest = item("without-latest", latestAt = null)
-
         val sorted = sortChatListItems(listOf(withoutLatest, withLatest))
-
         assertEquals(listOf("with-latest", "without-latest"), sorted.map { it.id })
     }
 
@@ -120,7 +100,6 @@ class ChatListSortingTest {
                     item("older", latestAt = 1uL),
                 ),
             )
-
         assertEquals(listOf("newer", "older", "no-message"), sorted.map { it.id })
     }
 
@@ -128,12 +107,10 @@ class ChatListSortingTest {
     fun aNewerDraftRaisesAChatAboveOneWithAMoreRecentMessage() {
         val draftedIn = item("drafted-in", latestAt = 10uL)
         val recentMessage = item("recent-message", latestAt = 50uL)
-
         val sorted =
             sortChatListItems(listOf(recentMessage, draftedIn)) { item ->
                 if (item.id == "drafted-in") 90uL else null
             }
-
         assertEquals(listOf("drafted-in", "recent-message"), sorted.map { it.id })
     }
 
@@ -155,19 +132,14 @@ class ChatListSortingTest {
         val edited = item("edited", latestAt = 10uL)
         val other = item("other", latestAt = 50uL)
         drafts.set("account", edited.id, TextFieldValue("draft"))
-
         assertEquals(
             listOf("other", "edited"),
-            sortChatListItems(listOf(edited, other)) { drafts.draftedAtSecondsFor("account", it.id) }
-                .map { it.id },
+            sortChatListItems(listOf(edited, other)) { drafts.draftedAtSecondsFor("account", it.id) }.map { it.id },
         )
-
         drafts.applyAuthoritativeTimestamp("account", edited.id, draftedAtMs = 90_000)
-
         assertEquals(
             listOf("edited", "other"),
-            sortChatListItems(listOf(edited, other)) { drafts.draftedAtSecondsFor("account", it.id) }
-                .map { it.id },
+            sortChatListItems(listOf(edited, other)) { drafts.draftedAtSecondsFor("account", it.id) }.map { it.id },
         )
     }
 
@@ -177,12 +149,10 @@ class ChatListSortingTest {
         // change the order — an incoming message stays ahead of an old draft.
         val chatWithOldDraft = item("old-draft", latestAt = 80uL)
         val freshMessage = item("fresh", latestAt = 60uL)
-
         val sorted =
             sortChatListItems(listOf(chatWithOldDraft, freshMessage)) { item ->
                 if (item.id == "old-draft") 20uL else null
             }
-
         assertEquals(listOf("old-draft", "fresh"), sorted.map { it.id })
     }
 
@@ -190,54 +160,37 @@ class ChatListSortingTest {
     fun aDraftInAMessagelessChatRaisesItAboveOlderConversations() {
         val draftedNewChat = item("new-drafted", latestAt = null)
         val olderChat = item("older", latestAt = 40uL)
-
         val sorted =
             sortChatListItems(listOf(olderChat, draftedNewChat)) { item ->
                 if (item.id == "new-drafted") 99uL else null
             }
-
         assertEquals(listOf("new-drafted", "older"), sorted.map { it.id })
     }
 
     @Test
     fun noActivityTieFallsBackToStableTitleInsteadOfMaterializationSequence() {
         val alpha =
-            item("alpha", latestAt = null, activitySequence = 1uL)
-                .copy(group = group("alpha").copy(name = "Alpha"))
-        val zulu =
-            item("zulu", latestAt = null, activitySequence = 2uL)
-                .copy(group = group("zulu").copy(name = "Zulu"))
-
+            item("alpha", latestAt = null, activitySequence = 1uL).copy(group = group("alpha").copy(name = "Alpha"))
+        val zulu = item("zulu", latestAt = null, activitySequence = 2uL).copy(group = group("zulu").copy(name = "Zulu"))
         val sorted = sortChatListItems(listOf(zulu, alpha))
-
         assertEquals(listOf("alpha", "zulu"), sorted.map { it.id })
     }
 
     @Test
     fun sameSecondDraftTieFallsBackToTitleInsteadOfMessageActivitySequence() {
         val alpha =
-            item("alpha", latestAt = 10uL, activitySequence = 1uL)
-                .copy(group = group("alpha").copy(name = "Alpha"))
-        val zulu =
-            item("zulu", latestAt = 20uL, activitySequence = 2uL)
-                .copy(group = group("zulu").copy(name = "Zulu"))
-
+            item("alpha", latestAt = 10uL, activitySequence = 1uL).copy(group = group("alpha").copy(name = "Alpha"))
+        val zulu = item("zulu", latestAt = 20uL, activitySequence = 2uL).copy(group = group("zulu").copy(name = "Zulu"))
         val sorted = sortChatListItems(listOf(zulu, alpha)) { 90uL }
-
         assertEquals(listOf("alpha", "zulu"), sorted.map { it.id })
     }
 
     @Test
     fun draftAndMessageRecencyTieFallsBackToTitleInsteadOfMessageActivitySequence() {
         val alpha =
-            item("alpha", latestAt = 10uL, activitySequence = 1uL)
-                .copy(group = group("alpha").copy(name = "Alpha"))
-        val zulu =
-            item("zulu", latestAt = 90uL, activitySequence = 2uL)
-                .copy(group = group("zulu").copy(name = "Zulu"))
-
+            item("alpha", latestAt = 10uL, activitySequence = 1uL).copy(group = group("alpha").copy(name = "Alpha"))
+        val zulu = item("zulu", latestAt = 90uL, activitySequence = 2uL).copy(group = group("zulu").copy(name = "Zulu"))
         val sorted = sortChatListItems(listOf(zulu, alpha)) { item -> if (item.id == "alpha") 90uL else null }
-
         assertEquals(listOf("alpha", "zulu"), sorted.map { it.id })
     }
 
@@ -245,12 +198,8 @@ class ChatListSortingTest {
     fun pendingInvitesSortBeforeExistingChats() {
         val sorted =
             sortChatListItems(
-                listOf(
-                    item("active-chat", latestAt = 50uL),
-                    item("pending-invite", latestAt = null, pending = true),
-                ),
+                listOf(item("active-chat", latestAt = 50uL), item("pending-invite", latestAt = null, pending = true)),
             )
-
         assertEquals(listOf("pending-invite", "active-chat"), sorted.map { it.id })
     }
 
@@ -276,28 +225,13 @@ class ChatListSortingTest {
                 memberCount = 2,
                 memberSnapshot = null,
             )
-
         val sorted = sortChatListItems(listOf(zeebra, alpha))
-
-        assertEquals(
-            listOf("0000-comes-last-by-hex", "ffff-comes-first-by-hex"),
-            sorted.map { it.id },
-        )
+        assertEquals(listOf("0000-comes-last-by-hex", "ffff-comes-first-by-hex"), sorted.map { it.id })
     }
 
     @Test
     fun projectedChatListRowCarriesTitlePreviewTimestampAndUnreadState() {
-        val item =
-            chatListItemFromProjection(
-                row(
-                    groupId = "group-a",
-                    title = "Marmot Lab",
-                    preview = "projected latest",
-                    latestAt = 20uL,
-                    unreadCount = 3uL,
-                ),
-            )
-
+        val item = chatListItemFromProjection(row("group-a", "Marmot Lab", "projected latest", 20uL, 3uL))
         assertEquals("Marmot Lab", item.projectedTitle)
         assertEquals("projected latest", item.projectedPreviewText(empty = "empty"))
         assertEquals(20uL, item.latestAt)
@@ -313,24 +247,8 @@ class ChatListSortingTest {
         // activity" ordering, rather than collapsing to 0uL and landing at the
         // bottom (issue #321).
         val olderMessaged =
-            chatListItemFromProjection(
-                row(
-                    groupId = "older-with-message",
-                    title = "Old Chat",
-                    preview = "an old message",
-                    latestAt = 100uL,
-                    unreadCount = 0uL,
-                ),
-            )
-        val freshlyCreated =
-            chatListItemFromProjection(
-                noMessageRow(
-                    groupId = "fresh-no-message",
-                    title = "New DM",
-                    updatedAt = 200uL,
-                ),
-            )
-
+            chatListItemFromProjection(row("older-with-message", "Old Chat", "an old message", 100uL, 0uL))
+        val freshlyCreated = chatListItemFromProjection(noMessageRow("fresh-no-message", "New DM", 200uL))
         assertEquals(200uL, freshlyCreated.latestAt)
         val sorted = sortChatListItems(listOf(olderMessaged, freshlyCreated))
         assertEquals(listOf("fresh-no-message", "older-with-message"), sorted.map { it.id })
@@ -342,17 +260,7 @@ class ChatListSortingTest {
         // last-message ordering: a chat with a message keeps sorting on the
         // message's timeline timestamp even when its projection `updatedAt`
         // (bumped by e.g. a read-state or avatar change) is more recent.
-        val item =
-            chatListItemFromProjection(
-                row(
-                    groupId = "messaged",
-                    title = "Messaged",
-                    preview = "hello",
-                    latestAt = 50uL,
-                    unreadCount = 0uL,
-                ).copy(updatedAt = 9999uL),
-            )
-
+        val item = chatListItemFromProjection(row("messaged", "Messaged", "hello", 50uL, 0uL).copy(updatedAt = 9999uL))
         assertEquals(50uL, item.latestAt)
     }
 
@@ -363,26 +271,8 @@ class ChatListSortingTest {
         // `updatedAt` ≈ now. It must sort by its retained last-read timeline
         // position — where its last visible message sat — rather than jumping
         // to the top on the prune-bumped `updatedAt` (issue #849).
-        val activeChat =
-            chatListItemFromProjection(
-                row(
-                    groupId = "active",
-                    title = "Active",
-                    preview = "recent",
-                    latestAt = 100uL,
-                    unreadCount = 0uL,
-                ),
-            )
-        val allExpired =
-            chatListItemFromProjection(
-                noMessageRow(
-                    groupId = "all-expired",
-                    title = "Expired",
-                    updatedAt = 999uL,
-                    lastReadTimelineAt = 10uL,
-                ),
-            )
-
+        val activeChat = chatListItemFromProjection(row("active", "Active", "recent", 100uL, 0uL))
+        val allExpired = chatListItemFromProjection(noMessageRow("all-expired", "Expired", 999uL, 10uL))
         // latestAt keys on the read position (10), not the prune-bumped 999.
         assertEquals(10uL, allExpired.latestAt)
         val sorted = sortChatListItems(listOf(allExpired, activeChat))
@@ -391,28 +281,8 @@ class ChatListSortingTest {
 
     @Test
     fun durableActivityTimestampOutranksAFresherMessagePreview() {
-        val pinnedByActivity =
-            chatListItemFromProjection(
-                row(
-                    groupId = "durable",
-                    title = "Durable",
-                    preview = "old message",
-                    latestAt = 100uL,
-                    unreadCount = 0uL,
-                    activitySortAt = 300uL,
-                ),
-            )
-        val fresherMessage =
-            chatListItemFromProjection(
-                row(
-                    groupId = "fresher",
-                    title = "Fresher",
-                    preview = "new message",
-                    latestAt = 200uL,
-                    unreadCount = 0uL,
-                ),
-            )
-
+        val pinnedByActivity = chatListItemFromProjection(row("durable", "Durable", "old message", 100uL, 0uL, 300uL))
+        val fresherMessage = chatListItemFromProjection(row("fresher", "Fresher", "new message", 200uL, 0uL))
         assertEquals(100uL, pinnedByActivity.previewTimestamp)
         assertEquals(300uL, pinnedByActivity.latestAt)
         val sorted = sortChatListItems(listOf(fresherMessage, pinnedByActivity))
@@ -429,7 +299,6 @@ class ChatListSortingTest {
             chatListItemFromProjection(
                 noMessageRow(groupId = "empty", title = "Empty", updatedAt = 50uL, conversationCreatedAt = 250uL),
             )
-
         assertEquals(250uL, emptyHistory.latestAt)
         val sorted = sortChatListItems(listOf(messaged, emptyHistory))
         assertEquals(listOf("empty", "messaged"), sorted.map { it.id })
@@ -443,7 +312,6 @@ class ChatListSortingTest {
                 lastMessage = preview(messageId = "temp-1", plaintext = "failed draft", latestAt = 20uL),
                 updatedAt = 20uL,
             )
-
         assertEquals(
             previous,
             rollbackOptimisticChatListPreview(
@@ -462,7 +330,6 @@ class ChatListSortingTest {
                 lastMessage = preview(messageId = "real-2", plaintext = "new real latest", latestAt = 30uL),
                 updatedAt = 30uL,
             )
-
         assertEquals(
             authoritative,
             rollbackOptimisticChatListPreview(
@@ -489,13 +356,7 @@ class ChatListSortingTest {
             memberSnapshot = null,
             projection =
                 if (pinned) {
-                    row(
-                        groupId = id,
-                        title = id,
-                        preview = "",
-                        latestAt = latestAt ?: 0uL,
-                        unreadCount = 0uL,
-                    ).copy(pinned = true, pinnedPosition = pinnedPosition)
+                    row(id, id, "", latestAt ?: 0uL, 0uL).copy(pinned = true, pinnedPosition = pinnedPosition)
                 } else {
                     null
                 },
@@ -510,61 +371,21 @@ class ChatListSortingTest {
         latestAt: ULong,
         unreadCount: ULong,
         activitySortAt: ULong = 0uL,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
         title = title,
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
         lastMessage =
-            ChatListMessagePreviewFfi(
-                retentionSeconds = null,
-                retentionExpiresAt = null,
+            StateRecords.chatListPreview(
                 messageIdHex = "message-$groupId",
-                sender = "sender",
                 senderDisplayName = "Sender",
                 plaintext = preview,
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
                 timelineAt = latestAt,
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                attachmentKind = null,
-                attachmentCount = 0u,
-                groupSystem = null,
-                deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                sticker = null,
             ),
         unreadCount = unreadCount,
         hasUnread = unreadCount > 0uL,
         firstUnreadMessageIdHex = "message-$groupId",
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
         activitySortAt = activitySortAt,
         updatedAt = latestAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     /** Builds a chat-list message preview with the given id, text and timeline timestamp. */
@@ -572,23 +393,11 @@ class ChatListSortingTest {
         messageId: String,
         plaintext: String,
         latestAt: ULong,
-    ) = ChatListMessagePreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
+    ) = StateRecords.chatListPreview(
         messageIdHex = messageId,
-        sender = "sender",
         senderDisplayName = "Sender",
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
         timelineAt = latestAt,
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        attachmentKind = null,
-        attachmentCount = 0u,
-        groupSystem = null,
-        deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-        sticker = null,
     )
 
     private fun noMessageRow(
@@ -597,81 +406,26 @@ class ChatListSortingTest {
         updatedAt: ULong,
         lastReadTimelineAt: ULong? = null,
         conversationCreatedAt: ULong = 0uL,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
         title = title,
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
         lastReadTimelineAt = lastReadTimelineAt,
         conversationCreatedAt = conversationCreatedAt,
-        activitySortAt = 0uL,
         updatedAt = updatedAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun group(
         id: String,
         pending: Boolean = false,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = id,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint-$id",
-        name = "",
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "nostr-$id",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        archived = false,
         pendingConfirmation = pending,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 
@@ -681,21 +435,12 @@ class ChatListSortingTest {
         recordedAt: ULong,
         plaintext: String = "hello",
         tags: List<MessageTagFfi> = emptyList(),
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = "message-$groupId",
-        direction = "received",
         groupIdHex = groupId,
-        sender = "sender",
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
         recordedAt = recordedAt,
         receivedAt = recordedAt,
-        sticker = null,
     )
 }

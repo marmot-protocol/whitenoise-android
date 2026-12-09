@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /** Revealed and typed recovery words stay readable to TalkBack but hidden from other services and autofill. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "en-w400dp-h800dp-mdpi")
+@Config(sdk = [36], qualifiers = "en-w400dp-h800dp-mdpi")
 class HistoryBackupsRecoveryWordsSemanticsTest {
     @get:Rule val compose = createComposeRule()
 

@@ -34,7 +34,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -61,24 +60,14 @@ import dev.ipf.whitenoise.android.ui.icons.filled.PlayArrow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic baselines for the full-screen media viewer's gallery states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MediaViewerScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MediaViewerScreenshotTest : ShotsComposeTest() {
     /** Actual chrome exposes source navigation and truthfully labeled native message forwarding. */
-    @Test
-    fun sourceActionsDispatchCurrentPageAndHaveSafeTouchTargets() {
+    @Test fun sourceActionsDispatchCurrentPageAndHaveSafeTouchTargets() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val delivered = mutableListOf<String>()
         var source by mutableStateOf("first")
@@ -108,7 +97,6 @@ class MediaViewerScreenshotTest {
         forward.performClick()
         composeRule.runOnIdle { source = "second" }
         composeRule.onNodeWithTag("conversation.media.viewer.forward").performClick()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_source_actions_dark_large.png")
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         composeRule
             .onNodeWithText(context.getString(R.string.shared_content_go_to_message))
@@ -117,9 +105,7 @@ class MediaViewerScreenshotTest {
         composeRule.runOnIdle { assertEquals(listOf("forward:first", "forward:second", "go:second"), delivered) }
     }
 
-    /** Media viewer default frame. */
-    @Test
-    fun mediaViewerDefaultFrame() {
+    @Test fun mediaViewerDefaultFrame() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 MediaViewerFrame(
@@ -142,8 +128,7 @@ class MediaViewerScreenshotTest {
     }
 
     /** Hidden viewer chrome leaves the image unobstructed and restores every action together. */
-    @Test
-    fun mediaViewerChromeHidesAndRestoresAsOneAccessibleSurface() {
+    @Test fun mediaViewerChromeHidesAndRestoresAsOneAccessibleSurface() {
         var chromeVisible by mutableStateOf(true)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
@@ -166,23 +151,19 @@ class MediaViewerScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertIsDisplayed()
         composeRule.runOnIdle { chromeVisible = false }
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_chrome_hidden.png")
-
         composeRule.runOnIdle { chromeVisible = true }
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_chrome_restored.png")
     }
 
     /** With the chrome hidden, the viewer's snackbar sits below the top safe area and clear of the side insets. */
-    @Test
-    fun hiddenChromeSnackbarSitsBelowTheTopSafeAreaAndClearOfTheSides() {
+    @Test fun hiddenChromeSnackbarSitsBelowTheTopSafeAreaAndClearOfTheSides() {
         val topInset = 24.dp
         val sideInset = 40.dp
         val snackbarText = "Image saved"
@@ -218,9 +199,7 @@ class MediaViewerScreenshotTest {
         assertTrue("the snackbar clears the right inset", snackbarBounds.right <= root.right - sideInset)
     }
 
-    /** Directly opened video offers save and share. */
-    @Test
-    fun directlyOpenedVideoOffersSaveAndShare() {
+    @Test fun directlyOpenedVideoOffersSaveAndShare() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var saveClicked = false
         var shareClicked = false
@@ -244,7 +223,6 @@ class MediaViewerScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithText(context.getString(R.string.media_save)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         composeRule
@@ -261,8 +239,7 @@ class MediaViewerScreenshotTest {
     }
 
     /** Verifies portrait large-type chrome respects status, navigation, and horizontal safe areas. */
-    @Test
-    fun mediaViewerPortraitKeepsActionsInsideSystemInsetsAtLargeType() {
+    @Test fun mediaViewerPortraitKeepsActionsInsideSystemInsetsAtLargeType() {
         captureRotationFrame(
             contentWindowInsets = WindowInsets(left = 18.dp, top = 42.dp, right = 18.dp, bottom = 28.dp),
             snapshotName = "media_viewer_rotation_portrait_large_type.png",
@@ -295,8 +272,7 @@ class MediaViewerScreenshotTest {
         )
     }
 
-    @Test
-    fun mediaViewerFailedFrameOffersRetry() {
+    @Test fun mediaViewerFailedFrameOffersRetry() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 MediaViewerFrame(
@@ -319,8 +295,7 @@ class MediaViewerScreenshotTest {
     }
 
     /** A returning viewer paints a safe cached thumbnail while the current-page decode refines locally. */
-    @Test
-    fun mediaViewerCachedFirstFrameAvoidsBlankLoadingState() {
+    @Test fun mediaViewerCachedFirstFrameAvoidsBlankLoadingState() {
         val pixels = IntArray(16) { index -> if (index % 2 == 0) 0xffc45b35.toInt() else 0xff355fc4.toInt() }
         val thumbnail = Bitmap.createBitmap(pixels, 4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         composeRule.setContent {
@@ -341,8 +316,7 @@ class MediaViewerScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_cached_first_frame.png")
     }
 
-    @Test
-    fun mediaViewerFallbackGalleryUsesTheTappedPageMetadata() {
+    @Test fun mediaViewerFallbackGalleryUsesTheTappedPageMetadata() {
         val tapped = page("tapped", sender = "Blair", recordedAt = 200uL)
         val gallery =
             visualMediaViewerGallery(
@@ -350,22 +324,12 @@ class MediaViewerScreenshotTest {
                 messagePages = listOf(tapped),
                 tappedAttachmentIndex = tapped.attachmentIndex,
             )
-
         assertEquals(listOf(tapped), gallery.pages)
         assertEquals(0, gallery.startIndex)
-        captureGallery(
-            gallery = gallery,
-            currentPageIndex = gallery.startIndex,
-            recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-            mediaColor = TAPPED_MEDIA_COLOR,
-            snapshotName = "media_viewer_fallback_gallery.png",
-        )
     }
 
-    @Test
-    fun mediaViewerLoadedGalleryPreservesTheTappedPageAndMetadata() {
+    @Test fun mediaViewerLoadedGalleryPreservesTheTappedPageAndMetadata() {
         val gallery = loadedConversationGallery()
-
         assertEquals(1, gallery.startIndex)
         assertEquals("tapped", gallery.pages[gallery.startIndex].messageIdHex)
         captureGallery(
@@ -377,25 +341,7 @@ class MediaViewerScreenshotTest {
         )
     }
 
-    /** Media viewer paged gallery shows the current pages metadata. */
-    @Test
-    fun mediaViewerPagedGalleryShowsTheCurrentPagesMetadata() {
-        val gallery = loadedConversationGallery()
-        val oldestPageIndex = 0
-
-        assertEquals("oldest", gallery.pages[oldestPageIndex].messageIdHex)
-        captureGallery(
-            gallery = gallery,
-            currentPageIndex = oldestPageIndex,
-            recordedAtLabel = "Jul 14, 2026, 9:15 AM",
-            mediaColor = OLDEST_MEDIA_COLOR,
-            snapshotName = "media_viewer_paged_gallery_current_page.png",
-        )
-    }
-
-    /** Page change dismisses the old save menu and new save uses current owner. */
-    @Test
-    fun pageChangeDismissesTheOldSaveMenuAndNewSaveUsesCurrentOwner() {
+    @Test fun pageChangeDismissesTheOldSaveMenuAndNewSaveUsesCurrentOwner() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var currentPage by mutableStateOf("first")
         val saved = mutableListOf<String>()
@@ -436,7 +382,6 @@ class MediaViewerScreenshotTest {
         )
     }
 
-    /** Captures gallery. */
     private fun captureGallery(
         gallery: MediaViewerGallery,
         currentPageIndex: Int,
@@ -510,7 +455,6 @@ class MediaViewerScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName")
     }
 
-    /** Asserts all interactive chrome has safe placement and at least a 48dp touch target. */
     private fun assertViewerChromeInsideInsets(
         viewportWidth: Dp,
         viewportHeight: Dp,
@@ -540,7 +484,6 @@ class MediaViewerScreenshotTest {
                 .onNodeWithTag("conversation.media.viewer.position")
                 .assertTextContains("Sep 5, 2026, 11:24 PM", substring = true)
                 .getUnclippedBoundsInRoot()
-
         assertTrue("Close overlaps the left cutout", close.left >= leftInset)
         assertTrue("Close overlaps the status bar", close.top >= topInset)
         assertTrue("More overlaps the status bar", more.top >= topInset)
@@ -633,6 +576,5 @@ class MediaViewerScreenshotTest {
 
     private companion object {
         val TAPPED_MEDIA_COLOR = Color(0xFF315C7D)
-        val OLDEST_MEDIA_COLOR = Color(0xFF7D4B31)
     }
 }

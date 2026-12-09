@@ -41,81 +41,61 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * The scaffold's top-bar slot hosts the screen's banner slot below its bar (#3312). A material scaffold hands its
- * content the top window inset only when the bar slot measures to nothing, so a scaffold with no top bar must keep
- * that inset itself, for its content and for a banner, rather than lose it to an always-present slot column.
- *
- * Robolectric screenshots run with zero insets, which is why these cases dispatch a real status-bar inset through
- * [ViewCompat.dispatchApplyWindowInsets], the source `WindowInsets` reads from.
- */
+/** The scaffold's top-bar slot hosts the screen's banner slot below its bar (#3312). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class WhiteNoiseScaffoldInsetTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var view: View
     private val notice = mutableStateOf<TransientNotice?>(null)
     private var hits = 0
 
     /** Without a top bar, the content starts under the status bar exactly as it does in a plain material scaffold. */
-    @Test
-    fun aBarLessScaffoldKeepsTheTopInsetForItsContent() {
+    @Test fun aBarLessScaffoldKeepsTheTopInsetForItsContent() {
         render(topBar = false)
         dispatchStatusBar()
-
         assertEquals(STATUS_PX.dp.value, contentBounds().top.value, TOLERANCE)
     }
 
     /** A startup-style scaffold that opts out of the slot still keeps the inset for its content. */
-    @Test
-    fun anOptedOutBarLessScaffoldKeepsTheTopInsetForItsContent() {
+    @Test fun anOptedOutBarLessScaffoldKeepsTheTopInsetForItsContent() {
         render(topBar = false, slot = false)
         dispatchStatusBar()
-
         assertEquals(STATUS_PX.dp.value, contentBounds().top.value, TOLERANCE)
     }
 
     /** Under an ancestor that already consumed the status bar, as the shell or a modal strip does, no gap is added. */
-    @Test
-    fun aBarLessScaffoldUnderAConsumingAncestorAddsNoSecondInset() {
+    @Test fun aBarLessScaffoldUnderAConsumingAncestorAddsNoSecondInset() {
         render(topBar = false, statusBarConsumedAbove = true)
         dispatchStatusBar()
-
         assertEquals(0f, contentBounds().top.value, TOLERANCE)
     }
 
     /** Without a top bar, a banner sits directly under the status bar and the content starts under the banner. */
-    @Test
-    fun aBarLessScaffoldShowsItsBannerBelowTheStatusBar() {
+    @Test fun aBarLessScaffoldShowsItsBannerBelowTheStatusBar() {
         render(topBar = false)
         dispatchStatusBar()
         showNotice()
-
         val banner = bannerBounds()
         assertEquals(STATUS_PX.dp.value, banner.top.value, TOLERANCE)
         assertEquals(banner.bottom.value, contentBounds().top.value, TOLERANCE)
     }
 
     /** With a top bar, the bar owns the inset: the content starts under the bar with no second inset added. */
-    @Test
-    fun aScaffoldWithATopBarAddsNoSecondInset() {
+    @Test fun aScaffoldWithATopBarAddsNoSecondInset() {
         render(topBar = true)
         dispatchStatusBar()
-
         val bar = composeRule.onNodeWithTag(BAR_TAG).getUnclippedBoundsInRoot()
         assertEquals(0f, bar.top.value, TOLERANCE)
         assertEquals(bar.bottom.value, contentBounds().top.value, TOLERANCE)
     }
 
     /** With a top bar, a banner follows the bar and the content follows the banner. */
-    @Test
-    fun aScaffoldWithATopBarShowsItsBannerBelowTheBar() {
+    @Test fun aScaffoldWithATopBarShowsItsBannerBelowTheBar() {
         render(topBar = true)
         dispatchStatusBar()
         showNotice()
-
         val bar = composeRule.onNodeWithTag(BAR_TAG).getUnclippedBoundsInRoot()
         val banner = bannerBounds()
         assertEquals(bar.bottom.value, banner.top.value, TOLERANCE)
@@ -123,17 +103,12 @@ class WhiteNoiseScaffoldInsetTest {
     }
 
     /** A confirmation neither shifts the next hit target nor intercepts a physical tap through the bubble. */
-    @Test
-    fun confirmationOverlaysTheBodyWithoutMovingOrBlockingTheNextTap() {
+    @Test fun confirmationOverlaysTheBodyWithoutMovingOrBlockingTheNextTap() {
         render(topBar = true, onContentClick = { hits++ })
         val before = contentBounds()
         composeRule.runOnIdle {
             notice.value =
-                TransientNotice(
-                    id = 1L,
-                    title = AppText.Plain("Admin added"),
-                    kind = TransientNoticeKind.Confirmation,
-                )
+                TransientNotice(id = 1L, title = AppText.Plain("Admin added"), kind = TransientNoticeKind.Confirmation)
         }
         val bubble = bannerBounds()
         assertEquals(before, contentBounds())

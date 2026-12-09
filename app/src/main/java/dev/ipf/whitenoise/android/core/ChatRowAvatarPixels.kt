@@ -64,7 +64,7 @@ internal object ChatRowAvatarPixels {
     /** The number of row-sized pictures this budget holds at [edgePx]. */
     fun capacity(edgePx: Int): Int = (budgetBytes / (edgePx.toLong() * edgePx * BYTES_PER_PIXEL)).toInt()
 
-    /** Captured before a fill starts; a clear or retirement in between rejects the fill's [put]. */
+    /** Captured before a fill starts; a clear, retirement or memory trim in between rejects the fill's [put]. */
     fun epoch(): Long = synchronized(lock) { epoch }
 
     /**

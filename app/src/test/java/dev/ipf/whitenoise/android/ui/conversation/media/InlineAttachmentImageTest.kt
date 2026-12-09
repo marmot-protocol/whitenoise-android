@@ -61,7 +61,6 @@ class InlineAttachmentImageTest {
     private val decoded = mutableListOf<IsolatedAnimationDrawable>()
     private val decode: suspend (ByteArray) -> Drawable? = { newAnimation() }
 
-    /** Restores the system preference and retires any fixture pixels after each test. */
     @After
     fun cleanUp() {
         composeRule.runOnIdle { decoded.forEach { it.close() } }
@@ -265,7 +264,6 @@ class InlineAttachmentImageTest {
         }
     }
 
-    /** A source the worker admits but never starts stops after the bound, however often admission changes. */
     @Test
     fun admittedFailuresStopAfterTheirBound() {
         val admission = FakeAdmission(open = true)
@@ -281,7 +279,6 @@ class InlineAttachmentImageTest {
         assertEquals(3, attempts)
     }
 
-    /** A mounted row loses eligibility on account or runtime replacement, and cannot adopt the new owner. */
     @Test
     fun accountAndRuntimeReplacementInvalidateTheCapturedSource() {
         val fixture =
@@ -316,10 +313,7 @@ class InlineAttachmentImageTest {
                 fixture.state.javaClass
                     .getDeclaredMethod("setActiveAccountRef", String::class.java)
                     .apply { isAccessible = true }
-                    .invoke(
-                        fixture.state,
-                        dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.ACCOUNT,
-                    )
+                    .invoke(fixture.state, dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.ACCOUNT)
                 fixture.state.javaClass
                     .getDeclaredMethod("setRuntimeGeneration", Int::class.javaPrimitiveType!!)
                     .apply { isAccessible = true }
@@ -331,7 +325,6 @@ class InlineAttachmentImageTest {
         }
     }
 
-    /** Stopping automatic downloads disables a mounted row's animation source. */
     @Test
     fun stoppedAutomaticDownloadsDisableTheCapturedSource() {
         val fixture =

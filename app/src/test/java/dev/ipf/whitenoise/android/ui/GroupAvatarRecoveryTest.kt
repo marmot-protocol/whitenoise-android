@@ -4,14 +4,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
@@ -31,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertNull
@@ -55,9 +52,8 @@ import kotlin.coroutines.startCoroutine
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class GroupAvatarRecoveryTest {
-    @Test
-    fun legacyGroupOutsideRetainedWindowUsesNativeSelectionBeforeAndAfterRead() =
-        runBlocking {
+    @Test fun legacyGroupOutsideRetainedWindowUsesNativeSelectionBeforeAndAfterRead() =
+        runTest {
             var snapshots = 0
             val bytes = imageBytes()
             val result =
@@ -76,9 +72,8 @@ class GroupAvatarRecoveryTest {
             org.junit.Assert.assertEquals(2, snapshots)
         }
 
-    @Test
-    fun removedOrReplacedOffWindowGroupCannotPublishOldBytes() =
-        runBlocking {
+    @Test fun removedOrReplacedOffWindowGroupCannotPublishOldBytes() =
+        runTest {
             var current = group()
             val result =
                 dev.ipf.whitenoise.android.ui.common.readLegacyGroupAvatarBytes(
@@ -95,9 +90,8 @@ class GroupAvatarRecoveryTest {
             assertNull(result)
         }
 
-    @Test
-    fun accountChangeDuringLegacyReadRejectsCompletion() =
-        runBlocking {
+    @Test fun accountChangeDuringLegacyReadRejectsCompletion() =
+        runTest {
             var owned = true
             val result =
                 dev.ipf.whitenoise.android.ui.common.readLegacyGroupAvatarBytes(
@@ -114,9 +108,8 @@ class GroupAvatarRecoveryTest {
             assertNull(result)
         }
 
-    @Test
-    fun missingNativeGroupNeverReadsLegacyBytes() =
-        runBlocking {
+    @Test fun missingNativeGroupNeverReadsLegacyBytes() =
+        runTest {
             val result =
                 dev.ipf.whitenoise.android.ui.common.readLegacyGroupAvatarBytes(
                     expected = group(),
@@ -141,8 +134,7 @@ class GroupAvatarRecoveryTest {
     fun retireRequests() = clearCache()
 
     /** A failed encrypted group avatar retries in its existing composition on validated recovery. */
-    @Test
-    fun groupAvatarRecoversWithoutNavigation() {
+    @Test fun groupAvatarRecoversWithoutNavigation() {
         val online = AtomicBoolean(false)
         val attempted = CompletableDeferred<Unit>()
         val state =
@@ -160,7 +152,6 @@ class GroupAvatarRecoveryTest {
                 AvatarLoadRecovery.onNetworkRestored()
             }
             composeRule.waitUntil(5_000) { GroupAvatarImageLoader.peek(cacheKey(ACCOUNT_A)) != null }
-            composeRule.waitForIdle()
             composeRule.onNodeWithText("G").assertDoesNotExist()
         } finally {
             state.ttsController.detachEngine()
@@ -168,8 +159,7 @@ class GroupAvatarRecoveryTest {
     }
 
     /** The production switch clears all old pixels before a retained group slot consumes the next owner. */
-    @Test
-    fun accountSwitchRejectsLateOldFetchWithoutSyntheticDisposal() {
+    @Test fun accountSwitchRejectsLateOldFetchWithoutSyntheticDisposal() {
         val oldStarted = CompletableDeferred<Unit>()
         val releaseOld = CompletableDeferred<Unit>()
         val newStarted = CompletableDeferred<Unit>()
@@ -204,7 +194,6 @@ class GroupAvatarRecoveryTest {
             composeRule.onNodeWithText("G").assertExists()
             composeRule.runOnIdle { releaseNew.complete(Unit) }
             composeRule.waitUntil(5_000) { GroupAvatarImageLoader.peek(cacheKey(ACCOUNT_B)) != null }
-            composeRule.waitForIdle()
             composeRule.onNodeWithText("G").assertDoesNotExist()
             assertNull(GroupAvatarImageLoader.peek(cacheKey(ACCOUNT_A)))
         } finally {
@@ -276,24 +265,12 @@ class GroupAvatarRecoveryTest {
     }
 
     /** Two signed-in local labels exercise the real account-switch boundary without onboarding. */
-    private fun account(label: String) = AccountSummaryFfi(label, label, true, false, false, true, false)
+    private fun account(label: String) = UiOtherFixtures.account(label, label)
 
     /** Uses the same encrypted metadata for both owners, so only account isolation separates their bytes. */
     private fun group() =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = "group",
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
+        UiOtherFixtures.groupRecord("group", "nostr-group").copy(
             name = "Group Avatar",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-group",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
             imageHashHex = "avatar-hash",
             encryptedMedia =
                 AppGroupEncryptedMediaComponentFfi(
@@ -305,18 +282,6 @@ class GroupAvatarRecoveryTest {
                     allowedLocatorKinds = emptyList(),
                     defaultBlobEndpoints = emptyList(),
                 ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     /** Uses the production encrypted-content identity. */

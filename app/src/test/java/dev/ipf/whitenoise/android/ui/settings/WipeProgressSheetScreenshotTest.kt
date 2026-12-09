@@ -1,35 +1,21 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The uncancellable wipe sheet tells people to keep White Noise open while it leaves their chats. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class WipeProgressSheetScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class WipeProgressSheetScreenshotTest : ShotsComposeV2Test() {
     /** The keep-open note sits under the three stages. */
-    @Test
-    fun keepOpenNoteLight() = capture(dark = false, largeRtl = false, name = "light")
+    @Test fun keepOpenNoteLight() = capture(dark = false, largeRtl = false, name = "light")
 
     /** The note wraps under large dark RTL text without hiding a stage. */
-    @Test
-    fun keepOpenNoteDarkLargeRtl() = capture(dark = true, largeRtl = true, name = "dark_large_rtl")
+    @Test fun keepOpenNoteDarkLargeRtl() = capture(dark = true, largeRtl = true, name = "dark_large_rtl")
 
     /** Renders the sheet on a paused clock, since its loading indicators never settle, and records the baseline. */
     private fun capture(
@@ -39,12 +25,8 @@ class WipeProgressSheetScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 1.5f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WipeProgressSheet()
-                }
+            ShotsTheme(darkTheme = dark, fontScale = if (largeRtl) 1.5f else 1f, rtl = largeRtl) {
+                WipeProgressSheet()
             }
         }
         composeRule.mainClock.advanceTimeBy(SHEET_SETTLE_MILLIS)

@@ -7,7 +7,6 @@ class AppStateDisplayNameFallbackTest {
     @Test
     fun missingAccountFallsBackToShortNpub() {
         var formattedAccountId: String? = null
-
         val displayName =
             networkDisplayNameFallback(
                 accountLabel = null,
@@ -17,7 +16,6 @@ class AppStateDisplayNameFallbackTest {
                     SAMPLE_SHORT_NPUB
                 },
             )
-
         assertEquals(SAMPLE_ACCOUNT_ID_HEX, formattedAccountId)
         assertEquals(SAMPLE_SHORT_NPUB, displayName)
     }
@@ -30,7 +28,6 @@ class AppStateDisplayNameFallbackTest {
                 accountIdHex = SAMPLE_ACCOUNT_ID_HEX,
                 shortNpub = { SAMPLE_SHORT_NPUB },
             )
-
         assertEquals(SAMPLE_SHORT_NPUB, displayName)
     }
 
@@ -42,14 +39,12 @@ class AppStateDisplayNameFallbackTest {
                 accountIdHex = SAMPLE_ACCOUNT_ID_HEX,
                 shortNpub = { error("shortNpub must not run for a named account") },
             )
-
         assertEquals("Work", displayName)
     }
 
     @Test
     fun npubAccountLabelFallsBackToShortNpub() {
         var formattedAccountId: String? = null
-
         val displayName =
             networkDisplayNameFallback(
                 accountLabel = SAMPLE_NPUB_LABEL,
@@ -59,7 +54,6 @@ class AppStateDisplayNameFallbackTest {
                     SAMPLE_SHORT_NPUB
                 },
             )
-
         assertEquals(SAMPLE_ACCOUNT_ID_HEX, formattedAccountId)
         assertEquals(SAMPLE_SHORT_NPUB, displayName)
     }
@@ -67,7 +61,6 @@ class AppStateDisplayNameFallbackTest {
     @Test
     fun lowercaseHexAccountLabelFallsBackToShortNpub() {
         var formattedAccountId: String? = null
-
         val displayName =
             networkDisplayNameFallback(
                 accountLabel = SAMPLE_ACCOUNT_ID_HEX,
@@ -77,7 +70,6 @@ class AppStateDisplayNameFallbackTest {
                     SAMPLE_SHORT_NPUB
                 },
             )
-
         assertEquals(SAMPLE_ACCOUNT_ID_HEX, formattedAccountId)
         assertEquals(SAMPLE_SHORT_NPUB, displayName)
     }
@@ -85,14 +77,8 @@ class AppStateDisplayNameFallbackTest {
     @Test
     fun mixedCaseHexAccountLabelFallsBackToShortNpub() {
         val mixedCaseLabel = "0123456789ABCDEF0123456789abcdef0123456789ABCDEF0123456789abcdef"
-
         val displayName =
-            networkDisplayNameFallback(
-                accountLabel = mixedCaseLabel,
-                accountIdHex = SAMPLE_ACCOUNT_ID_HEX,
-                shortNpub = { SAMPLE_SHORT_NPUB },
-            )
-
+            networkDisplayNameFallback(mixedCaseLabel, SAMPLE_ACCOUNT_ID_HEX, shortNpub = { SAMPLE_SHORT_NPUB })
         assertEquals(SAMPLE_SHORT_NPUB, displayName)
     }
 

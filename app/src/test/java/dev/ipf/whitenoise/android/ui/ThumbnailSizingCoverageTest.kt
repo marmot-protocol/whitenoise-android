@@ -10,8 +10,7 @@ import java.io.File
 /** Prevents a chat route from bypassing measured decode admission or coupling full-viewer detail to thumbnail size. */
 class ThumbnailSizingCoverageTest {
     /** Both entry points must measure their physical layout and consult resolution-aware cache entries. */
-    @Test
-    fun singleAndAlbumImagesUseMeasuredRequests() {
+    @Test fun singleAndAlbumImagesUseMeasuredRequests() {
         val source = mediaSource("MediaImageBubbles.kt")
         listOf("MediaImageBubble", "MediaImageGridTile").forEach { name ->
             val body = source.functionBody(name)
@@ -32,8 +31,7 @@ class ThumbnailSizingCoverageTest {
     }
 
     /** The viewer still decodes original bytes with its own limit; thumbnail cache hits are only placeholders. */
-    @Test
-    fun fullViewerKeepsItsIndependentDecodeLimit() {
+    @Test fun fullViewerKeepsItsIndependentDecodeLimit() {
         val body = mediaSource("MediaViewer.kt").functionBody("ViewerPage")
         assertTrue(
             "Viewer must retain its own decode limit",

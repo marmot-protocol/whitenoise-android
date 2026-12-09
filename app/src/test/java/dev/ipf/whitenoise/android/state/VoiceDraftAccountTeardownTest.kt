@@ -22,11 +22,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
-/**
- * Sign-out and Sign Out & Wipe finish only after the account's voice drafts are deleted. A chat's first-bind recovery
- * can still be renaming files in that directory, so teardown waits for it instead of leaving the delete to a callback
- * that a force-stop would lose.
- */
+/** Sign-out and wipe wait for a chat's first-bind recovery before deleting voice drafts. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
@@ -45,12 +41,7 @@ internal class VoiceDraftAccountTeardownTest : ExternalSignerSignOutFixture() {
             assertTeardownWaitsForRecovery { it.signOutAndWipeActiveAccount() }
         }
 
-    /**
-     * Holds one chat's recovery on its index, a named pipe the recovery has opened and blocks reading, and runs
-     * [teardown]. A second chat of the account holds a lost take, which only the account purge clears, so its clearing
-     * shows teardown has reached the purge while the recovery is still held. At that point the drafts must still be on
-     * disk and teardown unfinished; once the recovery is released, teardown finishes with the drafts deleted.
-     */
+    /** Holds one chat's recovery on a named-pipe index and checks teardown waits for it before deleting drafts. */
     private suspend fun assertTeardownWaitsForRecovery(teardown: suspend (WhiteNoiseAppState) -> Any?) =
         coroutineScope {
             val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
@@ -65,12 +56,10 @@ internal class VoiceDraftAccountTeardownTest : ExternalSignerSignOutFixture() {
                 withTimeout(SIGNAL_TIMEOUT_MILLIS) { awaitOnMainLooper { state.voiceNotes.hasLostTake(purgeWitness) } }
                 state.voiceNotes.bind(chat) { true }
                 withTimeout(SIGNAL_TIMEOUT_MILLIS) { awaitOnMainLooper { held.isOpened } }
-
                 val finished = async { teardown(state) }
                 withTimeout(SIGNAL_TIMEOUT_MILLIS) {
                     awaitOnMainLooper { !state.voiceNotes.hasLostTake(purgeWitness) }
                 }
-
                 assertFalse("teardown finished while the recovery held the chat's files", finished.isCompleted)
                 assertTrue("the purge deleted drafts while the recovery held them", accountDirectory.isDirectory)
                 held.release()
@@ -90,10 +79,7 @@ internal class VoiceDraftAccountTeardownTest : ExternalSignerSignOutFixture() {
         }
     }
 
-    /**
-     * A chat index made a named pipe. Its writer's open returns only once the recovery has opened the pipe to read,
-     * which is the signal that the recovery is held, and the recovery's read then blocks until [release] writes.
-     */
+    /** A named-pipe chat index whose open signals the held recovery; its read blocks until [release]. */
     private class HeldIndex(
         private val pipe: File,
     ) {
@@ -118,11 +104,7 @@ internal class VoiceDraftAccountTeardownTest : ExternalSignerSignOutFixture() {
         /** Whether the recovery has opened the index and is blocked reading it. */
         val isOpened: Boolean get() = opened.count == 0L
 
-        /**
-         * Lets the recovery's read finish with an unreadable index. If no recovery ever opened the pipe, opens its
-         * read end on a daemon thread so the writer is not left blocked, and the opener cannot block this one if the
-         * writer has already closed. Every wait here is bounded.
-         */
+        /** Lets the recovery's read finish; opens the read end on a daemon thread if no recovery did. */
         fun release() {
             if (released.count == 0L) return
             released.countDown()

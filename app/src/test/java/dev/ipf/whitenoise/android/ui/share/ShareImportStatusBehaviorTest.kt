@@ -13,7 +13,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.ShareImportError
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,13 +28,10 @@ class ShareImportStatusBehaviorTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Clicks cancel during progress while recipient content remains gated behind unfinished import. */
-    @Test
-    fun progressCancelCallsOnlyCancellationAndNeverExposesRecipients() {
+    @Test fun progressCancelCallsOnlyCancellationAndNeverExposesRecipients() {
         var cancels = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ShareImportStatus(true, null, null, { cancels++ }) { if (it) Text("Recipients") }
-            }
+        composeRule.setUiOtherContent {
+            ShareImportStatus(true, null, null, { cancels++ }) { if (it) Text("Recipients") }
         }
         composeRule.onNodeWithText("Recipients").assertDoesNotExist()
         composeRule.onNodeWithText(text(R.string.cancel)).performClick()
@@ -43,8 +40,7 @@ class ShareImportStatusBehaviorTest {
     }
 
     /** Keeps accepted content hidden until the user acknowledges the visible partial-import failure. */
-    @Test
-    fun aPartialBatchRequiresExplicitAcknowledgementBeforeRecipientSelection() {
+    @Test fun aPartialBatchRequiresExplicitAcknowledgementBeforeRecipientSelection() {
         val request =
             ShareRequest(
                 SharePayload(
@@ -58,11 +54,7 @@ class ShareImportStatusBehaviorTest {
                 shortcutId = null,
                 requestId = "partial",
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ShareImportStatus(false, null, request, {}) { if (it) Text("Recipients") }
-            }
-        }
+        composeRule.setUiOtherContent { ShareImportStatus(false, null, request, {}) { if (it) Text("Recipients") } }
         composeRule.onNodeWithText("Recipients").assertDoesNotExist()
         composeRule.onNodeWithText(text(R.string.share_to)).performClick()
         composeRule.onNode(isDialog()).assertDoesNotExist()
@@ -70,25 +62,16 @@ class ShareImportStatusBehaviorTest {
     }
 
     /** Restores an interrupted empty batch and permits only closing, without exposing recipient selection. */
-    @Test
-    fun noAcceptedItemOffersCloseWithoutAnEmptyComposer() {
+    @Test fun noAcceptedItemOffersCloseWithoutAnEmptyComposer() {
         var cancels = 0
         val request =
             ShareRequest(
-                SharePayload(
-                    null,
-                    emptyList(),
-                    null,
-                    true,
-                    listOf(ShareImportError.Interrupted),
-                ),
+                SharePayload(null, emptyList(), null, true, listOf(ShareImportError.Interrupted)),
                 shortcutId = null,
                 requestId = "interrupted",
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ShareImportStatus(false, null, request, { cancels++ }) { if (it) Text("Recipients") }
-            }
+        composeRule.setUiOtherContent {
+            ShareImportStatus(false, null, request, { cancels++ }) { if (it) Text("Recipients") }
         }
         composeRule.onNodeWithText(text(R.string.share_to)).assertDoesNotExist()
         composeRule.onNodeWithText(text(R.string.close)).performClick()
@@ -98,28 +81,24 @@ class ShareImportStatusBehaviorTest {
     }
 
     /** A real import completion cannot dispose the accepted cancellation before its terminal frame. */
-    @Test
-    fun progressCancellationSurvivesImportCompletionDuringExit() {
+    @Test fun progressCancellationSurvivesImportCompletionDuringExit() {
         var importing by mutableStateOf(true)
         var request by mutableStateOf<ShareRequest?>(null)
         var cancels = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ShareImportStatus(
-                    importing = importing,
-                    progress = null,
-                    request = request,
-                    onCancel = {
-                        cancels++
-                        request = null
-                    },
-                    importRequestId = "finishing-import",
-                ) { if (it) Text("Recipients") }
-            }
+        composeRule.setUiOtherContent {
+            ShareImportStatus(
+                importing = importing,
+                progress = null,
+                request = request,
+                onCancel = {
+                    cancels++
+                    request = null
+                },
+                importRequestId = "finishing-import",
+            ) { if (it) Text("Recipients") }
         }
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(400)
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(text(R.string.cancel)).performClick()
         composeRule.runOnIdle {
             assertEquals(0, cancels)
@@ -128,7 +107,6 @@ class ShareImportStatusBehaviorTest {
             importing = false
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Recipients").assertDoesNotExist()
         composeRule.onNode(isDialog()).assertExists()
         composeRule.mainClock.advanceTimeBy(400)
@@ -138,23 +116,20 @@ class ShareImportStatusBehaviorTest {
     }
 
     /** Replacing the producer owner cancels the old accepted action without blocking the new import. */
-    @Test
-    fun replacingImportOwnerRevokesPendingCancellation() {
+    @Test fun replacingImportOwnerRevokesPendingCancellation() {
         var owner by mutableStateOf("first-import")
         var importing by mutableStateOf(true)
         var request by mutableStateOf<ShareRequest?>(null)
         val cancelled = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val currentOwner = owner
-                ShareImportStatus(
-                    importing = importing,
-                    progress = null,
-                    request = request,
-                    onCancel = { cancelled += currentOwner },
-                    importRequestId = currentOwner,
-                ) { if (it) Text("Recipients") }
-            }
+        composeRule.setUiOtherContent {
+            val currentOwner = owner
+            ShareImportStatus(
+                importing = importing,
+                progress = null,
+                request = request,
+                onCancel = { cancelled += currentOwner },
+                importRequestId = currentOwner,
+            ) { if (it) Text("Recipients") }
         }
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(400)

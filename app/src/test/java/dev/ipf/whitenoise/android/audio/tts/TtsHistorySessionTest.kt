@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.audio.heldUntilReleased
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -15,7 +17,7 @@ import org.junit.Test
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Session-level pagination behavior against the real controller, queue, and
@@ -343,24 +345,26 @@ class TtsHistorySessionTest {
             val invalidationEntered = CountDownLatch(1)
             val invalidationFinished = CountDownLatch(1)
             val executor = Executors.newSingleThreadExecutor()
+            val invalidator = AtomicReference<Thread>()
             try {
                 harness.session.settlementAwaiterForTests = {
                     executor.submit {
+                        invalidator.set(Thread.currentThread())
                         invalidationEntered.countDown()
                         harness.session.onSessionCleared()
                         harness.speakConversation("m9")
                         invalidationFinished.countDown()
                     }
-                    assertTrue(invalidationEntered.await(5, TimeUnit.SECONDS))
-                    assertFalse(
+                    invalidationEntered.awaitSignal()
+                    assertTrue(
                         "queue replacement must wait until accepted settlement finishes",
-                        invalidationFinished.await(100, TimeUnit.MILLISECONDS),
+                        heldUntilReleased(invalidator.get(), invalidationFinished),
                     )
                 }
 
                 harness.session.previousMessage()
                 advanceUntilIdle()
-                assertTrue(invalidationFinished.await(5, TimeUnit.SECONDS))
+                invalidationFinished.awaitSignal()
 
                 assertEquals(listOf("m9"), harness.controller.queuedMessageIds())
                 assertTrue(harness.controller.state.value is TtsState.Speaking)

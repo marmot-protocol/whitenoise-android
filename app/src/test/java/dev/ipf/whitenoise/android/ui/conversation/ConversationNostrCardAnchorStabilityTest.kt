@@ -41,10 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Resolving or refreshing an event card never moves the conversation's reading anchor (#2238). The transcript is
- * reversed like the conversation's, so the anchor is the first visible row at the bottom of the viewport.
- */
+/** Resolving or refreshing an event card never moves the conversation's reading anchor (#2238). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
 class ConversationNostrCardAnchorStabilityTest {
@@ -79,10 +76,7 @@ class ConversationNostrCardAnchorStabilityTest {
         scope.cancel()
     }
 
-    /**
-     * A cached card above the anchor refreshes in place without moving any row, and a never-seen card further up
-     * resolves to its fitted size without moving the anchor or the rows between them.
-     */
+    /** Card refreshes and first resolutions above the anchor never move the anchor or rows between. */
     @Test
     fun resolvingAndRefreshingCardsKeepTheReadingAnchorAndRowsInPlace() {
         composeRule.setContent { Transcript() }

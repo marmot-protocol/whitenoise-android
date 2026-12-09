@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpOwner
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -17,10 +16,8 @@ class SignUpIdentityCoordinatorTest {
             val originalOwner = SignUpOwner(runtime = 1, accountRef = null)
             val replacementOwner = SignUpOwner(runtime = 1, accountRef = "other")
             var creations = 0
-
             val first = coordinator.createOrReuse(originalOwner) { account(++creations) }
             val resumed = coordinator.createOrReuse(replacementOwner) { account(++creations) }
-
             assertEquals(first, resumed)
             assertEquals(1, creations)
             assertTrue(coordinator.hasPendingReceipt())
@@ -31,20 +28,10 @@ class SignUpIdentityCoordinatorTest {
                 }
             assertFalse(activated)
             assertFalse(coordinator.hasPendingReceipt())
-
             coordinator.createOrReuse(replacementOwner) { account(++creations) }
             assertEquals(2, creations)
         }
 
     /** Builds a distinct native receipt for each permitted creation. */
-    private fun account(index: Int) =
-        AccountSummaryFfi(
-            label = "created-$index",
-            accountIdHex = index.toString().padStart(64, '0'),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account(index: Int) = stateBAccount("created-$index", index.toString().padStart(64, '0'))
 }

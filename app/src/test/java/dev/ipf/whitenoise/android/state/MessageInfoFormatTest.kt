@@ -33,15 +33,13 @@ class MessageInfoFormatTest {
 
     @Test
     fun formatTimestamp_emptyForUnsetSentinel() {
-        // FFI "no timestamp" arrives as 0; the sheet hides the row rather
-        // than rendering a 1970 epoch date.
+        // FFI "no timestamp" is 0; the sheet hides the row instead of showing 1970.
         assertEquals("", formatExactTimestamp(0uL, UTC, US))
     }
 
     @Test
     fun formatTimestamp_emptyForULongAboveInstantMax() {
-        // Past the 9999-12-31 window (including above Instant.MAX) the guard
-        // returns the same empty-string sentinel as the unset case.
+        // Past 9999-12-31 (and above Instant.MAX) the guard returns the same empty sentinel.
         val justPastMax = Instant.MAX.epochSecond.toULong() + 1uL
         assertEquals("", formatExactTimestamp(justPastMax, UTC, US))
         assertEquals("", formatExactTimestamp(ULong.MAX_VALUE, UTC, US))
@@ -49,9 +47,7 @@ class MessageInfoFormatTest {
 
     @Test
     fun formatTimestamp_rendersAbsoluteValueInGivenZone() {
-        // 1780787662 → 2026-06-06 23:14:22 UTC. The exact JDK locale string
-        // drifts between releases (comma placement, AM/PM suffix), so we
-        // assert on stable substrings rather than a byte-equal string.
+        // 1780787662 is 2026-06-06 23:14:22 UTC; JDK locale strings drift, so assert stable substrings.
         val text = formatExactTimestamp(1780787662uL, UTC, US)
         assertTrue("got: $text", text.contains("June"))
         assertTrue("got: $text", text.contains("2026"))
@@ -63,8 +59,7 @@ class MessageInfoFormatTest {
         val recordedAt = 1780787662uL
         val utc = formatExactTimestamp(recordedAt, UTC, US)
         val tokyo = formatExactTimestamp(recordedAt, ZoneId.of("Asia/Tokyo"), US)
-        // 23:14 UTC → 08:14 next-day Tokyo (UTC+9). Same minutes, different
-        // calendar day. That difference is the contract we care about.
+        // 23:14 UTC is 08:14 next day in Tokyo: same minutes, different calendar day.
         assertTrue("utc=$utc tokyo=$tokyo", utc != tokyo)
         assertTrue("got tokyo=$tokyo", tokyo.contains("June 7"))
         assertTrue("got utc=$utc", utc.contains("June 6"))
@@ -72,9 +67,7 @@ class MessageInfoFormatTest {
 
     @Test
     fun formatTimestamp_includesTimezone() {
-        // The doc contract promises a zone-qualified absolute time so the
-        // value is unambiguous when the user travels or has a skewed device
-        // clock. Bare "11:14:22 PM" without zone would be ambiguous.
+        // A zone-qualified time stays unambiguous across travel or a skewed device clock.
         val text = formatExactTimestamp(1780787662uL, UTC, US)
         assertTrue("got: $text", text.contains("UTC") || text.contains("Coordinated Universal Time"))
     }
@@ -145,8 +138,7 @@ class MessageInfoFormatTest {
 
     @Test
     fun shouldShowOriginal_falseWhenEitherUnset() {
-        // Caller falls back to the other field when one side is the FFI
-        // "unset" sentinel; showing a second row would be misleading.
+        // The caller falls back to the other field when one side is unset, so one row shows.
         assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 0uL, receivedAtSeconds = 1_000uL))
         assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 1_000uL, receivedAtSeconds = 0uL))
         assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 0uL, receivedAtSeconds = 0uL))
@@ -180,13 +172,7 @@ class MessageInfoFormatTest {
     /** Every status maps to its own label. */
     @Test
     fun labelFor_mapsEveryEnumVariant() {
-        val labels =
-            MessageStatusLabels(
-                pending = "p",
-                sent = "s",
-                received = "r",
-                failed = "f",
-            )
+        val labels = MessageStatusLabels(pending = "p", sent = "s", received = "r", failed = "f")
         assertEquals("p", labelFor(MessageStatus.Pending, labels))
         assertEquals("s", labelFor(MessageStatus.Sent, labels))
         assertEquals("r", labelFor(MessageStatus.Received, labels))

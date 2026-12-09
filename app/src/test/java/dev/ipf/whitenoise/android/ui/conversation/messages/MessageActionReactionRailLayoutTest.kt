@@ -15,15 +15,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -39,13 +37,6 @@ class MessageActionReactionRailLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Restores the platform font scale that the system-text case raises. */
-    @After
-    fun restorePlatformFontScale() {
-        RuntimeEnvironment.setFontScale(1f)
-    }
-
-    /** Every configured reaction is on screen at the compact width, not behind a horizontal scroll. */
     @Test
     fun everyQuickReactionIsDisplayedAtCompactWidth() {
         assertAllQuickReactionsVisible(fontScale = 1f, layoutDirection = LayoutDirection.Ltr)
@@ -92,54 +83,38 @@ class MessageActionReactionRailLayoutTest {
         assertTrue("the rail fills the stack width", rail.width >= menu.width - TOLERANCE_PX)
     }
 
-    /**
-     * Both rows of eight reactions and the picker divide the full rail width into equal targets: the first target
-     * of each row starts at the rail's inner edge and the last ends at the other, with only compact gaps between.
-     */
     @Test
     fun everyRowOfEightReactionsFillsTheRailWidth() {
         renderReactionMenu(fontScale = 1f, layoutDirection = LayoutDirection.Ltr, quickReactionEmojis = EIGHT_CHOICES)
-
         assertTwoFullRows()
     }
 
-    /** On a wider 480 dp phone both rows, the four-target second row included, reach the rail's inner edges. */
     @Test
     @Config(qualifiers = "w480dp-h780dp-mdpi")
     fun everyRowFillsTheRailOnAWiderPhone() {
         renderReactionMenu(fontScale = 1f, layoutDirection = LayoutDirection.Ltr, quickReactionEmojis = EIGHT_CHOICES)
-
         assertTwoFullRows()
     }
 
-    /** A 150% app text size grows every target, but only as far as eight choices and the picker still fill two rows. */
     @Test
     fun largerAppTextSizeGrowsTargetsWithinTwoRows() {
         renderReactionMenu(fontScale = 1.5f, layoutDirection = LayoutDirection.Ltr, quickReactionEmojis = EIGHT_CHOICES)
-
         assertTrue("targets grow with the text size", targetBounds(EIGHT_CHOICES).all { it.height > TOUCH_TARGET_PX })
         assertTwoFullRows()
     }
 
-    /** A larger system font, alone or on top of the largest app text size, keeps two full rows of 48 dp targets. */
+    @Config(fontScale = LARGE_SYSTEM_FONT_SCALE)
     @Test
     fun largerSystemAndAppTextKeepTwoFullRows() {
-        RuntimeEnvironment.setFontScale(LARGE_SYSTEM_FONT_SCALE)
         renderReactionMenu(fontScale = 2f, layoutDirection = LayoutDirection.Ltr, quickReactionEmojis = EIGHT_CHOICES)
-
         assertTrue("targets keep their minimum", targetBounds(EIGHT_CHOICES).all { it.height >= TOUCH_TARGET_PX })
         assertTwoFullRows()
     }
 
-    /**
-     * Text-scaled targets grow only into height the frame can spare: a short, keyboard-shortened frame keeps the
-     * 100% rail so the preview and actions stay usable, while a full-height frame gets the larger targets.
-     */
     @Test
     fun railGrowthIsLimitedToTheFramesSpareHeight() {
         val shortFrame = FocusedReactionSizing.fitting(56.dp, itemCount = 7, railWidth = 328.dp, maxRailHeight = 108.dp)
         val tallFrame = FocusedReactionSizing.fitting(56.dp, itemCount = 7, railWidth = 328.dp, maxRailHeight = 408.dp)
-
         assertEquals(FocusedReactionSizing.forEmoji(28.dp), shortFrame)
         assertEquals(108.dp, shortFrame.railHeight(itemCount = 7, availableWidth = 328.dp))
         assertEquals(FocusedReactionSizing.forEmoji(56.dp), tallFrame)
@@ -167,7 +142,6 @@ class MessageActionReactionRailLayoutTest {
     @Test
     fun builtInArtworkTargetAnnouncesItsNameOnce() {
         renderReactionMenu(1f, LayoutDirection.Ltr, listOf(":marmot:", ":wn:") + SIX_CHOICES.take(4))
-
         composeRule
             .onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG::marmot:")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Marmot")))
@@ -183,7 +157,6 @@ class MessageActionReactionRailLayoutTest {
         RecentEmojiPreferences.saveQuickReactions(context, listOf(":marmot:", ":wn:") + SIX_CHOICES.take(4))
         try {
             renderReactionMenu(1f, LayoutDirection.Ltr, RecentEmojiPreferences.loadQuickReactions(context))
-
             composeRule
                 .onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG::marmot:")
                 .assertIsDisplayed()
@@ -234,7 +207,6 @@ class MessageActionReactionRailLayoutTest {
         assertTrue(picker.height >= TOUCH_TARGET_PX)
     }
 
-    /** Asserts eight choices and the picker sit in two rows that each span the rail with compact gaps. */
     private fun assertTwoFullRows() {
         val rail = composeRule.onNodeWithTag(FOCUSED_REACTION_RAIL_TEST_TAG).fetchSemanticsNode().boundsInRoot
         val rows =
@@ -252,52 +224,48 @@ class MessageActionReactionRailLayoutTest {
         }
     }
 
-    /** Root bounds of each reaction target and the full-picker target. */
     private fun targetBounds(emojis: List<String>): List<Rect> =
         emojis.map { emoji ->
             composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:$emoji").fetchSemanticsNode().boundsInRoot
         } + composeRule.onNodeWithContentDescription("Open emoji picker").fetchSemanticsNode().boundsInRoot
 
-    /** Composes a reaction-capable action menu with the given quick reactions. */
     private fun renderReactionMenu(
         fontScale: Float,
         layoutDirection: LayoutDirection,
         quickReactionEmojis: List<String>,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    MessageActionMenu(
-                        expanded = true,
-                        anchorBoundsInWindow = null,
-                        anchorWindowYPx = 8f,
-                        canReply = true,
-                        canReact = true,
-                        canDelete = true,
-                        canEdit = true,
-                        canForward = true,
-                        canSelect = true,
-                        canCopyText = true,
-                        canSpeak = true,
-                        canSelectText = true,
-                        canSave = true,
-                        quickReactionEmojis = quickReactionEmojis,
-                        onDismissRequest = {},
-                        onReact = {},
-                        onOpenEmojiPicker = {},
-                        onReply = {},
-                        onEdit = {},
-                        onForward = {},
-                        onSelect = {},
-                        onSelectText = {},
-                        onCopyText = {},
-                        onSpeak = {},
-                        onSave = {},
-                        onInfo = {},
-                        onDelete = {},
-                        previewDescription = "A lifted message",
-                    )
-                }
+        composeRule.setThemed(fontScale = fontScale) {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                MessageActionMenu(
+                    expanded = true,
+                    anchorBoundsInWindow = null,
+                    anchorWindowYPx = 8f,
+                    canReply = true,
+                    canReact = true,
+                    canDelete = true,
+                    canEdit = true,
+                    canForward = true,
+                    canSelect = true,
+                    canCopyText = true,
+                    canSpeak = true,
+                    canSelectText = true,
+                    canSave = true,
+                    quickReactionEmojis = quickReactionEmojis,
+                    onDismissRequest = {},
+                    onReact = {},
+                    onOpenEmojiPicker = {},
+                    onReply = {},
+                    onEdit = {},
+                    onForward = {},
+                    onSelect = {},
+                    onSelectText = {},
+                    onCopyText = {},
+                    onSpeak = {},
+                    onSave = {},
+                    onInfo = {},
+                    onDelete = {},
+                    previewDescription = "A lifted message",
+                )
             }
         }
         composeRule.waitForIdle()

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import android.content.Context
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -19,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -319,6 +321,43 @@ class VoiceRecordingInterruptionTest {
             }
         }
 
+    /**
+     * A discarded take's native close finishes before a replacement take opens a recorder, and the close then
+     * leaves the microphone lease to the newer take (#3707).
+     */
+    @Test
+    fun discardedTakeCloseFinishesBeforeAReplacementTakeOpensARecorder() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                val discarded = sessions.single()
+                assertTrue(controller.isRecording)
+
+                controller.cancel()
+                assertTrue(controller.start())
+                runCurrent()
+                assertEquals("no recorder opens while the discarded one is closing", 1, sessions.size)
+                assertEquals(0, discarded.cancels)
+
+                recorderThread.runQueued()
+                assertEquals(1, discarded.cancels)
+                // The close's bookkeeping runs on main, then the discard job finishes on the recorder thread.
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals(2, sessions.size)
+                // The replacement's native start.
+                recorderThread.runQueued()
+                runCurrent()
+                assertTrue(controller.isRecording)
+                assertTrue("the replacement take keeps the lease", coordinator.isOwnedBy(controller))
+            }
+        }
+
     /** Pressing the microphone again while a take closes records a new take and still delivers the old one. */
     @Test
     fun restartDuringClosingRecordsAgainAndClosingClears() =
@@ -338,17 +377,60 @@ class VoiceRecordingInterruptionTest {
             }
         }
 
+    /**
+     * Focus loss that aborts a restart after the old take finished closing (which skipped its lease release
+     * because the restart owned it) still frees the microphone instead of leaking the lease.
+     */
+    @Test
+    fun abortedRestartAfterTheOldTakeClosesReleasesTheMicrophoneLease() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                val audio = shadowOf(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                val focus = audio.lastAudioFocusRequest.listener
+                controller.stop()
+                assertTrue("a restart while the old take closes", controller.start())
+                runCurrent()
+                // The old take's native stop, its delivery on main, then its native close.
+                recorderThread.runQueued()
+                runCurrent()
+                recorderThread.runQueued()
+                // Focus is lost before the old take's main-thread cleanup and the restart's resumption run.
+                focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                runCurrent()
+
+                assertFalse(controller.isRecording)
+                assertFalse(controller.isFinalizing)
+                assertEquals("the aborted restart opens no recorder", 1, sessions.size)
+                assertEquals(1, completed.size)
+                assertFalse("the aborted restart must release the lease", coordinator.isOwnedBy(controller))
+            }
+        }
+
     /** Releases the fixture controller and temporary files even when a recording assertion fails. */
     private fun TestScope.withRecording(
         onError: (Throwable) -> Unit = { throw it },
+        recorderDispatcher: CoroutineDispatcher? = null,
         block: Fixture.() -> Unit,
     ) {
-        val fixture = Fixture(this, onError)
+        val fixture = Fixture(this, onError, recorderDispatcher)
         try {
             fixture.block()
         } finally {
             fixture.controller.release()
             runCurrent()
+            // Work parked on a held recorder thread must finish, or runTest waits on it forever.
+            (recorderDispatcher as? HeldDispatcher)?.let { held ->
+                while (held.hasQueued) {
+                    held.runQueued()
+                    runCurrent()
+                }
+            }
             AudioFocusOwner.release(AudioFocusOwner.Owner.Tts)
             fixture.output.deleteRecursively()
         }
@@ -357,6 +439,7 @@ class VoiceRecordingInterruptionTest {
     private class Fixture(
         scope: TestScope,
         onError: (Throwable) -> Unit,
+        recorderDispatcher: CoroutineDispatcher?,
     ) {
         val output: File = Files.createTempDirectory("voice-interruption").toFile()
         val coordinator = MicrophoneCaptureCoordinator()
@@ -375,10 +458,30 @@ class VoiceRecordingInterruptionTest {
                 microphoneCaptures = coordinator,
                 recorderFactory = { _, file, _ -> Session(file).also(sessions::add) },
                 mainDispatcher = dispatcher,
-                recorderDispatcher = StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
+                recorderDispatcher =
+                    recorderDispatcher ?: StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
                 elapsedRealtime = { scope.testScheduler.currentTime },
                 onAutomaticStop = reasons::add,
             )
+    }
+
+    /** Stands in for the recorder thread: queued work runs only when the test releases it. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+
+        val hasQueued: Boolean
+            get() = queued.isNotEmpty()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            queued.addLast(block)
+        }
+
+        fun runQueued() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
     }
 
     private class Session(
@@ -390,6 +493,7 @@ class VoiceRecordingInterruptionTest {
         var onStop: (() -> Unit)? = null
         var pauses = 0
         var resumes = 0
+        var cancels = 0
 
         /** Creates deterministic captured bytes without invoking the platform encoder. */
         override fun start() = file.writeText("captured audio")
@@ -415,6 +519,7 @@ class VoiceRecordingInterruptionTest {
 
         /** Deletes an unfinished fake capture while leaving an already finalized result to its owner. */
         override fun cancel() {
+            cancels++
             if (stops == 0) file.delete()
         }
     }

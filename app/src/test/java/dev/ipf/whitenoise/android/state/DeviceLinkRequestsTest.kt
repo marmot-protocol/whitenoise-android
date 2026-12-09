@@ -29,7 +29,6 @@ class DeviceLinkRequestsTest {
                 DeviceLinkPromptStateFfi.Linking,
             )
         val settled = listOf(DeviceLinkPromptStateFfi.Linked, DeviceLinkPromptStateFfi.AddedElsewhere("a", "b"), ENDED)
-
         open.forEach { assertTrue(it.toString(), it.isOpen()) }
         settled.forEach { assertFalse(it.toString(), it.isOpen()) }
     }
@@ -44,7 +43,6 @@ class DeviceLinkRequestsTest {
                     "a" to snapshot(prompt("a1", 20u), prompt("a2", 10u)),
                 ),
             )
-
         assertEquals(
             listOf(
                 DeviceLinkRequest("b", "b2", 5, open = false),
@@ -61,9 +59,7 @@ class DeviceLinkRequestsTest {
     fun noRequestIsPresentedWithoutATap() {
         val open = DeviceLinkRequest("a", "p1", 10, comparing = true)
         val settled = DeviceLinkRequest("a", "p0", 5, open = false)
-
         val queue = DeviceLinkRequestQueue().offer(listOf(settled, open))
-
         assertNull(queue.presented)
         assertEquals(open, queue.notice)
     }
@@ -73,10 +69,8 @@ class DeviceLinkRequestsTest {
     fun anOpenedRequestIsNotReplacedByAnotherOne() {
         val first = DeviceLinkRequest("a", "p1", 10)
         val older = DeviceLinkRequest("b", "p0", 1)
-
         val presented = DeviceLinkRequestQueue().offer(listOf(first)).open(first, blocked = false)
         val afterOlderArrives = presented.offer(listOf(older, first))
-
         assertEquals(first, presented.presented)
         assertEquals(first, afterOlderArrives.presented)
         assertEquals(first, afterOlderArrives.open(older, blocked = false).presented)
@@ -88,7 +82,6 @@ class DeviceLinkRequestsTest {
     fun aSettledRequestIsNotAnnouncedOrOpened() {
         val settled = DeviceLinkRequest("a", "p1", 10, open = false)
         val queue = DeviceLinkRequestQueue().offer(listOf(settled))
-
         assertNull(queue.notice)
         assertNull(queue.open(settled, blocked = false).presented)
     }
@@ -98,9 +91,7 @@ class DeviceLinkRequestsTest {
     fun anOpenedRequestStaysThroughToItsOutcome() {
         val request = DeviceLinkRequest("a", "p1", 10)
         val presented = DeviceLinkRequestQueue().offer(listOf(request)).open(request, blocked = false)
-
         val settled = presented.offer(listOf(request.copy(open = false)))
-
         assertEquals(request.copy(open = false), settled.presented)
     }
 
@@ -109,9 +100,7 @@ class DeviceLinkRequestsTest {
     fun nothingOpensWhileBlocked() {
         val request = DeviceLinkRequest("a", "p1", 10)
         val queue = DeviceLinkRequestQueue().offer(listOf(request))
-
         val blocked = queue.open(request, blocked = true)
-
         assertNull(blocked.presented)
         assertEquals(request, blocked.notice)
         assertEquals(request, blocked.open(request, blocked = false).presented)
@@ -122,9 +111,7 @@ class DeviceLinkRequestsTest {
     fun closingReturnsTheRequestToTheNotice() {
         val request = DeviceLinkRequest("a", "p1", 10)
         val presented = DeviceLinkRequestQueue().offer(listOf(request)).open(request, blocked = false)
-
         val closed = presented.close().offer(listOf(request.copy(comparing = true)))
-
         assertNull(presented.notice)
         assertNull(closed.presented)
         assertEquals(request.copy(comparing = true), closed.notice)
@@ -136,10 +123,8 @@ class DeviceLinkRequestsTest {
         val first = DeviceLinkRequest("a", "p1", 10)
         val second = DeviceLinkRequest("a", "p2", 20)
         val queue = DeviceLinkRequestQueue().offer(listOf(first, second))
-
         val dismissed = queue.dismiss(first).offer(listOf(first.copy(comparing = true), second))
         val dropped = dismissed.offer(listOf(second))
-
         assertEquals(first, queue.notice)
         assertEquals(second, dismissed.notice)
         assertNull(dismissed.presented)
@@ -152,7 +137,6 @@ class DeviceLinkRequestsTest {
     fun manyRequestsMakeOneNoticeWithARepeatedOneFirst() {
         val older = DeviceLinkRequest("a", "p1", 10)
         val repeated = DeviceLinkRequest("b", "p2", 20, repeated = true)
-
         assertEquals(repeated, DeviceLinkRequestQueue().offer(listOf(older, repeated)).notice)
         assertEquals(older, DeviceLinkRequestQueue().offer(listOf(older, repeated.copy(repeated = false))).notice)
     }
@@ -165,12 +149,10 @@ class DeviceLinkRequestsTest {
             val watcher = DeviceLinkRequestWatcher(readSnapshot = { snapshot(prompt("p", 1u, state)) })
             watcher.reread("a")
             assertNull(watcher.queue.presented)
-
             watcher.open(watcher.queue.notice!!)
             watcher.close()
             state = DeviceLinkPromptStateFfi.Comparing(emptyList())
             watcher.reread("a")
-
             assertNull(watcher.queue.presented)
             assertTrue(watcher.queue.notice?.comparing == true)
         }
@@ -183,10 +165,8 @@ class DeviceLinkRequestsTest {
             watcher.blocked = true
             watcher.reread("a")
             val notice = watcher.queue.notice!!
-
             watcher.open(notice)
             assertNull(watcher.queue.presented)
-
             watcher.blocked = false
             watcher.open(notice)
             assertEquals("p", watcher.queue.presented?.promptId)
@@ -236,7 +216,6 @@ class DeviceLinkRequestsTest {
     fun aRequestMdkDroppedIsNoLongerPresented() {
         val request = DeviceLinkRequest("a", "p1", 10)
         val presented = DeviceLinkRequestQueue().offer(listOf(request)).open(request, blocked = false)
-
         assertNull(presented.offer(emptyList()).presented)
     }
 
@@ -252,9 +231,7 @@ class DeviceLinkRequestsTest {
                         if (account == "b") snapshot(prompt("b1", 5u)) else snapshot(prompt("a1", 10u))
                     },
                 )
-
             watcher.refresh(listOf("a", "b"))
-
             assertEquals(listOf("a", "b"), reads)
             assertNull(watcher.queue.presented)
             assertEquals(DeviceLinkRequest("b", "b1", 5), watcher.queue.notice)
@@ -277,9 +254,7 @@ class DeviceLinkRequestsTest {
             watcher.refresh(listOf("a"))
             watcher.open(watcher.queue.notice!!)
             fail = true
-
             watcher.refresh(listOf("a"))
-
             assertEquals(DeviceLinkRequest("a", "p1", 10), watcher.queue.presented)
         }
 
@@ -289,9 +264,7 @@ class DeviceLinkRequestsTest {
         runTest {
             val watcher = DeviceLinkRequestWatcher(readSnapshot = { snapshot(prompt("p1", 10u)) })
             watcher.refresh(listOf("a"))
-
             watcher.refresh(emptyList())
-
             assertNull(watcher.queue.notice)
             assertTrue(watcher.snapshots.isEmpty())
         }
@@ -311,10 +284,8 @@ class DeviceLinkRequestsTest {
             val accounts = listOf("a", "b")
             watcher.refresh(accounts)
             assertEquals(accounts.toSet(), watcher.snapshots.keys)
-
             wipeDuringRead = true
             watcher.refresh(accounts)
-
             assertEquals(setOf("b"), watcher.snapshots.keys)
             assertEquals("b", watcher.queue.notice?.accountRef)
         }
@@ -332,11 +303,9 @@ class DeviceLinkRequestsTest {
                     },
                 )
             val accounts = listOf("a", "b")
-
             watcher.onEvent(MarmotEventFfi.DeviceLinkChanged("id", "b"), accounts)
             watcher.onEvent(MarmotEventFfi.DeviceLinkChanged("id", "other"), accounts)
             watcher.onEvent(MarmotEventFfi.LinkedDevicesChanged("id", "a"), accounts)
-
             assertEquals(listOf("b"), reads)
         }
 
@@ -353,9 +322,7 @@ class DeviceLinkRequestsTest {
                     },
                     owns = { owned },
                 )
-
             watcher.refresh(listOf("a"))
-
             assertNull(watcher.queue.notice)
             assertTrue(watcher.snapshots.isEmpty())
         }
@@ -367,10 +334,8 @@ class DeviceLinkRequestsTest {
             val watcher = DeviceLinkRequestWatcher(readSnapshot = { snapshot(prompt("p1", 10u)) })
             watcher.refresh(listOf("a"))
             watcher.open(watcher.queue.notice!!)
-
             val linking = snapshot(prompt("p1", 10u, DeviceLinkPromptStateFfi.Linking))
             watcher.accept("a", linking, beforeCommand = watcher.snapshots["a"])
-
             assertEquals(DeviceLinkPromptStateFfi.Linking, watcher.presentedPrompt?.state)
         }
 
@@ -387,10 +352,8 @@ class DeviceLinkRequestsTest {
                         snapshot(prompt("p1", 10u))
                     },
                 )
-
             watcher.refresh(listOf("a"))
             assertEquals(DeviceLinkPromptStateFfi.Linking, watcher.prompt("a", "p1")?.state)
-
             watcher.onEvent(MarmotEventFfi.DeviceLinkChanged("id", "a"), listOf("a"))
             assertEquals(DeviceLinkPromptStateFfi.Linking, watcher.prompt("a", "p1")?.state)
         }
@@ -411,11 +374,9 @@ class DeviceLinkRequestsTest {
             current = snapshot(prompt("p1", 10u, DeviceLinkPromptStateFfi.Linked))
             watcher.reread("a")
             fails = true
-
             val delayed = snapshot(prompt("p1", 10u, DeviceLinkPromptStateFfi.Linking))
             watcher.accept("a", delayed, beforeCommand = beforeCommand)
             watcher.reread("a")
-
             assertEquals(DeviceLinkPromptStateFfi.Linked, watcher.prompt("a", "p1")?.state)
         }
 
@@ -433,10 +394,8 @@ class DeviceLinkRequestsTest {
                 )
             watcher.refresh(listOf("a"))
             watcher.open(watcher.queue.notice!!)
-
             watcher.close()
             watcher.blocked = false
-
             assertNull(watcher.queue.presented)
             assertEquals("p1", watcher.queue.notice?.promptId)
             assertEquals(1, reads)

@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
 import dev.ipf.whitenoise.android.ui.conversation.clearConversationSearchFilters
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,20 +41,14 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 class GlobalSearchFilterInteractionTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    /** Filter icon describes the inactive state without selection. */
-    @Test
-    fun filterIconDescribesTheInactiveStateWithoutSelection() {
+    @Test fun filterIconDescribesTheInactiveStateWithoutSelection() {
         composeRule.setContent {
-            Surface {
-                GlobalSearchFilterIconButton(state = GlobalSearchState(isOpen = true), onClick = {})
-            }
+            Surface { GlobalSearchFilterIconButton(state = GlobalSearchState(isOpen = true), onClick = {}) }
         }
         composeRule
             .onNodeWithTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG)
@@ -61,17 +56,12 @@ class GlobalSearchFilterInteractionTest {
             .assertIsNotSelected()
     }
 
-    /** Active filter icon is selected with the active count. */
-    @Test
-    fun activeFilterIconIsSelectedWithTheActiveCount() {
+    @Test fun activeFilterIconIsSelectedWithTheActiveCount() {
         composeRule.setContent {
             Surface {
                 GlobalSearchFilterIconButton(
                     state =
-                        GlobalSearchState(
-                            isOpen = true,
-                            dateFilterSelection = GlobalSearchDateFilterSelection.Today,
-                        ),
+                        GlobalSearchState(isOpen = true, dateFilterSelection = GlobalSearchDateFilterSelection.Today),
                     onClick = {},
                 )
             }
@@ -83,9 +73,7 @@ class GlobalSearchFilterInteractionTest {
             ).assertIsSelected()
     }
 
-    /** Menu category opens the picker state. */
-    @Test
-    fun menuCategoryOpensThePickerState() {
+    @Test fun menuCategoryOpensThePickerState() {
         val stateHolder = mutableStateOf(GlobalSearchState(isOpen = true))
         composeRule.setContent {
             Surface {
@@ -105,13 +93,9 @@ class GlobalSearchFilterInteractionTest {
         composeRule.runOnIdle { assertEquals(GlobalSearchFilterCategory.Folder, stateHolder.value.openFilterCategory) }
     }
 
-    /** Menu offers clear all only while filters are active. */
-    @Test
-    fun menuOffersClearAllOnlyWhileFiltersAreActive() {
+    @Test fun menuOffersClearAllOnlyWhileFiltersAreActive() {
         val stateHolder =
-            mutableStateOf(
-                GlobalSearchState(isOpen = true, chatTypeFilters = setOf(GlobalSearchChatType.GROUPS)),
-            )
+            mutableStateOf(GlobalSearchState(isOpen = true, chatTypeFilters = setOf(GlobalSearchChatType.GROUPS)))
         composeRule.setContent {
             Surface {
                 GlobalSearchFilterMenu(
@@ -127,9 +111,7 @@ class GlobalSearchFilterInteractionTest {
         composeRule.runOnIdle { assertFalse(stateHolder.value.hasActiveFilters) }
     }
 
-    /** Folder picker toggles the folder and done dismisses. */
-    @Test
-    fun folderPickerTogglesTheFolderAndDoneDismisses() {
+    @Test fun folderPickerTogglesTheFolderAndDoneDismisses() {
         val stateHolder =
             mutableStateOf(GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Folder))
         composeRule.setContent {
@@ -146,9 +128,7 @@ class GlobalSearchFilterInteractionTest {
         composeRule.runOnIdle { assertFalse(stateHolder.value.filterSheetOpen) }
     }
 
-    /** Empty folder picker explains that no folder exists. */
-    @Test
-    fun emptyFolderPickerExplainsThatNoFolderExists() {
+    @Test fun emptyFolderPickerExplainsThatNoFolderExists() {
         composeRule.setContent {
             GlobalSearchFilterPicker(
                 state = GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Folder),
@@ -159,9 +139,7 @@ class GlobalSearchFilterInteractionTest {
         composeRule.onNodeWithText(context.getString(R.string.chat_list_search_no_folders)).assertExists()
     }
 
-    /** Chat type picker toggles direct chats. */
-    @Test
-    fun chatTypePickerTogglesDirectChats() {
+    @Test fun chatTypePickerTogglesDirectChats() {
         val stateHolder =
             mutableStateOf(GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.ChatType))
         composeRule.setContent {
@@ -175,9 +153,7 @@ class GlobalSearchFilterInteractionTest {
         composeRule.runOnIdle { assertEquals(setOf(GlobalSearchChatType.DIRECT), stateHolder.value.chatTypeFilters) }
     }
 
-    /** Folder chip names the folder and type chip uses the prototype label. */
-    @Test
-    fun folderChipNamesTheFolderAndTypeChipUsesThePrototypeLabel() {
+    @Test fun folderChipNamesTheFolderAndTypeChipUsesThePrototypeLabel() {
         composeRule.setContent {
             Surface {
                 GlobalSearchFilterControlsRow(
@@ -201,9 +177,7 @@ class GlobalSearchFilterInteractionTest {
             .assertTextEquals(context.getString(R.string.chat_list_search_groups))
     }
 
-    /** Removing active chip clears only that filter. */
-    @Test
-    fun removingActiveChipClearsOnlyThatFilter() {
+    @Test fun removingActiveChipClearsOnlyThatFilter() {
         val chat = GlobalSearchChatFilter("g1", "Alice")
         val stateHolder =
             mutableStateOf(
@@ -230,16 +204,11 @@ class GlobalSearchFilterInteractionTest {
         composeRule.onNodeWithTag(globalSearchFilterChipTag(chat.chipId)).performClick()
         composeRule.runOnIdle {
             assertTrue(stateHolder.value.chatFilters.isEmpty())
-            assertEquals(
-                setOf(GlobalSearchContentKind.LINKS),
-                stateHolder.value.contentFilterSelection.selectedKinds,
-            )
+            assertEquals(setOf(GlobalSearchContentKind.LINKS), stateHolder.value.contentFilterSelection.selectedKinds)
         }
     }
 
-    /** Active chip has one localized removal description. */
-    @Test
-    fun activeChipHasOneLocalizedRemovalDescription() {
+    @Test fun activeChipHasOneLocalizedRemovalDescription() {
         val chat = GlobalSearchChatFilter("g1", "Alice")
         composeRule.setContent {
             Surface {
@@ -250,7 +219,6 @@ class GlobalSearchFilterInteractionTest {
                 )
             }
         }
-
         composeRule
             .onNodeWithTag(globalSearchFilterChipTag(chat.chipId))
             .assertContentDescriptionEquals(
@@ -261,9 +229,7 @@ class GlobalSearchFilterInteractionTest {
             )
     }
 
-    /** Clear all removes every active filter. */
-    @Test
-    fun clearAllRemovesEveryActiveFilter() {
+    @Test fun clearAllRemovesEveryActiveFilter() {
         val stateHolder =
             mutableStateOf(
                 GlobalSearchState(
@@ -292,47 +258,27 @@ class GlobalSearchFilterInteractionTest {
         }
     }
 
-    /** Custom date active chip shows inclusive range label. */
-    @Test
-    fun customDateActiveChipShowsInclusiveRangeLabel() {
+    @Test fun customDateActiveChipShowsInclusiveRangeLabel() {
         val from = LocalDate.of(2026, 7, 1)
         val to = LocalDate.of(2026, 7, 3)
-        val custom =
-            GlobalSearchDateFilterSelection.Custom(
-                from = from,
-                to = to,
-                zoneId = ZoneId.of("UTC"),
-            )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    GlobalSearchFilterControlsRow(
-                        state = GlobalSearchState(isOpen = true, dateFilterSelection = custom),
-                        onRemoveFilter = {},
-                        onClearAll = {},
-                    )
-                }
+        val custom = GlobalSearchDateFilterSelection.Custom(from = from, to = to, zoneId = ZoneId.of("UTC"))
+        composeRule.setUiOtherContent {
+            Surface {
+                GlobalSearchFilterControlsRow(
+                    state = GlobalSearchState(isOpen = true, dateFilterSelection = custom),
+                    onRemoveFilter = {},
+                    onClearAll = {},
+                )
             }
         }
-
         val formatter =
-            DateTimeFormatter
-                .ofLocalizedDate(FormatStyle.MEDIUM)
-                .withLocale(Locale.US)
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.US)
         val expectedLabel =
-            context.getString(
-                R.string.global_search_date_custom_summary,
-                from.format(formatter),
-                to.format(formatter),
-            )
-        composeRule
-            .onNodeWithTag(globalSearchFilterChipTag("date:custom"))
-            .assertTextEquals(expectedLabel)
+            context.getString(R.string.global_search_date_custom_summary, from.format(formatter), to.format(formatter))
+        composeRule.onNodeWithTag(globalSearchFilterChipTag("date:custom")).assertTextEquals(expectedLabel)
     }
 
-    /** Clear all button has accessibility description. */
-    @Test
-    fun clearAllButtonHasAccessibilityDescription() {
+    @Test fun clearAllButtonHasAccessibilityDescription() {
         composeRule.setContent {
             Surface {
                 GlobalSearchFilterControlsRow(
@@ -354,8 +300,7 @@ class GlobalSearchFilterInteractionTest {
     }
 
     /** The local menu offers message filters while conflicting restored chips remain recoverable. */
-    @Test
-    fun conversationMenuOffersOnlyMessageFilters() {
+    @Test fun conversationMenuOffersOnlyMessageFilters() {
         composeRule.setContent {
             Surface {
                 GlobalSearchFilterMenu(
@@ -375,8 +320,7 @@ class GlobalSearchFilterInteractionTest {
     }
 
     /** The origin is labelled and cannot be accidentally removed; broadening has its own action. */
-    @Test
-    fun conversationScopeIsVisibleAndBroadeningIsExplicit() {
+    @Test fun conversationScopeIsVisibleAndBroadeningIsExplicit() {
         val chat = GlobalSearchChatFilter("origin", "Community")
         var broadened = false
         var removed = ""
@@ -402,8 +346,7 @@ class GlobalSearchFilterInteractionTest {
     }
 
     /** Retained chat chips cannot expose a no-op action; a removable date filter can still be cleared. */
-    @Test
-    fun conversationChatChipsOfferClearAllOnlyWhenNonScopeFiltersCanChange() {
+    @Test fun conversationChatChipsOfferClearAllOnlyWhenNonScopeFiltersCanChange() {
         val origin = GlobalSearchChatFilter("origin", "Community")
         val other = GlobalSearchChatFilter("other", "Another chat")
         val selectedChats = setOf(origin, other)
@@ -434,7 +377,7 @@ class GlobalSearchFilterInteractionTest {
 
     /** Narrow large-font scope/action controls use full-width rows without losing the explicit action. */
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
     fun narrowLargeRtlScopeStacksTheExplicitBroadeningActionBelowTheLabel() {
         val chat = GlobalSearchChatFilter("origin", "Community")
         var broadened = false

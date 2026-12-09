@@ -433,7 +433,6 @@ class ComposerDragAndReadingTest {
         composeRule.waitForIdle()
     }
 
-    /** Owner changes cancel old reading momentum even when draft text and selection are identical. */
     @Test
     fun changingDraftOwnerStopsMomentumEvenForIdenticalTextAndSelection() {
         lateinit var changeOwner: () -> Unit
@@ -501,10 +500,7 @@ class ComposerDragAndReadingTest {
         assertEquals(0, sends)
     }
 
-    /**
-     * Wrapped reading controls reserve a complete editor line while all accessory actions remain clickable.
-     * At 300 dp the three 48 dp leading slots leave room for the three controls but not for navigation too.
-     */
+    /** Wrapped reading controls reserve a complete editor line while all accessory actions remain clickable. */
     @Test
     fun navigationWrapsWithoutHidingActiveControlsOrTheEditor() {
         var extra = 0.dp

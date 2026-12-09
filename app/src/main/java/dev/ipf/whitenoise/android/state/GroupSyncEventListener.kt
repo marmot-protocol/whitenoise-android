@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CoroutineDispatcher
@@ -47,14 +48,14 @@ internal class GroupSyncEventListener(
     }
 
     private suspend fun collectEvents(subscribe: () -> RuntimeEventStream) {
-        var retryDelay = EVENT_RETRY_INITIAL_MS
+        var retryDelay = retryInitialMillis
         while (currentCoroutineContext().isActive) {
             runCatchingCancellable {
                 val stream = subscribe()
                 try {
                     while (currentCoroutineContext().isActive) {
                         val event = stream.next() ?: break
-                        retryDelay = EVENT_RETRY_INITIAL_MS
+                        retryDelay = retryInitialMillis
                         onEvent(event)
                     }
                 } finally {
@@ -64,6 +65,13 @@ internal class GroupSyncEventListener(
             delay(retryDelay)
             retryDelay = nextRetryBackoffMillis(retryDelay, EVENT_RETRY_MAX_MS)
         }
+    }
+
+    internal companion object {
+        /** The first wait before a closed stream is opened again. Production never changes it; a reopen test does. */
+        @Volatile
+        @set:VisibleForTesting
+        var retryInitialMillis: Long = EVENT_RETRY_INITIAL_MS
     }
 }
 

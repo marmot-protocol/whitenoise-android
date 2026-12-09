@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,28 +95,7 @@ internal fun testBatchSelection(
     BatchMessageSelection(
         action = BatchMessageActionItem(id, "alice", "Alice", id, id, canDeleteForEveryone = canDeleteForEveryone),
         record =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = id,
-                direction = "received",
-                groupIdHex = "group",
-                sender = "alice",
-                plaintext = id,
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
-                tags = emptyList(),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = recordedAt,
-                receivedAt = recordedAt,
-                sticker = null,
-            ),
+            ConversationCoreRecords.received(id, recordedAt = recordedAt),
         status = MessageStatus.Received,
         timelineOrder = timelineOrder,
     )

@@ -28,27 +28,23 @@ import java.lang.reflect.Proxy
 /** Loaded message results are rechecked after relevant changes in bounded passes (#1944). */
 class GlobalSearchResultsRecheckTest {
     /** A refresh drops a row deleted while listed, adds a newer match, and keeps the other rows in place. */
-    @Test
-    fun refreshDropsDeletedRowsAndAddsNewMatches() =
+    @Test fun refreshDropsDeletedRowsAndAddsNewMatches() =
         runTest {
             val store = StoreReader((0 until 5).map { record("g", "m$it", at = 100uL + it.toULong()) })
             val controller = controller(store)
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
             assertEquals(listOf("g:m4", "g:m3", "g:m2", "g:m1", "g:m0"), keys(controller))
-
             store.replace("m2") { it.copy(deleted = true) }
             store.add(record("g", "fresh", at = 200uL))
             controller.refresh()
             advanceUntilIdle()
-
             assertEquals(listOf("g:fresh", "g:m4", "g:m3", "g:m1", "g:m0"), keys(controller))
             assertFalse(controller.state.failed)
         }
 
     /** A refresh asked for while a later page is loading runs once that page lands. */
-    @Test
-    fun refreshDuringALoadingPageRunsAfterIt() =
+    @Test fun refreshDuringALoadingPageRunsAfterIt() =
         runTest {
             val store = StoreReader((0 until 60).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) })
             val controller = controller(store)
@@ -58,14 +54,12 @@ class GlobalSearchResultsRecheckTest {
             controller.loadMore()
             controller.refresh()
             advanceUntilIdle()
-
             assertFalse(controller.state.results.any { it.messageIdHex == "m59" })
             assertEquals(59, controller.state.results.size)
         }
 
     /** A failed background refresh keeps every row and shows no failure boundary. */
-    @Test
-    fun failedRefreshKeepsRowsWithoutAFailure() =
+    @Test fun failedRefreshKeepsRowsWithoutAFailure() =
         runTest {
             val first = page(record("g", "a", at = 2uL), record("g", "b", at = 1uL))
             val reader = FakeReader({ first }, { error("local read failed") })
@@ -74,35 +68,30 @@ class GlobalSearchResultsRecheckTest {
             advanceUntilIdle()
             controller.refresh()
             advanceUntilIdle()
-
             assertEquals(listOf("g:a", "g:b"), keys(controller))
             assertFalse(controller.state.failed)
             assertFalse(controller.state.loading)
         }
 
     /** A tap on Retry or Search older during a background refresh runs after it instead of being dropped. */
-    @Test
-    fun pageAskedForDuringARefreshRunsAfterIt() =
+    @Test fun pageAskedForDuringARefreshRunsAfterIt() =
         runTest {
             val store = StoreReader((0 until 60).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) })
             val controller = controller(store)
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
             assertEquals(50, controller.state.results.size)
-
             controller.refresh()
             assertTrue(controller.state.refreshing)
             assertFalse(controller.state.loading)
             controller.loadMore()
             advanceUntilIdle()
-
             assertEquals(60, controller.state.results.size)
             assertTrue(controller.state.endReached)
         }
 
     /** A new query forgets a refresh queued for the previous one. */
-    @Test
-    fun newQueryDropsAQueuedRefresh() =
+    @Test fun newQueryDropsAQueuedRefresh() =
         runTest {
             val store = StoreReader((0 until 60).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) })
             val controller = controller(store)
@@ -112,15 +101,13 @@ class GlobalSearchResultsRecheckTest {
             controller.refresh()
             controller.search(GlobalSearchResultsQuery(needle = "there"))
             advanceUntilIdle()
-
             // The new query reads its first page once; the old query's queued refresh never runs after it.
             assertEquals(1, store.queries.count { it.search == "there" })
             assertEquals(50, controller.state.results.size)
         }
 
     /** Only changes that can alter the list wake a reread: not reactions, receipts or unrelated messages. */
-    @Test
-    fun onlyRelevantProjectionUpdatesTouchTheResults() =
+    @Test fun onlyRelevantProjectionUpdatesTouchTheResults() =
         runTest {
             val listed = record("g", "listed", at = 5uL, text = "hello there")
             val controller = controller(FakeReader({ page(listed) }))
@@ -131,7 +118,6 @@ class GlobalSearchResultsRecheckTest {
                 record: TimelineMessageRecordFfi,
                 trigger: TimelineUpdateTriggerFfi,
             ) = update(record.groupIdHex, TimelineMessageChangeFfi.Upsert(trigger, record))
-
             assertFalse(controller.isTouchedBy(upsert(listed, TimelineUpdateTriggerFfi.REACTION_ADDED)))
             assertFalse(controller.isTouchedBy(upsert(listed, TimelineUpdateTriggerFfi.RECEIPT_CHANGED)))
             // A deletion or removal is withdrawn directly (see the revocation gate), so it needs no reread.
@@ -150,8 +136,7 @@ class GlobalSearchResultsRecheckTest {
         }
 
     /** A row deleted while its page is still being read is withdrawn, so it never lists, without another read. */
-    @Test
-    fun deletionDuringAPageReadIsWithdrawnWithoutAReread() =
+    @Test fun deletionDuringAPageReadIsWithdrawnWithoutAReread() =
         runTest {
             val store = StoreReader((0 until 3).map { record("g", "m$it", at = 100uL + it.toULong()) })
             // The first page is read from the store at once, then held, as an IO read in flight would be.
@@ -160,21 +145,18 @@ class GlobalSearchResultsRecheckTest {
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
             assertTrue(controller.state.loading)
-
             store.replace("m1") { it.copy(deleted = true) }
             val deleted = store.row("m1")
             val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, deleted)
             assertFalse(controller.deliver(update("g", change)))
             gate.complete(Unit)
             advanceUntilIdle()
-
             assertEquals(1, store.queries.size)
             assertEquals(listOf("g:m2", "g:m0"), keys(controller))
         }
 
     /** A removal arriving during the very first page withdraws the row that page holds instead of being dropped. */
-    @Test
-    fun removalDuringTheFirstPageIsWithdrawn() =
+    @Test fun removalDuringTheFirstPageIsWithdrawn() =
         runTest {
             val store = StoreReader((0 until 2).map { record("g", "m$it", at = 100uL + it.toULong()) })
             val (reader, gate) = holdingFirstRead(store)
@@ -182,20 +164,17 @@ class GlobalSearchResultsRecheckTest {
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
             assertEquals(0, controller.state.batches)
-
             store.replace("m1") { it.copy(deleted = true) }
             val removal = TimelineMessageChangeFfi.Remove("m1", TimelineRemoveReasonFfi.entries.first())
             assertFalse(controller.deliver(update("g", removal)))
             gate.complete(Unit)
             advanceUntilIdle()
-
             assertEquals(1, store.queries.size)
             assertEquals(listOf("g:m0"), keys(controller))
         }
 
     /** During a background refresh, unrelated or non-matching new messages never queue another refresh. */
-    @Test
-    fun unrelatedTrafficDuringARefreshDoesNotChainRefreshes() =
+    @Test fun unrelatedTrafficDuringARefreshDoesNotChainRefreshes() =
         runTest {
             val store = StoreReader((0 until 2).map { record("chosen", "m$it", at = 100uL + it.toULong()) })
             val gate = CompletableDeferred<Unit>()
@@ -221,41 +200,35 @@ class GlobalSearchResultsRecheckTest {
             ) = controller.isTouchedBy(
                 update(group, TimelineMessageChangeFfi.Upsert(trigger, record(group, id, at = 900uL, text = text))),
             )
-
             assertFalse(touched("elsewhere", "e1", "hello from elsewhere", TimelineUpdateTriggerFfi.NEW_MESSAGE))
             assertFalse(touched("chosen", "n1", "unrelated words", TimelineUpdateTriggerFfi.NEW_MESSAGE))
             assertFalse(touched("chosen", "n2", "hello", TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED))
             assertFalse(touched("elsewhere", "e2", "hello", TimelineUpdateTriggerFfi.MESSAGE_DELETED))
             assertTrue(touched("chosen", "n3", "hello again", TimelineUpdateTriggerFfi.NEW_MESSAGE))
             assertTrue(touched("chosen", "old", "hello", TimelineUpdateTriggerFfi.MESSAGE_DELETED))
-
             gate.complete(Unit)
             advanceUntilIdle()
             assertEquals(2, reads)
         }
 
     /** A moderator deletion delivered as a snapshot reprojection of a held row withdraws it before it lists. */
-    @Test
-    fun snapshotDeletionDuringAPageReadIsWithdrawn() =
+    @Test fun snapshotDeletionDuringAPageReadIsWithdrawn() =
         runTest {
             val store = StoreReader((0 until 3).map { record("g", "m$it", at = 100uL + it.toULong()) })
             val (reader, gate) = holdingFirstRead(store)
             val controller = controller(reader)
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
-
             store.replace("m2") { it.copy(deleted = true) }
             val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.SNAPSHOT_REFRESH, store.row("m2"))
             assertFalse(controller.deliver(update("g", change)))
             gate.complete(Unit)
             advanceUntilIdle()
-
             assertEquals(listOf("g:m1", "g:m0"), keys(controller))
         }
 
     /** Reprojections of rows search never lists, such as poll responses, do not queue a refresh during one. */
-    @Test
-    fun nonSearchableReprojectionsDuringARefreshDoNotQueueAnother() =
+    @Test fun nonSearchableReprojectionsDuringARefreshDoNotQueueAnother() =
         runTest {
             val store = StoreReader((0 until 2).map { record("g", "m$it", at = 100uL + it.toULong()) })
             val controller = controller(store)
@@ -263,7 +236,6 @@ class GlobalSearchResultsRecheckTest {
             advanceUntilIdle()
             controller.refresh()
             assertTrue(controller.state.refreshing)
-
             val pollResponse = record("g", "vote", at = 200uL, text = "hello", kind = POLL_RESPONSE_KIND)
             val reprojected = TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED
             val change = TimelineMessageChangeFfi.Upsert(reprojected, pollResponse)
@@ -273,8 +245,7 @@ class GlobalSearchResultsRecheckTest {
         }
 
     /** The observer asks whether to wake only after subscribing, so state reached meanwhile still counts. */
-    @Test
-    fun observerAsksWhetherToWakeAfterSubscribing() =
+    @Test fun observerAsksWhetherToWakeAfterSubscribing() =
         runTest {
             val order = mutableListOf<String>()
             val runtime =
@@ -292,38 +263,31 @@ class GlobalSearchResultsRecheckTest {
                     order += "wakeOnOpen"
                     true
                 }
-
             assertFalse(opened)
             assertEquals(listOf("subscribeEvents", "wakeOnOpen"), order.map { it.substringBefore('-') })
             assertTrue(wakeups.tryReceive().isSuccess)
         }
 
     /** An empty first page asks for one recheck, which finds a match that arrived after that read. */
-    @Test
-    fun emptyFirstPageProbesOnceAndFindsALateMatch() =
+    @Test fun emptyFirstPageProbesOnceAndFindsALateMatch() =
         runTest {
             val store = StoreReader(emptyList())
             val controller = controller(store)
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
             assertTrue(shouldProbeAfterFirstPage(controller.state))
-
             store.add(record("g", "late", at = 5uL))
             controller.refresh()
             advanceUntilIdle()
-
             assertEquals(listOf("g:late"), keys(controller))
             assertFalse("the probe runs once per query", shouldProbeAfterFirstPage(controller.state))
         }
 
-    /** A first page with matches needs no probe. */
-    @Test
-    fun firstPageWithMatchesDoesNotProbe() =
+    @Test fun firstPageWithMatchesDoesNotProbe() =
         runTest {
             val controller = controller(StoreReader(listOf(record("g", "m", at = 5uL))))
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
-
             assertFalse(shouldProbeAfterFirstPage(controller.state))
         }
 
@@ -331,8 +295,7 @@ class GlobalSearchResultsRecheckTest {
      * A refresh of a long scrolled session rereads a bounded number of batches per pass and chains passes until it
      * has rechecked every loaded row, so a deletion far below the head is dropped too.
      */
-    @Test
-    fun refreshOfALongSessionChainsBoundedPassesDownToTheOldestRow() =
+    @Test fun refreshOfALongSessionChainsBoundedPassesDownToTheOldestRow() =
         runTest {
             val store = StoreReader((0 until 1_600).map { record("g", "m%04d".format(it), at = it.toULong() + 1uL) })
             val controller = controller(store)
@@ -347,10 +310,8 @@ class GlobalSearchResultsRecheckTest {
             store.replace("m0000") { it.copy(deleted = true) }
             val readsBefore = store.queries.size
             val launchesBefore = controller.state.launches
-
             controller.refresh()
             advanceUntilIdle()
-
             val passes = (controller.state.launches - launchesBefore).toInt()
             val reads = store.queries.size - readsBefore
             val perPass = GLOBAL_SEARCH_REFRESH_MAX_BATCHES * GLOBAL_SEARCH_BATCH_PAGES
@@ -362,8 +323,7 @@ class GlobalSearchResultsRecheckTest {
         }
 
     /** The refresh budget follows the loaded rows but never exceeds its cap. */
-    @Test
-    fun refreshBudgetIsCapped() {
+    @Test fun refreshBudgetIsCapped() {
         assertEquals(GLOBAL_SEARCH_AUTO_EMPTY_BATCHES, refreshBatchBudget(0))
         assertEquals(GLOBAL_SEARCH_REFRESH_MAX_BATCHES, refreshBatchBudget(100_000))
     }
