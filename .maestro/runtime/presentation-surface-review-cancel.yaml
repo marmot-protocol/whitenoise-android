@@ -7,7 +7,7 @@ name: presentation-surface-review-cancel
 - assertVisible:
     text: Maestro Bob
 - assertVisible:
-    text: Fixture confirm
+    text: "Fixture confirm \\(1\\)"
 - tapOn: Back
 - assertVisible:
     id: presentation.complete
