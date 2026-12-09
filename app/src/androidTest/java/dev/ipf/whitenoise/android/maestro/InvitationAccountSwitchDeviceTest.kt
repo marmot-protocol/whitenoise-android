@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.maestro
 
 import android.content.Context
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -254,12 +256,18 @@ class InvitationAccountSwitchDeviceTest {
             waitTag("chat_info.add_people")
             compose.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
             compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput(npub)
+            // A pasted npub selects that person, which shows the picker's Selected (1) filter.
             val selected =
                 InstrumentationRegistry
                     .getInstrumentation()
-                    .targetContext.resources
-                    .getQuantityString(R.plurals.selected_members_count, 1, 1)
-            compose.waitUntil(30_000) { compose.onAllNodesWithText(selected).fetchSemanticsNodes().isNotEmpty() }
+                    .targetContext
+                    .getString(R.string.destination_filter_selected, 1)
+            compose.waitUntil(30_000) {
+                compose
+                    .onAllNodes(hasTestTag("contact_picker.filter.selected") and hasText(selected))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
         }
     }
 

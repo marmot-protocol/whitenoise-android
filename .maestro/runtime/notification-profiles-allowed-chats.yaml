@@ -12,7 +12,7 @@ name: notification-profiles-allowed-chats
     id: "notification-profile.pickerSearch"
 - assertVisible: "Allowed chats"
 - tapOn: "Maestro group"
-- tapOn: "Done"
+- tapOn: "Done \\(1\\)"
 - assertNotVisible:
     id: "notification-profile.pickerSearch"
 - assertVisible: ".*1 chat.*"

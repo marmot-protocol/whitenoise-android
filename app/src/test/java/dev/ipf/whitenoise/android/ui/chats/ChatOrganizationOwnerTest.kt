@@ -107,12 +107,15 @@ class ChatOrganizationOwnerTest {
         assertTrue(app.chatFolderPreferences.membershipFor("alice", folder.id).isEmpty())
     }
 
-    /** Done is ignored while a dismiss drag heads for Hidden; once the drag turns back, Done saves. */
+    /**
+     * Done, New folder and folder toggles are ignored while a dismiss drag heads for Hidden;
+     * once the drag turns back, toggles and Done work again.
+     */
     @Test fun reversedDismissDragKeepsDoneSaving() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         show()
         val row = composeRule.onNodeWithTag("chat.folderChoice.${folder.id}")
-        row.performClick()
+        val toggle = click("chat.folderChoice.${folder.id}")
         val save = click("chat.folderSave")
         val create = click("chat.folderCreate")
         row.performTouchInput {
@@ -121,6 +124,7 @@ class ChatOrganizationOwnerTest {
             advanceEventTime(DRAG_PAUSE_MILLIS)
         }
         composeRule.runOnIdle {
+            toggle()
             save()
             create()
             assertEquals(0, dismissed)
@@ -133,6 +137,8 @@ class ChatOrganizationOwnerTest {
         }
         composeRule.waitForIdle()
         assertEquals(0, dismissed)
+        // The ignored mid-drag toggle left the folder unchecked, so this click checks it.
+        row.performClick()
         composeRule.onNodeWithTag("chat.folderSave").performClick()
         composeRule.waitForIdle()
         assertEquals(setOf("g1", "g2"), app.chatFolderPreferences.membershipFor("alice", folder.id))
