@@ -21,6 +21,8 @@ internal data class AgentSelectorEntry(
     val label: String? = null,
     /** Names of the members who may prompt, when the agent lists some and the viewer is not among them. */
     val promptHolders: List<String> = emptyList(),
+    /** True while the viewer's messages go to this agent, mentioning it first. */
+    val targeted: Boolean = false,
 )
 
 /** A session setting in the menu; [enabled] says whether the viewer may change it now. */

@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -26,7 +24,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
@@ -75,23 +72,16 @@ class ChatListAvatarFirstFrameDeviceTest {
     private lateinit var state: WhiteNoiseAppState
     private lateinit var controller: ChatsController
     private var mounted by mutableStateOf(true)
-    private var previousAnimationScale: String? = null
+    private lateinit var settings: ChatListDeviceSettings
     private var edgePx = 0
 
     /** Builds the runtime-less state, applies rows that carry a stored avatar asset, and seeds the row tier. */
     @Before
     fun prepareRowsAndTier() {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.adoptShellPermissionIdentity("android.permission.WRITE_SECURE_SETTINGS")
         val context = rule.activity
-        previousAnimationScale =
-            Settings.Global.getString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE)
-        check(Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f))
-        context
-            .getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        // Assigned first, so @After restores whatever apply() changed before a failure.
+        settings = ChatListDeviceSettings(context)
+        settings.apply()
         ChatRowAvatarPixels.evictStoredAvatars { true }
         edgePx = with(rule.density) { CHAT_ROW_AVATAR_SIZE.roundToPx() }
         rule.runOnUiThread {
@@ -112,7 +102,7 @@ class ChatListAvatarFirstFrameDeviceTest {
         seedTier()
     }
 
-    /** Releases the mounted screen and its controller, empties the tier and restores the animation setting. */
+    /** Releases the mounted screen and its controller, empties the tier and restores the device settings. */
     @After
     fun releaseFixture() {
         try {
@@ -124,15 +114,7 @@ class ChatListAvatarFirstFrameDeviceTest {
                 rule.runOnUiThread { controller.onCleared() }
             }
         } finally {
-            try {
-                Settings.Global.putString(
-                    rule.activity.contentResolver,
-                    Settings.Global.ANIMATOR_DURATION_SCALE,
-                    previousAnimationScale,
-                )
-            } finally {
-                InstrumentationRegistry.getInstrumentation().uiAutomation.dropShellPermissionIdentity()
-            }
+            if (::settings.isInitialized) settings.restore()
         }
     }
 

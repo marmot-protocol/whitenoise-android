@@ -1,0 +1,72 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FocusedMoreReactionsTarget",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "fun FocusedMoreReactionsTarget(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "FocusedReactionRail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "fun FocusedReactionRail(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "FocusedReactionTarget",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "fun FocusedReactionTarget(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "focusedReactionItemsPerRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "fun focusedReactionItemsPerRow(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "MeasuredReactionGlyph",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "fun MeasuredReactionGlyph(",
+        "test_ids": [
+          "MSG-041"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:open_emoji_picker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "R.string.open_emoji_picker",
+        "test_ids": [
+          "MSG-004",
+          "MSG-005"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Accessible full reaction picker target",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageReactionRail.kt",
+        "anchor": "private fun FocusedMoreReactionsTarget(",
+        "test_ids": [
+          "MSG-041"
+        ]
+      }
+    ]
+  },
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}

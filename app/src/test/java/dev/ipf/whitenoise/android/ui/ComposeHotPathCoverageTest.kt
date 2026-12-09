@@ -362,6 +362,7 @@ class ComposeHotPathCoverageTest {
         val control = source("common/MeasuredControlClick.kt").flat()
         val swipe = source("conversation/messages/MessageReplySwipe.kt").flat()
         val bubble = source("conversation/messages/MessageBubble.kt").flat()
+        val focusSource = source("conversation/messages/FocusedMessageSource.kt").flat()
         val demo = source("settings/LearnMessageDemo.kt").flat()
         val settingsRoute = source("settings/SettingsPageMorphRegistration.kt").flat()
         // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
@@ -386,11 +387,7 @@ class ComposeHotPathCoverageTest {
                             "onPlaced { state.bubbleCoordinates = it } "
                     ),
                 "message action anchor" to
-                    (
-                        bubble to
-                            "val actionAnchorBoundsModifier = Modifier.onPlaced { coordinates -> " +
-                            "pressState.messageCoordinates[0] = coordinates } val "
-                    ),
+                    (focusSource to "val anchor = Modifier.onPlaced { press.messageCoordinates[0] = it } if"),
             )
         placementOnlyCallbacks.forEach { (site, contract) ->
             val (text, callback) = contract

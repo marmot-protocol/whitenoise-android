@@ -1558,11 +1558,13 @@ a fill: whenever a fill finishes or the window moves, each free slot takes the n
 still missing in the latest window, visible rows first, then two rows in the scroll direction for each row behind, up to eight rows fewer
 than the budget holds, and the worker parks once they are all held until the window moves. A row with nothing to show is
 retried when the rows change or avatar loading recovers. It reads the shared
-cache, then the account's display copy on disk. Only the visible rows and the next twelve in
-that order go on to MDK's stored bytes through the usual abandonable local decode, which also
-writes the display copy for the next start. Only group pictures have display copies: a
-direct-chat row showing the other person's picture has none, so it decodes again from MDK after
-a cold start. Each new group picture starts its own sandboxed
+cache, then the account's display copy on disk. Only rows within twelve rows of the viewport in
+that order, counting rows without a picture, go on to MDK's stored bytes through the usual
+abandonable local decode, which also writes the display copy for the next start. A direct-chat
+row showing the other person's picture gets a copy too, but only once a decode has shown the
+picture is still: an animated picture plays only from its stored bytes, so it keeps no copy and
+decodes from MDK again after a cold start. A row whose decode was deferred and that later filled
+reads its copy after an eviction instead of waiting for the viewport again. Each new group picture starts its own sandboxed
 decoder (about 0.5 s on a Pixel), so a long list would otherwise start hundreds of them after a
 cold start. A farther row with no copy in memory or on disk waits until the viewport comes
 near it, and can show late once the first time a fling reaches it. It never

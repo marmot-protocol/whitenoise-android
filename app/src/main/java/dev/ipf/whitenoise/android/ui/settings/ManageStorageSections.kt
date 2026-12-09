@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.StorageAction
 import dev.ipf.whitenoise.android.state.StorageMigration
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -249,6 +250,7 @@ private fun StorageChatRow(
                         seed = it.selectedAvatarSeed ?: it.group.groupIdHex,
                         size = StorageChatAvatarSize,
                         durableAvatar = it.selectedAvatarAsset,
+                        durableAvatarIsPersonPicture = it.selectedPresentation?.avatarSource?.isPeerSourced() == true,
                     )
                 }
             },

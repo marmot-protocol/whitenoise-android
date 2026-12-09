@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.design
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageOverlayFrameProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -127,8 +129,7 @@ class KeyboardSafePopupCoverageTest {
         }
         assertTrue(
             "The overlay must own the whole window so the stack can travel inside it",
-            "popupPositionProvider = FocusedMessageOverlayFrameProvider" in focusedBody &&
-                "): IntOffset = IntOffset.Zero" in focusedSource,
+            "popupPositionProvider = FocusedMessageOverlayFrameProvider" in focusedBody,
         )
         assertTrue(
             "The travel range must be the full-height frame the system bars leave behind",
@@ -156,6 +157,19 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
+    @Test fun focusedFrameStartsAtTheWindowOrigin() {
+        assertEquals(
+            "The overlay frame starts at the window origin, even when the source is offset",
+            IntOffset.Zero,
+            FocusedMessageOverlayFrameProvider.calculatePosition(
+                anchorBounds = IntRect(60, 300, 200, 360),
+                windowSize = IntSize(360, 800),
+                layoutDirection = LayoutDirection.Ltr,
+                popupContentSize = IntSize(360, 800),
+            ),
+        )
+    }
+
     @Test fun hiddenMessageStackRemainsInvisibleInaccessibleAndInert() {
         val focusedBody = focusedMessageActionsSource().readText().functionBody("FocusedMessageActions")
         val visibilitySource = messageActionsSource().resolveSibling("FocusedMessageStackVisibility.kt").readText()
@@ -163,8 +177,8 @@ class KeyboardSafePopupCoverageTest {
             "The stack must remain transparent until its layout, its placement and the preview are ready",
             "measured = it.width > 0 && it.height > 0" in focusedBody &&
                 "stackVisible = measured && previewReady && travel.placed && !imeVisible" in focusedBody &&
-                ".focusedStackAlpha(stackVisible)" in focusedBody &&
-                ".focusedStackInputGuard(stackVisible)" in focusedBody &&
+                ".focusedStackAlpha(stackDrawable)" in focusedBody &&
+                ".focusedStackInputGuard(controlsVisible)" in focusedBody &&
                 "alpha = if (visible) 1f else 0f" in visibilitySource &&
                 "Modifier.clearAndSetSemantics {}.pointerInput(Unit)" in visibilitySource &&
                 "awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }" in visibilitySource,
