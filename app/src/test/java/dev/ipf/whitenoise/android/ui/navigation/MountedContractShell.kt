@@ -132,9 +132,7 @@ internal class MountedContractShell(
                 if (mounted.value) {
                     CompositionLocalProvider(
                         LocalWindowLayout provides WindowLayout.fromSize(DpSize(width.value, SHELL_HEIGHT)),
-                    ) {
-                        WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = current) }
-                    }
+                    ) { WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = current) } }
                 }
             }
             val restart = {

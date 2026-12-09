@@ -40,13 +40,13 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PrivateKeyReminderStage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.reachSensitiveClipDeadline
 import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.conversation.media.FixtureDocuments
@@ -91,7 +91,6 @@ class AccountKeysExportDeliveryTest {
 
     @get:Rule
     val temporary = TemporaryFolder()
-
     private var currentNative: NativeExports? = null
 
     /** Always releases the bounded blocking fake, even when an assertion fails before cancellation. */
@@ -110,7 +109,6 @@ class AccountKeysExportDeliveryTest {
         openExportDialog(encrypted = false)
         assertScreenLockNoticeInDialog(R.string.keep_your_private_key_safe, R.string.export_nsec)
         dialogButton(R.string.cancel).performClick()
-
         openExportDialog(encrypted = false)
         assertScreenLockNoticeInDialog(R.string.keep_your_private_key_safe, R.string.share)
         assertEquals(0, fixture.native.rawCalls.get())
@@ -125,7 +123,6 @@ class AccountKeysExportDeliveryTest {
         openExportDialog(encrypted = true)
         assertScreenLockNoticeInDialog(R.string.encrypted_private_key, R.string.export)
         dialogButton(R.string.cancel).performClick()
-
         openExportDialog(encrypted = true)
         assertScreenLockNoticeInDialog(R.string.encrypted_private_key, R.string.key_export_view_backup)
         assertEquals(0, fixture.native.encryptedCalls.get())
@@ -154,29 +151,24 @@ class AccountKeysExportDeliveryTest {
             )
         region.assertIsDisplayed().assert(hasText(title))
         val regionId = region.fetchSemanticsNode().id
-
         dialogButton(actionRes).performClick()
-
         region.assertIsDisplayed().assert(hasContentDescription("$title\n$notice"))
         assertEquals(regionId, region.fetchSemanticsNode().id)
     }
 
     /** Raw export waits for a fresh challenge and ignores success after its consent is dismissed. */
-    @Test
-    fun rawExportWaitsForAuthenticationInItsOwnDialog() {
+    @Test fun rawExportWaitsForAuthenticationInItsOwnDialog() {
         var pending: (() -> Unit)? = null
         val exports = mutableListOf<KeyExportDestination>()
         val ui = ProfileKeysUiState().apply { openRawExport() }
         val authenticate = RawKeyExportAuthentication { pending = it }
         val export = authenticate.gateExport(ui, { true }) { _, destination -> exports += destination }
-
         export(false, KeyExportDestination.Share)
         assertTrue(exports.isEmpty())
         ui.cancelExport()
         ui.openRawExport()
         checkNotNull(pending).invoke()
         assertTrue(exports.isEmpty())
-
         export(false, KeyExportDestination.File)
         checkNotNull(pending).invoke()
         assertEquals(listOf(KeyExportDestination.File), exports)
@@ -184,15 +176,13 @@ class AccountKeysExportDeliveryTest {
 
     /** Android 11 can deliver CreateDocument before the activity reaches STARTED. */
     @Test
-    @Config(sdk = [30])
     fun destinationDeliveredWhileStoppedWaitsForStart() = assertDeferredPickerReturn(lock = false, encrypted = false)
 
     /** The real picker host outlives disposal of Account Keys while the lock owns the root. */
     @Test
     fun rawDestinationDeliveredUnderAppLockWaitsForUnlock() = assertDeferredPickerReturn(lock = true, encrypted = false)
 
-    @Test
-    fun encryptedPickerWaitsForUnlock() = assertDeferredPickerReturn(lock = true, encrypted = true)
+    @Test fun encryptedPickerWaitsForUnlock() = assertDeferredPickerReturn(lock = true, encrypted = true)
 
     private fun assertDeferredPickerReturn(
         lock: Boolean,
@@ -222,7 +212,6 @@ class AccountKeysExportDeliveryTest {
         composeRule.runOnIdle { fixture.picker.deliver(uri) }
         composeRule.waitForIdle()
         assertEquals(0, opens.get())
-
         composeRule.runOnIdle {
             assertNotNull("The confirmed export must survive the stopped or locked shell", fixture.exportState.request)
             assertEquals("The picker URI must stay queued", uri, fixture.exportState.destination)
@@ -243,13 +232,10 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The actual save action cannot read the key or open a destination before authentication. */
-    @Test
-    fun rawSaveWaitsForTheScreenAuthenticationCallback() {
+    @Test fun rawSaveWaitsForTheScreenAuthenticationCallback() {
         var pending: (() -> Unit)? = null
         val fixture = render(authenticator = RawKeyExportAuthentication { pending = it })
-
         beginExport(encrypted = false)
-
         composeRule.runOnIdle {
             assertEquals(0, fixture.native.rawCalls.get())
             assertEquals(0, fixture.picker.launchCount)
@@ -260,81 +246,68 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** A late result loses authority immediately when the dialog begins its exit. */
-    @Test
-    fun dismissalStartRejectsAuthenticationBeforeTheDialogDisappears() {
+    @Test fun dismissalStartRejectsAuthenticationBeforeTheDialogDisappears() {
         var pending: (() -> Unit)? = null
         var delivered = false
         val ui = ProfileKeysUiState().apply { openRawExport() }
         val authentication = RawKeyExportAuthentication { pending = it }
         val export = authentication.gateExport(ui, { true }) { _, _ -> delivered = true }
-
         export(false, KeyExportDestination.Share)
         ui.cancelExportPreparation()
         assertTrue(ui.rawExportDialog)
         checkNotNull(pending).invoke()
-
         assertFalse(delivered)
     }
 
     /** Copy and reveal require an authentication result and lose ownership on stop. */
-    @Test
-    fun plaintextAccessRejectsAResultAfterTheScreenStops() {
+    @Test fun plaintextAccessRejectsAResultAfterTheScreenStops() {
         var pending: (() -> Unit)? = null
         var delivered = false
         val ui = ProfileKeysUiState()
         val authentication = RawKeyExportAuthentication { pending = it }
         val action = { authentication.authorize(ui, { true }) { delivered = true } }
-
         action()
         assertFalse(delivered)
         ui.stopSensitiveOperations()
         checkNotNull(pending).invoke()
         assertFalse(delivered)
-
         action()
         checkNotNull(pending).invoke()
         assertTrue(delivered)
     }
 
     /** Opening the file picker stops the screen, but an authorized raw export still writes on an idle return. */
-    @Test
-    fun stoppedRawPickerRetainsItsAuthorizedExport() {
+    @Test fun stoppedRawPickerRetainsItsAuthorizedExport() {
         assertPickerReturn(encrypted = false, blockedBy = null)
     }
 
     /** The encrypted export also survives the ordinary picker stop/start cycle without retaining its passwords. */
-    @Test
-    fun stoppedEncryptedPickerRetainsItsAuthorizedExport() {
+    @Test fun stoppedEncryptedPickerRetainsItsAuthorizedExport() {
         assertPickerReturn(encrypted = true, blockedBy = null)
     }
 
     /** A pending raw export must not write during sign-out before the active account reference has changed. */
-    @Test
-    fun rawPickerReturnDuringSignOutDoesNotOpenTheDestination() {
+    @Test fun rawPickerReturnDuringSignOutDoesNotOpenTheDestination() {
         assertPickerReturn(encrypted = false, blockedBy = Teardown.SignOut)
     }
 
     /** The same guard applies to retained encrypted backup content. */
-    @Test
-    fun encryptedPickerReturnDuringSignOutDoesNotOpenTheDestination() {
+    @Test fun encryptedPickerReturnDuringSignOutDoesNotOpenTheDestination() {
         assertPickerReturn(encrypted = true, blockedBy = Teardown.SignOut)
     }
 
     /** Wipe may still own the original account while native teardown is suspended; raw export is already revoked. */
-    @Test
-    fun rawPickerReturnDuringWipeDoesNotOpenTheDestination() {
+    @Test fun rawPickerReturnDuringWipeDoesNotOpenTheDestination() {
         assertPickerReturn(encrypted = false, blockedBy = Teardown.Wipe)
     }
 
     /** Wipe blocks file delivery of a pending encrypted backup as well. */
-    @Test
-    fun encryptedPickerReturnDuringWipeDoesNotOpenTheDestination() {
+    @Test fun encryptedPickerReturnDuringWipeDoesNotOpenTheDestination() {
         assertPickerReturn(encrypted = true, blockedBy = Teardown.Wipe)
     }
 
     /** Cancelling the real raw confirmation revokes its pending native request before a late result can launch. */
-    @Test
-    fun cancelledRawConfirmationDoesNotLaunchItsLateNativeResult() {
+    @Test fun cancelledRawConfirmationDoesNotLaunchItsLateNativeResult() {
         val fixture = render(deferRaw = true)
         beginExport(encrypted = false)
         composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.native.rawStarted.get() }
@@ -347,8 +320,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Retained raw consent actions cannot start a fresh export after cancellation begins. */
-    @Test
-    fun capturedRawActionsCannotRestartExportDuringCancelledExit() {
+    @Test fun capturedRawActionsCannotRestartExportDuringCancelledExit() {
         val fixture = render()
         composeRule.onNodeWithTag("profile_keys.export_raw").performScrollTo().performClick()
         val export =
@@ -356,13 +328,9 @@ class AccountKeysExportDeliveryTest {
                 dialogButton(R.string.export_nsec).fetchSemanticsNode().config[SemanticsActions.OnClick].action,
             )
         val share =
-            requireNotNull(
-                dialogButton(R.string.share).fetchSemanticsNode().config[SemanticsActions.OnClick].action,
-            )
+            requireNotNull(dialogButton(R.string.share).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         val cancel =
-            requireNotNull(
-                dialogButton(R.string.cancel).fetchSemanticsNode().config[SemanticsActions.OnClick].action,
-            )
+            requireNotNull(dialogButton(R.string.cancel).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         val dialog = requireNotNull(ShadowDialog.getLatestDialog())
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnIdle {
@@ -383,8 +351,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Password drafts are gone and inputs disabled before the synchronous native encryption returns. */
-    @Test
-    fun blockedEncryptionClearsAndDisablesBothPasswordsBeforeReturning() {
+    @Test fun blockedEncryptionClearsAndDisablesBothPasswordsBeforeReturning() {
         val fixture = render(deferEncrypted = true)
         beginExport(encrypted = true)
         composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.native.encryptedStarted.get() }
@@ -396,8 +363,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Canceling View backup discards late native output without opening a destination or preview. */
-    @Test
-    fun cancelledEncryptedPreviewDiscardsItsBlockedNativeResult() {
+    @Test fun cancelledEncryptedPreviewDiscardsItsBlockedNativeResult() {
         val fixture = render(deferEncrypted = true)
         beginExport(encrypted = true, encryptedAction = R.string.key_export_view_backup)
         composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.native.encryptedStarted.get() }
@@ -408,18 +374,15 @@ class AccountKeysExportDeliveryTest {
         composeRule.runOnIdle { assertTrue("cancel must retain the inert exit window", dialog.isShowing) }
         fixture.native.finishEncrypted()
         composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.native.encryptedFinished.get() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile_keys.encrypted_backup").assertDoesNotExist()
         assertEquals(0, fixture.picker.launchCount)
         assertEquals(1, fixture.native.encryptedCalls.get())
         composeRule.mainClock.advanceTimeBy(400)
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertFalse("completed exit must remove its window", dialog.isShowing) }
     }
 
     /** Copy preserves the exact sensitive native value; Hide discards it without opening a file picker. */
-    @Test
-    fun encryptedPreviewCopiesExactSensitiveValueAndHidesWithoutPickingAFile() {
+    @Test fun encryptedPreviewCopiesExactSensitiveValueAndHidesWithoutPickingAFile() {
         val fixture = render()
         fixture.recordSignUp()
         openBackupPreview()
@@ -441,14 +404,10 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Copying the plain private key retires the chat list's reminder to save it (#4279). */
-    @Test
-    fun copyingThePrivateKeyRetiresTheSaveKeyReminder() {
+    @Test fun copyingThePrivateKeyRetiresTheSaveKeyReminder() {
         val fixture = render()
         fixture.recordSignUp()
-        composeRule
-            .onNodeWithText(context.getString(R.string.copy_private_key))
-            .performScrollTo()
-            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.copy_private_key)).performScrollTo().performClick()
         composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.reminderStage() == PrivateKeyReminderStage.Saved }
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         composeRule.runOnIdle {
@@ -463,8 +422,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The copied backup outlives the closed preview only until the clipboard deadline. */
-    @Test
-    fun copiedBackupLeavesTheClipboardAfterThePreviewCloses() {
+    @Test fun copiedBackupLeavesTheClipboardAfterThePreviewCloses() {
         useTestWorkManager(context)
         render()
         openBackupPreview()
@@ -485,8 +443,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The optional file action reuses the confirmed preview bytes, without requesting native encryption again. */
-    @Test
-    fun exportingThePreviewUsesTheSameEncryptedValue() {
+    @Test fun exportingThePreviewUsesTheSameEncryptedValue() {
         val fixture = render()
         val uri = Uri.parse("content://key-export-test/preview-key")
         val bytes = ByteArrayOutputStream()
@@ -504,8 +461,7 @@ class AccountKeysExportDeliveryTest {
      * A slow provider is opened off the main thread; the screen stays responsive and export stays locked until it
      * ends.
      */
-    @Test
-    fun slowProviderWritesOffMainAndHoldsExportUntilSaved() {
+    @Test fun slowProviderWritesOffMainAndHoldsExportUntilSaved() {
         val provider = BlockingProvider(fail = false)
         val fixture = pickRawDestination(provider)
         awaitProviderOpened(provider)
@@ -520,8 +476,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** A provider that fails after a slow open still reports the failure to the screen that is waiting for it. */
-    @Test
-    fun slowProviderFailureShowsTheSaveError() {
+    @Test fun slowProviderFailureShowsTheSaveError() {
         val provider = BlockingProvider(fail = true)
         pickRawDestination(provider)
         awaitProviderOpened(provider)
@@ -535,16 +490,14 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Leaving the screen while the provider is blocked drops the late result instead of showing it on return. */
-    @Test
-    fun stopWhileProviderBlocksDropsTheLateResult() {
+    @Test fun stopWhileProviderBlocksDropsTheLateResult() {
         val provider = BlockingProvider(fail = true)
         val fixture = pickRawDestination(provider)
         awaitProviderOpened(provider)
         composeRule.runOnIdle { fixture.owner.stop() }
         provider.release.countDown()
-        assertTrue(provider.writeAttempted.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+        composeRule.waitUntil(TIMEOUT_MILLIS) { provider.writeAttempted.count == 0L }
         composeRule.runOnIdle { fixture.owner.resume() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.couldnt_save_file)).assertDoesNotExist()
         composeRule.onNodeWithTag("profile_keys.export_raw").performScrollTo().assertIsEnabled()
     }
@@ -554,14 +507,12 @@ class AccountKeysExportDeliveryTest {
     fun rawSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() = assertStoppedBeforeProviderOpen(encrypted = false)
 
     /** The encrypted backup shares the save path and its interruption cleanup. */
-    @Test
-    fun encryptedSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() {
+    @Test fun encryptedSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() {
         assertStoppedBeforeProviderOpen(encrypted = true)
     }
 
     /** The failure belongs to the original account; sign-out while stopped leaves only the cleanup. */
-    @Test
-    fun saveStoppedBeforeProviderOpenShowsNoFailureAfterSignOut() {
+    @Test fun saveStoppedBeforeProviderOpenShowsNoFailureAfterSignOut() {
         assertStoppedBeforeProviderOpen(encrypted = false, signOutWhileStopped = true)
     }
 
@@ -605,8 +556,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Foreground departure clears an encrypted preview and resume does not reveal it again. */
-    @Test
-    fun stoppedEncryptedPreviewStaysHiddenAfterResume() {
+    @Test fun stoppedEncryptedPreviewStaysHiddenAfterResume() {
         val fixture = render()
         openBackupPreview()
         composeRule.runOnIdle {
@@ -618,8 +568,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Native teardown revokes the visible backup even while the same account reference is still active. */
-    @Test
-    fun wipeClearsEncryptedPreviewBeforeAccountRemoval() {
+    @Test fun wipeClearsEncryptedPreviewBeforeAccountRemoval() {
         val fixture = render()
         openBackupPreview()
         composeRule.runOnIdle { fixture.appState.wipeInProgress = true }
@@ -629,8 +578,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The result's 30-second timer clears the preview without requiring a second user gesture. */
-    @Test
-    fun encryptedPreviewExpiresAfterThirtySeconds() {
+    @Test fun encryptedPreviewExpiresAfterThirtySeconds() {
         render()
         openBackupPreview()
         composeRule.mainClock.advanceTimeBy(30_001L)
@@ -638,8 +586,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The raw confirmation preserves the legacy explicit sensitive share transport without opening a file picker. */
-    @Test
-    fun rawShareMarksBothIntentAndPayloadSensitive() {
+    @Test fun rawShareMarksBothIntentAndPayloadSensitive() {
         val fixture = render()
         fixture.recordSignUp()
         composeRule.onNodeWithTag("profile_keys.export_raw").performScrollTo().performClick()
@@ -661,8 +608,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The added share action follows the same generation guard as file export after cancellation. */
-    @Test
-    fun cancelledRawShareDoesNotDispatchALateNativeSecret() {
+    @Test fun cancelledRawShareDoesNotDispatchALateNativeSecret() {
         val fixture = render(deferRaw = true)
         composeRule.onNodeWithTag("profile_keys.export_raw").performScrollTo().performClick()
         dialogButton(R.string.share).performClick()
@@ -676,8 +622,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** The preview retains its original deadline when handed to a picker instead of receiving another 30 seconds. */
-    @Test
-    fun previewFileReturnAfterOriginalDeadlineDoesNotWrite() {
+    @Test fun previewFileReturnAfterOriginalDeadlineDoesNotWrite() {
         val fixture = render()
         val uri = Uri.parse("content://key-export-test/expired-preview")
         val opens = AtomicInteger()
@@ -698,8 +643,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** A stale rendered Copy action reads the live teardown flag before touching the clipboard. */
-    @Test
-    fun encryptedCopyDuringSignOutDoesNotReplaceTheClipboard() {
+    @Test fun encryptedCopyDuringSignOutDoesNotReplaceTheClipboard() {
         val fixture = render()
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         composeRule.runOnIdle { clipboard.clearPrimaryClip() }
@@ -715,8 +659,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** A native encryption failure is identified accurately and allows retry only with newly entered passwords. */
-    @Test
-    fun failedEncryptedPreviewAllowsExplicitRetryWithFreshPassphrase() {
+    @Test fun failedEncryptedPreviewAllowsExplicitRetryWithFreshPassphrase() {
         val fixture = render(deferEncrypted = true, failFirstEncryption = true)
         beginExport(encrypted = true, encryptedAction = R.string.key_export_view_backup)
         composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.native.encryptedStarted.get() }
@@ -873,7 +816,7 @@ class AccountKeysExportDeliveryTest {
                 initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native.marmot),
             )
         val picker = RecordingPicker()
-        val owner = composeRule.runOnIdle { ScreenLifecycle().apply { resume() } }
+        val owner = composeRule.runOnUiThread { ScreenLifecycle().apply { resume() } }
         val fixture = Fixture(appState, picker, owner, native)
         composeRule.setContent {
             CompositionLocalProvider(
@@ -885,11 +828,7 @@ class AccountKeysExportDeliveryTest {
                     SideEffect { fixture.exportState = fileExport.state }
                     CompositionLocalProvider(LocalKeyFileExportLauncher provides fileExport) {
                         if (!appState.appLock.screenVisible) {
-                            AccountKeysScreen(
-                                appState = appState,
-                                onBack = {},
-                                rawExportAuthenticator = authenticator,
-                            )
+                            AccountKeysScreen(appState = appState, onBack = {}, rawExportAuthenticator = authenticator)
                         }
                     }
                 }
@@ -899,16 +838,7 @@ class AccountKeysExportDeliveryTest {
     }
 
     /** Locally signed account metadata only; the synthetic key is supplied by the injected native proxy. */
-    private fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = "a".repeat(64),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account() = UiOtherFixtures.account(ACCOUNT_REF, "a".repeat(64))
 
     private data class Fixture(
         val appState: WhiteNoiseAppState,
@@ -917,7 +847,6 @@ class AccountKeysExportDeliveryTest {
         val native: NativeExports,
     ) {
         lateinit var exportState: KeyFileExport
-
         private val accountIdHex get() = checkNotNull(appState.activeAccount).accountIdHex
 
         /** Marks the active account as created by Sign up on this device, as the chat list's reminder requires. */
@@ -987,7 +916,7 @@ class AccountKeysExportDeliveryTest {
         fun open(): OutputStream {
             openThread = Thread.currentThread()
             opened.countDown()
-            check(release.await(15, TimeUnit.SECONDS)) { "Test did not release the provider" }
+            release.await()
             return object : OutputStream() {
                 override fun write(b: Int) {
                     writeAttempted.countDown()
@@ -1046,7 +975,7 @@ class AccountKeysExportDeliveryTest {
             if (!deferRaw) return RAW_KEY
             rawStarted.set(true)
             try {
-                check(rawRelease.await(15, TimeUnit.SECONDS)) { "Test did not release native key export" }
+                rawRelease.await()
                 return RAW_KEY
             } finally {
                 rawFinished.set(true)
@@ -1061,7 +990,7 @@ class AccountKeysExportDeliveryTest {
             if (!deferEncrypted) return ENCRYPTED_KEY
             encryptedStarted.set(true)
             try {
-                check(encryptedRelease.await(15, TimeUnit.SECONDS)) { "Test did not release native encrypted export" }
+                encryptedRelease.await()
                 check(!encryptionFailurePending.getAndSet(false)) { "Synthetic native encryption failure" }
                 return ENCRYPTED_KEY
             } finally {

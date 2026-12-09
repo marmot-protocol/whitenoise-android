@@ -27,8 +27,7 @@ class AvatarFaultRecoveryTest {
      * Drawables that die right after a valid first frame spend the two-replacement fault budget,
      * then report unavailable once.
      */
-    @Test
-    fun successfulFirstFramesNeverReplenishTwoFaultReplacements() =
+    @Test fun successfulFirstFramesNeverReplenishTwoFaultReplacements() =
         runTest {
             val opens = mutableListOf<Long>()
             val retired = mutableListOf<SessionDrawable>()
@@ -43,8 +42,7 @@ class AvatarFaultRecoveryTest {
         }
 
     /** A transport startup failure is retried after backoff, while a known codec rejection or null never retries. */
-    @Test
-    fun transportStartupRecoversButKnownCodecAndNullNeverRetry() =
+    @Test fun transportStartupRecoversButKnownCodecAndNullNeverRetry() =
         runTest {
             var opens = 0
             var unavailable = 0
@@ -64,8 +62,7 @@ class AvatarFaultRecoveryTest {
         }
 
     /** Preempted terminations are reopened without spending the fault budget or resetting the faults already spent. */
-    @Test
-    fun preemptionDoesNotSpendOrResetTheFaultBudget() =
+    @Test fun preemptionDoesNotSpendOrResetTheFaultBudget() =
         runTest {
             val reasons =
                 listOf(
@@ -87,8 +84,7 @@ class AvatarFaultRecoveryTest {
         }
 
     /** Cancelling the owner during fault backoff neither reopens the decoder nor reports the old owner unavailable. */
-    @Test
-    fun cancellingBackoffNeverReopensOrMarksTheOldOwnerUnavailable() =
+    @Test fun cancellingBackoffNeverReopensOrMarksTheOldOwnerUnavailable() =
         runTest {
             var opens = 0
             var unavailable = 0
@@ -109,8 +105,7 @@ class AvatarFaultRecoveryTest {
         }
 
     /** A replacement owner for the same source, as after a geometry change, inherits the faults already spent. */
-    @Test
-    fun replacingDecoderGeometryDoesNotResetTheSourceOwnerFaultAllowance() =
+    @Test fun replacingDecoderGeometryDoesNotResetTheSourceOwnerFaultAllowance() =
         runTest {
             val budget = AvatarFaultBudget()
             var opens = 0

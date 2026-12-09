@@ -15,27 +15,23 @@ import java.io.File
 
 class LoadFailurePlacementTest {
     /** Omits error UI when no failure exists, regardless of retained content. */
-    @Test
-    fun noFailureShowsNoFailureSurface() {
+    @Test fun noFailureShowsNoFailureSurface() {
         assertEquals(LoadFailurePlacement.None, loadFailurePlacement(hasFailure = false, hasLoadedContent = false))
         assertEquals(LoadFailurePlacement.None, loadFailurePlacement(hasFailure = false, hasLoadedContent = true))
     }
 
     /** Uses full-screen recovery when startup failed before any content was available. */
-    @Test
-    fun initialFailureUsesFullScreenRecovery() {
+    @Test fun initialFailureUsesFullScreenRecovery() {
         assertEquals(LoadFailurePlacement.FullScreen, loadFailurePlacement(hasFailure = true, hasLoadedContent = false))
     }
 
     /** Keeps existing content mounted when a refresh or page request fails. */
-    @Test
-    fun refreshOrPagingFailureKeepsLoadedContentVisible() {
+    @Test fun refreshOrPagingFailureKeepsLoadedContentVisible() {
         assertEquals(LoadFailurePlacement.Inline, loadFailurePlacement(hasFailure = true, hasLoadedContent = true))
     }
 
     /** Places page failures at the edge owned by the failed pagination direction. */
-    @Test
-    fun pagingFailureStaysAtTheAffectedTimelineEdge() {
+    @Test fun pagingFailureStaysAtTheAffectedTimelineEdge() {
         assertEquals(
             ConversationLoadFailureEdge.TOP,
             conversationLoadFailureEdge(true, ConversationSearchPageDirection.OLDER),
@@ -51,8 +47,7 @@ class LoadFailurePlacementTest {
     }
 
     /** Rekeys both failed subscriptions while preserving already loaded chat content. */
-    @Test
-    fun terminalRetryRekeysBothSubscriptionLifecyclesAndPreservesChats() {
+    @Test fun terminalRetryRekeysBothSubscriptionLifecyclesAndPreservesChats() {
         val sourceCandidates =
             listOf(
                 File("src/main/java/dev/ipf/whitenoise/android"),
@@ -61,7 +56,6 @@ class LoadFailurePlacementTest {
         val sourceRoot = sourceCandidates.first(File::isDirectory)
         val controllers = chatsControllerSource() + "\n" + conversationControllerSource()
         val shell = File(sourceRoot, "ui/navigation/MainShell.kt").motionOwnerSource()
-
         assertTrue(controllers.countOccurrences("terminalLoadFailure = true") >= 2)
         assertTrue(controllers.countOccurrences("retryGeneration += 1L") >= 2)
         assertTrue("chatsController.retryGeneration" in shell)
@@ -70,8 +64,7 @@ class LoadFailurePlacementTest {
     }
 
     /** Startup failure releases anchoring while preserving the shared paint, accessibility, and telemetry barriers. */
-    @Test
-    fun optimisticRowStartupFailureCompletesTheAccessibilityRevealBarrier() {
+    @Test fun optimisticRowStartupFailureCompletesTheAccessibilityRevealBarrier() {
         val sourceCandidates =
             listOf(
                 File("src/main/java/dev/ipf/whitenoise/android"),
@@ -90,18 +83,11 @@ class LoadFailurePlacementTest {
         assertUniqueOrderedWindow(screen, seededReconciliationStart, seededReconciliationEnd)
         assertUniqueOrderedWindow(screen, transcriptVisibilityStart, transcriptVisibilityEnd)
         val failureResolution =
-            controllers
-                .substringAfter(failureResolutionStart)
-                .substringBefore(failureResolutionEnd)
+            controllers.substringAfter(failureResolutionStart).substringBefore(failureResolutionEnd)
         val seededReconciliation =
-            screen
-                .substringAfter(seededReconciliationStart)
-                .substringBefore(seededReconciliationEnd)
+            screen.substringAfter(seededReconciliationStart).substringBefore(seededReconciliationEnd)
         val transcriptVisibilityOwner =
-            screen
-                .substringAfter(transcriptVisibilityStart)
-                .substringBefore(transcriptVisibilityEnd)
-
+            screen.substringAfter(transcriptVisibilityStart).substringBefore(transcriptVisibilityEnd)
         assertTrue("publishTimelineFromIndexes()" in failureResolution)
         assertTrue("hasPublishedAuthoritativeTimeline = true" in failureResolution)
         assertTrue("hasPreparedInitialPresentation = true" in failureResolution)
@@ -127,8 +113,7 @@ class LoadFailurePlacementTest {
     }
 
     /** Ensures terminal open cancels its foreground sweep sibling before returning. */
-    @Test
-    fun terminalConversationOpenStopsItsForegroundSweepSibling() {
+    @Test fun terminalConversationOpenStopsItsForegroundSweepSibling() {
         val sourceCandidates =
             listOf(
                 File("src/main/java/dev/ipf/whitenoise/android"),
@@ -139,7 +124,6 @@ class LoadFailurePlacementTest {
             conversationControllerSource()
                 .substringAfter("internal suspend fun ConversationController.runStart(account: String)")
                 .substringBefore("private fun ConversationController.discardInitialTimelineSeedForFailure")
-
         assertTrue("val foregroundSweepJob = launch" in runStart)
         assertTrue("foregroundSweepJob.cancel()" in runStart)
     }

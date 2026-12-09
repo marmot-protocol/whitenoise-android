@@ -15,11 +15,11 @@ class PictureDomainCoverageTest {
     @Test
     fun avatarLoaderCallsNameTheirDomain() {
         val required = mapOf("load" to 2, "loadBitmap" to 2, "preWarm" to 2, "loadBanner" to 3, "retryBanner" to 3)
+        val patterns =
+            required.map { (name, count) -> Regex("""(?<![A-Za-z0-9_])AvatarImageLoader\s*\.\s*$name\(""") to count }
         val calls =
-            mainSources().flatMap { file ->
-                required.flatMap { (name, count) ->
-                    calls(file, """(?<![A-Za-z0-9_])AvatarImageLoader\s*\.\s*$name\(""").map { it to count }
-                }
+            mainSources.flatMap { file ->
+                patterns.flatMap { (pattern, count) -> calls(file, pattern, "AvatarImageLoader").map { it to count } }
             }
         assertTrue("the scan found the loader's callers", calls.size > 10)
         val undeclared =
@@ -36,12 +36,12 @@ class PictureDomainCoverageTest {
     @Test
     fun editorRendererCallsNameTheirDomain() {
         val required = mapOf("inspect" to 2, "decodePreview" to 2, "render" to 4)
+        val receiver = """(?<![A-Za-z0-9_])(renderer|PhotoEditorRenderer\(\))"""
+        val patterns = required.map { (name, count) -> Regex("""$receiver\s*\.\s*$name\(""") to count }
         val calls =
-            mainSources().flatMap { file ->
-                required.flatMap { (name, count) ->
-                    val receiver = """(?<![A-Za-z0-9_])(renderer|PhotoEditorRenderer\(\))"""
-                    calls(file, """$receiver\s*\.\s*$name\(""").map { it to count }
-                }
+            mainSources.flatMap { file ->
+                // Both receivers spell "enderer"; a file without it has no renderer call.
+                patterns.flatMap { (pattern, count) -> calls(file, pattern, "enderer").map { it to count } }
             }
         assertTrue("the scan found the renderer's callers", calls.size >= MIN_RENDERER_CALLS)
         val undeclared =
@@ -62,17 +62,17 @@ class PictureDomainCoverageTest {
         val factory = Regex("""MediaTrustDomain\s*\.\s*outgoing\s*\(""")
         var policyCalls = 0
         val outside =
-            mainSources().flatMap { file ->
-                val text = file.readText()
+            mainSources.flatMap { file ->
+                val text = file.text
                 val made =
                     construction
-                        .findAll(text)
+                        .findAll(if ("Outgoing" in text) text else "")
                         .filterNot { text.substring(maxOf(0, it.range.first - 6), it.range.first) == "class " }
                         .filterNot {
                             file.name == "MediaTrustDomain.kt" && inside(text, it.range.first, "fun outgoing(")
                         }
                 val called =
-                    factory.findAll(text).filterNot {
+                    factory.findAll(if ("MediaTrustDomain" in text) text else "").filterNot {
                         val policy = file.name == OUTGOING_POLICY
                         if (policy) policyCalls++
                         policy
@@ -100,9 +100,11 @@ class PictureDomainCoverageTest {
         val reference =
             Regex("""(?<![A-Za-z0-9_])AvatarImageLoader\s*::\s*(load|loadBanner|retryBanner|preWarm|loadBitmap)\b""")
         val references =
-            mainSources().flatMap { file ->
-                val text = file.readText()
-                reference.findAll(text).map { match -> "${file.name}:${lineOf(text, match.range.first)}" }
+            mainSources.flatMap { file ->
+                val text = file.text
+                reference.findAll(if ("AvatarImageLoader" in text) text else "").map { match ->
+                    "${file.name}:${lineOf(text, match.range.first)}"
+                }
             }
         assertEquals("loader references that rely on the default domain", emptyList<String>(), references)
     }
@@ -112,11 +114,31 @@ class PictureDomainCoverageTest {
     fun genericPictureRowsNameTheirDomain() {
         val rows =
             listOf(
-                Row("""(?<![A-Za-z0-9_])Avatar\(""", url = "pictureUrl", domain = "pictureDomain", urlPosition = 3),
-                Row("""(?<![A-Za-z0-9_])PersonRow\(""", url = "avatarUrl", domain = "avatarDomain", urlPosition = 3),
-                Row("""(?<![A-Za-z0-9_])GroupDetailsHeader\(""", url = "pictureUrl", domain = "pictureDomain"),
+                Row(
+                    Regex("""(?<![A-Za-z0-9_])Avatar\("""),
+                    literal = "Avatar(",
+                    url = "pictureUrl",
+                    domain = "pictureDomain",
+                    urlPosition = 3,
+                ),
+                Row(
+                    Regex("""(?<![A-Za-z0-9_])PersonRow\("""),
+                    literal = "PersonRow(",
+                    url = "avatarUrl",
+                    domain = "avatarDomain",
+                    urlPosition = 3,
+                ),
+                Row(
+                    Regex("""(?<![A-Za-z0-9_])GroupDetailsHeader\("""),
+                    literal = "GroupDetailsHeader(",
+                    url = "pictureUrl",
+                    domain = "pictureDomain",
+                ),
             )
-        val calls = mainSources().flatMap { file -> rows.flatMap { row -> calls(file, row.pattern).map { it to row } } }
+        val calls =
+            mainSources.flatMap { file ->
+                rows.flatMap { row -> calls(file, row.pattern, row.literal).map { it to row } }
+            }
         assertTrue("the scan found the generic rows", calls.size > 30)
         val undeclared =
             calls.filter { (call, row) ->
@@ -128,9 +150,10 @@ class PictureDomainCoverageTest {
         assertEquals("picture rows without a domain", emptyList<String>(), undeclared.map { it.first.location })
     }
 
-    /** One generic picture row: its call pattern and the parameters that carry its URL and its domain. */
+    /** One generic picture row: its call pattern, a literal every match holds, and its URL and domain parameters. */
     private data class Row(
-        val pattern: String,
+        val pattern: Regex,
+        val literal: String,
         val url: String,
         val domain: String,
         val urlPosition: Int? = null,
@@ -148,13 +171,18 @@ class PictureDomainCoverageTest {
         val value: String,
     )
 
-    /** Every call matching [pattern] in [file], skipping declarations, with its top-level arguments. */
+    /**
+     * Every call matching [pattern] in [file], skipping declarations, with its top-level arguments. Every match
+     * contains [literal], so a file without it is skipped without running the pattern.
+     */
     private fun calls(
-        file: File,
-        pattern: String,
+        file: SourceFile,
+        pattern: Regex,
+        literal: String,
     ): List<Call> {
-        val text = file.readText()
-        return Regex(pattern)
+        val text = file.text
+        if (literal !in text) return emptyList()
+        return pattern
             .findAll(text)
             .filterNot { text.substring(maxOf(0, it.range.first - 4), it.range.first) == "fun " }
             .map { match ->
@@ -231,17 +259,27 @@ class PictureDomainCoverageTest {
         offset: Int,
     ): Int = text.substring(0, offset).count { it == '\n' } + 1
 
-    /** The app's main sources, from either the module or the repository root. */
-    private fun mainSources(): List<File> {
-        val root =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android"),
-                File("app/src/main/java/dev/ipf/whitenoise/android"),
-            ).first(File::isDirectory)
-        return root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-    }
+    /** One main source file's name and text, read once for every scan in this class. */
+    private class SourceFile(
+        val name: String,
+        val text: String,
+    )
 
     private companion object {
+        /** The app's main sources, from either the module or the repository root. */
+        val mainSources: List<SourceFile> by lazy {
+            val root =
+                listOf(
+                    File("src/main/java/dev/ipf/whitenoise/android"),
+                    File("app/src/main/java/dev/ipf/whitenoise/android"),
+                ).first(File::isDirectory)
+            root
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { SourceFile(it.name, it.readText()) }
+                .toList()
+        }
+
         /** The file whose registry maps a pick to its draft's outgoing domain. */
         const val OUTGOING_POLICY = "OutgoingDraftRegistry.kt"
         const val MIN_RENDERER_CALLS = 8

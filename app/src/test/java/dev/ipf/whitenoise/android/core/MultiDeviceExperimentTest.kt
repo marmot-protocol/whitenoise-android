@@ -11,6 +11,8 @@ import java.io.File
 
 /** Pins the linked-device build switch and the single place the runtime is opened. */
 class MultiDeviceExperimentTest {
+    private val clientCall = Regex("""\bMarmotClient\(""")
+
     /** The switch is a source literal, so no build input can stand behind the constant. */
     @Test
     fun theSwitchIsALiteralInSource() {
@@ -44,22 +46,22 @@ class MultiDeviceExperimentTest {
         val constructors = Regex("""Marmot(\.Companion)?(\.|::)newWith\w+|[^\w.]Marmot\((?!")""")
         val callers =
             mainSources()
-                .filter { constructors.containsMatchIn(it.readText()) }
+                .filter { file -> file.readText().let { "Marmot" in it && constructors.containsMatchIn(it) } }
                 .map(File::getName)
 
         assertEquals(listOf("MarmotClient.kt"), callers)
     }
 
-    /** The foreground runtime and the cold worker preflight are the two openers, and both use the client wrapper. */
+    /** The foreground runtime and cold worker preflight share one native client factory. */
     @Test
-    fun theForegroundRuntimeAndTheWorkerPreflightOpenThroughTheClientWrapper() {
+    fun theForegroundRuntimeAndTheWorkerPreflightShareOneClientFactory() {
         val callers =
             mainSources()
-                .filter { it.name != "MarmotClient.kt" && Regex("""\bMarmotClient\(""").containsMatchIn(it.readText()) }
+                .filter { it.name != "MarmotClient.kt" && clientCall.containsMatchIn(it.readText()) }
                 .map(File::getName)
                 .sorted()
 
-        assertEquals(listOf("AppState.kt", "DisappearingMessageSweepWorker.kt"), callers)
+        assertEquals(listOf("AppState.kt"), callers)
     }
 
     /** Every Kotlin file compiled into the app's main source set. */

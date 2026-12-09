@@ -214,12 +214,10 @@ class StagedDocumentReadTest {
         assertEquals(0, root.listFiles()!!.size)
     }
 
-    /** A snapshot that cannot be written while the disk is too full for it reports storage, not a generic failure. */
     @Test
     fun anUnwritableSnapshotOnAFullDiskReportsStorage() {
         val target = temporary.newFolder("full-target")
         val item = PendingAttachment(ByteArray(10) { 4 }, "text/plain", "note.txt")
-
         try {
             stageFileUploadSources(
                 listOf(item),
@@ -233,12 +231,10 @@ class StagedDocumentReadTest {
         }
     }
 
-    /** With the item and the app's reserve still free, an unwritable snapshot stays the generic staging failure. */
     @Test
     fun anUnwritableSnapshotWithRoomLeftStaysAGenericFailure() {
         val target = temporary.newFolder("roomy-target")
         val item = PendingAttachment(ByteArray(10) { 4 }, "text/plain", "note.txt")
-
         val failure =
             runCatching {
                 stageFileUploadSources(
@@ -248,12 +244,10 @@ class StagedDocumentReadTest {
                     usableBytes = { 10L + FILE_BACKED_DISK_RESERVE_BYTES },
                 )
             }.exceptionOrNull()
-
         assertTrue("expected the generic failure, got $failure", failure is IllegalStateException)
         assertEquals(0, target.listFiles()!!.size)
     }
 
-    /** The send keeps its bytes after a storage refusal, so Retry stages the same item once space is freed. */
     @Test
     fun aRetryAfterFreeingSpaceStagesTheSameBytes() {
         val item = PendingAttachment(ByteArray(10) { 4 }, "text/plain", "note.txt")
@@ -267,10 +261,8 @@ class StagedDocumentReadTest {
                 )
             }.exceptionOrNull()
         assertTrue(refused is UploadStagingStorageFullException)
-
         val root = temporary.newFolder("retry-staged")
         val batch = stageFileUploadSources(listOf(item), root, 1_000, usableBytes = { Long.MAX_VALUE / 4 })
-
         assertEquals(listOf(10L), batch.inputs.map { it.byteCount })
         assertTrue(File(batch.inputs.single().sourcePath).readBytes().contentEquals(ByteArray(10) { 4 }))
         batch.close()
@@ -281,7 +273,6 @@ class StagedDocumentReadTest {
     @Test
     fun cancellationDuringStagingIsNotReportedAsStorage() {
         val item = PendingAttachment(ByteArray(10) { 4 }, "text/plain", "note.txt")
-
         val failure =
             runCatching {
                 stageFileUploadSources(
@@ -292,7 +283,6 @@ class StagedDocumentReadTest {
                     usableBytes = { 0L },
                 )
             }.exceptionOrNull()
-
         assertTrue("expected cancellation, got $failure", failure is CancellationException)
     }
 

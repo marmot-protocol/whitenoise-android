@@ -22,9 +22,9 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
 import dev.ipf.whitenoise.android.state.NativeAttachmentTerminalException
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,31 +42,26 @@ class TileTransferTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** A queued or running body is cancellable and determinate only while the engine reports a trustworthy total. */
     @Test
     fun anActiveTransferIsCancellableAndDeterminateOnlyWithATrustworthyTotal() {
         val known = transfer(AttachmentTransferState.Downloading, progress(received = 4, total = 8))
         assertTrue(known.visible && known.active)
         assertFalse(known.cancelling || known.cancelled || known.failed)
         assertEquals(0.5f, known.fraction)
-
         val unknownTotal = transfer(AttachmentTransferState.Downloading, progress(received = 4, total = null))
         assertTrue(unknownTotal.active)
         assertNull(unknownTotal.fraction)
-
         val verifying =
             transfer(AttachmentTransferState.Downloading, progress(received = 8, total = 8, verifying = true))
         assertTrue(verifying.active)
         assertNull(verifying.fraction)
     }
 
-    /** A body parked for lack of free space offers Retry and names storage, unless the tile itself failed first. */
     @Test
     fun aStorageParkedBodyOffersRetryAndNamesStorage() {
         val parked = transfer(AttachmentTransferState.StorageBlocked, null)
         assertTrue(parked.storageBlocked && parked.failed && parked.visible)
         assertFalse(parked.active || parked.cancelled)
-
         composeRule.setContent { androidx.compose.material3.Text(tileTransferDescription(parked)) }
         composeRule.onNodeWithText("Not enough storage. Free up space, then tap to retry.").assertExists()
     }
@@ -93,10 +88,6 @@ class TileTransferTest {
         )
     }
 
-    /**
-     * In a conversation opened after the removal the host only knows the cache missed, so an idle received tile reads
-     * its native state once, read-only, and a removed state then presents as a locally removed body.
-     */
     @Test
     fun aFreshlyOpenedRemovedBodyIsProbedAndPresentsAsRemoved() {
         val remote = AttachmentTransferState.Remote
@@ -113,10 +104,6 @@ class TileTransferTest {
         assertTrue(tile.removed && tile.visible && tile.needsDeliberateRetry)
     }
 
-    /**
-     * A body this device removed, from Manage storage or Keep media, offers Download again on the tile itself, and the
-     * tap is a deliberate retry rather than a download that would join the removed state.
-     */
     @Test
     fun aLocallyRemovedBodyOffersDownloadAgainThroughRetry() {
         for (phase in listOf(AttachmentTransferStateFfi.REMOVED, AttachmentTransferStateFfi.CLEANED_BY_SETTING)) {
@@ -132,10 +119,9 @@ class TileTransferTest {
         assertOneRetryingTap(removed, R.string.media_removed_download_again)
     }
 
-    /** A parked surface loads again as soon as MDK resumes the body, so it shows progress and Cancel, not storage. */
     @Test
     fun aParkedSurfaceLoadsAgainOnceTheBodyResumes() =
-        runBlocking {
+        runTest {
             val parked = progress(0, 4, phase = AttachmentTransferStateFfi.STORAGE_BLOCKED)
             val resumed = progress(2, 4)
 
@@ -144,17 +130,15 @@ class TileTransferTest {
             assertTrue(awaitStorageReadmission(flowOf(parked, ready)))
         }
 
-    /** A different failure after the park also moves the surface on, so the new failure is classified afresh. */
     @Test
     fun aDifferentFailureAfterTheParkIsClassifiedAfresh() =
-        runBlocking {
+        runTest {
             val parked = progress(0, 4, phase = AttachmentTransferStateFfi.STORAGE_BLOCKED)
             val failed = progress(0, 4, phase = AttachmentTransferStateFfi.FAILED)
 
             assertTrue(awaitStorageReadmission(flowOf(parked, failed)))
         }
 
-    /** A surface entered while the reader's own download is still parked restores it once, by itself. */
     @Test
     fun aSurfaceEnteredWhileTheReadersDownloadIsParkedRestoresIt() {
         var restored = 0
@@ -168,11 +152,9 @@ class TileTransferTest {
             ) { restored += 1 }
         }
         composeRule.waitForIdle()
-
         assertEquals(1, restored)
     }
 
-    /** A surface already downloading never asks, and one whose reader download is not parked restores nothing. */
     @Test
     fun onlyAnIdleSurfaceWithTheReadersParkedDownloadRestoresAnything() {
         var asked = 0
@@ -197,12 +179,10 @@ class TileTransferTest {
             ) { restored += 1 }
         }
         composeRule.waitForIdle()
-
         assertEquals("a downloading surface asked MDK", 0, asked)
         assertEquals(0, restored)
     }
 
-    /** Only a surface parked on the reader's own download records it, so an automatic park is never restored. */
     @Test
     fun onlyAParkOnTheReadersOwnDownloadIsRecorded() {
         val recorded = mutableListOf<String>()
@@ -218,25 +198,21 @@ class TileTransferTest {
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(listOf("tapped#0"), recorded)
     }
 
-    /** Observation that ends while the body is still parked asks for nothing, so nothing loops. */
     @Test
     fun observationEndingWhileParkedAsksForNothing() =
-        runBlocking {
+        runTest {
             val parked = progress(0, 4, phase = AttachmentTransferStateFfi.STORAGE_BLOCKED)
 
             assertFalse(awaitStorageReadmission(flowOf(null, parked, null)))
             assertFalse(awaitStorageReadmission(flowOf()))
         }
 
-    /** Only a storage park, even wrapped, reads as storage; anything else, or no cause, is an ordinary failure. */
     @Test
     fun onlyAStorageParkReadsAsStorage() {
         val park = NativeAttachmentTerminalException(AttachmentTransferStateFfi.STORAGE_BLOCKED)
-
         assertTrue(park.parksForStorage())
         assertTrue(IllegalStateException("wrapped", park).parksForStorage())
         assertFalse(NativeAttachmentTerminalException(AttachmentTransferStateFfi.FAILED).parksForStorage())
@@ -251,18 +227,14 @@ class TileTransferTest {
         assertTrue(pending.visible && pending.cancelling)
         assertFalse(pending.active)
         assertNull(pending.fraction)
-
         val unconfirmed =
             transfer(AttachmentTransferState.Failed, cancellation = AttachmentCancellationState.Unconfirmed)
         assertTrue(unconfirmed.visible && unconfirmed.failed)
-
         val cancelled = transfer(AttachmentTransferState.Cancelled)
         assertTrue(cancelled.visible && cancelled.cancelled)
         assertFalse(cancelled.failed)
-
         val failed = transfer(AttachmentTransferState.Failed)
         assertTrue(failed.visible && failed.failed)
-
         val idleStates =
             listOf(
                 AttachmentTransferState.Resolving,
@@ -275,7 +247,6 @@ class TileTransferTest {
         }
     }
 
-    /** A tile whose own materialization failed offers Retry even while the host has not published a failure. */
     @Test
     fun aLocalMaterializationFailureOffersRetryWhateverTheHostSays() {
         val failed = transfer(AttachmentTransferState.Resolving, failedLocally = true)
@@ -286,7 +257,6 @@ class TileTransferTest {
         composeRule.onNodeWithContentDescription("Tap to retry").assertHasClickAction()
     }
 
-    /** A restarted transfer is not hidden by a stale Cancelled, but a Cancel just made still reads as Cancelled. */
     @Test
     fun aRestartedTransferIsNotHiddenByAStaleCancelled() {
         val running = progress(received = 1, total = 8)
@@ -299,19 +269,16 @@ class TileTransferTest {
         assertEquals(AttachmentTransferState.Failed, tileHostState(AttachmentTransferState.Failed, running, true))
     }
 
-    /** The active control names the real bytes, exposes a determinate range and cancels on one tap. */
     @Test
     fun theActiveControlDescribesBytesCancelsOnTapAndIsAtLeast48Dp() {
         var cancels = 0
         val body = progress(received = 4, total = 8)
         val active = transfer(AttachmentTransferState.Downloading, body, onCancel = { cancels++ })
         render(active)
-
         val control = composeRule.onNodeWithContentDescription("\u20684.0 MB\u2069 of \u20688.0 MB\u2069")
         control.assertHasClickAction().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(1)
         control.performClick()
-
         assertEquals(1, cancels)
     }
 
@@ -323,29 +290,24 @@ class TileTransferTest {
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(0)
     }
 
-    /** While Cancel awaits acknowledgement the control says so and offers no second action. */
     @Test
     fun aPendingCancelOffersNoSecondAction() {
         render(transfer(AttachmentTransferState.Downloading, cancellation = AttachmentCancellationState.Pending))
-
         composeRule.onNodeWithContentDescription(string(R.string.media_cancelling_download)).assertHasNoClickAction()
     }
 
-    /** A confirmed Cancel offers Download again on one tap and no Cancel. */
     @Test
     fun aConfirmedCancelOffersDownloadAgain() {
         val cancelled = transfer(AttachmentTransferState.Cancelled)
         assertOneRetryingTap(cancelled, R.string.media_download_cancelled)
     }
 
-    /** A failed transfer offers Retry on one tap and no Cancel. */
     @Test
     fun aFailedTransferOffersRetry() {
         val failed = transfer(AttachmentTransferState.Failed)
         assertOneRetryingTap(failed, R.string.media_tap_to_retry)
     }
 
-    /** A Cancel the engine did not confirm says so and offers Retry on one tap. */
     @Test
     fun anUnconfirmedCancelOffersRetry() =
         assertOneRetryingTap(
@@ -353,16 +315,13 @@ class TileTransferTest {
             R.string.media_cancel_unconfirmed,
         )
 
-    /** The target stays at least 48 dp at the largest font scale on a narrow right-to-left screen. */
     @Test
     @Config(qualifiers = "ar-rEG-w320dp-h640dp-mdpi")
     fun theTargetStaysAtLeast48DpInRtl() {
         render(transfer(AttachmentTransferState.Downloading, progress(received = 4, total = 8)), fontScale = 1.6f)
-
         composeRule.onNode(hasClickAction()).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
-    /** Taps the control once and requires exactly one retry and no Cancel on screen. */
     private fun assertOneRetryingTap(
         transfer: TileTransfer,
         descriptionId: Int,
@@ -382,15 +341,12 @@ class TileTransferTest {
         onRetry: () -> Unit = {},
         fontScale: Float = 1f,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                TileTransferControl(transfer, onRetry = onRetry, showCaption = true)
-            }
+        composeRule.setThemed(fontScale = fontScale) {
+            TileTransferControl(transfer, onRetry = onRetry, showCaption = true)
         }
         composeRule.waitForIdle()
     }
 
-    /** One tile transfer with the given step; Cancel defaults to a no-op. */
     private fun transfer(
         state: AttachmentTransferState,
         progress: NativeAttachmentProgress? = null,
@@ -429,7 +385,6 @@ class TileTransferTest {
         "body",
     )
 
-    /** A localized string from the app under test. */
     private fun string(id: Int): String {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return context.getString(id)

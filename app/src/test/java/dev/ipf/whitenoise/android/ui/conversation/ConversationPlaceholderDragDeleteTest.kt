@@ -45,10 +45,7 @@ internal class ConversationPlaceholderDragDeleteTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /**
-     * No native runtime is bound, so a protocol delete attempt would fail and leave its row selected and unhidden:
-     * three hidden rows and a closed selection prove the placeholders and the live row all took the local-only path.
-     */
+    /** With no native runtime, three hidden rows and a closed selection prove all took the local-only path. */
     @Test
     @Suppress("LongMethod") // The real screen requires its controller, timeline, and composition owners together.
     fun draggingAcrossPlaceholderLiveAndPlaceholderHidesAllThreeLocally() {

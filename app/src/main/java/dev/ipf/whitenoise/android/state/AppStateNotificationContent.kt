@@ -48,9 +48,7 @@ private const val NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS = 1_000L
 /** The wider timeline window card reconciliation reads, and the candidate gate's fallback page. */
 internal const val NOTIFICATION_RECONCILIATION_PAGE_LIMIT = 200u
 private const val NOTIFICATION_RECONCILIATION_ATTEMPTS = 3
-private const val NOTIFICATION_READ_RECONCILE_FOLLOW_UP_MILLIS = 1_000L
 private const val CARD_SNAPSHOT_SLACK_MILLIS = 1_000L
-private const val NOTIFICATION_RECONCILIATION_RETRY_MILLIS = 1_000L
 
 /** The Marmot app-event kind of a chat message, the only kind that carries attachments. */
 internal const val MARMOT_CHAT_EVENT_KIND = 9uL
@@ -383,7 +381,7 @@ private suspend fun WhiteNoiseAppState.readNotificationReconciliationState(
     groupIdHex: String,
     marmot: MarmotInterface? = null,
 ): NotificationReconciliationState? {
-    var delayMillis = NOTIFICATION_RECONCILIATION_RETRY_MILLIS
+    var delayMillis = NotificationReceiptLoopTiming.reconciliationRetryMillis
     repeat(NOTIFICATION_RECONCILIATION_ATTEMPTS) { attempt ->
         runCatchingCancellable {
             val hidden = withContext(Dispatchers.IO) { hiddenMessageIdsInGroup(accountRef, groupIdHex) }
@@ -1011,12 +1009,12 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
     marmot: MarmotInterface,
     initial: EventsSubscription? = null,
 ) = supervisorScope {
-    var backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
+    var backoffMillis = NotificationReceiptLoopTiming.streamRetryInitialBackoffMillis
     var preopened = initial
     val readReconciliations =
         NotificationReadReconciliationCoordinator(
             scope = this,
-            followUpMillis = NOTIFICATION_READ_RECONCILE_FOLLOW_UP_MILLIS,
+            followUpMillis = NotificationReceiptLoopTiming.readReconcileFollowUpMillis,
         ) { account, group ->
             runCatchingCancellable { reconcileConversationNotificationCards(account, group, marmot) }
                 .onFailure { appStateDebug(it) { "notification read reconcile failed" } }
@@ -1053,7 +1051,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                 runCatchingCancellable {
                     var event = subscription.next()
                     while (event != null) {
-                        backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
+                        backoffMillis = NotificationReceiptLoopTiming.streamRetryInitialBackoffMillis
                         handleNotificationContentEvent(event, readReconciliations, scope = this)
                         checkCaptureEvictionOnRuntimeEvent(event, marmot, scope = this)
                         presentEventNotices(event, marmot, scope = this, streamScope = streamNotices)

@@ -171,18 +171,24 @@ class LocalNotificationReactionChipsTest {
     @Test
     fun refusedPictureChipsRetryWithTextChoicesOnReply() {
         val choices = listOf(":marmot:", "👍")
+        var rejectedPictureCard = false
         val presenter =
             LocalNotificationPresenter(
                 context,
                 groupReconciliation = {},
                 quickReactionChoices = { choices },
+                emojiArtworkTimeoutMs = PICTURE_FIXTURE_ARTWORK_TIMEOUT_MS,
                 notificationPoster = { target, tag, id, card ->
-                    require(card.actions.none { it.isContextual })
+                    if (card.actions.any { it.isContextual }) {
+                        rejectedPictureCard = true
+                        error("Fixture rejects contextual chips")
+                    }
                     target.notify(tag, id, card)
                 },
             ).also(LocalNotificationPresenter::ensureChannels)
 
         postConversationCard(presenter)
+        assertTrue("The first post must attempt picture chips", rejectedPictureCard)
         assertEquals(
             choices,
             replyAction()
@@ -273,6 +279,7 @@ class LocalNotificationReactionChipsTest {
             context,
             groupReconciliation = {},
             quickReactionChoices = { choices },
+            emojiArtworkTimeoutMs = PICTURE_FIXTURE_ARTWORK_TIMEOUT_MS,
         ).also(LocalNotificationPresenter::ensureChannels)
 
     private fun postConversationCard(
@@ -333,3 +340,5 @@ class LocalNotificationReactionChipsTest {
         pictureUrl = null,
     )
 }
+
+private const val PICTURE_FIXTURE_ARTWORK_TIMEOUT_MS = 5_000L

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -65,10 +64,7 @@ class RetentionOptimisticMessageHandoffTest {
         val key = "msg:$tempId"
         val record = message(tempId)
         val optimisticMessages =
-            linkedMapOf(
-                key to timelineMessage(tempId, MessageStatus.Pending, retentionAtSendSeconds = 30uL),
-            )
-
+            linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, retentionAtSendSeconds = 30uL))
         reconcileSuccessfulTextSend(
             summaryMessageIds = listOf("confirmed-retained"),
             acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
@@ -80,7 +76,6 @@ class RetentionOptimisticMessageHandoffTest {
             projectedMessageIds = emptySet(),
             timelineOrder = 5uL,
         )
-
         assertEquals(30uL, optimisticMessages["msg:confirmed-retained"]?.retentionAtSendSeconds)
     }
 
@@ -90,10 +85,7 @@ class RetentionOptimisticMessageHandoffTest {
         val key = "msg:$tempId"
         val record = message(tempId)
         val optimisticMessages =
-            linkedMapOf(
-                key to timelineMessage(tempId, MessageStatus.Pending, retentionAtSendSeconds = 30uL),
-            )
-
+            linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, retentionAtSendSeconds = 30uL))
         retainFailedOptimisticTextSend(
             optimisticMessages = optimisticMessages,
             messageById = linkedMapOf(),
@@ -101,7 +93,6 @@ class RetentionOptimisticMessageHandoffTest {
             optimistic = record,
             timelineOrder = 5uL,
         )
-
         assertEquals(30uL, optimisticMessages[key]?.retentionAtSendSeconds)
     }
 
@@ -117,28 +108,6 @@ class RetentionOptimisticMessageHandoffTest {
             retentionAtSendSeconds = retentionAtSendSeconds,
         )
 
-    /** Builds a sent text message record with the given id. */
     private fun message(id: String): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = id,
-            direction = "sent",
-            groupIdHex = "group",
-            sender = "alice",
-            plaintext = "hello",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
-        )
+        stateBMessageRecord().copy(messageIdHex = id, groupIdHex = "group", sender = "alice", plaintext = "hello")
 }

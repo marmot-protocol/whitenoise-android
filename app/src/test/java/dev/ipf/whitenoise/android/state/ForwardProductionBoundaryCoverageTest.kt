@@ -11,7 +11,6 @@ class ForwardProductionBoundaryCoverageTest {
     @Test
     fun productionTransportMaterializesFromSourceAndPublishesOnlyDestinationReferences() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
-
         assertTrue("resolveAttachmentReference(request)" in body)
         assertTrue("materializeAttachmentPlaintextIsolated(request, reference, diagnostics)" in body)
         assertTrue("uploadMedia(" in body)
@@ -24,11 +23,7 @@ class ForwardProductionBoundaryCoverageTest {
         )
     }
 
-    /**
-     * The destination upload runs on MDK's file path under the start watchdog, so a transfer that never starts cannot
-     * hang for minutes (#2556), and messages the file path cannot take keep the in-memory upload. The staged-disk
-     * claim is taken outside the off-thread read, so a cancellation on the way back cannot leak it.
-     */
+    /** Destination uploads use MDK's file path under the start watchdog (#2556); the staged-disk claim cannot leak. */
     @Test
     fun productionUploadIsWatchedForStalls() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
@@ -36,7 +31,6 @@ class ForwardProductionBoundaryCoverageTest {
             body
                 .substringAfter("private suspend fun uploadFileBacked(")
                 .substringBefore("private suspend fun uploadInMemory(")
-
         assertTrue("uploadMediaFiles(account, targetGroupIdHex, request, control)" in fileBacked)
         assertTrue("withUploadStartWatchdog(" in fileBacked)
         assertTrue("startMillis = FORWARD_UPLOAD_START_MILLIS" in fileBacked)
@@ -59,10 +53,8 @@ class ForwardProductionBoundaryCoverageTest {
     fun productionTransportGuardsBothOwnersAndSerializesEachDestinationBatch() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
         val start = appForwardingSource().readText().functionBody("start")
-
         assertTrue("buildTransport(sourceAccount, account, diagnostics)" in start)
         assertTrue("forwardTransport(source, destination, diagnostics)" in appStateSource().readText())
-
         assertTrue("fun requireSourceAccount()" in body)
         assertTrue("fun requireDestinationAccount()" in body)
         assertTrue("isForwardOwnerSignedIn(sourceAccount)" in body)
@@ -76,7 +68,6 @@ class ForwardProductionBoundaryCoverageTest {
     @Test
     fun productionTransportSplitsSourceAndDestinationOwnership() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
-
         assertTrue("accountRef = sourceAccount" in body)
         val materializeBlock =
             body
@@ -95,19 +86,12 @@ class ForwardProductionBoundaryCoverageTest {
         assertFalse("activeAccountRef" in transport)
     }
 
-    /**
-     * Forward materialization stays isolated from the shared download pool:
-     * account switching cancels and clears that pool, so a forward that joined
-     * it would be killed by an unrelated switch. The isolated path reads the
-     * caches opportunistically, never writes them, and downloads inside the
-     * forwarding session's own scope.
-     */
+    /** Forward materialization reads caches but never joins the shared download pool an account switch cancels. */
     @Test
     fun productionMaterializationStaysOutOfTheSharedCancellableDownloadPool() {
         val transportFile = transportSource().readText()
         val transport = transportFile.functionBody("WhiteNoiseAppState.forwardTransport")
         val isolated = transportFile.functionBody("WhiteNoiseAppState.materializeAttachmentPlaintextIsolated")
-
         assertFalse("downloadAttachmentPlaintext(" in transport)
         assertFalse("memoizedDownload(" in transportFile)
         assertTrue("cachedMediaPlaintext(cacheKey)" in isolated)
@@ -122,8 +106,8 @@ class ForwardProductionBoundaryCoverageTest {
         // The open carries the same cap, so an over-cap retained body is refused before it is copied into a lease.
         val budgetedOpen = "readRetainedForwardPlaintext(maxBytes) { openNativeAttachment(request, maxBytes) }"
         assertTrue(budgetedOpen in transportFile)
-        // The read is bounded and runs off the main dispatcher a forward session starts on.
-        assertTrue("open()?.use { lease -> lease.readWithin(maxBytes) }" in transportFile)
+        // The read is bounded, and it and the lease delete run off the main dispatcher a forward session starts on.
+        assertTrue("open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }" in transportFile)
         assertTrue("downloadMedia(request.accountRef, request.groupIdHex, reference)" in isolated)
     }
 
@@ -131,7 +115,6 @@ class ForwardProductionBoundaryCoverageTest {
     @Test
     fun forwardingSessionBoundsPreparationWithoutAutomaticRestall() {
         val source = messageForwardingSource().readText()
-
         val bounded = source.substringAfter("withTimeoutOrNull(preparationTimeoutMillis) {").substringBefore("?: run {")
         assertTrue("preparation must stay inside its timeout", "materializeMessages()" in bounded)
         // The slow notice only changes what is shown inside that same bound, it never extends or restarts it.
@@ -140,11 +123,7 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("if (snapshot.canAutomaticallyRetry && retryCount < automaticRetryAttempts)" in source)
     }
 
-    /**
-     * Destination publishes are admitted by client token (#2556) and count as sent only once MDK's engine owns them:
-     * a retry probes the same token first and every native call is detached so the deadline bounds it. A healthy
-     * forward never asks for convergence, matching the attachment fixture's contract.
-     */
+    /** Publishes are token-bound (#2556) and sent only once MDK owns them; retries probe the same token first. */
     @Test
     fun publishIsTokenBoundAndTheAppScopeOwnsCompletion() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
@@ -152,7 +131,6 @@ class ForwardProductionBoundaryCoverageTest {
         val ownerSource = messageForwardingSource().readText()
         val owner = ownerSource.functionBody("monitor")
         val retry = ownerSource.functionBody("retryAutomatically")
-
         assertTrue("clientTokenFor(messageIndex)" in body)
         assertTrue("admitForwardPublish(" in body)
         assertTrue("detachedNative { localSendStatus(account, targetGroupIdHex, token) }" in body)
@@ -185,7 +163,6 @@ class ForwardProductionBoundaryCoverageTest {
         val isolated = transportFile.functionBody("WhiteNoiseAppState.materializeAttachmentPlaintextIsolated")
         val appForwarding = appForwardingSource().readText()
         val diagnostics = forwardDiagnosticsSource().readText()
-
         assertTrue("ForwardDiagnostics.begin()" in appForwarding.functionBody("start"))
         assertTrue("activeDiagnostics?.terminal(snapshot)" in appForwarding)
         assertTrue("diagnostics.span({}, ForwardDiagnostics::sourceReady)" in body)

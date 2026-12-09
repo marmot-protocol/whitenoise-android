@@ -43,16 +43,13 @@ class GroupSystemReactionScreenshotTest : GroupSystemReactionTestFixtures() {
     /** Light theme includes empty, own, others and overflow reaction states. */
     @Test fun light() = capture(dark = false, amoled = false, rtl = false)
 
-    /** Dark surfaces preserve selected-state contrast. */
     @Test fun dark() = capture(dark = true, amoled = false, rtl = false)
 
-    /** AMOLED retains visible pill borders on black. */
     @Test fun amoled() = capture(dark = true, amoled = true, rtl = false)
 
     /** Long summaries and chips wrap inside a narrow RTL viewport at 200 percent font scale. */
     @Test fun largeRtl() = capture(dark = false, amoled = false, rtl = true)
 
-    /** Captures the production activity row and shared centered reaction flow. */
     private fun capture(
         dark: Boolean,
         amoled: Boolean,

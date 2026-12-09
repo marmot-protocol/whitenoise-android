@@ -22,8 +22,7 @@ class ChatListLeaveAndDeleteTest {
         dm: Boolean = false,
     ) = ChatDepartureTarget(id, id, dm)
 
-    @Test
-    fun allHandoverDecisionsPrecedeMutationAndCancellingOneDoesNotStopOthers() =
+    @Test fun allHandoverDecisionsPrecedeMutationAndCancellingOneDoesNotStopOthers() =
         runTest {
             val log = mutableListOf<String>()
             val result =
@@ -63,8 +62,7 @@ class ChatListLeaveAndDeleteTest {
             assertTrue(result.outstanding.isEmpty())
         }
 
-    @Test
-    fun rosterFailureCannotFallBackToOrdinaryLeaveAndUnconfirmedRemovalRemainsRetryable() =
+    @Test fun rosterFailureCannotFallBackToOrdinaryLeaveAndUnconfirmedRemovalRemainsRetryable() =
         runTest {
             val removed = mutableListOf<String>()
             val result =
@@ -90,8 +88,7 @@ class ChatListLeaveAndDeleteTest {
             assertEquals(2, result.completed)
         }
 
-    @Test
-    fun staleAccountStopsUnstartedItemsAndNeverCountsTheLateResult() =
+    @Test fun staleAccountStopsUnstartedItemsAndNeverCountsTheLateResult() =
         runTest {
             var current = true
             val removed = mutableListOf<String>()
@@ -114,8 +111,7 @@ class ChatListLeaveAndDeleteTest {
             assertEquals(setOf("first", "second"), result.outstanding)
         }
 
-    @Test
-    fun retryReconcilesAcceptedHandoverInsteadOfReplayingTheGrant() =
+    @Test fun retryReconcilesAcceptedHandoverInsteadOfReplayingTheGrant() =
         runTest {
             var granted = false
             var leaveConfirmed = false
@@ -151,8 +147,7 @@ class ChatListLeaveAndDeleteTest {
             assertEquals(1, leaves)
         }
 
-    @Test
-    fun ownTimeoutIsUnfinishedButStructuralCancellationIsPropagated() =
+    @Test fun ownTimeoutIsUnfinishedButStructuralCancellationIsPropagated() =
         runTest {
             val result =
                 runChatDepartureBatch(
@@ -172,11 +167,7 @@ class ChatListLeaveAndDeleteTest {
                         runChatDepartureBatch(
                             listOf(target("cancelled")),
                             { true },
-                            ChatDepartureCallbacks(
-                                { awaitCancellation() },
-                                { _, _ -> null },
-                                { _, _ -> false },
-                            ),
+                            ChatDepartureCallbacks({ awaitCancellation() }, { _, _ -> null }, { _, _ -> false }),
                         )
                     } catch (_: CancellationException) {
                         cancelled = true
@@ -189,8 +180,7 @@ class ChatListLeaveAndDeleteTest {
         }
 
     /** Waiting on one chat's group change leaves that chat unfinished, keeps its stage, and the batch goes on. */
-    @Test
-    fun waitingOnOneChatLeavesItUnfinishedAndTheBatchGoesOn() =
+    @Test fun waitingOnOneChatLeavesItUnfinishedAndTheBatchGoesOn() =
         runTest {
             val removed = mutableListOf<String>()
             val result =

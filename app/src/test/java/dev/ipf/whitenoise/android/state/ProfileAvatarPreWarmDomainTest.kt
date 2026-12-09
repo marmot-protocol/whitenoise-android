@@ -22,15 +22,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ProfileAvatarPreWarmDomainTest {
-    /**
-     * A warm a chat list names for its own account decodes in that account's public profiles, even while another
-     * account is active, as after an account switch a replaced controller may still recompute.
-     */
+    /** A warm named for its own account decodes in that account's profiles even while another is active. */
     @Test
     fun aWarmNamedForItsOwnAccountDecodesInThatAccountsWorker() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val app = WhiteNoiseAppState(context, DraftStore(NoPreWarmDrafts), { null }, emptyList(), ACTIVE_ACCOUNT)
-
+        val app = WhiteNoiseAppState(context, DraftStore(StateBNoDrafts), { null }, emptyList(), ACTIVE_ACCOUNT)
         app.profiles.seedPresentationForTest(
             PROFILE_ID,
             ProfilePresentation(displayName = null, avatarUrl = PICTURE_URL),
@@ -74,16 +70,4 @@ class ProfileAvatarPreWarmDomainTest {
         const val ONE_PIXEL_PNG_BASE64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     }
-}
-
-/** Keeps unrelated composer text persistence in memory. */
-private object NoPreWarmDrafts : DraftPersistence {
-    /** Nothing stored. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Drops every write. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

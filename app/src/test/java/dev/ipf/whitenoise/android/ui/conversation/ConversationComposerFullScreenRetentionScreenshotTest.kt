@@ -3,13 +3,10 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties.EditableText
@@ -24,12 +21,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
@@ -46,39 +41,33 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDITOR_VIEWP
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_GESTURE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_INDICATOR_TAG
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Production re-entry evidence for retained full-screen geometry under dense, narrow RTL layout. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w320dp-h640dp-xhdpi")
-class ConversationComposerFullScreenRetentionScreenshotTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+@Config(qualifiers = "w320dp-h640dp-xhdpi")
+class ConversationComposerFullScreenRetentionScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var controller: ConversationController? = null
     private var conversationVisible by mutableStateOf(true)
 
     /** Cancels the fixture's conversation-owned work even when an assertion fails. */
-    @After
-    fun releaseController() {
+    @After fun releaseController() {
         controller?.onCleared()
     }
 
     /** Restores the selected full-screen mode and same draft after actual composition disposal. */
-    @Test
-    fun fullScreenReentryKeepsTheExactOwnerAndFitsNarrowLargeTypeRtl() {
+    @Test fun fullScreenReentryKeepsTheExactOwnerAndFitsNarrowLargeTypeRtl() {
         val draft = "Retained draft " + "keeps the selected full-screen editor readable. ".repeat(12)
         val appState = createAppState(draft)
         val chat = createConversation(appState)
@@ -86,19 +75,16 @@ class ConversationComposerFullScreenRetentionScreenshotTest {
         composeRule.waitForIdle()
         assertEquals(2f, context.resources.displayMetrics.density, 0.01f)
         val automaticHeight = composerHeight()
-
         performAccessibleResizeAction()
         composeRule.waitForIdle()
         assertFullScreenOwner(appState, draft)
         val fullScreenHeight = composerHeight()
         assertTrue("full-screen mode must exceed automatic height", fullScreenHeight > automaticHeight + 1f)
-
         composeRule.runOnUiThread { conversationVisible = false }
         composeRule.onNodeWithTag(CHAT_LIST_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).assertDoesNotExist()
         composeRule.runOnUiThread { conversationVisible = true }
         composeRule.waitForIdle()
-
         awaitResizeHandleAfterReentry()
         assertFullScreenOwner(appState, draft)
         assertEquals(fullScreenHeight, composerHeight(), 1f)
@@ -109,34 +95,26 @@ class ConversationComposerFullScreenRetentionScreenshotTest {
         )
     }
 
-    /** Mounts the real route with framework density retained and large-text RTL presentation. */
     private fun mountConversation(
         appState: WhiteNoiseAppState,
         chat: ChatListItem,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale = 2f),
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    if (conversationVisible) {
-                        ConversationScreen(
-                            appState = appState,
-                            chat = chat,
-                            controller = checkNotNull(controller),
-                            onBack = { conversationVisible = false },
-                        )
-                    } else {
-                        Text("Chat list", modifier = Modifier.testTag(CHAT_LIST_TAG))
-                    }
+            ShotsScaledTheme(darkTheme = true, amoled = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+                if (conversationVisible) {
+                    ConversationScreen(
+                        appState = appState,
+                        chat = chat,
+                        controller = checkNotNull(controller),
+                        onBack = { conversationVisible = false },
+                    )
+                } else {
+                    Text("Chat list", modifier = Modifier.testTag(CHAT_LIST_TAG))
                 }
             }
         }
     }
 
-    /** Verifies exact retained ownership, authoritative draft rendering, and an accessible collapse action. */
     private fun assertFullScreenOwner(
         appState: WhiteNoiseAppState,
         draft: String,
@@ -167,7 +145,6 @@ class ConversationComposerFullScreenRetentionScreenshotTest {
         )
     }
 
-    /** Invokes the named non-drag resize path retained for accessibility services. */
     private fun performAccessibleResizeAction() {
         val action =
             composeRule
@@ -178,7 +155,6 @@ class ConversationComposerFullScreenRetentionScreenshotTest {
         composeRule.runOnUiThread { check(action.action()) }
     }
 
-    /** Re-entry restores the accessible surface and persistent border drag target. */
     private fun awaitResizeHandleAfterReentry() {
         val description = context.getString(R.string.composer_resize)
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -209,7 +185,6 @@ class ConversationComposerFullScreenRetentionScreenshotTest {
             .fetchSemanticsNode()
             .boundsInRoot.height
 
-    /** Requires a visible full-screen editor contained by the current production window. */
     private fun assertInsideViewport() {
         val viewport = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val composer = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
@@ -280,19 +255,10 @@ class ConversationComposerFullScreenRetentionScreenshotTest {
         )
     }
 
-    /** Creates a local synthetic account with an explicit matching native identifier. */
     private fun account(
         label: String,
         id: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = id,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = ShotsFixtures.account(label, id)
 
     /** Avoids external persistence while the real DraftStore owns the test's draft. */
     private class NoOpDraftPersistence : DraftPersistence {

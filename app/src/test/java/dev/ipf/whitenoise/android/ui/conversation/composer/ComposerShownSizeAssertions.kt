@@ -5,10 +5,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.Dp
 import org.junit.Assert.assertEquals
 
-/**
- * Fails unless the node shows its whole [size] square on screen. `assertIsDisplayed` still accepts a control that a
- * crowded row measured narrower or that an ancestor clipped.
- */
+/** Fails unless the node shows its whole [size] square on screen. */
 internal fun SemanticsNodeInteraction.assertShownWhole(size: Dp): SemanticsNodeInteraction {
     val shown = getBoundsInRoot()
     assertEquals("visible width", size.value, (shown.right - shown.left).value, 0.5f)

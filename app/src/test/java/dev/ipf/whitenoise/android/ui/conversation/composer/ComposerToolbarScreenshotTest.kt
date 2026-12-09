@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,13 +18,11 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -36,26 +32,19 @@ import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ComposerVoicePlacement
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ComposerToolbarScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ComposerToolbarScreenshotTest : ShotsComposeTest() {
     @Test fun defaultLight() = capture("default_light", ComposerToolbarSettings())
 
     @Test fun denseLeftSingleLineLive() = capture("dense_left_single_line_live", denseLeft)
@@ -65,16 +54,14 @@ class ComposerToolbarScreenshotTest {
     @Test fun denseLeftVoiceSingleLineLive() = capture("dense_left_voice_single_line_live", denseLeftVoice)
 
     /** A left voice launcher keeps its slot when a draft turns the trailing action into Send. */
-    @Test
-    fun denseLeftVoiceSingleLineDraft() {
+    @Test fun denseLeftVoiceSingleLineDraft() {
         capture("dense_left_voice_single_line_draft", denseLeftVoice, draft = "A draft")
     }
 
     @Test fun denseRightVoiceTyping() = capture("dense_right_voice_typing", rightVoice, probeVoice = true)
 
     /** A right voice launcher keeps its physical side while typing in a right-to-left layout. */
-    @Test
-    fun denseRightVoiceTypingRtl() {
+    @Test fun denseRightVoiceTypingRtl() {
         capture("dense_right_voice_typing_rtl", rightVoice, rtl = true, probeVoice = true)
     }
 
@@ -181,7 +168,6 @@ class ComposerToolbarScreenshotTest {
             height = 180,
         )
 
-    /** Renders the requested toolbar state and records its actual screenshot baseline. */
     @Suppress("LongMethod", "LongParameterList") // One production render fixture varies only visible case inputs.
     private fun capture(
         name: String,
@@ -218,35 +204,31 @@ class ComposerToolbarScreenshotTest {
         val textState = ComposerTextState(TextFieldValue(draft))
         val editState = ComposerToolbarEditState(settings)
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                    Surface {
-                        Box(
-                            Modifier.width(width.dp).height(height.dp).testTag("toolbar.snapshot"),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            if (editor) {
-                                ComposerToolbarEditor(editState, false, { _, complete -> complete(false) }, {})
-                            } else {
-                                ComposerBar(
-                                    appState = appState,
-                                    replyingTo = null,
-                                    messageTextCopy = MessageTextCopy.Default,
-                                    onCancelReply = {},
-                                    onSend = { _, _ -> },
-                                    onCaptureFromCamera = {},
-                                    onPickFromGallery = {},
-                                    onPickDocument = {},
-                                    onShareLocation = {},
-                                    onShareUser = {},
-                                    onShareContact = {},
-                                    onCreatePoll = {},
-                                    textState = textState,
-                                    voiceRecordingController = voiceController.takeIf { name.startsWith("dense") },
-                                )
-                            }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+                Surface {
+                    Box(
+                        Modifier.width(width.dp).height(height.dp).testTag("toolbar.snapshot"),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        if (editor) {
+                            ComposerToolbarEditor(editState, false, { _, complete -> complete(false) }, {})
+                        } else {
+                            ComposerBar(
+                                appState = appState,
+                                replyingTo = null,
+                                messageTextCopy = MessageTextCopy.Default,
+                                onCancelReply = {},
+                                onSend = { _, _ -> },
+                                onCaptureFromCamera = {},
+                                onPickFromGallery = {},
+                                onPickDocument = {},
+                                onShareLocation = {},
+                                onShareUser = {},
+                                onShareContact = {},
+                                onCreatePoll = {},
+                                textState = textState,
+                                voiceRecordingController = voiceController.takeIf { name.startsWith("dense") },
+                            )
                         }
                     }
                 }
@@ -287,7 +269,6 @@ class ComposerToolbarScreenshotTest {
         }
     }
 
-    /** Checks dense-toolbar slot bounds, scrolling short layouts to each action. */
     private fun assertDenseToolbarGeometry(
         name: String,
         settings: ComposerToolbarSettings,
@@ -453,7 +434,6 @@ class ComposerToolbarScreenshotTest {
         composeRule.onNodeWithTag("composer.customize.reset").performScrollTo().assertIsDisplayed()
     }
 
-    /** Checks preview targets, scrolling and scaled labels against the rendered editor bounds. */
     private fun assertEditorPreview(
         settings: ComposerToolbarSettings,
         height: Int,

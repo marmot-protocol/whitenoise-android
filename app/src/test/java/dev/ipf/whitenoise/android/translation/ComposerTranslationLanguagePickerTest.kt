@@ -72,9 +72,9 @@ class ComposerTranslationLanguagePickerTest {
         composeRule.onNodeWithTag("translation.language.fr").assertIsSelected()
     }
 
-    /** Typing letter by letter narrows the list on each keystroke. */
+    /** Typing letter by letter narrows the list on each keystroke; matching ignores accents and case, reads codes. */
     @Test
-    fun typingNarrowsTheList() {
+    fun typingNarrowsTheListAndMatchesAccentsAndCodes() {
         show()
         val search = composeRule.onNodeWithTag("translation.language.search")
         search.performTextInput("p")
@@ -83,12 +83,6 @@ class ComposerTranslationLanguagePickerTest {
         assertRows("pt", "pl")
         search.performTextInput("r")
         assertRows("pt")
-    }
-
-    /** Matching is accent- and case-insensitive and also reads the language code. */
-    @Test
-    fun matchesAccentsAndCodes() {
-        show()
         type("ESPANOL")
         assertRows("es")
         type("de")

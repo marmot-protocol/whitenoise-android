@@ -32,6 +32,7 @@ def check_cancellation(metrics, events, environment, expected_environment):
         if m.get("success") is not True:
             violations.append("measured cancellation run failed")
     grouped = {}
+    retry_transfer = None
     for event in events:
         grouped.setdefault(event["kind"], []).append(event)
     for kind, count in (("upload", 1), ("upload_complete", 1), ("get", 2), ("head", 0),
@@ -52,9 +53,45 @@ def check_cancellation(metrics, events, environment, expected_environment):
             violations.append("server disconnect exceeded the cancellation budget")
         if released["at_ns"] - disconnected["at_ns"] < 30_000_000_000:
             violations.append("server ledger does not prove the quiet interval")
-        uploaded = sum(e["value"] for e in grouped.get("upload_bytes", []))
-        partial = sum(e["value"] for e in grouped.get("body_bytes", []) if e["request"] == first["seq"])
-        retried = sum(e["value"] for e in grouped.get("body_bytes", []) if e["request"] == retry["seq"])
-        if not 0 < partial < uploaded or not 0 < retried <= uploaded:
-            violations.append("missing partial body or retry bytes exceed the uploaded ciphertext")
-    return {"passed": not violations, "violations": violations}
+        upload = grouped["upload"][0]
+        accepted = grouped["upload_complete"][0]
+        held = grouped["held"][0]
+        if (accepted["request"] != upload["seq"] or not accepted.get("fixture")
+                or any(e.get("fixture") != accepted["fixture"] for e in (first, held, retry))
+                or held["request"] != first["seq"]):
+            violations.append("held and retried acquisitions must belong to the accepted upload")
+        uploaded = _request_bytes(grouped, "upload_bytes", upload["seq"])
+        partial = _request_bytes(grouped, "body_bytes", first["seq"])
+        retried = _request_bytes(grouped, "body_bytes", retry["seq"])
+        first_status, first_offsets = _response_facts(grouped, first["seq"])
+        if (uploaded != upload["value"] or not 0 < partial == held["value"] < uploaded
+                or first_status not in ([200], [206]) or first_offsets != [0]):
+            violations.append("first request must write a proven prefix of the uploaded ciphertext")
+        retry_transfer = _check_retry_response(grouped, retry["seq"], uploaded, partial, retried)
+        if retry_transfer is None:
+            violations.append("retry must deliver the full ciphertext or a verified suffix of the first body")
+    return {"passed": not violations, "violations": violations,
+            "retry_transfer": retry_transfer if not violations else None}
+
+
+def _check_retry_response(grouped, request, uploaded, partial, retried):
+    """Identify full restart or range resume from the completed request's response and byte count."""
+    status, offsets = _response_facts(grouped, request)
+    if status in ([200], [206]) and offsets == [0] and retried == uploaded:
+        return "restarted"
+    if status == [206] and len(offsets) == 1 and 0 < offsets[0] <= partial and retried == uploaded - offsets[0]:
+        return "resumed"
+    return None
+
+
+def _response_facts(grouped, request):
+    """Return the response status and accepted range offset recorded for this request."""
+    return tuple(
+        [e["value"] for e in grouped.get(kind, []) if e["request"] == request]
+        for kind in ("status", "range_offset")
+    )
+
+
+def _request_bytes(grouped, kind, request):
+    """Sum only payload bytes owned by the given request."""
+    return sum(e["value"] for e in grouped.get(kind, []) if e["request"] == request)

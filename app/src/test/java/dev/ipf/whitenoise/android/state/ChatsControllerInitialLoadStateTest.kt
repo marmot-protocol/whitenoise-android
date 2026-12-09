@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
@@ -45,11 +44,7 @@ class ChatsControllerInitialLoadStateTest {
                 activeAccountRef = accountRef,
             )
         val controller = ChatsController(appState)
-
-        assertTrue(
-            "A fresh controller must report loading until the first local snapshot",
-            controller.isLoading,
-        )
+        assertTrue("A fresh controller must report loading until the first local snapshot", controller.isLoading)
         assertFalse(
             "An empty, non-loading controller paints EmptyChats before bind runs",
             controller.items.isEmpty() &&
@@ -232,16 +227,7 @@ class ChatsControllerInitialLoadStateTest {
         )
 
     /** Builds the running active account summary with the given label. */
-    private fun activeAccount(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount(label: String) = StateRecords.accountSummary(label = label, accountIdHex = ACCOUNT_HEX)
 
     private class InMemoryDraftPersistence : DraftPersistence {
         override fun read(): Map<String, String> = emptyMap()

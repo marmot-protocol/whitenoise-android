@@ -3,12 +3,12 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import dev.ipf.marmotkit.MarkdownAlignmentFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableText
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -36,39 +36,26 @@ class TtsVisibleSentenceMappingTest {
     @Suppress("LongMethod")
     fun markdownListAndTableSpeakableProjectionsStayAligned() {
         val listDocument =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.ListBlock(
-                            kind = MarkdownListKindFfi.Bullet("-"),
-                            tight = true,
-                            items =
-                                listOf(
-                                    MarkdownListItemFfi(
-                                        blocks =
-                                            listOf(
-                                                MarkdownBlockFfi.Paragraph(
-                                                    listOf(MarkdownInlineFfi.Text("First item")),
-                                                ),
-                                            ),
-                                        checked = null,
-                                        blankLinesBefore = byteArrayOf(),
-                                    ),
-                                    MarkdownListItemFfi(
-                                        blocks =
-                                            listOf(
-                                                MarkdownBlockFfi.Paragraph(
-                                                    listOf(MarkdownInlineFfi.Text("Second item")),
-                                                ),
-                                            ),
-                                        checked = true,
-                                        blankLinesBefore = byteArrayOf(),
-                                    ),
-                                ),
+            markdownDocumentOf(
+                MarkdownBlockFfi.ListBlock(
+                    kind = MarkdownListKindFfi.Bullet("-"),
+                    tight = true,
+                    items =
+                        listOf(
+                            MarkdownListItemFfi(
+                                blocks =
+                                    listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("First item")))),
+                                checked = null,
+                                blankLinesBefore = byteArrayOf(),
+                            ),
+                            MarkdownListItemFfi(
+                                blocks =
+                                    listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Second item")))),
+                                checked = true,
+                                blankLinesBefore = byteArrayOf(),
+                            ),
                         ),
-                    ),
+                ),
             )
         val listSpeakable = markdownDocumentToSpeakableText(listDocument)
         assertEquals("First item. Second item.", listSpeakable)
@@ -81,29 +68,23 @@ class TtsVisibleSentenceMappingTest {
                 locale = Locale.US,
             ),
         )
-
         val tableDocument =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Table(
-                            alignments = listOf(MarkdownAlignmentFfi.NONE, MarkdownAlignmentFfi.NONE),
-                            header =
-                                listOf(
-                                    MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("H1"))),
-                                    MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("H2"))),
-                                ),
-                            rows =
-                                listOf(
-                                    listOf(
-                                        MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("C1"))),
-                                        MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("C2"))),
-                                    ),
-                                ),
+            markdownDocumentOf(
+                MarkdownBlockFfi.Table(
+                    alignments = listOf(MarkdownAlignmentFfi.NONE, MarkdownAlignmentFfi.NONE),
+                    header =
+                        listOf(
+                            MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("H1"))),
+                            MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("H2"))),
                         ),
-                    ),
+                    rows =
+                        listOf(
+                            listOf(
+                                MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("C1"))),
+                                MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("C2"))),
+                            ),
+                        ),
+                ),
             )
         val tableSpeakable = markdownDocumentToSpeakableText(tableDocument)
         assertEquals("H1. H2. C1. C2.", tableSpeakable)
@@ -121,7 +102,6 @@ class TtsVisibleSentenceMappingTest {
     @Test
     fun surrogatePairOffsetStaysInsideContainingSentence() {
         val text = "Before \uD83D\uDE00 after. Next."
-
         assertEquals(0, speakableSentenceIndexAtVisibleOffset(text, text, text.indexOf("\uD83D"), Locale.US))
         assertEquals(1, speakableSentenceIndexAtVisibleOffset(text, text, text.indexOf("Next"), Locale.US))
     }
@@ -140,41 +120,31 @@ class TtsVisibleSentenceMappingTest {
         val mentionSpeakable = mentionVisible
 
         val codeDocument =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.CodeBlock(
-                            kind = MarkdownCodeBlockKindFfi.FENCED,
-                            info = "kotlin",
-                            content = "return value;",
-                        ),
-                    ),
+            markdownDocumentOf(
+                MarkdownBlockFfi.CodeBlock(
+                    kind = MarkdownCodeBlockKindFfi.FENCED,
+                    info = "kotlin",
+                    content = "return value;",
+                ),
             )
         val codeVisible = "return value;"
         val codeSpeakable = markdownDocumentToSpeakableText(codeDocument)
 
         val linkDocument =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            inlines =
-                                listOf(
-                                    MarkdownInlineFfi.Text("See "),
-                                    MarkdownInlineFfi.Link(
-                                        dest = "https://example.com",
-                                        title = null,
-                                        children = listOf(MarkdownInlineFfi.Text("docs")),
-                                        classification = MarkdownLinkDestinationKindFfi.WEB,
-                                    ),
-                                    MarkdownInlineFfi.Text(" now. Later."),
-                                ),
+            markdownDocumentOf(
+                MarkdownBlockFfi.Paragraph(
+                    inlines =
+                        listOf(
+                            MarkdownInlineFfi.Text("See "),
+                            MarkdownInlineFfi.Link(
+                                dest = "https://example.com",
+                                title = null,
+                                children = listOf(MarkdownInlineFfi.Text("docs")),
+                                classification = MarkdownLinkDestinationKindFfi.WEB,
+                            ),
+                            MarkdownInlineFfi.Text(" now. Later."),
                         ),
-                    ),
+                ),
             )
         val linkSpeakable = markdownDocumentToSpeakableText(linkDocument)
         val linkVisible = "See docs now. Later."

@@ -3,12 +3,10 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -17,7 +15,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -50,56 +47,43 @@ import dev.ipf.whitenoise.android.ui.conversation.media.textAttachmentTtsEntry
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class TextAttachmentReadAloudScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class TextAttachmentReadAloudScreenshotTest : ShotsComposeV2Test() {
     private val harness = SessionHarness(TestScope())
     private var showReader by mutableStateOf(true)
     private var sourceCurrent by mutableStateOf(true)
     private val speechOwner = TextAttachmentSpeechOwner(harness.controller, { sourceCurrent }, { true })
 
     /** Pins active Markdown sentence and word highlighting in the light theme. */
-    @Test
-    fun markdownActiveSentenceAndWordLight() {
+    @Test fun markdownActiveSentenceAndWordLight() {
         render(markdownPreview)
         assertHighlights("First sentence. Second sentence.")
         capture("text_attachment_read_aloud_markdown_light.png")
     }
 
-    /** Pins active Markdown highlighting against AMOLED surfaces. */
-    @Test
-    fun markdownActiveSentenceAndWordAmoled() {
+    @Test fun markdownActiveSentenceAndWordAmoled() {
         render(markdownPreview, amoled = true)
         assertHighlights("First sentence. Second sentence.")
         capture("text_attachment_read_aloud_markdown_amoled.png")
     }
 
     /** Pins active plain-text highlighting at large font scale with RTL chrome. */
-    @Test
-    fun plainTextActiveSentenceLargeRtl() {
+    @Test fun plainTextActiveSentenceLargeRtl() {
         render(plainPreview, rtl = true, fontScale = 1.6f)
         assertHighlights(plainPreview.text)
         capture("text_attachment_read_aloud_plain_large_rtl.png")
     }
 
     /** Body seeking preserves the queue; the toolbar explicitly starts at the document top. */
-    @Test
-    fun plainDoubleTapSeeksTheExistingSessionAndToolbarStartsAtTop() {
+    @Test fun plainDoubleTapSeeksTheExistingSessionAndToolbarStartsAtTop() {
         render(plainPreview)
         val session = harness.controller.state.value.sessionId
         doubleTap("Second")
@@ -111,8 +95,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** Markdown hits use rendered leaf coordinates rather than raw markup offsets. */
-    @Test
-    fun markdownDoubleTapUsesRenderedSentenceCoordinates() {
+    @Test fun markdownDoubleTapUsesRenderedSentenceCoordinates() {
         render(markdownPreview)
         val session = harness.controller.state.value.sessionId
         doubleTap("Second")
@@ -121,8 +104,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** An explicit inactive-reader tap starts at its mapped sentence, never a guessed top fallback. */
-    @Test
-    fun inactiveDoubleTapStartsAtTheTappedSentenceInsteadOfTheTop() {
+    @Test fun inactiveDoubleTapStartsAtTheTappedSentenceInsteadOfTheTop() {
         render(plainPreview)
         composeRule.runOnIdle { harness.controller.stop() }
         doubleTap("Second")
@@ -130,8 +112,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** Returning to a paused reader restores highlighting without another speech submission. */
-    @Test
-    fun closeAndReturnRestoresPausedHighlightWithoutRestartingSpeech() {
+    @Test fun closeAndReturnRestoresPausedHighlightWithoutRestartingSpeech() {
         render(markdownPreview)
         composeRule.runOnIdle {
             harness.controller.pause()
@@ -147,8 +128,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** A revoked source cannot control speech through stale gestures. */
-    @Test
-    fun revokedSourceDoubleTapCannotSeekOrRestart() {
+    @Test fun revokedSourceDoubleTapCannotSeekOrRestart() {
         render(plainPreview)
         val spoken = harness.spokenTexts().size
         composeRule.runOnIdle { sourceCurrent = false }
@@ -157,8 +137,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** Text selection removes competing highlights but leaves intentional shared playback running. */
-    @Test
-    fun selectionSuppressesHighlightWithoutStoppingSharedSpeech() {
+    @Test fun selectionSuppressesHighlightWithoutStoppingSharedSpeech() {
         render(plainPreview)
         val session = harness.controller.state.value.sessionId
         composeRule.onNodeWithText(plainPreview.text).performTouchInput { longClick() }
@@ -169,8 +148,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** Direct dragging suspends follow for the current passage; later progression reveals the next sentence. */
-    @Test
-    fun manualDragKeepsBrowsingUntilExplicitResume() {
+    @Test fun manualDragKeepsBrowsingUntilExplicitResume() {
         val longPreview = plainPreview.copy(text = (1..60).joinToString("\n\n") { "Sentence number $it continues." })
         render(longPreview)
         composeRule
@@ -183,8 +161,7 @@ class TextAttachmentReadAloudScreenshotTest {
     }
 
     /** Repeated same-reader progression must finish a reveal rather than cancel a claimed request. */
-    @Test
-    fun successiveOffscreenSentencesFinishTheirProductionReaderReveal() {
+    @Test fun successiveOffscreenSentencesFinishTheirProductionReaderReveal() {
         val preview = plainPreview.copy(text = (1..60).joinToString("\n\n") { "Sentence number $it continues." })
         render(preview)
         val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0)
@@ -197,14 +174,12 @@ class TextAttachmentReadAloudScreenshotTest {
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.VerticalScrollAxisRange]
                 .value()
-
         for (sentence in listOf(30, 45)) {
             val previous = scrollOffset()
             composeRule.runOnIdle {
                 harness.controller.seekToSentence(entry.messageIdHex, sentence, entry.projectionId)
             }
             composeRule.waitUntil(5_000) { scrollOffset() > previous }
-            composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription(string(R.string.tts_resume_follow)).assertDoesNotExist()
             assertEquals(session, harness.controller.state.value.sessionId)
             assertEquals(
@@ -215,7 +190,6 @@ class TextAttachmentReadAloudScreenshotTest {
         }
     }
 
-    /** Starts fixture speech and mounts the reader with theme, direction and font-scale overrides. */
     private fun render(
         preview: TextAttachmentPreview,
         amoled: Boolean = false,
@@ -236,16 +210,18 @@ class TextAttachmentReadAloudScreenshotTest {
                     else -> state
                 }
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = fontScale) {
-                    if (showReader) readerSurface(preview, entry, wordState)
-                }
+            ShotsTheme(
+                darkTheme = amoled,
+                amoled = amoled,
+                fontScale = fontScale,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                if (showReader) readerSurface(preview, entry, wordState)
             }
         }
         composeRule.waitForIdle()
     }
 
-    /** Mounts the production screen against the fixture's live projection and source ownership. */
     @Composable
     private fun readerSurface(
         preview: TextAttachmentPreview,
@@ -289,7 +265,6 @@ class TextAttachmentReadAloudScreenshotTest {
         }
     }
 
-    /** Sends two pointer taps to measured rendered word bounds. */
     private fun doubleTap(word: String) {
         val layouts = mutableListOf<TextLayoutResult>()
         val node = composeRule.onNodeWithText(word, substring = true, useUnmergedTree = true)
@@ -311,12 +286,10 @@ class TextAttachmentReadAloudScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** Captures the reader root into its owned golden. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag(TEXT_ATTACHMENT_READER_TAG).captureRoboImage("src/test/snapshots/$name")
     }
 
-    /** Resolves production accessible labels in the fixture locale. */
     private fun string(id: Int) = ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
 
     private companion object {

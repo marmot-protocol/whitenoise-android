@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,7 +22,7 @@ class TtsMessageProjectionTest {
     /** Playback freezes display names independently of later profile changes, sources and sessions. */
     @Test
     fun activePresentationSurvivesProfileChangesButRejectsDifferentSourcesAndSessions() =
-        runBlocking {
+        runTest {
             val key = "npub1" + "q".repeat(58)
             val doc =
                 document(
@@ -76,7 +77,7 @@ class TtsMessageProjectionTest {
 
     @Test
     fun markdownProjectionKeepsStableVisibleLeafMappings() =
-        runBlocking {
+        runTest {
             val link =
                 MarkdownInlineFfi.Link(
                     dest = "https://hidden.example/private",
@@ -129,7 +130,7 @@ class TtsMessageProjectionTest {
 
     @Test
     fun legacyProjectionMapsTextAfterARemovedUrlToItsActualVisibleOccurrence() =
-        runBlocking {
+        runTest {
             val emptyDocument =
                 MarkdownDocumentFfi(
                     truncated = false,
@@ -156,7 +157,7 @@ class TtsMessageProjectionTest {
 
     @Test
     fun emojiFinalProjectionReachesEngineWithoutSyntheticSuffix() =
-        runBlocking {
+        runTest {
             val emptyDocument =
                 MarkdownDocumentFfi(
                     truncated = false,
@@ -182,7 +183,7 @@ class TtsMessageProjectionTest {
 
     @Test
     fun legacyProjectionMapsSanitizedVisibleOffsetsAndLeavesSyntheticPunctuationUnmapped() =
-        runBlocking {
+        runTest {
             val emptyDocument =
                 MarkdownDocumentFfi(
                     truncated = false,
@@ -208,7 +209,7 @@ class TtsMessageProjectionTest {
 
     @Test
     fun originalAndEditedMessagesUseTheirActiveMarkdownDocument() =
-        runBlocking {
+        runTest {
             val originalDocument =
                 document(
                     "Original ",
@@ -254,7 +255,7 @@ class TtsMessageProjectionTest {
 
     @Test
     fun legacyFallbackOmitsUrlsAndNonMessageKindsRemainFiltered() =
-        runBlocking {
+        runTest {
             val emptyDocument =
                 MarkdownDocumentFfi(
                     truncated = false,

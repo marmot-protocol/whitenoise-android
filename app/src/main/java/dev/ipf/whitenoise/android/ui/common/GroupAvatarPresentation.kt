@@ -206,7 +206,7 @@ internal fun rememberSelectedDurableGroupAvatar(
 ): GroupAvatarPresentation {
     val key = accountRef?.let { asset.takeIf { it.isRenderable() }?.cacheKey(it) }
     val ownedSeed = seed?.takeIf { it.source == ChatListAvatarSource.DURABLE && it.key == key }
-    val displayKey = if (personPicture) null else durableDisplayAvatarKey(accountRef, group.groupIdHex, asset)
+    val displayKey = durableDisplayAvatarKey(accountRef, group.groupIdHex, asset, personPicture)
     val diskGeneration = displayKey?.let { appState.displayAvatars.generation(it.accountRef) }
     val image =
         rememberDurableAvatar(

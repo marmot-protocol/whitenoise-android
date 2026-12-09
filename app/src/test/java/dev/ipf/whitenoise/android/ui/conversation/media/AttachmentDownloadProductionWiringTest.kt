@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
@@ -7,11 +8,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Attachment download wiring that no behavior test drives yet. Behavior tests own the rest:
- * `VideoCacheAvailabilityTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
+ * `AttachmentCacheHoldTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
  * and `ConversationVoiceDownloadAnchorScreenshotTest` (image and voice download promotion), `MediaTileLifecycleTest`
  * (the opening label), `MediaDownloadHostRegressionTest` and `CachedAttachmentPlaintextBoundedReadTest` (read
  * budgets), and `MediaImageBubbleLatencyTest` (durable source leases).
@@ -155,6 +155,7 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("attachmentPresentation.downloadAttachment(" in controller)
         assertTrue("appState.enqueueAttachmentDownload(request, priority)" in presentation)
         val resolver = projectSource("state/AttachmentPlaintextResolver.kt").normalized()
+        assertTrue("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(" in resolver)
         val byteDownload =
             resolver
                 .substringAfter("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(")
@@ -250,10 +251,8 @@ class AttachmentDownloadProductionWiringTest {
             .joinToString("\n") { source(it) }
 
     private fun projectSource(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::isFile)?.motionOwnerSource() ?: error("Missing $relativePath source file")
+        appModuleFile("src/main/java/dev/ipf/whitenoise/android/$relativePath")
+            .motionOwnerSource()
 
     private fun String.normalized(): String = replace(Regex("\\s+"), " ")
 }

@@ -17,7 +17,6 @@ class DisappearingMessageSweepTest {
     @Test
     fun projectedRowWithoutPinnedRetentionNeverExpires() {
         val row = DisappearingMessageSweep.LocalExpiryRow(timelineAtSeconds = 1uL)
-
         assertFalse(DisappearingMessageSweep.hasLocalExpiry(row))
         assertFalse(DisappearingMessageSweep.isLocallyExpired(Long.MAX_VALUE, row))
     }
@@ -25,12 +24,7 @@ class DisappearingMessageSweepTest {
     /** Verifies that opening an old row cannot assign the current policy to it. */
     @Test
     fun readAnchorCannotRetroactivelyCreateAPrePolicyDeadline() {
-        val row =
-            DisappearingMessageSweep.LocalExpiryRow(
-                timelineAtSeconds = 1uL,
-                readAnchoredAtSeconds = 10uL,
-            )
-
+        val row = DisappearingMessageSweep.LocalExpiryRow(timelineAtSeconds = 1uL, readAnchoredAtSeconds = 10uL)
         assertFalse(DisappearingMessageSweep.hasLocalExpiry(row))
         assertFalse(DisappearingMessageSweep.isLocallyExpired(Long.MAX_VALUE, row))
     }
@@ -39,7 +33,6 @@ class DisappearingMessageSweepTest {
     @Test
     fun optimisticSendSnapshotOwnsItsFallbackDeadline() {
         val row = retainedRow(timelineAtSeconds = 940uL)
-
         assertFalse(DisappearingMessageSweep.isLocallyExpired(999_999L, row))
         assertTrue(DisappearingMessageSweep.isLocallyExpired(1_000_000L, row))
     }
@@ -47,18 +40,8 @@ class DisappearingMessageSweepTest {
     /** Keeps the foreground-sweep and publish-filter expiry boundary identical. */
     @Test
     fun foregroundLocalExpiryMatchesPublishFilterBoundary() {
-        assertFalse(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 999_999L,
-                row = retainedRow(940uL),
-            ),
-        )
-        assertTrue(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 1_000_000L,
-                row = retainedRow(940uL),
-            ),
-        )
+        assertFalse(DisappearingMessageSweep.isLocallyExpired(nowMillis = 999_999L, row = retainedRow(940uL)))
+        assertTrue(DisappearingMessageSweep.isLocallyExpired(nowMillis = 1_000_000L, row = retainedRow(940uL)))
     }
 
     /** Ensures unpinned and empty windows use the low-frequency safety wake. */
@@ -73,10 +56,7 @@ class DisappearingMessageSweepTest {
         )
         assertEquals(
             DisappearingMessageSweep.FOREGROUND_SWEEP_MAX_DELAY_MS,
-            DisappearingMessageSweep.nextForegroundSweepDelayMillis(
-                nowMillis = 1_000_000L,
-                rows = emptyList(),
-            ),
+            DisappearingMessageSweep.nextForegroundSweepDelayMillis(nowMillis = 1_000_000L, rows = emptyList()),
         )
     }
 
@@ -113,12 +93,7 @@ class DisappearingMessageSweepTest {
                 rows = listOf(retainedRow(940uL)),
             ),
         )
-        assertTrue(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 1_000_000L,
-                row = retainedRow(940uL),
-            ),
-        )
+        assertTrue(DisappearingMessageSweep.isLocallyExpired(nowMillis = 1_000_000L, row = retainedRow(940uL)))
     }
 
     /** Caps distant deadlines so engine convergence still gets periodic checks. */
@@ -228,12 +203,7 @@ class DisappearingMessageSweepTest {
                 retentionAtSendSeconds = 60uL,
                 deferSendTimeExpiry = true,
             )
-        assertFalse(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 10_000_000L,
-                row = row,
-            ),
-        )
+        assertFalse(DisappearingMessageSweep.isLocallyExpired(nowMillis = 10_000_000L, row = row))
     }
 
     /** Read-anchored expiry is derived from the anchor and the row's duration. */
@@ -245,18 +215,8 @@ class DisappearingMessageSweepTest {
                 retentionAtSendSeconds = 60uL,
                 readAnchoredAtSeconds = 1_000uL,
             )
-        assertFalse(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 1_059_000L,
-                row = row,
-            ),
-        )
-        assertTrue(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 1_060_000L,
-                row = row,
-            ),
-        )
+        assertFalse(DisappearingMessageSweep.isLocallyExpired(nowMillis = 1_059_000L, row = row))
+        assertTrue(DisappearingMessageSweep.isLocallyExpired(nowMillis = 1_060_000L, row = row))
     }
 
     /** A valid display anchor outranks an earlier engine send-time deadline. */
@@ -272,18 +232,8 @@ class DisappearingMessageSweepTest {
                 expiresAtLocalSeconds = 160uL,
                 retentionAtSendSeconds = 60uL,
             )
-        assertFalse(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 1_000_000L,
-                row = row,
-            ),
-        )
-        assertTrue(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 1_060_000L,
-                row = row,
-            ),
-        )
+        assertFalse(DisappearingMessageSweep.isLocallyExpired(nowMillis = 1_000_000L, row = row))
+        assertTrue(DisappearingMessageSweep.isLocallyExpired(nowMillis = 1_060_000L, row = row))
     }
 
     /** Unread deferral outranks an already-passed engine send-time deadline. */
@@ -296,42 +246,22 @@ class DisappearingMessageSweepTest {
                 retentionAtSendSeconds = 60uL,
                 deferSendTimeExpiry = true,
             )
-        assertFalse(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 10_000_000L,
-                row = row,
-            ),
-        )
+        assertFalse(DisappearingMessageSweep.isLocallyExpired(nowMillis = 10_000_000L, row = row))
     }
 
     /** The engine's pinned source-epoch deadline is independent of current policy. */
     @Test
     fun engineExpiryUsesThePinnedSourceEpochDeadline() {
         // The engine value stands alone; no current group policy participates.
-        val row =
-            DisappearingMessageSweep.LocalExpiryRow(
-                timelineAtSeconds = 100uL,
-                expiresAtLocalSeconds = 160uL,
-            )
-        assertTrue(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 160_000L,
-                row = row,
-            ),
-        )
-        assertFalse(
-            DisappearingMessageSweep.isLocallyExpired(
-                nowMillis = 159_000L,
-                row = row,
-            ),
-        )
+        val row = DisappearingMessageSweep.LocalExpiryRow(timelineAtSeconds = 100uL, expiresAtLocalSeconds = 160uL)
+        assertTrue(DisappearingMessageSweep.isLocallyExpired(nowMillis = 160_000L, row = row))
+        assertFalse(DisappearingMessageSweep.isLocallyExpired(nowMillis = 159_000L, row = row))
     }
 
     /** Matches only media-cache keys that belong to the requested group. */
     @Test
     fun mediaCacheKeyGroupPredicateMatchesOnlyItsGroupSlice() {
         val key = mediaCacheKey("account-a", "group-a", "message-a", 0)
-
         assertTrue(mediaCacheKeyInGroup(key, "account-a", "group-a"))
         assertFalse(mediaCacheKeyInGroup(key, "account-a", "group-b"))
         assertFalse(mediaCacheKeyInGroup(key, "account-b", "group-a"))
@@ -343,7 +273,6 @@ class DisappearingMessageSweepTest {
         // A group id that prefixes a longer one must not claim its keys; the
         // trailing separator in the predicate pins the full segment.
         val longerGroupKey = mediaCacheKey("account-a", "group-ab", "message-a", 0)
-
         assertFalse(mediaCacheKeyInGroup(longerGroupKey, "account-a", "group-a"))
         assertTrue(mediaCacheKeyInGroup(longerGroupKey, "account-a", "group-ab"))
     }
@@ -354,7 +283,6 @@ class DisappearingMessageSweepTest {
         // Hex ids drift in casing across sources (projector precedent); a
         // drifted sweep outcome must still reach the minted keys.
         val key = mediaCacheKey("account-a", "0ABCDEF0", "message-a", 0)
-
         assertTrue(mediaCacheKeyInGroup(key, "account-a", "0abcdef0"))
         assertTrue(mediaCacheKeyInGroup(mediaCacheKey("account-a", "0abcdef0", "m", 0), "account-a", "0ABCDEF0"))
     }
@@ -366,7 +294,6 @@ class DisappearingMessageSweepTest {
         val trimmedKey = mediaCacheKey("account-a", "group-a", "message-trimmed", 1)
         val otherGroupKey = mediaCacheKey("account-a", "group-b", "message-other", 0)
         val otherAccountKey = mediaCacheKey("account-b", "group-a", "message-other", 0)
-
         val stale =
             staleGroupMediaCacheKeys(
                 cachedKeys = listOf(loadedKey, trimmedKey, otherGroupKey, otherAccountKey),
@@ -374,7 +301,6 @@ class DisappearingMessageSweepTest {
                 groupIdHex = "group-a",
                 loadedMessageIds = setOf("message-loaded"),
             )
-
         // Only the trimmed row's key goes: loaded rows keep their entries and
         // other groups/accounts are untouched.
         assertEquals(listOf(trimmedKey), stale)
@@ -384,7 +310,6 @@ class DisappearingMessageSweepTest {
     @Test
     fun staleGroupSliceKeysMatchLoadedRowsCaseInsensitively() {
         val key = mediaCacheKey("account-a", "group-a", "0MESSAGE0", 0)
-
         assertTrue(
             staleGroupMediaCacheKeys(
                 cachedKeys = listOf(key),

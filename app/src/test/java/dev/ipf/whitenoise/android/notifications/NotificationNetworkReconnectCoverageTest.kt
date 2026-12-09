@@ -127,7 +127,9 @@ class NotificationNetworkReconnectCoverageTest {
         val networkListener = networkConnectivity.functionBody("registerActiveNetworkListener")
         val networkSnapshot = networkConnectivity.functionBody("noteActiveNetworkSnapshot")
         val validatedListener = networkConnectivity.functionBody("registerValidatedInternetListener")
-        val usableRecovery = networkConnectivity.functionBody("noteUsableValidatedInternetSnapshot")
+        val physicalNetwork = networkConnectivity.functionBody("notePhysicalNetwork")
+        val recoverySnapshot = networkConnectivity.functionBody("noteUsableValidatedInternetSnapshot")
+        val usableRecovery = networkConnectivity.functionBody("publishSettledRecovery")
 
         assertTrue(
             "connectivity callbacks must funnel through the shared snapshot helper",
@@ -135,8 +137,14 @@ class NotificationNetworkReconnectCoverageTest {
         )
         assertTrue(
             "both callback streams must feed the aggregate usable-internet edge",
-            "noteUsableValidatedInternetSnapshot()" in networkSnapshot &&
-                "noteUsableValidatedInternetSnapshot()" in validatedListener,
+            "noteUsableValidatedInternetSnapshot()" in networkSnapshot,
+        )
+        assertTrue("notePhysicalNetwork(" in validatedListener)
+        assertTrue("noteUsableValidatedInternetSnapshot()" in physicalNetwork)
+        assertTrue(
+            "recovery wakes must follow the settle delay",
+            recoverySnapshot.indexOf("delay(USABLE_INTERNET_SETTLE_MILLIS)") in
+                0 until recoverySnapshot.indexOf("publishSettledRecovery()"),
         )
         val restoring = usableRecovery.indexOf("host.onUsableInternetRestoring()")
         val restored = usableRecovery.indexOf("host.onUsableInternetRestored(")

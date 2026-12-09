@@ -2,33 +2,23 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the Jump to date calendar over a loaded grid, with only loaded days available. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class SharedMediaDateJumpScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class SharedMediaDateJumpScreenshotTest : ShotsComposeTest() {
     /** The calendar opens on the viewed day; the other loaded day in that month stays available. */
-    @Test
-    fun calendarDark() = capture("dark", dark = true)
+    @Test fun calendarDark() = capture("dark", dark = true)
 
     /** The calendar stays readable in right-to-left layout at 200% text. */
-    @Test
-    fun calendarLightRtlLargeText() = capture("light_rtl_200", dark = false, rtl = true, fontScale = 2f)
+    @Test fun calendarLightRtlLargeText() = capture("light_rtl_200", dark = false, rtl = true, fontScale = 2f)
 
     private fun capture(
         name: String,

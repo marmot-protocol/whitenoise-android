@@ -9,8 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,7 +53,7 @@ class AppUpdateRepositoryTest {
 
     @Test
     fun persistedSuccessfulCheckHonorsTwentyFourHourInterval() =
-        runBlocking {
+        runTest {
             val repository = repository { _, _ -> ZapstoreLatestRelease("2026.2.0", 1) }
             val installed = "2026.1.0"
 
@@ -68,7 +68,7 @@ class AppUpdateRepositoryTest {
 
     @Test
     fun refreshPersistsReleaseStateAndNoReleaseClearsStaleLatest() =
-        runBlocking {
+        runTest {
             val releases = ArrayDeque(listOf(ZapstoreLatestRelease("2026.2.0", 2), null))
             val repository =
                 repository { _, _ -> releases.removeFirstOrNull() }
@@ -92,7 +92,7 @@ class AppUpdateRepositoryTest {
 
     @Test
     fun dismissLatestSurvivesNewRepositoryInstance() =
-        runBlocking {
+        runTest {
             val installed = "2026.1.0"
             val repository = repository { _, _ -> ZapstoreLatestRelease("2026.2.0", 1) }
             repository.refresh(installed)
@@ -106,7 +106,7 @@ class AppUpdateRepositoryTest {
 
     @Test
     fun failedAttemptPersistsBoundedPrivacySafeOutcomeUntilSuccess() =
-        runBlocking {
+        runTest {
             val credentialUrl = "https://user:pass@example.test"
             val failing = repository { _, _ -> throw IOException("failed $credentialUrl") }
 
@@ -126,7 +126,7 @@ class AppUpdateRepositoryTest {
     /** Repeated lifecycle callbacks cannot retry a stale failed check until the persisted cooldown ends. */
     @Test
     fun failedAutomaticAttemptThrottlesNewRepositoryUntilCooldownExpires() =
-        runBlocking {
+        runTest {
             var fetches = 0
             val failing =
                 repository { _, _ ->
@@ -154,7 +154,7 @@ class AppUpdateRepositoryTest {
     /** A successful automatic check suppresses actual fetches for the full 24-hour interval. */
     @Test
     fun automaticSuccessIsSharedAcrossInstancesForTwentyFourHours() =
-        runBlocking {
+        runTest {
             var fetches = 0
             val fetch: FetchLatestRelease = { _, _ ->
                 fetches++
@@ -172,7 +172,7 @@ class AppUpdateRepositoryTest {
     /** Explicit Check now retries immediately after failure or success, even with automatic data use denied. */
     @Test
     fun explicitRetryBypassesTimingAndAutomaticNetworkPolicy() =
-        runBlocking {
+        runTest {
             var fetches = 0
             val repository =
                 repository(networkAllowed = false) { _, _ ->
@@ -190,7 +190,7 @@ class AppUpdateRepositoryTest {
     /** Play and other store-managed distributions cannot fetch even through an explicit repository call. */
     @Test
     fun disabledDistributionNeverFetches() =
-        runBlocking {
+        runTest {
             var fetches = 0
             val repository =
                 repository(enabled = false) { _, _ ->
@@ -206,7 +206,7 @@ class AppUpdateRepositoryTest {
     /** Exercises the real generated flavor default so Play parity CI guards the production wiring. */
     @Test
     fun productionDistributionDefaultControlsAutomaticFetches() =
-        runBlocking {
+        runTest {
             var fetches = 0
             val repository =
                 AppUpdateRepository(
@@ -225,7 +225,7 @@ class AppUpdateRepositoryTest {
     /** A denied trigger neither starts a fetch nor records an attempt, so a restored network can check. */
     @Test
     fun automaticNetworkDenialDoesNotConsumeTheCheckInterval() =
-        runBlocking {
+        runTest {
             var fetches = 0
             val blocked =
                 repository(networkAllowed = false) { _, _ ->
@@ -245,7 +245,7 @@ class AppUpdateRepositoryTest {
     /** Lifecycle, worker and manual callers share one owner even when they use different repositories. */
     @Test
     fun overlappingRepositoriesAndManualCheckShareOneFetch() =
-        runBlocking {
+        runTest {
             val release = CompletableDeferred<Unit>()
             var fetches = 0
             val fetch: FetchLatestRelease = { _, _ ->
@@ -274,7 +274,7 @@ class AppUpdateRepositoryTest {
     /** Cancelling a joining lifecycle task must not abort the worker's active request. */
     @Test
     fun cancellingWaiterLeavesOwnerAndOtherWaitersUsable() =
-        runBlocking {
+        runTest {
             val release = CompletableDeferred<Unit>()
             var fetches = 0
             val fetch: FetchLatestRelease = { _, _ ->
@@ -304,7 +304,7 @@ class AppUpdateRepositoryTest {
     /** Owner cancellation releases the shared slot without persisting a failure or leaving waiters hung. */
     @Test
     fun cancelledOwnerReleasesWaitersAndAllowsImmediateAutomaticRetry() =
-        runBlocking {
+        runTest {
             val owner =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     repository { _, _ -> awaitCancellation() }.refreshAutomatically()
@@ -319,7 +319,7 @@ class AppUpdateRepositoryTest {
     /** Failure reaches all joined callers once, and a subsequent manual retry can clear it. */
     @Test
     fun sharedFailureReleasesAdmissionForExplicitRetry() =
-        runBlocking {
+        runTest {
             supervisorScope {
                 val release = CompletableDeferred<Unit>()
                 var fetches = 0
@@ -344,7 +344,7 @@ class AppUpdateRepositoryTest {
     /** Moving wall time backwards cannot leave a persisted success or failure blocked indefinitely. */
     @Test
     fun clockRollbackAllowsOneFreshAttemptThenRestoresCooldown() =
-        runBlocking {
+        runTest {
             repository().refresh()
             nowMillis--
             assertTrue(repository().shouldCheck())

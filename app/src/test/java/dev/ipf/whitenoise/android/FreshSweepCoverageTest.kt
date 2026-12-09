@@ -223,7 +223,7 @@ class FreshSweepCoverageTest {
         assertTrue(
             invite.contains(
                 "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: " +
-                    "return@withMutationLockResult false",
+                    "return@runIfIdle false",
             ),
         )
         assertTrue(

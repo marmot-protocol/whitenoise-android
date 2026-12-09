@@ -18,8 +18,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,8 +73,12 @@ class NotificationHeadsUpDurationDeviceTest {
         val keyguardManager = context.getSystemService(KeyguardManager::class.java)
         assertTrue("The selected test device screen must already be on", powerManager.isInteractive)
         assertFalse("The selected test device must already be unlocked", keyguardManager.isKeyguardLocked)
-        shell("input keyevent KEYCODE_HOME")
-        Thread.sleep(HOME_SETTLE_MS)
+        val device = UiDevice.getInstance(instrumentation)
+        device.pressHome()
+        assertTrue(
+            "The launcher must reach the foreground before the notification is posted",
+            device.wait(Until.hasObject(By.pkg(device.launcherPackageName).depth(0)), HOME_TIMEOUT_MS),
+        )
 
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         if (!notificationManager.isNotificationListenerAccessGranted(listener)) {
@@ -371,21 +379,8 @@ class NotificationHeadsUpDurationDeviceTest {
 
         const val LISTENER_EVENT_TIMEOUT_MS = 5_000L
         const val CONTROLLED_ENRICHMENT_DELAY_MS = 1_500L
-        const val HOME_SETTLE_MS = 500L
+        const val HOME_TIMEOUT_MS = 5_000L
     }
-}
-
-/** Polls monotonic time without Activity or Compose synchronization. */
-private fun waitUntil(
-    timeoutMillis: Long,
-    condition: () -> Boolean,
-): Boolean {
-    val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-    while (SystemClock.elapsedRealtime() < deadline) {
-        if (condition()) return true
-        Thread.sleep(50)
-    }
-    return condition()
 }
 
 /** Emits a synthetic identity and monotonic phase boundary for external frame alignment. */

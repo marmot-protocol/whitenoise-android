@@ -34,8 +34,7 @@ class CopyablePublicKeyTest {
     val composeRule = createComposeRule()
 
     /** At double font scale in RTL the short key expands on its first copy and wraps inside one 48 dp button. */
-    @Test
-    fun groupedKeyStaysInsideOneComfortableTargetAtLargeRtl() {
+    @Test fun groupedKeyStaysInsideOneComfortableTargetAtLargeRtl() {
         var copies = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -51,13 +50,9 @@ class CopyablePublicKeyTest {
                 }
             }
         }
-
-        composeRule
-            .onNodeWithTag(TEXT, useUnmergedTree = true)
-            .assertTextEquals(publicKeyShortForm(NPUB))
+        composeRule.onNodeWithTag(TEXT, useUnmergedTree = true).assertTextEquals(publicKeyShortForm(NPUB))
         composeRule.onNodeWithTag(TARGET).performTouchInput { click(Offset(12f, height / 2f)) }
         assertEquals(1, copies)
-
         val target = composeRule.onNodeWithTag(TARGET).getUnclippedBoundsInRoot()
         val text = composeRule.onNodeWithTag(TEXT, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("target shorter than 48 dp", target.bottom - target.top >= 48.dp)

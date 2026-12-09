@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,24 +27,14 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Viewer group-picture entry, progress and local-failure baselines. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ViewerGroupPictureScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ViewerGroupPictureScreenshotTest : ShotsComposeTest() {
     /** Group admins can discover the explicit crop entry; pending work disables duplicate submission. */
-    @Test
-    fun groupPictureMenuLargeRtl() {
+    @Test fun groupPictureMenuLargeRtl() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var choices = 0
         composeRule.setContent {
@@ -79,8 +68,7 @@ class ViewerGroupPictureScreenshotTest {
     }
 
     /** A busy mutation remains visible while its menu action cannot be submitted twice. */
-    @Test
-    fun groupPictureProgressLight() {
+    @Test fun groupPictureProgressLight() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
@@ -107,8 +95,7 @@ class ViewerGroupPictureScreenshotTest {
      * viewer's modal owns the app banner slot, so the app toast with its Copy action shows at the top of the
      * viewer window, once (#3312).
      */
-    @Test
-    fun groupPictureFailureInViewerWindow() {
+    @Test fun groupPictureFailureInViewerWindow() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val presentation =
             dev.ipf.whitenoise.android.state.privacySafeErrorPresentation(

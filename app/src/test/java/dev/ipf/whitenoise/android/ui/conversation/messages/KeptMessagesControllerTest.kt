@@ -21,7 +21,6 @@ class KeptMessagesControllerTest {
     @Test
     fun keepingRecordsAndSelects() {
         controller.keep(mine)
-
         assertEquals(listOf(mine), controller.keys(ACCOUNT))
         assertEquals(mine, controller.selected(ACCOUNT))
         assertTrue(controller.isKept(mine))
@@ -32,39 +31,31 @@ class KeptMessagesControllerTest {
     fun stacksArePartitionedByAccount() {
         controller.keep(mine)
         controller.keep(theirs)
-
         assertEquals(listOf(mine), controller.keys(ACCOUNT))
         assertEquals(listOf(theirs), controller.keys(OTHER_ACCOUNT))
         assertFalse(controller.isKept(key(ACCOUNT, "cc")))
     }
 
-    /** An account with nothing kept reports an empty stack and no selection. */
     @Test
     fun anUntouchedAccountIsEmpty() {
         assertEquals(emptyList<KeptMessageKey>(), controller.keys(ACCOUNT))
         assertNull(controller.selected(ACCOUNT))
     }
 
-    /** Removing the last kept message empties that account's stack entirely. */
     @Test
     fun removingTheLastMessageEmptiesTheStack() {
         controller.keep(mine)
-
         controller.remove(mine)
-
         assertEquals(emptyList<KeptMessageKey>(), controller.keys(ACCOUNT))
         assertNull(controller.selected(ACCOUNT))
     }
 
-    /** Clearing drops one account's stack and leaves every other account alone. */
     @Test
     fun clearingOnlyAffectsOneAccount() {
         controller.keep(mine)
         controller.keep(alsoMine)
         controller.keep(theirs)
-
         controller.clear(ACCOUNT)
-
         assertEquals(emptyList<KeptMessageKey>(), controller.keys(ACCOUNT))
         assertEquals(listOf(theirs), controller.keys(OTHER_ACCOUNT))
     }
@@ -74,20 +65,16 @@ class KeptMessagesControllerTest {
     fun retainDropsUnresolvableReferences() {
         controller.keep(mine)
         controller.keep(alsoMine)
-
         controller.retain(ACCOUNT, setOf(alsoMine))
-
         assertEquals(listOf(alsoMine), controller.keys(ACCOUNT))
         assertEquals(alsoMine, controller.selected(ACCOUNT))
     }
 
-    /** Selection falls back to the first entry when nothing was chosen explicitly. */
     @Test
     fun selectionFallsBackToTheFirstEntry() {
         controller.keep(mine)
         controller.keep(alsoMine)
         controller.select(mine)
-
         assertEquals(mine, controller.selected(ACCOUNT))
     }
 

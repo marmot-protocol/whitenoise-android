@@ -7,44 +7,32 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.state.groupRecoveryReadFailureIsPresentable
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupRecoveryCardScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
     /** Captures the recovery summary and the evidence shown before a state-replacing rejoin. */
-    @Test
-    fun invitationReviewShowsAuthenticatedInviterAndTrustWarning() {
+    @Test fun invitationReviewShowsAuthenticatedInviterAndTrustWarning() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupRecoveryCard(
@@ -73,7 +61,6 @@ class GroupRecoveryCardScreenshotTest {
                 )
             }
         }
-
         composeRule.onNodeWithTag("group-recovery-card").captureRoboImage(
             "src/test/snapshots/group_recovery_card_light.png",
         )
@@ -90,8 +77,7 @@ class GroupRecoveryCardScreenshotTest {
     }
 
     /** Captures the non-blocking retry state for an advisory recovery read failure. */
-    @Test
-    fun failedStatusReadOffersRetryWithoutHidingTheConversation() {
+    @Test fun failedStatusReadOffersRetryWithoutHidingTheConversation() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupRecoveryCard(
@@ -107,7 +93,6 @@ class GroupRecoveryCardScreenshotTest {
                 )
             }
         }
-
         composeRule.onNodeWithText("Couldn’t check group recovery. Try again.").assertExists()
         composeRule.onNodeWithText("Retry").assertExists()
         composeRule.onNodeWithTag("group-recovery-card").captureRoboImage(
@@ -116,8 +101,7 @@ class GroupRecoveryCardScreenshotTest {
     }
 
     /** A healthy group — the state a successful create lands in — renders no recovery chrome at all. */
-    @Test
-    fun aHealthyGroupShowsNeitherTheFailureCopyNorRetry() {
+    @Test fun aHealthyGroupShowsNeitherTheFailureCopyNorRetry() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupRecoveryCard(
@@ -140,15 +124,13 @@ class GroupRecoveryCardScreenshotTest {
                 )
             }
         }
-
         composeRule.onNodeWithTag("group-recovery-card").assertDoesNotExist()
         composeRule.onNodeWithText("Couldn’t check group recovery. Try again.").assertDoesNotExist()
         composeRule.onNodeWithText("Retry").assertDoesNotExist()
     }
 
     /** Captures the clean conversation chrome retained after an exhausted transient worker read. */
-    @Test
-    fun aTransientWorkerClosureWithoutRecoveryEvidenceShowsNoCard() {
+    @Test fun aTransientWorkerClosureWithoutRecoveryEvidenceShowsNoCard() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Surface(
@@ -176,7 +158,6 @@ class GroupRecoveryCardScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithText("Couldn’t check group recovery. Try again.").assertDoesNotExist()
         composeRule.onNodeWithText("Retry").assertDoesNotExist()
         composeRule.onNodeWithTag("healthy-conversation").captureRoboImage(
@@ -185,8 +166,7 @@ class GroupRecoveryCardScreenshotTest {
     }
 
     /** A group-scoped history notice explains the gap and lets only the user dismiss it. */
-    @Test
-    fun historyNoticeLight() = captureHistoryNotice(dark = false, amoled = false, largeRtl = false)
+    @Test fun historyNoticeLight() = captureHistoryNotice(dark = false, amoled = false, largeRtl = false)
 
     /** Wide RTL and large typography keep the history notice and its Dismiss action reachable. */
     @Test
@@ -194,8 +174,7 @@ class GroupRecoveryCardScreenshotTest {
     fun historyNoticeAmoledLargeRtl() = captureHistoryNotice(dark = true, amoled = true, largeRtl = true)
 
     /** A notice raised by a rejoin says so, instead of the general missing-messages wording. */
-    @Test
-    fun rejoinHistoryNoticeLight() = captureRejoinNotice(dark = false, largeRtl = false)
+    @Test fun rejoinHistoryNoticeLight() = captureRejoinNotice(dark = false, largeRtl = false)
 
     /** The longer rejoin wording still wraps with its Dismiss action reachable in dark, large RTL. */
     @Test
@@ -203,8 +182,7 @@ class GroupRecoveryCardScreenshotTest {
     fun rejoinHistoryNoticeDarkLargeRtl() = captureRejoinNotice(dark = true, largeRtl = true)
 
     /** Without a notice id there is nothing to dismiss, so no Dismiss action is offered. */
-    @Test
-    fun historyNoticeWithoutIdsOffersNoDismiss() {
+    @Test fun historyNoticeWithoutIdsOffersNoDismiss() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupRecoveryCard(
@@ -217,7 +195,6 @@ class GroupRecoveryCardScreenshotTest {
                 )
             }
         }
-
         composeRule.onNodeWithText("Some earlier messages in this chat may be missing.").assertExists()
         composeRule.onNodeWithText("Dismiss").assertDoesNotExist()
     }
@@ -228,7 +205,6 @@ class GroupRecoveryCardScreenshotTest {
         largeRtl: Boolean,
     ) = captureHistoryNotice(dark = dark, amoled = false, largeRtl = largeRtl, rejoined = true)
 
-    /** Renders the group history notice and records its screenshot baseline. */
     private fun captureHistoryNotice(
         dark: Boolean,
         amoled: Boolean,
@@ -237,22 +213,18 @@ class GroupRecoveryCardScreenshotTest {
     ) {
         var dismissals = 0
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    GroupRecoveryCard(
-                        status = historyNoticeStatus(noticeIds = listOf("d".repeat(48))),
-                        busy = false,
-                        inviterName = { it },
-                        inviterIdentity = { it },
-                        onConfirm = {},
-                        onDecline = {},
-                        onDismissHistoryNotices = { dismissals++ },
-                        historyRejoined = rejoined,
-                        modifier = Modifier.width(if (largeRtl) 600.dp else 360.dp).testTag("group-recovery-card"),
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                GroupRecoveryCard(
+                    status = historyNoticeStatus(noticeIds = listOf("d".repeat(48))),
+                    busy = false,
+                    inviterName = { it },
+                    inviterIdentity = { it },
+                    onConfirm = {},
+                    onDecline = {},
+                    onDismissHistoryNotices = { dismissals++ },
+                    historyRejoined = rejoined,
+                    modifier = Modifier.width(if (largeRtl) 600.dp else 360.dp).testTag("group-recovery-card"),
+                )
             }
         }
         val wording =
@@ -279,8 +251,7 @@ class GroupRecoveryCardScreenshotTest {
     }
 
     /** Retry scrolls into view above the composer and fires once at 200% text. */
-    @Test
-    fun retryRemainsReachableWhenEmptyTimelineRecoveryOverflows() {
+    @Test fun retryRemainsReachableWhenEmptyTimelineRecoveryOverflows() {
         var retries = 0
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = 2f) {
@@ -319,15 +290,13 @@ class GroupRecoveryCardScreenshotTest {
         )
 
     /** Dark recovery keeps the native retry action visible within the prototype notice frame. */
-    @Test
-    fun recoveryRetryDark() = captureRetry(dark = true, amoled = false, largeRtl = false)
+    @Test fun recoveryRetryDark() = captureRetry(dark = true, amoled = false, largeRtl = false)
 
     /** Wide RTL and large typography retain the fixed notice maximum and an actionable retry. */
     @Test
     @Config(qualifiers = "en-w600dp-h900dp-mdpi")
     fun recoveryRetryAmoledLargeRtl() = captureRetry(dark = true, amoled = true, largeRtl = true)
 
-    /** Renders the retry state and records its screenshot baseline. */
     private fun captureRetry(
         dark: Boolean,
         amoled: Boolean,
@@ -335,22 +304,18 @@ class GroupRecoveryCardScreenshotTest {
     ) {
         var retries = 0
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    GroupRecoveryCard(
-                        status = null,
-                        busy = false,
-                        inviterName = { it },
-                        inviterIdentity = { it },
-                        onConfirm = {},
-                        onDecline = {},
-                        readFailed = true,
-                        onRetry = { retries++ },
-                        modifier = Modifier.width(if (largeRtl) 600.dp else 360.dp).testTag("group-recovery-card"),
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                GroupRecoveryCard(
+                    status = null,
+                    busy = false,
+                    inviterName = { it },
+                    inviterIdentity = { it },
+                    onConfirm = {},
+                    onDecline = {},
+                    readFailed = true,
+                    onRetry = { retries++ },
+                    modifier = Modifier.width(if (largeRtl) 600.dp else 360.dp).testTag("group-recovery-card"),
+                )
             }
         }
         composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()

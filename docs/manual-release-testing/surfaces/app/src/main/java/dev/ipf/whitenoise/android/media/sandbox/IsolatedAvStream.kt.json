@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-046"
         ]
+      },
+      {
+        "surface": "A memory trim closes parked playback streams",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAvStream.kt",
+        "anchor": "fun retireParked()",
+        "test_ids": [
+          "MED-084"
+        ]
       }
     ]
   },

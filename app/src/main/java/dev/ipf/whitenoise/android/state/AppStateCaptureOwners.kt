@@ -11,11 +11,13 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSaveException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -69,8 +71,9 @@ internal suspend fun WhiteNoiseAppState.releaseCaptureOwners(account: String) {
     purgeCaptureDrafts(account)
 }
 
-/** Account teardown forgets eviction requests once the account's voice files are gone. */
+/** Account teardown forgets the account's outgoing drafts, and its eviction requests once its voice files are gone. */
 private suspend fun WhiteNoiseAppState.purgeCaptureDrafts(account: String) {
+    outgoingDrafts.forgetAccount(account)
     if (voiceNotes.purgeAccountDrafts(account)) voiceDraftEvictions.completeAccount(account)
 }
 
@@ -95,28 +98,50 @@ internal suspend fun WhiteNoiseAppState.localDeleteCaptureGuard(
         return@withContext { epoch == runtimeGeneration && sameCapture() }
     }
 
-/** Stops both capture owners and durably retires the removed chat's voice directory after native confirmation. */
+/**
+ * Stops both capture owners at once and retires the removed chat's voice directory in the background, for callers that
+ * cannot wait. Capture, the in-memory draft and the recovery fence change before this returns; only file work waits.
+ */
 internal fun WhiteNoiseAppState.releaseCaptureTarget(
     account: String,
     groupIdHex: String,
-): Boolean {
-    val key = VoiceNoteKey(account, groupIdHex)
-    conversationDictation.onTargetRemoved(account, groupIdHex)
-    var journaled = false
-    val purged =
-        voiceNotes.onTargetRemoved(account, groupIdHex) {
-            journaled = voiceDraftEvictions.stage(key, confirmed = true)
-        }
-    val retired =
-        if (purged) {
-            voiceDraftEvictions.complete(key)
-            true
-        } else {
-            voiceDraftEvictions.isolate(key)
-        }
-    if (!purged || voiceDraftEvictions.contains(key)) voiceDraftEvictions.resume()
-    return retired || journaled
+) {
+    mutationsScope.launch(start = CoroutineStart.UNDISPATCHED) { retireCaptureTarget(account, groupIdHex) }
 }
+
+/**
+ * Forgets the removed chat's outgoing drafts, stops both capture owners and durably retires its voice directory after
+ * native confirmation, with every journal write, rename and delete on the IO dispatcher. Must start on the main
+ * thread, so the in-memory release and the recovery fence land before the first suspension. Once started it finishes
+ * even if the caller is cancelled, so no fence or purge is left half applied.
+ */
+internal suspend fun WhiteNoiseAppState.retireCaptureTarget(
+    account: String,
+    groupIdHex: String,
+): Boolean =
+    withContext(NonCancellable) {
+        val key = VoiceNoteKey(account, groupIdHex)
+        outgoingDrafts.forgetConversation(account, groupIdHex)
+        conversationDictation.onTargetRemoved(account, groupIdHex)
+        var staged: VoiceDraftEvictionCleanup.Request? = null
+        var journaled = false
+        val purged =
+            voiceNotes.onTargetRemoved(account, groupIdHex) { deleteDraft ->
+                val request = voiceDraftEvictions.stageRequest(key, confirmed = true)
+                staged = request
+                journaled = request.persisted
+                voiceDraftEvictions.purgeActive(key, request, deleteDraft)
+            }
+        val retired =
+            if (purged) {
+                voiceDraftEvictions.complete(key, staged)
+                true
+            } else {
+                voiceDraftEvictions.isolate(key, staged)
+            }
+        if (!purged || voiceDraftEvictions.contains(key)) voiceDraftEvictions.resume()
+        retired || journaled
+    }
 
 /** Maps recorder failures to localized, privacy-safe user presentation. */
 internal fun WhiteNoiseAppState.presentVoiceRecordingFailure(throwable: Throwable) {

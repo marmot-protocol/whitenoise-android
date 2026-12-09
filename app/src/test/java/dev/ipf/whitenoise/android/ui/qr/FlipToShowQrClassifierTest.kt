@@ -7,18 +7,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/**
- * Synthetic gravity traces near the production 40 ms sampling period. Pitch is the angle in the device's y–z plane
- * (0° upright portrait, 90° face up, 180° inverted portrait facing away); roll tilts gravity onto the x axis.
- */
+/** Synthetic gravity traces near the production 40 ms sampling period. */
 class FlipToShowQrClassifierTest {
     @Test fun deliberateForwardFlipsFireOnceAfterTheDwell() {
         for (turnMillis in listOf(250L, 400L, 700L, 1_100L)) {
             for (startPitch in listOf(0f, 25f, 50f)) {
                 val trace =
-                    Trace()
-                        .hold(startPitch, 400)
-                        .turn(startPitch, 180f, turnMillis)
+                    Trace().hold(startPitch, 400).turn(startPitch, 180f, turnMillis)
                 val heldAt = trace.endMillis
                 trace.hold(180f, 600)
                 val fired = trace.fireTimes()
@@ -117,7 +112,6 @@ class FlipToShowQrClassifierTest {
                     .turn(90f, 180f, 320, roll = 40f * direction, rollTo = 28f * direction)
             val heldAt = trace.endMillis
             trace.hold(180f, 500, roll = 28f * direction)
-
             assertTrue(trace.fireTimes().single() - heldAt in 120L..240L)
         }
     }
@@ -130,7 +124,6 @@ class FlipToShowQrClassifierTest {
                 .turn(50f, 180f, 480, roll = 40f, rollTo = 20f)
         val heldAt = trace.endMillis
         trace.hold(180f, 500, roll = 20f)
-
         assertTrue(trace.fireTimes().single() - heldAt in 160L..500L)
     }
 
@@ -142,7 +135,6 @@ class FlipToShowQrClassifierTest {
                 .turn(165f, 180f, 80, roll = 42f, rollTo = 47f)
                 .hold(180f, 400, roll = 47f)
         assertTrue(trace.fireTimes().isEmpty())
-
         trace.rollTurn(47f, 40f, 180f, 160)
         val heldAt = trace.endMillis
         trace.hold(180f, 400, roll = 40f)
@@ -262,7 +254,6 @@ class FlipToShowQrClassifierTest {
             trace.hold(pitch, 40)
         }
         assertTrue(trace.fireTimes().isEmpty())
-
         val heldAt = trace.endMillis
         trace.hold(127.4f, 400)
         val delay = trace.fireTimes().singleOrNull()?.minus(heldAt)
@@ -283,7 +274,6 @@ class FlipToShowQrClassifierTest {
     @Test fun rollingWhileInvertedOnlyFiresAfterSettling() {
         val trace = Trace().hold(20f, 300).turn(20f, 180f, 400).rollTurn(0f, 20f, 180f, 200)
         assertTrue(trace.fireTimes().isEmpty())
-
         val lastRollSample = trace.endMillis
         trace.hold(180f, 400, roll = 20f)
         val delay = trace.fireTimes().single() - lastRollSample

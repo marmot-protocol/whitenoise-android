@@ -14,24 +14,16 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import kotlin.math.hypot
 
 /** Renders the platform-compatible splash mask and guards the mark's circular safe zone. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [30], qualifiers = "w360dp-h360dp-mdpi")
-class SplashMarkScreenshotTest {
+class SplashMarkScreenshotTest : ShotsRobolectricTest() {
     /** Records the complete black mark against the production light splash surface. */
-    @Test
-    fun systemSplashShowsCompleteMarkInLightTheme() {
-        captureSplash("system_splash_mark_light")
-    }
+    @Test fun systemSplashShowsCompleteMarkInLightTheme() = captureSplash("system_splash_mark_light")
 
     /** Records the complete white mark against the production dark splash surface. */
     @Test
@@ -41,8 +33,7 @@ class SplashMarkScreenshotTest {
     }
 
     /** Prevents later artwork changes from crossing the platform's backgroundless-icon safe circle. */
-    @Test
-    fun splashMarkFitsInsideBackgroundlessPlatformSafeCircle() {
+    @Test fun splashMarkFitsInsideBackgroundlessPlatformSafeCircle() {
         val context = splashContext(nightMode = false)
         val bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
         val mark = checkNotNull(context.getDrawable(R.drawable.ic_splash_mark))
@@ -58,14 +49,12 @@ class SplashMarkScreenshotTest {
                 }
             }
         }
-
         assertTrue(
             "Splash mark reaches $farthestOpaquePixel px; the platform exposes a $SAFE_RADIUS_PX px radius",
             farthestOpaquePixel <= SAFE_RADIUS_PX,
         )
     }
 
-    /** Captures the real pre-Android 12 compatibility drawable, which applies the Android 12 icon mask. */
     private fun captureSplash(name: String) {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val activity = controller.get()

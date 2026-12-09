@@ -46,9 +46,7 @@ class AttachmentDownloadWorkerTest {
                 attachmentIndex = 3,
                 sourceMessageIdHex = "ef".repeat(32),
             )
-
         val encoded = AttachmentDownloadWorkData.encode(request)
-
         assertEquals(request, AttachmentDownloadWorkData.decode(encoded))
         val serialized = encoded.keyValueMap.values.joinToString("|")
         assertFalse(serialized.contains("https://"))
@@ -68,11 +66,7 @@ class AttachmentDownloadWorkerTest {
                     "attachment_index" to 3,
                 ),
             )
-
-        assertEquals(
-            AttachmentTransferRequest("account-a", "ab".repeat(16), "cd".repeat(32), 3),
-            decoded,
-        )
+        assertEquals(AttachmentTransferRequest("account-a", "ab".repeat(16), "cd".repeat(32), 3), decoded)
     }
 
     /** Durable names and tags hash every private conversation identifier. */
@@ -85,14 +79,11 @@ class AttachmentDownloadWorkerTest {
                 messageIdHex = "cd".repeat(32),
                 attachmentIndex = 0,
             )
-
         val name = attachmentDownloadWorkName(request)
-
         assertTrue(name.startsWith("attachment_download_"))
         assertFalse(name.contains(request.accountRef))
         assertFalse(name.contains(request.groupIdHex))
         assertFalse(name.contains(request.messageIdHex))
-
         val accountTag = attachmentAutomaticAccountTag(request.accountRef)
         val identityTag = attachmentIdentityTag(request)
         assertFalse(accountTag.contains(request.accountRef))
@@ -104,10 +95,8 @@ class AttachmentDownloadWorkerTest {
     /** Source projection upgrades retain the same durable cancellation and suppression identity. */
     @Test
     fun sourceQualifiedRequestKeepsTheSourceLessWorkIdentity() {
-        val sourceLess =
-            AttachmentTransferRequest("account", "ab".repeat(16), "cd".repeat(32), 2)
+        val sourceLess = AttachmentTransferRequest("account", "ab".repeat(16), "cd".repeat(32), 2)
         val sourceQualified = sourceLess.copy(sourceMessageIdHex = "ef".repeat(32))
-
         assertEquals(attachmentDownloadWorkName(sourceLess), attachmentDownloadWorkName(sourceQualified))
         assertEquals(attachmentIdentityTag(sourceLess), attachmentIdentityTag(sourceQualified))
         assertEquals(
@@ -120,7 +109,6 @@ class AttachmentDownloadWorkerTest {
     @Test
     fun durableWorkerRetriesOneLaterAttemptWithoutRestoringTheOldThreeMinuteLoop() {
         val timeout = MarmotKitException.Runtime("request timed out")
-
         assertTrue(shouldRetryAttachmentDownloadWork(transientRetrySpent = false, timeout))
         assertFalse(shouldRetryAttachmentDownloadWork(transientRetrySpent = true, timeout))
         assertFalse(

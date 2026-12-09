@@ -39,26 +39,22 @@ class MessageReactionSummaryAnimationTest {
     @Test
     fun firstReactionHostHeightAnimatesOverFrames() {
         var tallies by mutableStateOf<List<ReactionTally>>(emptyList())
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ReactionHostHarness(tallies = tallies)
         }
         composeRule.waitForIdle()
-
         val heightBefore = columnHeight()
         composeRule.runOnUiThread {
             tallies = listOf(ReactionTally(emoji = "👍", count = 1, mine = true))
         }
         composeRule.runOnIdle { }
-
         val observedHeights = advanceFramesAndCollectHeights(frameCount = ANIMATION_SAMPLE_FRAMES)
         composeRule.mainClock.advanceTimeBy(DEADLINE_REMAINDER_MILLIS)
         composeRule.runOnIdle { }
         val heightAtDeadline = columnHeight()
         composeRule.mainClock.advanceTimeBy(SETTLED_PROBE_MILLIS)
         composeRule.runOnIdle { }
-
         val heightAfter = columnHeight()
         assertEquals(heightAtDeadline, heightAfter, HEIGHT_TOLERANCE)
         assertTrue("reaction host should grow after the first reaction", heightAfter > heightBefore + HEIGHT_TOLERANCE)
@@ -74,24 +70,20 @@ class MessageReactionSummaryAnimationTest {
     @Test
     fun lastReactionHostHeightAnimatesOutOverFrames() {
         var tallies by mutableStateOf(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)))
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ReactionHostHarness(tallies = tallies)
         }
         composeRule.waitForIdle()
-
         val heightBefore = columnHeight()
         composeRule.runOnUiThread { tallies = emptyList() }
         composeRule.runOnIdle { }
-
         val observedHeights = advanceFramesAndCollectHeights(frameCount = ANIMATION_SAMPLE_FRAMES)
         composeRule.mainClock.advanceTimeBy(DEADLINE_REMAINDER_MILLIS)
         composeRule.runOnIdle { }
         val heightAtDeadline = columnHeight()
         composeRule.mainClock.advanceTimeBy(SETTLED_PROBE_MILLIS)
         composeRule.runOnIdle { }
-
         val heightAfter = columnHeight()
         assertEquals(heightAtDeadline, heightAfter, HEIGHT_TOLERANCE)
         assertTrue(
@@ -107,7 +99,6 @@ class MessageReactionSummaryAnimationTest {
         )
     }
 
-    /** Reaction pills follow the updated tallies. */
     @Test
     fun reactionPillsFollowTheUpdatedTallies() {
         var tallies by mutableStateOf(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)))
@@ -129,16 +120,13 @@ class MessageReactionSummaryAnimationTest {
         composeRule.onNodeWithText("2", useUnmergedTree = true).assertExists()
     }
 
-    /** Reaction chip content update does not change host height. */
     @Test
     fun reactionChipContentUpdateDoesNotChangeHostHeight() {
         var tallies by mutableStateOf(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)))
-
         composeRule.setContent {
             ReactionHostHarness(tallies = tallies)
         }
         composeRule.waitForIdle()
-
         val heightBefore = columnHeight()
         composeRule.runOnUiThread {
             tallies =
@@ -148,7 +136,6 @@ class MessageReactionSummaryAnimationTest {
                 )
         }
         composeRule.waitForIdle()
-
         assertEquals(heightBefore, columnHeight(), HEIGHT_TOLERANCE)
         composeRule.onNodeWithText("👍", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("❤️", useUnmergedTree = true).assertExists()
@@ -158,20 +145,17 @@ class MessageReactionSummaryAnimationTest {
     @Test
     fun midListNeighborMovesThroughIntermediateFrames() {
         var tallies by mutableStateOf<List<ReactionTally>>(emptyList())
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ReactionListHarness(tallies = tallies)
         }
         composeRule.waitForIdle()
-
         val bubbleTopBefore = nodeTop(BUBBLE_TEXT_TAG)
         val neighborTopBefore = nodeTop(FOLLOWING_MESSAGE_TAG)
         composeRule.runOnUiThread {
             tallies = listOf(ReactionTally(emoji = "👍", count = 1, mine = true))
         }
         composeRule.runOnIdle { }
-
         val observedNeighborTops =
             buildList {
                 repeat(ANIMATION_SAMPLE_FRAMES) {
@@ -184,7 +168,6 @@ class MessageReactionSummaryAnimationTest {
         composeRule.mainClock.advanceTimeBy(SETTLED_PROBE_MILLIS)
         composeRule.runOnIdle { }
         val neighborTopAfter = nodeTop(FOLLOWING_MESSAGE_TAG)
-
         assertTrue(neighborTopAfter > neighborTopBefore + POSITION_TOLERANCE)
         assertTrue(
             "the following row should move through an intermediate position: " +
@@ -229,20 +212,17 @@ class MessageReactionSummaryReducedMotionTest {
     @Test
     fun reactionHostUpdatesImmediatelyWhenMotionIsDisabled() {
         var tallies by mutableStateOf<List<ReactionTally>>(emptyList())
-
         composeRule.setContent {
             ReactionHostHarness(tallies = tallies)
         }
         composeRule.waitForIdle()
         val heightWithoutReaction = columnHeight()
-
         composeRule.runOnUiThread {
             tallies = listOf(ReactionTally(emoji = "👍", count = 1, mine = true))
         }
         composeRule.waitForIdle()
         assertTrue(columnHeight() > heightWithoutReaction + HEIGHT_TOLERANCE)
         composeRule.onNodeWithText("👍", useUnmergedTree = true).assertExists()
-
         composeRule.runOnUiThread { tallies = emptyList() }
         composeRule.waitForIdle()
         assertEquals(heightWithoutReaction, columnHeight(), HEIGHT_TOLERANCE)

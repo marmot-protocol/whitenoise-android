@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.durableAvatar
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -37,41 +38,32 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 /** Exercises the production list/conversation/Back route after capacity eviction, with local reads held. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatListAvatarReturnScreenshotTest {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
 
     /** Releases only synthetic process pixels and counters. */
-    @After
-    fun clearPixels() {
+    @After fun clearPixels() {
         AvatarCacheDiagnostics.stop()
         AvatarImageLoader.clear()
     }
 
     /** A light chat list keeps known local pixels through conversation navigation and LRU churn. */
-    @Test
-    fun knownAvatarsSurviveConversationReturnInLightTheme() = verifyReturn(dark = false)
+    @Test fun knownAvatarsSurviveConversationReturnInLightTheme() = verifyReturn(dark = false)
 
     /** Dark rendering follows the same retained working-set contract. */
-    @Test
-    fun knownAvatarsSurviveConversationReturnInDarkTheme() = verifyReturn(dark = true)
+    @Test fun knownAvatarsSurviveConversationReturnInDarkTheme() = verifyReturn(dark = true)
 
     /** Deep rows reuse both group and peer pictures even while every post-eviction read is held. */
-    @Test
-    fun scrollReversalKeepsPreviouslyVisibleGroupAndPeerAvatars() {
+    @Test fun scrollReversalKeepsPreviouslyVisibleGroupAndPeerAvatars() {
         val holdReads = AtomicBoolean(false)
         val releaseReads = CompletableDeferred<Unit>()
         val fixture =
@@ -110,14 +102,12 @@ class ChatListAvatarReturnScreenshotTest {
                 PresentationSourceFfi.PEER_PROFILE,
                 controller.currentGroupAvatarItem(peer)?.selectedPresentation?.avatarSource,
             )
-
             list.performScrollToKey(fixture.rows[52].groupIdHex)
             rule.onNodeWithTag("chat.row.$group").assertDoesNotExist()
             holdReads.set(true)
             evictQuiescentWorkingSet(fixture)
             assertNull(controller.items.first { it.group.groupIdHex == group }.firstFrameAvatar)
             assertNull(controller.items.first { it.group.groupIdHex == peer }.firstFrameAvatar)
-
             list.performScrollToKey(group)
             captureReversalAvatars(group, peer)
             assertEquals("READY local assets need no acquisition", 0, fixture.avatarRequests.get())
@@ -147,16 +137,13 @@ class ChatListAvatarReturnScreenshotTest {
     }
 
     /** A row that loads after the bounded preparation deadline still joins the returning working set. */
-    @Test
-    fun lateLocalDecodeSurvivesConversationReturn() = verifyReturn(dark = false, late = true)
+    @Test fun lateLocalDecodeSurvivesConversationReturn() = verifyReturn(dark = false, late = true)
 
     /** A hidden revision update keeps valid prior pixels until changed bytes finish decoding. */
-    @Test
-    fun hiddenRevisionRefreshKeepsPixelsUntilChangedBytesLoad() = verifyReturn(dark = false, refresh = true)
+    @Test fun hiddenRevisionRefreshKeepsPixelsUntilChangedBytesLoad() = verifyReturn(dark = false, refresh = true)
 
     /** A STALE return may refresh through MDK, then must settle without competing pixel-owner writes. */
-    @Test
-    fun staleReturnSettlesAfterTheLocalRefreshCompletes() = verifyReturn(dark = false, stale = true)
+    @Test fun staleReturnSettlesAfterTheLocalRefreshCompletes() = verifyReturn(dark = false, stale = true)
 
     /**
      * Holds every post-eviction local read so a late decode cannot disguise a missing returning avatar.
@@ -199,12 +186,10 @@ class ChatListAvatarReturnScreenshotTest {
                 holder.selectedChat.value?.id == fixture.target.groupIdHex
             }
             rule.mainClock.advanceTimeBy(1_000)
-            rule.waitForIdle()
             rule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").assertDoesNotExist()
             holdReads.set(true)
             val readsBeforeReturn = evictQuiescentWorkingSet(fixture)
             val requestsBeforeReturn = fixture.avatarRequests.get()
-
             if (refresh) {
                 revision.set(2)
                 fixture.activeWindow.replaceRows(fixture.rows)
@@ -237,7 +222,6 @@ class ChatListAvatarReturnScreenshotTest {
         }
     }
 
-    /** Supplies held native local bytes independently from the row's render and navigation lifecycle. */
     private fun avatarFixture(
         revision: AtomicLong,
         firstReads: CompletableDeferred<Unit>,
@@ -283,7 +267,6 @@ class ChatListAvatarReturnScreenshotTest {
         )
     }
 
-    /** Seeds ordinary warm-return scenarios through the real local-byte decoder. */
     private fun warmRows(fixture: ReturnFixture) =
         runBlocking {
             fixture.rows.forEach { row ->
@@ -315,7 +298,6 @@ class ChatListAvatarReturnScreenshotTest {
         return checkNotNull(reads)
     }
 
-    /** Confirms real capacity churn removed each initial revision from the LRU. */
     private fun assertCapacityEviction(fixture: ReturnFixture) {
         fixture.rows.forEach { row ->
             assertNull(AvatarImageLoader.cachedImage(checkNotNull(asset(row.groupIdHex).cacheKey(ACCOUNT))))
@@ -323,7 +305,6 @@ class ChatListAvatarReturnScreenshotTest {
         assertTrue("the fixture must cause capacity eviction", AvatarCacheDiagnostics.snapshot().profile.evictions > 0)
     }
 
-    /** Names each required baseline by its theme and the observable pending-load state. */
     private fun snapshotName(
         dark: Boolean,
         late: Boolean,
@@ -447,7 +428,6 @@ class ChatListAvatarReturnScreenshotTest {
         }
     }
 
-    /** A stable MDK-selected asset whose durable bytes remain available independently of decoded eviction. */
     private fun asset(groupId: String) =
         AvatarAssetFfi(
             groupId,

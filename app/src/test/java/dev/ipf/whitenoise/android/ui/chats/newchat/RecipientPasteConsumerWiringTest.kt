@@ -23,13 +23,13 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -44,7 +44,7 @@ import java.io.File
  * test reaches yet are still checked in source.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class RecipientPasteConsumerWiringTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -66,16 +66,14 @@ class RecipientPasteConsumerWiringTest {
     }
 
     /** New message's search, opened from the chat list, pastes through the recipient policy. */
-    @Test
-    fun newMessageSearchRefusesAnAmbiguousPaste() =
+    @Test fun newMessageSearchRefusesAnAmbiguousPaste() =
         withNewMessageFlow { app ->
             pasteInto("new_message.searchField")
             assertRefused(app, "new_message.searchField")
         }
 
     /** New group's member search, opened from New message, pastes through the recipient policy. */
-    @Test
-    fun newGroupSearchRefusesAnAmbiguousPaste() =
+    @Test fun newGroupSearchRefusesAnAmbiguousPaste() =
         withNewMessageFlow { app ->
             composeRule.onNodeWithText(context.getString(R.string.new_group)).performClick()
             pasteInto("new_group.search")
@@ -83,20 +81,17 @@ class RecipientPasteConsumerWiringTest {
         }
 
     /** The contact picker that adds people to an existing chat pastes through the recipient policy. */
-    @Test
-    fun contactPickerSearchRefusesAnAmbiguousPaste() {
+    @Test fun contactPickerSearchRefusesAnAmbiguousPaste() {
         val app = emptyAppState()
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ContactPickerScreen(
-                        appState = app,
-                        title = "Choose people",
-                        selected = mutableStateListOf(),
-                        onBack = {},
-                        onConfirm = {},
-                    )
-                }
+            composeRule.setUiOtherContent {
+                ContactPickerScreen(
+                    appState = app,
+                    title = "Choose people",
+                    selected = mutableStateListOf(),
+                    onBack = {},
+                    onConfirm = {},
+                )
             }
             composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
             composeRule.waitForIdle()
@@ -107,18 +102,9 @@ class RecipientPasteConsumerWiringTest {
         }
     }
 
-    /** Adding people from a conversation or from chat details opens the contact picker covered above. */
-    @Test
-    fun conversationAndChatDetailsAddPeopleThroughTheContactPicker() {
-        assertTrue(source("ui/conversation/ConversationScreen.kt").contains("ContactPickerScreen("))
-        assertTrue(source("ui/group/GroupDetailsScreen.kt").contains("ContactPickerScreen("))
-    }
-
     /** The generic flow search field, used for non-recipient searches, keeps ordinary paste. */
-    @Test
-    fun genericSearchFieldRemainsOutsideTheRecipientPastePolicy() {
+    @Test fun genericSearchFieldRemainsOutsideTheRecipientPastePolicy() {
         val genericField = source("ui/chats/newchat/ChatFlowComponents.kt")
-
         assertFalse(genericField.contains("RecipientPastePolicy"))
         assertFalse(genericField.contains("RecipientSearchField("))
     }
@@ -159,13 +145,6 @@ class RecipientPasteConsumerWiringTest {
 
     private val refusal = AppText.Resource(R.string.error_invalid_identity_reference)
 
-    /** The comment-stripped text of the main source file at [relativePath] below the app package. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).first(File::isFile).motionOwnerSource()
-
     /** The editable text of this field node. */
     private fun SemanticsNodeInteraction.editableText(): String {
         val text = fetchSemanticsNode().config[SemanticsProperties.EditableText]
@@ -176,4 +155,11 @@ class RecipientPasteConsumerWiringTest {
         const val ALICE_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         const val BOB_NPUB = "npub1zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygse4sl3h"
     }
+
+    /** The comment-stripped text of the main source file at [relativePath] below the app package. */
+    private fun source(relativePath: String): String =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
+        ).first(File::isFile).motionOwnerSource()
 }

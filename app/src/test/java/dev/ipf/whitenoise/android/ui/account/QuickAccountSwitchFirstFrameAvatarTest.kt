@@ -20,13 +20,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,7 +48,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -78,184 +77,175 @@ class QuickAccountSwitchFirstFrameAvatarTest {
      */
     @Test
     @Suppress("LongMethod") // One ordered lifecycle: warm the source account, switch, then inspect every frame.
-    fun quickSwitchPaintsOtherAccountAvatarsOnEveryTargetFrame() {
-        val reads = RecordedProfileReads()
-        val downloads = AtomicInteger()
-        val fixture = fixture(reads, downloads)
-        val frames = CopyOnWriteArrayList<Frame>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        AvatarImageLoader.clear()
-        try {
-            runBlocking { fixture.bootstrap() }
-            val app = fixture.appState
-            app.updateQuickAccountSwitching(true)
-            composeRule.setContent { RecordingTopBar(app, frames) }
-
-            // Account A is on screen with B and C beside it: the app itself reads
-            // those profiles and decodes their avatars, so nothing below depends on
-            // a hand-primed image cache.
-            composeRule.waitUntil(10_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                paintedAvatarColor(app.avatarUrl(B_ID)) == Color.RED &&
-                    paintedAvatarColor(app.avatarUrl(C_ID)) == Color.BLUE
-            }
-            val sourceFrame = drawTopBar()
-            assertTrue("the source account must already paint its neighbours", sourceFrame.contains(Color.RED))
-            val downloadsBeforeSwitch = downloads.get()
-            frames.clear()
-
-            // Every profile read that starts once the target account is published is
-            // blocked, so only what the switch preloaded can reach this first frame.
-            var switched = false
-            scope.launch {
-                switched =
-                    app.setActiveAccount(
-                        label = B_REF,
-                        preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
-                        onActivated = { reads.seal() },
-                    )
-            }
-            composeRule.waitUntil(10_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                switched && app.activeAccountRef == B_REF
-            }
-            val targetFrame = drawTopBar()
-
-            val recorded = frames.filter { it.activeAccountRef == B_REF }
-            assertTrue("the target account must have drawn a frame", recorded.isNotEmpty())
-            recorded.forEach { frame ->
-                assertEquals("account A's avatar must be decoded for this frame", Color.GREEN, frame.avatarColors[A_ID])
-                assertEquals("account C's avatar must be decoded for this frame", Color.BLUE, frame.avatarColors[C_ID])
-            }
-            assertTrue("the first target frame must contain account A's bitmap", targetFrame.contains(Color.GREEN))
-            assertTrue("the first target frame must contain account C's bitmap", targetFrame.contains(Color.BLUE))
-            assertEquals(
-                "a persisted selector avatar must not be downloaded again by the switch",
-                downloadsBeforeSwitch,
-                downloads.get(),
-            )
-        } finally {
-            reads.release()
-            scope.cancel()
-            fixture.close()
+    fun quickSwitchPaintsOtherAccountAvatarsOnEveryTargetFrame() =
+        runTest {
+            val reads = RecordedProfileReads()
+            val downloads = AtomicInteger()
+            val fixture = fixture(reads, downloads)
+            val frames = CopyOnWriteArrayList<Frame>()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
             AvatarImageLoader.clear()
-            AvatarImageLoader.resetProfileImageFetcherForTests()
+            try {
+                fixture.bootstrap()
+                val app = fixture.appState
+                app.updateQuickAccountSwitching(true)
+                composeRule.setContent { RecordingTopBar(app, frames) }
+                // Account A is on screen with B and C beside it: the app itself reads
+                // those profiles and decodes their avatars, so nothing below depends on
+                // a hand-primed image cache.
+                composeRule.waitUntil(10_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    paintedAvatarColor(app.avatarUrl(B_ID)) == Color.RED &&
+                        paintedAvatarColor(app.avatarUrl(C_ID)) == Color.BLUE
+                }
+                val sourceFrame = drawTopBar()
+                assertTrue("the source account must already paint its neighbours", sourceFrame.contains(Color.RED))
+                val downloadsBeforeSwitch = downloads.get()
+                frames.clear()
+                // Every profile read that starts once the target account is published is
+                // blocked, so only what the switch preloaded can reach this first frame.
+                var switched = false
+                scope.launch {
+                    switched =
+                        app.setActiveAccount(
+                            label = B_REF,
+                            preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
+                            onActivated = { reads.seal() },
+                        )
+                }
+                composeRule.waitUntil(10_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    switched && app.activeAccountRef == B_REF
+                }
+                val targetFrame = drawTopBar()
+                val recorded = frames.filter { it.activeAccountRef == B_REF }
+                assertTrue("the target account must have drawn a frame", recorded.isNotEmpty())
+                recorded.forEach { frame ->
+                    assertEquals("account A's avatar is decoded for this frame", Color.GREEN, frame.avatarColors[A_ID])
+                    assertEquals("account C's avatar is decoded for this frame", Color.BLUE, frame.avatarColors[C_ID])
+                }
+                assertTrue("the first target frame must contain account A's bitmap", targetFrame.contains(Color.GREEN))
+                assertTrue("the first target frame must contain account C's bitmap", targetFrame.contains(Color.BLUE))
+                assertEquals(
+                    "a persisted selector avatar must not be downloaded again by the switch",
+                    downloadsBeforeSwitch,
+                    downloads.get(),
+                )
+            } finally {
+                reads.release()
+                scope.cancel()
+                fixture.close()
+                AvatarImageLoader.clear()
+                AvatarImageLoader.resetProfileImageFetcherForTests()
+            }
         }
-    }
 
     /** An account with no persisted profile keeps the stable fallback instead of blocking the switch. */
-    @Test
-    fun missingLocalProfileStillActivatesTheTargetAccount() {
-        val reads = RecordedProfileReads(profiles = mapOf(A_ID to A_AVATAR, B_ID to B_AVATAR))
-        val downloads = AtomicInteger()
-        val fixture = fixture(reads, downloads)
-        try {
-            runBlocking { fixture.bootstrap() }
-            val app = fixture.appState
-            app.updateQuickAccountSwitching(true)
-            val switched =
-                runBlocking {
+    @Test fun missingLocalProfileStillActivatesTheTargetAccount() =
+        runTest {
+            val reads = RecordedProfileReads(profiles = mapOf(A_ID to A_AVATAR, B_ID to B_AVATAR))
+            val downloads = AtomicInteger()
+            val fixture = fixture(reads, downloads)
+            try {
+                fixture.bootstrap()
+                val app = fixture.appState
+                app.updateQuickAccountSwitching(true)
+                val switched =
                     app.setActiveAccount(
                         label = B_REF,
                         preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
                     )
-                }
-
-            assertTrue("a missing local profile must not fail the switch", switched)
-            assertEquals(B_REF, app.activeAccountRef)
-            assertEquals(A_AVATAR, app.avatarUrl(A_ID))
-            assertNull("an unreadable profile keeps the stable fallback", app.avatarUrl(C_ID))
-        } finally {
-            reads.release()
-            fixture.close()
-            AvatarImageLoader.clear()
-            AvatarImageLoader.resetProfileImageFetcherForTests()
+                assertTrue("a missing local profile must not fail the switch", switched)
+                assertEquals(B_REF, app.activeAccountRef)
+                assertEquals(A_AVATAR, app.avatarUrl(A_ID))
+                assertNull("an unreadable profile keeps the stable fallback", app.avatarUrl(C_ID))
+            } finally {
+                reads.release()
+                fixture.close()
+                AvatarImageLoader.clear()
+                AvatarImageLoader.resetProfileImageFetcherForTests()
+            }
         }
-    }
 
     /** A switch back to the source account discards the superseded target's preloaded handoff. */
-    @Test
-    fun switchingBackDiscardsTheSupersededTargetSnapshot() {
-        val reads = RecordedProfileReads()
-        val downloads = AtomicInteger()
-        val holdTargetRows = CountDownLatch(1)
-        val targetRowsRequested = CountDownLatch(1)
-        val fixture =
-            fixture(reads, downloads) { accountRef ->
-                if (accountRef == B_REF) {
-                    targetRowsRequested.countDown()
-                    check(holdTargetRows.await(10, TimeUnit.SECONDS))
+    @Test fun switchingBackDiscardsTheSupersededTargetSnapshot() =
+        runTest {
+            val reads = RecordedProfileReads()
+            val downloads = AtomicInteger()
+            val holdTargetRows = CountDownLatch(1)
+            val targetRowsRequested = CountDownLatch(1)
+            val fixture =
+                fixture(reads, downloads) { accountRef ->
+                    if (accountRef == B_REF) {
+                        targetRowsRequested.countDown()
+                        holdTargetRows.await()
+                    }
                 }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            try {
+                fixture.bootstrap()
+                val app = fixture.appState
+                app.updateQuickAccountSwitching(true)
+                var switchedToTarget: Boolean? = null
+                scope.launch {
+                    switchedToTarget =
+                        app.setActiveAccount(B_REF, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
+                }
+                composeRule.waitUntil(10_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    targetRowsRequested.count == 0L
+                }
+                var switchedBack: Boolean? = null
+                scope.launch {
+                    switchedBack =
+                        app.setActiveAccount(A_REF, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
+                }
+                holdTargetRows.countDown()
+                composeRule.waitUntil(10_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    switchedToTarget != null && switchedBack != null
+                }
+                assertEquals("the account that was switched back to must stay active", A_REF, app.activeAccountRef)
+                assertNull(
+                    "a superseded switch must not leave its handoff behind",
+                    app.consumeAccountSwitchLocalSnapshot(B_REF),
+                )
+            } finally {
+                holdTargetRows.countDown()
+                reads.release()
+                scope.cancel()
+                fixture.close()
+                AvatarImageLoader.clear()
+                AvatarImageLoader.resetProfileImageFetcherForTests()
             }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        try {
-            runBlocking { fixture.bootstrap() }
-            val app = fixture.appState
-            app.updateQuickAccountSwitching(true)
-            var switchedToTarget: Boolean? = null
-            scope.launch {
-                switchedToTarget =
-                    app.setActiveAccount(B_REF, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
-            }
-            composeRule.waitUntil(10_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                targetRowsRequested.count == 0L
-            }
-            var switchedBack: Boolean? = null
-            scope.launch {
-                switchedBack =
-                    app.setActiveAccount(A_REF, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
-            }
-            holdTargetRows.countDown()
-            composeRule.waitUntil(10_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                switchedToTarget != null && switchedBack != null
-            }
-
-            assertEquals("the account that was switched back to must stay active", A_REF, app.activeAccountRef)
-            assertNull(
-                "a superseded switch must not leave its handoff behind",
-                app.consumeAccountSwitchLocalSnapshot(B_REF),
-            )
-        } finally {
-            holdTargetRows.countDown()
-            reads.release()
-            scope.cancel()
-            fixture.close()
-            AvatarImageLoader.clear()
-            AvatarImageLoader.resetProfileImageFetcherForTests()
         }
-    }
 
     /** An account removed before the switch is never preloaded, so its profile cannot leak into the new top bar. */
-    @Test
-    fun removedAccountIsNotPreloadedByTheSwitch() {
-        val reads = RecordedProfileReads()
-        val downloads = AtomicInteger()
-        val fixture = fixture(reads, downloads)
-        try {
-            runBlocking { fixture.bootstrap() }
-            val app = fixture.appState
-            app.updateQuickAccountSwitching(true)
-            WhiteNoiseAppState::class.java
-                .getDeclaredMethod("setAccounts", List::class.java)
-                .apply { isAccessible = true }
-                .invoke(app, listOf(account(A_REF, A_ID), account(B_REF, B_ID)))
-            reads.observed.clear()
-            runBlocking {
+    @Test fun removedAccountIsNotPreloadedByTheSwitch() =
+        runTest {
+            val reads = RecordedProfileReads()
+            val downloads = AtomicInteger()
+            val fixture = fixture(reads, downloads)
+            try {
+                fixture.bootstrap()
+                val app = fixture.appState
+                app.updateQuickAccountSwitching(true)
+                WhiteNoiseAppState::class.java
+                    .getDeclaredMethod("setAccounts", List::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(app, listOf(account(A_REF, A_ID), account(B_REF, B_ID)))
+                reads.observed.clear()
                 app.setActiveAccount(B_REF, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
+                assertEquals(B_REF, app.activeAccountRef)
+                assertTrue("the remaining account must still be seeded", A_ID in reads.observed)
+                assertTrue("a removed account must not be preloaded", C_ID !in reads.observed)
+            } finally {
+                reads.release()
+                fixture.close()
+                AvatarImageLoader.clear()
+                AvatarImageLoader.resetProfileImageFetcherForTests()
             }
-
-            assertEquals(B_REF, app.activeAccountRef)
-            assertTrue("the remaining account must still be seeded", A_ID in reads.observed)
-            assertTrue("a removed account must not be preloaded", C_ID !in reads.observed)
-        } finally {
-            reads.release()
-            fixture.close()
-            AvatarImageLoader.clear()
-            AvatarImageLoader.resetProfileImageFetcherForTests()
         }
-    }
 
     /** Draws the production header and records what each frame could paint for the other accounts. */
     @androidx.compose.runtime.Composable
@@ -326,15 +316,7 @@ class QuickAccountSwitchFirstFrameAvatarTest {
     private fun account(
         label: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = UiOtherFixtures.account(label, accountIdHex)
 
     /**
      * Local profile store that records who was read and can be sealed: once sealed,
@@ -380,7 +362,7 @@ class QuickAccountSwitchFirstFrameAvatarTest {
         }
 
         private fun await() {
-            if (sealed.get()) check(released.await(10, TimeUnit.SECONDS))
+            if (sealed.get()) released.await()
         }
     }
 

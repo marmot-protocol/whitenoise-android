@@ -39,11 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Switching an empty, focused composer from the keyboard to the emoji pane keeps its editing layout.
- * Opening the pane clears editor focus; the composer must not fold to the one-line resting row while
- * the pane rises and unfold again on the way back.
- */
+/** Switching an empty, focused composer from the keyboard to the emoji pane keeps its editing layout. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")

@@ -13,18 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Regression guard for issue #801. In AMOLED, a bottom sheet (profile / QR /
@@ -38,15 +32,8 @@ import org.robolectric.annotation.GraphicsMode
  * compose against a host screen) so the top-edge overlap is captured as a
  * stable pixel baseline.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
-class AmoledStackedSheetScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun amoledSheetOccludesUnderneathSurfaceStroke() {
+class AmoledStackedSheetScreenshotTest : ShotsComposeTest() {
+    @Test fun amoledSheetOccludesUnderneathSurfaceStroke() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 StackedSheetOverSettingsCard()

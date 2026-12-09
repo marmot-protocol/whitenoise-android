@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
+
 /** Revokes platform delivery immediately and renders Cancelled only after native acknowledgement. */
 internal fun ConversationController.cancelAttachmentTransfer(
     messageIdHex: String,
@@ -8,6 +10,9 @@ internal fun ConversationController.cancelAttachmentTransfer(
     val openRequest = attachmentOpenRequest(messageIdHex, attachmentIndex)
     val transferRequest = attachmentTransferRequest(messageIdHex, attachmentIndex)
     openRequest?.let { appState.attachmentOpens.cancelOpen(it) }
+    // A Cancel changes the native phase, so the card reads it again; replaced rather than removed, so a read in
+    // flight is dropped.
+    nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
     transferRequest?.let { appState.attachmentInstallerHandoffs.cancel(it) }
     val onNativeResult =
         attachmentTransfers.cancel(

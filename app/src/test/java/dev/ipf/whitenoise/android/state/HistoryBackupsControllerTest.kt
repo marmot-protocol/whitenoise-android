@@ -20,7 +20,6 @@ class HistoryBackupsControllerTest {
     /** Shows neutral feedback for a prefix and accepts only ASCII case variants of the full word. */
     @Test fun confirmationFeedbackMatchesCompleteAsciiWords() {
         val setup = RecoveryWordsSetup(listOf("ripple", "river"), listOf(1, 2)).confirming()
-
         assertNull(setup.matchesAnswer(0, "rip"))
         assertEquals(true, setup.matchesAnswer(0, " RIPPLE "))
         assertEquals(false, setup.matchesAnswer(0, "rıpple"))
@@ -75,29 +74,16 @@ class HistoryBackupsControllerTest {
     @Test fun wrongWordsKeepTheSetupAndARightAnswerTurnsBackupsOn() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             val setup = controller.state.value.setup!!
             assertEquals(WORDS, setup.words)
             assertEquals(listOf(3, 9), setup.confirmPositions)
             controller.continueToConfirm()
-            assertTrue(
-                controller.state.value.setup!!
-                    .confirming,
-            )
+            val confirming = controller.state.value.setup!!
+            assertTrue(confirming.confirming)
             // Shown once: confirmation keeps only the positions.
-            assertTrue(
-                controller.state.value.setup!!
-                    .words
-                    .isEmpty(),
-            )
-            assertEquals(
-                listOf(3, 9),
-                controller.state.value.setup!!
-                    .confirmPositions,
-            )
-
+            assertTrue(confirming.words.isEmpty())
+            assertEquals(listOf(3, 9), confirming.confirmPositions)
             fake.confirmError = refused("recovery_words_mismatch")
             controller.confirm(listOf("nope", "nope"))
             runCurrent()
@@ -107,7 +93,6 @@ class HistoryBackupsControllerTest {
                     .confirming,
             )
             assertNull(controller.state.value.running)
-
             fake.confirmError = null
             fake.settings = BackupSettingsFfi(enabled = true, thisDeviceWrites = true)
             controller.confirm(listOf(" Gamma ", "india"))
@@ -123,15 +108,12 @@ class HistoryBackupsControllerTest {
     @Test fun cancellingOrLeavingSetupForgetsTheWordsHereAndInMdk() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             controller.cancelSetup()
             runCurrent()
             assertNull(controller.state.value.setup)
             assertEquals(1, fake.cancelledWords)
             assertEquals(0, fake.turnedOff)
-
             controller.beginSetup()
             runCurrent()
             controller.close()
@@ -150,9 +132,7 @@ class HistoryBackupsControllerTest {
             val fake = FakeBackups()
             val gate = CompletableDeferred<Unit>()
             fake.beginGate = gate
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             controller.close()
             runCurrent()
             assertEquals(0, fake.cancelledWords)
@@ -167,9 +147,7 @@ class HistoryBackupsControllerTest {
     @Test fun setupCannotBeCancelledWhileAConfirmationIsSent() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             controller.continueToConfirm()
             val gate = CompletableDeferred<Unit>()
             fake.confirmGate = gate
@@ -189,9 +167,7 @@ class HistoryBackupsControllerTest {
     @Test fun anAcceptedConfirmationEndsSetupEvenIfTheFollowUpReadFails() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             fake.settingsError = MarmotKitException.Runtime("io")
             controller.confirm(listOf("gamma", "india"))
             runCurrent()
@@ -203,9 +179,7 @@ class HistoryBackupsControllerTest {
     @Test fun leavingDuringAConfirmationLetsItSettleBeforeForgetting() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             val gate = CompletableDeferred<Unit>()
             fake.confirmGate = gate
             controller.confirm(listOf("gamma", "india"))
@@ -241,9 +215,7 @@ class HistoryBackupsControllerTest {
     @Test fun anExpiredSetupIsDroppedAndBusyKeepsIt() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             fake.confirmError = refused("device_group_busy")
             controller.confirm(listOf("gamma", "india"))
             runCurrent()
@@ -262,9 +234,7 @@ class HistoryBackupsControllerTest {
             val fake = FakeBackups()
             val gate = CompletableDeferred<Unit>()
             fake.beginGate = gate
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             assertEquals(HistoryBackupAction.BeginSetup, controller.state.value.running)
             controller.turnOff()
             controller.beginSetup()
@@ -303,7 +273,6 @@ class HistoryBackupsControllerTest {
             runCurrent()
             assertEquals(HistoryBackupProblem.InvalidRestoreWords, controller.state.value.problem)
             assertNull(controller.state.value.restore)
-
             fake.restoreError = null
             fake.restoreStatus = status(BackupRestorePhaseFfi.DISCOVERING, operation = "ab", revision = 2u)
             controller.beginRestore(WORDS.joinToString(" "))
@@ -312,7 +281,6 @@ class HistoryBackupsControllerTest {
             val progress = controller.state.value.restore!!
             assertTrue(progress.running)
             assertEquals("ab", progress.operation)
-
             fake.restoreStatus = status(BackupRestorePhaseFfi.CANCELLED, operation = null, revision = 3u, events = 4u)
             controller.cancelRestore()
             runCurrent()
@@ -337,9 +305,7 @@ class HistoryBackupsControllerTest {
     @Test fun recoveryWordsNeverAppearInStateText() =
         runTest {
             val fake = FakeBackups()
-            val controller = controller(fake)
-            controller.beginSetup()
-            runCurrent()
+            val controller = controllerInSetup(fake)
             val text = controller.state.value.toString()
             WORDS.forEach { word -> assertFalse("state text leaked $word", text.contains(word)) }
             assertTrue(text.contains("12 redacted"))
@@ -380,6 +346,12 @@ class HistoryBackupsControllerTest {
         fake: FakeBackups,
         isCurrent: () -> Boolean = { true },
     ): HistoryBackupsController = HistoryBackupsController(fake.apply { current = isCurrent }, scope = this)
+
+    private fun TestScope.controllerInSetup(fake: FakeBackups): HistoryBackupsController =
+        controller(fake).also {
+            it.beginSetup()
+            runCurrent()
+        }
 
     private class FakeBackups : HistoryBackupsAccess {
         var current: () -> Boolean = { true }

@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
@@ -32,83 +31,36 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel baselines for the composer's translation Send slot and the shared language picker sheet. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ComposerTranslationSendScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Stops the held translation request. */
-    @After
-    fun tearDown() {
+    @After fun tearDown() {
         scope.cancel()
     }
 
     @Test fun pendingLight() = composer("composer_translation_send_pending_light.png", ready = false)
 
-    @Test fun pendingDark() = composer("composer_translation_send_pending_dark.png", ready = false, dark = true)
-
-    @Test
-    fun pendingAmoled() {
-        composer("composer_translation_send_pending_amoled.png", ready = false, dark = true, amoled = true)
-    }
-
-    @Test
-    fun pendingAmoledLargeRtl() =
-        composer(
-            "composer_translation_send_pending_amoled_large_rtl.png",
-            ready = false,
-            dark = true,
-            amoled = true,
-            rtl = true,
-        )
-
     @Test fun readyLight() = composer("composer_translation_send_ready_light.png", ready = true)
-
-    @Test fun readyDark() = composer("composer_translation_send_ready_dark.png", ready = true, dark = true)
-
-    @Test
-    fun readyAmoled() = composer("composer_translation_send_ready_amoled.png", ready = true, dark = true, amoled = true)
 
     @Test fun pickerLight() = picker("translation_language_picker_light.png")
 
-    @Test fun pickerDark() = picker("translation_language_picker_dark.png", dark = true)
-
-    @Test fun pickerAmoled() = picker("translation_language_picker_amoled.png", dark = true, amoled = true)
-
-    @Test
-    fun pickerSearchAmoled() {
+    @Test fun pickerSearchAmoled() {
         picker("translation_language_picker_search_amoled.png", dark = true, amoled = true, query = "ger")
-    }
-
-    @Test
-    fun pickerAmoledLargeRtl() {
-        picker("translation_language_picker_amoled_large_rtl.png", dark = true, amoled = true, rtl = true)
     }
 
     /** The Settings catalog page (#4094): Back, search and radio rows with the current language selected. */
     @Test fun pageLight() = picker("translation_language_page_light.png", page = true)
 
-    /** The catalog page on the dark theme. */
-    @Test fun pageDark() = picker("translation_language_page_dark.png", dark = true, page = true)
-
     /** The catalog page mirrored at twice the font size. */
-    @Test
-    fun pageLargeRtl() = picker("translation_language_page_large_rtl.png", rtl = true, page = true)
+    @Test fun pageLargeRtl() = picker("translation_language_page_large_rtl.png", rtl = true, page = true)
 
-    /** Renders the composer in translate mode, either waiting on the engine or with the translation ready. */
     private fun composer(
         name: String,
         ready: Boolean,

@@ -61,7 +61,7 @@ import kotlin.math.floor
 /** Native pixels from the actual shell, FAB and editor; unequal endpoint heights expose icon snapping. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComposerFabPenMotionTest {
     private val scheduler = TestCoroutineScheduler()
@@ -98,7 +98,6 @@ class ComposerFabPenMotionTest {
         settle()
         assertPenAt(pen)
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-
         commit(ComposerFabEndpoint.Composer)
         assertPenAt(pen)
         advance(80)

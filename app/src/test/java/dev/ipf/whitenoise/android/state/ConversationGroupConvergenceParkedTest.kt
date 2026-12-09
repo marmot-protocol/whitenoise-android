@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.GroupCommitDeliveryFfi
 import dev.ipf.marmotkit.GroupCommitRefusalCauseFfi
 import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
@@ -47,9 +46,7 @@ class ConversationGroupConvergenceParkedTest {
     fun theEntryReadPublishesTheParkedFlagAndShowsTheCard() =
         runBlocking {
             val controller = controller(testAppState(), parked = { true })
-
             controller.retryGroupRecoveryStatus()
-
             assertTrue(controller.groupConvergenceParked)
             assertTrue(
                 hasVisibleGroupRecoveryCard(
@@ -66,12 +63,10 @@ class ConversationGroupConvergenceParkedTest {
         runBlocking {
             var answer: () -> Boolean = { true }
             val controller = controller(testAppState(), parked = { answer() })
-
             controller.retryGroupRecoveryStatus()
             answer = { error("mls state unavailable") }
             controller.retryGroupRecoveryStatus()
             assertTrue("a failed read cleared a parked chat", controller.groupConvergenceParked)
-
             answer = { false }
             controller.retryGroupRecoveryStatus()
             answer = { throw MarmotKitException.TransportClosed() }
@@ -90,15 +85,12 @@ class ConversationGroupConvergenceParkedTest {
                 assertEquals(conversationTimelineTestGroup().groupIdHex, group)
                 delivery()
             }
-
             controller.retryGroupRecoveryStatus()
             assertEquals(listOf(REFUSED_RELAY), controller.groupCommitRefusal.refusedRelays.map { it.relayUrl })
             assertTrue(controller.conversationGroupRecoveryRowVisible())
-
             delivery = { error("delivery unavailable") }
             controller.retryGroupRecoveryStatus()
             assertEquals("a failed read cleared the refusal", 1, controller.groupCommitRefusal.refusedRelays.size)
-
             delivery = { null }
             controller.retryGroupRecoveryStatus()
             assertTrue(controller.groupCommitRefusal.refusedRelays.isEmpty())
@@ -120,9 +112,7 @@ class ConversationGroupConvergenceParkedTest {
                 true
             }
             controller.retryGroupRecoveryStatus()
-
             controller.dismissGroupCommitRefusal()
-
             assertEquals(1, acknowledged)
             assertTrue(controller.groupCommitRefusal.refusedRelays.isEmpty())
             assertFalse(controller.groupCommitRefusal.dismissing)
@@ -137,9 +127,7 @@ class ConversationGroupConvergenceParkedTest {
             controller.groupCommitRefusal.deliveryReader = { _, _ -> refusedDelivery() }
             controller.groupCommitRefusal.acknowledger = { _, _ -> error("runtime closed") }
             controller.retryGroupRecoveryStatus()
-
             controller.dismissGroupCommitRefusal()
-
             assertEquals(R.string.group_commit_refusal_dismiss_failed, controller.groupCommitRefusal.dismissFailure)
             assertEquals(1, controller.groupCommitRefusal.refusedRelays.size)
             assertFalse(controller.groupCommitRefusal.dismissing)
@@ -153,9 +141,7 @@ class ConversationGroupConvergenceParkedTest {
             controller.groupCommitRefusal.deliveryReader = { _, _ -> null }
             controller.groupCommitRefusal.acknowledger = { _, _ -> error("unexpected acknowledgement") }
             controller.retryGroupRecoveryStatus()
-
             controller.dismissGroupCommitRefusal()
-
             assertNull(controller.groupCommitRefusal.dismissFailure)
         }
 
@@ -169,9 +155,7 @@ class ConversationGroupConvergenceParkedTest {
                     controller.applyGroupStateForTest(conversationTimelineTestGroup())
                     true
                 })
-
             controller.retryGroupRecoveryStatus()
-
             assertFalse(controller.groupConvergenceParked)
         }
 
@@ -187,9 +171,7 @@ class ConversationGroupConvergenceParkedTest {
                     if (reads == 1) controller.applyGroupStateForTest(conversationTimelineTestGroup())
                     true
                 })
-
             controller.groupRecovery.requestGroupConvergenceRead()
-
             assertEquals(2, reads)
             assertTrue(controller.groupConvergenceParked)
         }
@@ -206,9 +188,7 @@ class ConversationGroupConvergenceParkedTest {
                     controller.applyGroupStateForTest(conversationTimelineTestGroup())
                     true
                 })
-
             controller.groupRecovery.requestGroupConvergenceRead()
-
             assertEquals(1 + MAX_GROUP_CONVERGENCE_STALE_REREADS, reads)
             assertFalse(controller.groupConvergenceParked)
         }
@@ -223,9 +203,7 @@ class ConversationGroupConvergenceParkedTest {
                     replaceConversationTestRuntimeOwner(appState)
                     true
                 })
-
             controller.retryGroupRecoveryStatus()
-
             assertFalse(controller.groupConvergenceParked)
         }
 
@@ -239,9 +217,7 @@ class ConversationGroupConvergenceParkedTest {
                     controller.onCleared()
                     true
                 })
-
             controller.retryGroupRecoveryStatus()
-
             assertFalse(controller.groupConvergenceParked)
         }
 
@@ -266,9 +242,7 @@ class ConversationGroupConvergenceParkedTest {
                     },
                 )
             controller.retryGroupRecoveryStatus()
-
             controller.retryGroupConvergence()
-
             assertEquals(1, retries)
             assertFalse(controller.groupConvergenceParked)
             assertNull(controller.groupConvergenceRetryFailure)
@@ -282,9 +256,7 @@ class ConversationGroupConvergenceParkedTest {
         runBlocking {
             val controller = controller(testAppState(), parked = { true }, retry = { _, _ -> })
             controller.retryGroupRecoveryStatus()
-
             controller.retryGroupConvergence()
-
             assertTrue(controller.groupConvergenceParked)
             assertEquals(R.string.group_convergence_retry_still_parked, controller.groupConvergenceRetryFailure)
             assertFalse(controller.groupRecoveryMutationInFlight)
@@ -314,9 +286,7 @@ class ConversationGroupConvergenceParkedTest {
                 )
             controller.retryGroupRecoveryStatus()
             assertTrue(controller.groupConvergenceParked)
-
             controller.retryGroupConvergence()
-
             assertEquals("the stale retry read was not read again", 2, staleReads)
             assertFalse(controller.groupConvergenceParked)
             assertNull(controller.groupConvergenceRetryFailure)
@@ -329,10 +299,8 @@ class ConversationGroupConvergenceParkedTest {
             var failure: Throwable = IllegalStateException("connect relay failed: wss://relay.invalid")
             val controller = controller(testAppState(), parked = { true }, retry = { _, _ -> throw failure })
             controller.retryGroupRecoveryStatus()
-
             controller.retryGroupConvergence()
             assertEquals(R.string.toast_send_connection_failed, controller.groupConvergenceRetryFailure)
-
             failure = IllegalStateException("illegal transition from PendingPublish")
             controller.retryGroupConvergence()
             assertEquals(R.string.group_convergence_retry_failed, controller.groupConvergenceRetryFailure)
@@ -349,7 +317,6 @@ class ConversationGroupConvergenceParkedTest {
             healthy.retryGroupRecoveryStatus()
             healthy.retryGroupConvergence()
             assertEquals("a healthy chat was retried", 0, retries)
-
             lateinit var parked: ConversationController
             parked =
                 controller(testAppState(), parked = { true }, retry = { _, _ ->
@@ -379,10 +346,8 @@ class ConversationGroupConvergenceParkedTest {
                     ),
                 )
             val controller = controller(testAppState(), events = { stream }, parked = { reads.incrementAndGet() > 0 })
-
             runLoopUntil(controller) { reads.get() >= 2 && stream.drained }
             delay(SETTLE_MILLIS)
-
             assertEquals("the open plus this chat's own event", 2, reads.get())
             assertEquals("local update and remote epoch", 3L, controller.accountDevicesGroupRevision)
             assertTrue(controller.groupConvergenceParked)
@@ -394,9 +359,7 @@ class ConversationGroupConvergenceParkedTest {
         runBlocking {
             val stream = ScriptedStream(emptyList())
             val controller = controller(testAppState(), events = { stream }, parked = { true })
-
             runLoopUntil(controller) { controller.groupConvergenceParked }
-
             assertTrue(controller.groupConvergenceParked)
         }
 
@@ -422,7 +385,6 @@ class ConversationGroupConvergenceParkedTest {
                 loop.cancel()
                 loop.join()
             }
-
             assertEquals(1, stream.destroyed.get())
         }
 
@@ -520,7 +482,6 @@ class ConversationGroupConvergenceParkedTest {
             repeat(3) { controller.groupRecovery.requestGroupConvergenceRead() }
             release.complete(Unit)
             first.join()
-
             assertEquals(2, reads.get())
             assertTrue(controller.groupConvergenceParked)
         }
@@ -531,9 +492,7 @@ class ConversationGroupConvergenceParkedTest {
         runBlocking {
             val reads = AtomicInteger(0)
             val controller = controller(testAppState(), parked = { reads.incrementAndGet() > 0 })
-
             controller.refreshGroupConvergenceOnStart()
-
             assertEquals(0, reads.get())
         }
 
@@ -565,9 +524,7 @@ class ConversationGroupConvergenceParkedTest {
                     events = { ScriptedStream(emptyList(), end).also { synchronized(streams) { streams += it } } },
                     parked = { reads.incrementAndGet() > 0 },
                 )
-
             runLoopUntil(controller) { synchronized(streams) { streams.size } >= 3 && reads.get() >= 3 }
-
             val ended = synchronized(streams) { streams.dropLast(1) }
             assertTrue("every ended stream is destroyed", ended.all { it.destroyed.get() == 1 })
             assertTrue("each open reads the flag", reads.get() >= ended.size)
@@ -642,18 +599,7 @@ class ConversationGroupConvergenceParkedTest {
             context = context,
             draftStore = DraftStore(NoDrafts),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 

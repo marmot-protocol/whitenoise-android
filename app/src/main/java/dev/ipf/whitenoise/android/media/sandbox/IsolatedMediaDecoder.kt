@@ -150,6 +150,12 @@ internal object IsolatedMediaDecoder {
         mediaTransport = null
     }
 
+    /**
+     * Releases every isolated media process that holds no request (#4906); [uiHidden] also keeps clean spares cold
+     * until a screen starts. Requests in flight and playing media keep their workers.
+     */
+    fun trimMemory(uiHidden: Boolean) = MediaWorkerResidency.trim(uiHidden)
+
     /** Retires [domain]'s still-image worker, such as a draft that was sent or emptied. */
     fun retireDomain(domain: dev.ipf.whitenoise.android.media.MediaTrustDomain) {
         transport?.retireDomain(domain)

@@ -25,7 +25,6 @@ class BootstrapFailureAttributionTest {
             assertThrows(BootstrapStageFailure::class.java) {
                 result.getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
             }
-
         val report =
             privacySafeErrorPresentation(
                 operationCode = "APP_BOOTSTRAP",
@@ -34,7 +33,6 @@ class BootstrapFailureAttributionTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-09-16T00:00:00Z",
             ).report
-
         assertTrue(failure.message == "Startup failed at RUNTIME_START")
         assertTrue(report.contains("operation=APP_BOOTSTRAP"))
         assertTrue(report.contains("error=UNEXPECTED"))
@@ -45,12 +43,10 @@ class BootstrapFailureAttributionTest {
     @Test
     fun runtimeStartCancellationRemainsCancellation() {
         val cancellation = CancellationException("test cancellation")
-
         val thrown =
             assertThrows(CancellationException::class.java) {
                 Result.failure<Unit>(cancellation).getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
             }
-
         assertSame(cancellation, thrown)
     }
 
@@ -66,7 +62,6 @@ class BootstrapFailureAttributionTest {
                 )
             try {
                 fixture.bootstrap()
-
                 val report = (fixture.appState.phase as AppPhase.Failed).error.report
                 assertTrue(report, report.contains("detail=stage=RUNTIME_START"))
                 assertFalse(report.contains(nativeDetail))

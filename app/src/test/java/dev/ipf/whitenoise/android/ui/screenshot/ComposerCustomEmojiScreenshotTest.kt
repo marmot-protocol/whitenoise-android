@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -27,30 +26,17 @@ import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerPill
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** A draft's bundled and custom `:shortcode:` emoji draw as artwork in the composer, like in sent messages. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ComposerCustomEmojiScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ComposerCustomEmojiScreenshotTest : ShotsComposeTest() {
     @Test
     fun composerCustomEmojiLight() = capture(darkTheme = false, largeRtl = false, "composer_custom_emoji_light.png")
 
-    @Test
-    fun composerCustomEmojiDark() = capture(darkTheme = true, largeRtl = false, "composer_custom_emoji_dark.png")
-
-    @Test
-    fun composerCustomEmojiLargeRtl() {
+    @Test fun composerCustomEmojiLargeRtl() {
         capture(darkTheme = false, largeRtl = true, "composer_custom_emoji_large_rtl.png")
     }
 

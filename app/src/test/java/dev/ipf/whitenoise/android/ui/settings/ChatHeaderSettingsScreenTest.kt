@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.HeaderShortcut
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -73,14 +74,8 @@ class ChatHeaderSettingsScreenTest {
     /** With two shortcuts checked the third row stays enabled and adds itself after them. */
     @Test fun aThirdShortcutCanBeChecked() {
         val toggled = mutableListOf<HeaderShortcut>()
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatHeaderSettingsContent(
-                    listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute),
-                    { toggled += it },
-                    {},
-                )
-            }
+        rule.setUiOtherContent {
+            ChatHeaderSettingsContent(listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute), { toggled += it }, {})
         }
         rule
             .onNodeWithTag("chatHeader.read_aloud")
@@ -90,14 +85,11 @@ class ChatHeaderSettingsScreenTest {
         assertEquals(listOf(HeaderShortcut.ReadAloud), toggled)
     }
 
-    /** Without a speech engine Read aloud is not offered, unless it is still checked. */
     @Test fun readAloudNeedsASpeechEngineUnlessAlreadyChecked() {
         val toggled = mutableListOf<HeaderShortcut>()
         var shortcuts by mutableStateOf(listOf(HeaderShortcut.Search))
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatHeaderSettingsContent(shortcuts, { toggled += it }, {}, readAloudAvailable = false)
-            }
+        rule.setUiOtherContent {
+            ChatHeaderSettingsContent(shortcuts, { toggled += it }, {}, readAloudAvailable = false)
         }
         rule.onNodeWithTag("chatHeader.mute").assertExists()
         rule.onNodeWithTag("chatHeader.read_aloud").assertDoesNotExist()

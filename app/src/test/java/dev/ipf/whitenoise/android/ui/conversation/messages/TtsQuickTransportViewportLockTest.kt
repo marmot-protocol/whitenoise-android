@@ -32,22 +32,17 @@ class TtsQuickTransportViewportLockTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Staggered contact freezes the recognition viewport through commit, finger lift, and release. */
     @Test
     fun staggeredContactKeepsRecognitionViewportStableThroughRelease() {
         lateinit var listState: LazyListState
         var swipes = 0
         composeRule.setContent {
             listState =
-                rememberLazyListState(
-                    initialFirstVisibleItemIndex = 18,
-                    initialFirstVisibleItemScrollOffset = 20,
-                )
+                rememberLazyListState(initialFirstVisibleItemIndex = 18, initialFirstVisibleItemScrollOffset = 20)
             Transcript(listState = listState, onSwipe = { swipes++ })
         }
         composeRule.waitForIdle()
         val initial = viewport(listState)
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             down(0, Offset(centerX - SPREAD, FIRST_DOWN_Y))
             moveTo(0, Offset(centerX - SPREAD, RECOGNITION_Y))
@@ -55,14 +50,12 @@ class TtsQuickTransportViewportLockTest {
         composeRule.waitForIdle()
         val beforeSecond = viewport(listState)
         assertNotEquals("the witness drag must move before recognition", initial, beforeSecond)
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             down(1, Offset(centerX + SPREAD, RECOGNITION_Y))
         }
         composeRule.waitForIdle()
         val recognition = viewport(listState)
         assertEquals(beforeSecond, recognition)
-
         listOf(8f, 16f, COMMITTING_TRAVEL).forEach { travel ->
             composeRule.onNodeWithTag(LIST).performTouchInput {
                 moveTo(0, Offset(centerX - SPREAD, RECOGNITION_Y + travel))
@@ -72,14 +65,12 @@ class TtsQuickTransportViewportLockTest {
             assertEquals("the viewport moved during two-finger travel $travel", recognition, viewport(listState))
         }
         composeRule.runOnIdle { assertEquals(1, swipes) }
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             up(0)
             moveTo(1, Offset(centerX + SPREAD, RECOGNITION_Y + COMMITTING_TRAVEL + 8f))
         }
         composeRule.waitForIdle()
         assertEquals("lifting one committed pointer handed motion to the list", recognition, viewport(listState))
-
         composeRule.onNodeWithTag(LIST).performTouchInput { up(1) }
         composeRule.waitForIdle()
         assertEquals("release introduced a snap or residual fling", recognition, viewport(listState))
@@ -94,21 +85,16 @@ class TtsQuickTransportViewportLockTest {
         var swipes = 0
         composeRule.setContent {
             listState =
-                rememberLazyListState(
-                    initialFirstVisibleItemIndex = 10,
-                    initialFirstVisibleItemScrollOffset = 30,
-                )
+                rememberLazyListState(initialFirstVisibleItemIndex = 10, initialFirstVisibleItemScrollOffset = 30)
             Transcript(listState = listState, onSwipe = { swipes++ })
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             down(0, Offset(centerX - SPREAD, RECOGNITION_Y))
             down(1, Offset(centerX + SPREAD, RECOGNITION_Y))
         }
         composeRule.waitForIdle()
         val recognition = viewport(listState)
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             moveTo(0, Offset(centerX - SPREAD, RECOGNITION_Y + 8f))
             moveTo(1, Offset(centerX + SPREAD, RECOGNITION_Y + 8f))
@@ -118,7 +104,6 @@ class TtsQuickTransportViewportLockTest {
         }
         composeRule.waitForIdle()
         assertEquals(recognition, viewport(listState))
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             moveTo(0, Offset(centerX - SPREAD, RECOGNITION_Y + 18f + COMMITTING_TRAVEL))
             moveTo(1, Offset(centerX + SPREAD, RECOGNITION_Y + 18f + COMMITTING_TRAVEL))
@@ -126,7 +111,6 @@ class TtsQuickTransportViewportLockTest {
             up(1)
         }
         composeRule.waitForIdle()
-
         assertEquals(recognition, viewport(listState))
         assertFalse(listState.isScrollInProgress)
         composeRule.runOnIdle { assertEquals(1, swipes) }
@@ -177,7 +161,6 @@ class TtsQuickTransportViewportLockTest {
         composeRule.runOnIdle { assertEquals(1, swipes) }
     }
 
-    /** Builds the same parent-child arbitration used by the conversation transcript. */
     @Composable
     private fun Transcript(
         listState: LazyListState,
@@ -190,11 +173,7 @@ class TtsQuickTransportViewportLockTest {
                     Modifier
                         .fillMaxWidth()
                         .height(80.dp)
-                        .twoFingerSwipeDown(
-                            enabled = true,
-                            viewportLock = viewportLock,
-                            onSwipe = onSwipe,
-                        ),
+                        .twoFingerSwipeDown(enabled = true, viewportLock = viewportLock, onSwipe = onSwipe),
                 ) { Text("message $index") }
             }
         }

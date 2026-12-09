@@ -45,7 +45,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatsScreenUnreadReadLifetimeTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -53,6 +53,7 @@ class ChatsScreenUnreadReadLifetimeTest {
     private val mounted = mutableStateOf(true)
     private var fixture: OffWindowActionFixture? = null
     private var releaseRead: CompletableDeferred<Unit>? = null
+    private var composed = false
 
     @After fun close() {
         releaseRead?.complete(Unit)
@@ -581,6 +582,7 @@ class ChatsScreenUnreadReadLifetimeTest {
         globalSearchState: GlobalSearchState = GlobalSearchState(),
         fontScale: Float = 1f,
     ) {
+        composed = true
         rule.setContent {
             if (mounted.value) {
                 WhiteNoiseTheme(fontScale = fontScale) {
@@ -607,10 +609,11 @@ class ChatsScreenUnreadReadLifetimeTest {
         }
     }
 
+    /** Runs pending work; before [mount] there is no compose root, so waiting for Compose would only time out. */
     private fun settle() {
         scope.testScheduler.runCurrent()
         ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-        rule.waitForIdle()
+        if (composed) rule.waitForIdle()
         scope.testScheduler.runCurrent()
     }
 }

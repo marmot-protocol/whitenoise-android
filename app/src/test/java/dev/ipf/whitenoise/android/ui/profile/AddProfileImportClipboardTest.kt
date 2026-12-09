@@ -12,11 +12,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
 
 /** Actual native setup acceptance cleans only its own submitted clipboard key, including late completion. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileImportClipboardTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -73,7 +73,7 @@ class AddProfileImportClipboardTest {
                     else -> throw UnsupportedOperationException("Unused native test call: ${method.name}")
                 }
             } as MarmotInterface
-        val account = AccountSummaryFfi("alice", "11".repeat(32), true, false, false, true, false)
+        val account = UiOtherFixtures.account("alice", "11".repeat(32))
         val app =
             WhiteNoiseAppState(
                 context,

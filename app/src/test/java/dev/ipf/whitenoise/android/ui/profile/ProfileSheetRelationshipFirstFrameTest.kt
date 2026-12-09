@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.BlockedUserFfi
@@ -22,14 +21,13 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -38,9 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The profile sheet's Follow and Block rows open on the answer the app already holds in memory: the active account's
@@ -48,26 +44,22 @@ import java.util.concurrent.TimeUnit
  * spinner; the binding read only confirms it in the background.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileSheetRelationshipFirstFrameTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var app: WhiteNoiseAppState? = null
-
-    private var native: HeldFollowRead? = null
+    private val io = QueuedIo()
 
     @After
     fun stopMirror() {
         app?.runtimeMirrors?.blocks?.stop()
-        native?.stop()
     }
 
     /** A followed person's sheet offers Remove contact, enabled and without a spinner, on its first frame. */
-    @Test
-    fun followedPersonOpensOnRemoveContact() {
+    @Test fun followedPersonOpensOnRemoveContact() {
         show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
         // The next frame runs the confirmation effect; a seeded row must not turn into a spinner while it reads.
@@ -79,36 +71,32 @@ class ProfileSheetRelationshipFirstFrameTest {
     }
 
     /** While the confirmation read is still inside the binding, the seeded row stays usable and spinner-free. */
-    @Test
-    fun followedPersonKeepsRemoveContactWhileTheReadIsOut() {
-        val held = HeldFollowRead().also { native = it }
-        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = held)
-
+    @Test fun followedPersonKeepsRemoveContactWhileTheReadIsOut() {
+        val runtime = FollowReadRuntime()
+        val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION)
+        show(followed = followed, native = runtime)
         composeRule.mainClock.advanceTimeByFrame()
-        idleMainUntil { held.readEntered }
+        shadowOf(Looper.getMainLooper()).idle()
+        check(io.hasPending) { "The confirmation read never left the main thread" }
         // Draw a frame with the read out, so a loading state set when it started would show here.
         composeRule.mainClock.advanceTimeByFrame()
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
-        held.release()
         settle()
+        check(runtime.readEntered) { "The held IO turn was not the follow read" }
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
     }
 
     /** A read list that does not hold the person answers "not followed" at once, so Add contact is usable. */
-    @Test
-    fun unfollowedPersonOpensOnEnabledAddContact() {
+    @Test fun unfollowedPersonOpensOnEnabledAddContact() {
         show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
     }
 
     /** Another account's list must not answer for the active one: the row waits for the binding read instead. */
-    @Test
-    fun anotherAccountsFollowListDoesNotSeedTheRow() {
+    @Test fun anotherAccountsFollowListDoesNotSeedTheRow() {
         show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, "bob", CURRENT_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
     }
 
@@ -116,18 +104,14 @@ class ProfileSheetRelationshipFirstFrameTest {
      * A list read under another relationship revision, such as one read before a follow change whose refresh is still
      * out, must not offer the action that change replaced: the row waits for the binding read instead.
      */
-    @Test
-    fun followListFromAnotherRelationshipRevisionDoesNotSeedTheRow() {
+    @Test fun followListFromAnotherRelationshipRevisionDoesNotSeedTheRow() {
         show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, STALE_REVISION))
-
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
     }
 
     /** A blocked person's sheet offers Unblock, enabled, on its first frame. */
-    @Test
-    fun blockedPersonOpensOnUnblock() {
+    @Test fun blockedPersonOpensOnUnblock() {
         show(followed = FollowedPeople.None, blocked = true)
-
         assertRow(PROFILE_BLOCK_ACTION_TAG, R.string.profile_unblock)
         assertNoSpinner(PROFILE_BLOCK_ACTION_TAG)
         settle()
@@ -135,17 +119,12 @@ class ProfileSheetRelationshipFirstFrameTest {
     }
 
     /** A mirrored list that does not hold the person offers Block, enabled, on its first frame. */
-    @Test
-    fun unblockedPersonOpensOnEnabledBlock() {
+    @Test fun unblockedPersonOpensOnEnabledBlock() {
         show(followed = FollowedPeople.None, blocked = false)
-
         assertRow(PROFILE_BLOCK_ACTION_TAG, R.string.profile_block)
     }
 
-    /**
-     * Asserts the row tagged [rowTag] reads [label] and is [enabled]. The unmerged tree is read because the sheet's
-     * first frame merges the rows into an ancestor that the settled sheet does not.
-     */
+    /** Asserts the row tagged [rowTag] reads [label] and is [enabled]. */
     private fun assertRow(
         rowTag: String,
         label: Int,
@@ -166,20 +145,13 @@ class ProfileSheetRelationshipFirstFrameTest {
             .let { check(it.isEmpty()) { "$rowTag shows a spinner on its first frame" } }
     }
 
-    /** Runs main-looper work, but no frame, until [condition] holds. */
-    private fun idleMainUntil(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MIRROR_TIMEOUT_MILLIS)
-        while (!condition()) {
-            check(System.nanoTime() < deadline) { "Condition not reached" }
-            Thread.sleep(IDLE_POLL_MILLIS)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-    }
-
     /** Lets the background confirmation and every later frame run. */
     private fun settle() {
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+        do {
+            io.runAll()
+            composeRule.waitForIdle()
+        } while (io.hasPending)
     }
 
     /**
@@ -190,17 +162,17 @@ class ProfileSheetRelationshipFirstFrameTest {
     private fun show(
         followed: FollowedPeople,
         blocked: Boolean? = null,
-        native: HeldFollowRead? = null,
+        native: FollowReadRuntime? = null,
     ) {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { TARGET_HEX },
-                accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, SELF_HEX, true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = native?.let { AppMarmotRuntime("profile-follow-read-test", it.marmot) },
-                marmotIoDispatcher = native?.dispatcher ?: Dispatchers.IO,
+                marmotIoDispatcher = io,
             )
         app = state
         if (blocked != null) {
@@ -236,15 +208,30 @@ class ProfileSheetRelationshipFirstFrameTest {
         override suspend fun next(): BlockListSnapshotFfi? = null
     }
 
-    /** A runtime whose follow read stays inside the binding until [release]; any other call fails as if unstarted. */
-    private class HeldFollowRead {
-        private val pool = Executors.newCachedThreadPool()
-        private val released = CountDownLatch(1)
+    /**
+     * Runs the binding's IO turns on the test thread only when asked, so a read can stay out across frames without a
+     * worker thread.
+     */
+    private class QueuedIo : CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
+        val hasPending get() = tasks.isNotEmpty()
 
-        @Volatile var readEntered = false
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            tasks.add(block)
+        }
+
+        fun runAll() {
+            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        }
+    }
+
+    /** A runtime that answers the follow read as following; any other call fails as if unstarted. */
+    private class FollowReadRuntime {
+        var readEntered = false
             private set
-
-        val dispatcher = pool.asCoroutineDispatcher()
 
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
@@ -254,33 +241,16 @@ class ProfileSheetRelationshipFirstFrameTest {
                 when (method.name.substringBefore('-')) {
                     "isFollowing" -> {
                         readEntered = true
-                        check(released.await(MIRROR_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Read held too long" }
                         true
                     }
                     "isUserBlocked", "moderationReportingAvailable" -> false
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
-                    "toString" -> "HeldFollowRead"
+                    "toString" -> "FollowReadRuntime"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
                     else -> throw IllegalArgumentException("Marmot is not initialized")
                 }
             } as MarmotInterface
-
-        fun release() = released.countDown()
-
-        fun stop() {
-            released.countDown()
-            dispatcher.close()
-        }
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {
@@ -290,8 +260,6 @@ class ProfileSheetRelationshipFirstFrameTest {
         const val CURRENT_REVISION = 0L
         const val STALE_REVISION = CURRENT_REVISION - 1
         const val PUBLIC_KEY = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
-        const val MIRROR_TIMEOUT_MILLIS = 5_000L
-        const val IDLE_POLL_MILLIS = 5L
         val SELF_HEX = "11".repeat(32)
         val TARGET_HEX = "aa".repeat(32)
     }

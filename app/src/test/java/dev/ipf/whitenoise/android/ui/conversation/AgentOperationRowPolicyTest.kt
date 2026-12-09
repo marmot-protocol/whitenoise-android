@@ -2,53 +2,31 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOperationRowPolicyTest {
+    /** An operation that is deleted or invalidated falls back to the ordinary row instead of the dedicated one. */
     @Test
-    fun liveAgentOperationUsesDedicatedRow() {
-        assertTrue(
-            shouldRenderDedicatedAgentOperationRow(
-                projectedDeleted = false,
-                optimisticallyDeleted = false,
-                invalidated = false,
-            ),
-        )
-    }
-
-    @Test
-    fun projectedDeletionUsesMessageTombstone() {
-        assertFalse(
-            shouldRenderDedicatedAgentOperationRow(
-                projectedDeleted = true,
-                optimisticallyDeleted = false,
-                invalidated = false,
-            ),
-        )
-    }
-
-    @Test
-    fun optimisticDeletionUsesMessageTombstone() {
-        assertFalse(
-            shouldRenderDedicatedAgentOperationRow(
-                projectedDeleted = false,
-                optimisticallyDeleted = true,
-                invalidated = false,
-            ),
-        )
-    }
-
-    @Test
-    fun invalidatedOperationUsesMessageTombstone() {
-        assertFalse(
-            shouldRenderDedicatedAgentOperationRow(
-                projectedDeleted = false,
-                optimisticallyDeleted = false,
-                invalidated = true,
-            ),
-        )
+    fun onlyALiveOperationUsesTheDedicatedRow() {
+        // projectedDeleted, optimisticallyDeleted, invalidated -> dedicated row
+        listOf(
+            Triple(false, false, false) to true,
+            Triple(true, false, false) to false,
+            Triple(false, true, false) to false,
+            Triple(false, false, true) to false,
+        ).forEach { (flags, expected) ->
+            assertEquals(
+                "$flags",
+                expected,
+                shouldRenderDedicatedAgentOperationRow(
+                    projectedDeleted = flags.first,
+                    optimisticallyDeleted = flags.second,
+                    invalidated = flags.third,
+                ),
+            )
+        }
     }
 
     @Test

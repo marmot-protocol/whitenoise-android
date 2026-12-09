@@ -46,28 +46,22 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     /** Checks real bytes, phase semantics and unconfirmed cancellation on narrow light-theme cards. */
-    @Test
-    fun progressLight() = captureProgress("light")
+    @Test fun progressLight() = captureProgress("light")
 
     /** Dark rendering uses the same fixed 48dp controls and localized phase descriptions. */
-    @Test
-    fun progressDark() = captureProgress("dark", dark = true)
+    @Test fun progressDark() = captureProgress("dark", dark = true)
 
     /** Large type remains bounded within the existing card chrome on a narrow RTL surface. */
-    @Test
-    fun progressLargeRtl() = captureProgress("large-rtl", rtl = true, fontScale = 1.6f)
+    @Test fun progressLargeRtl() = captureProgress("large-rtl", rtl = true, fontScale = 1.6f)
 
     /** The same large RTL states remain readable in dark mode. */
-    @Test
-    fun progressDarkLargeRtl() = captureProgress("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
+    @Test fun progressDarkLargeRtl() = captureProgress("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
 
     /** Setting-cleaned media invites downloading it again without claiming an active, cancellable download. */
-    @Test
-    fun settingCleanedFileDescribesUnavailabilityWithoutProgress() {
+    @Test fun settingCleanedFileDescribesUnavailabilityWithoutProgress() {
         val reference = fileReference("cleaned.pdf", "application/pdf")
         val progress =
             NativeAttachmentProgress(AttachmentTransferStateFfi.CLEANED_BY_SETTING, 1u, 4uL, 8uL, null, "body")
@@ -91,7 +85,6 @@ class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(0)
     }
 
-    /** Produces phase-specific cards; cancellation acknowledgement is independent of body completion. */
     private fun captureProgress(
         name: String,
         dark: Boolean = false,
@@ -121,7 +114,6 @@ class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment-progress-$name.png")
     }
 
-    /** Renders native phases alongside separate cancellation acknowledgements. */
     @Composable
     private fun ProgressGallery() {
         val phases =

@@ -20,7 +20,6 @@ import org.junit.Test
 import java.util.Locale
 
 class TextAttachmentTtsFollowTest {
-    /** Window-space sentence bounds become inset-aware offsets clamped to the reader's actual scroll range. */
     @Test
     fun windowCoordinatesIncludeInsetsAndClampToAvailableScroll() {
         assertEquals(300, textAttachmentFollowOffset(100, 1_000, viewport, Rect(0f, 300f, 300f, 325f), request))
@@ -28,7 +27,6 @@ class TextAttachmentTtsFollowTest {
         assertEquals(400, textAttachmentFollowOffset(350, 400, viewport, Rect(0f, 800f, 300f, 830f), request))
     }
 
-    /** Ordinary progression preserves visible content; an explicit reveal may top-anchor the same sentence. */
     @Test
     fun alreadyVisibleSentenceStaysUnlessExplicitlyRevealed() {
         val sentence = Rect(0f, 120f, 300f, 150f)
@@ -52,13 +50,7 @@ class TextAttachmentTtsFollowTest {
             val otherAttachment = playback.copy(entry = entry.copy(messageIdHex = "attachment:message:1"))
             assertNull(textAttachmentPlaybackPassage(otherAttachment))
             val selected =
-                textAttachmentTtsEntry(
-                    preview.copy(text = "Second sentence."),
-                    "alice",
-                    "Alice",
-                    "message",
-                    0,
-                )
+                textAttachmentTtsEntry(preview.copy(text = "Second sentence."), "alice", "Alice", "message", 0)
             harness.speakEntries(listOf(selected))
             assertNull(textAttachmentPlaybackPassage(playback.copy(state = harness.controller.state.value)))
         }
@@ -105,7 +97,6 @@ class TextAttachmentTtsFollowTest {
             assertTrue(harness.controller.state.value is TtsState.Paused)
         }
 
-    /** A visible tail beyond the bounded speech projection is unmappable rather than clamped to the last sentence. */
     @Test
     fun visibleTextBeyondTheSpeechBoundNeverGuessesTheLastSentence() =
         runTest {
@@ -125,6 +116,65 @@ class TextAttachmentTtsFollowTest {
         entry: dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry,
         state: TtsState,
     ) = TextAttachmentPlayback(entry, state, null, { true }, { _, _ -> null }, {})
+
+    /** Every captured ownership dimension must still match before a seek can move a shared queue. */
+    @Test
+    fun staleSessionAccountSourceAndRevisionCannotSeekAnotherQueue() =
+        runTest {
+            val harness = SessionHarness(this)
+            var currentSource = true
+            var currentAccount = true
+            val owner = TextAttachmentSpeechOwner(harness.controller, { currentSource }, { currentAccount })
+            val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0)
+            harness.speakEntries(listOf(entry))
+            val playback = owner.playback(entry, harness.controller.state.value) {}
+            assertNotNull(playback.seek(1, entry.projectionId))
+            assertEquals(
+                1,
+                harness.controller.state.value.passage
+                    ?.sentenceIndex,
+            )
+            assertNull(playback.seek(0, "stale"))
+            currentSource = false
+            assertNull(playback.seek(0, entry.projectionId))
+            currentSource = true
+            currentAccount = false
+            assertNull(playback.seek(0, entry.projectionId))
+            assertNull(textAttachmentPlaybackPassage(owner.playback(entry, harness.controller.state.value) {}))
+            currentAccount = true
+            harness.speakEntries(listOf(entry))
+            val replacement = harness.controller.state.value
+            assertNull(playback.seek(1, entry.projectionId))
+            assertEquals(replacement, harness.controller.state.value)
+        }
+
+    /** An attachment index is part of ownership, even when the parent message is the same. */
+    @Test
+    fun otherAttachmentNeverOwnsTheStopOrSeekAction() =
+        runTest {
+            val harness = SessionHarness(this)
+            val owner = TextAttachmentSpeechOwner(harness.controller, { true }, { true })
+            val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 1)
+            harness.speakEntries(listOf(entry))
+            org.junit.Assert.assertFalse(owner.ownsAttachment(harness.controller.state.value, "message", 0))
+        }
+
+    @Test
+    fun staleInactiveCallbackCannotReplaceANewlyStartedSession() =
+        runTest {
+            val harness = SessionHarness(this)
+            val owner = TextAttachmentSpeechOwner(harness.controller, { true }, { true })
+            val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0)
+            var starts = 0
+            val inactive = owner.playback(entry, harness.controller.state.value) { starts++ }
+            harness.speakEntries(listOf(entry))
+            inactive.startAt(
+                dev.ipf.whitenoise.android.ui.conversation.messages
+                    .RenderedTextHit("plain", preview.text, 2),
+            )
+            assertEquals(0, starts)
+            assertEquals(0, harness.controller.state.value.sentenceIndexWithinMessage)
+        }
 
     private companion object {
         val preview =

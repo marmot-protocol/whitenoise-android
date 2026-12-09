@@ -8,9 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardEligibility
@@ -18,6 +20,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.PollCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
@@ -84,7 +87,6 @@ internal fun MessageBubbleActionMenuHost(
     val onToggleSelection = inputs.onToggleSelection
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
-    val hasMedia = focused.hasMedia
     val showOutgoingStatus = focused.showOutgoingStatus
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
@@ -225,7 +227,7 @@ internal fun MessageBubbleActionMenuHost(
                             appState::mentionDisplayName,
                         ).text,
                     mediaLabels =
-                        if (hasMedia) {
+                        if (focused.hasMedia) {
                             mediaReferences.map { it.fileName }.filter(String::isNotBlank).ifEmpty {
                                 listOf(
                                     focused.mediaPendingName?.takeIf(String::isNotBlank)
@@ -253,6 +255,7 @@ internal fun MessageBubbleActionMenuHost(
                 ""
             },
         previewReady = focused.previewReady,
+        liftSource = focused.liftSource,
         preview = {
             MessageBubbleFocusedPreview(
                 controller = controller,
@@ -294,13 +297,10 @@ private fun MessageBubbleFocusedPreview(
     val replyReceivedEmoji = focused.replyReceivedEmoji
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
-    val completedTranscript = focused.completedTranscript
-    val bodyOrWarningInsideBubble = focused.bodyOrWarningInsideBubble
     val hasMedia = focused.hasMedia
     val stickerRef = focused.stickerRef
     val visiblePoll = focused.visiblePoll
     val remoteGiphyMedia = focused.remoteGiphyMedia
-    val fileFooterInCard = focused.fileFooterInCard
     val showOutgoingStatus = focused.showOutgoingStatus
     val footerLabel = focused.footerLabel
     val timestampColor = focused.timestampColor
@@ -310,11 +310,11 @@ private fun MessageBubbleFocusedPreview(
         MessageInlineFooter(
             timeText = rememberedMessageBubbleTime(record.recordedAt),
             color = if (visiblePoll != null) pollTimestampColor else timestampColor,
-            showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
+            showStatus = showOutgoingStatus && !focused.fileFooterInCard && remoteGiphyMedia == null,
             status = item.status,
             editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
             onEditedClick = null,
-            showTime = !fileFooterInCard && remoteGiphyMedia == null,
+            showTime = !focused.fileFooterInCard && remoteGiphyMedia == null,
             modifier =
                 if (visiblePoll != null) Modifier.testTag("poll-preview-footer") else Modifier,
             statusContainerColor =
@@ -334,10 +334,7 @@ private fun MessageBubbleFocusedPreview(
             }
         } else if (hasMedia) {
             {
-                FocusedRenderedMessagePreview(
-                    layer = checkNotNull(focusedMessageLayer),
-                    sourceSize = pressState.focusedMediaSize,
-                )
+                focusedMessageLayer?.let { FocusedRenderedMessagePreview(it, pressState.focusedMediaSize) }
             }
         } else if (stickerRef != null) {
             {
@@ -351,9 +348,15 @@ private fun MessageBubbleFocusedPreview(
         } else {
             null
         }
-    val mediaOnly = hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null
+    val mediaOnly = hasMedia && !focused.bodyOrWarningInsideBubble && focused.completedTranscript == null
     if (visiblePoll != null || mediaOnly) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            horizontalAlignment = if (mediaOnly && mine) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(if (mediaOnly) 6.dp else 8.dp),
+        ) {
+            if (mediaOnly && focused.showSenderName) {
+                FocusedPreviewSender(appState.displayName(record.sender), record.sender)
+            }
             replyPreview?.let { preview ->
                 ReplyPreviewCard(
                     appState = appState,
@@ -405,7 +408,7 @@ private fun MessageBubbleFocusedPreview(
             mine = mine,
             text =
                 bodyTextToRender
-                    ?: completedTranscript
+                    ?: focused.completedTranscript
                     ?: displayedBody.takeUnless { hasMedia || stickerRef != null }.orEmpty(),
             document = displayedMarkdownDocument,
             time = rememberedMessageBubbleTime(record.recordedAt),
@@ -463,4 +466,19 @@ private fun MessageBubbleFocusedPreview(
                 },
         )
     }
+}
+
+/** Keeps the source's group author above the quote and artwork in the compact preview. */
+@Composable
+@Suppress("FunctionNaming")
+private fun FocusedPreviewSender(
+    name: String,
+    sender: String,
+) {
+    EmojiLabel(
+        name,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = groupAuthorColor(sender),
+    )
 }

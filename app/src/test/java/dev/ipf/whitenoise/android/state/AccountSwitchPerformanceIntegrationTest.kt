@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -36,7 +33,6 @@ class AccountSwitchPerformanceIntegrationTest {
                     accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID)),
                     chatListRows = rows,
                 )
-
             try {
                 fixture.bootstrap()
                 val directReadsBeforeSwitch = fixture.directChatListCalls.get()
@@ -48,13 +44,11 @@ class AccountSwitchPerformanceIntegrationTest {
                         fixture.appState.setActiveAccount(
                             ACCOUNT_B,
                             onActivated = {
-                                snapshotAtActivation =
-                                    fixture.appState.consumeAccountSwitchLocalSnapshot(ACCOUNT_B)
+                                snapshotAtActivation = fixture.appState.consumeAccountSwitchLocalSnapshot(ACCOUNT_B)
                                 profileTitleAtActivation = fixture.appState.chatMemberTitleCached(ACCOUNT_A_ID)
                             },
                         )
                     }
-
                 assertTrue(activated)
                 assertEquals(ACCOUNT_B, fixture.appState.activeAccountRef)
                 assertEquals(
@@ -62,10 +56,7 @@ class AccountSwitchPerformanceIntegrationTest {
                     0,
                     fixture.memberProjectionCalls.get(),
                 )
-                assertEquals(
-                    rows,
-                    snapshotAtActivation?.rows,
-                )
+                assertEquals(rows, snapshotAtActivation?.rows)
                 assertEquals("target profile seeds must be visible at activation", "Alice", profileTitleAtActivation)
                 val switchIdentityPages = fixture.identityProjectionPages.drop(identityReadsBeforeSwitch)
                 assertEquals(1, switchIdentityPages.size)
@@ -106,7 +97,6 @@ class AccountSwitchPerformanceIntegrationTest {
                         groupIds.map { groupId -> memberProjection(groupId) }
                     },
                 )
-
             try {
                 fixture.bootstrap()
                 var snapshotAtActivation: AccountSwitchLocalSnapshot? = null
@@ -115,12 +105,10 @@ class AccountSwitchPerformanceIntegrationTest {
                         fixture.appState.setActiveAccount(
                             ACCOUNT_B,
                             onActivated = {
-                                snapshotAtActivation =
-                                    fixture.appState.consumeAccountSwitchLocalSnapshot(ACCOUNT_B)
+                                snapshotAtActivation = fixture.appState.consumeAccountSwitchLocalSnapshot(ACCOUNT_B)
                             },
                         )
                     }
-
                 assertTrue(activated)
                 assertEquals(ACCOUNT_B, fixture.appState.activeAccountRef)
                 assertEquals(rows, snapshotAtActivation?.rows)
@@ -158,7 +146,6 @@ class AccountSwitchPerformanceIntegrationTest {
                         listOf(namedRow(1))
                     },
                 )
-
             try {
                 fixture.bootstrap()
                 val switchToB = async { fixture.appState.setActiveAccount(ACCOUNT_B) }
@@ -166,7 +153,6 @@ class AccountSwitchPerformanceIntegrationTest {
                     while (blockedReadStarted.count > 0L) yield()
                 }
                 val switchToC = async { fixture.appState.setActiveAccount(ACCOUNT_C) }
-
                 assertTrue(switchToC.await())
                 releaseBlockedRead.countDown()
                 assertFalse(switchToB.await())
@@ -181,49 +167,17 @@ class AccountSwitchPerformanceIntegrationTest {
     private fun account(
         label: String,
         id: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = id,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = StateRecords.accountSummary(label = label, accountIdHex = id)
 
     private fun namedRow(index: Int) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        StateRecords.chatListRow(
             groupIdHex = index.toString(16).padStart(64, '0'),
-            archived = false,
-            pendingConfirmation = false,
             title = "Group $index",
             groupName = "Group $index",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = index.toULong(),
             activitySortAt = index.toULong(),
             updatedAt = index.toULong(),
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     private fun directRow(index: Int): ChatListRowFfi =
@@ -247,11 +201,7 @@ class AccountSwitchPerformanceIntegrationTest {
             } else {
                 listOf(ACCOUNT_B_ID, peerId(index), peerId(index + 1_000))
             }
-        return AppGroupMemberIdsFfi(
-            groupIdHex = groupId,
-            memberIdsHex = memberIds,
-            adminIdsHex = emptyList(),
-        )
+        return AppGroupMemberIdsFfi(groupIdHex = groupId, memberIdsHex = memberIds, adminIdsHex = emptyList())
     }
 
     private fun peerId(index: Int): String = (index + 10_000).toString(16).padStart(64, '0')

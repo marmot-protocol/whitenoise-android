@@ -44,7 +44,6 @@ class ChatListDirectPeerPresentationLifecycleTest {
     @Test
     fun storedPeerPresentationNamesTheFirstFrameWithoutMembershipAuthority() {
         val item = firstFrame(presented(directRow(), peer(PEER_A, PEER_A_NAME))).items.single()
-
         assertEquals(PEER_A_NAME, title(item))
         assertEquals(PEER_A, item.presentationOtherMemberAccount)
         assertNull(item.memberSnapshot)
@@ -57,9 +56,7 @@ class ChatListDirectPeerPresentationLifecycleTest {
     @Test
     fun peerChangeReplacesThePreviousPeersPresentation() {
         val controller = firstFrame(presented(directRow(), peer(PEER_A, PEER_A_NAME)))
-
         controller.replacePresented(presented(directRow(updatedAt = 3uL), peer(PEER_B, PEER_B_NAME)))
-
         val item = controller.items.single()
         assertEquals(PEER_B_NAME, title(item))
         assertEquals(PEER_B, item.presentationOtherMemberAccount)
@@ -70,14 +67,12 @@ class ChatListDirectPeerPresentationLifecycleTest {
     @Test
     fun directToGroupTransitionDropsTheDirectPeer() {
         val controller = firstFrame(presented(directRow(), peer(PEER_A, PEER_A_NAME)))
-
         controller.replacePresented(
             presented(
                 directRow(updatedAt = 3uL).copy(conversationKind = ChatConversationKindFfi.GROUP),
                 unnamedGroup(),
             ),
         )
-
         val item = controller.items.single()
         assertEquals(COPY.unnamedGroupTitle, title(item))
         assertNull(item.presentationOtherMemberAccount)
@@ -94,12 +89,10 @@ class ChatListDirectPeerPresentationLifecycleTest {
                 presented(newer, peer(PEER_B, PEER_B_NAME)),
             )
         assertEquals(listOf(GROUP_A, GROUP_B), controller.items.map(ChatListItem::id))
-
         controller.replacePresented(
             presented(directRow(activity = 30uL, updatedAt = 3uL), peer(PEER_A, RENAMED)),
             presented(newer, peer(PEER_B, PEER_B_NAME)),
         )
-
         assertEquals(listOf(GROUP_A, GROUP_B), controller.items.map(ChatListItem::id))
         assertEquals(listOf(RENAMED, PEER_B_NAME), controller.items.map(::title))
     }
@@ -108,9 +101,7 @@ class ChatListDirectPeerPresentationLifecycleTest {
     @Test
     fun unbindClearsStoredPresentation() {
         val controller = firstFrame(presented(directRow(), peer(PEER_A, PEER_A_NAME)))
-
         runBlocking { controller.bind(null) }
-
         assertTrue(controller.items.isEmpty())
         assertTrue(controller.selectedPresentations().isEmpty())
     }

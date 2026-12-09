@@ -16,22 +16,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class LocalGroupDeleteConfirmationOwnerTest {
-    @Test
-    fun accountOrRuntimeReplacementWhileDialogIsOpenAdmitsZeroDeletes() =
+    @Test fun accountOrRuntimeReplacementWhileDialogIsOpenAdmitsZeroDeletes() =
         runTest {
             val state = emptyAppState()
             val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
             val request =
-                PendingLocalChatDelete.capture(
-                    listOf(chatListItemFromProjection(chatRow("group"))),
-                    controller,
-                    state,
-                )
+                PendingLocalChatDelete.capture(listOf(chatListItemFromProjection(chatRow("group"))), controller, state)
             assertTrue(request.isCurrent(state, controller))
             state.setLocalDeleteTestReactivation(ACCOUNT_REF)
             assertFalse(request.isCurrent(state, controller))
@@ -47,17 +40,12 @@ class LocalGroupDeleteConfirmationOwnerTest {
             assertFalse(request.isCurrent(other, controller))
         }
 
-    @Test
-    fun sameAccountNewControllerAndNewBindEpochCannotReuseOldConfirmation() =
+    @Test fun sameAccountNewControllerAndNewBindEpochCannotReuseOldConfirmation() =
         runTest {
             val state = emptyAppState()
             val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
             val request =
-                PendingLocalChatDelete.capture(
-                    listOf(chatListItemFromProjection(chatRow("group"))),
-                    controller,
-                    state,
-                )
+                PendingLocalChatDelete.capture(listOf(chatListItemFromProjection(chatRow("group"))), controller, state)
             val replacement = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
             assertFalse(request.isCurrent(state, replacement))
             assertFalse(request.isCurrent(emptyAppState(), controller))
@@ -65,8 +53,7 @@ class LocalGroupDeleteConfirmationOwnerTest {
             assertFalse(request.isCurrent(state, controller))
         }
 
-    @Test
-    fun remainingBatchRetryKeepsTheOriginalOwnerFence() {
+    @Test fun remainingBatchRetryKeepsTheOriginalOwnerFence() {
         val state = emptyAppState()
         val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
         val request =
@@ -84,8 +71,7 @@ class LocalGroupDeleteConfirmationOwnerTest {
         assertFalse(retry.isCurrent(state, controller))
     }
 
-    @Test
-    fun nativeEligibleConfirmationCapturesOnlyOfferedTargetsAndRetainsItsRetryFence() {
+    @Test fun nativeEligibleConfirmationCapturesOnlyOfferedTargetsAndRetainsItsRetryFence() {
         val state = emptyAppState()
         val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
         val items =
@@ -108,8 +94,7 @@ class LocalGroupDeleteConfirmationOwnerTest {
         )
     }
 
-    @Test
-    fun confirmationKeepsItsOriginalSnapshotAndDeduplicatedGroupIds() {
+    @Test fun confirmationKeepsItsOriginalSnapshotAndDeduplicatedGroupIds() {
         val state = emptyAppState()
         val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
         val items = mutableListOf(chatListItemFromProjection(chatRow("Aa")), chatListItemFromProjection(chatRow("aa")))

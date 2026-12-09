@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -33,9 +32,9 @@ import kotlin.coroutines.CoroutineContext
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConversationTimelineExtendApplyTest {
     /** A newer replacement invalidates an older EXTEND waiting on the worker lane. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun newerWindowDiscardsAnOlderSuspendedExtendPreparation() =
         runTest {
@@ -72,10 +71,8 @@ class ConversationTimelineExtendApplyTest {
                             updatePagination = true,
                         )
                     }
-
                 dispatcher.runPending()
                 advanceUntilIdle()
-
                 stale.await()
                 newest.await()
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
@@ -85,7 +82,6 @@ class ConversationTimelineExtendApplyTest {
         }
 
     /** An index writer during preparation cannot leave a page row hidden, and loses nothing it retained. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun extendRechecksLiveIndexesAfterSuspendedPreparation() =
         runTest {
@@ -123,7 +119,6 @@ class ConversationTimelineExtendApplyTest {
                         controller.applyTimelinePage(authoritativePage, replaceWindow = false, updatePagination = true)
                     }
                 assertFalse(extend.isCompleted)
-
                 controller.removeProjectedRecord(SECOND)
                 controller.timelineRecords[SECOND] = heldSecond
                 controller.timelineRecords[THIRD] = row(THIRD, "changed during preparation")
@@ -131,7 +126,6 @@ class ConversationTimelineExtendApplyTest {
                 dispatcher.runPending()
                 advanceUntilIdle()
                 extend.await()
-
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
                 assertTrue(FIRST in controller.timelineRecords)
                 assertTrue("msg:$SECOND" in controller.timelineItemsById)
@@ -161,13 +155,7 @@ class ConversationTimelineExtendApplyTest {
                     seed.mapIndexed { index, record ->
                         if (index == 99) record.copy(plaintext = "edited") else record
                     }
-
-                controller.applyTimelinePage(
-                    page(extended),
-                    replaceWindow = false,
-                    updatePagination = true,
-                )
-
+                controller.applyTimelinePage(page(extended), replaceWindow = false, updatePagination = true)
                 val sample = measurements.single()
                 assertEquals(200, sample.preparedRowCount)
                 assertEquals(1, sample.committedProjectionCount)
@@ -188,13 +176,11 @@ class ConversationTimelineExtendApplyTest {
         runBlocking {
             withController(seed = listOf(row(SECOND), row(THIRD))) { controller, _ ->
                 val before = controller.timelineRecords.toMap()
-
                 controller.applyTimelinePage(
                     page(listOf(row(FIRST), row(SECOND), row(THIRD))),
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertSame(before.getValue(SECOND), controller.timelineRecords.getValue(SECOND))
                 assertSame(before.getValue(THIRD), controller.timelineRecords.getValue(THIRD))
                 assertNotNull(controller.timelineRecords[FIRST])
@@ -214,7 +200,6 @@ class ConversationTimelineExtendApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(listOf(FIRST, SECOND, THIRD), timelineMessageIds(controller))
             }
         }
@@ -229,7 +214,6 @@ class ConversationTimelineExtendApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(listOf(FIRST, SECOND, THIRD), timelineMessageIds(controller))
                 assertTrue(THIRD in controller.timelineRecords)
             }
@@ -245,7 +229,6 @@ class ConversationTimelineExtendApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(listOf(FIRST, THIRD), timelineMessageIds(controller))
                 assertTrue(SECOND !in controller.timelineRecords)
             }
@@ -261,7 +244,6 @@ class ConversationTimelineExtendApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
                 assertTrue(FIRST !in controller.timelineRecords)
             }
@@ -282,7 +264,6 @@ class ConversationTimelineExtendApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertTrue("the row is retained", THIRD in controller.timelineRecords)
                 assertEquals(listOf(FIRST, SECOND), timelineMessageIds(controller))
                 assertTrue("the sweep still owns its deadline", THIRD in controller.testSweepExpiryIds())
@@ -294,12 +275,7 @@ class ConversationTimelineExtendApplyTest {
     fun extendWithNoSharedRowReplacesTheWindow() =
         runBlocking {
             withController(seed = listOf(row(SECOND), row(THIRD))) { controller, _ ->
-                controller.applyTimelinePage(
-                    page(listOf(row(FIRST))),
-                    replaceWindow = false,
-                    updatePagination = true,
-                )
-
+                controller.applyTimelinePage(page(listOf(row(FIRST))), replaceWindow = false, updatePagination = true)
                 assertEquals(listOf(FIRST), timelineMessageIds(controller))
                 assertTrue(SECOND !in controller.timelineRecords && THIRD !in controller.timelineRecords)
             }
@@ -317,18 +293,15 @@ class ConversationTimelineExtendApplyTest {
                         updatePagination = true,
                     )
                 }
-
                 assertEquals(MAX_RETAINED_TIMELINE_ROWS, controller.timelineRecords.size)
                 assertTrue(rankedId(49) !in controller.timelineRecords)
                 assertTrue(rankedId(50) in controller.timelineRecords && rankedId(649) in controller.timelineRecords)
                 assertEquals((50 until 650).map(::rankedId), timelineMessageIds(controller))
-
                 controller.applyTimelinePage(
                     page(rankedRows(0 until 200), hasMoreBefore = false, hasMoreAfter = true),
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(MAX_RETAINED_TIMELINE_ROWS, controller.timelineRecords.size)
                 assertTrue(rankedId(0) in controller.timelineRecords && rankedId(599) in controller.timelineRecords)
                 assertTrue(rankedId(600) !in controller.timelineRecords)
@@ -343,13 +316,11 @@ class ConversationTimelineExtendApplyTest {
             withController(seed = listOf(hydratedRow(SECOND))) { controller, _ ->
                 val parsedBefore = controller.timelineRecords.getValue(SECOND).contentTokens
                 assertTrue(parsedBefore.blocks.isNotEmpty())
-
                 controller.applyTimelinePage(
                     page(listOf(row(FIRST), row(SECOND))),
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(parsedBefore, controller.timelineRecords.getValue(SECOND).contentTokens)
             }
         }
@@ -364,7 +335,6 @@ class ConversationTimelineExtendApplyTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertTrue(
                     controller.timelineRecords
                         .getValue(SECOND)
@@ -380,13 +350,11 @@ class ConversationTimelineExtendApplyTest {
         runBlocking {
             withController(seed = listOf(row(SECOND), row(THIRD))) { controller, _ ->
                 val before = controller.timeline.first { it.record.messageIdHex == SECOND }
-
                 controller.applyTimelinePage(
                     page(listOf(row(SECOND), row(THIRD))),
                     replaceWindow = true,
                     updatePagination = true,
                 )
-
                 val after = controller.timeline.first { it.record.messageIdHex == SECOND }
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
                 assertTrue(before !== after)
@@ -405,17 +373,14 @@ class ConversationTimelineExtendApplyTest {
                 val optimistic = appState.optimisticMessages(controller.boundAccountRef, GROUP_ID)
                 optimistic["msg:$TEMP_ID"] = pendingSend()
                 assertEquals(1, optimistic.size)
-
                 // The authoritative row for that same send: the reader's own message, same text.
                 val confirmed = row(THIRD).copy(direction = "sent")
-
                 controller.applyTimelinePage(
                     page(listOf(row(SECOND), confirmed)),
                     replaceWindow = false,
                     updatePagination = true,
                     reconcileNewExtendedRecords = true,
                 )
-
                 assertTrue("the confirmed send's optimistic bubble must be consumed", optimistic.isEmpty())
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
             }
@@ -424,8 +389,7 @@ class ConversationTimelineExtendApplyTest {
     /** An optimistic send still awaiting confirmation, as the send path leaves one. */
     private fun pendingSend(): TimelineMessage {
         val record =
-            timelineRecord(messageId = TEMP_ID, timelineAt = SENT_AT, plaintext = "body")
-                .copy(direction = "sent")
+            timelineRecord(messageId = TEMP_ID, timelineAt = SENT_AT, plaintext = "body").copy(direction = "sent")
         return TimelineMessage(
             id = "msg:$TEMP_ID",
             record = TimelineProjector.toAppMessageRecord(record),
@@ -445,11 +409,7 @@ class ConversationTimelineExtendApplyTest {
     private fun row(
         messageId: String,
         plaintext: String = "body",
-    ) = timelineRecord(
-        messageId = messageId,
-        timelineAt = RANK.getValue(messageId),
-        plaintext = plaintext,
-    )
+    ) = timelineRecord(messageId = messageId, timelineAt = RANK.getValue(messageId), plaintext = plaintext)
 
     /** Rows whose id and position both follow [indices], for windows wider than the named rows. */
     private fun rankedRows(indices: IntRange) =
@@ -469,10 +429,8 @@ class ConversationTimelineExtendApplyTest {
 
     /** A minimal non-empty Markdown document, as the parser would leave one. */
     private fun parsedDocument() =
-        MarkdownDocumentFfi(
-            truncated = false,
+        StateRecords.markdown(
             blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("body")))),
-            blankLinesBefore = ByteArray(0),
         )
 
     /** Drains the main looper so controller startup and Compose state settle. */

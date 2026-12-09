@@ -25,10 +25,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GroupChangeNoticeStreamTest {
-    /**
-     * A subscription that ends while its notice is on screen withdraws the notice unseen before the stream is
-     * destroyed, so the notice can neither stay up nor be acknowledged while the listener reconnects.
-     */
+    /** A stream that ends withdraws its notice unseen before the stream is destroyed. */
     @Test
     fun aStreamThatEndsWithdrawsItsNotice() =
         runBlocking {
@@ -56,11 +53,7 @@ class GroupChangeNoticeStreamTest {
             }
         }
 
-    /**
-     * A snackbar that ran to the end just before its stream closed still counts as seen, although the stream's end
-     * cancels the presenter before it wakes: the change's next report, as the reopened stream's retained read raises
-     * it, is acknowledged without showing it again.
-     */
+    /** A snackbar that ended just before its stream closed counts as seen; the reopened read acknowledges silently. */
     @Test
     fun aSnackbarThatEndsAsItsStreamClosesStaysSeen() =
         runBlocking {

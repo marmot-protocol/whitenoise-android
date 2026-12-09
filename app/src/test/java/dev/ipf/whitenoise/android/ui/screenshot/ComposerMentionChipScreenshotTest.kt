@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -17,23 +16,13 @@ import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerPill
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel baselines for `@npub` mention chips in the composer pill. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ComposerMentionChipScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun composerMentionActiveCompositionUsesCanonicalText() {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ComposerMentionChipScreenshotTest : ShotsComposeTest() {
+    @Test fun composerMentionActiveCompositionUsesCanonicalText() {
         val focusRequester =
             renderMentionPill(
                 TextFieldValue(
@@ -51,8 +40,7 @@ class ComposerMentionChipScreenshotTest {
     }
 
     /** A committed mention is a filled chip in the exact saved accent, which would not read as Dark text. */
-    @Test
-    fun composerMentionChipUsesActionColorDark() {
+    @Test fun composerMentionChipUsesActionColorDark() {
         renderMentionPill(
             TextFieldValue(MENTION_DRAFT, selection = TextRange(MENTION_DRAFT.length)),
             darkTheme = true,
@@ -64,7 +52,6 @@ class ComposerMentionChipScreenshotTest {
             .captureRoboImage("src/test/snapshots/composer_mention_chip_action_color_dark.png")
     }
 
-    /** Renders the composer pill with one resolved mention candidate, Alice; returns its focus requester. */
     private fun renderMentionPill(
         value: TextFieldValue,
         darkTheme: Boolean,

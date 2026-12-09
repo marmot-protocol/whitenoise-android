@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.formal.ModelGraph
+import dev.ipf.whitenoise.android.formal.assertFollowsModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
@@ -14,14 +16,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
-import java.util.zip.GZIPInputStream
 
 /**
  * Replays every transition of `formal/conversation-window/NewestEdgeWalk.tla` against [walkToNewestEdge] and
@@ -35,23 +33,14 @@ import java.util.zip.GZIPInputStream
 class NewestEdgeWalkModelCoverageTest {
     @Test
     fun theWalkFollowsEveryModelTransition() {
-        val graph = ModelGraph.load()
+        val graph = ModelGraph.load(GRAPH_RESOURCE) { state -> state["pc"] == "Done" }
         assertEquals(
             "the model's BusyWaits must be the walk's",
             CONVERSATION_TAIL_BUSY_WAITS,
             graph.constants.getInt("BusyWaits"),
         )
-        val covered = BooleanArray(graph.edges.size)
-        var replays = 0
-        for (edge in graph.edges.indices) {
-            if (covered[edge]) continue
-            val path = graph.prefix(graph.edges[edge].from) + edge + graph.continuation(graph.edges[edge].to)
-            replay(graph, path)
-            path.forEach { covered[it] = true }
-            replays++
-        }
-        assertTrue("every transition replayed", covered.all { it })
-        assertTrue("the graph is not trivial", replays > 100)
+        val runs = graph.replayEveryEdge { path -> replay(graph, path) }
+        assertTrue("the graph is not trivial", runs > 100)
     }
 
     /** The walk re-reads hasMoreAfter() itself, so the replay alone would not notice this result going wrong. */
@@ -80,113 +69,20 @@ class NewestEdgeWalkModelCoverageTest {
         val window = ModelWindow(graph.state(root).getValue("distance") as Int, graph.constants.getInt("MaxDistance"))
         val trace = mutableListOf("init ${graph.state(root)}")
         try {
-            check(graph.state(root), window.project(), trace)
+            assertFollowsModel(graph.state(root), window.project(), trace, "walk")
             for (index in path) {
                 val edge = graph.edges[index]
                 window.apply(edge.action, edge.parameter)
                 trace += "${edge.action}${edge.parameter?.let { "($it)" } ?: ""} -> ${graph.state(edge.to)}"
-                check(graph.state(edge.to), window.project(), trace)
+                assertFollowsModel(graph.state(edge.to), window.project(), trace, "walk")
             }
         } finally {
             window.close()
         }
     }
-
-    private fun check(
-        expected: Map<String, Any>,
-        actual: Map<String, Any>,
-        trace: List<String>,
-    ) {
-        if (expected != actual) {
-            val differs = expected.keys.filter { expected[it] != actual[it] }.associateWith { actual[it] }
-            fail("walk left the model at $differs\n" + trace.joinToString("\n"))
-        }
-    }
 }
 
 private const val GRAPH_RESOURCE = "/formal/NewestEdgeWalk.graph.json.gz"
-
-private class ModelEdge(
-    val from: Int,
-    val action: String,
-    val parameter: Any?,
-    val to: Int,
-)
-
-private class ModelGraph(
-    val constants: JSONObject,
-    private val fields: List<String>,
-    private val states: JSONArray,
-    val initial: List<Int>,
-    val edges: List<ModelEdge>,
-) {
-    private val outgoing = edges.indices.groupBy { edges[it].from }
-    private val reachedBy = HashMap<Int, Int>()
-    private val towardsDone = HashMap<Int, Int>()
-
-    init {
-        val queue = ArrayDeque(initial)
-        val seen = initial.toHashSet()
-        while (queue.isNotEmpty()) {
-            val state = queue.removeFirst()
-            outgoing[state].orEmpty().forEach { edge ->
-                if (seen.add(edges[edge].to)) {
-                    reachedBy[edges[edge].to] = edge
-                    queue.addLast(edges[edge].to)
-                }
-            }
-        }
-        val incoming = edges.indices.groupBy { edges[it].to }
-        val done = (0 until states.length()).filter { state(it)["pc"] == "Done" }
-        val backwards = ArrayDeque(done)
-        val ends = done.toHashSet()
-        while (backwards.isNotEmpty()) {
-            val state = backwards.removeFirst()
-            incoming[state].orEmpty().forEach { edge ->
-                if (ends.add(edges[edge].from)) {
-                    towardsDone[edges[edge].from] = edge
-                    backwards.addLast(edges[edge].from)
-                }
-            }
-        }
-    }
-
-    fun state(index: Int): Map<String, Any> {
-        val row = states.getJSONArray(index)
-        return fields.indices.associate { fields[it] to row.get(it) }
-    }
-
-    /** The shortest run from an initial state to [state]. */
-    fun prefix(state: Int): List<Int> {
-        val path = generateSequence(reachedBy[state]) { reachedBy[edges[it].from] }
-        return path.toList().reversed()
-    }
-
-    /** A shortest run from [from] until the walk is done. */
-    fun continuation(from: Int): List<Int> =
-        generateSequence(towardsDone[from]) { towardsDone[edges[it].to] }.toList().also {
-            val end = if (it.isEmpty()) from else edges[it.last()].to
-            check(state(end)["pc"] == "Done") { "no run from ${state(from)} ends the walk" }
-        }
-
-    companion object {
-        fun load(): ModelGraph {
-            val stream = checkNotNull(ModelGraph::class.java.getResourceAsStream(GRAPH_RESOURCE))
-            val json = JSONObject(GZIPInputStream(stream).bufferedReader().use { it.readText() })
-            val fields = json.getJSONArray("fields").let { a -> List(a.length()) { a.getString(it) } }
-            val initial = json.getJSONArray("initial").let { a -> List(a.length()) { a.getInt(it) } }
-            val edges =
-                json.getJSONArray("edges").let { a ->
-                    List(a.length()) {
-                        val edge = a.getJSONArray(it)
-                        val parameter = edge.get(2).takeUnless { p -> p == JSONObject.NULL }
-                        ModelEdge(edge.getInt(0), edge.getString(1), parameter, edge.getInt(3))
-                    }
-                }
-            return ModelGraph(json.getJSONObject("constants"), fields, json.getJSONArray("states"), initial, edges)
-        }
-    }
-}
 
 /**
  * The conversation's paging and window as the model sees them. Pages mirror `loadNewerPageInternal` and

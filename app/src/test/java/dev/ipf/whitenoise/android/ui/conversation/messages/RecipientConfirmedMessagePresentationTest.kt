@@ -33,7 +33,6 @@ class RecipientConfirmedMessagePresentationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var surface: SwipeTestSurface? = null
 
-    /** Retires the production controller even when a semantics assertion fails. */
     @After
     fun tearDown() {
         surface?.controller?.onCleared()
@@ -58,7 +57,6 @@ class RecipientConfirmedMessagePresentationTest {
         val deleted = confirmed(requireNotNull(fixture.item.projected)).copy(deleted = true)
         fixture.controller.testApplyLiveTimelineChanges(listOf(upsert(deleted)))
         composeRule.setContent { SwipeTestBubbleHost(fixture.copy(item = fixture.controller.timeline.single())) }
-
         composeRule
             .onAllNodesWithText(context.getString(R.string.message_deleted_by_you), useUnmergedTree = true)
             .assertCountEquals(1)
@@ -77,7 +75,6 @@ class RecipientConfirmedMessagePresentationTest {
             )
         fixture.controller.testApplyLiveTimelineChanges(listOf(upsert(invalidated)))
         composeRule.setContent { SwipeTestBubbleHost(fixture.copy(item = fixture.controller.timeline.single())) }
-
         composeRule
             .onAllNodesWithText(
                 requireNotNull(TimelineProjector.invalidationWarning(invalidated)),
@@ -94,7 +91,6 @@ class RecipientConfirmedMessagePresentationTest {
             SwipeTestBubbleHost(fixture.copy(item = fixture.controller.timeline.single()))
         }
         assertWarningState(confirmed = false)
-
         composeRule.runOnIdle {
             fixture.controller.testApplyLiveTimelineChanges(listOf(upsert(confirmed(failed))))
         }
@@ -103,7 +99,6 @@ class RecipientConfirmedMessagePresentationTest {
             val item = fixture.controller.timeline.single()
             assertEquals(MessageStatus.Sent, item.status)
         }
-
         composeRule.runOnIdle {
             fixture.controller.testApplyLiveTimelineChanges(listOf(upsert(failed)))
         }
@@ -120,7 +115,6 @@ class RecipientConfirmedMessagePresentationTest {
             .assertCountEquals(if (confirmed) 1 else 0)
     }
 
-    /** Uses the existing real-bubble fixture with a historical native failure instead of a live optimistic send. */
     private fun fixture(shape: Shape): SwipeTestSurface {
         val base = swipeTestSurface(context, reacted = false, mine = true, media = shape != Shape.Text)
         surface = base
@@ -134,12 +128,7 @@ class RecipientConfirmedMessagePresentationTest {
             } else {
                 initial.media
             }
-        val failed =
-            initial.copy(
-                sourceMessageIdHex = null,
-                invalidationStatus = "local_publish_failed",
-                media = media,
-            )
+        val failed = initial.copy(sourceMessageIdHex = null, invalidationStatus = "local_publish_failed", media = media)
         runBlocking {
             base.controller.testRefreshCurrentTimeline(SWIPE_TEST_ACCOUNT_REF) {
                 TimelinePageFfi(listOf(failed), false, false)
@@ -158,10 +147,7 @@ class RecipientConfirmedMessagePresentationTest {
 
     /** Reactions and status may arrive together under the delivery-state trigger. */
     private fun upsert(record: TimelineMessageRecordFfi): TimelineMessageChangeFfi.Upsert =
-        TimelineMessageChangeFfi.Upsert(
-            TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED,
-            record,
-        )
+        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED, record)
 
     private enum class Shape { Text, File, Image }
 }

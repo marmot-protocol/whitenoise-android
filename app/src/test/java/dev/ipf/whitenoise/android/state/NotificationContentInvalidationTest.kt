@@ -22,7 +22,6 @@ class NotificationContentInvalidationTest {
     fun deletedUpsertsAreRemovedMessages() {
         val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, record("b", 2uL))
         val event = projection(change)
-
         assertEquals(listOf(RemovedNotificationMessage(ACCOUNT, GROUP, "b")), removedNotificationMessages(event))
     }
 
@@ -36,7 +35,6 @@ class NotificationContentInvalidationTest {
                     record("a", 1uL, deleted = true),
                 ),
             )
-
         assertTrue(removedNotificationMessages(event).isEmpty())
     }
 
@@ -50,7 +48,6 @@ class NotificationContentInvalidationTest {
                 TimelineMessageChangeFfi.Remove("pruned", TimelineRemoveReasonFfi.PRUNED),
                 TimelineMessageChangeFfi.Remove("scrolled", TimelineRemoveReasonFfi.NO_LONGER_MATCHES_QUERY),
             )
-
         assertEquals(
             listOf("invalidated", "cleared", "pruned"),
             removedNotificationMessages(event).map { it.messageIdHex },
@@ -65,7 +62,6 @@ class NotificationContentInvalidationTest {
                 TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, record("a", 1uL)),
                 TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.REACTION_ADDED, record("b", 2uL)),
             )
-
         assertTrue(removedNotificationMessages(live).isEmpty())
         assertTrue(removedNotificationMessages(MarmotEventFfi.GroupJoined(ACCOUNT, ACCOUNT, GROUP)).isEmpty())
     }
@@ -75,7 +71,6 @@ class NotificationContentInvalidationTest {
     fun invalidationsMatchTheExactScopedIdentity() {
         val invalidations = NotificationContentInvalidations(capacity = 4)
         invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, "AB12", "CAFE"))
-
         assertTrue(invalidations.isRemoved(ACCOUNT, "ab12", "cafe"))
         assertFalse(invalidations.isRemoved("account-b", "ab12", "cafe"))
         assertFalse(invalidations.isRemoved(ACCOUNT, "ab13", "cafe"))
@@ -90,7 +85,6 @@ class NotificationContentInvalidationTest {
         val invalidations = NotificationContentInvalidations(capacity = 4)
         assertFalse(invalidations.hasRemovalInConversation(ACCOUNT, "ab12"))
         invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, "AB12", "CAFE"))
-
         assertTrue(invalidations.hasRemovalInConversation(ACCOUNT, "ab12"))
         assertFalse(invalidations.hasRemovalInConversation("account-b", "ab12"))
         assertFalse(invalidations.hasRemovalInConversation(ACCOUNT, "ab123"))
@@ -108,7 +102,6 @@ class NotificationContentInvalidationTest {
         repeat(2) { index ->
             invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, "cd34", "other-$index"))
         }
-
         assertFalse(invalidations.hasRemovalInConversation(ACCOUNT, "ab12"))
         assertFalse(invalidations.isRemoved(ACCOUNT, "ab12", "cafe"))
         assertTrue(afterRemoval > beforeRemoval)
@@ -123,7 +116,6 @@ class NotificationContentInvalidationTest {
         invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, GROUP, "kept"))
         invalidations.markRemoved(RemovedNotificationMessage("account-b", GROUP, "b1"))
         invalidations.markRemoved(RemovedNotificationMessage("account-b", GROUP, "b2"))
-
         assertTrue(invalidations.isRemoved(ACCOUNT, GROUP, "kept"))
         assertFalse(invalidations.isRemoved("account-b", GROUP, "b1"))
         assertTrue(invalidations.isRemoved("account-b", GROUP, "b2"))
@@ -137,7 +129,6 @@ class NotificationContentInvalidationTest {
         invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, GROUP, "b"))
         invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, GROUP, "a"))
         invalidations.markRemoved(RemovedNotificationMessage(ACCOUNT, GROUP, "c"))
-
         assertTrue(invalidations.isRemoved(ACCOUNT, GROUP, "a"))
         assertFalse(invalidations.isRemoved(ACCOUNT, GROUP, "b"))
         assertTrue(invalidations.isRemoved(ACCOUNT, GROUP, "c"))
@@ -148,7 +139,6 @@ class NotificationContentInvalidationTest {
     fun candidateCoveredByTheReadMarkerIsRead() {
         val row = readRow(markerId = "m", markerAt = 10uL)
         val page = listOf(record("older", 9uL), record("m", 10uL))
-
         assertEquals(NotificationCandidateState.Read, notificationCandidateState("m", row, page))
         assertEquals(NotificationCandidateState.Read, notificationCandidateState("older", row, page))
     }
@@ -158,7 +148,6 @@ class NotificationContentInvalidationTest {
     fun newerOrAmbiguousCandidatesStayUnread() {
         val row = readRow(markerId = "m", markerAt = 10uL, unread = 1uL, firstUnread = "newer")
         val page = listOf(record("m", 10uL), record("newer", 11uL), record("late", 9uL))
-
         assertEquals(NotificationCandidateState.Unread, notificationCandidateState("newer", row, page))
         // Covered by the fallback order, but MDK's first unread row is the candidate itself.
         assertEquals(
@@ -177,7 +166,6 @@ class NotificationContentInvalidationTest {
     fun coveredCandidateBeforeTheFirstUnreadRowIsRead() {
         val row = readRow(markerId = "m", markerAt = 10uL, unread = 1uL, firstUnread = "newer")
         val page = listOf(record("older", 9uL), record("m", 10uL), record("newer", 11uL))
-
         assertEquals(NotificationCandidateState.Read, notificationCandidateState("older", row, page))
     }
 
@@ -200,7 +188,6 @@ class NotificationContentInvalidationTest {
     @Test
     fun deletedCandidateIsRemoved() {
         val page = listOf(record("a", 12uL, deleted = true))
-
         assertEquals(NotificationCandidateState.Removed, notificationCandidateState("a", null, page))
     }
 
@@ -210,13 +197,9 @@ class NotificationContentInvalidationTest {
         val row = readRow(markerId = "m", markerAt = 10uL, unread = 2uL, firstUnread = "x")
         val deletedUnread = listOf(record("m", 10uL), record("x", 11uL, deleted = true), record("y", 12uL))
         val hiddenUnread = listOf(record("m", 10uL), record("x", 11uL), record("y", 12uL))
-
         assertEquals(ActiveCardReconciliation.Retract, reconcile("y", row, deletedUnread))
         assertEquals(ActiveCardReconciliation.Retract, reconcile("y", row, hiddenUnread, hidden = setOf("X")))
-        assertEquals(
-            ActiveCardReconciliation.Retract,
-            reconcile("y", row, listOf(record("y", 12uL, deleted = true))),
-        )
+        assertEquals(ActiveCardReconciliation.Retract, reconcile("y", row, listOf(record("y", 12uL, deleted = true))))
     }
 
     /** A deleted row the reader already read cannot be on an unread card, so the card is kept. */
@@ -224,7 +207,6 @@ class NotificationContentInvalidationTest {
     fun reconciliationKeepsCardsWhoseRemovedContentWasAlreadyRead() {
         val row = readRow(markerId = "m", markerAt = 10uL, unread = 1uL, firstUnread = "y")
         val page = listOf(record("old", 9uL, deleted = true), record("m", 10uL), record("y", 12uL))
-
         assertEquals(ActiveCardReconciliation.Keep, reconcile("y", row, page))
     }
 
@@ -234,7 +216,6 @@ class NotificationContentInvalidationTest {
         val row = readRow(markerId = "m", markerAt = 10uL, unread = 2uL, firstUnread = "x")
         val page = listOf(record("m", 10uL), record("x", 100uL, deleted = true), record("y", 400uL))
         val cardStartedMs = 400_000L
-
         assertEquals(ActiveCardReconciliation.Keep, reconcile("y", row, page, since = cardStartedMs))
         // Received within the slack before the card's oldest entry, it may be on the card and still retracts it.
         val late = listOf(record("m", 10uL), record("x", 400uL - CARD_RECEIPT_SLACK_SECONDS.toULong(), deleted = true))
@@ -246,7 +227,6 @@ class NotificationContentInvalidationTest {
     fun reconciliationCancelsACardWhoseMessageIsRead() {
         val row = readRow(markerId = "y", markerAt = 12uL)
         val page = listOf(record("m", 10uL), record("y", 12uL))
-
         assertEquals(ActiveCardReconciliation.CancelRead, reconcile("y", row, page))
         assertEquals(ActiveCardReconciliation.Keep, reconcile(null, row, page))
     }
@@ -256,7 +236,6 @@ class NotificationContentInvalidationTest {
     fun entryShowabilityRequiresAPresentUnreadUnhiddenRecord() {
         val row = readRow(markerId = "m", markerAt = 10uL, unread = 1uL, firstUnread = "u")
         val page = listOf(record("m", 10uL), record("u", 11uL), record("d", 12uL, deleted = true), record("h", 13uL))
-
         assertTrue(isNotificationEntryShowable("u", row, page, emptySet()))
         assertFalse(isNotificationEntryShowable("m", row, page, emptySet()))
         assertFalse(isNotificationEntryShowable("d", row, page, emptySet()))
@@ -269,7 +248,6 @@ class NotificationContentInvalidationTest {
     @Test
     fun removalWhileShownIsBoundedByTheCardsOldestEntry() {
         val page = listOf(record("old", 10uL, deleted = true).copy(receivedAt = 100uL))
-
         assertFalse(hasRemovalWhileShown(page, emptySet(), cardContentSinceMs = 400_000L))
         assertTrue(hasRemovalWhileShown(page, emptySet(), cardContentSinceMs = 120_000L))
         assertTrue(hasRemovalWhileShown(listOf(record("h", 10uL).copy(receivedAt = 500uL)), setOf("h"), 400_000L))
@@ -333,7 +311,6 @@ class NotificationContentInvalidationTest {
             ),
         )
 
-    /** One timeline row at [timelineAt]. */
     private fun record(
         id: String,
         timelineAt: ULong,

@@ -97,7 +97,6 @@ class ConversationEmojiArtworkTest {
                     resolveConversationEmojiArtwork(codes, emptyMap(), sources, deviceOffline = offlineNow, read = read)
                 }.exceptionOrNull()
             }
-
             val unresolved = UnknownHostException("Unable to resolve host")
             assertTrue(outcome(unresolved, offline = true) is EmojiArtworkConnectionLost)
             val closed = MarmotKitException.TransportClosed()

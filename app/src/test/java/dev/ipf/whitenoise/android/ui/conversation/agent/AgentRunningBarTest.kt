@@ -17,7 +17,6 @@ import org.junit.Test
 
 /** What the running bar surfaces, and that a secret answer is never echoed into history text. */
 class AgentRunningBarTest {
-    /** Only waiting approvals and questions count, in timeline order. */
     @Test
     fun waitingItemsKeepOnlyWaitingApprovalsAndQuestionsInOrder() {
         val items =
@@ -89,9 +88,7 @@ class AgentRunningBarTest {
         assertEquals(emptyList<String>(), waiting(emptyList()))
     }
 
-    /**
-     * The newest session's highest version supplies rights, even while a read still names an older session.
-     */
+    /** The newest session's highest version supplies rights, even while a read still names an older session. */
     @Test
     fun waitingForViewerUsesTheNewestSessionAndItsLatestVersion() {
         val items = listOf(item("a1", AgentItemState.Waiting, AgentItemBody.Approval(emptyList(), null)))
@@ -120,9 +117,7 @@ class AgentRunningBarTest {
         assertEquals(emptyList<String>(), waiting(listOf(session("s2", 1, nobody), session("s1", 5, null))))
     }
 
-    /**
-     * Review skips questions the card would refuse here: secret ones the roster refuses and ones answered by message.
-     */
+    /** Review skips questions the card would refuse: secret ones and ones answered by message. */
     @Test
     fun waitingForViewerSkipsQuestionsTheCardCannotAnswer() {
         val secret = AgentItemBody.Question(false, listOf(question("s", secret = true)), null)

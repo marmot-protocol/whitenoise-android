@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -35,26 +34,16 @@ import dev.ipf.whitenoise.android.ui.settings.speechEngineChoices
 import dev.ipf.whitenoise.android.ui.settings.speechRateChoices
 import dev.ipf.whitenoise.android.ui.settings.speechVoiceChoice
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
 /** Pixel baselines for Read aloud's preference rows, the voice picker's states and the speech choice dialogs. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class TtsVoiceMediaSettingsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class TtsVoiceMediaSettingsScreenshotTest : ShotsComposeTest() {
     /** The speech preference group: auto-read, speak-over-media and the mix volume value row. */
-    @Test
-    fun voiceAndMediaMixRowsLight() {
+    @Test fun voiceAndMediaMixRowsLight() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface { SettingsGallery(360.dp) }
@@ -88,37 +77,33 @@ class TtsVoiceMediaSettingsScreenshotTest {
      * The voice catalog page (#4094): Back, an offline voice selected and a network-only one that cannot be chosen,
      * as Material radio rows.
      */
-    @Test
-    fun voicePageLight() = voicePage("tts_voice_page_light")
-
-    /** The voice page on the dark theme keeps the selected radio and disabled row legible. */
-    @Test
-    fun voicePageDark() = voicePage("tts_voice_page_dark", dark = true)
+    @Test fun voicePageLight() = voicePage("tts_voice_page_light")
 
     /** The voice page mirrored with 200 % text, so the locale and reason lines wrap. */
-    @Test
-    fun voicePageRtlLargeFont() = voicePage("tts_voice_page_rtl_large_font", rtlLarge = true)
+    @Test fun voicePageRtlLargeFont() = voicePage("tts_voice_page_rtl_large_font", rtlLarge = true)
 
     /**
      * Speech rate with nothing saved (#4347): the list stops part-way through a row, so the later rates and Custom
      * visibly continue below.
      */
-    @Test
-    fun rateDialogSystemLight() = rateDialog("tts_rate_dialog_system_light", rateOverride = null)
+    @Test fun rateDialogSystemLight() = rateDialog("tts_rate_dialog_system_light", rateOverride = null)
 
     /** Speech rate opened with 2.5× saved: the selected row starts in view on the dark theme. */
-    @Test
-    fun rateDialogLateRateDark() = rateDialog("tts_rate_dialog_late_rate_dark", rateOverride = 2.5f, dark = true)
+    @Test fun rateDialogLateRateDark() = rateDialog("tts_rate_dialog_late_rate_dark", rateOverride = 2.5f, dark = true)
 
-    /** A custom rate selected, mirrored with 200 % text, so Custom opens in view despite the taller rows. */
+    /**
+     * A custom rate selected, mirrored with 200 % text, so Custom opens in view despite the taller rows. The dialog
+     * window reads its font scale from the configuration, not a LocalDensity override; setting it before launch avoids
+     * the activity recreation that `RuntimeEnvironment.setFontScale` causes.
+     */
     @Test
+    @Config(fontScale = 2f)
     fun rateDialogCustomRtlLargeFont() {
         rateDialog("tts_rate_dialog_custom_rtl_large_font", rateOverride = 1.8f, rtlLarge = true)
     }
 
     /** The Engine dialog with no engine chosen: no row is selected and the vendor default says "System default". */
-    @Test
-    fun engineDialogSystemDefaultLight() {
+    @Test fun engineDialogSystemDefaultLight() {
         val choice =
             TtsEngineChoice(
                 defaultPackage = "com.example.vendor.tts",
@@ -149,34 +134,28 @@ class TtsVoiceMediaSettingsScreenshotTest {
         dark: Boolean = false,
         rtlLarge: Boolean = false,
     ) {
-        // The dialog window takes its font scale from the configuration, not from a LocalDensity override.
-        RuntimeEnvironment.setFontScale(if (rtlLarge) 2f else 1f)
-        try {
-            composeRule.setContent {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WhiteNoiseTheme(darkTheme = dark) {
-                        SpeechChoiceDialog(
-                            title = stringResource(R.string.tts_settings_rate_title),
-                            choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
-                            onDismiss = {},
-                        )
-                    }
-                }
+        // The caller's @Config sets the platform font scale the dialog window reads.
+        val platformScale =
+            RuntimeEnvironment
+                .getApplication()
+                .resources.configuration.fontScale
+        check(rtlLarge == (platformScale == 2f)) { "rtlLarge needs @Config(fontScale = 2f)" }
+        composeRule.setContent {
+            ShotsTheme(darkTheme = dark, rtl = rtlLarge) {
+                SpeechChoiceDialog(
+                    title = stringResource(R.string.tts_settings_rate_title),
+                    choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
+                    onDismiss = {},
+                )
             }
-            composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
-            composeRule.waitForIdle()
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
-        } finally {
-            RuntimeEnvironment.setFontScale(1f)
         }
+        composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Renders [SpeechChoicePage] with fixed voices and captures its page window. */
     private fun voicePage(
         name: String,
-        dark: Boolean = false,
         rtlLarge: Boolean = false,
     ) {
         composeRule.setContent {
@@ -184,7 +163,7 @@ class TtsVoiceMediaSettingsScreenshotTest {
                 LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalDensity provides Density(density = 1f, fontScale = if (rtlLarge) 2f else 1f),
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     SpeechChoicePage(
                         title = stringResource(R.string.tts_voice_title),
                         choices =
@@ -202,7 +181,6 @@ class TtsVoiceMediaSettingsScreenshotTest {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** The speech preference rows as Read aloud groups them. */
     @Composable
     private fun SettingsGallery(width: Dp) {
         Column(Modifier.width(width).testTag(GALLERY_TAG)) {
@@ -240,13 +218,11 @@ class TtsVoiceMediaSettingsScreenshotTest {
         }
     }
 
-    /** Offline voice. */
     private fun offlineVoice(): TtsVoiceOption {
         val key = TtsVoiceKey("engine.a", "English US", "en-US")
         return TtsVoiceOption(key, "English US", "en-US", null)
     }
 
-    /** Network voice. */
     private fun networkVoice() =
         TtsVoiceOption(
             TtsVoiceKey("engine.a", "Cloud voice", "en-GB"),

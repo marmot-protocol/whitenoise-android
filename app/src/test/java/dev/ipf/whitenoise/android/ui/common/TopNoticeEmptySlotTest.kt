@@ -32,7 +32,6 @@ import org.robolectric.annotation.Config
 class TopNoticeEmptySlotTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Cancels a pending indefinite snackbar after each isolated host test. */
@@ -40,8 +39,7 @@ class TopNoticeEmptySlotTest {
     fun closeScope() = scope.cancel()
 
     /** A real slot claim leaves its empty caller alone, then follows live notice and owner changes. */
-    @Test
-    fun claimingAnEmptySlotDoesNotRecomposeItsCallerAndLaterNoticesStillMoveToTheNewestOwner() {
+    @Test fun claimingAnEmptySlotDoesNotRecomposeItsCallerAndLaterNoticesStillMoveToTheNewestOwner() {
         var notice by mutableStateOf<TransientNotice?>(null)
         val host = TopNoticeHost(SnackbarHostState(), notice = { notice })
         var presentations = 0
@@ -75,8 +73,7 @@ class TopNoticeEmptySlotTest {
     }
 
     /** The empty fast path must retain observation of a snackbar enqueued later. */
-    @Test
-    fun aSnackbarQueuedAfterTheEmptyClaimStillBecomesVisible() {
+    @Test fun aSnackbarQueuedAfterTheEmptyClaimStillBecomesVisible() {
         val snackbars = SnackbarHostState()
         val host = TopNoticeHost(snackbars, notice = { null })
         var presents = false

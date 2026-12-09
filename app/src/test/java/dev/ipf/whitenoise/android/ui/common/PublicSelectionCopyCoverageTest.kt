@@ -23,7 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.kotlinBlockFrom
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -61,23 +61,23 @@ class PublicSelectionCopyCoverageTest {
     }
 
     /** New selectable text must route its Copy through the shared copier; the listed counts predate this gate. */
-    @Test
-    fun everySelectionContainerCopiesThroughTheSharedCopier() {
+    @Test fun everySelectionContainerCopiesThroughTheSharedCopier() {
         val root = appModuleFile("src/main/java/dev/ipf/whitenoise/android")
         val unrouted =
             root
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .associate { file ->
-                    file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(file.readText())
+                .map { file -> file to file.readText() }
+                .filter { (_, text) -> "SelectionContainer" in text }
+                .associate { (file, text) ->
+                    file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(text)
                 }.filterValues { it > 0 }
                 .toSortedMap()
         assertEquals(UNROUTED_SELECTION_CONTAINERS, unrouted)
     }
 
     /** The gate counts a container as routed only when its nearest clipboard provider is the copier's. */
-    @Test
-    fun theGateUsesTheNearestClipboardProvider() {
+    @Test fun theGateUsesTheNearestClipboardProvider() {
         val routed = "CompositionLocalProvider(publicSelectionClipboard()) { SelectionContainer { Text(a) } }"
         val bound =
             "val copy = rememberExitOnCopyClipboard { }\n" +
@@ -116,9 +116,7 @@ class PublicSelectionCopyCoverageTest {
         val providers = PROVIDER_CALL.findAll(source).mapNotNull { clipboardProvider(source, it.range.last) }.toList()
         return SELECTION_CONTAINER_CALL.findAll(source).count { call ->
             val nearest =
-                providers
-                    .filter { (scope, _) -> call.range.first in scope }
-                    .maxByOrNull { (scope, _) -> scope.first }
+                providers.filter { (scope, _) -> call.range.first in scope }.maxByOrNull { (scope, _) -> scope.first }
             nearest?.second != true
         }
     }
@@ -163,19 +161,13 @@ class PublicSelectionCopyCoverageTest {
                 notice = { null },
                 present = { title, _ -> notices += title },
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalTextContextMenuToolbarProvider provides menu,
-                    LocalTopNoticeHost provides host,
-                ) {
-                    ErrorCallout(message = MESSAGE, report = null)
-                }
-            }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(
+                LocalTextContextMenuToolbarProvider provides menu,
+                LocalTopNoticeHost provides host,
+            ) { ErrorCallout(message = MESSAGE, report = null) }
         }
-
         composeRule.onNodeWithText(MESSAGE).performTouchInput { longClick() }
-        composeRule.waitUntil(5_000) { menu.dataProvider != null }
         composeRule.runOnIdle {
             checkNotNull(menu.dataProvider)
                 .data()
@@ -184,11 +176,8 @@ class PublicSelectionCopyCoverageTest {
                 .single { it.key == TextContextMenuKeys.CopyKey }
                 .onClick(MENU_SESSION)
         }
-        composeRule.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            clipboard.hasPrimaryClip()
-        }
         composeRule.runOnIdle {
+            shadowOf(Looper.getMainLooper()).idle()
             assertEquals(
                 MESSAGE,
                 clipboard.primaryClip

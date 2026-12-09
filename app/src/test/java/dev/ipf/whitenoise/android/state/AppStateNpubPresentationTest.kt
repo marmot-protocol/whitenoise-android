@@ -12,37 +12,20 @@ class AppStateNpubPresentationTest {
     @Test
     fun operationalNpubFallsBackToAccountHexWhenEncodingFails() {
         val resolved =
-            operationalNpub(
-                accountIdHex = ACCOUNT_HEX,
-                cachedNpub = null,
-                encode = { error("encoding failed") },
-            )
-
+            operationalNpub(accountIdHex = ACCOUNT_HEX, cachedNpub = null, encode = { error("encoding failed") })
         assertEquals(ACCOUNT_HEX, resolved)
     }
 
     @Test
     fun conversionFailureDoesNotReturnInputHex() {
-        val presented =
-            npubPresentation(
-                accountIdHex = ACCOUNT_HEX,
-                cachedNpub = null,
-                encode = { null },
-            )
-
+        val presented = npubPresentation(accountIdHex = ACCOUNT_HEX, cachedNpub = null, encode = { null })
         assertEquals("", presented)
         assertNotEquals(ACCOUNT_HEX, presented)
     }
 
     @Test
     fun conversionFailureWhenEncoderReturnsHexDoesNotReturnInputHex() {
-        val presented =
-            npubPresentation(
-                accountIdHex = ACCOUNT_HEX,
-                cachedNpub = null,
-                encode = { ACCOUNT_HEX },
-            )
-
+        val presented = npubPresentation(accountIdHex = ACCOUNT_HEX, cachedNpub = null, encode = { ACCOUNT_HEX })
         assertEquals("", presented)
         assertNotEquals(ACCOUNT_HEX, presented)
     }
@@ -50,12 +33,7 @@ class AppStateNpubPresentationTest {
     @Test
     fun invalidCachedValueDoesNotReturnInputHex() {
         val presented =
-            npubPresentation(
-                accountIdHex = ACCOUNT_HEX,
-                cachedNpub = ACCOUNT_HEX,
-                encode = { error("cached values must not invoke the encoder") },
-            )
-
+            npubPresentation(ACCOUNT_HEX, ACCOUNT_HEX, encode = { error("cached values must not invoke the encoder") })
         assertEquals("", presented)
         assertNotEquals(ACCOUNT_HEX, presented)
     }
@@ -69,7 +47,6 @@ class AppStateNpubPresentationTest {
                 resolvedAccountIdHex = ACCOUNT_HEX,
                 npubForDisplay = { error("must not run when reference is already canonical") },
             )
-
         assertEquals(CANONICAL_NPUB, presented)
     }
 
@@ -77,14 +54,12 @@ class AppStateNpubPresentationTest {
     @Test
     fun presentationFromAnUppercaseReferenceUsesItsCanonicalLowercase() {
         val upper = UPPER_KEY.uppercase(Locale.ROOT)
-
         val presented =
             presentationNpubFromReference(
                 reference = upper,
                 resolvedAccountIdHex = null,
                 npubForDisplay = { error("must not run for a key reference") },
             )
-
         assertEquals(UPPER_KEY, presented)
         assertTrue(isCanonicalNpub(presented))
     }
@@ -93,20 +68,13 @@ class AppStateNpubPresentationTest {
     @Test
     fun presentationKeepsAMixedCaseReferenceAsWritten() {
         val mixed = "NPUB1" + UPPER_KEY.drop(5)
-
         assertEquals(mixed, presentationNpubFromReference(mixed, null) { "" })
         assertFalse(isCanonicalNpub(mixed))
     }
 
     @Test
     fun presentationFromOperationalHexFallbackDoesNotReturnHex() {
-        val presented =
-            presentationNpubFromReference(
-                reference = ACCOUNT_HEX,
-                resolvedAccountIdHex = ACCOUNT_HEX,
-                npubForDisplay = { "" },
-            )
-
+        val presented = presentationNpubFromReference(ACCOUNT_HEX, ACCOUNT_HEX, npubForDisplay = { "" })
         assertEquals("", presented)
         assertNotEquals(ACCOUNT_HEX, presented)
     }
@@ -114,13 +82,7 @@ class AppStateNpubPresentationTest {
     /** A raw-hex reference derives its npub through the display boundary. */
     @Test
     fun presentationFromOperationalHexFallbackUsesDisplayBoundary() {
-        val presented =
-            presentationNpubFromReference(
-                reference = ACCOUNT_HEX,
-                resolvedAccountIdHex = ACCOUNT_HEX,
-                npubForDisplay = { CANONICAL_NPUB },
-            )
-
+        val presented = presentationNpubFromReference(ACCOUNT_HEX, ACCOUNT_HEX, npubForDisplay = { CANONICAL_NPUB })
         assertEquals(CANONICAL_NPUB, presented)
     }
 

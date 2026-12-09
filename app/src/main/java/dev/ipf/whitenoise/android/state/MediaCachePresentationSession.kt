@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -93,8 +94,8 @@ internal suspend fun WhiteNoiseAppState.readRetainedAttachmentBytes(
 ): ByteArray? = useRetainedAttachment(accountRef, open) { plaintext -> plaintext.readWithin(maxBytes) }
 
 /**
- * Hands the plaintext [open] returns to [block], closes it, a lease deleting its file, and returns the result only
- * while [accountRef] and the media session epoch are still the live ones.
+ * Hands the plaintext [open] returns to [block], closes it off the main thread, a lease deleting its file, and returns
+ * the result only while [accountRef] and the media session epoch are still the live ones.
  *
  * A controller's bound account never changes after it is created, so it cannot detect a switch. The live active
  * account and the epoch are read on Main both before the open starts and after [block] returns.
@@ -109,7 +110,7 @@ internal suspend fun <T : Any> WhiteNoiseAppState.useRetainedAttachment(
             MediaCachePresentationSession(accountRef, mediaUploadSessionEpoch())
         }
     if (!withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) }) return null
-    val result = open()?.use { plaintext -> block(plaintext) }
+    val result = open()?.useClosingOffMain { plaintext -> block(plaintext) }
     return result?.takeIf { withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) } }
 }
 

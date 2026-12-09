@@ -38,6 +38,53 @@ class OutgoingDraftRegistryTest {
         assertEquals(listOf(sent), retired)
     }
 
+    /** Signing an account out drops only its conversations, and the ones that remain keep their drafts. */
+    @Test
+    fun forgettingAnAccountDropsOnlyItsConversations() {
+        val kept = registry.domain("other-account", GROUP, "slot-a")
+        registry.domain(ACCOUNT, GROUP, "slot-a")
+        registry.domain(ACCOUNT, "other-group", "slot-a")
+        assertEquals(3, registry.conversationCount)
+
+        registry.forgetAccount(ACCOUNT)
+
+        assertEquals(1, registry.conversationCount)
+        assertEquals(kept, registry.domain("other-account", GROUP, "slot-b"))
+        assertEquals(1, registry.conversationCount)
+    }
+
+    /** Leaving a chat drops its drafts, unless one of its sends still runs; other chats keep theirs. */
+    @Test
+    fun forgettingAConversationWaitsForItsRunningSends() {
+        val kept = registry.domain(ACCOUNT, "other-group", "slot-a")
+        val sent = registry.domain(ACCOUNT, GROUP, "slot-a")
+        val send = registry.beginSend(ACCOUNT, GROUP, listOf("slot-a"))
+
+        registry.forgetConversation(ACCOUNT, GROUP)
+        assertEquals(2, registry.conversationCount)
+        assertEquals(sent, registry.domain(ACCOUNT, GROUP, "slot-a"))
+
+        registry.endSend(send)
+        registry.forgetConversation(ACCOUNT, GROUP)
+        assertEquals(1, registry.conversationCount)
+        assertEquals(kept, registry.domain(ACCOUNT, "other-group", "slot-a"))
+        registry.forgetConversation(ACCOUNT, "never-picked")
+        assertEquals(1, registry.conversationCount)
+    }
+
+    /** A forgotten conversation retires its composer's draft, and its emptied composer does not bring it back. */
+    @Test
+    fun aForgottenConversationRetiresItsDraftsAndStaysGone() {
+        val staged = registry.domain(ACCOUNT, GROUP, "slot-a")
+        registry.retain(ACCOUNT, GROUP, setOf("slot-a"))
+
+        registry.forgetConversation(ACCOUNT, GROUP)
+        assertEquals(listOf(staged), retired)
+        registry.retain(ACCOUNT, GROUP, emptySet())
+        assertEquals(0, registry.conversationCount)
+        assertNotEquals(staged, registry.domain(ACCOUNT, GROUP, "slot-a"))
+    }
+
     private companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"

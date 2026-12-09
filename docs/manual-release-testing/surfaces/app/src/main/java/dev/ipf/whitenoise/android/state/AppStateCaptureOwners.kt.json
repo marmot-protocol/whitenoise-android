@@ -56,9 +56,17 @@
       {
         "surface": "Confirmed chat removal stops capture and retires its draft across rejoin and restart",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateCaptureOwners.kt",
-        "anchor": "voiceDraftEvictions.stage(key, confirmed = true)",
+        "anchor": "voiceDraftEvictions.stageRequest(key, confirmed = true)",
         "test_ids": [
           "MED-061"
+        ]
+      },
+      {
+        "surface": "Leaving or losing a chat forgets its idle outgoing media drafts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateCaptureOwners.kt",
+        "anchor": "outgoingDrafts.forgetConversation(account, groupIdHex)",
+        "test_ids": [
+          "SYS-017"
         ]
       }
     ]

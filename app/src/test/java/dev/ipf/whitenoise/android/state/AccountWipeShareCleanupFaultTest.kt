@@ -25,7 +25,7 @@ import java.io.File
  * never deletes an original another account's shelf or a pending share request still holds.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountWipeShareCleanupFaultTest {
     @get:Rule
     val temporary = TemporaryFolder()
@@ -41,12 +41,10 @@ class AccountWipeShareCleanupFaultTest {
             val uri = staged(faulty, WIPED_SHARE_ACCOUNT)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(cleanup))
-
             assertFailed(state.wipeShares(faulty))
             assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
             assertNull("an unshared original is still deleted", faulty.resolve(uri))
             assertTrue(leases(root).isNotEmpty())
-
             val healthy = shareFiles(root)
             assertNull(state.wipeShares(healthy))
             assertTrue(state.accountWipeCleanupJournal().pending().isEmpty())
@@ -62,13 +60,11 @@ class AccountWipeShareCleanupFaultTest {
             val uri = staged(faulty, WIPED_SHARE_ACCOUNT)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(cleanup))
-
             assertFailed(state.wipeShares(faulty))
             assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
             assertNotNull(faulty.resolve(uri))
             val id = checkNotNull(uri.lastPathSegment)
             assertTrue("the lease keeps naming the undeleted original", leases(root).any { id in it.readText() })
-
             val healthy = shareFiles(root)
             assertNull(state.wipeShares(healthy))
             assertNull(healthy.resolve(uri))
@@ -85,13 +81,11 @@ class AccountWipeShareCleanupFaultTest {
             val metadata = File(root, "${checkNotNull(uri.lastPathSegment)}.json")
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(cleanup))
-
             assertFailed(state.wipeShares(faulty))
             assertNull("the original is already gone", faulty.resolve(uri))
             assertTrue(metadata.isFile)
             assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
             assertTrue("the lease keeps naming the share", leases(root).isNotEmpty())
-
             assertNull(state.wipeShares(shareFiles(root)))
             assertFalse(metadata.exists())
             assertTrue(leases(root).isEmpty())
@@ -108,12 +102,10 @@ class AccountWipeShareCleanupFaultTest {
             val damaged = File(root, "send-damaged.lease").apply { writeText("{not json") }
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(cleanup))
-
             assertFailed(state.wipeShares(files))
             assertNotNull(files.resolve(uri))
             assertEquals(listOf(uri), files.leases.loadShelf(WIPED_SHARE_ACCOUNT, GROUP))
             assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
-
             assertTrue(damaged.delete())
             assertNull(state.wipeShares(files))
             assertNull(files.resolve(uri))
@@ -127,10 +119,8 @@ class AccountWipeShareCleanupFaultTest {
             val notADirectory = temporary.newFile("shares")
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(cleanup))
-
             assertFailed(state.wipeShares(shareFiles(notADirectory)))
             assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
-
             assertTrue(notADirectory.delete())
             assertNull("a missing directory holds nothing", state.wipeShares(shareFiles(notADirectory)))
             assertTrue(state.accountWipeCleanupJournal().pending().isEmpty())
@@ -149,7 +139,6 @@ class AccountWipeShareCleanupFaultTest {
             files.leases.holdRequest("pending-request", listOf(requested))
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(cleanup))
-
             assertNull(state.wipeShares(files))
             assertTrue(files.leases.loadShelf(WIPED_SHARE_ACCOUNT, GROUP).isEmpty())
             assertEquals(listOf(shelved), files.leases.loadShelf(SURVIVING_SHARE_ACCOUNT, GROUP))

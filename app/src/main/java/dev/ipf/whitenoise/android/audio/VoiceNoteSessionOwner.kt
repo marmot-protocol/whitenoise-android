@@ -69,7 +69,10 @@ internal class VoiceNoteSessionOwner(
     private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
 
     /** Accounts whose purge has begun: no recovery or recording starts in their chats until it ends. */
-    private val purgingAccounts = mutableSetOf<String>()
+    private val purgingAccounts = mutableListOf<String>()
+
+    /** Removed chats whose directory a worker is deleting, once per running removal; the same rule applies. */
+    private val purgingChats = mutableListOf<VoiceNoteKey>()
 
     /** Chat directories holding an earlier process's draft; null until the current index load publishes. */
     private var persisted by mutableStateOf<Set<String>?>(null)
@@ -158,8 +161,8 @@ internal class VoiceNoteSessionOwner(
 
     /**
      * Whether eviction readback could close capture or clear a saved take for the exact chat. Until the draft index
-     * loads, and while the chat's own recovery runs, an earlier process's draft is unknown rather than absent, so the
-     * readback still runs.
+     * loads, and while the chat's own recovery runs, an earlier process's draft is unknown and still needs readback.
+     * During a purge the purge owner handles that take.
      */
     fun hasCaptureOrDraft(key: VoiceNoteKey): Boolean {
         val recorder = controllers[key]
@@ -199,6 +202,7 @@ internal class VoiceNoteSessionOwner(
     ): Boolean {
         if (drafts[key]?.file != file || !store.delete(key, file)) return false
         drafts.remove(key)
+        restoredFiles.remove(key)
         return true
     }
 
@@ -209,6 +213,7 @@ internal class VoiceNoteSessionOwner(
     ): Boolean {
         if (drafts[key]?.file != file || !store.consumeAccepted(key, file)) return false
         drafts.remove(key)
+        restoredFiles.remove(key)
         return true
     }
 
@@ -226,7 +231,8 @@ internal class VoiceNoteSessionOwner(
     /**
      * Deletes only this account's saved takes after it has been removed and reports whether they are gone. A recovery
      * can rename an index after a delete has listed its directory, so the delete first waits for the account's running
-     * recoveries, and no new one starts until it ends.
+     * recoveries, and no new one starts until it ends. The in-memory takes are cleared before the first suspension and
+     * the files are deleted on [io].
      */
     suspend fun purgeAccountDrafts(accountRef: String): Boolean {
         purgingAccounts += accountRef
@@ -234,31 +240,44 @@ internal class VoiceNoteSessionOwner(
             val recovering = recoveries.filterKeys { it.accountRef == accountRef }
             recovering.keys.forEach(::supersedeRecovery)
             restoredFiles.keys.removeAll { it.accountRef == accountRef }
+            forgetAccountSessions(accountRef)
             drafts.keys.removeAll { it.accountRef == accountRef }
             lost.removeAll { it.accountRef == accountRef }
+            invalidateDraftIndex()
             recovering.values.forEach { it.job.join() }
-            return store.purgeAccount(accountRef).also { reloadDraftIndex() }
+            return withContext(io) { store.purgeAccount(accountRef) }
         } finally {
             purgingAccounts -= accountRef
+            reloadDraftIndex()
         }
     }
 
-    /** Revokes capture immediately and lets confirmed removal journal its work before deleting files. */
-    fun onTargetRemoved(
+    /**
+     * Revokes capture and clears the chat's takes before the first suspension, then hands the delete of the chat's
+     * files to [purge], which lets confirmed removal journal its work first and runs the delete on [io].
+     */
+    suspend fun onTargetRemoved(
         accountRef: String,
         groupIdHex: String,
-        beforePurge: () -> Unit = {},
+        purge: suspend (deleteDraft: () -> Boolean) -> Boolean = { withContext(io) { it() } },
     ): Boolean {
         val key = VoiceNoteKey(accountRef, groupIdHex)
         if (key in permissionRequests) bindingVersions[key] = bindingVersion(key) + 1
         forget(key)
         supersedeRecovery(key)
         restoredFiles.remove(key)
+        chatNames.remove(key)
         drafts.remove(key)
         lost.remove(key)
         recovered.add(key)
-        beforePurge()
-        return store.purge(key).also { reloadDraftIndex() }
+        invalidateDraftIndex()
+        purgingChats += key
+        try {
+            return purge { store.purge(key) }
+        } finally {
+            purgingChats.remove(key)
+            reloadDraftIndex()
+        }
     }
 
     fun foregroundRecorder(token: String): VoiceRecordingController? {
@@ -282,12 +301,13 @@ internal class VoiceNoteSessionOwner(
     /**
      * A draft left by an earlier process for a chat whose recovery has not published; the chat restores it when it
      * binds. Null while the index loads, and while the chat's recovery runs unless the index lists it: callers never
-     * read the store for it.
+     * read the store for it. An active purge owns the take and keeps it unavailable.
      */
     private fun persistedDraft(key: VoiceNoteKey): Boolean? {
         val names = persisted
         val recovering = key in recoveries
         return when {
+            isPurging(key) -> false
             key in recovered && !recovering -> false
             names == null -> null
             chatNames.getOrPut(key) { store.chatName(key) } in names -> true
@@ -296,16 +316,25 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
+    private fun isPurging(key: VoiceNoteKey): Boolean = key.accountRef in purgingAccounts || key in purgingChats
+
+    /** Drops the published index and any walk in flight, which may list directories a purge is about to delete. */
+    private fun invalidateDraftIndex() {
+        persisted = null
+        indexLoad?.cancel()
+    }
+
     /**
      * Forgets the index and walks the store again off the main thread. A purge cancels the walk it may have
      * overtaken, and a cancelled `withContext` never returns its result, so only a walk started after the latest
      * purge publishes. A restored eviction isolates its directory and lifts its fence without telling this owner, so
      * a walk that overlapped an isolation is run again. The eviction fence is main-thread state, so it filters the
-     * walked chats back on the main thread, as it stands when the index publishes.
+     * walked chats back on the main thread, as it stands when the index publishes. While any purge runs the index
+     * stays empty, and the last purge to end walks again.
      */
     private fun reloadDraftIndex() {
-        persisted = null
-        indexLoad?.cancel()
+        invalidateDraftIndex()
+        if (purgingAccounts.isNotEmpty() || purgingChats.isNotEmpty()) return
         indexLoad =
             scope.launch {
                 var walked: Set<String>
@@ -315,6 +344,16 @@ internal class VoiceNoteSessionOwner(
                 } while (store.isolations != isolations)
                 persisted = store.withoutFenced(walked)
             }
+    }
+
+    /** Chats whose per-session bookkeeping this owner still holds, for the retention tests. */
+    internal fun retainedEntries(): Int = recovered.size + chatNames.size + restoredFiles.size + bindingVersions.size
+
+    /** A purged account has no chats left to present, so its per-chat session bookkeeping goes with its drafts. */
+    private fun forgetAccountSessions(accountRef: String) {
+        recovered.removeAll { it.accountRef == accountRef }
+        chatNames.keys.removeAll { it.accountRef == accountRef }
+        bindingVersions.keys.removeAll { it.accountRef == accountRef }
     }
 
     private fun forget(key: VoiceNoteKey) {
@@ -330,7 +369,7 @@ internal class VoiceNoteSessionOwner(
      * in the chat's directory.
      */
     private fun recover(key: VoiceNoteKey) {
-        if (!store.canRecord(key) || key.accountRef in purgingAccounts) return
+        if (!store.canRecord(key) || isPurging(key)) return
         val pending = PendingRecovery()
         recoveries[key] = pending
         pending.job =
@@ -392,10 +431,11 @@ internal class VoiceNoteSessionOwner(
     /**
      * Waits for the chat's recovery, which deletes unfinished recorder files, and for the user to send or discard the
      * take it restored, then honors the visible chat's send gate before requesting permission or opening a new file.
-     * An account whose drafts are being purged cannot start a take, since the purge is about to delete its directory.
+     * A chat or account whose drafts are being purged cannot start a take, since the purge is about to delete its
+     * directory.
      */
     private fun prepareRecording(key: VoiceNoteKey): Boolean =
-        key.accountRef !in purgingAccounts &&
+        !isPurging(key) &&
             key !in recoveries &&
             !restoredTakeWaits(key) &&
             store.canRecord(key) &&

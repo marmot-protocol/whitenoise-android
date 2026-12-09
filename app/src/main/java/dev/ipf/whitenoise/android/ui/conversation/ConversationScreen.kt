@@ -88,7 +88,6 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.common.loadFailurePlacement
@@ -113,10 +112,10 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFall
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
+import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageScaffold
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
-import dev.ipf.whitenoise.android.ui.conversation.messages.actionMenuBackdropBlur
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
@@ -137,6 +136,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
+import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
@@ -149,11 +149,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-
-// One combined limit for every composer intake path, media and documents together (#2576). Sends are
-// split into bounded chunks, so the count no longer bounds a single message's payload.
-// A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
-internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
 /** Renders one account-owned conversation and coordinates its route-stable presentation. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -231,6 +226,8 @@ internal fun ConversationScreen(
     }
     productObservationEffect()
     WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)
+    // Above the lock return: App Lock must not drop the staged recipients a failed invitation retries with.
+    val addMemberDraft = rememberGroupAddMemberDraft(controller, appState.activeAccountRef)
     // Protected windows and decorative pixels must disappear in the lock-producing frame.
     if (appState.appLock.screenVisible) return
     conversationImagePriorityEffect(controller)
@@ -463,8 +460,7 @@ internal fun ConversationScreen(
     // keyboard resizes the viewport, with no compensating scroll writes. The
     // chronological list stays authoritative everywhere else, so this is a view
     // over it rather than a second copy.
-    val renderedTimelineNewestFirst =
-        remember(renderedTimeline) { renderedTimeline.asReversed() }
+    val renderedTimelineNewestFirst = remember(renderedTimeline) { renderedTimeline.asReversed() }
     val scrollIndicatorKeys =
         remember(renderedTimelineNewestFirst) { renderedTimelineNewestFirst.map { it.presentationId } }
     val navigationState =
@@ -1515,8 +1511,7 @@ internal fun ConversationScreen(
         ) {
             snapshotFlow { controller.isLoading || controller.isLoadingPage }.first { !it }
             val hasEstablishedInitialPosition = initialTimelineAnchored || scrollRestore != null
-            val timelineCannotBackfill =
-                !navigationState.initialTimelineLoadStarted || controller.inviteBlocksHistory
+            val timelineCannotBackfill = !navigationState.initialTimelineLoadStarted || controller.inviteBlocksHistory
             if (hasEstablishedInitialPosition || timelineCannotBackfill || renderedTimeline.isNotEmpty()) {
                 if (renderedTimeline.isNotEmpty() || controller.inviteBlocksHistory) {
                     navigationState.initialTimelineBackfillNoProgress = false
@@ -2219,6 +2214,7 @@ internal fun ConversationScreen(
                     activityTitle = agentActivity.entryLabel(),
                     onStartGroupWithPeer = onStartGroupWithPeer,
                     onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
+                    addMemberDraft = addMemberDraft,
                 )
             ConversationSettingsRoute.Composer -> {
                 BackHandler { showComposerSettings = false }
@@ -2620,11 +2616,10 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
     ComposerSendMotionHost(composerSendMotion, surfaceMotionEnabled, settingsMotion) {
-        WhiteNoiseScaffold(
+        FocusedMessageScaffold(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .actionMenuBackdropBlur { openActionMenuIdState.value != null }
                     .then(
                         if (presentedImeBottom != null) {
                             Modifier

@@ -6,18 +6,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
-/**
- * A collection resumed after a restart drafts its items under its own picks (#3373), so it never shares or ends the
- * composer's draft, even when the composer holds the same document.
- */
+/** A resumed collection drafts under its own picks (#3373), never sharing or ending the composer's draft. */
 class ResumedCollectionDraftTest {
     private val retired = mutableListOf<MediaTrustDomain>()
     private val registry = OutgoingDraftRegistry { retired += it }
 
-    /**
-     * The same document staged in a populated composer and in a resumed collection, each beside another pick, decodes
-     * in two separate domains, and the composer's draft goes on unchanged for its later picks.
-     */
+    /** One document in the composer and a resumed collection decodes in two domains; the composer draft continues. */
     @Test
     fun aResumedCollectionNeverSharesOrEndsTheComposersDraft() {
         registry.retain(ACCOUNT, GROUP, setOf(DOCUMENT, "composer-photo"))

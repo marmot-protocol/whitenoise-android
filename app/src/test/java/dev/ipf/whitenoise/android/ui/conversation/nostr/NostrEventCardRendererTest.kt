@@ -240,7 +240,6 @@ class NostrEventCardRendererTest {
         assertEquals("b".repeat(419) + emoji, boundedExcerpt)
     }
 
-    /** Video playback accepts only public HTTPS URLs on the default port without credentials. */
     @Test
     fun videoPlaybackUrlAcceptsOnlyPublicDefaultPortHttps() {
         assertEquals("https://cdn.example/video.mp4", safeNostrMediaUrl(" https://cdn.example/video.mp4 "))

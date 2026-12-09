@@ -34,6 +34,11 @@ import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import java.util.concurrent.atomic.AtomicReference
 
+// One combined limit for every composer intake path, media and documents together (#2576). Sends are
+// split into bounded chunks, so the count no longer bounds a single message's payload.
+// A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
+internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
+
 /** What a conversation's staged attachments need from the screen that hosts them. */
 internal data class StagedAttachmentOwner(
     val appState: WhiteNoiseAppState,

@@ -19,8 +19,7 @@ import javax.imageio.ImageIO
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class BuiltinEmojiArtworkRegionTest {
-    @Test
-    fun everyBuiltinCropIsTheTightSquareAroundItsArtwork() {
+    @Test fun everyBuiltinCropIsTheTightSquareAroundItsArtwork() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (shortcode in EmojiShortcodes.builtins) {
             val drawable = checkNotNull(EmojiShortcodes.builtinDrawable(shortcode))

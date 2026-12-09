@@ -5,15 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,7 +18,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -31,29 +27,22 @@ import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The slash-command list (#4462) and the Agent commands shortcut (#4463) in the production composer. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class AgentCommandSuggestionsScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var observed = TextFieldValue()
 
     /** Typing `/` lists the agent's commands, and a pick replaces the slash with the command. */
-    @Test
-    fun listLight() {
+    @Test fun listLight() {
         render(listOf(claude))
         type("/")
         capture("list_light")
@@ -61,8 +50,7 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** At 200% text, two-line descriptions and argument hints stay readable in the list. */
-    @Test
-    fun listLargeFontLight() {
+    @Test fun listLargeFontLight() {
         render(listOf(claude), fontScale = 2f)
         type("/")
         capture("list_large_font")
@@ -70,8 +58,7 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** Typed text filters the list, and a contains-match can still be picked. */
-    @Test
-    fun listFilteredDark() {
+    @Test fun listFilteredDark() {
         render(listOf(claude), dark = true)
         type("/co")
         composeRule.onNodeWithTag("composer.agent_command.model").assertDoesNotExist()
@@ -80,8 +67,7 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** Several agents in a group: rows grouped by agent, and a pick also mentions that agent. */
-    @Test
-    fun groupedRtl() {
+    @Test fun groupedRtl() {
         render(listOf(claude, codex), rtl = true, mentions = true)
         type("/")
         composeRule.onNodeWithText("Claude").assertIsDisplayed()
@@ -92,8 +78,7 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** Without agent commands `/` stays plain text and the shortcut is hidden. */
-    @Test
-    fun withoutAgentsSlashStaysLiteral() {
+    @Test fun withoutAgentsSlashStaysLiteral() {
         render(emptyList(), toolbar = withCommands)
         type("/")
         composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
@@ -101,8 +86,7 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** On an empty draft the shortcut types `/` and opens the list. */
-    @Test
-    fun toolbarShortcutInAgentChatLight() {
+    @Test fun toolbarShortcutInAgentChatLight() {
         render(listOf(claude), toolbar = withCommands)
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertIsDisplayed()
         capture("toolbar_light")
@@ -113,8 +97,7 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** Over existing text the shortcut opens the full list without editing, and the pick goes in front. */
-    @Test
-    fun toolbarShortcutOverDraftDark() {
+    @Test fun toolbarShortcutOverDraftDark() {
         render(listOf(claude), toolbar = withCommands, dark = true, draft = "keep it short")
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
         composeRule.waitForIdle()
@@ -124,14 +107,11 @@ class AgentCommandSuggestionsScreenshotTest {
     }
 
     /** The toolbar editor offers the Agent commands row in light theme. */
-    @Test
-    fun editorRowLight() = captureEditor("editor_light", dark = false)
+    @Test fun editorRowLight() = captureEditor("editor_light", dark = false)
 
     /** The toolbar editor offers the Agent commands row in dark theme. */
-    @Test
-    fun editorRowDark() = captureEditor("editor_dark", dark = true)
+    @Test fun editorRowDark() = captureEditor("editor_dark", dark = true)
 
-    /** Renders the toolbar editor with the shortcut on, scrolls to its Agent commands row and captures the editor. */
     private fun captureEditor(
         name: String,
         dark: Boolean,
@@ -155,7 +135,6 @@ class AgentCommandSuggestionsScreenshotTest {
         capture(name)
     }
 
-    /** Focuses the composer field and types [text]. */
     private fun type(text: String) {
         composeRule.onNode(hasSetTextAction()).performClick().performTextInput(text)
         composeRule.waitForIdle()
@@ -175,7 +154,6 @@ class AgentCommandSuggestionsScreenshotTest {
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
     }
 
-    /** Records the tagged snapshot box as the baseline `composer_agent_commands_[name].png`. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_agent_commands_$name.png")
     }
@@ -202,27 +180,23 @@ class AgentCommandSuggestionsScreenshotTest {
                 emptyAppState()
             }
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                    Surface(Modifier.width(360.dp).height(480.dp)) {
-                        Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
-                            ComposerBar(
-                                appState = appState,
-                                replyingTo = null,
-                                messageTextCopy = MessageTextCopy.Default,
-                                onCancelReply = {},
-                                onSend = { _, _ -> },
-                                onPickFromGallery = {},
-                                onPickDocument = {},
-                                initialDraft = observed,
-                                onDraftChange = { value, _ -> observed = value },
-                                mentionCandidates = if (mentions) members else emptyList(),
-                                mentionPickerEnabled = mentions,
-                                agentCommands = commands,
-                            )
-                        }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+                Surface(Modifier.width(360.dp).height(480.dp)) {
+                    Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
+                        ComposerBar(
+                            appState = appState,
+                            replyingTo = null,
+                            messageTextCopy = MessageTextCopy.Default,
+                            onCancelReply = {},
+                            onSend = { _, _ -> },
+                            onPickFromGallery = {},
+                            onPickDocument = {},
+                            initialDraft = observed,
+                            onDraftChange = { value, _ -> observed = value },
+                            mentionCandidates = if (mentions) members else emptyList(),
+                            mentionPickerEnabled = mentions,
+                            agentCommands = commands,
+                        )
                     }
                 }
             }

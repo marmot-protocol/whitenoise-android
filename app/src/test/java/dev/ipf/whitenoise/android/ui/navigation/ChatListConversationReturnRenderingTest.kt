@@ -77,14 +77,13 @@ import kotlin.coroutines.startCoroutine
 /** Layout control through the production Back route; pixel/alpha visibility requires separate qualification. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListConversationReturnRenderingTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     /** A coherent hidden promotion retains every row in the returning layout and settles at native order. */
-    @Test
-    fun returningAfterHiddenPromotionKeepsEveryRetainedRowInTheLayout() {
+    @Test fun returningAfterHiddenPromotionKeepsEveryRetainedRowInTheLayout() {
         val fixture = ReturnFixture()
         val mounted = mutableStateOf(true)
         val holder = MainShellStateHolder(fixture.appState, SavedStateHandle())
@@ -93,16 +92,13 @@ class ChatListConversationReturnRenderingTest {
         fixture.appState.setAppInForeground(true)
         composeRule.setContent {
             if (mounted.value) {
-                WhiteNoiseTheme {
-                    MainShell(appState = fixture.appState, stateHolder = holder)
-                }
+                WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = holder) }
             }
         }
         try {
             awaitCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
             // The first live head closes row input during its bounded placement transition.
             composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").assertIsDisplayed().performClick()
             awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
             // Wait for the outgoing list slot to leave composition before mutating the hidden projection.
@@ -114,7 +110,6 @@ class ChatListConversationReturnRenderingTest {
                 controller.chatRows.firstOrNull { it.groupIdHex == promoted.groupIdHex }?.activitySortAt == 100uL
             }
             assertEquals(fixture.rows.map { it.groupIdHex }, controller.items.map { it.id })
-
             composeRule.mainClock.autoAdvance = false
             composeRule.onNodeWithContentDescription("Back").performClick()
             val returnFrames = mutableListOf<Map<String, Rect>>()
@@ -123,7 +118,6 @@ class ChatListConversationReturnRenderingTest {
                 composeRule.runOnIdle { }
                 if (frame >= 14) returnFrames += rowBounds(fixture.rows)
             }
-
             val expected = listOf(promoted.groupIdHex) + fixture.rows.dropLast(1).map { it.groupIdHex }
             assertTrue("the actual return route must have drawn", returnFrames.isNotEmpty())
             assertEquals(expected, controller.items.map { it.id })
@@ -147,8 +141,7 @@ class ChatListConversationReturnRenderingTest {
     }
 
     /** The actual shell must retain the view choice after disposing the outgoing ChatsScreen. */
-    @Test
-    fun unreadFilterSurvivesConversationBackUntilShowAll() {
+    @Test fun unreadFilterSurvivesConversationBackUntilShowAll() {
         val fixture = ReturnFixture(unreadTarget = true)
         withMountedUnreadShell(fixture) { holder ->
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
@@ -159,7 +152,6 @@ class ChatListConversationReturnRenderingTest {
             composeRule.mainClock.advanceTimeBy(
                 maxOf(CHAT_LIST_HEAD_INPUT_GATE_MILLIS, CHAT_LIST_ROW_PLACEMENT_MILLIS.toLong()) + 16L,
             )
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").assertIsDisplayed().performClick()
             awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
             composeRule.mainClock.advanceTimeBy(1_000)
@@ -168,7 +160,6 @@ class ChatListConversationReturnRenderingTest {
             composeRule.onNodeWithContentDescription("Back").performClick()
             awaitCondition { holder.selectedChat.value == null && fixture.unreadSnapshotReads.get() > readsBeforeBack }
             composeRule.mainClock.advanceTimeBy(1_000)
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chats.unread_filter").assertTextContains("Filtered by unread")
             composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").assertDoesNotExist()
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
@@ -178,8 +169,7 @@ class ChatListConversationReturnRenderingTest {
     }
 
     /** A new folder or account cannot inherit the old view choice, including a return to that account. */
-    @Test
-    fun unreadFilterClearsOnFolderAndAccountChanges() {
+    @Test fun unreadFilterClearsOnFolderAndAccountChanges() {
         val fixture = ReturnFixture(unreadTarget = true)
         val folder =
             checkNotNull(
@@ -207,7 +197,6 @@ class ChatListConversationReturnRenderingTest {
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
             composeRule.onNodeWithTag("chats.unread_filter").assertTextContains("Filtered by unread")
             composeRule.runOnIdle { replaceUnreadAccount(fixture.appState, "other-unread-account") }
-            composeRule.waitForIdle()
             composeRule.runOnIdle { replaceUnreadAccount(fixture.appState, ConversationTimelineTestIds.ACCOUNT_REF) }
             composeRule.waitForIdle()
             composeRule.mainClock.advanceTimeBy(1_000)
@@ -276,10 +265,7 @@ class ChatListConversationReturnRenderingTest {
         val mounted = mutableStateOf(true)
         val holder = MainShellStateHolder(fixture.appState, SavedStateHandle())
         val controller =
-            holder.chatsController(
-                ConversationTimelineTestIds.ACCOUNT_REF,
-                fixture.appState.runtimeGeneration,
-            )
+            holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, fixture.appState.runtimeGeneration)
         fixture.appState.setAppInForeground(true)
         composeRule.setContent {
             if (mounted.value) {
@@ -413,10 +399,7 @@ internal class ReturnFixture(
             )
         }
     val appState: WhiteNoiseAppState =
-        conversationTimelineTestAppState(
-            liveSubscriptions,
-            additionalAccounts = additionalAccounts,
-        ).also { state ->
+        conversationTimelineTestAppState(liveSubscriptions, additionalAccounts = additionalAccounts).also { state ->
             WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }.set(
                 state,
                 AppMarmotRuntime(rootPath = "test", marmot = runtime()),
@@ -575,11 +558,7 @@ internal class ReturnWindow(
                     presented.copy(
                         avatarAsset = asset,
                         presentation =
-                            presented.presentation.copy(
-                                avatar = avatar,
-                                avatarSource = source,
-                                peerId = peerId,
-                            ),
+                            presented.presentation.copy(avatar = avatar, avatarSource = source, peerId = peerId),
                     )
                 },
         )

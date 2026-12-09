@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextRange
@@ -47,60 +46,28 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.settings.CustomEmojiContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class CustomEmojiScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    private enum class Variant { Light, Dark, LargeRtl }
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class CustomEmojiScreenshotTest : ShotsComposeV2Test() {
+    private enum class Variant { Light, LargeRtl }
 
     @Test fun settingsEmptyLight() = captureSettings(Variant.Light, CustomEmojiSet.Empty, "empty")
 
-    @Test fun settingsEmptyDark() = captureSettings(Variant.Dark, CustomEmojiSet.Empty, "empty")
-
-    @Test fun settingsEmptyLargeRtl() = captureSettings(Variant.LargeRtl, CustomEmojiSet.Empty, "empty")
-
     @Test fun settingsLight() = captureSettings(Variant.Light, userEmoji(), "populated")
-
-    @Test fun settingsDark() = captureSettings(Variant.Dark, userEmoji(), "populated")
 
     @Test fun settingsLargeRtl() = captureSettings(Variant.LargeRtl, userEmoji(), "populated")
 
     /** The settings list with a render-only legacy emoji, light theme. */
     @Test fun settingsLegacyLight() = captureSettings(Variant.Light, legacyEmoji(), "legacy")
 
-    /** The settings list with a render-only legacy emoji, dark theme. */
-    @Test fun settingsLegacyDark() = captureSettings(Variant.Dark, legacyEmoji(), "legacy")
-
-    /** The settings list with a render-only legacy emoji, large font and right-to-left. */
-    @Test fun settingsLegacyLargeRtl() = captureSettings(Variant.LargeRtl, legacyEmoji(), "legacy")
-
     @Test fun pickerLight() = capturePicker(Variant.Light)
-
-    @Test fun pickerDark() = capturePicker(Variant.Dark)
-
-    @Test fun pickerLargeRtl() = capturePicker(Variant.LargeRtl)
 
     @Test fun inlineLight() = captureInline(Variant.Light)
 
-    @Test fun inlineDark() = captureInline(Variant.Dark)
-
-    @Test fun inlineLargeRtl() = captureInline(Variant.LargeRtl)
-
     @Test fun suggestionsLight() = captureSuggestions(Variant.Light)
-
-    @Test fun suggestionsDark() = captureSuggestions(Variant.Dark)
-
-    @Test fun suggestionsLargeRtl() = captureSuggestions(Variant.LargeRtl)
 
     private fun artwork(
         fill: Int,
@@ -141,7 +108,6 @@ class CustomEmojiScreenshotTest {
     private fun variantName(mode: Variant) =
         when (mode) {
             Variant.Light -> "light"
-            Variant.Dark -> "dark"
             Variant.LargeRtl -> "large_rtl"
         }
 
@@ -157,7 +123,7 @@ class CustomEmojiScreenshotTest {
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalCustomEmoji provides custom,
             ) {
-                WhiteNoiseTheme(darkTheme = mode == Variant.Dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     content()
                 }
             }

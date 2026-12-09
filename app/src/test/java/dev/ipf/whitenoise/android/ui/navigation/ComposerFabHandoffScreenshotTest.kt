@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatsNewMessageFabContent
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -68,20 +69,15 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
 
 /** Temporal pixels from the production shell host and actual composer/FAB; no native conversation is fabricated. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h500dp-mdpi")
+@Config(qualifiers = "en-w360dp-h500dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class ComposerFabHandoffScreenshotTest {
+class ComposerFabHandoffScreenshotTest : ShotsRobolectricTest() {
     private val scheduler = TestCoroutineScheduler()
 
     @get:Rule val rule = createComposeRule(effectContext = StandardTestDispatcher(scheduler))
@@ -140,15 +136,13 @@ class ComposerFabHandoffScreenshotTest {
     }
 
     /** Enabled system motion makes temporal pixels independent of the runner's animator default. */
-    @Before
-    fun enableMotion() {
+    @Before fun enableMotion() {
         previousScale = Settings.Global.getString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE)
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }
 
     /** Restores the clock and setting even when one of the independently retained baselines is missing. */
-    @After
-    fun restoreMotion() {
+    @After fun restoreMotion() {
         rule.mainClock.autoAdvance = true
         try {
             releasePreviewVoiceController()
@@ -158,8 +152,7 @@ class ComposerFabHandoffScreenshotTest {
     }
 
     /** Both directions retain one real endpoint and a privacy-safe container morph in light mode. */
-    @Test
-    fun composerRoundTripLight() = captureRoundTrip("light", dark = false)
+    @Test fun composerRoundTripLight() = captureRoundTrip("light", dark = false)
 
     /** The measured handoff adapts to a narrow and short dark window. */
     @Test
@@ -172,8 +165,7 @@ class ComposerFabHandoffScreenshotTest {
     fun composerRoundTripLargeRtlAmoled() = captureRoundTrip("large_rtl_amoled", dark = true, largeRtl = true)
 
     /** Uses the actual MainShell endpoints and committed paused-clock frames when reversing content. */
-    @Test
-    fun contentFadePreservesCurrentOpacityOnReverse() {
+    @Test fun contentFadePreservesCurrentOpacityOnReverse() {
         draft = TextFieldValue()
         createPreviewVoiceController(context)
         destination = ComposerFabEndpoint.NewMessage
@@ -289,7 +281,6 @@ class ComposerFabHandoffScreenshotTest {
         File(folder, "bounds.txt").writeText("source=$source\ntarget=$end\ncommitStartMs=$start\n")
     }
 
-    /** Export native pixels at the frozen clock, retaining actual dimensions, state and PNG hashes. */
     private fun captureDenseFrame(
         folder: File,
         name: String,
@@ -421,7 +412,6 @@ class ComposerFabHandoffScreenshotTest {
         }
     }
 
-    /** Captures the first committed frame, measured interpolation and retired decoration on a paused clock. */
     private fun captureTransition(
         variant: String,
         target: ComposerFabEndpoint,

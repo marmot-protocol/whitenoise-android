@@ -21,6 +21,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentInstallerHandoffCoordinatorTest {
+    /** Runs [block] with this scope and cancels it afterwards. */
+    private inline fun CoroutineScope.cancelAfter(block: (CoroutineScope) -> Unit) {
+        try {
+            block(this)
+        } finally {
+            cancel()
+        }
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences by lazy {
         context.getSharedPreferences("attachment-installer-coordinator-test", Context.MODE_PRIVATE)
@@ -40,10 +49,9 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun requestPersistsBeforeEnqueueAndExposesPendingState() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val store = intentStore()
-            var enqueueCount = 0
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val store = intentStore()
+                var enqueueCount = 0
                 val coordinator =
                     AttachmentInstallerHandoffCoordinator(
                         intentStore = store,
@@ -57,19 +65,13 @@ class AttachmentInstallerHandoffCoordinatorTest {
                         foregroundEligible = { true },
                         persistence = dispatcher,
                     )
-
                 coordinator.request(REQUEST) { error("persistence should succeed") }
-
                 assertEquals(0, enqueueCount)
                 assertNull(store.pendingInstallerHandoff())
                 assertTrue(coordinator.hasPending(REQUEST))
-
                 testScheduler.runCurrent()
-
                 assertEquals(1, enqueueCount)
                 assertTrue(coordinator.hasPending(REQUEST))
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -78,12 +80,11 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun pendingQueriesUseTheHydratedCacheWithoutRepeatedRecordReads() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val records = TrackingInstallerHandoffRecordStore()
-            val store = AttachmentDownloadIntentStore(preferences, records)
-            assertTrue(store.markInstallerHandoff(REQUEST))
-            records.resetReadCount()
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val records = TrackingInstallerHandoffRecordStore()
+                val store = AttachmentDownloadIntentStore(preferences, records)
+                assertTrue(store.markInstallerHandoff(REQUEST))
+                records.resetReadCount()
                 val coordinator =
                     AttachmentInstallerHandoffCoordinator(
                         intentStore = store,
@@ -92,21 +93,16 @@ class AttachmentInstallerHandoffCoordinatorTest {
                         foregroundEligible = { true },
                         persistence = dispatcher,
                     )
-
                 assertNull(coordinator.pending())
                 assertFalse(coordinator.hasPending(REQUEST))
                 assertEquals(0, records.readCount)
-
                 testScheduler.runCurrent()
-
                 assertEquals(REQUEST, coordinator.pending())
                 assertTrue(coordinator.hasPending(REQUEST))
                 assertEquals(1, records.readCount)
                 assertEquals(REQUEST, coordinator.pending())
                 assertTrue(coordinator.hasPending(REQUEST))
                 assertEquals(1, records.readCount)
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -115,11 +111,10 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun failedPersistenceReportsTheOpenFailureAndClearsPendingState() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val records = TrackingInstallerHandoffRecordStore().apply { writesSucceed = false }
-            var enqueueCount = 0
-            var failureCount = 0
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val records = TrackingInstallerHandoffRecordStore().apply { writesSucceed = false }
+                var enqueueCount = 0
+                var failureCount = 0
                 val coordinator =
                     AttachmentInstallerHandoffCoordinator(
                         intentStore = AttachmentDownloadIntentStore(preferences, records),
@@ -128,18 +123,13 @@ class AttachmentInstallerHandoffCoordinatorTest {
                         foregroundEligible = { true },
                         persistence = dispatcher,
                     )
-
                 coordinator.request(REQUEST) { failureCount++ }
                 assertTrue(coordinator.hasPending(REQUEST))
-
                 testScheduler.runCurrent()
-
                 assertEquals(1, failureCount)
                 assertEquals(0, enqueueCount)
                 assertFalse(coordinator.hasPending(REQUEST))
                 assertNull(coordinator.pending())
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -148,30 +138,24 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun freshTapSupersedesAsynchronousCancellation() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val coordinator = coordinator(scope, dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val coordinator = coordinator(scope, dispatcher)
                 coordinator.request(REQUEST) { error("persistence should succeed") }
                 testScheduler.runCurrent()
                 coordinator.cancel(TRANSFER)
                 coordinator.request(REQUEST) { error("persistence should succeed") }
-
                 testScheduler.advanceUntilIdle()
-
                 assertTrue(coordinator.hasPending(REQUEST))
                 assertEquals(AttachmentOpenIntentClaim.Fresh, coordinator.claim(REQUEST))
                 assertNull(coordinator.claim(REQUEST))
-            } finally {
-                scope.cancel()
             }
         }
 
     /** Foreground eligibility is evaluated at the final dispatch boundary. */
     @Test
     fun foregroundGateTracksTheLatestAppLifecycleState() {
-        val scope = CoroutineScope(SupervisorJob())
-        var foreground = false
-        try {
+        CoroutineScope(SupervisorJob()).cancelAfter { scope ->
+            var foreground = false
             val coordinator =
                 AttachmentInstallerHandoffCoordinator(
                     intentStore = intentStore(),
@@ -179,12 +163,9 @@ class AttachmentInstallerHandoffCoordinatorTest {
                     enqueue = { _, _ -> },
                     foregroundEligible = { foreground },
                 )
-
             assertFalse(coordinator.canDispatch(REQUEST))
             foreground = true
             assertTrue(coordinator.canDispatch(REQUEST))
-        } finally {
-            scope.cancel()
         }
     }
 
@@ -193,21 +174,16 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun cancellationImmediatelyRevokesPendingAndDispatchEligibility() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val coordinator = coordinator(scope, dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val coordinator = coordinator(scope, dispatcher)
                 coordinator.request(REQUEST) { error("persistence should succeed") }
                 testScheduler.runCurrent()
-
                 coordinator.cancel(TRANSFER)
-
                 assertFalse(coordinator.hasPending(REQUEST))
                 assertNull(coordinator.pending())
                 assertFalse(coordinator.canDispatch(REQUEST))
                 testScheduler.advanceUntilIdle()
                 assertNull(intentStore().pendingInstallerHandoff())
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -216,30 +192,26 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun restoredHandoffEnsuresInteractiveTransferExactlyOncePerProcess() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val store = intentStore()
-            assertTrue(store.markInstallerHandoff(REQUEST))
-            var enqueueCount = 0
-            val coordinator =
-                AttachmentInstallerHandoffCoordinator(
-                    intentStore = store,
-                    scope = scope,
-                    enqueue = { request, priority ->
-                        assertEquals(TRANSFER, request)
-                        assertEquals(AttachmentDownloadPriority.Interactive, priority)
-                        enqueueCount++
-                    },
-                    foregroundEligible = { true },
-                    persistence = dispatcher,
-                )
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val store = intentStore()
+                assertTrue(store.markInstallerHandoff(REQUEST))
+                var enqueueCount = 0
+                val coordinator =
+                    AttachmentInstallerHandoffCoordinator(
+                        intentStore = store,
+                        scope = scope,
+                        enqueue = { request, priority ->
+                            assertEquals(TRANSFER, request)
+                            assertEquals(AttachmentDownloadPriority.Interactive, priority)
+                            enqueueCount++
+                        },
+                        foregroundEligible = { true },
+                        persistence = dispatcher,
+                    )
                 testScheduler.runCurrent()
                 coordinator.ensureTransfer(REQUEST)
                 coordinator.ensureTransfer(REQUEST)
-
                 assertEquals(1, enqueueCount)
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -248,28 +220,24 @@ class AttachmentInstallerHandoffCoordinatorTest {
     fun restoredClaimDoesNotEnqueueTheTransferAgain() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val store = intentStore()
-            assertTrue(store.markInstallerHandoff(REQUEST))
-            var enqueueCount = 0
-            val coordinator =
-                AttachmentInstallerHandoffCoordinator(
-                    intentStore = store,
-                    scope = scope,
-                    enqueue = { _, _ -> enqueueCount++ },
-                    foregroundEligible = { true },
-                    persistence = dispatcher,
-                )
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val store = intentStore()
+                assertTrue(store.markInstallerHandoff(REQUEST))
+                var enqueueCount = 0
+                val coordinator =
+                    AttachmentInstallerHandoffCoordinator(
+                        intentStore = store,
+                        scope = scope,
+                        enqueue = { _, _ -> enqueueCount++ },
+                        foregroundEligible = { true },
+                        persistence = dispatcher,
+                    )
                 testScheduler.runCurrent()
                 coordinator.ensureTransfer(REQUEST)
                 assertEquals(AttachmentOpenIntentClaim.Fresh, coordinator.claim(REQUEST))
                 coordinator.restore(REQUEST)
                 coordinator.ensureTransfer(REQUEST)
-
                 assertEquals(1, enqueueCount)
-            } finally {
-                scope.cancel()
             }
         }
 

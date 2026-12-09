@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,6 +45,9 @@ internal fun ConversationController.retryAttachmentTransfer(
             (destination == null || appState.attachmentOpens.isVisible(destination))
     }
     val token = appState.attachmentOpens.beginUserAction()
+    // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
+    nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
+    forgiveRetriedAttachment(messageIdHex, attachmentIndex)
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
@@ -92,7 +96,17 @@ internal fun ConversationController.attachmentNativeProgress(
     }
 }
 
-/** This attachment's native transfer state, read once per conversation without requesting or watching it. */
+/** A card's native transfer state read, with the media cache revision it was read under. */
+internal typealias NativeAttachmentStateRead = Pair<Long, dev.ipf.marmotkit.AttachmentTransferStateFfi>
+
+/** The revision of an entry Retry or Cancel left in place of a read, which no cache revision ever matches. */
+internal const val SUPERSEDED_STATE_READ = -1L
+
+/**
+ * This attachment's native transfer state, read without requesting or watching it. A read stays valid until the media
+ * cache changes (a download, an eviction, Manage Storage) or the user retries or cancels the attachment (#4902), and
+ * a read either action overtakes returns nothing.
+ */
 internal suspend fun ConversationController.attachmentNativeState(
     messageIdHex: String,
     attachmentIndex: Int,
@@ -101,8 +115,15 @@ internal suspend fun ConversationController.attachmentNativeState(
     val request =
         attachmentTransferRequest(messageIdHex, attachmentIndex)
             ?.copy(sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex))
-    return nativeAttachmentStateReads[key]
-        ?: request?.let { appState.nativeAttachmentState(it) }?.also { nativeAttachmentStateReads[key] = it }
+    val revision = appState.mediaCacheRevision.value
+    val held = nativeAttachmentStateReads[key]
+    val cached = held?.takeIf { (readAt, _) -> readAt == revision }?.second
+    // Retry and Cancel replace the entry with a new one, so an answer MDK gives after either describes the phase before
+    // it and is dropped rather than shown or kept (#4902).
+    return cached ?: request
+        ?.let { appState.nativeAttachmentState(it) }
+        ?.takeIf { nativeAttachmentStateReads[key] === held }
+        ?.also { read -> nativeAttachmentStateReads[key] = revision to read }
 }
 
 /** Records that the reader's own download of this attachment is parked for storage, so reopening can restore it. */

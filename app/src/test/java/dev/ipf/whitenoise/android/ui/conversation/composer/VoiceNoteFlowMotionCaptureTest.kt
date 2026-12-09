@@ -63,12 +63,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 
-/**
- * Opt-in frame export of the voice-note flow through the real ComposerBar, recorder, review and voice bubble card.
- * Run with ANIMATION_CAPTURE_FRAMES=1. Frames land in build/animation-frames/voice-flow/<flow>/frame-NNNN.png at
- * 16 ms per frame, numbered continuously per flow; each segment's last frame is held for 30 frames, and
- * segments.txt lists the first frame of every segment.
- */
+/** Opt-in frame export of the voice-note flow through the real ComposerBar, recorder, review and voice bubble card. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -151,10 +146,7 @@ class VoiceNoteFlowMotionCaptureTest {
             flow.release()
         }
 
-    /**
-     * A locked take keeps recording through the process-level owner while its chat is closed: the chat-list row
-     * shows the red waveform glyph, and reopening the chat presents the same running strip.
-     */
+    /** A locked take keeps recording with its chat closed; the list shows the glyph and reopening shows the strip. */
     @Test
     fun captureLeaveAndReturnFlow() =
         runTest {

@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -34,15 +33,12 @@ import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 private const val ROOT_TAG = "reaction.adjacency.root"
 private const val REACTED_TAG = "reaction.adjacency.reacted"
@@ -63,16 +59,10 @@ private const val TOP_EDGE_PROBE_PX = 2f
  * The vertical rhythm around a reacted bubble. The chips are allowed to take the space they draw and
  * no more, so a reaction never pushes the next message — or the composer — away from the bubble.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class MessageReactionChromeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class MessageReactionChromeScreenshotTest : ShotsComposeV2Test() {
     /** A reacted row adds at most the pills it draws to the gap before the next message. */
-    @Test
-    fun reactedRowAddsOnlyThePillProtrusion() {
+    @Test fun reactedRowAddsOnlyThePillProtrusion() {
         renderAdjacency(mine = false)
         val reacted = bounds(REACTED_TAG)
         val next = bounds(NEXT_TAG)
@@ -87,8 +77,7 @@ class MessageReactionChromeScreenshotTest {
     }
 
     /** The same bound holds for an outgoing bubble, whose chips sit on the other edge. */
-    @Test
-    fun outgoingReactedRowAddsOnlyThePillProtrusion() {
+    @Test fun outgoingReactedRowAddsOnlyThePillProtrusion() {
         renderAdjacency(mine = true)
         val reacted = bounds(REACTED_TAG)
         val next = bounds(NEXT_TAG)
@@ -101,8 +90,7 @@ class MessageReactionChromeScreenshotTest {
     }
 
     /** The last reacted row ends with its chips, so the composer keeps its ordinary inset. */
-    @Test
-    fun lastReactedRowKeepsTheComposerInset() {
+    @Test fun lastReactedRowKeepsTheComposerInset() {
         renderLastRow()
         val root = bounds(ROOT_TAG)
         val reacted = bounds(REACTED_TAG)
@@ -117,8 +105,7 @@ class MessageReactionChromeScreenshotTest {
      * The tap is dispatched as real pointer input at that edge rather than through the node's click
      * action: only a routed press proves the overlapping reaction row does not consume it.
      */
-    @Test
-    fun nextBubbleTopEdgeStillReceivesTaps() {
+    @Test fun nextBubbleTopEdgeStillReceivesTaps() {
         var nextClicks = 0
         renderAdjacency(mine = false, onNextClick = { nextClicks += 1 })
         val next = bounds(NEXT_TAG)
@@ -129,36 +116,30 @@ class MessageReactionChromeScreenshotTest {
     }
 
     /** Light theme baseline of a reacted row between two plain rows. */
-    @Test
-    fun reactionAdjacencyLight() {
+    @Test fun reactionAdjacencyLight() {
         renderAdjacency(mine = false)
         capture("message_reactions_adjacency_light")
     }
 
-    /** Dark theme baseline. */
-    @Test
-    fun reactionAdjacencyDark() {
+    @Test fun reactionAdjacencyDark() {
         renderAdjacency(mine = false, darkTheme = true)
         capture("message_reactions_adjacency_dark")
     }
 
     /** AMOLED baseline, where the chips sit on pure black. */
-    @Test
-    fun reactionAdjacencyAmoled() {
+    @Test fun reactionAdjacencyAmoled() {
         renderAdjacency(mine = false, darkTheme = true, amoled = true)
         capture("message_reactions_adjacency_amoled")
     }
 
     /** Large text keeps the same rhythm bound. */
-    @Test
-    fun reactionAdjacencyLargeFont() {
+    @Test fun reactionAdjacencyLargeFont() {
         renderAdjacency(mine = false, fontScale = 1.3f)
         capture("message_reactions_adjacency_large_font")
     }
 
     /** Built-in pills draw their artwork and announce readable names to TalkBack, never `:marmot:`. */
-    @Test
-    fun builtInReactionPills() {
+    @Test fun builtInReactionPills() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Surface(Modifier.width(360.dp).testTag(ROOT_TAG)) {
@@ -176,8 +157,7 @@ class MessageReactionChromeScreenshotTest {
     }
 
     /** Built-in quick-reaction slots draw their artwork and announce readable names, never `:marmot:`. */
-    @Test
-    fun builtInConfiguredQuickReactions() {
+    @Test fun builtInConfiguredQuickReactions() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ConfigureReactionsSheet(
@@ -202,8 +182,7 @@ class MessageReactionChromeScreenshotTest {
     }
 
     /** Built-in slots saved through the real preferences come back as the same artwork after a reload (#3292). */
-    @Test
-    fun builtInConfiguredQuickReactionsAfterReload() {
+    @Test fun builtInConfiguredQuickReactionsAfterReload() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         RecentEmojiPreferences.saveQuickReactions(context, listOf(":marmot:", ":wn:", "👍", "❤️", "😂", "🎉"))
         val reloaded = RecentEmojiPreferences.loadQuickReactions(context)
@@ -221,15 +200,12 @@ class MessageReactionChromeScreenshotTest {
         }
     }
 
-    /** Root-space bounds of a tagged row, for the spacing assertions. */
     private fun bounds(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    /** Captures the mounted transcript as the named baseline. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Mounts a reacted bubble between two plain ones, in the transcript's own list spacing. */
     private fun renderAdjacency(
         mine: Boolean,
         darkTheme: Boolean = false,
@@ -254,7 +230,6 @@ class MessageReactionChromeScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** Mounts a reacted bubble as the transcript's last row, the case that meets the composer. */
     private fun renderLastRow() {
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -271,7 +246,6 @@ class MessageReactionChromeScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** The transcript's own container: fixed width and the list spacing rows are laid out with. */
     @Composable
     private fun TranscriptColumn(content: @Composable ColumnScope.() -> Unit) {
         Surface(modifier = Modifier.width(320.dp).testTag(ROOT_TAG)) {
@@ -284,7 +258,6 @@ class MessageReactionChromeScreenshotTest {
         }
     }
 
-    /** A bubble-sized block standing in for a rendered message row. */
     @Composable
     private fun ColumnScope.BubbleStandIn(
         tag: String,

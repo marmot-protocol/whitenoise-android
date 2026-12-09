@@ -1538,6 +1538,54 @@ the benchmark JSON artifact, and link the relevant traces.
 
 The mention benchmark retains a three-second collection tail after visible read completion so Compose animation and highlight spans can finish. This is not a completion assertion or a latency budget: the report still rejects missing, unfinished, ambiguous or stale landings. Qualified mention frame metrics use tap-to-landing, excluding the highlight and collection tail; `journey_ms` includes collection time.
 
+## Chat-list scroll avatars
+
+Once the chat list has prepared a row's stored picture, the row draws it on the first frame it is
+visible, however fast the list moves. A fling that reaches a row before then, such as one right
+after a cold start, can still show a placeholder there for a few frames. The shared avatar cache keeps decodes of up to 512 px and fits about sixteen of them,
+so scrolling a longer list evicts pictures it is about to show again. Chat rows therefore also
+read `ChatRowAvatarPixels`, an in-memory tier of square row-sized copies (52 dp, about 137 px
+on a Pixel 6a), cropped to the centre as rows draw them. Its budget is the smaller of 20 MiB and one twelfth of the heap, enough for every row
+of an ordinary list. It uses the shared cache's stored keys and follows its lifecycle: a
+clear or an account retirement there drops the same entries here, a memory trim trims both
+tiers, each to its own target in its own recency order, and a fill that started before a clear
+or trim is rejected. Images are never recycled, because a row may still
+draw one.
+
+While the chat list is started, one worker per list keeps that tier filled with up to three
+fills at once, so reads and decodes for different rows overlap. The viewport does not cancel
+a fill: whenever a fill finishes or the window moves, each free slot takes the nearest row
+still missing in the latest window, visible rows first, then two rows in the scroll direction for each row behind, up to eight rows fewer
+than the budget holds, and the worker parks once they are all held until the window moves. A row with nothing to show is
+retried when the rows change or avatar loading recovers. It reads the shared
+cache, then the account's display copy on disk. Only rows within twelve rows of the viewport in
+that order, counting rows without a picture, go on to MDK's stored bytes through the usual
+abandonable local decode, which also writes the display copy for the next start. A direct-chat
+row showing the other person's picture gets a copy too, but only once a decode has shown the
+picture is still: an animated picture plays only from its stored bytes, so it keeps no copy and
+decodes from MDK again after a cold start. A row whose decode was deferred and that later filled
+reads its copy after an eviction instead of waiting for the viewport again. Each new group picture starts its own sandboxed
+decoder (about 0.5 s on a Pixel), so a long list would otherwise start hundreds of them after a
+cold start. A farther row with no copy in memory or on disk waits until the viewport comes
+near it, and can show late once the first time a fling reaches it. It never
+acquires a missing picture; rows still request those when they are visible. Rows read the tier
+synchronously when they compose, including rows the list composes ahead of the viewport, and
+adopt pixels the worker publishes while they wait. The copy only covers frames until the row's
+own load brings the full decode, which a visible row still runs as before, so the conversation
+header and other surfaces opened from the row find full pixels in the shared cache. A row-sized
+copy never stands in for them (`ChatRowAvatarFullPixelsTest`).
+
+`ChatListScrollAvatarCoverageTest` scrolls through the real chat list once so every row
+decodes, then drags and flings it with every MDK read held and the display copies on disk
+retired, and checks each visible
+row frame for that row's own colour, including rows dimmed by the list's edge fade. A row
+counts from the frame 24 px of it are on screen, when its avatar first shows through the edge
+fade. Each row's picture has its own hue, and `distinctRowColors` checks that no row's colour
+passes for another's. The fixture turns off pull-to-unread so swipes back past the top do not
+hide the rows. With
+`AVATAR_SCROLL_EVAL=1` the same class runs longer measurement scenarios over 120 rows and
+writes placeholder row-frame counts to `app/build/avatar-eval/`.
+
 ## Presentation cache trim policy
 
 `WhiteNoiseApplication.onTrimMemory` handles Android's supported visibility
@@ -1572,7 +1620,7 @@ settles as NotRetained, which permits an explicit retry but does not issue a new
 automatic-download demand; an inconclusive probe keeps its prior state.
 
 The coordinated image tiers are L1 attachment bytes/thumbnails, profile/banner
-pixels and profile animation sources, encrypted-group pixels/sources, public JPEG
+pixels, row-sized chat-list avatars and profile animation sources, encrypted-group pixels/sources, public JPEG
 pixels and GIPHY bytes. Durable L2/native media, upload/retry payloads, account
 lifetimes, decoder workers, failure cooldowns, playback and small metadata caches
 are outside this expendable image-retention policy. Avatar eviction counters

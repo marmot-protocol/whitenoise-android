@@ -44,9 +44,7 @@ class ConversationSourceRetentionTest {
                 val activeKeys = state.activeUploadKeys("account", "queued-chat")
                 activeKeys.add("queued")
                 val job = state.trackInFlightMediaUpload("account", "queued-chat", "queued")
-
                 repeat(40) { state.retainedMediaUploads("account", "other-$it") }
-
                 assertSame(retained, cache.get("queued"))
                 assertNotNull(files.metadata(uri))
                 activeKeys.remove("queued")

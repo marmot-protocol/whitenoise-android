@@ -1,17 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionEmojiFfi
@@ -37,18 +29,14 @@ class ConversationRetentionPolicyTransitionTest {
             var nowMillis = 1_000_000L
             val page = historyPage()
             val enabled = controller(retentionSeconds = 60uL) { nowMillis }
-
             enabled.load(page)
             assertEquals(PRE_POLICY_IDS + PINNED_ID, enabled.visibleIds())
-
             nowMillis = 1_060_000L
             enabled.load(page)
             assertEquals(PRE_POLICY_IDS, enabled.visibleIds())
-
             val disabledAfterRestart = controller(retentionSeconds = 0uL) { nowMillis }
             disabledAfterRestart.load(page)
             assertEquals(PRE_POLICY_IDS, disabledAfterRestart.visibleIds())
-
             val widenedAfterRestart = controller(retentionSeconds = 3_600uL) { nowMillis }
             widenedAfterRestart.load(page)
             assertEquals(PRE_POLICY_IDS, widenedAfterRestart.visibleIds())
@@ -64,13 +52,7 @@ class ConversationRetentionPolicyTransitionTest {
             initialGroup = group(retentionSeconds),
             initialMemberSnapshot =
                 GroupMemberSnapshot(
-                    listOf(
-                        AppGroupMemberRecordFfi(
-                            memberIdHex = ACCOUNT_ID,
-                            account = ACCOUNT_REF,
-                            local = true,
-                        ),
-                    ),
+                    listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
                 ),
             clockMillis = clockMillis,
         )
@@ -109,18 +91,8 @@ class ConversationRetentionPolicyTransitionTest {
                         plaintext = "retained media",
                         tags = listOf(MessageTagFfi(listOf("imeta", "m image/png", "name retained.png"))),
                     ),
-                    record(
-                        id = OLD_REPLY_ID,
-                        plaintext = "retained reply",
-                        replyToMessageIdHex = OLD_TEXT_ID,
-                        retentionSeconds = 60uL,
-                    ),
-                    record(
-                        id = PINNED_ID,
-                        plaintext = "expires",
-                        retentionSeconds = 60uL,
-                        retentionExpiresAt = 1_060uL,
-                    ),
+                    record(OLD_REPLY_ID, "retained reply", replyToMessageIdHex = OLD_TEXT_ID, retentionSeconds = 60uL),
+                    record(PINNED_ID, "expires", retentionSeconds = 60uL, retentionExpiresAt = 1_060uL),
                 ),
             hasMoreBefore = false,
             hasMoreAfter = false,
@@ -136,47 +108,19 @@ class ConversationRetentionPolicyTransitionTest {
         retentionSeconds: ULong? = null,
         retentionExpiresAt: ULong? = null,
     ): TimelineMessageRecordFfi =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        StateRecords.timelineRecord(
             messageIdHex = id,
             sourceMessageIdHex = id,
-            direction = "sent",
             groupIdHex = GROUP_ID,
             sender = ACCOUNT_ID,
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             tags = tags,
             timelineAt = if (id == PINNED_ID) 1_000uL else 1uL,
             receivedAt = 1uL,
             replyToMessageIdHex = replyToMessageIdHex,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
             reactions = reactions,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
             retentionSeconds = retentionSeconds,
             retentionExpiresAt = retentionExpiresAt,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 
     /** Supplies the minimum account-owned state required by the controller. */
@@ -185,61 +129,24 @@ class ConversationRetentionPolicyTransitionTest {
             context = ApplicationProvider.getApplicationContext(),
             draftStore = DraftStore(TestDraftPersistence()),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
     /** Creates the same conversation under a selected current group policy. */
     private fun group(retentionSeconds: ULong) =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Retention group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.example")),
+                StateRecords.encryptedMedia(
+                    defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.example")),
                 ),
             disappearingMessageSecs = retentionSeconds,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     /** Keeps unrelated draft persistence deterministic and side-effect free. */

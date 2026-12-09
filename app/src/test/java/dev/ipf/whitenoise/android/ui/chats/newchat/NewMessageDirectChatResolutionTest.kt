@@ -10,8 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewMessageDirectChatResolutionTest {
-    @Test
-    fun failedKeyPackagePrewarmDoesNotPoisonAuthoritativeLookup() =
+    @Test fun failedKeyPackagePrewarmDoesNotPoisonAuthoritativeLookup() =
         runTest {
             val stages = mutableListOf<String>()
             val preparation =
@@ -22,19 +21,15 @@ class NewMessageDirectChatResolutionTest {
                     lookup = { NewMessageDirectChatResolution(item = null, createRequired = true) },
                     markStage = stages::add,
                 )
-
             runCurrent()
-
             assertTrue(preparation.directChatResolution().createRequired)
             assertTrue(ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_FAILED in stages)
             assertTrue(ChatCreateOpenTiming.STAGE_EXISTING_DM_LOOKUP_RETURN in stages)
         }
 
-    @Test
-    fun missingProvenanceUsesExistingDirectChatFallback() =
+    @Test fun missingProvenanceUsesExistingDirectChatFallback() =
         runTest {
             var fallbackLookups = 0
-
             val resolution =
                 resolveNewMessageDirectChat(
                     npub = "npub1target",
@@ -45,17 +40,14 @@ class NewMessageDirectChatResolutionTest {
                         NewMessageDirectChatResolution(item = null, createRequired = true)
                     },
                 )
-
             assertEquals(1, fallbackLookups)
             assertNull(resolution.item)
             assertTrue(resolution.createRequired)
         }
 
-    @Test
-    fun invalidProvenanceChecksOtherDirectChatsBeforeCreating() =
+    @Test fun invalidProvenanceChecksOtherDirectChatsBeforeCreating() =
         runTest {
             var fallbackLookups = 0
-
             val resolution =
                 resolveNewMessageDirectChat(
                     npub = "npub1bob",
@@ -68,17 +60,14 @@ class NewMessageDirectChatResolutionTest {
                         NewMessageDirectChatResolution(item = null, createRequired = false)
                     },
                 )
-
             assertEquals(1, fallbackLookups)
             assertNull(resolution.item)
             assertFalse(resolution.createRequired)
         }
 
-    @Test
-    fun unavailableAuthoritativeLookupDoesNotCreateOrUseCachedFallback() =
+    @Test fun unavailableAuthoritativeLookupDoesNotCreateOrUseCachedFallback() =
         runTest {
             var fallbackLookups = 0
-
             val resolution =
                 resolveNewMessageDirectChat(
                     npub = "npub1bob",
@@ -91,7 +80,6 @@ class NewMessageDirectChatResolutionTest {
                         NewMessageDirectChatResolution(item = null, createRequired = true)
                     },
                 )
-
             assertEquals(0, fallbackLookups)
             assertNull(resolution.item)
             assertFalse(resolution.createRequired)

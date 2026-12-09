@@ -42,7 +42,6 @@ import org.robolectric.annotation.Config
 class ShareConnectScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private var backCount = 0
     private var urlShareCount = 0
     private var pictureShareCount = 0
@@ -60,8 +59,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** Back and both explicit top-bar share choices invoke their callers once per tap. */
-    @Test
-    fun backAndShareFireOncePerTap() {
+    @Test fun backAndShareFireOncePerTap() {
         mount()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithTag("share_connect.share").performClick()
@@ -76,8 +74,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** The key capsule is one 48 dp button that copies and reports its copied state. */
-    @Test
-    fun keyCapsuleCopiesAndAnnouncesTheCopiedState() {
+    @Test fun keyCapsuleCopiesAndAnnouncesTheCopiedState() {
         mount(copied = false)
         composeRule
             .onNodeWithTag("share_connect.copy_public_key")
@@ -89,8 +86,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** While copied, the capsule announces its copied state. */
-    @Test
-    fun copiedCapsuleShowsTheCopiedDescription() {
+    @Test fun copiedCapsuleShowsTheCopiedDescription() {
         mount(copied = true)
         composeRule
             .onNodeWithTag("share_connect.copy_public_key")
@@ -100,19 +96,14 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** The scanner entry and invalid-scan warning are both visible without scrolling. */
-    @Test
-    fun scanButtonOpensTheScannerAndInvalidScansExplain() {
+    @Test fun scanButtonOpensTheScannerAndInvalidScansExplain() {
         mount(scanInvalid = true)
         composeRule.onNodeWithText("Scan QR code").assertIsDisplayed().performClick()
-        composeRule
-            .onNode(hasText("That QR code doesn’t contain a White Noise profile."))
-            .assertIsDisplayed()
+        composeRule.onNode(hasText("That QR code doesn’t contain a White Noise profile.")).assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(1, scannerCount) }
     }
 
-    /** The identity column shows the name, the address and the scan caption. */
-    @Test
-    fun identityColumnShowsNameAddressAndCaption() {
+    @Test fun identityColumnShowsNameAddressAndCaption() {
         mount()
         composeRule.onNodeWithText("Alice").assertIsDisplayed()
         composeRule.onNodeWithText("alice@example.com").assertIsDisplayed()
@@ -120,8 +111,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** The screen shows one key: short until tapped, then copied and expanded in groups of five (#3321). */
-    @Test
-    fun tappingTheShortKeyCopiesAndExpandsTheWholeKey() {
+    @Test fun tappingTheShortKeyCopiesAndExpandsTheWholeKey() {
         mount()
         val npub = shareConnectFixture.npub
         val text = composeRule.onNodeWithTag("share_connect.full_public_key", useUnmergedTree = true)
@@ -136,8 +126,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** Save to gallery is the Share menu's last entry, and the toolbar carries no separate save action. */
-    @Test
-    fun saveToGalleryLivesOnlyInsideTheShareMenu() {
+    @Test fun saveToGalleryLivesOnlyInsideTheShareMenu() {
         mount()
         composeRule.onNodeWithTag(SAVE_ENTRY).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Save").assertDoesNotExist()
@@ -150,8 +139,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** One tap on Save to gallery closes the menu and reaches only the save caller. */
-    @Test
-    fun saveToGalleryClosesTheMenuAndFiresOncePerTap() {
+    @Test fun saveToGalleryClosesTheMenuAndFiresOncePerTap() {
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
@@ -164,8 +152,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** A saving export disables Share, announces Saving, keeps the menu shut and leaves the scanner usable. */
-    @Test
-    fun savingDisablesShareAnnouncesSavingAndPreservesScanner() {
+    @Test fun savingDisablesShareAnnouncesSavingAndPreservesScanner() {
         mount(saving = true)
         val trigger = composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
         val config = trigger.fetchSemanticsNode().config
@@ -181,8 +168,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** A picture share in flight also disables the trigger, without claiming that a save is running. */
-    @Test
-    fun pictureSharingDisablesShareWithoutASavingAnnouncement() {
+    @Test fun pictureSharingDisablesShareWithoutASavingAnnouncement() {
         sharingState.value = true
         mount()
         val trigger = composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
@@ -192,8 +178,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** A nonblank display value without a parsed profile link keeps the entry visible but disabled. */
-    @Test
-    fun invalidProfileDisablesTheSaveEntry() {
+    @Test fun invalidProfileDisablesTheSaveEntry() {
         mount(canSave = false)
         openShareMenu()
         composeRule
@@ -206,8 +191,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** A save that starts behind an open menu, as a captured accessibility action could, closes it for good. */
-    @Test
-    fun exportStartedWhileTheMenuIsOpenClosesItAndItStaysClosed() {
+    @Test fun exportStartedWhileTheMenuIsOpenClosesItAndItStaysClosed() {
         mount()
         openShareMenu()
         composeRule.runOnIdle { savingState.value = true }
@@ -219,8 +203,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** At 200% text in RTL the Save to gallery entry stays visible, enabled and activatable. */
-    @Test
-    fun saveToGalleryStaysReachableAtLargeTextInRtl() {
+    @Test fun saveToGalleryStaysReachableAtLargeTextInRtl() {
         // The popup window reads the platform font scale, not the composition's density override, so set both.
         RuntimeEnvironment.setFontScale(2f)
         mount(largeTextRtl = true)
@@ -236,8 +219,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** Search reveals the existing pinned scanner control without opening the scanner. */
-    @Test
-    fun scannerSearchRevealDoesNotInvokeUntilExplicitTap() {
+    @Test fun scannerSearchRevealDoesNotInvokeUntilExplicitTap() {
         searchTarget = "ShareConnect.scan_qr_code"
         composeRule.mainClock.autoAdvance = false
         mount()
@@ -248,8 +230,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** A toolbar reveal must not expand its menu or export anything. */
-    @Test
-    fun shareSearchRevealPreservesClosedMenuAndCallbacks() {
+    @Test fun shareSearchRevealPreservesClosedMenuAndCallbacks() {
         searchTarget = "ShareConnect.share"
         composeRule.mainClock.autoAdvance = false
         mount()
@@ -265,8 +246,7 @@ class ShareConnectScreenBehaviorTest {
     }
 
     /** The key retains its explicit-copy action under a reveal wrapper. */
-    @Test
-    fun copySearchRevealDoesNotCopyUntilExplicitTap() {
+    @Test fun copySearchRevealDoesNotCopyUntilExplicitTap() {
         searchTarget = "ShareConnect.copy_public_key"
         composeRule.mainClock.autoAdvance = false
         mount()

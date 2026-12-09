@@ -4,11 +4,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * In-app dictation never opens the provider's own recognition screen, so an unusable provider
- * has to be recoverable from White Noise's own controls. These map each failure to the single
- * action that can clear it.
- */
+/** Each dictation failure maps to the single in-app action that can clear it. */
 class ConversationDictationRecoveryTest {
     @Test
     fun unusableProviderOffersItsOwnSetupInsteadOfRetry() {

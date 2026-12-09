@@ -70,7 +70,6 @@ class SharePickerMembershipRefreshTest {
             assertFalse(source()!!.targets.any { it.id == GROUP_B })
             replacement.complete(Unit)
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertFalse(source()!!.targetsComplete)
             source()!!.retryLoad()
@@ -134,7 +133,6 @@ class SharePickerMembershipRefreshTest {
         composeRule.runOnIdle { selected = ACCOUNT_REF }
         awaitPicker { source()?.targetsComplete == true && source()!!.targets.any { it.id == GROUP_C } }
         composeRule.runOnIdle { late.complete(Unit) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertFalse(source()!!.targets.any { it.id == GROUP_B })
             assertTrue(source()!!.targets.any { it.id == GROUP_C })

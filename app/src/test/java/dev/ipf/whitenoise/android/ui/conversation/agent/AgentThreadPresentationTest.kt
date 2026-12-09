@@ -127,7 +127,6 @@ class AgentThreadPresentationTest {
         assertFalse(message.copy(record = received, projected = agentWords).isUnreadEligible())
     }
 
-    /** The latest session follows native order across pages and skips invalidated and deleted rows. */
     @Test
     fun latestSessionUsesNativeOrderAcrossPagesAndSkipsUnavailableRows() {
         val base = requireNotNull(approval.projected)
@@ -151,7 +150,6 @@ class AgentThreadPresentationTest {
         assertEquals(session, selected)
     }
 
-    /** Off-window session changes refresh agent sessions only for their own account and group. */
     @Test
     fun offWindowSessionChangesRefreshOnlyTheirOwnAccountAndGroup() {
         val base = requireNotNull(approval.projected)

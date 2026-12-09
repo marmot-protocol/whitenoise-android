@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerMethod
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerPairing
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerPairingHost
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.clearClipboardIfHolding
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,10 +65,8 @@ class WelcomeSignInPresentationTest {
     /** The scanner tracks the input surface center when help and error text wrap. */
     @Test fun scanButtonStaysCenteredOnTheInputSurface() {
         val error = mutableStateOf<Int?>(null)
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                SignInKeyField(TextFieldState(), false, error.value, {}, {}, {})
-            }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            SignInKeyField(TextFieldState(), false, error.value, {}, {}, {})
         }
         assertScannerAligned("onboarding.sign_in.private_key_container", "onboarding.sign_in.scan")
         composeRule.runOnIdle { error.value = R.string.sign_in_error_public_key }
@@ -106,19 +105,17 @@ class WelcomeSignInPresentationTest {
     @Test fun amberLivesOnSignInAndNeedsItsOwnTap() {
         var imports = 0
         var amber = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OnboardingContent(
-                    "",
-                    false,
-                    false,
-                    {},
-                    {},
-                    { imports++ },
-                    amberSignerAvailable = true,
-                    onLoginWithAmber = { amber++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            OnboardingContent(
+                "",
+                false,
+                false,
+                {},
+                {},
+                { imports++ },
+                amberSignerAvailable = true,
+                onLoginWithAmber = { amber++ },
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.amber").assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").performScrollTo().performClick()
@@ -129,19 +126,17 @@ class WelcomeSignInPresentationTest {
 
     /** Sign In accurately removes Amber when no signer is installed. */
     @Test fun absentSignerDoesNotOfferAmber() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInContent(
-                    "",
-                    false,
-                    null,
-                    onIdentityChange = {},
-                    onErrorChange = {},
-                    onBack = {},
-                    onSignIn = {},
-                    amberSignerAvailable = false,
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInContent(
+                "",
+                false,
+                null,
+                onIdentityChange = {},
+                onErrorChange = {},
+                onBack = {},
+                onSignIn = {},
+                amberSignerAvailable = false,
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.amber").assertDoesNotExist()
     }
@@ -149,10 +144,8 @@ class WelcomeSignInPresentationTest {
     /** The retained-profile picker dispatches only the selected real label to the existing resume callback. */
     @Test fun chooseProfileResumesOnlyTheSelectedLabel() {
         val resumed = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OnboardingSavedAccountActions(listOf(saved("alice"), saved("bob")), null, true, { resumed.add(it) })
-            }
+        composeRule.setUiOtherContent {
+            OnboardingSavedAccountActions(listOf(saved("alice"), saved("bob")), null, true, { resumed.add(it) })
         }
         composeRule.onNodeWithText(context.getString(R.string.onboarding_choose_profile)).performClick()
         composeRule.onNodeWithText("bob").performClick()
@@ -162,16 +155,8 @@ class WelcomeSignInPresentationTest {
     /** Recovery remains an explicit acknowledgement, and declining it does not activate or recover an identity. */
     @Test fun retainedRecoveryCancelMakesNoOwnerCall() {
         var calls = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OnboardingSavedAccountActions(
-                    listOf(saved("alice", true)),
-                    null,
-                    true,
-                    { calls++ },
-                    { calls++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            OnboardingSavedAccountActions(listOf(saved("alice", true)), null, true, { calls++ }, { calls++ })
         }
         composeRule.onNodeWithTag(ONBOARDING_SAVED_ACCOUNT_TAG).performClick()
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
@@ -182,20 +167,18 @@ class WelcomeSignInPresentationTest {
     @Test fun nativeTextIsTheSubmittedSnapshotAndStaysMasked() {
         val signInField = SignInFieldState(SECRET)
         val imports = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInContent(
-                    "stale projection",
-                    false,
-                    null,
-                    onIdentityChange = {},
-                    onErrorChange = {},
-                    onBack = {},
-                    onSignIn = {},
-                    signInField = signInField,
-                    onSignInValue = { imports.add(it) },
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInContent(
+                "stale projection",
+                false,
+                null,
+                onIdentityChange = {},
+                onErrorChange = {},
+                onBack = {},
+                onSignIn = {},
+                signInField = signInField,
+                onSignInValue = { imports.add(it) },
+            )
         }
         composeRule
             .onNodeWithTag("onboarding.sign_in.private_key")
@@ -209,19 +192,17 @@ class WelcomeSignInPresentationTest {
         val signInField = SignInFieldState(SECRET)
         var edits = 0
         var submits = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInContent(
-                    SECRET,
-                    false,
-                    null,
-                    onIdentityChange = { edits++ },
-                    onErrorChange = {},
-                    onBack = {},
-                    onSignIn = { submits++ },
-                    signInField = signInField,
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInContent(
+                SECRET,
+                false,
+                null,
+                onIdentityChange = { edits++ },
+                onErrorChange = {},
+                onBack = {},
+                onSignIn = { submits++ },
+                signInField = signInField,
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
@@ -236,19 +217,17 @@ class WelcomeSignInPresentationTest {
     @Test fun ownerClearDisablesTheSignInAction() {
         val signInField = SignInFieldState(SECRET)
         val key = signInField.key
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInContent(
-                    SECRET,
-                    false,
-                    null,
-                    onIdentityChange = {},
-                    onErrorChange = {},
-                    onBack = {},
-                    onSignIn = {},
-                    signInField = signInField,
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInContent(
+                SECRET,
+                false,
+                null,
+                onIdentityChange = {},
+                onErrorChange = {},
+                onBack = {},
+                onSignIn = {},
+                signInField = signInField,
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsEnabled()
         composeRule.runOnIdle { key.setTextAndPlaceCursorAtEnd("") }
@@ -332,24 +311,21 @@ class WelcomeSignInPresentationTest {
         val signInField = SignInFieldState()
         val signingInState = mutableStateOf(false)
         val entry = mutableStateOf<RemoteSignerEntry?>(null)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (entry.value == null) {
-                    OnboardingContent(
-                        identity = signInField.key.text.toString(),
-                        creatingIdentity = false,
-                        signingInBusy = false,
-                        onIdentityChange = {},
-                        onCreateIdentity = {},
-                        onImportIdentity = { error("A bunker link should open remote signer pairing") },
-                        signInField = signInField,
-                        onUseRemoteSigner = { entry.value = it },
-                        signingInState = signingInState,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (entry.value == null) {
+                OnboardingContent(
+                    identity = signInField.key.text.toString(),
+                    creatingIdentity = false,
+                    signingInBusy = false,
+                    onIdentityChange = {},
+                    onCreateIdentity = {},
+                    onImportIdentity = { error("A bunker link should open remote signer pairing") },
+                    signInField = signInField,
+                    onUseRemoteSigner = { entry.value = it },
+                    signingInState = signingInState,
+                )
             }
         }
-
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
@@ -395,21 +371,19 @@ class WelcomeSignInPresentationTest {
     /** While Amber is awaiting its second prompt both credential import and Back stay gated. */
     @Test fun amberBusyShowsItsActualStageAndBlocksOtherActions() {
         var backs = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInContent(
-                    "",
-                    true,
-                    null,
-                    onIdentityChange = {},
-                    onErrorChange = {},
-                    onBack = { backs++ },
-                    onSignIn = {},
-                    amberSignerAvailable = true,
-                    loggingInWithAmber = true,
-                    amberSignInStage = 2,
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInContent(
+                "",
+                true,
+                null,
+                onIdentityChange = {},
+                onErrorChange = {},
+                onBack = { backs++ },
+                onSignIn = {},
+                amberSignerAvailable = true,
+                loggingInWithAmber = true,
+                amberSignInStage = 2,
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.amber_signin_waiting_proof)).assertExists()
         composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsNotEnabled()
@@ -429,18 +403,16 @@ class WelcomeSignInPresentationTest {
         val key = TextFieldState(SECRET)
         val error = mutableStateOf<Int?>(null)
         var deliver: ((String) -> Unit)? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInKeyField(
-                    key,
-                    false,
-                    error.value,
-                    {},
-                    { error.value = it },
-                    {},
-                    scannerContent = { _, scan -> deliver = scan },
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInKeyField(
+                key,
+                false,
+                error.value,
+                {},
+                { error.value = it },
+                {},
+                scannerContent = { _, scan -> deliver = scan },
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(deliver)("npub1" + "q".repeat(58)) }
@@ -464,25 +436,22 @@ class WelcomeSignInPresentationTest {
         var deliver: ((String) -> Unit)? = null
         var edits = 0
         var errors = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInKeyField(
-                    key,
-                    false,
-                    null,
-                    { edits++ },
-                    { errors++ },
-                    {},
-                    scannerContent = { close, scan ->
-                        dismiss = close
-                        deliver = scan
-                    },
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInKeyField(
+                key,
+                false,
+                null,
+                { edits++ },
+                { errors++ },
+                {},
+                scannerContent = { close, scan ->
+                    dismiss = close
+                    deliver = scan
+                },
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(dismiss)() }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             checkNotNull(deliver)("nsec1" + "p".repeat(58))
             checkNotNull(deliver)("npub1" + "q".repeat(58))
@@ -501,21 +470,19 @@ class WelcomeSignInPresentationTest {
         var oldDeliver: ((String) -> Unit)? = null
         var edits = 0
         var errors = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SignInKeyField(
-                    key,
-                    false,
-                    null,
-                    { edits++ },
-                    { errors++ },
-                    {},
-                    scannerContent = { close, scan ->
-                        dismiss = close
-                        deliver = scan
-                    },
-                )
-            }
+        composeRule.setUiOtherContent {
+            SignInKeyField(
+                key,
+                false,
+                null,
+                { edits++ },
+                { errors++ },
+                {},
+                scannerContent = { close, scan ->
+                    dismiss = close
+                    deliver = scan
+                },
+            )
         }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle {
@@ -523,7 +490,6 @@ class WelcomeSignInPresentationTest {
             oldDeliver = checkNotNull(deliver)
             checkNotNull(dismiss)()
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle {
             checkNotNull(oldDismiss)()
@@ -541,7 +507,6 @@ class WelcomeSignInPresentationTest {
         }
     }
 
-    /** Scanner result. */
     private fun scannerResult(
         payload: String,
         busyAtDelivery: Boolean,
@@ -553,19 +518,17 @@ class WelcomeSignInPresentationTest {
         val visible = mutableStateOf(true)
         var delivered: ((String) -> Unit)? = null
         var imports = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible.value) {
-                    SignInKeyField(
-                        key,
-                        busy.value,
-                        null,
-                        {},
-                        {},
-                        { imports++ },
-                        scannerContent = { _, scan -> delivered = scan },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (visible.value) {
+                SignInKeyField(
+                    key,
+                    busy.value,
+                    null,
+                    {},
+                    {},
+                    { imports++ },
+                    scannerContent = { _, scan -> delivered = scan },
+                )
             }
         }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
@@ -573,7 +536,6 @@ class WelcomeSignInPresentationTest {
             busy.value = busyAtDelivery
             visible.value = !disposed
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { checkNotNull(delivered)(payload) }
         composeRule.runOnIdle { assertEquals(expected, key.text.toString()) }
         assertEquals(0, imports)

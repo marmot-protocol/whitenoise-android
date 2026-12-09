@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.HistoryNoticeCauseFfi
 import dev.ipf.marmotkit.HistoryNoticeFfi
@@ -34,9 +33,7 @@ class ConversationGroupRecoveryPresentationTest {
         val appState = testAppState()
         val controller = controller(appState) { error("projection is still settling") }
         appState.freshGroupCreations.record(ACCOUNT_REF, groupIdHex(), appState.runtimeGeneration)
-
         runBlocking { controller.retryGroupRecoveryStatus() }
-
         assertFalse(controller.groupRecoveryReadFailed)
         assertNull(controller.groupRecoveryStatus)
     }
@@ -46,9 +43,7 @@ class ConversationGroupRecoveryPresentationTest {
     fun anExistingGroupStillShowsTheCardWhenItsReadThrows() {
         val appState = testAppState()
         val controller = controller(appState) { error("engine could not answer") }
-
         runBlocking { controller.retryGroupRecoveryStatus() }
-
         assertTrue(controller.groupRecoveryReadFailed)
     }
 
@@ -63,9 +58,7 @@ class ConversationGroupRecoveryPresentationTest {
                     attempts += 1
                     throw MarmotKitException.TransportClosed()
                 }
-
             controller.retryGroupRecoveryStatus()
-
             assertEquals(GROUP_RECOVERY_READ_RETRY_ATTEMPTS, attempts)
             assertFalse(controller.groupRecoveryReadFailed)
             assertNull(controller.groupRecoveryStatus)
@@ -83,9 +76,7 @@ class ConversationGroupRecoveryPresentationTest {
                     if (attempts < 2) throw MarmotKitException.TransportClosed()
                     recoveryStatus(pendingReinvites = 1u)
                 }
-
             controller.retryGroupRecoveryStatus()
-
             assertEquals(2, attempts)
             assertFalse(controller.groupRecoveryReadFailed)
             assertEquals(1u, controller.groupRecoveryStatus?.pendingReinvites)
@@ -101,11 +92,9 @@ class ConversationGroupRecoveryPresentationTest {
                 if (fail) error("refresh failed") else recoveryStatus(automaticRecoveryFailed = true)
             }
         appState.freshGroupCreations.record(ACCOUNT_REF, groupIdHex(), appState.runtimeGeneration)
-
         runBlocking { controller.retryGroupRecoveryStatus() }
         fail = true
         runBlocking { controller.retryGroupRecoveryStatus() }
-
         assertTrue(controller.groupRecoveryReadFailed)
         assertEquals(true, controller.groupRecoveryStatus?.automaticRecoveryFailed)
     }
@@ -121,11 +110,9 @@ class ConversationGroupRecoveryPresentationTest {
                     if (fail) throw MarmotKitException.TransportClosed()
                     recoveryStatus(automaticRecoveryFailed = true)
                 }
-
             controller.retryGroupRecoveryStatus()
             fail = true
             controller.retryGroupRecoveryStatus()
-
             assertTrue(controller.groupRecoveryReadFailed)
             assertEquals(true, controller.groupRecoveryStatus?.automaticRecoveryFailed)
         }
@@ -140,9 +127,7 @@ class ConversationGroupRecoveryPresentationTest {
                     replaceRuntimeOwner(appState)
                     recoveryStatus(pendingReinvites = 1u)
                 }
-
             controller.retryGroupRecoveryStatus()
-
             assertNull(controller.groupRecoveryStatus)
             assertFalse(controller.groupRecoveryReadFailed)
         }
@@ -158,9 +143,7 @@ class ConversationGroupRecoveryPresentationTest {
                     controller.onCleared()
                     recoveryStatus(pendingReinvites = 1u)
                 }
-
             controller.retryGroupRecoveryStatus()
-
             assertNull(controller.groupRecoveryStatus)
             assertFalse(controller.groupRecoveryReadFailed)
         }
@@ -171,9 +154,7 @@ class ConversationGroupRecoveryPresentationTest {
         val appState = testAppState()
         val controller = controller(appState) { recoveryStatus() }
         appState.freshGroupCreations.record(ACCOUNT_REF, groupIdHex(), appState.runtimeGeneration)
-
         runBlocking { controller.retryGroupRecoveryStatus() }
-
         assertFalse(controller.groupRecoveryReadFailed)
         assertFalse(appState.freshGroupCreations.isFresh(ACCOUNT_REF, groupIdHex(), appState.runtimeGeneration))
     }
@@ -184,9 +165,7 @@ class ConversationGroupRecoveryPresentationTest {
         val appState = testAppState()
         val controller = controller(appState) { recoveryStatus(pendingReinvites = 1u) }
         appState.freshGroupCreations.record(ACCOUNT_REF, groupIdHex(), appState.runtimeGeneration)
-
         runBlocking { controller.retryGroupRecoveryStatus() }
-
         assertEquals(1u, controller.groupRecoveryStatus?.pendingReinvites)
     }
 
@@ -200,11 +179,9 @@ class ConversationGroupRecoveryPresentationTest {
                 if (fail) error("still settling") else recoveryStatus(failedReinvites = 2u)
             }
         appState.freshGroupCreations.record(ACCOUNT_REF, groupIdHex(), appState.runtimeGeneration)
-
         runBlocking { controller.retryGroupRecoveryStatus() }
         fail = false
         runBlocking { controller.retryGroupRecoveryStatus() }
-
         assertFalse(controller.groupRecoveryReadFailed)
         assertEquals(2u, controller.groupRecoveryStatus?.failedReinvites)
     }
@@ -232,10 +209,8 @@ class ConversationGroupRecoveryPresentationTest {
                     if (reads == 2) assertTrue(controller.groupRecoveryMutationInFlight)
                     recoveryStatus(noticeIds = noticeIds)
                 }
-
             controller.retryGroupRecoveryStatus()
             controller.dismissGroupHistoryNotices()
-
             assertEquals(2, reads)
             assertEquals(1, dismissals)
             assertEquals(noticeIds, controller.groupRecoveryStatus?.historyNoticeIds)
@@ -257,18 +232,14 @@ class ConversationGroupRecoveryPresentationTest {
             var noticeIds = listOf("aa")
             val controller =
                 controller(testAppState(), notices = { notices() }) { recoveryStatus(noticeIds = noticeIds) }
-
             controller.retryGroupRecoveryStatus()
             assertTrue(controller.groupHistoryNoticeRejoined)
-
             noticeIds = listOf("aa", "cc")
             controller.retryGroupRecoveryStatus()
             assertTrue("a second rejoin keeps the rejoin wording", controller.groupHistoryNoticeRejoined)
-
             noticeIds = listOf("bb", "aa")
             controller.retryGroupRecoveryStatus()
             assertFalse(controller.groupHistoryNoticeRejoined)
-
             noticeIds = listOf("aa")
             notices = { error("notice list unavailable") }
             controller.retryGroupRecoveryStatus()
@@ -281,16 +252,13 @@ class ConversationGroupRecoveryPresentationTest {
     fun freshnessIsScopedByAccountGroupRuntimeAndSupersession() {
         val registry = FreshGroupCreationRegistry()
         registry.record(ACCOUNT_REF, GROUP_ID, 0)
-
         assertTrue(registry.isFresh(ACCOUNT_REF, GROUP_ID.uppercase(), 0))
         assertFalse(registry.isFresh("bob", GROUP_ID, 0))
         assertFalse(registry.isFresh(ACCOUNT_REF, OTHER_GROUP_ID, 0))
         assertFalse(registry.isFresh(ACCOUNT_REF, GROUP_ID, 1))
         assertFalse(registry.isFresh(null, GROUP_ID, 0))
-
         registry.record(ACCOUNT_REF, OTHER_GROUP_ID, 0)
         assertFalse("an older creation cannot stay fresh", registry.isFresh(ACCOUNT_REF, GROUP_ID, 0))
-
         registry.clear()
         assertFalse(registry.isFresh(ACCOUNT_REF, OTHER_GROUP_ID, 0))
     }
@@ -359,18 +327,7 @@ class ConversationGroupRecoveryPresentationTest {
             context = context,
             draftStore = DraftStore(RecoveryTestDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 

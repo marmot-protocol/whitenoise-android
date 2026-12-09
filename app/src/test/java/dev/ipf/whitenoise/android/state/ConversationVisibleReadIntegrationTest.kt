@@ -30,7 +30,6 @@ internal class ConversationVisibleReadIntegrationTest : ConversationVisibleReadT
                 chats.setChatListVisible(false)
                 val controller = controller(fixture.appState, reminder)
                 assertEquals(MESSAGE_ID, controller.lastReadMessageId)
-
                 controller.markReadUpTo(MESSAGE_ID)
                 controller.markReadUpTo(MESSAGE_ID)
                 assertEquals(1, fixture.markReadCalls.get())
@@ -38,7 +37,6 @@ internal class ConversationVisibleReadIntegrationTest : ConversationVisibleReadT
                     listOf(Triple(ConversationTimelineTestIds.ACCOUNT_REF, reminder.groupIdHex, MESSAGE_ID)),
                     fixture.markReadRequests,
                 )
-
                 chats.setChatListVisible(true)
                 val returned = chats.items.single().projection!!
                 assertFalse(returned.manuallyMarkedUnread)
@@ -46,14 +44,12 @@ internal class ConversationVisibleReadIntegrationTest : ConversationVisibleReadT
                 assertEquals(0uL, returned.unreadCount)
                 assertEquals(reminder.lastReadMessageIdHex, returned.lastReadMessageIdHex)
                 assertEquals(reminder.lastReadTimelineAt, returned.lastReadTimelineAt)
-
                 // Rapid re-entry can retain this controller through the outgoing
                 // animation. A new native reminder must bypass its old dedupe.
                 chats.applyChatListRow(reminder)
                 controller.markReadUpTo(MESSAGE_ID)
                 controller.markReadUpTo(MESSAGE_ID)
                 assertEquals(2, fixture.markReadCalls.get())
-
                 // A later visit must perform its own visible read even if MDK
                 // seeds the controller with the same durable watermark again.
                 controller(fixture.appState, reminder).markReadUpTo(MESSAGE_ID)
@@ -245,11 +241,7 @@ internal class ConversationVisibleReadIntegrationTest : ConversationVisibleReadT
     fun missingVisibleMessageDoesNotFabricateAReadRequest() =
         runBlocking {
             val reminder =
-                reminderRow().copy(
-                    lastMessage = null,
-                    lastReadMessageIdHex = null,
-                    lastReadTimelineAt = null,
-                )
+                reminderRow().copy(lastMessage = null, lastReadMessageIdHex = null, lastReadTimelineAt = null)
             val fixture = fixture(reminder) { error("must not mark invisible content read") }
             try {
                 fixture.bootstrap()
@@ -269,11 +261,7 @@ internal class ConversationVisibleReadIntegrationTest : ConversationVisibleReadT
     fun explicitMarkReadClearsEmptyChatManualReminderWithoutInventingMessageId() =
         runBlocking {
             val reminder =
-                reminderRow().copy(
-                    lastMessage = null,
-                    lastReadMessageIdHex = null,
-                    lastReadTimelineAt = null,
-                )
+                reminderRow().copy(lastMessage = null, lastReadMessageIdHex = null, lastReadTimelineAt = null)
             val read = reminder.copy(manuallyMarkedUnread = false, hasUnread = false)
             val fixture = fixture(reminder, onManualUnread = { read }) { error("no message read is available") }
             try {

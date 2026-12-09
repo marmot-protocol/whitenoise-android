@@ -81,7 +81,6 @@ class ChatMuteOwnerTest {
                 runBlocking { command.execute { commit(case.committed) } }
             }
             if (case.pending) owner.admit(key)
-
             assertEquals(case.name, case.pending, owner.isPending(key))
             assertEquals(case.name, case.expected, owner.display(key, now) { screenRead })
             assertEquals(case.name, case.expectedListMuted, owner.muted(key, now) { listMuted })
@@ -95,7 +94,6 @@ class ChatMuteOwnerTest {
         val owner = ChatMuteOwner()
         val command = owner.admit(key)
         runBlocking { command.execute { commit(settings(muted = false)) } }
-
         assertEquals(screenRead, owner.display(key = null, nowMillis = now) { screenRead })
     }
 
@@ -105,13 +103,10 @@ class ChatMuteOwnerTest {
         val command = owner.admit(key)
         runBlocking { command.execute { commit(settings(muted = true, mutedUntilMs = 20_000L)) } }
         val pending = owner.admit(key)
-
         owner.acceptProjection(key, projectedMuted = false, projectedMutedUntilMs = null)
         assertEquals("a stale projection keeps a pending result", setOf(key), owner.committedKeys)
-
         owner.acceptProjection(key, projectedMuted = true, projectedMutedUntilMs = 20_000L)
         assertTrue("a matching projection drops it", owner.committedKeys.isEmpty())
-
         runBlocking { pending.execute { commit(settings(muted = false)) } }
         owner.acceptProjection(key, projectedMuted = true, projectedMutedUntilMs = null)
         assertTrue("any projection drops a settled result", owner.committedKeys.isEmpty())
@@ -123,10 +118,8 @@ class ChatMuteOwnerTest {
         val first = owner.admit(key)
         val second = owner.admit(key)
         assertEquals(setOf(key), owner.pendingKeys)
-
         runBlocking { first.execute { commit(settings(muted = true)) } }
         assertTrue("another command is still in flight", owner.isPending(key))
-
         val failure =
             assertThrows(IllegalStateException::class.java) {
                 runBlocking { second.execute<Unit> { error("repository failed") } }
@@ -142,7 +135,6 @@ class ChatMuteOwnerTest {
         val owner = ChatMuteOwner()
         val command = owner.admit(key)
         runBlocking { command.execute<Unit> { } }
-
         val failure = assertThrows(IllegalStateException::class.java) { command.commit(settings(muted = true)) }
         assertEquals("Mute command already released", failure.message)
         assertTrue(owner.committedKeys.isEmpty())
@@ -154,9 +146,7 @@ class ChatMuteOwnerTest {
         val command = owner.admit(key)
         runBlocking { command.execute { commit(settings(muted = true)) } }
         owner.admit(key)
-
         owner.clear()
-
         assertFalse(owner.isPending(key))
         assertNull(owner.committedResult(key, now))
     }

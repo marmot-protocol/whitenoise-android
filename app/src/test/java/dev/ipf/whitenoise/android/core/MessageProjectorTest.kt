@@ -41,9 +41,7 @@ class MessageProjectorTest {
                 delete("d1", sender = "alice", target = "r1", at = 3u),
                 reaction("r4", sender = "alice", target = "m1", emoji = "❤️", at = 4u),
             )
-
         val tallies = MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "bob")
-
         assertEquals(
             listOf(
                 ReactionTally(emoji = "👍", count = 1, mine = true),
@@ -53,100 +51,55 @@ class MessageProjectorTest {
         )
     }
 
+    /** Reaction tallies drop retracted reactions and count each sender once, flagging the viewer's own. */
     @Test
-    fun reactionTalliesCoalesceEmojiPresentationSelectors() {
-        val records =
-            listOf(
-                reaction("r1", sender = "alice", target = "m1", emoji = "❤", at = 1u),
-                reaction("r2", sender = "bob", target = "m1", emoji = "❤️", at = 2u),
-            )
-
-        assertEquals(
+    fun reactionTalliesApplyRetractionsAndSelfMatchingPerSender() {
+        fun check(
+            label: String,
+            me: String,
+            expected: List<ReactionTally>,
+            vararg records: AppMessageRecordFfi,
+        ) = assertEquals(label, expected, MessageProjector.reactionTallies(records.toList(), "m1", myAccountId = me))
+        val thumbs = { mine: Boolean -> listOf(ReactionTally(emoji = "👍", count = 1, mine = mine)) }
+        val r1 = reaction("r1", "alice", "m1", "👍", 1u)
+        val r2 = reaction("r2", "alice", "m1", "👍", 2u)
+        check(
+            "emoji presentation selectors coalesce",
+            "bob",
             listOf(ReactionTally(emoji = "❤️", count = 2, mine = true)),
-            MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "bob"),
+            reaction("r1", "alice", "m1", "❤", 1u),
+            reaction("r2", "bob", "m1", "❤️", 2u),
         )
-    }
-
-    @Test
-    fun reactionTalliesMatchSendersCaseInsensitively() {
-        val records =
-            listOf(
-                reaction("r1", sender = "AB12CD", target = "m1", emoji = "👍", at = 1u),
-                reaction("r2", sender = "ab12cd", target = "m1", emoji = "❤️", at = 2u),
-                delete("d1", sender = "AB12CD", target = "m1", at = 3u),
-                reaction("r4", sender = "AB12CD", target = "m1", emoji = "🔥", at = 4u),
-            )
-
-        val tallies = MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "Ab12Cd")
-
-        // The target-delete tombstone must clear both case spellings, and the
-        // surviving reaction must read as mine despite the casing drift.
-        assertEquals(listOf(ReactionTally(emoji = "🔥", count = 1, mine = true)), tallies)
-    }
-
-    @Test
-    fun reactionTalliesKeepDuplicateReactionWhenOneIsRetracted() {
-        val records =
-            listOf(
-                // alice double-taps the same emoji: two distinct reaction events.
-                reaction("r1", sender = "alice", target = "m1", emoji = "👍", at = 1u),
-                reaction("r2", sender = "alice", target = "m1", emoji = "👍", at = 2u),
-                // She retracts only one of them (r1). r2 is still live, so the 👍
-                // tally must stay at 1 instead of vanishing.
-                delete("d1", sender = "alice", target = "r1", at = 3u),
-            )
-
-        val tallies = MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "alice")
-
-        assertEquals(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)), tallies)
-    }
-
-    @Test
-    fun reactionTalliesDropEmojiOnlyAfterAllDuplicateReactionsAreRetracted() {
-        val records =
-            listOf(
-                reaction("r1", sender = "alice", target = "m1", emoji = "👍", at = 1u),
-                reaction("r2", sender = "alice", target = "m1", emoji = "👍", at = 2u),
-                // Retract both of alice's 👍 events; the emoji disappears entirely.
-                delete("d1", sender = "alice", target = "r1", at = 3u),
-                delete("d2", sender = "alice", target = "r2", at = 4u),
-            )
-
-        val tallies = MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "alice")
-
-        assertEquals(emptyList<ReactionTally>(), tallies)
-    }
-
-    @Test
-    fun reactionTalliesMessageDeleteClearsEveryDuplicateFromTheSender() {
-        val records =
-            listOf(
-                reaction("r1", sender = "alice", target = "m1", emoji = "👍", at = 1u),
-                reaction("r2", sender = "alice", target = "m1", emoji = "👍", at = 2u),
-                reaction("r3", sender = "bob", target = "m1", emoji = "👍", at = 3u),
-                // alice deletes the reacted-to message itself: all of her reactions
-                // on m1 are retracted, but bob's survives so 👍 stays at 1.
-                delete("d1", sender = "alice", target = "m1", at = 4u),
-            )
-
-        val tallies = MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "bob")
-
-        assertEquals(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)), tallies)
-    }
-
-    @Test
-    fun reactionTalliesIgnoreAForgedDeleteFromAnotherAccount() {
-        val records =
-            listOf(
-                reaction("r1", sender = "alice", target = "m1", emoji = "👍", at = 1u),
-                // bob forges a delete of alice's reaction event — only alice may
-                // retract it, so the tally must survive.
-                delete("d1", sender = "bob", target = "r1", at = 2u),
-            )
-
-        val tallies = MessageProjector.reactionTallies(records, targetMessageId = "m1", myAccountId = "carol")
-
-        assertEquals(listOf(ReactionTally(emoji = "👍", count = 1, mine = false)), tallies)
+        // A target-delete clears both case spellings; the survivor is mine despite casing drift.
+        check(
+            "senders match case-insensitively",
+            "Ab12Cd",
+            listOf(ReactionTally(emoji = "🔥", count = 1, mine = true)),
+            reaction("r1", "AB12CD", "m1", "👍", 1u),
+            reaction("r2", "ab12cd", "m1", "❤️", 2u),
+            delete("d1", sender = "AB12CD", target = "m1", at = 3u),
+            reaction("r4", "AB12CD", "m1", "🔥", 4u),
+        )
+        check("one retraction keeps the duplicate", "alice", thumbs(true), r1, r2, delete("d1", "alice", "r1", 3u))
+        check(
+            "retracting every duplicate drops the emoji",
+            "alice",
+            emptyList(),
+            r1,
+            r2,
+            delete("d1", sender = "alice", target = "r1", at = 3u),
+            delete("d2", sender = "alice", target = "r2", at = 4u),
+        )
+        check(
+            "a message delete clears every duplicate from that sender only",
+            "bob",
+            thumbs(true),
+            r1,
+            r2,
+            reaction("r3", "bob", "m1", "👍", 3u),
+            delete("d1", sender = "alice", target = "m1", at = 4u),
+        )
+        check("a forged delete is ignored", "carol", thumbs(false), r1, delete("d1", "bob", "r1", 2u))
     }
 
     @Test
@@ -179,7 +132,6 @@ class MessageProjectorTest {
                 plaintext = "",
                 tags = listOf(MessageTagFfi(listOf("imeta", "filename fallback.png"))),
             )
-
         assertEquals("Visible reply", MessageProjector.displayBody(reply))
         assertEquals("Lab capture", MessageProjector.displayBody(media))
         assertEquals("fallback.png", MessageProjector.displayBody(mediaWithoutCaption))
@@ -193,7 +145,6 @@ class MessageProjectorTest {
                 plaintext = "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY · Alice",
             )
         val copy = MessageTextCopy.Default.copy(giphyMedia = "Animated image")
-
         assertEquals("Animated image", MessageProjector.displayBody(message, copy))
         assertEquals("Animated image", MessageProjector.previewText(message, copy))
     }
@@ -208,7 +159,6 @@ class MessageProjectorTest {
                 plaintext = "",
                 tags = listOf(MessageTagFfi(listOf("imeta", "m $mime"))),
             )
-
         assertEquals("Photo", MessageProjector.displayBody(media("image/png"), copy))
         assertEquals("Video", MessageProjector.displayBody(media("video/mp4"), copy))
         assertEquals("Voice message", MessageProjector.displayBody(media("audio/mp4"), copy))
@@ -254,7 +204,6 @@ class MessageProjectorTest {
                 plaintext = "",
                 tags = listOf(MessageTagFfi(listOf("imeta", "m video/mp4"))),
             )
-
         assertEquals("sunset", MessageProjector.previewText(captioned, copy))
         assertEquals(copy.mediaPhoto, MessageProjector.previewText(photoWithFilename, copy))
         assertEquals("report.pdf", MessageProjector.previewText(documentWithFilename, copy))
@@ -274,7 +223,6 @@ class MessageProjectorTest {
     fun pollCopyTextListsTheQuestionAndOrderedOptions() {
         val french = MessageTextCopy.Default.copy(pollCopyHeadingFormat = "Sondage : %1\$s")
         val lunch = pollProjection("Lunch?", "Soup", "Salad")
-
         assertEquals(
             "Poll: Lunch?\n1. Soup\n2. Salad\n3. Noodles",
             pollCopyText(pollProjection("Lunch?", "Soup", "Salad", "Noodles"), MessageTextCopy.Default),
@@ -299,9 +247,7 @@ class MessageProjectorTest {
                 endsAt = 1uL,
                 open = false,
             )
-
         val copied = pollCopyText(votedAndClosed, MessageTextCopy.Default)
-
         assertEquals(pollCopyText(fresh, MessageTextCopy.Default), copied)
         val votingState = listOf("7", "8", "9", "o1", "creator-pubkey")
         assertTrue(votingState.none { checkNotNull(copied).contains(it) })
@@ -311,7 +257,6 @@ class MessageProjectorTest {
     @Test
     fun pollCopyTextKeepsUnicodeAndFoldsLineBreaks() {
         val poll = pollProjection(" ¿Qué comemos? 🍜 ", "שלום עולם", "寿司", "Cafe\u0301", "Line one\r\n  line two")
-
         assertEquals(
             "Poll: ¿Qué comemos? 🍜\n1. שלום עולם\n2. 寿司\n3. Cafe\u0301\n4. Line one line two",
             pollCopyText(poll, MessageTextCopy.Default),
@@ -344,7 +289,6 @@ class MessageProjectorTest {
         val reaction = reaction(id = "r1", sender = "alice", target = "m1", emoji = "", at = 1u)
         val delete = delete(id = "d1", sender = "alice", target = "m1", at = 2u)
         val blank = message(id = "blank", plaintext = "")
-
         assertEquals("R:target", MessageProjector.previewText(reaction, copy))
         assertEquals("deleted", MessageProjector.previewText(delete, copy))
         assertEquals("message", MessageProjector.previewText(blank, copy))
@@ -355,7 +299,6 @@ class MessageProjectorTest {
         val sent = message(id = "m1", direction = "sent")
         val received = message(id = "m2", direction = "received")
         val receivedFromMe = message(id = "m3", direction = "received", sender = "AbC123")
-
         assertTrue(MessageProjector.isMine(sent, myAccountId = "me"))
         assertFalse(MessageProjector.isMine(received, myAccountId = "me"))
         assertTrue(MessageProjector.isMine(receivedFromMe, myAccountId = "abc123"))
@@ -397,7 +340,6 @@ class MessageProjectorTest {
         val deleted = delete(id = "d", sender = "alice", target = "m1", at = 1u)
         val groupSystem = message(id = "gs", plaintext = "{}", kind = 1210uL)
         val blank = message(id = "b", plaintext = "   ", kind = 9uL)
-
         assertTrue(MessageProjector.isForwardableText(text))
         assertFalse(MessageProjector.isForwardableText(media))
         assertFalse(MessageProjector.isForwardableText(pendingMedia))
@@ -411,7 +353,6 @@ class MessageProjectorTest {
     @Test
     fun forwardableTextReturnsRawBodyAndPrefersEdit() {
         val text = message(id = "t", plaintext = "original", kind = 9uL)
-
         // No edit overlay: forward the original plaintext verbatim.
         assertEquals("original", MessageProjector.forwardableText(text))
         // Edit overlay present: forward the latest edited text instead.
@@ -455,7 +396,6 @@ class MessageProjectorTest {
                 mediaReference("photo.jpg", "image/jpeg"),
                 mediaReference("notes.pdf", "application/pdf"),
             )
-
         val result =
             MessageProjector.forwardEligibility(
                 message = record,
@@ -463,7 +403,6 @@ class MessageProjectorTest {
                 editedText = "edited caption",
                 nowSeconds = 100uL,
             )
-
         val payload = (result as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Media
         assertEquals("edited caption", payload.caption)
         assertEquals(listOf(0, 1), payload.attachments.map(ForwardAttachmentSource::attachmentIndex))
@@ -478,14 +417,12 @@ class MessageProjectorTest {
                 plaintext = "",
                 tags = listOf(MessageTagFfi(listOf("imeta", "attachment"))),
             )
-
         val result =
             MessageProjector.forwardEligibility(
                 message = record,
                 mediaReferences = listOf(mediaReference("voice.ogg", "audio/ogg")),
                 nowSeconds = 100uL,
             )
-
         val payload = (result as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Media
         assertNull(payload.caption)
         assertEquals(
@@ -528,7 +465,6 @@ class MessageProjectorTest {
                         MessageTagFfi(listOf("view_once", "true")),
                     ),
             )
-
         assertEquals(
             ForwardEligibility.Blocked(ForwardBlockedReason.PendingAttachment),
             MessageProjector.forwardEligibility(pending, emptyList(), nowSeconds = 100uL),
@@ -555,7 +491,6 @@ class MessageProjectorTest {
                 tags = listOf(MessageTagFfi(listOf("imeta", "valid"))),
             )
         val unavailable = mediaReference("archive.zip", "application/zip", hasLocator = false)
-
         assertEquals(
             ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment),
             MessageProjector.forwardEligibility(record, listOf(unavailable), nowSeconds = 100uL),
@@ -580,7 +515,6 @@ class MessageProjectorTest {
                 tags = listOf(MessageTagFfi(listOf("imeta", "filename scan.png"))),
             )
         val blank = message(id = "b", plaintext = "", kind = 9uL)
-
         // Media never forwards (would leak a filename/placeholder surrogate),
         // even when an edit string is supplied.
         assertNull(MessageProjector.forwardableText(media, editedText = "ignored"))
@@ -622,7 +556,6 @@ class MessageProjectorTest {
                 tags = listOf(MessageTagFfi(listOf("stream", "stream-id"))),
             )
         val reaction = reaction(id = "reaction", sender = "alice", target = "text", emoji = "👍", at = 2u)
-
         assertEquals("edited", MessageProjector.copyableText(text, editedText = "edited"))
         assertEquals("caption", MessageProjector.copyableText(captionedMedia))
         assertNull(MessageProjector.copyableText(captionlessMedia))
@@ -630,7 +563,6 @@ class MessageProjectorTest {
         assertEquals("caption", MessageProjector.copyableText(pendingCaptionedMedia))
         assertEquals("generated", MessageProjector.copyableText(agentReply))
         assertNull(MessageProjector.copyableText(reaction))
-
         assertTrue(MessageProjector.canSpeak(text, editedText = "edited"))
         assertTrue(MessageProjector.canSpeak(captionedMedia))
         assertFalse(MessageProjector.canSpeak(captionlessMedia))
@@ -664,7 +596,6 @@ class MessageProjectorTest {
                         MessageTagFfi(listOf("_media_pending", "two.mp4", "video/mp4")),
                     ),
             )
-
         assertEquals(
             "Sunset from the train",
             MessageProjector.mediaCaption(pendingCaptionedImage),
@@ -703,7 +634,6 @@ class MessageProjectorTest {
                 plaintext = "",
                 tags = listOf(MessageTagFfi(listOf("imeta", "m image/jpeg", "filename sunset.jpg"))),
             )
-
         assertNull(MessageProjector.mediaCaption(pendingImageWithoutCaption))
         assertNull(MessageProjector.mediaCaption(pendingAlbumWithoutCaption))
         assertNull(MessageProjector.mediaCaption(confirmedImageWithoutCaption))
@@ -715,7 +645,6 @@ class MessageProjectorTest {
             MessageProjector.normalizeForwardTargets(
                 listOf("g1", "g2", "G1", "  ", "", " g3 ", "g2"),
             )
-
         // First-seen order preserved, duplicates collapsed to one send each,
         // blank/empty ids dropped.
         assertEquals(listOf("g1", "g2", "g3"), targets)
@@ -725,7 +654,6 @@ class MessageProjectorTest {
     @Test
     fun mediaKindClassifiesByImetaMimePrefix() {
         fun media(mime: String) = message(id = "m", plaintext = "", tags = listOf(MessageTagFfi(listOf("imeta", "m $mime"))))
-
         assertEquals(ReplyMediaKind.Photo, MessageProjector.mediaKind(media("image/png")))
         assertEquals(ReplyMediaKind.Video, MessageProjector.mediaKind(media("video/mp4")))
         assertEquals(ReplyMediaKind.Voice, MessageProjector.mediaKind(media("audio/mp4")))
@@ -748,14 +676,7 @@ class MessageProjectorTest {
         target: String,
         emoji: String,
         at: UInt,
-    ) = message(
-        id = id,
-        sender = sender,
-        plaintext = emoji,
-        kind = 7uL,
-        tags = listOf(eventTag(target)),
-        at = at,
-    )
+    ) = message(id = id, sender = sender, plaintext = emoji, kind = 7uL, tags = listOf(eventTag(target)), at = at)
 
     private fun delete(
         id: String,
@@ -791,7 +712,6 @@ class MessageProjectorTest {
         val ref = StickerRefFfi("30031:author:pack", "wave", "ab".repeat(32))
         val bare = message("bare", plaintext = "", sticker = ref)
         val captioned = message("captioned", plaintext = "see you", sticker = ref)
-
         assertTrue(MessageProjector.isBareSticker(bare))
         assertFalse(MessageProjector.isBareSticker(captioned))
         assertFalse(MessageProjector.isBareSticker(message("plain", plaintext = "")))
@@ -819,7 +739,6 @@ class MessageProjectorTest {
                 displayedBody = MessageProjector.displayBody(record, MessageTextCopy.Default),
                 textCopy = MessageTextCopy.Default,
             )
-
         assertFalse(canCopy(message("bare", plaintext = "", sticker = ref)))
         assertTrue(canCopy(message("captioned", plaintext = "see you", sticker = ref)))
     }
@@ -865,7 +784,6 @@ class MessageProjectorTest {
                 ),
                 myAccountId = "me",
             )
-
         assertEquals(
             listOf(
                 ReactionTally(emoji = "a", count = 2, mine = false),
@@ -903,9 +821,7 @@ class MessageProjectorTest {
                 kind = 9uL,
                 tags = listOf(malformedVideoTag, validImageTag),
             )
-
         val representative = mediaReference(fileName = "photo.jpg", mediaType = "image/jpeg")
-
         assertEquals(ReplyMediaKind.Photo, MessageProjector.mediaKind(message, representative))
         assertEquals("photo.jpg", MessageProjector.mediaPreviewFallback(message, representative)?.filename)
     }
@@ -949,7 +865,6 @@ class MessageProjectorTest {
                         MessageTagFfi(listOf("imeta", "m application/pdf", "filename report.pdf")),
                     ),
             )
-
         assertEquals(ReplyMediaKind.Video, MessageProjector.mediaKind(message))
         assertEquals(null, MessageProjector.mediaPreviewFallback(message)?.filename)
     }

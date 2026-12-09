@@ -23,36 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class QuickAccountSwitchTransitionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class QuickAccountSwitchTransitionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun firstAndMidpointFramesLight() = captureFrames(darkTheme = false, amoled = false, themeName = "light")
 
-    /** Captures the light first and midpoint account-switch frames. */
-    @Test
-    fun firstAndMidpointFramesLight() {
-        captureFrames(darkTheme = false, amoled = false, themeName = "light")
-    }
-
-    /** Captures the AMOLED first and midpoint account-switch frames. */
-    @Test
-    fun firstAndMidpointFramesAmoled() {
-        captureFrames(darkTheme = true, amoled = true, themeName = "amoled")
-    }
+    @Test fun firstAndMidpointFramesAmoled() = captureFrames(darkTheme = true, amoled = true, themeName = "amoled")
 
     /** Drives the account cue through deterministic first and midpoint captures. */
     private fun captureFrames(
@@ -85,7 +68,6 @@ class QuickAccountSwitchTransitionScreenshotTest {
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/account_switch_transition_first_$themeName.png")
-
         composeRule.runOnUiThread {
             transition = transition?.copy(phase = QuickAccountSwitchPhase.RevealingTarget)
         }
@@ -110,7 +92,6 @@ class QuickAccountSwitchTransitionScreenshotTest {
             motion = QuickAccountSwitchMotion.Animated,
         )
 
-    /** Renders the already-composed target list behind the account cue. */
     @androidx.compose.runtime.Composable
     private fun TargetAccountChatList() {
         Column(Modifier.fillMaxSize()) {

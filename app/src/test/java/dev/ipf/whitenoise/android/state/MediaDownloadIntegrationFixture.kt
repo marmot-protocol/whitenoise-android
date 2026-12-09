@@ -102,8 +102,17 @@ internal class MediaDownloadIntegrationFixture(
     /** Observes a caller's native metadata read without changing the returned transfer state. */
     var onNativeSnapshot: () -> Unit = {}
 
+    /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
+    @Volatile var onLocalAssetProbe: () -> Unit = {}
+
+    /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
+    @Volatile var onExplicitDemand: () -> Unit = {}
+
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
+
+    /** The state those refused automatic requests report: policy-blocked, or never admitted. */
+    @Volatile var automaticRefusal = AttachmentTransferStateFfi.POLICY_BLOCKED
 
     /** Runs as each policy-blocked refusal is returned, so a test can move the host's approval meanwhile. */
     @Volatile var onAutomaticPolicyBlock: () -> Unit = {}
@@ -130,7 +139,7 @@ internal class MediaDownloadIntegrationFixture(
     val state =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts = accounts,
             activeAccountRef = ACCOUNT,
@@ -164,8 +173,16 @@ internal class MediaDownloadIntegrationFixture(
         @Volatile var paused = false
         internal val pausedSignal = CompletableDeferred<Unit>()
 
-        /** Holds the job paused, as MDK does when the host revokes its automatic permission mid-transfer. */
-        fun pause() {
+        /** The state a held job reports: PAUSED, or RETRY_SCHEDULED for a job sleeping on its retry backoff. */
+        @Volatile var heldState = AttachmentTransferStateFfi.PAUSED
+
+        /**
+         * Holds the job without network work, as MDK does when the host revokes its automatic permission mid-transfer
+         * ([AttachmentTransferStateFfi.PAUSED]) or while a failed attempt waits out its backoff
+         * ([AttachmentTransferStateFfi.RETRY_SCHEDULED]).
+         */
+        fun pause(state: AttachmentTransferStateFfi = AttachmentTransferStateFfi.PAUSED) {
+            heldState = state
             paused = true
             pausedSignal.complete(Unit)
         }
@@ -227,7 +244,7 @@ internal class MediaDownloadIntegrationFixture(
                         ),
                     )
                 "attachmentLocalAssets" ->
-                    targets(args!!).map { target ->
+                    targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
                         jobs[key]?.bytes?.let {
                             AttachmentLocalAssetFfi(key, nativeAssetDeclaredBytes ?: it.size.toULong())
@@ -243,10 +260,7 @@ internal class MediaDownloadIntegrationFixture(
                     } else {
                         AttachmentLocalBytesFfi(
                             true,
-                            bytes.copyOfRange(
-                                offset.toInt(),
-                                minOf(bytes.size, offset.toInt() + limit.toInt()),
-                            ),
+                            bytes.copyOfRange(offset.toInt(), minOf(bytes.size, offset.toInt() + limit.toInt())),
                         )
                     }
                 }
@@ -271,7 +285,7 @@ internal class MediaDownloadIntegrationFixture(
                         val denied = enforceNativePermission && !nativeImagesAllowed
                         if (denied || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
                             onAutomaticPolicyBlock()
-                            val blocked = AttachmentTransferStateFfi.POLICY_BLOCKED
+                            val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
                                 AttachmentTransferStatusFfi(null, blocked, 0u, 0u, null, null),
                                 false,
@@ -281,6 +295,7 @@ internal class MediaDownloadIntegrationFixture(
                         retryDemands.incrementAndGet()
                     } else {
                         explicitDemands.incrementAndGet()
+                        onExplicitDemand()
                     }
                     if (!automatic && jobs[key] != null) explicitDemandFailure?.let { throw it }
                     admit(args, key, explicit = retry)
@@ -332,7 +347,6 @@ internal class MediaDownloadIntegrationFixture(
         /** Every local history read observes this fixture's immutable generation. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
-        /** The test version owns no native handle. */
         override fun close() = Unit
     }
 
@@ -370,10 +384,7 @@ internal class MediaDownloadIntegrationFixture(
         check(entered.trySend(call).isSuccess)
     }
 
-    /**
-     * Marks attachment [index] as already retained by MDK with [bytes], as a background automatic download leaves it,
-     * without recording a transfer call or touching the Android-side caches.
-     */
+    /** Marks attachment [index] as retained by MDK with [bytes] without recording a transfer or touching caches. */
     fun retainNatively(
         index: Int,
         bytes: ByteArray,
@@ -400,18 +411,13 @@ internal class MediaDownloadIntegrationFixture(
                     call.bytes != null -> AttachmentTransferStateFfi.READY
                     call.failure != null -> AttachmentTransferStateFfi.FAILED
                     call.result.isCancelled -> AttachmentTransferStateFfi.CANCELLED
-                    call.paused -> AttachmentTransferStateFfi.PAUSED
+                    call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
         return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)
     }
 
-    /**
-     * Emits an initial snapshot; later observation awaits native work without owning or cancelling it. Like a real
-     * native feed, one opened before admission stays open until a job exists, and one that has reported READY never
-     * emits again. A paused job is reported once per subscription, and so is its resume; then the feed waits for the
-     * job to end.
-     */
+    /** Emits an initial snapshot like a native feed: open until a job exists, silent after READY. */
     private fun subscription(key: String): AttachmentTransferSubscription {
         val initialSnapshot = AttachmentTransferSnapshotFfi(listOf(status(key)))
         return nativeStub(FixtureTransferFeed::class.java).also {
@@ -539,13 +545,7 @@ internal class MediaDownloadIntegrationFixture(
         root.deleteRecursively()
     }
 
-    /**
-     * Closes, then runs [main] until every cancelled acquisition has finished resuming on it.
-     *
-     * Cancelling a native call wakes its IO worker, which still dispatches the cancelled continuation
-     * back to Main. A test that installed [main] must call this before `Dispatchers.resetMain()`,
-     * otherwise that dispatch races the reset and fails whichever test is running.
-     */
+    /** Closes and drains cancelled acquisitions on [main]; call before `Dispatchers.resetMain()`. */
     fun closeAndDrain(main: TestDispatcher) {
         val job = checkNotNull(state.mutationsScope.coroutineContext[Job])
         close()
@@ -555,16 +555,6 @@ internal class MediaDownloadIntegrationFixture(
             main.scheduler.advanceUntilIdle()
             Thread.sleep(1)
         }
-    }
-
-    /** Keeps synthetic drafts in memory and never opens native storage. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     /** Marks the account list as successfully loaded, as an account read that returned no accounts does. */

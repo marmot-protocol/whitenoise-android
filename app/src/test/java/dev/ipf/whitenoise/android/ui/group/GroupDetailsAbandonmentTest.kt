@@ -12,22 +12,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.advanceLocalDeleteTestRuntime
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,24 +39,20 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupDetailsAbandonmentTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     /** A direct chat's failed handover-and-leave shows the notice on the main screen, which opens the review. */
-    @Test
-    fun failedDmLeaveOnTheMainScreenOffersAbandonment() = assertFailedLeaveOffersAbandonment(isDm = true)
+    @Test fun failedDmLeaveOnTheMainScreenOffersAbandonment() = assertFailedLeaveOffersAbandonment(isDm = true)
 
     /** A group's failed handover-and-leave shows the reset notice on the main screen, which opens the review. */
-    @Test
-    fun failedGroupLeaveOnTheMainScreenOffersReset() = assertFailedLeaveOffersAbandonment(isDm = false)
+    @Test fun failedGroupLeaveOnTheMainScreenOffersReset() = assertFailedLeaveOffersAbandonment(isDm = false)
 
     /** A retained reset callback cannot report an attempt against a replacement runtime. */
-    @Test
-    fun staleResetReviewStaysUnattemptedAndDisablesMutationControls() {
+    @Test fun staleResetReviewStaysUnattemptedAndDisablesMutationControls() {
         val (state, controller) = render(isDm = false)
         composeRule.runOnIdle {
             controller.recordMutationFailure(
@@ -93,8 +83,7 @@ class GroupDetailsAbandonmentTest {
     }
 
     /** A direct chat's details list the Abandon chat on this device row in the light theme. */
-    @Test
-    fun dmAbandonRowLight() {
+    @Test fun dmAbandonRowLight() {
         render(isDm = true)
         composeRule
             .onNodeWithTag("chat_info.abandon")
@@ -104,8 +93,7 @@ class GroupDetailsAbandonmentTest {
     }
 
     /** A failed Leave raises the notice, any later success retires it, and other failures leave it alone. */
-    @Test
-    fun leaveBlockedNoticeClearsAfterAnyLaterSuccess() {
+    @Test fun leaveBlockedNoticeClearsAfterAnyLaterSuccess() {
         val review = GroupAbandonmentReview()
         review.recordMutation(leave = true, succeeded = false)
         assertTrue(review.leaveBlocked)
@@ -122,19 +110,13 @@ class GroupDetailsAbandonmentTest {
      * During a notification early open the conversation's account differs from the active one, so no review can
      * open or confirm until they match, and a review opened for one account never confirms for another.
      */
-    @Test
-    fun abandonmentActsOnlyForTheConversationAccountWhileItIsActive() {
+    @Test fun abandonmentActsOnlyForTheConversationAccountWhileItIsActive() {
         assertNull("early open: no acting account yet", abandonmentAccount("notified", "active"))
         assertNull("no conversation account", abandonmentAccount(null, "active"))
         assertEquals("matching accounts act for that account", "same", abandonmentAccount("same", "same"))
         val review = GroupAbandonmentReview()
         review.open(
-            GroupAbandonmentTarget(
-                accountRef = "same",
-                groupIdHex = "ab",
-                conversationTitle = "Chat",
-                isDm = true,
-            ),
+            GroupAbandonmentTarget(accountRef = "same", groupIdHex = "ab", conversationTitle = "Chat", isDm = true),
         )
         assertTrue(review.targets(abandonmentAccount("same", "same"), "AB"))
         assertFalse(
@@ -143,10 +125,7 @@ class GroupDetailsAbandonmentTest {
         )
     }
 
-    /**
-     * Leaves as the sole admin through the one-successor handover. Without a native runtime the handover cannot
-     * finish, which is the reported dead end, so the notice must appear on the main screen and open the review.
-     */
+    /** Leaves as the sole admin through the one-successor handover. */
     private fun assertFailedLeaveOffersAbandonment(isDm: Boolean) {
         render(isDm)
         composeRule
@@ -167,8 +146,7 @@ class GroupDetailsAbandonmentTest {
     }
 
     /** A failed forget shows its error inside the review, since the review's dialog hides the screen's banner. */
-    @Test
-    fun failedAbandonmentShowsItsErrorInTheReview() {
+    @Test fun failedAbandonmentShowsItsErrorInTheReview() {
         render(isDm = true)
         composeRule.onNodeWithTag("chat_info.abandon").performScrollTo().performClick()
         composeRule.onNodeWithTag("group.abandon.confirm").performClick()
@@ -180,8 +158,7 @@ class GroupDetailsAbandonmentTest {
     }
 
     /** The leave-blocked notice withdraws its abandonment offer once MDK confirms the group is gone. */
-    @Test
-    fun leaveBlockedNoticeFollowsTheSharedAbandonmentRule() {
+    @Test fun leaveBlockedNoticeFollowsTheSharedAbandonmentRule() {
         val (_, controller) = render(isDm = false)
         composeRule.onNodeWithText(app.getString(R.string.leave_group)).performScrollTo().performClick()
         composeRule.waitUntil(WAIT_MS) { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
@@ -189,16 +166,13 @@ class GroupDetailsAbandonmentTest {
         composeRule.waitUntil(WAIT_MS) {
             composeRule.onAllNodes(hasTestTag(NOTICE_TAG)).fetchSemanticsNodes().isNotEmpty()
         }
-
         composeRule.runOnIdle { controller.applyGroupStateForTest(controller.group.copy(disbanded = true)) }
         composeRule.waitForIdle()
-
         assertTrue(composeRule.onAllNodes(hasTestTag(NOTICE_TAG)).fetchSemanticsNodes().isEmpty())
     }
 
     /** A disbanded group still listing this account withdraws Reset, so Details offers the local delete instead. */
-    @Test
-    fun disbandedGroupOffersLocalDeleteInsteadOfReset() {
+    @Test fun disbandedGroupOffersLocalDeleteInsteadOfReset() {
         render(isDm = false, disbanded = true)
         composeRule
             .onNodeWithText(app.getString(R.string.chat_row_action_delete_group))
@@ -215,9 +189,9 @@ class GroupDetailsAbandonmentTest {
         val appState =
             WhiteNoiseAppState(
                 context = app,
-                draftStore = DraftStore(NoDrafts),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { SELF_HEX },
-                accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, SELF_HEX, true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
                 activeAccountRef = ACCOUNT_REF,
                 profileReader = { null },
             )
@@ -228,16 +202,14 @@ class GroupDetailsAbandonmentTest {
                 initialMemberSnapshot = GroupMemberSnapshot(listOf(member(SELF_HEX, local = true), member(PEER_HEX))),
                 initialIsDm = isDm,
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                GroupDetailsScreen(
-                    appState = appState,
-                    controller = controller,
-                    onBack = {},
-                    onLeft = {},
-                    onOpenSearch = {},
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupDetailsScreen(
+                appState = appState,
+                controller = controller,
+                onBack = {},
+                onLeft = {},
+                onOpenSearch = {},
+            )
         }
         composeRule.waitForIdle()
         return appState to controller
@@ -245,43 +217,9 @@ class GroupDetailsAbandonmentTest {
 
     /** A chat whose only admin is this account, where a direct chat has no name. */
     private fun group(isDm: Boolean): AppGroupRecordFfi =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = GROUP_HEX,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
+        UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(
             name = if (isDm) "" else "Weekend hikers",
-            description = "",
             admins = listOf(SELF_HEX),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-$GROUP_HEX",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.example")),
-                ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     /** One roster entry, local for this account. */
@@ -289,18 +227,6 @@ class GroupDetailsAbandonmentTest {
         memberId: String,
         local: Boolean = false,
     ) = AppGroupMemberRecordFfi(memberIdHex = memberId, account = if (local) ACCOUNT_REF else null, local = local)
-
-    /** Drafts are irrelevant here, so persistence reads empty and discards writes. */
-    private object NoDrafts : DraftPersistence {
-        /** Reads no drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards every draft write. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "account-a"

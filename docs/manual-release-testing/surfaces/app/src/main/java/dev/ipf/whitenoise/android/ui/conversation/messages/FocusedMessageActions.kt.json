@@ -30,41 +30,6 @@
         ]
       },
       {
-        "surface": "FocusedMoreReactionsTarget",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "fun FocusedMoreReactionsTarget(",
-        "test_ids": [
-          "MSG-004",
-          "MSG-005"
-        ]
-      },
-      {
-        "surface": "FocusedReactionRail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "fun FocusedReactionRail(",
-        "test_ids": [
-          "MSG-004",
-          "MSG-005"
-        ]
-      },
-      {
-        "surface": "FocusedReactionTarget",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "fun FocusedReactionTarget(",
-        "test_ids": [
-          "MSG-004",
-          "MSG-005"
-        ]
-      },
-      {
-        "surface": "focusedReactionItemsPerRow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "fun focusedReactionItemsPerRow(",
-        "test_ids": [
-          "MSG-005"
-        ]
-      },
-      {
         "surface": "Measured reaction control origin",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
         "anchor": "onReactionOrigin",
@@ -73,11 +38,35 @@
         ]
       },
       {
-        "surface": "MeasuredReactionGlyph",
+        "surface": "Continuous focused-message lift and return",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "fun MeasuredReactionGlyph(",
+        "anchor": ".focusedLiftPreview(lift, presence)",
         "test_ids": [
-          "MSG-041"
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "FocusedLiftedMessage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun FocusedLiftedMessage(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "FocusedMenuReactions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun FocusedMenuReactions(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "PrepareFocusedLift",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun PrepareFocusedLift(",
+        "test_ids": [
+          "MSG-004"
         ]
       }
     ],
@@ -99,15 +88,6 @@
           "MSG-004",
           "MSG-005"
         ]
-      },
-      {
-        "surface": "string:open_emoji_picker",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "R.string.open_emoji_picker",
-        "test_ids": [
-          "MSG-004",
-          "MSG-005"
-        ]
       }
     ],
     "source_coverage": [
@@ -125,14 +105,6 @@
         "anchor": "val previewHeightLimit =",
         "test_ids": [
           "MSG-004"
-        ]
-      },
-      {
-        "surface": "Accessible full reaction picker target",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "private fun FocusedMoreReactionsTarget(",
-        "test_ids": [
-          "MSG-041"
         ]
       }
     ]

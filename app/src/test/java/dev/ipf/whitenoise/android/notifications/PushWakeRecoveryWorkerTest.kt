@@ -4,7 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.work.ListenableWorker.Result
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,7 +35,7 @@ class PushWakeRecoveryWorkerTest {
     /** Idle workers never construct the runtime or touch the network. */
     @Test
     fun noPendingWorkDoesNotBootstrap() =
-        runBlocking {
+        runTest {
             allowed = false
             val result =
                 executePushWakeWork(
@@ -51,7 +51,7 @@ class PushWakeRecoveryWorkerTest {
     /** Suppressed recovery preserves its generation without spending the finite budget. */
     @Test
     fun destructiveBoundaryWaitsForLifecycle() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             allowed = false
             assertEquals(Result.success(), execute { runs++ })
@@ -63,7 +63,7 @@ class PushWakeRecoveryWorkerTest {
     /** Quiet success acknowledges once and never retries merely because no notification was posted. */
     @Test
     fun quietSuccessHasNoSuccessor() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             val result = execute { store.clearPendingPushWakeCatchUp(store.pendingPushWakeCatchUpGeneration()) }
             assertEquals(Result.success(), result)
@@ -73,7 +73,7 @@ class PushWakeRecoveryWorkerTest {
     /** A wake after acknowledgement but before doWork returns is durably handed to a successor. */
     @Test
     fun completionBoundaryWakeGetsSuccessor() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             assertEquals(
                 Result.success(),
@@ -89,7 +89,7 @@ class PushWakeRecoveryWorkerTest {
     /** Repeated storage failures remain within a WorkSpec retry limit and cannot grow an append chain. */
     @Test
     fun bootstrapAndStorageErrorsCannotAppendForever() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             repeat(4) { attempt -> assertEquals(Result.retry(), execute(attempt) { error("failure") }) }
             assertEquals(Result.success(), execute(4) { error("must not run") })
@@ -100,7 +100,7 @@ class PushWakeRecoveryWorkerTest {
     /** Cold AppState construction participates in the same finite retry boundary as native recovery. */
     @Test
     fun coldRuntimeInitializationFailureRetriesAndPreservesGeneration() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             val generation = store.pendingPushWakeCatchUpGeneration()
             val result =
@@ -120,7 +120,7 @@ class PushWakeRecoveryWorkerTest {
     /** Store construction failures retry the same WorkSpec four times without appending successors. */
     @Test
     fun storeInitializationFailureHasIndependentFiniteBound() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             val generation = store.pendingPushWakeCatchUpGeneration()
             repeat(PUSH_WAKE_MAX_ATTEMPTS) { attempt ->
@@ -152,7 +152,7 @@ class PushWakeRecoveryWorkerTest {
     /** Fatal VM errors are never converted into an ordinary background retry. */
     @Test(expected = AssertionError::class)
     fun fatalInitializationErrorPropagates() =
-        runBlocking {
+        runTest {
             executePushWakeWork(
                 runAttemptCount = 0,
                 loadStore = { throw AssertionError("fatal") },
@@ -166,7 +166,7 @@ class PushWakeRecoveryWorkerTest {
     /** Cancellation is returned to WorkManager, never turned into success or another retry owner. */
     @Test(expected = CancellationException::class)
     fun cancellationPropagates() =
-        runBlocking {
+        runTest {
             store.recordPendingPushWakeCatchUp()
             execute { throw CancellationException("cancelled") }
             Unit

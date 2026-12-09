@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -16,21 +15,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Local history deletion and group departure have distinct labels, confirmations and callbacks. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatDeletionUxScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatDeletionUxScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** A permitted departure never dispatches the local-only callback. */
@@ -99,7 +92,6 @@ class ChatDeletionUxScreenshotTest {
     @Config(sdk = [36], qualifiers = "tr-w360dp-h780dp-mdpi")
     fun localDeleteTurkishScreenshot() = captureDialog("chat_delete_local_tr", dark = false, leave = false)
 
-    /** Departure is visually separate in dark mode. */
     @Test fun leaveAndDeleteDarkScreenshot() = captureDialog("chat_leave_delete_dark", dark = true, leave = true)
 
     /** Long labels remain readable with large text and RTL. */
@@ -113,7 +105,6 @@ class ChatDeletionUxScreenshotTest {
             scale = 2f,
         )
 
-    /** Records the actual shared confirmation surface. */
     private fun captureDialog(
         name: String,
         dark: Boolean,

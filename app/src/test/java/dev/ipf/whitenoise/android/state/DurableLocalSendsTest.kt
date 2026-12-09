@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -150,12 +151,10 @@ class DurableLocalSendsTest {
                         else -> error(method)
                     }
                 }
-
             val thrown =
                 runCatching {
                     engine.admitLocalSend("account", "group", "token") { throw admissionFailure }
                 }.exceptionOrNull()
-
             assertTrue(thrown === admissionFailure)
             val diagnostic = admissionFailure.suppressed.single()
             assertTrue(diagnostic === recoveryFailure || diagnostic.cause === recoveryFailure)
@@ -173,18 +172,11 @@ class DurableLocalSendsTest {
                     statusReads += 1
                     LocalSendStatusFfi.EngineOwned("11".repeat(32))
                 }
-
             val result =
-                engine.admitLocalSend(
-                    "account",
-                    "group",
-                    "same-token",
-                    probeExistingAdmission = false,
-                ) {
+                engine.admitLocalSend("account", "group", "same-token", probeExistingAdmission = false) {
                     admissions += 1
                     throw MarmotKitException.TransportClosed()
                 }
-
             assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, result.acceptDisposition)
             assertEquals(1, admissions)
             assertEquals(1, statusReads)
@@ -215,95 +207,70 @@ class DurableLocalSendsTest {
                         }
                     }
                 }
-
             runCurrent()
             assertEquals(listOf("same-token"), admittedTokens)
             advanceTimeBy(SEND_RETRY_BACKOFF_MS)
             runCurrent()
-
             assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, send.await().acceptDisposition)
             assertEquals(listOf("same-token", "same-token"), admittedTokens)
         }
 
     /**
-     * File-backed composer media follows the byte path's admission rule: a matching non-reply draft keeps
-     * the upload upload-only, and otherwise the same native call admits the send under the caller's token.
+     * Composer uploads never admit a message (#4900). A file upload notes whether a non-reply draft describes it as it
+     * starts, so only then may its admission consume a draft; a prepared send, in memory or from files, never reads it.
      */
     @Test
-    fun fileBackedComposerMediaKeepsTheDraftAndTokenAdmissionRule() =
+    fun composerUploadsNeverAdmitAndNoteADraftThatDescribesThem() =
         runTest {
-            for (draftBacked in listOf(false, true)) {
-                val sends = mutableListOf<Boolean>()
-                val control = MediaFileTransferControlFfi(NoPointer)
+            val control = MediaFileTransferControlFfi(NoPointer)
+            for ((draftBacked, prepared) in listOf(false to false, true to false, true to true)) {
+                val methods = mutableListOf<String>()
                 val engine =
                     nativeBoundary { method, args ->
+                        methods += method
                         when (method) {
-                            "localSendStatus" -> null
                             "selectedMessageDraft" -> selectedDraft(withLargeDocument = draftBacked)
-                            "uploadMediaFilesWithClientToken" -> {
-                                val request = args[2] as MediaFileUploadRequestFfi
-                                assertTrue("the caller's control reaches the native call", args[3] === control)
-                                assertEquals("logical-token", args[4])
-                                sends += request.send
-                                val acceptance =
-                                    if (request.send) LocalSendAcceptanceFfi("logical-token", "33".repeat(32)) else null
-                                MediaUploadSubmissionFfi(MediaUploadResultFfi(emptyList(), null), acceptance)
+                            "uploadMediaWithClientToken", "uploadMediaFilesWithClientToken" -> {
+                                val fileUpload = args[2] is MediaFileUploadRequestFfi
+                                val send =
+                                    when (val request = args[2]) {
+                                        is MediaFileUploadRequestFfi -> request.send
+                                        else -> (request as MediaUploadRequestFfi).send
+                                    }
+                                assertEquals("composer uploads never ask the upload to admit", false, send)
+                                assertEquals("logical-token", args[if (fileUpload) 4 else 3])
+                                if (fileUpload) assertTrue("the caller's control reaches the call", args[3] === control)
+                                MediaUploadSubmissionFfi(MediaUploadResultFfi(emptyList(), null), null)
                             }
                             else -> error(method)
                         }
                     }
-
-                val result =
-                    engine.uploadOrAdmitComposerMediaFilesWithToken(
+                val files =
+                    engine.uploadComposerMediaFilesWithToken(
                         "account",
                         "group",
                         largeDocumentRequest(),
                         control,
                         "logical-token",
+                        preparedAdmission = prepared,
                     )
-
-                assertEquals(listOf(!draftBacked), sends)
-                assertEquals(!draftBacked, result.acceptance != null)
-                assertEquals(false, result.recoveredWithoutUpload)
-            }
-        }
-
-    /** Both collection upload forms bypass native draft selection and never admit early. */
-    @Test
-    fun collectionUploadsDoNotSelectOrConsumeDraft() =
-        runTest {
-            val methods = mutableListOf<String>()
-            val engine =
-                nativeBoundary { method, args ->
-                    when (method) {
-                        "localSendStatus" -> null
-                        "uploadMediaWithClientToken", "uploadMediaFilesWithClientToken" -> {
-                            val request = args[2]
-                            val send =
-                                when (request) {
-                                    is MediaUploadRequestFfi -> request.send
-                                    is MediaFileUploadRequestFfi -> request.send
-                                    else -> error("unexpected media request")
-                                }
-                            assertEquals(false, send)
-                            methods += method
-                            MediaUploadSubmissionFfi(MediaUploadResultFfi(emptyList(), null), null)
-                        }
-                        else -> error(method)
-                    }
+                assertNull(files.acceptance)
+                assertEquals(!draftBacked && !prepared, files.admitsWithoutDraft)
+                assertEquals(!prepared, "selectedMessageDraft" in methods)
+                if (prepared) {
+                    val body = MediaUploadRequestFfi(emptyList(), "original", send = false, blossomServer = null)
+                    val inMemory =
+                        engine.uploadComposerMediaWithToken(
+                            "account",
+                            "group",
+                            body,
+                            "logical-token",
+                            preparedAdmission = true,
+                        )
+                    assertNull(inMemory.acceptance)
+                    assertEquals(listOf("uploadMediaFilesWithClientToken", "uploadMediaWithClientToken"), methods)
                 }
-
-            val body = MediaUploadRequestFfi(emptyList(), "original", send = false, blossomServer = null)
-            engine.uploadOrAdmitComposerMediaWithToken("account", "group", body, "first", forceUploadOnly = true)
-            engine.uploadOrAdmitComposerMediaFilesWithToken(
-                "account",
-                "group",
-                largeDocumentRequest(),
-                MediaFileTransferControlFfi(NoPointer),
-                "later",
-                forceUploadOnly = true,
-            )
-            assertEquals(listOf("uploadMediaWithClientToken", "uploadMediaFilesWithClientToken"), methods)
+            }
         }
 
     /** Only a chunk's captured caption and stable token reach native admission. */
@@ -324,7 +291,6 @@ class DurableLocalSendsTest {
                         else -> error(method)
                     }
                 }
-
             for ((caption, token) in listOf("original caption" to "first", null to "later")) {
                 val retained =
                     RetainedMediaUpload(emptyList(), caption).apply {

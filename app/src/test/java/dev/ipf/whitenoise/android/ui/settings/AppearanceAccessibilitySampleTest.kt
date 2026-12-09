@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.BubbleTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -43,19 +43,16 @@ class AppearanceAccessibilitySampleTest {
     val composeRule = createComposeRule()
 
     /** The optional scale multiplies inherited OS × app density once, and Reset restores the inherited values. */
-    @Test
-    fun simulationChangesRealTextLayoutAndResetRestoresInheritedConfiguration() {
+    @Test fun simulationChangesRealTextLayoutAndResetRestoresInheritedConfiguration() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(1f, 1.5f),
-                    LocalLayoutDirection provides LayoutDirection.Ltr,
-                ) {
-                    val state = remember { AppearancePreviewState() }
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        AppearanceAccessibilitySample(state, BubbleTheme.Light, null, null)
-                    }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, 1.5f),
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ) {
+                val state = remember { AppearancePreviewState() }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AppearanceAccessibilitySample(state, BubbleTheme.Light, null, null)
                 }
             }
         }
@@ -80,16 +77,13 @@ class AppearanceAccessibilitySampleTest {
     }
 
     /** A new account/runtime owner cannot inherit a prior owner's temporary sample switches. */
-    @Test
-    fun ownerReplacementClearsBothSimulationSwitches() {
+    @Test fun ownerReplacementClearsBothSimulationSwitches() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val owner = mutableStateOf("first-runtime")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val state = remember(owner.value) { AppearancePreviewState() }
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    AppearanceAccessibilitySample(state, BubbleTheme.Light, null, null)
-                }
+        composeRule.setUiOtherContent {
+            val state = remember(owner.value) { AppearancePreviewState() }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                AppearanceAccessibilitySample(state, BubbleTheme.Light, null, null)
             }
         }
         composeRule

@@ -58,12 +58,9 @@ class MessageSearchNativeGateCoverageTest {
             first.cancel()
             launch { gate.read { started += "second" } }
             runCurrent()
-
             assertEquals(listOf("first"), started)
-
             nativeReturned.complete(Unit)
             advanceUntilIdle()
-
             assertEquals(listOf("first", "second"), started)
         }
 
@@ -92,23 +89,18 @@ class MessageSearchNativeGateCoverageTest {
                     }
                 }
             val controller = controller(reader)
-
             controller.search(GlobalSearchResultsQuery(needle = "a"))
             advanceUntilIdle()
             controller.search(GlobalSearchResultsQuery(needle = "ab"))
             advanceUntilIdle()
             controller.search(GlobalSearchResultsQuery(needle = "abc"))
             advanceUntilIdle()
-
             assertEquals(listOf("a"), scanned)
-
             releases.getValue("a").complete(Unit)
             advanceUntilIdle()
-
             assertEquals(listOf("a", "abc"), scanned)
             releases.getValue("abc").complete(Unit)
             advanceUntilIdle()
-
             assertEquals(1, mostConcurrent)
             assertEquals(listOf("g1:m-abc"), controller.state.results.map { it.key })
         }
@@ -141,9 +133,7 @@ class MessageSearchNativeGateCoverageTest {
                 }
             // Leaving the results cancels the search job; its native scan still occupies the connection.
             search.cancel()
-
             assertNull(withTimeoutOrNull(OPEN_WAIT_PROBE_MILLIS) { openRead.await() })
-
             nativeReturned.complete(Unit)
             withTimeout(OPEN_START_DEADLINE_MILLIS) { openRead.await() }
             open.join()
@@ -171,9 +161,7 @@ class MessageSearchNativeGateCoverageTest {
             openReading.await()
             val scanned = CompletableDeferred<Unit>()
             val search = launch(Dispatchers.Default) { gate.read { scanned.complete(Unit) } }
-
             assertNull(withTimeoutOrNull(OPEN_WAIT_PROBE_MILLIS) { scanned.await() })
-
             openReturns.complete(Unit)
             withTimeout(OPEN_START_DEADLINE_MILLIS) { scanned.await() }
             search.join()
@@ -187,7 +175,6 @@ class MessageSearchNativeGateCoverageTest {
         val global = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsSession.kt")
         val globalReader = global.substringAfter("reader = { pageQuery ->", missingDelimiterValue = "")
         assertGatedSearchRead("global search", globalReader.substringBefore("scope = scope"))
-
         val history =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHistorySearch.kt")
         val historyReader = history.substringAfter("readPage: HistoryPageReader = {", missingDelimiterValue = "")
@@ -212,13 +199,9 @@ class MessageSearchNativeGateCoverageTest {
             1,
             Regex("""initialSubscriptionRead\.await\(""").findAll(open).count(),
         )
-
         val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt")
         assertTrue(controller.contains("ConversationTimelineSession(onTimelineRetired ="))
-        assertFalse(
-            "production controllers must keep the shared gate",
-            controller.contains("messageSearchGate ="),
-        )
+        assertFalse("production controllers must keep the shared gate", controller.contains("messageSearchGate ="))
     }
 
     private fun assertGatedSearchRead(

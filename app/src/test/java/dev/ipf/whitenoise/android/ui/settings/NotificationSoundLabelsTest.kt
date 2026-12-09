@@ -33,8 +33,7 @@ class NotificationSoundLabelsTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val manager get() = context.getSystemService(NotificationManager::class.java)
 
-    @Test
-    fun silentBlockedAndAppDisabledChannelsNeverAdvertiseDing() {
+    @Test fun silentBlockedAndAppDisabledChannelsNeverAdvertiseDing() {
         channel(
             NotificationChannelSpec.DIRECT_MESSAGES,
             NotificationManager.IMPORTANCE_LOW,
@@ -66,8 +65,7 @@ class NotificationSoundLabelsTest {
         assertEquals(setOf("Off"), readNotificationSoundLabels(context).values.toSet())
     }
 
-    @Test
-    fun blockedAndroidChannelGroupShowsOffDespiteRetainedImportanceAndSound() {
+    @Test fun blockedAndroidChannelGroupShowsOffDespiteRetainedImportanceAndSound() {
         val group = NotificationChannelGroup("global_notification_defaults", "Global defaults")
         ReflectionHelpers.setField(group, "mBlocked", true)
         manager.createNotificationChannelGroup(group)
@@ -85,8 +83,7 @@ class NotificationSoundLabelsTest {
         assertEquals("Off", readNotificationSoundLabels(context)[NotificationChannelSpec.DIRECT_MESSAGES])
     }
 
-    @Test
-    fun transientServiceFailureRetainsLabelsAndCancellationStillStopsTheRefresh() {
+    @Test fun transientServiceFailureRetainsLabelsAndCancellationStillStopsTheRefresh() {
         val previous = mapOf(NotificationChannelSpec.DIRECT_MESSAGES to "White Noise Ding")
         val changed = mapOf(NotificationChannelSpec.DIRECT_MESSAGES to "Silent")
         assertEquals(changed, notificationSoundLabelsOrPrevious(previous) { changed })
@@ -104,8 +101,7 @@ class NotificationSoundLabelsTest {
         assertSame(cancellation, thrown)
     }
 
-    @Test
-    fun namedColumnsBeatUnrelatedIdsAndDefaultUriGetsHonestFallback() {
+    @Test fun namedColumnsBeatUnrelatedIdsAndDefaultUriGetsHonestFallback() {
         val provider = MetadataProvider()
         ShadowContentResolver.registerProviderInternal("tone-labels", provider)
         val uri = Uri.parse("content://tone-labels/current")

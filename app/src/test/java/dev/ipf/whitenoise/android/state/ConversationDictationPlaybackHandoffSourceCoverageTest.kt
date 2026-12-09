@@ -30,9 +30,7 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
         val handoff = "host.conversationDictationMediaHandoff"
         assertTrue(dictation.contains("onBeforeRecognition = $handoff::beforeRecognition"))
         assertTrue(dictation.contains("onAfterAudioCapture = $handoff::afterAudioCapture"))
-        assertTrue(
-            appState.contains("get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff"),
-        )
+        assertTrue(appState.contains("get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff"))
     }
 
     /** Reads production source for structural integration assertions. */

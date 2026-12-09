@@ -4,20 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -25,27 +21,20 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Fixed-size draft editing keeps navigation mounted in both the inline and narrow separate-row layouts. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ComposerTypingStabilityScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ComposerTypingStabilityScreenshotTest : ShotsComposeV2Test() {
     private val draft = (1..32).joinToString("\n") { "Synthetic draft line $it" } + "\na"
     private var value by mutableStateOf(TextFieldValue(draft, TextRange(draft.length)))
     private val focusRequester = FocusRequester()
@@ -55,8 +44,7 @@ class ComposerTypingStabilityScreenshotTest {
     private var transitionActive by mutableStateOf(false)
 
     /** The narrow light controls row must never disappear for ordinary character edits. */
-    @Test
-    fun typingKeepsTheNarrowLightControlsRow() = checkTyping("light", narrow = true)
+    @Test fun typingKeepsTheNarrowLightControlsRow() = checkTyping("light", narrow = true)
 
     /** The wide dark toolbar retains its inline navigation width while typing and deleting. */
     @Test
@@ -64,8 +52,7 @@ class ComposerTypingStabilityScreenshotTest {
     fun typingKeepsTheWideDarkToolbar() = checkTyping("dark", narrow = false)
 
     /** Large RTL text retains the separate navigation row and its editor bounds on every edit frame. */
-    @Test
-    fun typingKeepsTheNarrowLargeRtlControlsRow() = checkTyping("large_rtl", narrow = true, rtl = true)
+    @Test fun typingKeepsTheNarrowLargeRtlControlsRow() = checkTyping("large_rtl", narrow = true, rtl = true)
 
     /** AMOLED contrast and toolbar space remain stable across per-character edits. */
     @Test
@@ -73,8 +60,7 @@ class ComposerTypingStabilityScreenshotTest {
     fun typingKeepsTheWideAmoledToolbar() = checkTyping("amoled", narrow = false)
 
     /** Updating an IME composing range and its characters retains the already settled row. */
-    @Test
-    fun composingUpdatesKeepTheSettledControlsRow() {
+    @Test fun composingUpdatesKeepTheSettledControlsRow() {
         render("light", narrow = true, rtl = false)
         val fieldBounds = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         val topBounds = composeRule.onNodeWithTag(COMPOSER_DRAFT_TOP_TAG).fetchSemanticsNode().boundsInRoot
@@ -100,8 +86,7 @@ class ComposerTypingStabilityScreenshotTest {
     }
 
     /** A soft wrap inside a fixed manual viewport keeps the control and row on every frame. */
-    @Test
-    fun wrappingChangeKeepsFixedViewportNavigation() {
+    @Test fun wrappingChangeKeepsFixedViewportNavigation() {
         render("light", narrow = true, rtl = false)
         val previousText = prepareAtSoftWrapBoundary()
         val beforeLines = measuredLineCount()
@@ -121,20 +106,16 @@ class ComposerTypingStabilityScreenshotTest {
     }
 
     /** An explicit newline must not remove the toolbar when a manually sized editor stays unchanged. */
-    @Test
-    fun lineBreakKeepsTheManualControlsRow() = checkLineBreak(ComposerExpansionMode.Manual, "manual")
+    @Test fun lineBreakKeepsTheManualControlsRow() = checkLineBreak(ComposerExpansionMode.Manual, "manual")
 
     /** Fullscreen draft reading has fixed geometry even while the natural draft gains another line. */
-    @Test
-    fun lineBreakKeepsTheFullscreenControlsRow() = checkLineBreak(ComposerExpansionMode.FullScreen, "fullscreen")
+    @Test fun lineBreakKeepsTheFullscreenControlsRow() = checkLineBreak(ComposerExpansionMode.FullScreen, "fullscreen")
 
     /** Once automatic growth is capped, new lines keep navigation and its narrow row continuously mounted. */
-    @Test
-    fun lineBreakKeepsTheCappedAutomaticControlsRow() = checkLineBreak(ComposerExpansionMode.Automatic, "capped")
+    @Test fun lineBreakKeepsTheCappedAutomaticControlsRow() = checkLineBreak(ComposerExpansionMode.Automatic, "capped")
 
     /** Uncapped automatic growth still suppresses navigation on every genuinely changing height frame. */
-    @Test
-    fun lineBreakGrowthStillWaitsForRenderedGeometry() {
+    @Test fun lineBreakGrowthStillWaitsForRenderedGeometry() {
         value = TextFieldValue("a", TextRange(1))
         render("light", narrow = true, rtl = false, mode = ComposerExpansionMode.Automatic, expectTop = false)
         val before =
@@ -166,7 +147,6 @@ class ComposerTypingStabilityScreenshotTest {
         composeRule.onNodeWithTag(COMPOSER_DRAFT_TOP_TAG).assertDoesNotExist()
     }
 
-    /** Checks a newline, its next character and deletion throughout the unused natural-height animation. */
     private fun checkLineBreak(
         mode: ComposerExpansionMode,
         name: String,
@@ -227,7 +207,6 @@ class ComposerTypingStabilityScreenshotTest {
         return layouts.single().lineCount
     }
 
-    /** Natural-height changes are irrelevant when the actual viewport is fixed or already height-capped. */
     private fun assertStableRenderedHeightFrames(
         bounds: DraftTopBounds,
         firstFrame: () -> Unit = {},
@@ -249,14 +228,12 @@ class ComposerTypingStabilityScreenshotTest {
     /** Admits navigation only after the complete animation and its two stable measurement frames. */
     private fun settleNavigation() {
         composeRule.mainClock.advanceTimeBy(COMPOSER_EXPANSION_ANIMATION_MILLIS.toLong())
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(COMPOSER_DRAFT_TOP_TAG).assertIsDisplayed()
         assertEquals(48.dp, extraHeight)
     }
 
     /** A previous owner's delayed settling coroutine cannot restore controls over a new unscrolled draft. */
-    @Test
-    fun ownerChangeRejectsPendingSettlement() {
+    @Test fun ownerChangeRejectsPendingSettlement() {
         render("light", narrow = true, rtl = false)
         composeRule.mainClock.autoAdvance = false
         try {
@@ -276,8 +253,7 @@ class ComposerTypingStabilityScreenshotTest {
     }
 
     /** Identical content still gets a new false admission state before the new owner can settle. */
-    @Test
-    fun identicalDraftOwnerCannotReusePreviousAdmission() {
+    @Test fun identicalDraftOwnerCannotReusePreviousAdmission() {
         render("light", narrow = true, rtl = false)
         val previous = value
         composeRule.mainClock.autoAdvance = false
@@ -295,7 +271,6 @@ class ComposerTypingStabilityScreenshotTest {
     private fun assertNoDraftTopOnNextFrame() {
         composeRule.runOnUiThread { Snapshot.sendApplyNotifications() }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(COMPOSER_DRAFT_TOP_TAG).assertDoesNotExist()
         assertEquals(0.dp, extraHeight)
     }
@@ -333,35 +308,34 @@ class ComposerTypingStabilityScreenshotTest {
     ) {
         val width = if (narrow) 240.dp else 412.dp
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else 1f),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = theme != "light",
+                amoled = theme == "amoled",
+                fontScale = if (rtl) 2f else 1f,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = theme != "light", amoled = theme == "amoled") {
-                    Surface {
-                        Box(Modifier.width(width).height(260.dp).testTag(TAG)) {
-                            ComposerPill(
-                                textFieldValue = value,
-                                composerFocus = focusRequester,
-                                emojiPickerOpen = false,
-                                onValueChange = { value = it },
-                                onEmojiPickerToggle = {},
-                                onAttachmentsToggle = {},
-                                attachmentSheetOpen = false,
-                                onPickFromGallery = {},
-                                onPickDocument = null,
-                                actionColors = accountActionColors(appState = null),
-                                dictationControls = { Box(Modifier.width(168.dp).height(40.dp)) },
-                                onImeSend = { sends++ },
-                                expansionMode = mode,
-                                scrollOwnerKey = owner,
-                                geometryTransitionActive = transitionActive,
-                                compactMeasurementWidth = width,
-                                onExtraControlsHeightChanged = { extraHeight = it },
-                                modifier = Modifier.height(200.dp),
-                            )
-                        }
+                Surface {
+                    Box(Modifier.width(width).height(260.dp).testTag(TAG)) {
+                        ComposerPill(
+                            textFieldValue = value,
+                            composerFocus = focusRequester,
+                            emojiPickerOpen = false,
+                            onValueChange = { value = it },
+                            onEmojiPickerToggle = {},
+                            onAttachmentsToggle = {},
+                            attachmentSheetOpen = false,
+                            onPickFromGallery = {},
+                            onPickDocument = null,
+                            actionColors = accountActionColors(appState = null),
+                            dictationControls = { Box(Modifier.width(168.dp).height(40.dp)) },
+                            onImeSend = { sends++ },
+                            expansionMode = mode,
+                            scrollOwnerKey = owner,
+                            geometryTransitionActive = transitionActive,
+                            compactMeasurementWidth = width,
+                            onExtraControlsHeightChanged = { extraHeight = it },
+                            modifier = Modifier.height(200.dp),
+                        )
                     }
                 }
             }

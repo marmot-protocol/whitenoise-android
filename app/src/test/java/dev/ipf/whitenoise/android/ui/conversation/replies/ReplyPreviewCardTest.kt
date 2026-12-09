@@ -23,12 +23,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
+import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -83,24 +82,7 @@ class ReplyPreviewCardTest {
     @Test
     fun pollPreviewUsesLocalizedSafeCopyAndRemainsNavigable() {
         val original =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = "poll-id",
-                direction = "received",
-                groupIdHex = "group",
-                sender = "Alice",
-                plaintext = "{\"private-envelope\":true}",
-                contentTokens =
-                    MarkdownDocumentFfi(blocks = emptyList(), truncated = false, blankLinesBefore = byteArrayOf()),
-                kind = 1068uL,
-                tags = emptyList(),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
-            )
+            ConversationCoreRecords.received("poll-id", "{\"private-envelope\":true}", sender = "Alice", kind = 1068uL)
         var target: String? = null
         render(
             senderTitle = original.sender,
@@ -140,7 +122,6 @@ class ReplyPreviewCardTest {
         composeRule.onNodeWithText(context.getString(R.string.reply_media_document)).assertIsDisplayed()
     }
 
-    /** Existing photo, video, and voice labels remain unchanged. */
     @Test
     fun establishedPhotoVideoAndVoiceLabelsRemainUnchanged() {
         val cases =

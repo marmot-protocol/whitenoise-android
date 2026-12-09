@@ -6,8 +6,7 @@ import org.junit.Test
 
 class KeyPackageRelayHistoryTest {
     /** The current slot winner leads, then superseded events newest first. */
-    @Test
-    fun currentFirstThenNewestSuperseded() {
+    @Test fun currentFirstThenNewestSuperseded() {
         val rows =
             relayHistoryRows(
                 listOf(

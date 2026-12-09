@@ -74,6 +74,14 @@
         "test_ids": [
           "MSG-045"
         ]
+      },
+      {
+        "surface": "Decoded stickers share one budget across accounts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/StickerConversationActions.kt",
+        "anchor": "internal class AccountStickerRegistry(",
+        "test_ids": [
+          "SYS-017"
+        ]
       }
     ]
   },

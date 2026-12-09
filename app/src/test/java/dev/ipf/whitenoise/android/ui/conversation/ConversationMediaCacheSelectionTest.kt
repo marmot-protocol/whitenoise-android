@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
+import dev.ipf.whitenoise.android.ui.conversation.messages.KEPT_MESSAGE_CARD_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -51,10 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * App-wide media cache changes refresh the affected selected messages, kept media cards, and viewer actions
- * without invalidating the conversation root.
- */
+/** Media cache changes refresh selections, cards and viewer actions without invalidating the root. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -164,14 +163,9 @@ class ConversationMediaCacheSelectionTest {
     /** Long-presses the media message and chooses Select, as a reader starts a batch selection. */
     private fun selectMediaThroughItsActions() {
         composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).performTouchInput { longClick() }
-        // Robolectric must render the recorded media layer before its actions become visible.
-        composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).captureToImage()
         val select = ApplicationProvider.getApplicationContext<Context>().getString(R.string.select)
         val more = ApplicationProvider.getApplicationContext<Context>().getString(R.string.more_message_actions)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(select).fetchSemanticsNodes().isNotEmpty() ||
-                composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitMediaActions(select, more)
         composeRule
             .messageAction(select)
             .performScrollTo()
@@ -185,23 +179,40 @@ class ConversationMediaCacheSelectionTest {
     fun keptMediaCardStillObservesCacheChanges() {
         val conversation = mountScreen(ConversationSurfaceState())
         composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).performTouchInput { longClick() }
-        // Robolectric must render the recorded media layer before its actions become visible.
-        composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).captureToImage()
         val keep = ApplicationProvider.getApplicationContext<Context>().getString(R.string.floating_keep)
         val more = ApplicationProvider.getApplicationContext<Context>().getString(R.string.more_message_actions)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitMediaActions(more)
         composeRule.messageAction(keep).performScrollTo().performClick()
-        composeRule.waitForIdle()
+        // Keep runs after the overlay finishes returning the message to the transcript.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(KEPT_MESSAGE_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.mainClock.autoAdvance = false
+        settleCompositions(KEPT_ATTACHMENT_SOURCE)
         val keptRuns =
             countCompositions(KEPT_ATTACHMENT_SOURCE) {
-                composeRule.runOnIdle { cacheMediaBytes(conversation) }
+                composeRule.runOnIdle {
+                    cacheMediaBytes(conversation)
+                    Snapshot.sendApplyNotifications()
+                }
                 composeRule.mainClock.advanceTimeByFrame()
                 composeRule.waitForIdle()
             }
         assertTrue("the kept card's attachment did not re-run for its own download", keptRuns > 0)
+    }
+
+    /** Draws the natural media and, if the capture succeeds, its compact preview before using the menu. */
+    private fun awaitMediaActions(vararg labels: String) {
+        val row = composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID))
+        composeRule.waitUntil(5_000) {
+            row.captureToImage()
+            labels.any { label ->
+                composeRule
+                    .onAllNodesWithText(label)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+        }
     }
 
     /** Caches the media message's only attachment, as a completed download would. */
@@ -288,9 +299,8 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /**
-     * Advances frames until [QUIET_FRAMES] in a row recompose nothing in [source], pausing briefly in real time between
-     * them. Initial loads that mounting starts off the main thread can land well after `waitForIdle`, and one landing
-     * inside a counting window would be miscounted as a recomposition the window caused.
+     * Advances until [QUIET_FRAMES] frames in a row recompose nothing in [source]. Mount starts loads off the main
+     * thread that can land after `waitForIdle`; the short real pause lets them land before counting starts (#3886).
      */
     private fun settleCompositions(source: String) {
         var quiet = 0

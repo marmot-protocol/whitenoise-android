@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import android.speech.tts.Voice
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -17,7 +17,6 @@ import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class TtsStalledStartTest {
@@ -37,7 +36,7 @@ class TtsStalledStartTest {
                         controller.speakAsync(entries, Locale.US) { true }
                     }
                 try {
-                    assertTrue(withContext(Dispatchers.IO) { tts.voicesStarted.await(2, TimeUnit.SECONDS) })
+                    tts.voicesStarted.awaitSignal()
                     val second =
                         async(start = CoroutineStart.UNDISPATCHED) {
                             controller.speakAsync(entries, Locale.US) { true }

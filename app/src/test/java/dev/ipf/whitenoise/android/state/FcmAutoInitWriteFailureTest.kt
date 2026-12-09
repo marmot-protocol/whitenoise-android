@@ -24,10 +24,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * A Firebase auto-init write that fails leaves the durable registration sync pending (#4081), and no sync
- * acknowledges it until a later write succeeds, so a change never reports success with auto-init left wrong.
- */
+/** #4081: a failed auto-init write leaves the registration sync pending until a later write succeeds. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class FcmAutoInitWriteFailureTest {
@@ -62,14 +59,10 @@ class FcmAutoInitWriteFailureTest {
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 platform.failAutoInitWrites = true
-
                 assertFalse(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertTrue("a failed write must leave the sync pending", store.nativePushRegistrationSyncPending())
                 platform.failAutoInitWrites = false
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertEquals(false, platform.autoInitWrites.lastOrNull())
                 assertFalse("the successful retry acknowledges it", store.nativePushRegistrationSyncPending())
             } finally {
@@ -78,10 +71,7 @@ class FcmAutoInitWriteFailureTest {
             }
         }
 
-    /**
-     * A committed Push cutover whose on write fails still succeeds but leaves the sync pending, and the next
-     * sync turns auto-init on and clears it.
-     */
+    /** A committed cutover whose on write fails succeeds but leaves the sync pending for the next sync to clear. */
     @Test
     fun failedOnWriteAfterCommittedCutoverKeepsPendingSync() =
         runBlocking {
@@ -93,19 +83,15 @@ class FcmAutoInitWriteFailureTest {
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 platform.failAutoInitWrites = true
-
                 assertTrue(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 assertTrue("the cutover must register", fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue("a failed write must leave the sync pending", store.nativePushRegistrationSyncPending())
                 platform.failAutoInitWrites = false
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertEquals(true, platform.autoInitWrites.lastOrNull())
                 assertFalse("the successful retry acknowledges it", store.nativePushRegistrationSyncPending())
             } finally {

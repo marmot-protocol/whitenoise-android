@@ -2,10 +2,14 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,4 +79,46 @@ class ReceivedEmojiArtworkTest {
                 null,
             ),
         )
+
+    @Test
+    fun reactionArtworkFollowsThePolicyAndNotTheMessageAuthor() {
+        assertTrue(allowed(mediaAllowed = true, paused = false))
+        assertFalse(allowed(mediaAllowed = false, paused = false))
+        assertFalse(allowed(mediaAllowed = true, paused = true))
+    }
+
+    /** The reaction artwork policy for the given media setting and pause state. */
+    private fun allowed(
+        mediaAllowed: Boolean,
+        paused: Boolean,
+    ) = reactionArtworkAutoDownloadAllowed(mediaAutoDownloadAllowed = mediaAllowed, automaticDownloadsPaused = paused)
+
+    private val art = EmojiArt.Bundled(R.drawable.builtin_emoji_marmot)
+
+    @Test
+    fun oneResolvableShortcodeStandsAlone() {
+        assertEquals(":marmot:", LoneCustomEmojiPresentation.of(":marmot:", standsAlone = true) { art }?.shortcode)
+        assertEquals(":wave:", LoneCustomEmojiPresentation.of("  :wave:\n", standsAlone = true) { art }?.shortcode)
+    }
+
+    /** Text, repeats, unresolved artwork and replies or media keep the bubble, resolving only lone codes. */
+    @Test
+    fun anythingElseKeepsTheBubble() {
+        val asked = mutableListOf<String>()
+        val resolve: (String) -> EmojiArt? = { code ->
+            asked += code
+            art.takeIf { code == ":marmot:" }
+        }
+        for (text in listOf(":marmot: hi", ":marmot::marmot:", ":marmot: :marmot:", "marmot", "`:marmot:`", "")) {
+            assertNull(text, LoneCustomEmojiPresentation.of(text, standsAlone = true, resolve))
+        }
+        assertNull(LoneCustomEmojiPresentation.of(":party:", standsAlone = true, resolve))
+        assertNull(LoneCustomEmojiPresentation.of(":marmot:", standsAlone = false, resolve))
+        assertEquals(listOf(":party:"), asked)
+    }
+
+    @Test
+    fun loneEmojiUsesStickerSize() {
+        assertEquals(StickerMetrics.MESSAGE_SIDE_DP, LoneCustomEmojiPresentation.SIDE_DP)
+    }
 }

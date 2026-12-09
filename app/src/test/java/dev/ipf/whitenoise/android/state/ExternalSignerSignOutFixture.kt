@@ -93,14 +93,11 @@ internal abstract class ExternalSignerSignOutFixture {
     protected fun externalSignerAccount(
         signedOut: Boolean = false,
         running: Boolean = !signedOut,
-    ) = AccountSummaryFfi(
-        label = accountRef,
-        accountIdHex = accountHex,
+    ) = stateBAccount(accountRef, accountHex).copy(
         localSigning = false,
         externalSigning = true,
         signedOut = signedOut,
         running = running,
-        unlinked = false,
     )
 
     @Suppress("UNCHECKED_CAST")
@@ -114,7 +111,6 @@ internal abstract class ExternalSignerSignOutFixture {
                 (arguments!!.last() as Continuation<Any?>).resumeWithException(failure)
                 return COROUTINE_SUSPENDED
             }
-
             when (method.name) {
                 "setRelayTelemetryRuntimeConfig" -> {
                     nativePrivacyConfigCalls.incrementAndGet()
@@ -188,17 +184,11 @@ internal abstract class ExternalSignerSignOutFixture {
                 "accountUnreadSummary" -> emptyList<Any>()
                 "chatList" ->
                     chatListReply?.let { reply ->
-                        runCatching(reply).fold(
-                            onSuccess = { it },
-                            onFailure = ::suspendFailure,
-                        )
+                        runCatching(reply).fold(onSuccess = { it }, onFailure = ::suspendFailure)
                     } ?: emptyList<Any>()
                 "quarantinedGroups" ->
                     quarantinedGroupsReply?.let { reply ->
-                        runCatching(reply).fold(
-                            onSuccess = { it },
-                            onFailure = ::suspendFailure,
-                        )
+                        runCatching(reply).fold(onSuccess = { it }, onFailure = ::suspendFailure)
                     } ?: suspendFailure(UnsupportedOperationException("Unexpected Marmot call: ${method.name}"))
                 "toString" -> "ExternalSignerSignOutMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -243,11 +233,7 @@ internal abstract class ExternalSignerSignOutFixture {
         assertTrue(checkNotNull(recreated.read(retained)).isNotEmpty())
     }
 
-    /**
-     * Installs the scripted native runtime into a real app state using the supplied preference-failure context
-     * and, when given, a scripted push token store in place of the Keystore-backed default, a recording
-     * push platform in place of the Android one, and native-push capability and token seams.
-     */
+    /** Installs the scripted runtime into a real app state with optional scripted push store, platform and seams. */
     protected fun appState(
         ownerContext: Context = context,
         pushTokenStore: PushTokenStore? = null,
@@ -408,10 +394,7 @@ internal abstract class ExternalSignerSignOutFixture {
 
     /** Preloads the real persisted key directly so only teardown encounters the failing commit adapter. */
     protected fun seedProfileAlertChoices(state: WhiteNoiseAppState) {
-        val key =
-            checkNotNull(
-                ProfileNotificationOverridePreferences.key(accountRef, accountHex),
-            )
+        val key = checkNotNull(ProfileNotificationOverridePreferences.key(accountRef, accountHex))
         context
             .getSharedPreferences("whitenoise.profile_notification_overrides", android.content.Context.MODE_PRIVATE)
             .edit()

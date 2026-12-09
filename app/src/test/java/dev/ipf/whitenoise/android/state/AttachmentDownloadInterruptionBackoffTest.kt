@@ -93,7 +93,6 @@ class AttachmentDownloadInterruptionBackoffTest {
     fun ordinaryRequestOptsIntoInterruptionBackoffAndExplicitRequestDoesNot() {
         val ordinary = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Automatic)
         val explicit = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
-
         assertEquals(true, ordinary.workSpec.backOffOnSystemInterruptions)
         assertTrue(AttachmentDownloadWorkData.hasInterruptionBackoff(ordinary.workSpec.input))
         assertEquals(BackoffPolicy.EXPONENTIAL, ordinary.workSpec.backoffPolicy)
@@ -102,7 +101,6 @@ class AttachmentDownloadInterruptionBackoffTest {
             ordinary.workSpec.backoffDelayDuration,
         )
         assertTrue(attachmentAutomaticAccountTag(testRequest().accountRef) in ordinary.tags)
-
         assertNotEquals(true, explicit.workSpec.backOffOnSystemInterruptions)
         assertFalse(AttachmentDownloadWorkData.hasInterruptionBackoff(explicit.workSpec.input))
         assertFalse(attachmentAutomaticAccountTag(testRequest().accountRef) in explicit.tags)
@@ -115,7 +113,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         AttachmentDownloadWorker.enqueue(application, testRequest())
         val id = uniqueWorkId()
         val delays = mutableListOf<Long>()
-
         repeat(INTERRUPTION_ROUNDS) { round ->
             startAndStop(id, STOP_REASON_QUOTA)
             val stopped = snapshot(id)
@@ -125,7 +122,6 @@ class AttachmentDownloadInterruptionBackoffTest {
             delays += delay
             clock.now += delay
         }
-
         val expected =
             List(INTERRUPTION_ROUNDS) { round ->
                 minOf(TimeUnit.SECONDS.toMillis(30) shl round, TimeUnit.HOURS.toMillis(5))
@@ -143,7 +139,6 @@ class AttachmentDownloadInterruptionBackoffTest {
     fun agedWorkWithoutTheOptInRestartsImmediatelyAfterEveryStop() {
         val id = enqueueBlockingWork(optIn = false)
         clock.now += AGED_MS
-
         repeat(INTERRUPTION_ROUNDS) {
             startAndStop(id, STOP_REASON_QUOTA)
             assertTrue(snapshot(id).nextRunMs <= clock.now)
@@ -156,11 +151,9 @@ class AttachmentDownloadInterruptionBackoffTest {
     fun preUpgradeSpecAdoptsTheBackoffWhenItNextRuns() {
         enqueuePreUpgradeSpec()
         val id = uniqueWorkId()
-
         startAndStop(id, STOP_REASON_QUOTA)
         assertEquals(id, uniqueWorkId())
         assertEquals(TimeUnit.SECONDS.toMillis(30), snapshot(id).nextRunMs - clock.now)
-
         clock.now = snapshot(id).nextRunMs
         startAndStop(id, STOP_REASON_QUOTA)
         assertEquals(id, uniqueWorkId())
@@ -174,7 +167,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         val id = uniqueWorkId()
         startAndStop(id, STOP_REASON_QUOTA)
         AttachmentDownloadWorker.cancelForRequest(application, testRequest())
-
         eventually("retirement completes without recreating cancelled work") {
             val infos = WorkManager.getInstance(application).getWorkInfosForUniqueWork(workName()).get()
             infos.all { it.state.isFinished }
@@ -191,10 +183,8 @@ class AttachmentDownloadInterruptionBackoffTest {
         intents.spendTransientRetry(testRequest())
         clock.now = snapshot(id).nextRunMs
         finishDownloads = true
-
         WorkManagerTestInitHelper.getTestDriver(application)!!.setAllConstraintsMet(id)
         eventually { workInfo(id).state == WorkInfo.State.SUCCEEDED }
-
         assertEquals(1, completions.get())
         assertEquals(listOf(0, 1), synchronized(starts) { starts.toList() })
         assertFalse(intents.hasSpentTransientRetry(testRequest()))
@@ -210,9 +200,7 @@ class AttachmentDownloadInterruptionBackoffTest {
             clock.now = snapshot(automaticId).nextRunMs
         }
         assertTrue(snapshot(automaticId).runAttemptCount > 0)
-
         AttachmentDownloadWorker.enqueue(application, testRequest(), AttachmentDownloadPriority.Interactive)
-
         eventually("explicit work replaces backed-off automatic work") { uniqueWorkId() != automaticId }
         val explicitId = uniqueWorkId()
         assertNotEquals(automaticId, explicitId)
@@ -232,7 +220,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         intentStore().setInteractive(testRequest(), interactive = true)
         val lookups = AtomicInteger(0)
         val explicit = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
-
         AttachmentDownloadWorker.enqueueExplicit(
             application,
             testRequest(),
@@ -242,7 +229,6 @@ class AttachmentDownloadInterruptionBackoffTest {
                 if (lookups.incrementAndGet() == 1) failedLookup() else manager.getWorkInfosForUniqueWork(name)
             },
         )
-
         eventually("the retried lookup installs the requested explicit work") { uniqueWorkId() == explicit.id }
         assertEquals(2, lookups.get())
         assertNotEquals(automaticId, uniqueWorkId())
@@ -255,7 +241,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         val automaticId = uniqueWorkId()
         intentStore().setInteractive(testRequest(), interactive = true)
         val lookups = AtomicInteger(0)
-
         AttachmentDownloadWorker.enqueueExplicit(
             application,
             testRequest(),
@@ -266,7 +251,6 @@ class AttachmentDownloadInterruptionBackoffTest {
                 failedLookup()
             },
         )
-
         assertEquals(2, lookups.get())
         assertEquals(automaticId, uniqueWorkId())
         assertEquals(WorkInfo.State.ENQUEUED, workInfo(automaticId).state)
@@ -285,16 +269,16 @@ class AttachmentDownloadInterruptionBackoffTest {
         val before = entered.get()
         driver.setAllConstraintsMet(automaticId)
         eventually("download entered") { entered.get() > before }
-
         AttachmentDownloadWorker.retireWork(application, testRequest())
-        Thread.sleep(SETTLE_MS)
-        shadowOf(Looper.getMainLooper()).idle()
+        eventually("the retirement spec replaces the running download") {
+            val retired = WorkManager.getInstance(application).getWorkInfoById(automaticId).get()
+            retired == null || retired.state.isFinished
+        }
         clock.now += AGED_MS
         // The old spec was deleted, so the scheduler no longer knows it and cannot start it again.
         val unknown = runCatching { driver.setAllConstraintsMet(automaticId) }.exceptionOrNull()
         assertTrue("the retired spec is still schedulable: $unknown", unknown is IllegalArgumentException)
-        Thread.sleep(SETTLE_MS)
-
+        shadowOf(Looper.getMainLooper()).idle()
         val old = WorkManager.getInstance(application).getWorkInfoById(automaticId).get()
         assertTrue("old spec returned as ${old?.state}", old == null || old.state.isFinished)
         val live = WorkManager.getInstance(application).getWorkInfosForUniqueWork(workName()).get()
@@ -317,12 +301,10 @@ class AttachmentDownloadInterruptionBackoffTest {
         }
         val fence = ExplicitEnqueueFence()
         val work = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
-
         AttachmentDownloadWorker.enqueueExplicit(application, testRequest(), work, intentStore(), lookup, fence = fence)
         AttachmentDownloadWorker.enqueueExplicit(application, testRequest(), work, intentStore(), lookup, fence = fence)
         assertEquals("the second request was not fenced", 1, lookups.get())
         pending.set(WorkManager.getInstance(application).getWorkInfosForUniqueWork(workName()).get())
-
         val explicitId = uniqueWorkId()
         assertNotEquals(automaticId, explicitId)
         AttachmentDownloadWorker.enqueueExplicit(application, testRequest(), work, intentStore(), fence = fence)
@@ -343,7 +325,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         assertTrue(AttachmentDownloadWorker.RETIRED_TAG in workInfo(retiredId).tags)
         intentStore().setInteractive(testRequest(), interactive = true)
         val explicitWork = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
-
         AttachmentDownloadWorker.enqueueExplicit(
             application,
             testRequest(),
@@ -351,7 +332,6 @@ class AttachmentDownloadInterruptionBackoffTest {
             intentStore(),
             fence = ExplicitEnqueueFence(),
         )
-
         eventually("explicit work replaces the pending retirement") { uniqueWorkId() == explicitWork.id }
         val installedId = uniqueWorkId()
         assertNotEquals("the fresh request was discarded behind the retirement spec", retiredId, installedId)
@@ -370,10 +350,8 @@ class AttachmentDownloadInterruptionBackoffTest {
         val fence = ExplicitEnqueueFence(nowMillis = { fenceNow }, staleAfterMillis = FENCE_STALE_MS)
         // Distinct requests, so a stale replacement would install a different work id and be visible.
         val staleWork = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
-        val successorWork =
-            AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
+        val successorWork = AttachmentDownloadWorker.buildRequest(testRequest(), AttachmentDownloadPriority.Interactive)
         val stalled = SettableFuture.create<List<WorkInfo>>()
-
         AttachmentDownloadWorker.enqueueExplicit(
             application,
             testRequest(),
@@ -393,9 +371,7 @@ class AttachmentDownloadInterruptionBackoffTest {
         eventually("the successor installs its explicit work") { uniqueWorkId() == successorWork.id }
         val explicitId = uniqueWorkId()
         assertEquals(successorWork.id, explicitId)
-
         stalled.set(staleSnapshot)
-
         assertEquals("the expired lookup replaced the successor's work", explicitId, uniqueWorkId())
         assertFalse(workInfo(explicitId).state.isFinished)
     }
@@ -412,10 +388,8 @@ class AttachmentDownloadInterruptionBackoffTest {
                 .any { !it.state.isFinished }
         }
         val explicitId = uniqueWorkId()
-
         AttachmentDownloadWorker.enqueue(application, testRequest(), AttachmentDownloadPriority.Interactive)
         AttachmentDownloadWorker.enqueue(application, testRequest())
-
         assertEquals(explicitId, uniqueWorkId())
         assertEquals(
             1,
@@ -432,9 +406,7 @@ class AttachmentDownloadInterruptionBackoffTest {
     fun cancelRemovesTheWorkAndRestoresTheRetryBudget() {
         AttachmentDownloadWorker.enqueue(application, testRequest())
         intentStore().spendTransientRetry(testRequest())
-
         AttachmentDownloadWorker.cancelForRequest(application, testRequest())
-
         eventually("cancelled work retirement completes") {
             val infos = WorkManager.getInstance(application).getWorkInfosForUniqueWork(workName()).get()
             infos.all { it.state.isFinished }
@@ -455,7 +427,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         val agedId = enqueueBlockingWork(optIn = false)
         clock.now += AGED_MS
         val without = simulateStopEveryRun(agedId)
-
         val offsets = optedIn.map { it / 1000 }
         println("virtual_hour starts_with_opt_in=${optedIn.size} starts_without=${without.size} offsets_s=$offsets")
         assertEquals(listOf(0L, 40L, 110L, 240L, 490L, 980L, 1950L), optedIn.map { it / 1000 })
@@ -623,11 +594,10 @@ class AttachmentDownloadInterruptionBackoffTest {
         const val STOP_REASON_CONSTRAINT = 4
         const val INTERRUPTION_ROUNDS = 13
         const val RUN_SECONDS = 10L
-        const val SETTLE_MS = 800L
         const val FENCE_STALE_MS = 1_000L
         const val AGED_MS = 6L * 60L * 60L * 1000L
         const val BLOCKING_NAME = "blocking"
         const val EVENTUAL_TIMEOUT_MS = 15_000L
-        const val POLL_MS = 10L
+        const val POLL_MS = 1L
     }
 }

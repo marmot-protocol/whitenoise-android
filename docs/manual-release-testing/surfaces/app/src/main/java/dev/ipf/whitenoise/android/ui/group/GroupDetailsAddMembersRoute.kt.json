@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupDetailsAddMembersRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "anchor": "fun GroupDetailsAddMembersRoute(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-005",
+          "GRP-030",
+          "GRP-055"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:add_member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "anchor": "R.string.add_member",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:large_group_invite_confirm_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "anchor": "R.string.large_group_invite_confirm_message",
+        "test_ids": [
+          "GRP-005",
+          "GRP-034"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.add_member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "anchor": "R.string.add_member",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "surface": "Invitation retry preserves recipients and roles",
+        "anchor": "fun GroupDetailsActions.submitSelectedInvites(",
+        "test_ids": [
+          "GRP-030",
+          "GRP-034",
+          "GRP-055"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

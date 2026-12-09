@@ -11,20 +11,16 @@ import org.junit.Test
  */
 class FileSizeFormatCoverageTest {
     /** No UI source holds a string literal that writes a size unit such as "MB", "KB" or "$bytes B". */
-    @Test
-    fun noUiSourceHardCodesASizeUnit() {
+    @Test fun noUiSourceHardCodesASizeUnit() {
         val sources = uiSources()
         assertTrue("Expected the UI sources", sources.isNotEmpty())
-
         val violations =
             sources.flatMap { (path, text) -> hardCodedSizeUnits(text).map { "$path: $it" } }
-
         assertEquals(emptyList<String>(), violations)
     }
 
     /** The scan catches each form the replaced formatters used, and ignores words that only contain the letters. */
-    @Test
-    fun scanCatchesEveryHandWrittenUnitForm() {
+    @Test fun scanCatchesEveryHandWrittenUnitForm() {
         val violating =
             listOf(
                 """String.format(Locale.ROOT, "%.1f MB", size)""",
@@ -35,7 +31,6 @@ class FileSizeFormatCoverageTest {
                 """val label = "12 B"""",
             )
         violating.forEach { snippet -> assertTrue(snippet, hardCodedSizeUnits(snippet).isNotEmpty()) }
-
         val clean =
             listOf(
                 """"Bytes received"""",

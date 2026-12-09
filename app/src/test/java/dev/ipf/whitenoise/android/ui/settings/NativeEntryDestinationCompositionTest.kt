@@ -25,7 +25,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientContent
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.profile.AddAccountSheetContent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,30 +101,22 @@ class NativeEntryDestinationCompositionTest {
         var host = Rect.Zero
         lateinit var source: SettingsContour
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                val view = LocalView.current
-                CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .onGloballyPositioned {
-                                host = it.motionBoundsOnScreen(view)
-                                source =
-                                    SettingsContour(
-                                        sourceBounds,
-                                        RoundRect(sourceBounds, 28f, 28f),
-                                        host,
-                                        Color.White,
-                                        1f,
-                                    )
-                            }.drawWithContent {
-                                if (!host.isEmpty) {
-                                    with(page) { drawExternal(source, host, presence.value, Color.Black) }
-                                }
-                            },
-                    ) { content() }
-                }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            val view = LocalView.current
+            CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned {
+                            host = it.motionBoundsOnScreen(view)
+                            source =
+                                SettingsContour(sourceBounds, RoundRect(sourceBounds, 28f, 28f), host, Color.White, 1f)
+                        }.drawWithContent {
+                            if (!host.isEmpty) {
+                                with(page) { drawExternal(source, host, presence.value, Color.Black) }
+                            }
+                        },
+                ) { content() }
             }
         }
         rule.waitForIdle()

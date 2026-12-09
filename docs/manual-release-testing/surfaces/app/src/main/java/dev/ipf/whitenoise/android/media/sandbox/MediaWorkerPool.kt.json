@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "An unclaimed clean spare retires after its idle time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt",
+        "anchor": "spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }",
+        "test_ids": [
+          "MED-084"
+        ]
+      },
+      {
+        "surface": "A memory trim retires only workers without a request",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt",
+        "anchor": "fun retireIdle()",
+        "test_ids": [
+          "MED-084"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

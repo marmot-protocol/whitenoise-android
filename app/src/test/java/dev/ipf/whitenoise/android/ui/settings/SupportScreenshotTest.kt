@@ -1,38 +1,22 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Identity and relay recovery frames use no native, networking or message fixtures. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class SupportScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** Configured profile in light mode. */
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class SupportScreenshotTest : ShotsComposeTest() {
     @Test fun configuredLight() = render("support_configured_light")
 
-    /** Dark identity and action surface. */
     @Test fun configuredDark() = render("support_configured_dark", dark = true)
 
-    /** True black outlines around identity and action. */
     @Test fun configuredAmoled() = render("support_configured_amoled", dark = true, amoled = true)
 
-    /** Missing receiving relays expose the real recovery destination. */
     @Test fun missingRelaysLight() = render("support_missing_relays_light", state = SupportRelayState.Missing)
 
     /** Read failure exposes Retry while preserving access to Relays. */
@@ -58,7 +42,6 @@ class SupportScreenshotTest {
             scale = 2f,
         )
 
-    /** High-density AMOLED composition. */
     @Config(qualifiers = "en-rUS-w360dp-h780dp-xxhdpi")
     @Test
     fun missingRelaysAmoledXxhdpi() =
@@ -69,7 +52,6 @@ class SupportScreenshotTest {
             amoled = true,
         )
 
-    /** Composes the surface under test with the given fixture. */
     private fun render(
         name: String,
         state: SupportRelayState = SupportRelayState.Configured,
@@ -80,14 +62,13 @@ class SupportScreenshotTest {
         scale: Float = 1f,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale = scale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = scale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    SupportContent(true, existing, state, false, {}, {}, {}, {})
-                }
+                SupportContent(true, existing, state, false, {}, {}, {}, {})
             }
         }
         composeRule.waitForIdle()

@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -30,60 +30,44 @@ class OpenSourceLicensesContentTest {
     val composeRule = createComposeRule()
 
     /** Every notice is one row of a single list, without letter headings. */
-    @Test
-    fun listShowsEveryNoticeWithoutHeadings() {
+    @Test fun listShowsEveryNoticeWithoutHeadings() {
         val notices =
             listOf(
                 OpenSourceNotice("activity", "Activity", "Apache"),
                 OpenSourceNotice("errorprone", "error-prone annotations", "Apache"),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesContent(Result.success(notices), null, {}, {})
-            }
-        }
+        composeRule.setUiOtherContent { OpenSourceLicensesContent(Result.success(notices), null, {}, {}) }
         composeRule.onNodeWithText("Activity").assertIsDisplayed()
         composeRule.onNodeWithText("error-prone annotations").assertIsDisplayed()
         composeRule.onAllNodesWithText("A").assertCountEquals(0)
     }
 
     /** Selecting a row forwards the full notice identity to the screen state. */
-    @Test
-    fun listOpensTheSelectedNotice() {
+    @Test fun listOpensTheSelectedNotice() {
         val notice = OpenSourceNotice("notice", "Example library", "Copyright Example\nFull licence text")
         var selected: OpenSourceNotice? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesContent(Result.success(listOf(notice)), null, { selected = it }, {})
-            }
+        composeRule.setUiOtherContent {
+            OpenSourceLicensesContent(Result.success(listOf(notice)), null, { selected = it }, {})
         }
         composeRule.onNodeWithText(notice.name).performClick()
         assertEquals(notice, selected)
     }
 
     /** The reader exposes the complete text, including its copyright prefix. */
-    @Test
-    fun selectedFullTextIsVisible() {
+    @Test fun selectedFullTextIsVisible() {
         val notice = OpenSourceNotice("notice", "Example library", "Copyright Example\nFull licence text")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesContent(Result.success(listOf(notice)), notice, {}, {})
-            }
-        }
+        composeRule.setUiOtherContent { OpenSourceLicensesContent(Result.success(listOf(notice)), notice, {}, {}) }
         composeRule.onNodeWithText(notice.text).assertIsDisplayed()
     }
 
     /** The actual generated catalogue must reach the selectable reader without losing full notice text. */
-    @Test
-    fun generatedFirebaseNoticeOpensWithItsCompleteText() {
+    @Test fun generatedFirebaseNoticeOpensWithItsCompleteText() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notices = readOpenSourceNotices(context.resources)
         val notice = notices.first { it.name == "Firebase" }
         var selected by mutableStateOf<OpenSourceNotice?>(null)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesContent(Result.success(notices), selected, { selected = it }, {})
-            }
+        composeRule.setUiOtherContent {
+            OpenSourceLicensesContent(Result.success(notices), selected, { selected = it }, {})
         }
         composeRule.onNodeWithTag("licenses.list").performScrollToNode(hasText(notice.name))
         composeRule.onNodeWithText(notice.name).performClick()
@@ -91,13 +75,10 @@ class OpenSourceLicensesContentTest {
     }
 
     /** Bad attribution remains a visible retry state instead of appearing successfully empty. */
-    @Test
-    fun failedMetadataRemainsAnActionableRetryInsteadOfAnEmptyList() {
+    @Test fun failedMetadataRemainsAnActionableRetryInsteadOfAnEmptyList() {
         var retries = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesContent(Result.failure(IllegalArgumentException()), null, {}, { retries++ })
-            }
+        composeRule.setUiOtherContent {
+            OpenSourceLicensesContent(Result.failure(IllegalArgumentException()), null, {}, { retries++ })
         }
         composeRule.onNodeWithTag("licenses.failed").assertIsDisplayed()
         composeRule.onNodeWithText("Retry").performClick()

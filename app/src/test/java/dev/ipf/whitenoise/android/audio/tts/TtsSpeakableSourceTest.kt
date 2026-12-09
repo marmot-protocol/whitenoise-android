@@ -6,7 +6,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -39,7 +39,7 @@ class TtsSpeakableSourceTest {
 
     @Test
     fun resolveTtsSpeakableDocumentParsesEditedSourceOnce() =
-        runBlocking {
+        runTest {
             val record = message(contentTokens = markdownDocument("Original **value**"))
             val editedDocument =
                 markdownDocument(
@@ -61,7 +61,7 @@ class TtsSpeakableSourceTest {
 
     @Test
     fun resolveTtsSpeakableDocumentRethrowsCancellation() =
-        runBlocking {
+        runTest {
             val record = message(contentTokens = markdownDocument("Original **value**"))
             val source = resolveTtsSpeakableSource(record, editedText = "Edited *value*")!!
 
@@ -77,7 +77,7 @@ class TtsSpeakableSourceTest {
 
     @Test
     fun resolveTtsSpeakableDocumentFallsBackToEmptyDocumentOnParseFailure() =
-        runBlocking {
+        runTest {
             val record = message(contentTokens = markdownDocument("Original **value**"))
             val source = resolveTtsSpeakableSource(record, editedText = "Edited *value*")!!
 

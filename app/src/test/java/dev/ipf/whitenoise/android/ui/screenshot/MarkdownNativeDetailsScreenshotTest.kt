@@ -5,7 +5,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,24 +15,14 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Verifies the native disclosure contract against Android's existing expandable renderer. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class MarkdownNativeDetailsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class MarkdownNativeDetailsScreenshotTest : ShotsComposeV2Test() {
     /** Closed details expose their summary; expanding retains styled body and authored spacing. */
-    @Test
-    fun closedDetailsExpandOnTap() {
+    @Test fun closedDetailsExpandOnTap() {
         render(open = false)
         composeRule.onNodeWithText("First paragraph").assertDoesNotExist()
         capture("markdown_native_details_collapsed.png")
@@ -44,8 +33,7 @@ class MarkdownNativeDetailsScreenshotTest {
     }
 
     /** The native open flag is honored on first composition and can still be collapsed. */
-    @Test
-    fun initiallyOpenDetailsCanCollapse() {
+    @Test fun initiallyOpenDetailsCanCollapse() {
         render(open = true)
         composeRule.onNodeWithText("First paragraph").assertIsDisplayed()
         composeRule.onNodeWithText("Release details").performClick()

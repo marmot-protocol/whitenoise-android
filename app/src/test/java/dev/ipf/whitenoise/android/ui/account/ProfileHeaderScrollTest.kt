@@ -16,7 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,19 +32,16 @@ import org.robolectric.annotation.Config
 class ProfileHeaderScrollTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Restored list and empty refresh update actual header offset. */
     @Test fun restoredListAndEmptyRefreshUpdateActualHeaderOffset() {
         var count by mutableStateOf(20)
         lateinit var behavior: TopAppBarScrollBehavior
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                behavior = TopAppBarDefaults.pinnedScrollBehavior()
-                behavior.state.heightOffsetLimit = -64f
-                CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides behavior) {
-                    val list = rememberLazyListState(initialFirstVisibleItemIndex = 4)
-                    LazyColumn(Modifier.height(180.dp).trackWhiteNoiseHeader(list), state = list) {
-                        items(count) { Text("Row $it", Modifier.height(48.dp)) }
-                    }
+        composeRule.setUiOtherContent {
+            behavior = TopAppBarDefaults.pinnedScrollBehavior()
+            behavior.state.heightOffsetLimit = -64f
+            CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides behavior) {
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = 4)
+                LazyColumn(Modifier.height(180.dp).trackWhiteNoiseHeader(list), state = list) {
+                    items(count) { Text("Row $it", Modifier.height(48.dp)) }
                 }
             }
         }
@@ -55,20 +52,17 @@ class ProfileHeaderScrollTest {
         composeRule.runOnIdle { assertEquals(0f, behavior.state.contentOffset, 0f) }
     }
 
-    /** Disposed list clears its header offset. */
     @Test fun disposedListClearsItsHeaderOffset() {
         var visible by mutableStateOf(true)
         lateinit var behavior: TopAppBarScrollBehavior
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                behavior = TopAppBarDefaults.pinnedScrollBehavior()
-                behavior.state.heightOffsetLimit = -64f
-                CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides behavior) {
-                    if (visible) {
-                        val list = rememberLazyListState(initialFirstVisibleItemIndex = 4)
-                        LazyColumn(Modifier.height(180.dp).trackWhiteNoiseHeader(list), state = list) {
-                            items(20) { Text("Row $it", Modifier.height(48.dp)) }
-                        }
+        composeRule.setUiOtherContent {
+            behavior = TopAppBarDefaults.pinnedScrollBehavior()
+            behavior.state.heightOffsetLimit = -64f
+            CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides behavior) {
+                if (visible) {
+                    val list = rememberLazyListState(initialFirstVisibleItemIndex = 4)
+                    LazyColumn(Modifier.height(180.dp).trackWhiteNoiseHeader(list), state = list) {
+                        items(20) { Text("Row $it", Modifier.height(48.dp)) }
                     }
                 }
             }

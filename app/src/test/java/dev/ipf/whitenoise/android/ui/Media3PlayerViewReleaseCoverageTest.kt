@@ -8,12 +8,10 @@ import java.io.File
 
 class Media3PlayerViewReleaseCoverageTest {
     /** Every video view detaches its player, and disposal clears the published handle before release. */
-    @Test
-    fun everyVideoPlayerViewDetachesItsPlayerOnRelease() {
+    @Test fun everyVideoPlayerViewDetachesItsPlayerOnRelease() {
         val source = mediaVideoSource()
         val functionName = "VideoViewerPage"
         val body = source.functionBody(functionName)
-
         assertEquals(
             "$functionName must mount exactly one viewer surface",
             1,
@@ -46,8 +44,7 @@ class Media3PlayerViewReleaseCoverageTest {
     }
 
     /** Draft and referenced Nostr video playback detach their views and release their own isolated players. */
-    @Test
-    fun draftAndNetworkViewsDetachWithoutSharingCompressedSourceOwnership() {
+    @Test fun draftAndNetworkViewsDetachWithoutSharingCompressedSourceOwnership() {
         val draft = mediaSource("DraftVideoPreview.kt").readText()
         val retained = draft.functionBody("rememberDraftVideoPlayer")
         assertEquals(1, Regex("localVideoPlayer\\(").findAll(retained).count())
@@ -62,7 +59,6 @@ class Media3PlayerViewReleaseCoverageTest {
             Regex("""onRelease\s*=\s*\{\s*view\s*->\s*view\.player\s*=\s*null\s*}""")
                 .containsMatchIn(surface),
         )
-
         val network = sourceFile("ui/conversation/nostr/NostrVideoPlayer.kt").readText()
         val owner = network.functionBody("rememberNostrVideoPlayer")
         assertEquals(1, Regex("localVideoPlayer\\(").findAll(owner).count())

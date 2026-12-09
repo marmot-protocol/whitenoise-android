@@ -1,19 +1,18 @@
 package dev.ipf.whitenoise.android.ui.account
 
-import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Presentation order never mutates the source ordering used for native quick cycling. */
 class ProfileSwitcherPresentationTest {
-    /** Active first retains native order and recovery states. */
     @Test fun activeFirstRetainsNativeOrderAndRecoveryStates() {
         val accounts =
             listOf(
-                AccountSummaryFfi("a", "aa", true, false, false, true, false),
-                AccountSummaryFfi("b", "bb", true, false, false, true, false),
-                AccountSummaryFfi("retained", "cc", true, false, true, false, false),
-                AccountSummaryFfi("read-only", "dd", false, false, false, false, false),
+                UiOtherFixtures.account("a", "aa"),
+                UiOtherFixtures.account("b", "bb"),
+                UiOtherFixtures.account("retained", "cc").copy(signedOut = true, running = false),
+                UiOtherFixtures.account("read-only", "dd").copy(localSigning = false, running = false),
             )
         val state = accountSelectorState(accounts, "b", true)
         val presented = profileSwitcherPresentation(state)
@@ -27,16 +26,13 @@ class ProfileSwitcherPresentationTest {
     @Test fun anUnlinkedProfileIsMarked() {
         val accounts =
             listOf(
-                AccountSummaryFfi("main", "aa", true, false, false, true, false),
-                AccountSummaryFfi("old", "bb", true, false, true, false, true),
+                UiOtherFixtures.account("main", "aa"),
+                UiOtherFixtures.account("old", "bb").copy(signedOut = true, running = false, unlinked = true),
             )
-
         val presented = profileSwitcherPresentation(accountSelectorState(accounts, "main", false))
-
         assertEquals(listOf(false, true), presented.map { it.isUnlinked })
     }
 
-    /** Removed active does not create a phantom profile. */
     @Test fun removedActiveDoesNotCreateAPhantomProfile() {
         val state = accountSelectorState(emptyList(), "removed", false)
         assertEquals(emptyList<AccountSelectorAccountState>(), profileSwitcherPresentation(state))

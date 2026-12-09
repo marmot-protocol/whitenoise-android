@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker
@@ -14,6 +15,9 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.common.util.concurrent.SettableFuture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.ui.conversation.media.CameraOutputs
+import dev.ipf.whitenoise.android.ui.conversation.media.CaptureConversationMedia
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,7 +32,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -38,6 +44,7 @@ import java.util.UUID
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentDownloadWorkerTransferTest {
     private lateinit var appContext: Context
+    private lateinit var camera: ActivityController<ConversationCameraActivity>
     private val lines = mutableListOf<String>()
     private val liveCounts = mutableListOf<Int>()
     private val ledger = AttachmentTransferLedger(onLiveCountChanged = { liveCounts += it }, log = { lines += it })
@@ -49,6 +56,10 @@ class AttachmentDownloadWorkerTransferTest {
         appContext = application.applicationContext
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
         AttachmentTransfers.installForTest(ledger)
+        val outputs = CameraOutputs(Uri.parse("file:///test-photo.jpg"), Uri.parse("file:///test-video.mp4"))
+        val launch = CaptureConversationMedia().createIntent(application, outputs)
+        camera = Robolectric.buildActivity(ConversationCameraActivity::class.java, launch).create().start()
+        assertTrue(application.hasStartedAppActivity)
         // The Keystore-sealed registry cannot save under Robolectric, and a narrowing needs its wait recorded.
         AutomaticAttachmentNetworkWaits.installForTest(
             AutomaticAttachmentNetworkWaits(VolatileAttachmentInstallerHandoffRecordStore()),
@@ -58,6 +69,7 @@ class AttachmentDownloadWorkerTransferTest {
     /** Restores the inert ledger so later tests never see this one. */
     @After
     fun tearDown() {
+        if (::camera.isInitialized && !camera.get().isDestroyed) camera.stop().destroy()
         AttachmentTransfers.installForTest(null)
         AutomaticAttachmentNetworkWaits.installForTest(null)
     }
@@ -71,13 +83,11 @@ class AttachmentDownloadWorkerTransferTest {
         runTest {
             markInteractive()
             var liveWhileDownloading = -1
-
             val result =
                 worker(runAttemptCount = 0) { _, _, _ ->
                     liveWhileDownloading = ledger.liveCount()
                     true
                 }.doWork()
-
             assertEquals(Result.success(), result)
             assertEquals(1, liveWhileDownloading)
             assertEquals(0, ledger.liveCount())
@@ -90,13 +100,11 @@ class AttachmentDownloadWorkerTransferTest {
     fun anAutomaticTransferIsNeverCounted() =
         runTest {
             var liveWhileDownloading = -1
-
             val result =
                 worker(runAttemptCount = 0) { _, _, _ ->
                     liveWhileDownloading = ledger.liveCount()
                     true
                 }.doWork()
-
             assertEquals(Result.success(), result)
             assertEquals(0, liveWhileDownloading)
             assertTrue(lines.isEmpty())
@@ -109,11 +117,9 @@ class AttachmentDownloadWorkerTransferTest {
         runTest {
             markInteractive()
             val download: PerformDurableAttachmentDownload = { _, _, _ -> throw java.io.IOException("synthetic") }
-
             assertEquals(Result.retry(), worker(0, request, download).doWork())
             assertEquals(0, ledger.liveCount())
             assertEquals(Result.failure(), worker(1, request, download).doWork())
-
             assertEquals(0, ledger.liveCount())
             assertEquals(listOf("retrying", "failed"), outcomes())
             assertEquals(listOf("0", "1"), lines.beginAttempts())
@@ -127,7 +133,6 @@ class AttachmentDownloadWorkerTransferTest {
                 val download: PerformDurableAttachmentDownload = { _, _, _ ->
                     throw AttachmentAutomaticPolicyDeferredException(MediaAutoDownloadType.Video, hold)
                 }
-
                 assertEquals(hold.reason, Result.success(), worker(0, request, download).doWork())
             }
             assertFalse(attachmentIntentStore(appContext).hasSpentTransientRetry(request))
@@ -141,7 +146,6 @@ class AttachmentDownloadWorkerTransferTest {
             val download: PerformDurableAttachmentDownload = { _, _, _ ->
                 throw AttachmentAutomaticPolicyDeferredException(null, AutomaticAttachmentHold.AccountsUnloaded)
             }
-
             assertEquals(Result.retry(), worker(0, request, download).doWork())
         }
 
@@ -159,7 +163,6 @@ class AttachmentDownloadWorkerTransferTest {
                     NetworkType.UNMETERED,
                 )
             }
-
             listOf(0, 1, 7, 8, 9, 40, 500).forEach { run ->
                 assertEquals("run $run", Result.retry(), worker(run, request, download).doWork())
             }
@@ -183,9 +186,7 @@ class AttachmentDownloadWorkerTransferTest {
                     NetworkType.UNMETERED,
                 )
             }
-
             assertEquals(Result.retry(), worker(3, request, id = queued.id, download = download).doWork())
-
             assertEquals(NetworkType.UNMETERED, queuedWork().constraints.requiredNetworkType)
         }
 
@@ -197,7 +198,6 @@ class AttachmentDownloadWorkerTransferTest {
     fun pendingPermissionWaitsWithoutSpendingTheFailureRetry() =
         runTest {
             val download: PerformDurableAttachmentDownload = { _, _, _ -> throw AttachmentPermissionPendingException() }
-
             listOf(0, 1, 2, 30).forEach { run ->
                 assertEquals("run $run", Result.retry(), worker(run, request, download).doWork())
             }
@@ -209,9 +209,7 @@ class AttachmentDownloadWorkerTransferTest {
     fun aBodyThatWasNotRetainedIsReportedAsFailed() =
         runTest {
             markInteractive()
-
             assertEquals(Result.failure(), worker(runAttemptCount = 0) { _, _, _ -> false }.doWork())
-
             assertEquals(0, ledger.liveCount())
             assertEquals(listOf("failed"), outcomes())
         }
@@ -232,17 +230,15 @@ class AttachmentDownloadWorkerTransferTest {
             runCurrent()
             entered.await()
             assertEquals(1, ledger.liveCount())
-
             run.cancel(CancellationException("fixture://private-stop-context"))
             runCurrent()
-
             assertTrue(run.isCancelled)
             assertEquals(0, ledger.liveCount())
             assertEquals(listOf("stopped"), outcomes())
             assertTrue(intents.isInteractive(request))
         }
 
-    /** A run stopped while its foreground start is pending ends as stopped and never starts the download. */
+    /** A run stopped before promotion starts neither the download nor a ledger entry. */
     @Test
     fun aRunStoppedBeforeItsForegroundStartsNeverDownloads() =
         runTest {
@@ -264,13 +260,34 @@ class AttachmentDownloadWorkerTransferTest {
                 }
             runCurrent()
             foregroundRequested.await()
-
             run.cancel(CancellationException("fixture://stopped-before-foreground"))
             runCurrent()
-
             assertTrue(run.isCancelled)
             assertFalse(downloaded)
-            assertEquals(listOf("stopped"), outcomes())
+            assertTrue(lines.isEmpty())
+        }
+
+    /** A backgrounded explicit transfer still downloads on Android 12+ without an attempted service start. */
+    @Test
+    fun hiddenInteractiveTransferContinuesWithoutForegroundPromotion() =
+        runTest {
+            camera.stop().destroy()
+            markInteractive()
+            var downloaded = false
+            val result =
+                worker(
+                    runAttemptCount = 0,
+                    target = request,
+                    id = null,
+                    foreground = { _, _, _ -> throw AssertionError("Unexpected background promotion") },
+                ) { _, _, _ ->
+                    downloaded = true
+                    true
+                }.doWork()
+
+            assertEquals(Result.success(), result)
+            assertTrue(downloaded)
+            assertTrue(lines.isEmpty())
         }
 
     /**
@@ -296,14 +313,12 @@ class AttachmentDownloadWorkerTransferTest {
             assertEquals(0, ledger.liveCount())
             assertTrue("the stop must keep the reader's request", intents.isInteractive(request))
             assertFalse("a stop is not a failure", intents.hasSpentTransientRetry(request))
-
             var liveDuringRetry = -1
             val retry =
                 worker(runAttemptCount = 0) { _, _, _ ->
                     liveDuringRetry = ledger.liveCount()
                     true
                 }.doWork()
-
             assertEquals(Result.success(), retry)
             assertEquals(1, liveDuringRetry)
             assertEquals(0, ledger.liveCount())
@@ -324,11 +339,9 @@ class AttachmentDownloadWorkerTransferTest {
             val first = async { worker(0, request) { _, _, _ -> awaitBoth(both, gate) }.doWork() }
             val second = async { worker(0, other) { _, _, _ -> awaitBoth(both, gate) }.doWork() }
             runCurrent()
-
             assertEquals(2, ledger.liveCount())
             gate.complete(Unit)
             runCurrent()
-
             assertEquals(Result.success(), first.await())
             assertEquals(Result.success(), second.await())
             assertEquals(0, ledger.liveCount())

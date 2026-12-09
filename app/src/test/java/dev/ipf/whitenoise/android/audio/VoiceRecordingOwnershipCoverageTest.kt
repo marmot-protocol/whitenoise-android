@@ -64,7 +64,7 @@ class VoiceRecordingOwnershipCoverageTest {
         val account = helpers.functionBody("stopCaptureOwners")
         assertTrue(account.contains("conversationDictation.onAccountUnavailable("))
         assertTrue(account.contains("voiceNotes.stopAccountCapture("))
-        val target = helpers.functionBody("releaseCaptureTarget")
+        val target = helpers.functionBody("retireCaptureTarget")
         assertTrue(target.contains("conversationDictation.onTargetRemoved(") && target.contains("voiceNotes."))
     }
 
@@ -99,6 +99,24 @@ class VoiceRecordingOwnershipCoverageTest {
             controller.contains(
                 "if (recorder == null && startJob?.isActive != true && restartJob?.isActive != true) {",
             ),
+        )
+    }
+
+    /**
+     * Recording focus is marked held only after the arbiter grants it, so a denied request can never arm the
+     * focus-loss interrupt. The arbiter drops a denied request's callbacks, so no behaviour test can see the flag.
+     */
+    @Test
+    fun recordingFocusIsMarkedHeldOnlyAfterTheArbiterGrantsIt() {
+        val body = source("audio/VoiceRecordingController.kt").functionBody("requestRecordingFocus")
+        val acquire = body.indexOf("AudioFocusOwner.acquireWithFocusChanges(")
+        val markHeld = body.indexOf("if (granted) recordingFocusHeld = true")
+
+        assertTrue("focus is acquired through the shared arbiter", acquire >= 0)
+        assertTrue("focus is marked held only after a grant", markHeld > acquire)
+        assertFalse(
+            "focus is never marked held unconditionally",
+            Regex("""(?m)^\s*recordingFocusHeld = true""").containsMatchIn(body),
         )
     }
 

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.provider.MediaStore
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.appModuleFile
@@ -11,6 +10,7 @@ import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.holdAttachmentSaves
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -62,7 +63,6 @@ class AttachmentExportOwnerCoverageTest {
         outputFile.delete()
     }
 
-    /** No attachment export entry point lets a caller leave out the finalize owner check. */
     @Test
     fun attachmentExportEntryPointsRequireAnOwnerCheck() {
         val declarations =
@@ -73,14 +73,12 @@ class AttachmentExportOwnerCoverageTest {
                 mediaStoreSaveSource.declarations("saveImageToGallery").filter { "source: AttachmentPlaintext" in it } +
                 mediaStoreSaveSource.declarations("saveVideoToGallery").filter { "source: java.io.File" in it } +
                 appModuleSource(LAUNCHERS).declarations("saveDocumentWithFallback")
-
         assertEquals(EXPECTED_OWNER_CHECKED_DECLARATIONS, declarations.size)
         declarations.forEach { declaration ->
             assertTrue(declaration, "beforePublish: () -> Unit," in declaration)
         }
     }
 
-    /** A new export caller must be registered here with the owner check it passes; none passes an empty check. */
     @Test
     fun everyAttachmentExportCallerPassesItsOwnerCheck() {
         val root = appModuleFile(MAIN_ROOT)
@@ -88,11 +86,13 @@ class AttachmentExportOwnerCoverageTest {
             root
                 .walkTopDown()
                 .filter { it.isFile && it.extension == "kt" }
-                .filter { file -> EXPORT_CALL.containsMatchIn(file.readText()) }
-                .map { it.relativeTo(root).invariantSeparatorsPath }
+                .filter { file ->
+                    // A plain substring check skips most sources before the regex runs over them.
+                    val text = file.readText()
+                    EXPORT_ENTRY_POINTS.any { it in text } && EXPORT_CALL.containsMatchIn(text)
+                }.map { it.relativeTo(root).invariantSeparatorsPath }
                 .filterNot { it in EXPORT_PLUMBING }
                 .toSet()
-
         assertEquals(OWNER_CHECKS.keys + PROFILE_IMAGE_CALLERS, callers)
         OWNER_CHECKS.forEach { (path, ownerCheck) ->
             val source = appModuleSource("$MAIN_ROOT/$path")
@@ -109,7 +109,6 @@ class AttachmentExportOwnerCoverageTest {
         }
     }
 
-    /** Sign Out & Wipe holds the account's Saves from before its first wipe phase until it finishes. */
     @Test
     fun signOutAndWipeHoldsSavesForTheWholeWipe() {
         val appState = appModuleSource("$MAIN_ROOT/state/AppState.kt")
@@ -117,10 +116,9 @@ class AttachmentExportOwnerCoverageTest {
         assertTrue(WIPE_HOLD in wipe.substringBefore("\n    }\n"))
     }
 
-    /** Sign Out & Wipe retiring the account while message Save writes removes the pending entry. */
     @Test
     fun accountTeardownWhileWritingDeletesThePendingEntry() =
-        runBlocking {
+        runTest {
             val controller = controllerWithOwnImage()
 
             val failure =
@@ -131,10 +129,9 @@ class AttachmentExportOwnerCoverageTest {
             assertEquals(1, provider.deleteCount)
         }
 
-    /** Removing the conversation's account from the device while message Save writes removes the pending entry. */
     @Test
     fun accountRemovalWhileWritingDeletesThePendingEntry() =
-        runBlocking {
+        runTest {
             val controller = controllerWithOwnImage()
 
             val failure =
@@ -147,10 +144,6 @@ class AttachmentExportOwnerCoverageTest {
             assertEquals(1, provider.deleteCount)
         }
 
-    /**
-     * Sign Out & Wipe settling the account's Saves keeps the attachment already published, cancels the one still
-     * writing and returns only once that Save has deleted its pending entry.
-     */
     @Test
     fun wipeSettlementCancelsTheSaveStillWritingBeforeItReturns() =
         runBlocking {
@@ -178,7 +171,7 @@ class AttachmentExportOwnerCoverageTest {
     /** A batch keeps the attachments it already published and stops at the one the retirement interrupts. */
     @Test
     fun accountTeardownKeepsCompletedSavesAndCancelsTheRest() =
-        runBlocking {
+        runTest {
             val controller = controllerWithOwnImage(count = 2)
 
             val failure =
@@ -191,13 +184,9 @@ class AttachmentExportOwnerCoverageTest {
             assertEquals(1, provider.deleteCount)
         }
 
-    /**
-     * The check follows the conversation's own account, not the active one, so a save keeps going while another
-     * account is in front and an account-list refresh that still lists the account lands mid-write.
-     */
     @Test
     fun anotherActiveAccountAndARefreshThatKeepsTheAccountStillPublish() =
-        runBlocking {
+        runTest {
             val accounts =
                 listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_ACCOUNT_REF, OTHER_ACCOUNT_HEX))
             val appState = emptyAppState(accounts = accounts, activeAccountRef = OTHER_ACCOUNT_REF)
@@ -216,7 +205,7 @@ class AttachmentExportOwnerCoverageTest {
     /** An uninterrupted message Save publishes its entry. */
     @Test
     fun currentAccountPublishes() =
-        runBlocking {
+        runTest {
             val controller = controllerWithOwnImage()
 
             val failure = saveWhileWriting(controller) {}
@@ -261,7 +250,6 @@ class AttachmentExportOwnerCoverageTest {
         return failure
     }
 
-    /** A conversation on [ACCOUNT_REF] whose own pending send retains [count] images, so Save needs no download. */
     private fun controllerWithOwnImage(
         count: Int = 1,
         appState: WhiteNoiseAppState = emptyAppState(),
@@ -281,20 +269,15 @@ class AttachmentExportOwnerCoverageTest {
     }
 
     private fun reference(fileName: String) =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/$fileName")),
             ciphertextSha256 = "a".repeat(64),
             plaintextSha256 = "b".repeat(64),
             nonceHex = "c".repeat(24),
             fileName = fileName,
             mediaType = "image/png",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 
-    /** Each declaration's parameter list, from `fun name(` to its closing `)`. */
     private fun String.declarations(name: String): List<String> =
         Regex("""\bfun\s+${Regex.escape(name)}\s*\(""")
             .findAll(this)
@@ -328,18 +311,21 @@ class AttachmentExportOwnerCoverageTest {
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)
         val PAYLOAD = "own image bytes".toByteArray()
 
-        /** A call, not a declaration, of an export entry point that publishes a MediaStore entry. */
-        val EXPORT_CALL =
-            Regex(
-                """(?<!fun )\b(saveDocumentToDownloads|saveDocumentWithFallback|saveAttachmentToMediaStore|""" +
-                    """saveImageToGallery|saveVideoToGallery)\(""",
+        val EXPORT_ENTRY_POINTS =
+            listOf(
+                "saveDocumentToDownloads",
+                "saveDocumentWithFallback",
+                "saveAttachmentToMediaStore",
+                "saveImageToGallery",
+                "saveVideoToGallery",
             )
+
+        val EXPORT_CALL = Regex("""(?<!fun )\b(${EXPORT_ENTRY_POINTS.joinToString("|")})\(""")
 
         /** The publisher itself, which threads each caller's check through to the finalize boundary. */
         val EXPORT_PLUMBING =
             setOf("ui/conversation/media/MediaStoreSave.kt", "ui/conversation/media/AttachmentPlatformLaunchers.kt")
 
-        /** Each attachment export caller and the owner check it passes as `beforePublish`. */
         val OWNER_CHECKS =
             mapOf(
                 "ui/conversation/media/MessageAttachmentSave.kt" to "controller.attachmentExportOwnerCheck()",

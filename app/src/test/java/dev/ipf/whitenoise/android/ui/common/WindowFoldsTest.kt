@@ -18,71 +18,57 @@ class WindowFoldsTest {
     private val density = Density(2f)
 
     /** A book-style foldable held half open reports its hinge in dp from the left. */
-    @Test
-    fun halfOpenBookFoldIsUpright() {
+    @Test fun halfOpenBookFoldIsUpright() {
         val folds = folds(upright(800, 800, separating = true))
-
         assertEquals(listOf(WindowFold(400.dp, 400.dp, separating = true)), folds.upright)
         assertNull(folds.tabletop)
     }
 
     /** A flat fold is kept, unseparated, so the panes may line up with its crease. */
-    @Test
-    fun flatBookFoldMarksTheCrease() {
+    @Test fun flatBookFoldMarksTheCrease() {
         assertEquals(listOf(WindowFold(400.dp, 400.dp, separating = false)), folds(upright(800, 800, false)).upright)
     }
 
     /** A hinge with a physical gap keeps both edges so neither pane is drawn under it. */
-    @Test
-    fun occludingHingeKeepsItsWidth() {
+    @Test fun occludingHingeKeepsItsWidth() {
         assertEquals(listOf(WindowFold(390.dp, 410.dp, separating = true)), folds(upright(780, 820, true)).upright)
     }
 
     /** A tri-fold's two hinges are both reported, left to right. */
-    @Test
-    fun triFoldReportsBothHinges() {
+    @Test fun triFoldReportsBothHinges() {
         val folds = folds(upright(1300, 1300, true), upright(650, 650, false), width = 1950)
-
         assertEquals(listOf(325.dp, 650.dp), folds.upright.map { it.start })
     }
 
     /** With both tri-fold hinges half open no split avoids them, so the regular layout applies. */
-    @Test
-    fun triFoldFoldedIntoAZIsIgnored() {
+    @Test fun triFoldFoldedIntoAZIsIgnored() {
         assertEquals(WindowFolds.None, folds(upright(1300, 1300, true), upright(650, 650, true), width = 1950))
     }
 
     /** A flip phone held half open is in the tabletop posture. */
-    @Test
-    fun halfOpenFlipPhoneIsTabletop() {
+    @Test fun halfOpenFlipPhoneIsTabletop() {
         val folds = folds(horizontal(900, 900, separating = true))
-
         assertEquals(WindowFold(450.dp, 450.dp, separating = true), folds.tabletop)
         assertEquals(emptyList<WindowFold>(), folds.upright)
     }
 
     /** Opened flat, a flip phone is one tall screen. */
-    @Test
-    fun flatFlipPhoneHasNoFolds() {
+    @Test fun flatFlipPhoneHasNoFolds() {
         assertEquals(WindowFolds.None, folds(horizontal(900, 900, separating = false)))
     }
 
     /** A fold too close to an edge leaves no usable pane, so the regular layout stays. */
-    @Test
-    fun foldsNearAnEdgeAreIgnored() {
+    @Test fun foldsNearAnEdgeAreIgnored() {
         val narrow = MinWindowFoldSideWidth.value.toInt() * 2 - 2
         val short = MinTabletopHalfHeight.value.toInt() * 2 - 2
-
         assertEquals(WindowFolds.None, folds(upright(narrow, narrow, true)))
         assertEquals(WindowFolds.None, folds(upright(WIDTH - narrow, WIDTH - narrow, true)))
         assertEquals(WindowFolds.None, folds(horizontal(short, short, true)))
         assertEquals(WindowFolds.None, folds(horizontal(HEIGHT - short, HEIGHT - short, true)))
     }
 
-    @Test
-    fun sameHingeIsReevaluatedWhenTheWindowShrinks() {
+    @Test fun sameHingeIsReevaluatedWhenTheWindowShrinks() {
         val hinge = upright(800, 820, separating = true)
-
         assertEquals(listOf(WindowFold(400.dp, 410.dp, separating = true)), folds(hinge).upright)
         assertEquals(WindowFolds.None, folds(hinge, width = 1400))
         assertEquals(listOf(WindowFold(400.dp, 410.dp, separating = true)), folds(hinge).upright)

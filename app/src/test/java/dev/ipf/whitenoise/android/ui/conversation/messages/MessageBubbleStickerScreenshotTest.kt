@@ -7,16 +7,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Looper
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,15 +31,15 @@ import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.state.AppThemeMode
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.StickerKey
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertFalse
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +49,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
-import java.util.TimeZone
 
 /**
  * Pins the real [MessageBubble] sticker rows: a bare sticker replaces the bubble and draws no text, and a captioned
@@ -63,42 +59,15 @@ import java.util.TimeZone
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val appState = fileFooterAppState(context, marmot = stickerEngine())
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private val originalTimeZone = TimeZone.getDefault()
-    private var originalTimeFormat: String? = null
+    private val controller = fixtureController(appState)
 
-    /** Uses the same UTC and 12-hour inputs as the shared native-message fixtures. */
-    @Before
-    fun pinClock() {
-        originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
 
-    /** Releases the controller and restores all process-level clock inputs. */
-    @After
-    fun releaseFixture() {
-        try {
-            controller.onCleared()
-        } finally {
-            try {
-                Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-            } finally {
-                TimeZone.setDefault(originalTimeZone)
-            }
-        }
-    }
+    @After fun releaseController() = controller.onCleared()
 
     /** Light rows: bare stickers sit on the background, captioned ones above a normal bubble. */
     @Test fun stickerRowsLight() = capture("light", AppThemeMode.Light)
@@ -119,8 +88,7 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
     @Test fun repliedStickerRowsRtlLarge() = captureReplies("rtl_large", AppThemeMode.Light, rtlLarge = true)
 
     /** The long-press overlay keeps a bare sticker's artwork instead of an empty bubble. */
-    @Test
-    fun focusedBareStickerKeepsItsArtwork() {
+    @Test fun focusedBareStickerKeepsItsArtwork() {
         appState.updateThemeMode(AppThemeMode.Amoled)
         val item = fileTimelineMessage(230, "", mine = true, attachments = emptyList(), sticker = STICKERS[1])
         composeRule.setContent {
@@ -139,8 +107,7 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
     }
 
     /** A bare sticker whose message was invalidated shows the warning below the artwork. */
-    @Test
-    fun invalidatedBareStickerShowsItsWarning() {
+    @Test fun invalidatedBareStickerShowsItsWarning() {
         val item =
             fileTimelineMessage(
                 220,
@@ -173,7 +140,6 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/message_bubble_sticker_rows_$name.png")
     }
 
-    /** Captures a received and a sent sticker that each reply to a message: the quote bubble, then the sticker. */
     private fun captureReplies(
         name: String,
         mode: AppThemeMode,
@@ -203,18 +169,17 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         appState.updateThemeMode(mode)
         composeRule.setContent {
             val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(
-                    darkTheme = mode != AppThemeMode.Light,
-                    amoled = mode == AppThemeMode.Amoled,
-                    fontScale = if (rtlLarge) 2f else 1f,
+            ShotsTheme(
+                darkTheme = mode != AppThemeMode.Light,
+                amoled = mode == AppThemeMode.Amoled,
+                fontScale = if (rtlLarge) 2f else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rows.forEach { StickerMessage(it) }
-                    }
+                    rows.forEach { StickerMessage(it) }
                 }
             }
         }
@@ -231,7 +196,6 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         }
     }
 
-    /** Received then sent, each bare and then captioned. */
     private fun stickerRows(): List<TimelineMessage> =
         listOf(false, true).flatMap { mine ->
             val (index, caption) = if (mine) 230 to "Sent caption" else 220 to "Received caption"
@@ -295,7 +259,6 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
                 null,
             )
 
-        /** A filled disc in the sticker's color, encoded the way a pack serves it. */
         fun discPng(color: Int): ByteArray {
             val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
             Canvas(bitmap).drawCircle(48f, 48f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })

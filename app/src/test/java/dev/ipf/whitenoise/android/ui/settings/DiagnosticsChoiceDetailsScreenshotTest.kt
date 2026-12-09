@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,35 +22,21 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.isUsageDiagnosticsGranted
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class DiagnosticsChoiceDetailsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
+    @Test fun usageDetailsExpandWithoutGrantingConsent() = captureDetails(logs = false, dark = false)
 
-    @Test
-    fun usageDetailsExpandWithoutGrantingConsent() {
-        captureDetails(logs = false, dark = false)
-    }
-
-    @Test
-    fun logDetailsExpandWithoutEnablingUploads() {
-        captureDetails(logs = true, dark = true)
-    }
+    @Test fun logDetailsExpandWithoutEnablingUploads() = captureDetails(logs = true, dark = true)
 
     @Test
     @Config(qualifiers = "ar-w360dp-h780dp-mdpi")
@@ -60,8 +45,7 @@ class DiagnosticsChoiceDetailsScreenshotTest {
     }
 
     /** Exercises the disclosure saver in the restored composition, independently of dialog windows. */
-    @Test
-    fun expandedDetailsSurviveRecreationIndependently() {
+    @Test fun expandedDetailsSurviveRecreationIndependently() {
         var changes = 0
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
@@ -101,12 +85,10 @@ class DiagnosticsChoiceDetailsScreenshotTest {
     }
 
     /** A failed startup close shows Retry beside an enabled close, in the light theme. */
-    @Test
-    fun failedStartupCloseLight() = captureCloseFailure(dark = false)
+    @Test fun failedStartupCloseLight() = captureCloseFailure(dark = false)
 
     /** A failed startup close shows Retry beside an enabled close, in the dark theme. */
-    @Test
-    fun failedStartupCloseDark() = captureCloseFailure(dark = true)
+    @Test fun failedStartupCloseDark() = captureCloseFailure(dark = true)
 
     /** A failed startup close keeps Retry and the enabled close reachable at large RTL text. */
     @Test

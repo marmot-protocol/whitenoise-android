@@ -58,10 +58,7 @@ class LocalGroupDeleteBatchNoticeTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(AppText.Resource(R.string.chat_list_delete_stopped), toast.title)
         val detail = requireNotNull(toast.detail).resolve(context)
-        assertEquals(
-            context.getString(R.string.chat_list_delete_stopped_detail, 51, 500),
-            detail,
-        )
+        assertEquals(context.getString(R.string.chat_list_delete_stopped_detail, 51, 500), detail)
         assertTrue("numeric progress must preserve its content direction in RTL", detail.startsWith('\u2068'))
         assertTrue("directional isolation must be closed", detail.endsWith('\u2069'))
         assertTrue(toast.copyable)

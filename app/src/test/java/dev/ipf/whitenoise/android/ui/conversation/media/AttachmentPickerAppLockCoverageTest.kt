@@ -37,7 +37,6 @@ import java.io.File
 class AttachmentPickerAppLockCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Every conversation picker and the camera permission request use the origin-guarded launcher. */
     @Test
     fun conversationPickersShareTheOriginGuardedLauncher() {
         val source =
@@ -93,7 +92,6 @@ class AttachmentPickerAppLockCoverageTest {
     /** A contact selection after the screen moved to another chat is not attached there. */
     @Test fun contactResultAfterChatChangeIsDropped() = contacts().exercise(PickerOrdering.ChatChanged)
 
-    /** Builds the photo picker fixture with the production multi-select contract. */
     private fun photos() =
         PickerFixture(
             composeRule,
@@ -102,7 +100,6 @@ class AttachmentPickerAppLockCoverageTest {
             listOf(Uri.parse("content://fixture/photo/1")),
         )
 
-    /** Builds the document picker fixture with the production multi-document contract. */
     private fun documents() =
         PickerFixture(
             composeRule,
@@ -111,7 +108,6 @@ class AttachmentPickerAppLockCoverageTest {
             listOf(Uri.parse("content://fixture/document/1")),
         )
 
-    /** Builds the contact picker fixture with the production phone-row contract. */
     private fun contacts() =
         PickerFixture(
             composeRule,
@@ -204,7 +200,6 @@ private class PickerFixture<I, O>(
         composeRule.waitForIdle()
     }
 
-    /** Delivers the platform's parsed selection to the last launched request code. */
     private fun deliver() {
         composeRule.runOnIdle { registry.dispatchResult(registry.requestCode, selection) }
         composeRule.waitForIdle()
@@ -218,7 +213,6 @@ private class PickerRegistry :
     override val activityResultRegistry: ActivityResultRegistry get() = this
     var requestCode = 0
 
-    /** Captures the launch instead of starting an external Activity. */
     override fun <I, O> onLaunch(
         requestCode: Int,
         contract: ActivityResultContract<I, O>,

@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,7 +33,10 @@ internal suspend fun resolveAttachmentCacheAvailability(
  * that declaration without being copied into a lease first. The lease is closed whether the copy completes, fails
  * or is cancelled. [onCacheMiss] admits caller-owned durable work only after every retained source misses.
  */
-@Suppress("LongParameterList") // Byte budget, durable intent and miss-only admission are independent controls.
+@Suppress(
+    "LongParameterList",
+    "MissingUseCall",
+) // Byte budget, durable intent and miss-only admission are independent; useClosingOffMain closes the source.
 internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
     request: AttachmentTransferRequest,
     reference: MediaAttachmentReferenceFfi,
@@ -48,14 +52,15 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         persistInteractiveIntent = persistInteractiveIntent,
         nativeReadBudget = maxBytes,
         onCacheMiss = onCacheMiss,
-    ).use { source -> source.readWithin(maxBytes) }
+    ).useClosingOffMain { source -> source.readWithin(maxBytes) }
 
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.
  *
  * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
  * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
- * [onCacheMiss] precedes acquisition, never a retained read.
+ * [onCacheMiss] precedes acquisition, never a retained read. The request's Cancel ticket is taken before the cache
+ * probes, so a Cancel made while they run also refuses every native admission and shared owner the request would use.
  */
 @Suppress(
     "UnusedParameter",
@@ -75,7 +80,8 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     val openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext? =
         { qualified -> openNativeAttachment(qualified, nativeReadBudget) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
-    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent)
+    val ticket = attachmentUserActions.ticket()
+    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
@@ -105,16 +111,14 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     }
                 }
             },
-            cacheMemory = { bytes ->
-                withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) }
-            },
+            cacheMemory = { bytes -> withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } },
             clearInteractiveIntent = {
                 clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
             },
             loadNative = { openNative(request) },
             preferNative = outgoingAttachmentCachePublications.isPending(cacheKey),
             loadMiss = {
-                onCacheMiss()
+                if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss()
                 diagnostics?.phase(
                     phase = PerformancePhase.ATTACHMENT_ACQUISITION_START,
                     result = PerformanceResult.PENDING,
@@ -129,6 +133,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                         demandIntent = demandIntent,
                         diagnostics = diagnostics,
                         openNative = openNative,
+                        ticket = ticket,
                     )
                 }
             },
@@ -167,13 +172,14 @@ private fun WhiteNoiseAppState.promoteQueuedAttachmentAcquisition(
     cacheKey: String,
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent,
+    ticket: Long,
 ) {
     if (
         priority == AttachmentDownloadPriority.Interactive &&
         demandIntent != AttachmentDemandIntent.Observe &&
         hasActiveAttachmentAcquisition(cacheKey)
     ) {
-        promoteAdmittedAttachmentAcquisition(cacheKey)
+        downloads.promoteAdmittedAttachmentAcquisition(cacheKey) { attachmentUserActions.admissible(cacheKey, ticket) }
     }
 }
 
@@ -206,7 +212,8 @@ private fun WhiteNoiseAppState.clearInteractiveAttachmentIntentAfterSuccess(
 
 /**
  * Shares network-path selection, then gives each native consumer an independent plaintext lease through its own
- * [openNative], so one consumer's read budget never decides what another consumer receives.
+ * [openNative], so one consumer's read budget never decides what another consumer receives. Every native admission
+ * it makes carries the request's Cancel [ticket].
  */
 private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     cacheKey: String,
@@ -216,48 +223,77 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     demandIntent: AttachmentDemandIntent,
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
+    ticket: Long,
 ): AttachmentPlaintext {
-    promoteActiveAttachmentAcquisition(cacheKey, request, priority, demandIntent)
-    val resolved =
-        memoizedAttachmentAcquisition(cacheKey, request, priority, isForegroundAutomatic(priority, demandIntent)) {
-            val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
-            val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
-            if (!hasNativeAttachment(qualifiedRequest)) {
-                acquireNativeAttachment(qualifiedRequest, priority, demandIntent, diagnostics)
+    // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
+    val tapSignal = currentCoroutineContext()[AttachmentTapSignal]
+    var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
+    promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent, ticket)
+    val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
+        val foreground = isForegroundAutomatic(asked, demandIntent)
+        val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
+        val owner =
+            downloads.memoizedAttachmentAcquisition(cacheKey, request, asked, foreground, admissible) {
+                val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
+                val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
+                if (!hasNativeAttachment(qualifiedRequest)) {
+                    // A tap that lands as this owner registers counts too, though it found no owner to promote.
+                    acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
+                        downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
+                    }
+                }
+                AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
             }
-            AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
-        }.await()
+        owner.await()
+    }
+    val resolved =
+        acquireOrRecoverByTap(
+            tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+        ) { recovering ->
+            if (recovering) acquiring = AttachmentDownloadPriority.Interactive
+            acquire(acquiring)
+        }
     return materializeAttachmentAcquisition(
         outcome = resolved,
         openNative = openNative,
         afterSuccess = {
-            clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
+            clearInteractiveAttachmentIntentAfterSuccess(request, acquiring, persistInteractiveIntent)
         },
     )
 }
 
-/** Promotes an existing automatic native job without resetting its retry budget or backoff. */
-private suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
+/**
+ * Promotes an existing automatic native job without resetting its retry budget or backoff. A file bubble tapped while
+ * its automatic download runs calls this too, so the tap asks MDK explicitly instead of only joining (#4901).
+ */
+internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     cacheKey: String,
     request: AttachmentTransferRequest,
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent,
+    ticket: Long,
 ) {
-    val shouldPromote =
-        priority == AttachmentDownloadPriority.Interactive &&
-            demandIntent != AttachmentDemandIntent.Observe &&
-            hasActiveAttachmentAcquisition(cacheKey)
-    if (!shouldPromote) return
-    val admitted = promoteAdmittedAttachmentAcquisition(cacheKey)
-    // A registered owner can still be waiting behind the bounded host gate.
-    // Promoting that waiter is sufficient; native has no acquisition to
-    // escalate until the waiter owns a permit and begins its demand call.
+    val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
+    val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
+    if (!promotes || owner == null) return
+    val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
+    val admitted = downloads.promoteAdmittedAttachmentAcquisition(cacheKey, admissible)
+    // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks
+    // it escalated, so its own demand asks MDK explicitly once it owns a permit; native has nothing to escalate yet.
     if (!admitted) return
     resolveNativeAttachmentTarget(request)?.let { target ->
-        // Promotion is advisory. The joined automatic owner remains authoritative
-        // even when native priority escalation is temporarily unavailable.
-        runCatchingCancellable {
-            marmotIo { requestExplicitAttachment(request.accountRef, request.groupIdHex, target.toFfi()) }
+        try {
+            // On the owner's behalf in the attachment's Cancel/Retry lane, so a Cancel of it drops or awaits this.
+            attachmentUserActions.admit(cacheKey, ticket, owner) {
+                // Promotion is advisory. The joined automatic owner remains authoritative
+                // even when native priority escalation is temporarily unavailable.
+                runCatchingCancellable {
+                    marmotIo { requestExplicitAttachment(request.accountRef, request.groupIdHex, target.toFfi()) }
+                }
+            }
+        } catch (_: AttachmentAdmissionCancelledException) {
+            // The owner ended on its own; the caller's own acquisition takes over. A Cancel made after this request
+            // began throws AttachmentTransferCancelledByUserException instead, ending the caller's request with it.
         }
     }
 }

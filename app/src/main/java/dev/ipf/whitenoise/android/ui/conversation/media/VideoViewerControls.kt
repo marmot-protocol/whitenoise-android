@@ -61,6 +61,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.playbackErrorInvalidatesAttachmentCache
 import dev.ipf.whitenoise.android.media.sandbox.RawPausedSeekFailure
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
 import kotlinx.coroutines.delay
@@ -101,6 +102,10 @@ private const val SEEK_INACTIVE_TRACK_ALPHA = 0.38f
  * [controlsVisible] is owned by the viewer, so the controls and the chrome show and hide together. A tap toggles
  * them; playback hides them after the accessibility-adjusted timeout. A paused, ended or idle player shows them again
  * and never times them out, though a tap may still hide them, as Media3's own controller allowed.
+ *
+ * A playback failure that leaves the cached file valid, such as a decode error, replaces the controls with a notice
+ * and Retry, which plays the same player again: the isolated player's play clears the failure and prepares once it
+ * has audio focus, so a refused focus keeps the notice. Save and Share stay in the chrome (#4902).
  */
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -149,22 +154,37 @@ internal fun VideoViewerSurface(
         }
         VideoViewerPlaybackControls(
             player = player,
-            visible = controlsVisible,
+            visible = controlsVisible && !playback.failed,
             onScrubbingChange = { scrubbing = it },
             modifier = Modifier.matchParentSize(),
         )
+        if (playback.failed) VideoViewerPlaybackFailure(player::play, Modifier.align(Alignment.Center))
     }
 }
 
-/** The two player fields the viewer controls react to, refreshed on every player event. */
+/**
+ * The player fields the viewer controls react to, refreshed on every player event. [failed] is a playback error the
+ * cached file survives: a failed paused seek has its own recovery, and a missing or malformed file is downloaded again.
+ */
 private data class ViewerPlayback(
     val playWhenReady: Boolean,
     val playbackState: Int,
-)
+    val failed: Boolean,
+) {
+    companion object {
+        /** [player]'s state as the viewer controls read it. */
+        fun of(player: Player): ViewerPlayback {
+            val error = player.playerError
+            val failed =
+                error != null && error.cause !is RawPausedSeekFailure && !playbackErrorInvalidatesAttachmentCache(error)
+            return ViewerPlayback(player.playWhenReady, player.playbackState, failed)
+        }
+    }
+}
 
 @Composable
 private fun rememberViewerPlayback(player: Player): ViewerPlayback {
-    var playback by remember(player) { mutableStateOf(ViewerPlayback(player.playWhenReady, player.playbackState)) }
+    var playback by remember(player) { mutableStateOf(ViewerPlayback.of(player)) }
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
@@ -172,7 +192,7 @@ private fun rememberViewerPlayback(player: Player): ViewerPlayback {
                     source: Player,
                     events: Player.Events,
                 ) {
-                    playback = ViewerPlayback(source.playWhenReady, source.playbackState)
+                    playback = ViewerPlayback.of(source)
                 }
             }
         player.addListener(listener)

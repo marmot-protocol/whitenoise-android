@@ -16,9 +16,7 @@ class NativeAttachmentHistoryTest {
     fun `history lookup preserves source identity and original album index`() {
         val entry = entry(index = 4)
         val request = AttachmentTransferRequest("account", GROUP_ID, DISPLAY_ID, 4, SOURCE_ID)
-
         val match = requireNotNull(entry.matchingAttachment(request))
-
         assertEquals(DISPLAY_ID, match.target.displayMessageIdHex)
         assertEquals(SOURCE_ID, match.target.sourceMessageIdHex)
         assertEquals(4, match.target.attachmentIndex)
@@ -29,11 +27,8 @@ class NativeAttachmentHistoryTest {
     fun `history lookup qualifies a source-less request`() {
         val match =
             requireNotNull(
-                entry(index = 4).matchingAttachment(
-                    AttachmentTransferRequest("account", GROUP_ID, DISPLAY_ID, 4),
-                ),
+                entry(index = 4).matchingAttachment(AttachmentTransferRequest("account", GROUP_ID, DISPLAY_ID, 4)),
             )
-
         assertEquals(SOURCE_ID, match.target.sourceMessageIdHex)
     }
 
@@ -41,21 +36,15 @@ class NativeAttachmentHistoryTest {
     @Test
     fun `history lookup rejects a display source or index mismatch`() {
         val entry = entry(index = 4)
-
         assertNull(
-            entry.matchingAttachment(
-                AttachmentTransferRequest("account", GROUP_ID, "33".repeat(32), 4, SOURCE_ID),
-            ),
+            entry.matchingAttachment(AttachmentTransferRequest("account", GROUP_ID, "33".repeat(32), 4, SOURCE_ID)),
         )
         assertNull(
-            entry.matchingAttachment(
-                AttachmentTransferRequest("account", GROUP_ID, DISPLAY_ID, 4, "44".repeat(32)),
-            ),
+            entry.matchingAttachment(AttachmentTransferRequest("account", GROUP_ID, DISPLAY_ID, 4, "44".repeat(32))),
         )
         assertNull(entry.matchingAttachment(AttachmentTransferRequest("account", GROUP_ID, DISPLAY_ID, 3, SOURCE_ID)))
     }
 
-    /** Builds one accepted native history entry. */
     private fun entry(index: Int): AttachmentEntryFfi =
         AttachmentEntryFfi(
             messageIdHex = DISPLAY_ID,

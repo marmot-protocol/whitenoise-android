@@ -254,6 +254,14 @@
         "test_ids": [
           "INT-003"
         ]
+      },
+      {
+        "surface": "App wires the retained upload budget to in-flight uploads",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "newRetainedConversationStates(",
+        "test_ids": [
+          "MED-087"
+        ]
       }
     ]
   },

@@ -53,7 +53,6 @@ import kotlin.math.roundToInt
 /** Measures Android frame deadlines while touch input moves the AMOLED overview of a synthetic 200-member group. */
 @ManualDeviceFixture
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
-@RequiresApi(Build.VERSION_CODES.S)
 @RunWith(AndroidJUnit4::class)
 class GroupDetailsScrollTimingDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

@@ -20,8 +20,7 @@ import org.robolectric.shadows.ShadowMediaPlayer
 class NotificationToneControlTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test
-    fun previewFailureDoesNotReplaceImportFeedbackAndSuccessfulRetryClearsIt() {
+    @Test fun previewFailureDoesNotReplaceImportFeedbackAndSuccessfulRetryClearsIt() {
         val players = mutableListOf<ShadowMediaPlayer>()
         ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 100) }
         ShadowMediaPlayer.setCreateListener { _, shadow -> players += shadow }

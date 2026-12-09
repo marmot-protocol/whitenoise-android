@@ -8,10 +8,8 @@ import java.io.File
 /** Structural guard for global message search; its behavior is covered by the GlobalSearchResults* tests. */
 class GlobalSearchResultsWiringTest {
     /** The per-chat body scan is gone, so search cost no longer grows with the number of chats. */
-    @Test
-    fun perChatBodyScanIsGone() {
+    @Test fun perChatBodyScanIsGone() {
         val sources = listOf(sourceFile("ui/chats/ChatsScreen.kt").readText(), chatsControllerSource())
-
         assertTrue(
             "message search must not fan out one timeline scan per chat",
             listOf("searchMessageBodies", "searchOneChat").none { name -> sources.any { name in it } },

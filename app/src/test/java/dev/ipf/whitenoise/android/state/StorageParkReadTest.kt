@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
@@ -17,11 +16,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.Collections
 
-/**
- * A surface entered after MDK parked the reader's own download for storage asks MDK once whether the park still holds
- * (#3289), so it can restore that download. The read never demands anything, stays one snapshot, and never runs for
- * a park the reader's download did not cause, which would promote an automatic download against their settings.
- */
+/** #3289: a surface entered after a storage park reads it once, without demanding, for the reader's download. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StorageParkReadTest {
@@ -32,15 +27,11 @@ class StorageParkReadTest {
     fun aParkedBodyReadsAsParkedWithoutDemandingAnything() =
         runBlocking {
             val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
-
             assertTrue(state.nativeAttachmentParkedForStorage(REQUEST))
             assertEquals(listOf("attachmentTransferSnapshot"), calls)
         }
 
-    /**
-     * A tile in a conversation opened after Manage storage removed its body reads that state once, read-only, so it can
-     * offer Download again instead of a plain download that would fail.
-     */
+    /** A tile whose body Manage storage removed reads that state once, read-only, to offer Download again. */
     @Test
     fun aRemovedBodyReadsItsStateOnceWithoutDemandingAnything() =
         runBlocking {
@@ -66,7 +57,6 @@ class StorageParkReadTest {
     fun anUnresolvedTargetReadsNothing() =
         runBlocking {
             val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
-
             assertFalse(state.nativeAttachmentParkedForStorage(REQUEST.copy(sourceMessageIdHex = null)))
             assertTrue(calls.isEmpty())
         }
@@ -76,7 +66,6 @@ class StorageParkReadTest {
     fun aFailedReadIsNotAPark() =
         runBlocking {
             val state = appState { error("snapshot unavailable") }
-
             assertFalse(state.nativeAttachmentParkedForStorage(REQUEST))
         }
 
@@ -85,7 +74,6 @@ class StorageParkReadTest {
     fun anUnrecordedParkIsNeverRestored() =
         runBlocking {
             val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
-
             assertFalse(state.readerDownloadParkedForStorage(REQUEST))
             assertTrue("an automatic park reached MDK", calls.isEmpty())
         }
@@ -97,7 +85,6 @@ class StorageParkReadTest {
             var phase = AttachmentTransferStateFfi.STORAGE_BLOCKED
             val state = appState { snapshot(phase) }
             state.recordReaderParkedDownload(REQUEST.copy(sourceMessageIdHex = null))
-
             assertTrue(state.readerDownloadParkedForStorage(REQUEST))
             phase = AttachmentTransferStateFfi.READY
             assertFalse(state.readerDownloadParkedForStorage(REQUEST))
@@ -105,24 +92,37 @@ class StorageParkReadTest {
             assertFalse("an ended park was restored later", state.readerDownloadParkedForStorage(REQUEST))
         }
 
+    /** An account boundary drops every recorded reader park, so none outlives the session that made it. */
+    @Test
+    fun anAccountBoundaryDropsRecordedReaderParks() =
+        runBlocking {
+            val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
+            state.recordReaderParkedDownload(REQUEST.copy(sourceMessageIdHex = null))
+            assertEquals(1, state.readerParkedDownloads.size)
+
+            state.clearCrossAccountCachesForTest()
+
+            assertEquals(0, state.readerParkedDownloads.size)
+            assertFalse(state.readerDownloadParkedForStorage(REQUEST))
+        }
+
+    /** The record is bounded, so parks the reader never revisits cannot accumulate for the life of the process. */
+    @Test
+    fun recordedReaderParksAreBounded() {
+        val state = appState { snapshot(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
+        repeat(1_000) { state.recordReaderParkedDownload(REQUEST.copy(attachmentIndex = it)) }
+
+        assertTrue(state.readerParkedDownloads.size <= 256)
+    }
+
     /** One signed-in account whose runtime answers the snapshot with [answer]; anything else is unexpected. */
     private fun appState(answer: () -> AttachmentTransferSnapshotFfi) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(NoDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { it },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT,
-                        accountIdHex = ACCOUNT,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT, ACCOUNT)),
             activeAccountRef = ACCOUNT,
             initialMarmotRuntime =
                 AppMarmotRuntime(
@@ -142,18 +142,6 @@ class StorageParkReadTest {
     /** The one-item snapshot MDK returns for a single target. */
     private fun snapshot(state: AttachmentTransferStateFfi) =
         AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, state, 0u, 0u, null, null)))
-
-    /** Draft storage that keeps nothing. */
-    private object NoDrafts : DraftPersistence {
-        /** No drafts are ever restored. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Writes are discarded. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT = "alice"

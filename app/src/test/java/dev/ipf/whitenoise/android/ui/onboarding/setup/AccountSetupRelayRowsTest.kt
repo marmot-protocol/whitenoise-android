@@ -37,7 +37,6 @@ class AccountSetupRelayRowsTest {
                 originalWrites = "wss://remove.example\nwss://keep.example",
             )
 
-    /** One address selection removes both roles while Undo restores exact duplicate order. */
     @Test fun removalStagesBothRolesAndUndoRestoresExactOrderAndDuplicates() {
         val editor = editor()
         val fields = SetupEditorFields(editor)
@@ -62,7 +61,6 @@ class AccountSetupRelayRowsTest {
         rule.runOnIdle { assertTrue(fields.reads.text.endsWith("wss://new.example")) }
     }
 
-    /** A required publication route cannot be removed into a reviewable empty proposal. */
     @Test fun removingLastPublicationRouteCannotCreateAReviewableDraft() {
         val editor = editor().copy(reads = "wss://keep.example", writes = "wss://last.example")
         val after = editor.withoutRelayEndpoint("wss://last.example")
@@ -92,8 +90,7 @@ class AccountSetupRelayRowsTest {
                     ),
             )
         val editor =
-            SetupEditor(3uL, OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS)
-                .withRelayDeclaration(broken)
+            SetupEditor(3uL, OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS).withRelayDeclaration(broken)
         val fields = SetupEditorFields(editor)
         rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
         rule.onNodeWithTag("setup.relay.remove.0").assertIsNotEnabled()

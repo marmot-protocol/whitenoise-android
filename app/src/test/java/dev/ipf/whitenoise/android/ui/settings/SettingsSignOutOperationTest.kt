@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NotificationSettingsFfi
@@ -17,7 +16,8 @@ import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,12 +44,10 @@ class SettingsSignOutOperationTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private var currentFixture: Fixture? = null
 
     /** Two same-frame confirmations issue one native call; an unfinished cleanup releases the UI for explicit retry. */
-    @Test
-    fun repeatedConfirmationRunsOnceAndRetainedAccountCanRetry() {
+    @Test fun repeatedConfirmationRunsOnceAndRetainedAccountCanRetry() {
         val fixture = render()
         composeRule.runOnIdle {
             signOutActiveAccount(fixture.state, deleteKeyPackages = false)
@@ -60,7 +58,6 @@ class SettingsSignOutOperationTest {
         assertEquals(listOf(false), fixture.native.deleteKeyPackages)
         composeRule.onNodeWithTag("settings.sign_out_progress").assertExists()
         composeRule.runOnIdle { assertEquals(ACCOUNT_REF, fixture.state.activeAccountRef) }
-
         fixture.native.finishRetainingAccount()
         awaitIdle(fixture)
         composeRule.onNodeWithTag("settings.sign_out_progress").assertDoesNotExist()
@@ -78,8 +75,7 @@ class SettingsSignOutOperationTest {
     }
 
     /** A wipe already owns teardown, so sign-out cannot enter native code or take over its progress state. */
-    @Test
-    fun activeWipeBlocksSignOutUntilItsGuardIsReleased() {
+    @Test fun activeWipeBlocksSignOutUntilItsGuardIsReleased() {
         val fixture = render()
         composeRule.runOnIdle {
             fixture.state.wipeInProgress = true
@@ -149,12 +145,8 @@ class SettingsSignOutOperationTest {
             )
         val fixture = Fixture(state, native)
         currentFixture = fixture
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxSize()) {
-                    if (state.signOutInProgress) SignOutProgressDialog()
-                }
-            }
+        composeRule.setUiOtherContent {
+            Box(Modifier.fillMaxSize()) { if (state.signOutInProgress) SignOutProgressDialog() }
         }
         return fixture
     }
@@ -230,15 +222,6 @@ class SettingsSignOutOperationTest {
         const val TIMEOUT_MILLIS = 5_000L
 
         /** Account metadata is enough for the native retained-session path; no broad teardown fixture is necessary. */
-        fun account() =
-            AccountSummaryFfi(
-                label = ACCOUNT_REF,
-                accountIdHex = "b".repeat(64),
-                localSigning = true,
-                externalSigning = false,
-                signedOut = false,
-                running = true,
-                unlinked = false,
-            )
+        fun account() = UiOtherFixtures.account(ACCOUNT_REF, "b".repeat(64))
     }
 }

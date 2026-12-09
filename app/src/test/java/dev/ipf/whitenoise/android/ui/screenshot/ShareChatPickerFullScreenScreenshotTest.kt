@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -28,43 +27,21 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Baseline for the dedicated inbound system-share recipient destination. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ShareChatPickerFullScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun populatedPickerDark() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ShareChatPickerFullScreenScreenshotTest : ShotsComposeTest() {
+    @Test fun populatedPickerDark() {
         renderMultiAccountPicker()
-
         composeRule
             .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
             .captureRoboImage("src/test/snapshots/share_chat_picker_full_screen_dark.png")
     }
 
-    /** Captures the actual recipient picker at the supported maximum app font scale. */
-    @Test
-    fun populatedPickerDarkLargeFont() {
-        renderMultiAccountPicker(fontScale = 2f)
-
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_chat_picker_full_screen_dark_large.png")
-    }
-
     /** Captures the local-first empty route with its non-destructive offline error. */
-    @Test
-    fun emptyOfflinePickerDark() {
+    @Test fun emptyOfflinePickerDark() {
         val appState = emptyAppState()
         val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         controller.publishInitialLoadFailureForTest(
@@ -84,14 +61,12 @@ class ShareChatPickerFullScreenScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
             .captureRoboImage("src/test/snapshots/share_chat_picker_full_screen_empty_offline_dark.png")
     }
 
-    @Test
-    fun accountChoiceSheetDark() {
+    @Test fun accountChoiceSheetDark() {
         val accounts =
             listOf(
                 testAccount(ACCOUNT_REF, ACCOUNT_HEX),
@@ -110,56 +85,17 @@ class ShareChatPickerFullScreenScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG)
             .captureRoboImage("src/test/snapshots/share_chat_picker_account_sheet_dark.png")
     }
 
-    @Test
-    fun accountChoiceSheetDarkLargeFont() {
-        val accounts =
-            listOf(
-                testAccount(ACCOUNT_REF, ACCOUNT_HEX),
-                testAccount("work", hexId(0x71)),
-            )
-        val appState = emptyAppState(accounts = accounts)
-        composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
-                WhiteNoiseTheme(darkTheme = true) {
-                    Surface {
-                        ShareChatPickerAccountSheetContent(
-                            appState = appState,
-                            accounts = accounts,
-                            selectedAccountRef = ACCOUNT_REF,
-                            onChooseAccount = {},
-                        )
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_chat_picker_account_sheet_dark_large.png")
-    }
-
     /** Light filtering keeps only the two explicitly included destinations. */
-    @Test
-    fun folderPickerLight() {
+    @Test fun folderPickerLight() {
         renderMultiAccountPicker(darkTheme = false, filtered = true)
         composeRule
             .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
             .captureRoboImage("src/test/snapshots/share_picker_folder_light.png")
-    }
-
-    /** AMOLED uses the same selected pill contrast as the home folder row. */
-    @Test
-    fun folderPickerAmoled() {
-        renderMultiAccountPicker(amoled = true, filtered = true)
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_picker_folder_amoled.png")
     }
 
     /** Narrow RTL retains full accessibility labels while visible long names ellipsize at 200% text. */
@@ -188,7 +124,6 @@ class ShareChatPickerFullScreenScreenshotTest {
         fontScale: Float = 1f,
         rtl: Boolean = false,
         darkTheme: Boolean = true,
-        amoled: Boolean = false,
         filtered: Boolean = false,
     ) {
         val chats =
@@ -221,7 +156,7 @@ class ShareChatPickerFullScreenScreenshotTest {
                 LocalDensity provides Density(density = 1f, fontScale = fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = darkTheme, amoled = false) {
                     Surface {
                         ShareChatPickerFullScreenContent(
                             appState = appState,

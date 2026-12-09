@@ -11,11 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Which accounts the chat list offers beside the active avatar, and the scope of the preference that reveals them.
- *
- * The order is the stable native one, deliberately independent of the selector's active-first presentation.
- */
+/** Chat-list quick-switch accounts follow the stable native order, not the selector's active-first one. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class QuickAccountSwitchingStateTest {
@@ -53,7 +49,6 @@ class QuickAccountSwitchingStateTest {
         val preferences = context.getSharedPreferences("quick-switch-preference-test", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
 
-        /** Builds the state fixture for the test. */
         fun state(
             accounts: List<AccountSummaryFfi>,
             active: String,
@@ -71,11 +66,9 @@ class QuickAccountSwitchingStateTest {
         assertEquals(A.label, first.activeAccountRef)
         assertFalse(state(listOf(A, B, C), C.label).quickAccountSwitching)
         assertFalse(state(listOf(A.copy(signedOut = true), B), B.label).quickAccountSwitching)
-
         val reenabled = state(listOf(A, B), A.label)
         reenabled.updateQuickAccountSwitching(true)
         assertTrue(state(listOf(A, B, C), C.label).quickAccountSwitching)
-
         reenabled.updateQuickAccountSwitching(false)
         preferences.edit().clear().commit()
         assertTrue(state(listOf(A, B), A.label).quickAccountSwitching)
@@ -100,7 +93,6 @@ class QuickAccountSwitchingStateTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = WhiteNoiseAppState(context, DraftStore.forContext(context), { null }, listOf(A, B), A.label)
         app.updateQuickAccountSwitching(true)
-
         app.requestQuickAccountSwitchTo("removed") { error("Unknown target must reject") }
         app.requestQuickAccountSwitchTo(A.label) { error("Active account must reject") }
     }

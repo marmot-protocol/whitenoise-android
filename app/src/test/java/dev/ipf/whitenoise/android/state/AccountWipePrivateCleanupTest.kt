@@ -37,7 +37,7 @@ import kotlin.coroutines.resumeWithException
  * accepted account list no longer has the account, without touching another account's files.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountWipePrivateCleanupTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private var wiped = false
@@ -98,11 +98,9 @@ class AccountWipePrivateCleanupTest {
                 } finally {
                     assertTrue(chatDirectory.setWritable(true))
                 }
-
             assertTrue(completion.native.localCleanup.completed)
             assertFalse("an undeleted voice take must not produce a clean wipe", completion.report.clean)
             assertTrue(removed.isFile)
-
             state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
             withTimeout(RETRY_TIMEOUT_MS) { while (removed.exists()) delay(RETRY_POLL_MS) }
             assertTrue("another account's take must survive the retry", retained.isFile)
@@ -123,7 +121,6 @@ class AccountWipePrivateCleanupTest {
                 } finally {
                     assertTrue(root.setWritable(true))
                 }
-
             try {
                 assertTrue(completion.native.localCleanup.completed)
                 assertFalse("an undeleted share original must not produce a clean wipe", completion.report.clean)
@@ -145,7 +142,6 @@ class AccountWipePrivateCleanupTest {
             val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, null, removed = true)))
-
             assertTrue(chatDirectory.setWritable(false))
             val blocked =
                 try {
@@ -156,11 +152,9 @@ class AccountWipePrivateCleanupTest {
             assertFalse("a session must not open over the removed account's takes", blocked)
             assertTrue(removed.isFile)
             assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
-
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
             assertNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
-
             // A retry queued before the sign-in finds the record gone and leaves the new session's take alone.
             val fresh = saveVoiceDraft(WIPED)
             val stale = AccountWipeCleanup(WIPED, shareAccount = null)
@@ -180,11 +174,9 @@ class AccountWipePrivateCleanupTest {
             val kept = saveVoiceDraft(WIPED)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
-
             assertTrue(state.clearWipedDrafts(WIPED))
             assertTrue("drafts of an account that was never removed must survive", kept.isFile)
             assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
-
             state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
             withTimeout(RETRY_TIMEOUT_MS) { while (kept.exists()) delay(RETRY_POLL_MS) }
             assertNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
@@ -199,7 +191,6 @@ class AccountWipePrivateCleanupTest {
             val state = appState()
             val journal = state.accountWipeCleanupJournal()
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
-
             assertTrue(chatDirectory.setWritable(false))
             try {
                 val token = state.accountListLifetime.advance()
@@ -212,7 +203,6 @@ class AccountWipePrivateCleanupTest {
                 assertTrue(chatDirectory.setWritable(true))
             }
             assertTrue(removed.isFile)
-
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
         }
@@ -234,7 +224,6 @@ class AccountWipePrivateCleanupTest {
                 .orEmpty()
                 .single { it.name.endsWith(".json") }
                 .writeText("{")
-
             assertFalse(state.finishAccountWipeCleanup(AccountWipeCleanup(WIPED, null), PrivateShareFiles(context)))
             assertTrue(removed.isFile)
             assertTrue(chatDirectory.setWritable(false))
@@ -248,7 +237,6 @@ class AccountWipePrivateCleanupTest {
             val rewritten = state.readAccountWipeCleanup { pending() }.single()
             assertTrue("the damaged record is rewritten for later retries", rewritten.removed)
             assertTrue("another account opens without cleanup", state.clearWipedDrafts(SURVIVING))
-
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
             assertFalse(journal.hasRecord(WIPED))
@@ -262,7 +250,6 @@ class AccountWipePrivateCleanupTest {
             val state = appState()
             val journal = state.accountWipeCleanupJournal()
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
-
             assertTrue(journalDirectory().setWritable(false))
             try {
                 val token = state.accountListLifetime.advance()
@@ -283,7 +270,6 @@ class AccountWipePrivateCleanupTest {
             val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
-
             assertTrue(chatDirectory.setWritable(false))
             try {
                 assertTrue(journalDirectory().setWritable(false))
@@ -300,7 +286,6 @@ class AccountWipePrivateCleanupTest {
                 assertTrue(chatDirectory.setWritable(true))
             }
             assertTrue(removed.isFile)
-
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
         }
@@ -313,7 +298,6 @@ class AccountWipePrivateCleanupTest {
             val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
-
             assertTrue(chatDirectory.setWritable(false))
             try {
                 assertTrue(journalDirectory().setWritable(false))
@@ -325,7 +309,6 @@ class AccountWipePrivateCleanupTest {
                     assertTrue(journalDirectory().setWritable(true))
                 }
                 assertFalse("a failed wipe keeps the session closed", state.clearWipedDrafts(WIPED))
-
                 assertTrue(state.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
                 state.discardRejectedAccountWipeCleanup(WIPED, retireSession = false)
                 assertEquals(true, state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed)
@@ -334,7 +317,6 @@ class AccountWipePrivateCleanupTest {
                 assertTrue(chatDirectory.setWritable(true))
             }
             assertTrue(removed.isFile)
-
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
         }
@@ -362,12 +344,10 @@ class AccountWipePrivateCleanupTest {
                 .orEmpty()
                 .single { it.name.endsWith(".json") }
                 .writeText("{")
-
             try {
                 assertFalse(state.clearWipedDrafts(WIPED))
                 assertNotNull("shares must survive until their owner is known", files.resolve(uri))
                 assertTrue(state.readAccountWipeCleanup { hasRecord(WIPED) })
-
                 resolvable = true
                 assertTrue(state.clearWipedDrafts(WIPED))
                 assertNull("the removed account's share original must be deleted", files.resolve(uri))
@@ -383,7 +363,6 @@ class AccountWipePrivateCleanupTest {
             val kept = saveVoiceDraft(WIPED)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
-
             val cleanup = AccountWipeCleanup(WIPED, null, removed = true)
             assertFalse(state.finishAccountWipeCleanup(cleanup, shareFiles()) { false })
             assertTrue(kept.isFile)
@@ -443,7 +422,7 @@ private const val RETRY_POLL_MS = 10L
 
 /** A locally signing account summary whose id is derived from the label hash. */
 private fun account(label: String) =
-    AccountSummaryFfi(
+    StateRecords.accountSummary(
         label = label,
         accountIdHex =
             label
@@ -451,9 +430,4 @@ private fun account(label: String) =
                 .toUInt()
                 .toString(16)
                 .padStart(8, '0'),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
     )

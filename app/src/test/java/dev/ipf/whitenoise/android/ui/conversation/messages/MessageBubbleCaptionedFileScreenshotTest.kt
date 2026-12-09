@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,23 +25,21 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /**
  * A captioned file as MarmotKit 0.10 projects it: attachments as outcomes, no imeta tags. The caption
@@ -53,46 +50,18 @@ import java.util.TimeZone
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h480dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private var originalTimeFormat: String? = null
-    private val originalTimeZone: TimeZone = TimeZone.getDefault()
+    private val controller = fixtureController(appState)
 
-    /** Pins the 12-hour and UTC clock inputs so the footer times are stable. */
-    @Before
-    fun setDeterministicClockPreferences() {
-        originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
 
-    /** Releases controller work and restores the clock preferences changed by setup. */
-    @After
-    fun tearDownFixture() {
-        try {
-            controller.onCleared()
-        } finally {
-            try {
-                Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-            } finally {
-                TimeZone.setDefault(originalTimeZone)
-            }
-        }
-    }
+    @After fun releaseController() = controller.onCleared()
 
     /** Both directions keep their caption, and the caption carries the footer below the card. */
-    @Test
-    fun captionedFileProjectedWithoutEngineTagsKeepsItsCaptionAndFooterOnIt() {
+    @Test fun captionedFileProjectedWithoutEngineTagsKeepsItsCaptionAndFooterOnIt() {
         val sent =
             fileTimelineMessage(
                 index = 300,
@@ -166,7 +135,6 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixt
         }
     }
 
-    /** The card's merged text is the filename alone; time and state have moved to the caption. */
     private fun assertCardNamesOnlyTheFile(
         cardTag: String,
         fileName: String,
@@ -204,41 +172,11 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixt
         assertTrue("'$description' must sit below the file card", nodeBounds.top >= cardBounds.bottom)
     }
 
-    /** Composes one real message bubble for a fixture row. */
     @Composable
-    @Suppress("LongMethod") // Exercises the real MessageBubble interaction and layout contract.
     private fun FileMessage(
         item: TimelineMessage,
         showSenderAvatar: Boolean = false,
-    ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = showSenderAvatar,
-            parseMarkdown = ::markdown,
-        )
-    }
+    ) = InertMessageBubble(item, controller, appState, showSenderAvatar = showSenderAvatar)
 }
 
 private const val SENT_FILE = "story.pdf"

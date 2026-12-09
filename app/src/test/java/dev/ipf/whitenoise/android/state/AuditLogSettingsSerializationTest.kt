@@ -25,7 +25,6 @@ class AuditLogSettingsSerializationTest {
                 .filterNot { it.isSynthetic || Modifier.isStatic(it.modifiers) }
                 .map { it.name }
                 .toSet()
-
         assertEquals(
             "Audit log settings must stay an enabled-only record; a new field needs a privacy review",
             setOf("enabled"),
@@ -60,7 +59,6 @@ class AuditLogSettingsSerializationTest {
                     },
                 )
             }
-
             val disableLogging =
                 async {
                     serializedUpdate { it.copy(enabled = false) }
@@ -70,12 +68,10 @@ class AuditLogSettingsSerializationTest {
                     firstPersistEntered.await()
                     serializedUpdate { it.copy(enabled = true) }
                 }
-
             firstPersistEntered.await()
             releaseFirstPersist.complete(Unit)
             disableLogging.await()
             enableLogging.await()
-
             assertEquals(AuditLogSettingsFfi(enabled = true), cached)
             assertEquals(cached, engine)
         }

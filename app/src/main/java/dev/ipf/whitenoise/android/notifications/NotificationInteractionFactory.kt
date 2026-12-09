@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.ui.chats.chatReadIcon
 internal class NotificationInteractionFactory(
     private val context: Context,
     private val tapTokens: NotificationTapTokens,
+    private val emojiArtworkTimeoutMs: Long = NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS,
 ) {
     fun conversationShortcutOpenIntent(
         update: NotificationUpdateFfi,
@@ -47,7 +48,7 @@ internal class NotificationInteractionFactory(
         actions: List<NotificationActionKind>,
         quickReactions: List<String>,
     ): (() -> Unit)? {
-        val chips = notificationReactionChipArtwork(context, quickReactions)
+        val chips = notificationReactionChipArtwork(context, quickReactions, emojiArtworkTimeoutMs)
         addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
         if (chips.isEmpty()) return null
         chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }

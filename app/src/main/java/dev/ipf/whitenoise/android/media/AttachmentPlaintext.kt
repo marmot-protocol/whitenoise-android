@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.Closeable
@@ -115,6 +116,18 @@ internal fun AttachmentPlaintext.toByteArrayWithin(
 internal suspend fun AttachmentPlaintext.readWithin(maxBytes: Long): ByteArray =
     withContext(Dispatchers.IO) {
         toByteArrayWithin(maxBytes) { ensureActive() }
+    }
+
+/**
+ * Runs [block] with this plaintext and closes it on every path, including cancellation, without letting a lease's
+ * file delete run on the caller's thread: a lease is closed on the IO dispatcher, while memory-backed plaintext, which
+ * owns no file, closes in place without a dispatch.
+ */
+internal suspend fun <T> AttachmentPlaintext.useClosingOffMain(block: suspend (AttachmentPlaintext) -> T): T =
+    try {
+        block(this)
+    } finally {
+        if (this is AttachmentPlaintext.Lease) withContext(NonCancellable + Dispatchers.IO) { close() } else close()
     }
 
 /**

@@ -129,7 +129,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -149,7 +148,7 @@ internal data class HostPerformanceRuntimeOwner(
     val generation: Int,
 )
 
-private fun openMarmotRuntime(context: Context) = MarmotClient(context).let { AppMarmotRuntime(it.rootPath, it.marmot) }
+internal fun openMarmotRuntime(context: Context) = MarmotClient(context).run { AppMarmotRuntime(rootPath, marmot) }
 
 // NotificationManager cancellation must not run on main or wait behind the
 // long-lived listener and other blocking work on Dispatchers.IO. One ordered,
@@ -233,11 +232,11 @@ class WhiteNoiseAppState private constructor(
             profileRefreshRequest = null,
             identityLoginCalls = null,
             marmotAccessObserver = null,
-            marmotRuntimeFactory = ::openMarmotRuntime,
+            marmotRuntimeFactory = ::openBootstrapMarmotRuntime,
             initialMarmotRuntime = null,
             notificationSubscriber = ::subscribeToNotifications,
-            notificationDispatcher = Dispatchers.IO,
-            marmotIoDispatcher = Dispatchers.IO,
+            notificationDispatcher = MarmotDispatchers.notification,
+            marmotIoDispatcher = MarmotDispatchers.marmotIo,
             notificationCardCancellationDispatcher = processNotificationCardCancellationDispatcher,
             notificationReceiverTimeoutMillis = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
             pushWakeNowMs = System::currentTimeMillis,
@@ -274,8 +273,8 @@ class WhiteNoiseAppState private constructor(
         marmotRuntimeFactory: (Context) -> AppMarmotRuntime = ::openMarmotRuntime,
         initialMarmotRuntime: AppMarmotRuntime? = null,
         notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription = ::subscribeToNotifications,
-        notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        notificationDispatcher: CoroutineDispatcher = MarmotDispatchers.notification,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
         notificationCardCancellationDispatcher: CoroutineDispatcher = processNotificationCardCancellationDispatcher,
         notificationReceiverTimeoutMillis: () -> Long = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
         pushWakeNowMs: () -> Long = System::currentTimeMillis,
@@ -588,21 +587,14 @@ class WhiteNoiseAppState private constructor(
         if (plaintextRemoved > 0) bumpMediaCacheRevision()
         if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
         publicJpegPreviewLoader.trimMemory(trim)
-        accountStickers.values.forEach { it.assets.trimMemory(trim) }
+        stickers.trimMemory(trim)
     }
 
-    private val accountStickers = HashMap<String?, AccountStickers>()
+    /** Every account's sticker packs and images; the images share one budget. Main-confined. */
+    private val stickers = AccountStickerRegistry(this)
 
-    /**
-     * The sticker packs and images of [account], shared by its conversations. Main-confined; kept until the account
-     * is removed, so a conversation of another account never holds released stickers. Memory trims shrink them.
-     */
-    internal fun stickersFor(account: String?) = accountStickers.getOrPut(account) { AccountStickers(account, this) }
-
-    /** Drops [account]'s sticker state and cancels its downloads after the account is removed. */
-    private fun forgetStickers(account: String) {
-        accountStickers.remove(account)?.close()
-    }
+    /** The sticker packs and images of [account], shared by its conversations, kept until the account is removed. */
+    internal fun stickersFor(account: String?) = stickers.forAccount(account)
 
     /** Holds an actively displayed kept thumbnail through cache trims, never through explicit invalidation. */
     internal fun retainMediaThumbnail(cacheKey: String): AutoCloseable {
@@ -1303,11 +1295,10 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable preference version consumed as a Compose key.
     private var attachmentDownloadPolicyRevision by mutableIntStateOf(0)
     internal val retainedConversationStates =
-        RetainedConversationStates(
+        newRetainedConversationStates(
             MAX_RETAINED_CONVERSATION_STATES,
-            isProtected = inFlightMediaUploads::hasUploads,
-            activeConversationKey = ::activeConversationStateKey,
-            closeStagedUploadSource = ::closeStagedUploadSourceOffMain,
+            inFlightMediaUploads,
+            ::activeConversationStateKey,
         )
 
     val shareStaging: ShareStagingStore = ShareStagingStore()
@@ -1466,7 +1457,7 @@ class WhiteNoiseAppState private constructor(
     internal val attachmentUserActions = AttachmentUserActions(mutationsScope)
 
     /** Attachments whose download the reader started and MDK parked for storage, for this process only. */
-    internal val readerParkedDownloads: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    internal val readerParkedDownloads = ScopedSet<String>(accountScopedCaches, "readerParkedDownloads", 256)
 
     internal val attachmentOpens =
         AttachmentOpenCoordinator(
@@ -1798,13 +1789,8 @@ class WhiteNoiseAppState private constructor(
             refreshAccountUnreadCount(accountRef)
         }
 
-    // Single source of truth for notification suppression: whether an Activity
-    // is on screen, plus the conversation that will be suppressed only while it
-    // is foreground-visible. The active conversation is scoped to its account so
-    // viewing a shared group under one account doesn't mute the other account's
-    // alerts. Lifecycle transitions (foreground/background/task-removed) live
-    // on the value type so the foreground gate and active-chat reset cannot
-    // drift across the separate places that update them (issue #821).
+    // One snapshot owns app and chat visibility. The account scopes suppression to the viewed chat.
+    // Task removal clears ownership even when a background service keeps this state alive (#821).
     @Volatile
     internal var suppression = NotificationSuppression()
     private val conversationReadVisibilityState = mutableStateOf(suppression)
@@ -1813,9 +1799,19 @@ class WhiteNoiseAppState private constructor(
     internal val conversationReadVisibility: State<NotificationSuppression>
         get() = conversationReadVisibilityState
 
-    /** Publishes shared visibility to notifications, visible reads and dictation diagnostics. */
+    /** Publishes a foreground or route transition and retires posts captured under the old state. */
     private fun updateNotificationSuppression(next: NotificationSuppression) {
         if (next != suppression) notificationPostEpoch.advance()
+        publishNotificationSuppression(next)
+    }
+
+    /** Updates chat visibility while retaining the foreground session and queued posts for other chats. */
+    internal fun setConversationHostVisible(visible: Boolean) {
+        publishNotificationSuppression(suppression.copy(conversationHostStopped = !visible))
+    }
+
+    /** Publishes shared visibility to the platform write guard, visible reads and dictation diagnostics. */
+    private fun publishNotificationSuppression(next: NotificationSuppression) {
         suppression = next
         conversationReadVisibilityState.value = next
         dictationDiagnosticLifecycle.originVisibility({ conversationDictation }) {
@@ -2482,23 +2478,9 @@ class WhiteNoiseAppState private constructor(
         block: suspend CoroutineScope.() -> ByteArray,
     ): Deferred<ByteArray> = downloads.memoizedDownload(cacheKey, request, priority, block)
 
-    /** Chooses and owns one network path per attachment; see [AppAttachmentDownloads]. */
-    @Suppress("MaxLineLength")
-    internal fun memoizedAttachmentAcquisition(
-        cacheKey: String,
-        request: AttachmentTransferRequest,
-        priority: AttachmentDownloadPriority,
-        foreground: Boolean = false,
-        block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
-    ): Deferred<AttachmentAcquisitionOutcome> = downloads.memoizedAttachmentAcquisition(cacheKey, request, priority, foreground, block)
-
     /** Exposes only active owner lifetime, never a second retained attachment record. */
     @Suppress("MaxLineLength")
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = downloads.hasActiveAttachmentAcquisition(cacheKey)
-
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
-    @Suppress("MaxLineLength")
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean = downloads.promoteAdmittedAttachmentAcquisition(cacheKey)
 
     /** Cancels one account-scoped memoized source attempt; see [AppAttachmentDownloads]. */
     @Suppress("MaxLineLength")
@@ -2564,6 +2546,7 @@ class WhiteNoiseAppState private constructor(
         AttachmentDownloadWorker.cancelForRequest(appContext, request)
         cancelMemoizedAttachmentDownload(request)
         val cacheKey = request.cacheKey()
+        attachmentUserActions.fence(cacheKey)
         downloads.inFlightAttachmentAcquisitions.cancel(cacheKey, AttachmentTransferCancelledByUserException())
         attachmentUserActions.cancel(cacheKey, { cancelNativeAttachmentBounded(request) }, onNativeResult)
         attachmentDownloadPolicyRevision += 1
@@ -2803,7 +2786,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun restoreStartupLocalState(accounts: List<AccountSummaryFfi>) =
         StartupDiagnostics.stage(StartupDiagnosticStage.LOCAL_RESTORATION) {
             schedulePendingLocalGroupDeleteCleanup()
-            voiceDraftEvictions.resume()
+            withContext(Dispatchers.IO) { voiceDraftEvictions }.resume()
             prepareStartupUnreadRefresh(accounts)
             migrateLegacyDrafts()
             migrateLegacyMutePreferences()
@@ -3891,7 +3874,7 @@ class WhiteNoiseAppState private constructor(
         pendingMessageEditHandoff.removeAccount(account)
         notificationReplyDraftHandoff.removeAccount(account)
         draftWriter.removeAccount(account)
-        forgetStickers(account)
+        stickers.forget(account)
         releaseCaptureOwners(account)
         stopTtsForRemovedAccount(account)
     }
@@ -3999,7 +3982,7 @@ class WhiteNoiseAppState private constructor(
             pendingMessageEditHandoff.removeAccount(wipedRef)
             notificationReplyDraftHandoff.removeAccount(wipedRef)
             draftWriter.removeAccount(wipedRef)
-            forgetStickers(wipedRef)
+            stickers.forget(wipedRef)
             clearRevokedConversationShortcutsForAccount(
                 accountRef = wipedRef,
                 includeUnscopedLegacy = retireSession && accounts.none { it.isSignedInSigningAccount() },
@@ -4328,12 +4311,7 @@ class WhiteNoiseAppState private constructor(
         foreground: Boolean,
         dismissRetainedVisibleConversation: Boolean = true,
     ) {
-        // Backgrounding flips off suppression without forgetting the still-open
-        // chat; returning to the same Activity then resumes foreground
-        // suppression without waiting for an unchanged Compose effect to re-run.
-        // Task removal is the destructive lifecycle edge that clears the open
-        // chat entirely, via onTaskRemoved(), so a foreground-service-kept
-        // process cannot keep silencing that chat after the UI is gone (#821).
+        // Retain the open chat across backgrounding so visibility can resume without recomposition.
         updateNotificationSuppression(if (foreground) suppression.onForeground() else suppression.onBackground())
         AppUpdateForegroundState.isForeground = foreground
         if (!foreground) pushWakeRecovery.transferUnownedPushWakeRecovery()
@@ -4390,7 +4368,7 @@ class WhiteNoiseAppState private constructor(
     private fun dismissVisibleConversationNotifications() {
         val target =
             visibleConversationDismissalTarget(
-                appInForeground = appInForeground,
+                appInForeground = suppression.conversationHostInForeground,
                 appLockScreenVisible = appLock.screenVisible,
                 activeAccountRef = activeConversationAccountRef,
                 groupIdHex = activeConversationGroupIdHex,

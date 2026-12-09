@@ -9,8 +9,7 @@ import org.junit.Test
 
 class ChatRowNativeProjectionTest {
     /** Native draft text overrides stale Android-owned draft state. */
-    @Test
-    fun nativeDraftPreviewWinsOverLegacyDraftState() {
+    @Test fun nativeDraftPreviewWinsOverLegacyDraftState() {
         val item =
             ChatRowPortFixtures
                 .item()
@@ -25,34 +24,27 @@ class ChatRowNativeProjectionTest {
                             ),
                         ),
                 )
-
         assertEquals("native draft", chatRowDraftPreviewText(item, legacyDraft = "legacy draft"))
     }
 
     /** Rows without native selection retain legacy draft compatibility. */
-    @Test
-    fun absentNativePreviewRetainsLegacyRowCompatibility() {
+    @Test fun absentNativePreviewRetainsLegacyRowCompatibility() {
         val item = ChatRowPortFixtures.item()
-
         assertEquals("legacy draft", chatRowDraftPreviewText(item, legacyDraft = "legacy draft"))
         assertNull(chatRowDraftPreviewText(item, legacyDraft = ""))
     }
 
-    /** Authoritative non-draft variants suppress stale legacy drafts. */
-    @Test
-    fun authoritativeNonDraftPreviewSuppressesStaleLegacyDraft() {
+    @Test fun authoritativeNonDraftPreviewSuppressesStaleLegacyDraft() {
         val message = ChatRowPortFixtures.item().copy(selectedPreview = SelectedChatPreviewFfi.Message)
         val invitation = ChatRowPortFixtures.item().copy(selectedPreview = SelectedChatPreviewFfi.Invitation)
         val empty = ChatRowPortFixtures.item().copy(selectedPreview = SelectedChatPreviewFfi.Empty)
-
         assertNull(chatRowDraftPreviewText(message, legacyDraft = "stale"))
         assertNull(chatRowDraftPreviewText(invitation, legacyDraft = "stale"))
         assertNull(chatRowDraftPreviewText(empty, legacyDraft = "stale"))
     }
 
     /** Native attachment-only drafts remain authoritative over the prior message. */
-    @Test
-    fun attachmentOnlyNativeDraftRemainsPresent() {
+    @Test fun attachmentOnlyNativeDraftRemainsPresent() {
         val item =
             ChatRowPortFixtures.item().copy(
                 selectedPreview =
@@ -65,7 +57,6 @@ class ChatRowNativeProjectionTest {
                         ),
                     ),
             )
-
         val draft = requireNotNull(chatRowDraftPreview(item, legacyDraft = "stale"))
         assertNull(draft.text)
         assertEquals(ChatListAttachmentKindFfi.PHOTO, draft.attachmentKind)
@@ -73,8 +64,7 @@ class ChatRowNativeProjectionTest {
     }
 
     /** Resource trimming restores Latin spacing without adding it after full-width punctuation. */
-    @Test
-    fun localizedDraftPrefixUsesNaturalSpacing() {
+    @Test fun localizedDraftPrefixUsesNaturalSpacing() {
         assertEquals("Draft: Photo", chatRowDraftText("Draft:", "Photo"))
         assertEquals("草稿：照片", chatRowDraftText("草稿：", "照片"))
     }

@@ -25,10 +25,8 @@ class DisappearingLabelPluralCoverageTest {
     val composeRule = createComposeRule()
 
     /** Each counted unit reads its own word, singular for a count of one wherever no named preset owns that value. */
-    @Test
-    fun everyCountedUnitRendersItsOwnSingularAndPluralLabel() {
+    @Test fun everyCountedUnitRendersItsOwnSingularAndPluralLabel() {
         val labels = labelsCoveringEveryCountedUnit(ENGLISH.keys)
-
         assertEquals(ENGLISH.values.toList(), labels)
     }
 
@@ -37,18 +35,15 @@ class DisappearingLabelPluralCoverageTest {
     @Config(qualifiers = "ru")
     fun russianLabelsUseEachUnitsOwnPluralForms() {
         val labels = labelsCoveringEveryCountedUnit(RUSSIAN.keys)
-
         assertEquals(RUSSIAN.values.toList(), labels)
     }
 
     /** No locale ships a plain-number duration string, and every locale defines each unit as a plural. */
-    @Test
-    fun noPlainNumberDurationStringRemainsInAnyLocale() {
+    @Test fun noPlainNumberDurationStringRemainsInAnyLocale() {
         val units = countedUnits().map { it.lowercase() }
         assertTrue("Expected counted units in DisappearingLabelSpec", units.size >= 7)
         val files = resFiles()
         assertTrue("Expected the default and localized strings files", files.size >= 2)
-
         files.forEach { file ->
             val text = file.readText()
             assertTrue(

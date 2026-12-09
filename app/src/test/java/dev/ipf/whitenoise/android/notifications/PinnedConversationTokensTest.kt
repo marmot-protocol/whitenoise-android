@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.KeystoreSecureStore
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import kotlinx.coroutines.CancellationException
@@ -346,7 +347,7 @@ class PinnedConversationTokensTest {
             object : SecureStoreKeyProvider {
                 override fun secretKey(): SecretKey {
                     entered.countDown()
-                    check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    release.awaitSignal()
                     return key
                 }
             }
@@ -355,7 +356,7 @@ class PinnedConversationTokensTest {
                 .newFixedThreadPool(2)
         try {
             val issuance = pool.submit { tokenStore(provider = provider).issue("work", group) }
-            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            entered.awaitSignal()
             assertTrue(pool.submit<Boolean> { store.isValid(old) }.get(1, java.util.concurrent.TimeUnit.SECONDS))
             release.countDown()
             issuance.get(5, java.util.concurrent.TimeUnit.SECONDS)
