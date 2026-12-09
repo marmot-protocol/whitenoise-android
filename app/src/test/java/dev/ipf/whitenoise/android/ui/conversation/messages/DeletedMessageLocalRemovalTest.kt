@@ -27,18 +27,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionEmojiFfi
@@ -49,16 +42,20 @@ import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.hideMessageForMe
-import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaTimelineRow
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.emptyMarkdownDocument
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.runningLocalAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,14 +83,12 @@ class DeletedMessageLocalRemovalTest {
 
     private val originalTimeZone = TimeZone.getDefault()
 
-    /** Clears stored removals and pins UTC, because bubble timestamps render in the default zone. */
     @Before
     fun clearPreferences() {
         backingPreferences.edit().clear().commit()
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
     }
 
-    /** Restores the machine's zone after each test. */
     @After
     fun restoreTimeZone() {
         TimeZone.setDefault(originalTimeZone)
@@ -102,12 +97,9 @@ class DeletedMessageLocalRemovalTest {
     @Test
     fun physicalLongPressOffersLocalRemovalAndSelection() {
         val surface = render(failCommits = false)
-
         placeholder().assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_for_me)).assertDoesNotExist()
-
         placeholder().performTouchInput { longClick() }
-
         composeRule.openPlaceholderDeleteConfirmation(::string)
         assertDeleteConfirmationWithoutMenu()
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
@@ -119,12 +111,10 @@ class DeletedMessageLocalRemovalTest {
             runCatching { placeholder().assertDoesNotExist() }.isSuccess
         }
         composeRule.waitForIdle()
-
         placeholder().assertDoesNotExist()
         assertTrue(surface.projected.deleted)
         assertTrue(surface.projected.messageIdHex in surface.hiddenMessageIds())
         assertEquals(1, surface.preferences.successfulCommits.get())
-
         val recreatedAppState = appState(backingPreferences)
         assertTrue(MESSAGE_ID in recreatedAppState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID))
         assertTrue(recreatedAppState.hiddenMessageIdsInGroup("other-account", GROUP_ID).isEmpty())
@@ -134,11 +124,9 @@ class DeletedMessageLocalRemovalTest {
     @Test
     fun accessibilityLongClickOpensThePlaceholderMenu() {
         render(failCommits = false)
-
         composeRule
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
             .performSemanticsAction(SemanticsActions.OnLongClick)
-
         composeRule.openPlaceholderDeleteConfirmation(::string)
         assertDeleteConfirmationWithoutMenu()
     }
@@ -180,9 +168,7 @@ class DeletedMessageLocalRemovalTest {
         liveMessage().performTouchInput { longClick() }
         composeRule.messageAction(string(R.string.info)).performClick()
         composeRule.onNodeWithText(string(R.string.message_info_message_id), substring = false).assertIsDisplayed()
-
         surface.markDeleted()
-
         composeRule.waitUntil(timeoutMillis = ASYNC_TIMEOUT_MILLIS) {
             runCatching {
                 composeRule
@@ -199,9 +185,7 @@ class DeletedMessageLocalRemovalTest {
         liveMessage().performTouchInput { longClick() }
         composeRule.onNodeWithText(string(R.string.forward), substring = false).performClick()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
-
         surface.markDeleted()
-
         composeRule.waitUntil(timeoutMillis = ASYNC_TIMEOUT_MILLIS) {
             runCatching {
                 composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertDoesNotExist()
@@ -210,7 +194,6 @@ class DeletedMessageLocalRemovalTest {
         placeholder().assertIsDisplayed()
     }
 
-    /** A reaction tap opens the reactor list on that emoji, which remote deletion then closes. */
     @Test
     fun reactionTapOpensItsDetailsAndRemoteDeletionClosesThem() {
         val surface = renderLive(reactions = reactedSummary())
@@ -227,14 +210,12 @@ class DeletedMessageLocalRemovalTest {
             }.isSuccess
         }
         composeRule.onNodeWithText(reactionFilterAll, substring = false).assertIsNotSelected()
-
         composeRule.mainClock.autoAdvance = false
         surface.markDeleted()
         repeat(2) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.runOnIdle { }
         }
-
         placeholder().assertIsDisplayed()
         composeRule.onNode(viewReactorsAction, useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithText(reactionFilterAll, substring = false).assertDoesNotExist()
@@ -244,10 +225,8 @@ class DeletedMessageLocalRemovalTest {
     fun cancelKeepsTheTombstoneVisible() {
         val surface = render(failCommits = false)
         placeholder().performTouchInput { longClick() }
-
         composeRule.openPlaceholderDeleteConfirmation(::string)
         composeRule.onNodeWithText(string(R.string.cancel)).performClick()
-
         placeholder().assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_for_me)).assertDoesNotExist()
         assertTrue(surface.hiddenMessageIds().isEmpty())
@@ -258,7 +237,6 @@ class DeletedMessageLocalRemovalTest {
     fun failedLocalPersistenceKeepsTheTombstoneAndDialogRetryable() {
         val surface = render(failCommits = true)
         placeholder().performTouchInput { longClick() }
-
         composeRule.openPlaceholderDeleteConfirmation(::string)
         val deleteForMe = composeRule.onNodeWithText(string(R.string.delete_for_me))
         deleteForMe.performClick()
@@ -266,13 +244,11 @@ class DeletedMessageLocalRemovalTest {
             surface.preferences.commitAttempts.get() >= 2
         }
         composeRule.waitForIdle()
-
         placeholder().assertIsDisplayed()
         deleteForMe.assertIsDisplayed().assertIsEnabled()
         assertTrue(surface.hiddenMessageIds().isEmpty())
         assertEquals(AppText.Resource(R.string.toast_couldnt_delete_message), surface.appState.toast?.title)
         assertEquals(0, surface.preferences.successfulCommits.get())
-
         composeRule.runOnIdle { surface.preferences.failCommits = false }
         deleteForMe.performClick()
         composeRule.waitUntil(timeoutMillis = ASYNC_TIMEOUT_MILLIS) {
@@ -282,7 +258,6 @@ class DeletedMessageLocalRemovalTest {
             runCatching { placeholder().assertDoesNotExist() }.isSuccess
         }
         composeRule.waitForIdle()
-
         placeholder().assertDoesNotExist()
         assertTrue(surface.projected.deleted)
         assertEquals(1, surface.preferences.successfulCommits.get())
@@ -290,7 +265,7 @@ class DeletedMessageLocalRemovalTest {
 
     @Test
     fun controllerReloadAndRecreationKeepTheTombstoneLocallyHiddenWithoutOpeningMarmot() =
-        runBlocking {
+        runTest {
             val runtimeOpens = AtomicInteger()
             val page = TimelinePageFfi(messages = listOf(deletedRecord()), hasMoreBefore = true, hasMoreAfter = true)
             val firstState = integrationAppState(ACCOUNT_REF, ACCOUNT_ID, runtimeOpens)
@@ -343,19 +318,11 @@ class DeletedMessageLocalRemovalTest {
 
     private fun liveMessage() = composeRule.onNodeWithText(LIVE_BODY, substring = false)
 
-    /** Resolves a string resource in the test context. */
     private fun string(resource: Int): String = app.getString(resource)
 
-    /**
-     * An admin takedown names the admin instead of the author.
-     *
-     * The engine carries who removed the message, so a received tombstone no longer has to read as an
-     * anonymous deletion when the group's admin is the one who removed it.
-     */
     @Test
     fun adminRemovalNamesTheAdminInsteadOfTheAuthor() {
         render(failCommits = false, deletionSource = DeletionSourceFfi.ADMIN)
-
         composeRule
             .onNodeWithText(string(R.string.message_deleted_by_admin), substring = false)
             .assertIsDisplayed()
@@ -367,15 +334,12 @@ class DeletedMessageLocalRemovalTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun adminRemovalBubbleLightScreenshot() {
         render(failCommits = false, deletionSource = DeletionSourceFfi.ADMIN)
-
         composeRule.onNodeWithTag(SCREENSHOT_TAG).captureRoboImage(SCREENSHOT_PATH)
     }
 
-    /** A tombstone the engine cannot attribute keeps the passive voice it has always had. */
     @Test
     fun unattributedRemovalKeepsThePassiveVoice() {
         render(failCommits = false, deletionSource = DeletionSourceFfi.UNKNOWN)
-
         placeholder().assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.message_deleted_by_admin), substring = false).assertDoesNotExist()
     }
@@ -408,36 +372,20 @@ class DeletedMessageLocalRemovalTest {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(SCREENSHOT_TAG)) {
                     controller.timeline.forEach { current ->
-                        TimelineRowMessageBubble(
-                            messageIdHex = current.record.messageIdHex,
+                        MsgMediaTimelineRow(
                             item = current,
                             controller = controller,
                             appState = appState,
-                            highlighted = false,
                             selectionMode = selected,
-                            textSelectionMode = false,
-                            onTextSelectionModeChange = {},
-                            onTextSelectionBoundsChange = {},
                             batchSelectable = !readOnly,
                             selected = selected,
                             onToggleSelection = { selected = !selected },
-                            rangeDragActive = false,
                             onDragSelectionStart = { onDragStart() },
-                            onDragSelection = { false },
-                            onDragSelectionEnd = {},
-                            onDragSelectionCancel = {},
                             quickReactionEmojis = listOf("👍"),
-                            recentEmojis = emptyList(),
-                            onEmojiUsed = {},
                             isActionMenuOpen = actionMenuOpen,
                             onActionMenuOpenChange = { actionMenuOpen = it },
-                            onQuickReactionsSave = {},
-                            onReplyPreviewClick = {},
-                            showSenderName = false,
-                            showSenderAvatar = false,
-                            collapseLongMessages = false,
                             readOnly = readOnly,
-                        )
+                        ).Content()
                     }
                 }
             }
@@ -448,7 +396,6 @@ class DeletedMessageLocalRemovalTest {
         }
     }
 
-    /** Composes the live surface bound to the fake controller. */
     @Suppress("LongMethod")
     private fun renderLive(
         body: String = LIVE_BODY,
@@ -474,44 +421,20 @@ class DeletedMessageLocalRemovalTest {
             var current by remember { mutableStateOf(item) }
             markDeleted = {
                 val tombstone = messageRecord(body = body, deleted = true)
-                current =
-                    current.copy(
-                        record = TimelineProjector.toAppMessageRecord(tombstone),
-                        projected = tombstone,
-                    )
+                current = current.copy(record = TimelineProjector.toAppMessageRecord(tombstone), projected = tombstone)
             }
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth()) {
-                    TimelineRowMessageBubble(
-                        messageIdHex = current.record.messageIdHex,
+                    MsgMediaTimelineRow(
                         item = current,
                         controller = controller,
                         appState = appState,
-                        highlighted = false,
-                        selectionMode = false,
-                        textSelectionMode = false,
-                        onTextSelectionModeChange = {},
-                        onTextSelectionBoundsChange = {},
                         batchSelectable = true,
-                        selected = false,
-                        onToggleSelection = {},
-                        rangeDragActive = false,
-                        onDragSelectionStart = {},
-                        onDragSelection = { false },
-                        onDragSelectionEnd = {},
-                        onDragSelectionCancel = {},
                         quickReactionEmojis = listOf("👍"),
-                        recentEmojis = emptyList(),
-                        onEmojiUsed = {},
                         isActionMenuOpen = actionMenuOpen,
                         onActionMenuOpenChange = { actionMenuOpen = it },
-                        onQuickReactionsSave = {},
-                        onReplyPreviewClick = {},
-                        showSenderName = false,
-                        showSenderAvatar = false,
                         collapseLongMessages = collapseLongMessages,
-                        readOnly = false,
-                    )
+                    ).Content()
                 }
             }
         }
@@ -519,26 +442,14 @@ class DeletedMessageLocalRemovalTest {
         return LiveTestSurface { composeRule.runOnUiThread { markDeleted() } }
     }
 
-    /** Creates a state fixture, optionally serving complete canonical reactions for the live details check. */
     private fun appState(
         preferences: SharedPreferences,
         reactions: List<TimelineUserReactionFfi>? = null,
     ) = WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(EmptyDraftPersistence()),
+        draftStore = DraftStore(NoDrafts),
         accountIdHexResolver = { null },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(runningLocalAccount(ACCOUNT_REF, ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
         profileReader = { null },
         profileDisplayNameReader = { null },
@@ -547,7 +458,6 @@ class DeletedMessageLocalRemovalTest {
         initialMarmotRuntime = reactions?.let(::reactionRuntime),
     )
 
-    /** Supplies the canonical read for reactor UI tests without opening a native runtime. */
     private fun reactionRuntime(reactions: List<TimelineUserReactionFfi>): AppMarmotRuntime {
         val native =
             Proxy.newProxyInstance(
@@ -576,27 +486,15 @@ class DeletedMessageLocalRemovalTest {
             blankLinesBefore = byteArrayOf(),
         )
 
-    /** Builds an app state for one account whose runtime opens are counted by the given counter. */
     private fun integrationAppState(
         accountRef: String,
         accountId: String,
         runtimeOpens: AtomicInteger,
     ) = WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(EmptyDraftPersistence()),
+        draftStore = DraftStore(NoDrafts),
         accountIdHexResolver = { accountId },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = accountRef,
-                    accountIdHex = accountId,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(runningLocalAccount(accountRef, accountId)),
         activeAccountRef = accountRef,
         profileReader = { null },
         profileDisplayNameReader = { null },
@@ -615,11 +513,7 @@ class DeletedMessageLocalRemovalTest {
         val projected = checkNotNull(item.projected)
         runBlocking {
             controller.testRefreshCurrentTimeline(ACCOUNT_REF) {
-                TimelinePageFfi(
-                    messages = listOf(projected),
-                    hasMoreBefore = false,
-                    hasMoreAfter = false,
-                )
+                TimelinePageFfi(messages = listOf(projected), hasMoreBefore = false, hasMoreAfter = false)
             }
         }
     }
@@ -627,7 +521,6 @@ class DeletedMessageLocalRemovalTest {
     private fun deletedRecord(deletionSource: DeletionSourceFfi = DeletionSourceFfi.UNKNOWN) =
         messageRecord(body = CODE_BODY, deleted = true, deletionSource = deletionSource)
 
-    /** Builds the received test message record with the given body, deletion state and reactions. */
     private fun messageRecord(
         body: String,
         deleted: Boolean,
@@ -643,12 +536,7 @@ class DeletedMessageLocalRemovalTest {
         groupIdHex = GROUP_ID,
         sender = SENDER_ID,
         plaintext = body,
-        contentTokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = emptyList(),
-                blankLinesBefore = byteArrayOf(),
-            ),
+        contentTokens = emptyMarkdownDocument(),
         kind = 9uL,
         tags = emptyList(),
         timelineAt = 1uL,
@@ -693,51 +581,7 @@ class DeletedMessageLocalRemovalTest {
                 ),
         )
 
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Deleted message group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
+    private fun group() = msgMediaGroup(GROUP_ID, "Deleted message group", listOf(ACCOUNT_ID))
 
     private data class TestSurface(
         val preferences: CommitControllablePreferences,
@@ -788,15 +632,6 @@ class DeletedMessageLocalRemovalTest {
             if (succeeded) onSuccessfulCommit()
             return succeeded
         }
-    }
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

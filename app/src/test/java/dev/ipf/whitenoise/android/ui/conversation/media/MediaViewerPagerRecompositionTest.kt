@@ -24,9 +24,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.ui.common.clampViewerPageIndex
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,7 +51,6 @@ class MediaViewerPagerRecompositionTest {
         var pages by mutableStateOf(listOf(tapped))
         val selectedMessageIds = mutableListOf<String>()
         val mountedMessageIds = mutableListOf<String>()
-
         composeRule.setContent {
             val selection = rememberMediaViewerPagerSelection(pages, startIndex = 0)
             SideEffect { selectedMessageIds += selection.currentPage.messageIdHex }
@@ -73,14 +71,12 @@ class MediaViewerPagerRecompositionTest {
                 }
             }
         }
-
         composeRule.runOnIdle {
             selectedMessageIds.clear()
             mountedMessageIds.clear()
             pages = listOf(newer, tapped, older)
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("tapped")
         composeRule.runOnIdle {
             assertTrue(selectedMessageIds.isNotEmpty())
@@ -93,7 +89,6 @@ class MediaViewerPagerRecompositionTest {
     @Test
     fun pagePositionIsExposedToAccessibility() {
         val pages = listOf(page("newer"), page("current"), page("older"))
-
         composeRule.setContent {
             StableMediaViewerPager(
                 pages = pages,
@@ -107,22 +102,14 @@ class MediaViewerPagerRecompositionTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(PAGER_TAG)
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.StateDescription,
-                    "Media 2 of 3",
-                ),
-            )
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Media 2 of 3"))
     }
 
-    /** Viewer chronology stays spatially fixed in RTL: swiping left advances to the later page. */
     @Test
     fun rtlSwipeLeftAdvancesToTheLaterChronologicalPage() {
         val pages = listOf(page("older"), page("current"), page("newer"))
-
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 StableMediaViewerPager(
@@ -136,7 +123,6 @@ class MediaViewerPagerRecompositionTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag(PAGER_TAG).performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("newer")
@@ -150,7 +136,6 @@ class MediaViewerPagerRecompositionTest {
         val secondImage = page("mixed", attachmentIndex = 2)
         var pages by mutableStateOf(listOf(image, video, secondImage))
         lateinit var selection: MediaViewerPagerSelection
-
         composeRule.setContent {
             selection = rememberMediaViewerPagerSelection(pages, startIndex = 0)
             StableMediaViewerPager(
@@ -168,21 +153,13 @@ class MediaViewerPagerRecompositionTest {
                 }
             }
         }
-
         scrollToPage(selection, 1)
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("mixed:1:1")
-
         composeRule.runOnIdle {
-            pages =
-                listOf(
-                    image,
-                    video.copy(reference = reference(1, "video/mp4", sourceEpoch = 9uL)),
-                    secondImage,
-                )
+            pages = listOf(image, video.copy(reference = reference(1, "video/mp4", sourceEpoch = 9uL)), secondImage)
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("mixed:1:9")
-
         composeRule.runOnIdle {
             pages =
                 listOf(
@@ -201,7 +178,6 @@ class MediaViewerPagerRecompositionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("mixed:1:10")
-
         scrollToPage(selection, 2)
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("mixed:2:1")
         scrollToPage(selection, 0)
@@ -210,21 +186,17 @@ class MediaViewerPagerRecompositionTest {
         composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("mixed:1:10")
     }
 
-    /** Hidden image chrome survives image paging while a video page always restores controls. */
     @Test
     fun hiddenChromeSurvivesImagePagingAndRestoresForVideo() {
         var visible = mediaViewerChromeVisibilityAfterPageChange(currentlyVisible = false, pageIsVideo = false)
         assertFalse(visible)
-
         visible = mediaViewerChromeVisibilityAfterPageChange(currentlyVisible = visible, pageIsVideo = false)
         assertFalse(visible)
-
         visible = mediaViewerChromeVisibilityAfterPageChange(currentlyVisible = visible, pageIsVideo = true)
         assertTrue(visible)
         assertTrue(mediaViewerChromeVisibilityAfterPageChange(currentlyVisible = true, pageIsVideo = false))
     }
 
-    /** Hiding and restoring chrome keeps the mounted page in place at one size, without recreating or changing it. */
     @Test
     fun chromeToggleKeepsTheMountedPageAtOneSize() {
         val pages = listOf(page("image"), page("clip", mediaType = "video/mp4"), page("later"))
@@ -260,7 +232,6 @@ class MediaViewerPagerRecompositionTest {
                 }
             }
         }
-
         repeat(2) {
             composeRule.runOnIdle { chromeVisible = !chromeVisible }
             composeRule.onNodeWithTag(CURRENT_PAGE_TAG).assertTextEquals("clip")
@@ -271,7 +242,6 @@ class MediaViewerPagerRecompositionTest {
         }
     }
 
-    /** Scrolls the currently recreated pager and waits for its settled logical selection. */
     private fun scrollToPage(
         selection: MediaViewerPagerSelection,
         page: Int,
@@ -280,7 +250,6 @@ class MediaViewerPagerRecompositionTest {
         composeRule.waitForIdle()
     }
 
-    /** Creates a logical viewer page whose reference fields can change independently. */
     private fun page(
         messageIdHex: String,
         attachmentIndex: Int = 0,
@@ -294,23 +263,18 @@ class MediaViewerPagerRecompositionTest {
         recordedAt = 1uL,
     )
 
-    /** Creates one encrypted-media reference for pager replacement scenarios. */
     private fun reference(
         attachmentIndex: Int,
         mediaType: String,
         sourceEpoch: ULong = 1uL,
         plaintextSha256: String = "bb".repeat(32),
-    ) = MediaAttachmentReferenceFfi(
-        locators = emptyList(),
+    ) = attachmentReference(
         ciphertextSha256 = "${attachmentIndex + 1}".repeat(64),
         plaintextSha256 = plaintextSha256,
         nonceHex = "cc".repeat(12),
         fileName = if (mediaType.startsWith("video/")) "clip.mp4" else "still-$attachmentIndex.jpg",
         mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
         sourceEpoch = sourceEpoch,
-        dim = null,
-        thumbhash = null,
     )
 
     private companion object {

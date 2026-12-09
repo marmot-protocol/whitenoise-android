@@ -22,22 +22,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures production Settings rows and editor checklist across content, theme, direction and font states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class ProfileReadinessScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+class ProfileReadinessScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     @get:Rule val screenshotErrors = ErrorCollector()
@@ -89,7 +85,6 @@ class ProfileReadinessScreenshotTest {
         composeRule.runOnIdle { assertEquals(SettingsDetail.Profile, opened) }
     }
 
-    /** Verify expansion exposes optionality, then restore the compact editor state for the next frame. */
     private fun captureDisclosure(
         name: String,
         readiness: ProfileReadiness,

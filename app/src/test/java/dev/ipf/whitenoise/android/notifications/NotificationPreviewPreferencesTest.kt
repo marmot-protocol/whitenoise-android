@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.state.NotificationPreviewSettings
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,7 +35,7 @@ class NotificationPreviewPreferencesTest {
     /** Existing installs keep previews until an explicit opt-out, including after a new settings owner. */
     @Test
     fun defaultOnAndPersistedOptOutSurviveSettingsRecreation() =
-        runBlocking {
+        runTest {
             val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             preferences.edit().remove(NotificationPreviewPreferences.KEY).commit()
             assertTrue(NotificationPreviewPreferences.mode(context).showsNames)
@@ -58,7 +58,7 @@ class NotificationPreviewPreferencesTest {
     /** Failed disk commits hide content in memory and keep the exact choice available for retry. */
     @Test
     fun failedSaveRemainsHiddenAndRetryPersistsTheRequestedOptOut() =
-        runBlocking {
+        runTest {
             val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             preferences.edit().remove(NotificationPreviewPreferences.KEY).commit()
             var fail = true
@@ -80,7 +80,7 @@ class NotificationPreviewPreferencesTest {
     /** Posts prepared while enable is committing cannot inherit the later permission to expose content. */
     @Test
     fun enableCompletionInvalidatesTransitionTimePosts() =
-        runBlocking {
+        runTest {
             lateinit var wrapped: Context
             lateinit var token: NotificationPreviewToken
             wrapped =
@@ -134,7 +134,7 @@ class NotificationPreviewPreferencesTest {
     /** Legacy cards keep previews by default, but an off/on transition permanently rejects their history. */
     @Test
     fun legacyPreviewSurvivesOnlyAnUntouchedSession() =
-        runBlocking {
+        runTest {
             val card =
                 androidx.core.app.NotificationCompat
                     .Builder(context, "legacy-channel")
@@ -148,7 +148,7 @@ class NotificationPreviewPreferencesTest {
     /** Cleanup failures retain the persisted opt-out and the same Retry choice. */
     @Test
     fun cleanupExceptionIsRetryableWithoutOptingIn() =
-        runBlocking {
+        runTest {
             var fail = true
             val settings =
                 NotificationPreviewSettings.forContext(context, scrub = {
@@ -168,7 +168,7 @@ class NotificationPreviewPreferencesTest {
     /** Upgrades keep full previews; only a current-epoch saved choice can narrow an opt-out to name-only. */
     @Test
     fun legacyKeyMigratesAndNameOnlyPersists() =
-        runBlocking {
+        runTest {
             val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             preferences
                 .edit()
@@ -192,7 +192,7 @@ class NotificationPreviewPreferencesTest {
     /** An older build's later on/off choice wins over a mode it could not read. */
     @Test
     fun olderBuildChoiceAfterDowngradeWinsOnUpgrade() =
-        runBlocking {
+        runTest {
             val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             assertTrue(
                 NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.NAME_ONLY, scrub = { true }),
@@ -217,7 +217,7 @@ class NotificationPreviewPreferencesTest {
     /** A value this build does not know never widens what a card may show. */
     @Test
     fun unknownStoredModeFailsClosed() =
-        runBlocking {
+        runTest {
             val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             assertTrue(
                 NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.NAME_ONLY, scrub = { true }),
@@ -229,7 +229,7 @@ class NotificationPreviewPreferencesTest {
     /** Every mode change voids older cards, and only modes that hide message text scrub the tray. */
     @Test
     fun modeChangesInvalidateCardsAndScrubOnlyWhenTextIsHidden() =
-        runBlocking {
+        runTest {
             assertTrue(NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.FULL, scrub = { true }))
             val builder =
                 androidx.core.app.NotificationCompat
@@ -258,7 +258,7 @@ class NotificationPreviewPreferencesTest {
     /** Name-only keeps only cards stamped without message text, so a full card from an earlier process stays hidden. */
     @Test
     fun nameOnlyRetainsOnlyCardsPreparedWithoutMessageText() =
-        runBlocking {
+        runTest {
             assertTrue(
                 NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.NAME_ONLY, scrub = { true }),
             )

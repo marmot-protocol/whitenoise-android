@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import dev.ipf.whitenoise.android.media.ImageSearchClient
 import dev.ipf.whitenoise.android.media.ImageSearchResult
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -25,13 +25,12 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp")
+@Config(qualifiers = "en-w360dp-h640dp")
 class ImageSearchSheetBannerResultsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun bannerSearchKeepsActionsVisibleAndAllowsSelectingAResult() {
+    @Test fun bannerSearchKeepsActionsVisibleAndAllowsSelectingAResult() {
         val hits =
             List(12) { index ->
                 ImageSearchResult(
@@ -43,36 +42,31 @@ class ImageSearchSheetBannerResultsTest {
                 )
             }
         var appliedUrl: String? = null
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ImageSearchSheet(
-                    initialUrl = "",
-                    header = "Profile banner",
-                    title = "Clever Pony",
-                    seed = "seed",
-                    urlLabel = "Banner URL",
-                    applyImageLabel = "Use this banner",
-                    applyInFlight = false,
-                    onApply = { appliedUrl = it },
-                    onDismiss = {},
-                    previewPresentation = ImagePreviewPresentation.Banner,
-                    searchClient =
-                        object : ImageSearchClient {
-                            override suspend fun search(query: String): List<ImageSearchResult> = hits
-                        },
-                    resultImageLoader = { null },
-                    resultImageCacheLookup = { null },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ImageSearchSheet(
+                initialUrl = "",
+                header = "Profile banner",
+                title = "Clever Pony",
+                seed = "seed",
+                urlLabel = "Banner URL",
+                applyImageLabel = "Use this banner",
+                applyInFlight = false,
+                onApply = { appliedUrl = it },
+                onDismiss = {},
+                previewPresentation = ImagePreviewPresentation.Banner,
+                searchClient =
+                    object : ImageSearchClient {
+                        override suspend fun search(query: String): List<ImageSearchResult> = hits
+                    },
+                resultImageLoader = { null },
+                resultImageCacheLookup = { null },
+            )
         }
-
         composeRule.onNodeWithText("Image search").performTextInput("mountains")
         composeRule.onNodeWithContentDescription("Search").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag(IMAGE_SEARCH_RESULTS_TAG).fetchSemanticsNodes().isNotEmpty()
         }
-
         composeRule.onNodeWithTag(IMAGE_SEARCH_ACTIONS_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Mountain 0").performScrollTo().performClick()
@@ -81,7 +75,6 @@ class ImageSearchSheetBannerResultsTest {
             .assertIsDisplayed()
             .assertIsEnabled()
             .performClick()
-
         composeRule.runOnIdle {
             assertEquals("https://example.com/banner-0.jpg", appliedUrl)
         }

@@ -15,7 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -70,10 +70,9 @@ class ComposerDocumentReaderTest {
         assertFalse(selection.isCurrent(listOf(uri), emptyMap(), false))
     }
 
-    /** The restored large PDF previews from its existing private file, with no inline bytes or new reader copy. */
     @Test
     fun restoredPdfUsesItsBackedPresentationFile() =
-        runBlocking {
+        runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val staged = prepared("application/pdf", "restored.pdf")
             val document =
@@ -102,7 +101,7 @@ class ComposerDocumentReaderTest {
         }
 
     @Test fun pdfFileLivesThroughUseAndIsDeletedOnDismiss() =
-        runBlocking {
+        runTest {
             val ready = CompletableDeferred<File>()
             val bytes = "%PDF prepared draft".toByteArray()
             val reader =
@@ -120,7 +119,7 @@ class ComposerDocumentReaderTest {
         }
 
     @Test fun pdfFileIsDeletedOnFailureAndSuccess() =
-        runBlocking {
+        runTest {
             var owned: File? = null
             val result =
                 runCatching {
@@ -137,7 +136,7 @@ class ComposerDocumentReaderTest {
 
     /** The decrypted source is released once copied, so an open reader keeps one plaintext copy, not two. */
     @Test fun sourceIsClosedBeforeTheReaderUsesTheCopyAndOnFailure() =
-        runBlocking {
+        runTest {
             class Tracked(
                 val oversized: Boolean,
             ) : AttachmentPlaintext {
@@ -159,7 +158,7 @@ class ComposerDocumentReaderTest {
 
     /** A kill skips the reader's cleanup; the next process removes that copy, and sign-out removes this one's. */
     @Test fun previewCopiesFromEarlierProcessesAreSweptAndSignOutWipesTheRest() =
-        runBlocking {
+        runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val cache = context.cacheDir
             val root = File(cache, MediaCacheDirs.DOCUMENT_READER)
@@ -180,7 +179,7 @@ class ComposerDocumentReaderTest {
         }
 
     @Test fun oversizedPdfIsRejectedBeforeCreatingAFile() =
-        runBlocking {
+        runTest {
             val result =
                 runCatching {
                     val oversized = AttachmentPlaintext.Bytes(ByteArray(PdfPagePolicy.MAX_INPUT.toInt() + 1))
@@ -199,7 +198,7 @@ class ComposerDocumentReaderTest {
 
     /** A source that streams past its declared size is cut off at the renderer limit and leaves no file behind. */
     @Test fun pdfStreamingPastTheLimitIsRejectedAndDeleted() =
-        runBlocking {
+        runTest {
             val misreported =
                 object : AttachmentPlaintext {
                     override val size = 1L
@@ -228,7 +227,7 @@ class ComposerDocumentReaderTest {
         }
 
     @Test fun previewActionsCannotExportAndStayRevokedAfterInvalidation() =
-        runBlocking {
+        runTest {
             var current = true
             val actions = TextAttachmentNativeActions({ current }, shareSource = null, saveSource = null)
             assertFalse(actions.canSave)

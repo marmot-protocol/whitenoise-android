@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 import dev.ipf.whitenoise.android.ui.ttsSentenceLeafAndRowActions
@@ -52,13 +53,11 @@ class TtsSentenceAccessibilityTest {
                 selected += it
                 true
             })
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                // The second paragraph composes first, so the row's host follows reading order, not composition.
-                listOf("second", "first").forEach { leafId ->
-                    val actions = ttsSentenceLeafAndRowActions(leafId, leafId, owner).row
-                    Text(leafId, Modifier.semantics { customActions = actions })
-                }
+        composeRule.setThemed {
+            // The second paragraph composes first, so the row's host follows reading order, not composition.
+            listOf("second", "first").forEach { leafId ->
+                val actions = ttsSentenceLeafAndRowActions(leafId, leafId, owner).row
+                Text(leafId, Modifier.semantics { customActions = actions })
             }
         }
         composeRule.waitForIdle()
@@ -107,7 +106,6 @@ class TtsSentenceAccessibilityTest {
         assertEquals(listOf(choices[1]), selected)
     }
 
-    /** A chooser over more than one page of sentences pages on instead of dropping the later ones. */
     @Test
     fun chooserPagesOnToSentencesBeyondTheFirstPage() {
         val selected = mutableListOf<TtsSentenceChoice>()
@@ -117,11 +115,9 @@ class TtsSentenceAccessibilityTest {
                 selected += it
                 true
             })
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val actions = ttsSentenceAccessibilityActions("leaf", "long", owner)
-                Text("source", Modifier.semantics { customActions = actions })
-            }
+        composeRule.setThemed {
+            val actions = ttsSentenceAccessibilityActions("leaf", "long", owner)
+            Text("source", Modifier.semantics { customActions = actions })
         }
         val actions = composeRule.onNodeWithText("source").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         composeRule.runOnIdle { actions.single().action() }
@@ -151,11 +147,9 @@ class TtsSentenceAccessibilityTest {
                 selected += it
                 true
             })
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val actions = ttsSentenceAccessibilityActions("leaf", "Yes.", owner)
-                Text("source", Modifier.semantics { customActions = actions })
-            }
+        composeRule.setThemed {
+            val actions = ttsSentenceAccessibilityActions("leaf", "Yes.", owner)
+            Text("source", Modifier.semantics { customActions = actions })
         }
         val actions = composeRule.onNodeWithText("source").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         composeRule.runOnIdle {

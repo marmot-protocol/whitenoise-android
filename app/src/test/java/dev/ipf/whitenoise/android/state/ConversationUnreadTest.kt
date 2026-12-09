@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.TimelineThreadRefFfi
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -32,7 +30,6 @@ class ConversationUnreadTest {
                 unreadCount = 1,
                 nearBottom = false,
             )
-
         assertEquals(null, state.pendingMessageId)
         assertEquals(true, state.unreadStackActive)
         assertEquals(true, state.initialized)
@@ -58,7 +55,6 @@ class ConversationUnreadTest {
                 unreadCount = 3,
                 nearBottom = false,
             )
-
         assertEquals("r1", kept.pendingMessageId)
         assertEquals(null, retired.pendingMessageId)
     }
@@ -68,7 +64,6 @@ class ConversationUnreadTest {
     fun ownMessageFromAnotherDeviceIsNeverUnread() {
         val own = received("own").copy(fromOtherOwnDevice = true)
         val timeline = listOf(received("r1"), own, received("r2"))
-
         assertEquals(1, countUnreadIncoming(timeline, readAnchorMessageId = "r1"))
         assertEquals(2, firstUnreadReceivedIndex(timeline, unreadCount = 1))
         assertEquals(0, firstUnreadReceivedIndex(timeline, unreadCount = 2))
@@ -101,7 +96,6 @@ class ConversationUnreadTest {
                 unreadCount = 2,
                 nearBottom = false,
             )
-
         assertEquals("r2", captured.pendingMessageId)
         assertEquals("r2", laterArrival.pendingMessageId)
     }
@@ -124,18 +118,13 @@ class ConversationUnreadTest {
                 unreadCount = 1,
                 nearBottom = false,
             )
-
         assertEquals("destination", state.pendingMessageId)
     }
 
     @Test
     fun unreadJump_consumedOrMissingTargetCannotRetargetCurrentStack() {
         val captured =
-            ConversationUnreadJumpState(
-                pendingMessageId = "r2",
-                unreadStackActive = true,
-                initialized = true,
-            )
+            ConversationUnreadJumpState(pendingMessageId = "r2", unreadStackActive = true, initialized = true)
         val missing =
             reconcileConversationUnreadJump(
                 current = captured,
@@ -152,7 +141,6 @@ class ConversationUnreadTest {
                 unreadCount = 2,
                 nearBottom = false,
             )
-
         assertEquals(null, missing.pendingMessageId)
         assertEquals(null, laterArrival.pendingMessageId)
     }
@@ -160,11 +148,7 @@ class ConversationUnreadTest {
     @Test
     fun unreadJump_tailSuppressesStackAndZeroUnreadArmsNextStack() {
         val captured =
-            ConversationUnreadJumpState(
-                pendingMessageId = "r2",
-                unreadStackActive = true,
-                initialized = true,
-            )
+            ConversationUnreadJumpState(pendingMessageId = "r2", unreadStackActive = true, initialized = true)
         val atTail =
             reconcileConversationUnreadJump(
                 current = captured,
@@ -189,7 +173,6 @@ class ConversationUnreadTest {
                 unreadCount = 1,
                 nearBottom = false,
             )
-
         assertEquals(null, atTail.pendingMessageId)
         assertEquals(false, reset.unreadStackActive)
         assertEquals("r3", nextStack.pendingMessageId)
@@ -275,9 +258,7 @@ class ConversationUnreadTest {
                 received("r4"),
                 received(newestNotificationMessageId),
             )
-
         val anchorIndex = firstUnreadReceivedIndex(timeline, unreadCount = 5)
-
         assertEquals("r1", timeline[anchorIndex].record.messageIdHex)
         assertEquals(newestNotificationMessageId, timeline.last().record.messageIdHex)
     }
@@ -287,7 +268,6 @@ class ConversationUnreadTest {
     @Test
     fun restoredOlderViewportCannotRegressDurableReadAnchor() {
         val timeline = (1..58).map { received("r$it") }
-
         val anchor =
             advanceConversationReadAnchor(
                 timeline = timeline,
@@ -295,7 +275,6 @@ class ConversationUnreadTest {
                 durableAnchorId = "r38",
                 candidateIndex = 19,
             )
-
         assertEquals("r38", anchor)
         assertEquals(20, countUnreadIncoming(timeline, anchor))
     }
@@ -303,7 +282,6 @@ class ConversationUnreadTest {
     @Test
     fun restoredWindowBeforeDurableAnchorKeepsOffWindowWatermark() {
         val timeline = (1..30).map { received("r$it") }
-
         assertEquals(
             "r80",
             advanceConversationReadAnchor(
@@ -319,7 +297,6 @@ class ConversationUnreadTest {
     @Test
     fun fullyLoadedTailRebasesDurableAnchorThatExpiredOutOfTheTimeline() {
         val timeline = (1..3).map { received("r$it") }
-
         val anchor =
             advanceConversationReadAnchor(
                 timeline = timeline,
@@ -328,7 +305,6 @@ class ConversationUnreadTest {
                 candidateIndex = timeline.lastIndex,
                 canRebaseMissingAnchor = true,
             )
-
         assertEquals("r3", anchor)
         assertEquals(0, countUnreadIncoming(timeline, anchor))
     }
@@ -339,15 +315,7 @@ class ConversationUnreadTest {
         val confirmedId = "22".repeat(32)
         val optimisticId = "123e4567-e89b-12d3-a456-426614174000"
         val timeline = listOf(received(durableId), sent(confirmedId))
-
-        val anchor =
-            advanceConversationReadAnchor(
-                timeline = timeline,
-                currentUiAnchorId = optimisticId,
-                durableAnchorId = durableId,
-                candidateIndex = 1,
-            )
-
+        val anchor = advanceConversationReadAnchor(timeline, optimisticId, durableId, candidateIndex = 1)
         assertEquals(confirmedId, anchor)
         assertEquals(0, countUnreadIncoming(timeline, anchor))
     }
@@ -355,7 +323,6 @@ class ConversationUnreadTest {
     @Test
     fun reconciledEntryUnreadClearsInflatedProjectionWhenLoadedAnchorIsAtBottom() {
         val timeline = listOf(received("r1"), received("r2"), received("r3"))
-
         assertEquals(
             0,
             reconciledConversationEntryUnreadCount(
@@ -369,7 +336,6 @@ class ConversationUnreadTest {
     @Test
     fun reconciledEntryUnreadUsesMessagesAfterLoadedReadAnchor() {
         val timeline = listOf(received("r1"), received("r2"), received("r3"))
-
         assertEquals(
             2,
             reconciledConversationEntryUnreadCount(
@@ -467,7 +433,6 @@ class ConversationUnreadTest {
         // history. Anchor id stays valid; only its index shifts.
         val before = listOf(received("r1"), received("r2"), received("r3"))
         val afterPrepend = listOf(received("old1"), received("old2")) + before
-
         // Anchor on r2: one received after it (r3) in both layouts.
         assertEquals(1, countUnreadIncoming(before, readAnchorMessageId = "r2"))
         assertEquals(1, countUnreadIncoming(afterPrepend, readAnchorMessageId = "r2"))
@@ -541,22 +506,18 @@ class ConversationUnreadTest {
     fun readingForwardThenScrollingUp_decrementsThenHolds() {
         val timeline = listOf(received("r1"), received("r2"), received("r3"))
         var anchor: String? = null
-
         // Land at bottom on open (index 2).
         anchor = nextReadAnchor(timeline, anchor, candidateIndex = 2)
         assertEquals("r3", anchor)
         assertEquals(0, countUnreadIncoming(timeline, anchor))
-
         // New incoming arrives -> still unread until seen.
         val grown = timeline + received("r4")
         assertEquals(1, countUnreadIncoming(grown, anchor))
-
         // User scrolls back up to re-read; anchor must hold and the freshly
         // arrived r4 must stay counted as unread.
         anchor = nextReadAnchor(grown, anchor, candidateIndex = 0)
         assertEquals("r3", anchor)
         assertEquals(1, countUnreadIncoming(grown, anchor))
-
         // User scrolls down to r4 -> read pointer advances, badge clears.
         anchor = nextReadAnchor(grown, anchor, candidateIndex = 3)
         assertEquals("r4", anchor)
@@ -571,7 +532,6 @@ class ConversationUnreadTest {
     @Test
     fun mentions_fromTheAccountsOtherDeviceAreNotUnread() {
         val own = received("m2").copy(fromOtherOwnDevice = true)
-
         assertEquals(listOf("m1"), unreadReceivedMentionIds(listOf(received("m1"), own), null, isMention))
     }
 
@@ -607,7 +567,6 @@ class ConversationUnreadTest {
     fun mentions_includeThreadMessagesButNotParentlessComments() {
         val thread = threadRow("m1", TimelineThreadRefFfi(rootMessageIdHex = "root", parentMessageIdHex = "parent"))
         val comment = threadRow("m2", thread = null)
-
         assertEquals(listOf("m1"), unreadReceivedMentionIds(listOf(thread, comment), null, isMention))
     }
 
@@ -648,27 +607,14 @@ class ConversationUnreadTest {
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                StateRecords.messageRecord(
                     messageIdHex = id,
                     direction = direction,
-                    groupIdHex = "group",
                     sender = if (direction == "received") "bob" else "alice",
                     plaintext = "text-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
                     kind = kind,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
                     recordedAt = recordedAt,
                     receivedAt = recordedAt,
-                    sticker = null,
                 ),
             status = status,
         )

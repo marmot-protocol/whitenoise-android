@@ -19,7 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,16 +29,14 @@ import org.robolectric.annotation.Config
 
 /** Contract of Group relays: configured route only, accurate admin/member copy, full URLs and copy actions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1200dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1200dp-mdpi")
 class GroupRelaySettingsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
     /** A member sees every configured relay, the configuration-only note and the read-only explanation. */
-    @Test
-    fun memberSeesConfiguredRelaysReadOnly() {
+    @Test fun memberSeesConfiguredRelaysReadOnly() {
         render(listOf(PRIMARY, SECONDARY), isAdmin = false)
         composeRule.onNodeWithText(app.getString(R.string.group_relays)).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.group_relays_intro)).assertIsDisplayed()
@@ -46,18 +44,14 @@ class GroupRelaySettingsScreenTest {
         composeRule.onNodeWithText(SECONDARY).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.relay_number, 2)).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.group_relays_configuration_only)).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(GROUP_RELAYS_MEMBER_TAG)
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag(GROUP_RELAYS_MEMBER_TAG).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.group_relays_member_detail)).assertIsDisplayed()
         composeRule.onNodeWithTag(GROUP_RELAYS_ADMIN_TAG).assertDoesNotExist()
         assertNoEditOrLiveStatusControls()
     }
 
     /** An admin sees the same read-only list plus why editing is not available, with no fake edit control. */
-    @Test
-    fun adminSeesEditingUnavailableWithoutEditControls() {
+    @Test fun adminSeesEditingUnavailableWithoutEditControls() {
         render(listOf(PRIMARY), isAdmin = true)
         composeRule.onNodeWithTag(GROUP_RELAYS_ADMIN_TAG).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.group_relays_admin_detail)).assertIsDisplayed()
@@ -67,8 +61,7 @@ class GroupRelaySettingsScreenTest {
     }
 
     /** A record without relays shows the empty route instead of an empty group or a relay row. */
-    @Test
-    fun emptyRouteShowsTheEmptyState() {
+    @Test fun emptyRouteShowsTheEmptyState() {
         render(emptyList(), isAdmin = false)
         composeRule.onNodeWithTag(GROUP_RELAYS_EMPTY_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.group_relays_empty)).assertIsDisplayed()
@@ -76,16 +69,14 @@ class GroupRelaySettingsScreenTest {
     }
 
     /** A direct message names its destination Chat relays while keeping the same configured-route copy. */
-    @Test
-    fun directMessageUsesChatRelaysTitle() {
+    @Test fun directMessageUsesChatRelaysTitle() {
         render(listOf(PRIMARY), isAdmin = true, isDm = true)
         composeRule.onNodeWithText(app.getString(R.string.chat_relays)).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.group_relays)).assertDoesNotExist()
     }
 
     /** A long URL renders in full, and spellings that differ only by case, port or slash appear once. */
-    @Test
-    fun longUrlsRenderInFullAndNormalizedDuplicatesCollapse() {
+    @Test fun longUrlsRenderInFullAndNormalizedDuplicatesCollapse() {
         render(
             listOf(LONG, " $PRIMARY ", "WSS://Relay.Example.com/", "wss://relay.example.com:443", ""),
             isAdmin = false,
@@ -98,8 +89,7 @@ class GroupRelaySettingsScreenTest {
     }
 
     /** Display de-duplication keeps first-seen order, never filters by dial policy and keeps distinct user info. */
-    @Test
-    fun displayListKeepsOrderAndPolicyRefusedAddresses() {
+    @Test fun displayListKeepsOrderAndPolicyRefusedAddresses() {
         assertEquals(
             listOf(
                 PRIMARY,
@@ -129,8 +119,7 @@ class GroupRelaySettingsScreenTest {
     }
 
     /** Copy puts the exact URL on the clipboard and marks only that row copied. */
-    @Test
-    fun copyActionCopiesTheExactUrl() {
+    @Test fun copyActionCopiesTheExactUrl() {
         render(listOf(PRIMARY, SECONDARY), isAdmin = false)
         composeRule.onNodeWithTag("$GROUP_RELAYS_COPY_TAG_PREFIX$SECONDARY").performClick()
         val clipboard = app.getSystemService(ClipboardManager::class.java)
@@ -150,13 +139,10 @@ class GroupRelaySettingsScreenTest {
     }
 
     /** A replaced authoritative list drops the transient copied mark and renders only the new route. */
-    @Test
-    fun replacedRouteDropsCopiedStateAndShowsNewRelays() {
+    @Test fun replacedRouteDropsCopiedStateAndShowsNewRelays() {
         val relays = mutableStateOf(listOf(PRIMARY))
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                GroupRelaySettingsScreen(relays = relays.value, isDm = false, isAdmin = false, onBack = {})
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupRelaySettingsScreen(relays = relays.value, isDm = false, isAdmin = false, onBack = {})
         }
         composeRule.onNodeWithTag("$GROUP_RELAYS_COPY_TAG_PREFIX$PRIMARY").performClick()
         composeRule.runOnIdle { relays.value = listOf(SECONDARY, PRIMARY) }
@@ -167,8 +153,7 @@ class GroupRelaySettingsScreenTest {
     }
 
     /** Back reaches the caller exactly once. */
-    @Test
-    fun backReturnsToCaller() {
+    @Test fun backReturnsToCaller() {
         var backs = 0
         render(listOf(PRIMARY), isAdmin = false, onBack = { backs++ })
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
@@ -190,10 +175,8 @@ class GroupRelaySettingsScreenTest {
         isDm: Boolean = false,
         onBack: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                GroupRelaySettingsScreen(relays = relays, isDm = isDm, isAdmin = isAdmin, onBack = onBack)
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupRelaySettingsScreen(relays = relays, isDm = isDm, isAdmin = isAdmin, onBack = onBack)
         }
     }
 

@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,9 +34,7 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(outcome(ConversationWindowUnchangedReason.TIMED_OUT))
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.TIMED_OUT, load)
                 assertTrue(controller.olderPageBlocked)
                 assertFalse(controller.isLoadingOlder)
@@ -46,16 +45,10 @@ class ConversationTimelinePagingTest {
     @Test
     fun notReadyOlderPageRetriesWithinBudgetThenAdvances() =
         runBlocking {
-            val subscription =
-                subscriptionWith(
-                    outcome(ConversationWindowUnchangedReason.NOT_READY),
-                    olderPage(),
-                )
+            val subscription = subscriptionWith(outcome(ConversationWindowUnchangedReason.NOT_READY), olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.ADVANCED, load)
                 assertFalse(controller.olderPageBlocked)
                 assertEquals(2, subscription.backwardsCallCount)
@@ -71,9 +64,7 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(*stuck)
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.NOT_READY, load)
                 assertTrue(controller.olderPageBlocked)
                 assertEquals(CONVERSATION_PAGE_NOT_READY_ATTEMPTS, subscription.backwardsCallCount)
@@ -84,19 +75,13 @@ class ConversationTimelinePagingTest {
     @Test
     fun retryAfterABlockedPageClearsTheBlock() =
         runBlocking {
-            val subscription =
-                subscriptionWith(
-                    outcome(ConversationWindowUnchangedReason.TIMED_OUT),
-                    olderPage(),
-                )
+            val subscription = subscriptionWith(outcome(ConversationWindowUnchangedReason.TIMED_OUT), olderPage())
             withController(subscription) { controller ->
                 settle()
                 assertEquals(ConversationPageLoad.TIMED_OUT, controller.loadOlderPageInternal())
                 assertTrue(controller.olderPageBlocked)
-
                 controller.retryLoadFailure()
                 settle()
-
                 assertFalse(controller.olderPageBlocked)
             }
         }
@@ -105,13 +90,10 @@ class ConversationTimelinePagingTest {
     @Test
     fun supersededOlderPageRetriesAndAdvances() =
         runBlocking {
-            val subscription =
-                subscriptionWith(outcome(ConversationWindowUnchangedReason.SUPERSEDED), olderPage())
+            val subscription = subscriptionWith(outcome(ConversationWindowUnchangedReason.SUPERSEDED), olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.ADVANCED, load)
                 assertEquals(2, subscription.backwardsCallCount)
                 assertFalse(controller.olderPageBlocked)
@@ -121,7 +103,8 @@ class ConversationTimelinePagingTest {
     /** A not-ready streak cannot consume the separate superseded retry budget. */
     @Test
     fun mixedNotReadyAndSupersededPagesStillAdvance() =
-        runBlocking {
+        // Virtual time skips the not-ready backoff between attempts.
+        runTest {
             val subscription =
                 subscriptionWith(
                     *Array(CONVERSATION_PAGE_NOT_READY_ATTEMPTS - 1) {
@@ -132,9 +115,7 @@ class ConversationTimelinePagingTest {
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.ADVANCED, load)
                 assertEquals(CONVERSATION_PAGE_NOT_READY_ATTEMPTS + 1, subscription.backwardsCallCount)
                 assertFalse(controller.olderPageBlocked)
@@ -152,9 +133,7 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(*stale, olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.FAILED, load)
                 assertTrue(controller.olderPageBlocked)
                 assertEquals(CONVERSATION_PAGE_SUPERSEDED_ATTEMPTS, subscription.backwardsCallCount)
@@ -168,13 +147,10 @@ class ConversationTimelinePagingTest {
     @Test
     fun olderPageReportsTheAnchorBeforePaging() =
         runBlocking {
-            val subscription =
-                subscriptionWith(olderPage())
+            val subscription = subscriptionWith(olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 controller.loadOlderPageInternal(anchorId = SEED_ID)
-
                 assertEquals(listOf(SEED_ID), subscription.anchorReports)
                 assertEquals(
                     listOf("setVisibleAnchor", "paginateBackwards"),
@@ -190,12 +166,10 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 val reached =
                     controller.loadSearchResultMessageAvailable(
                         ConversationSearchMatch(messageIdHex = OLDER_ID, timelineAt = 100uL),
                     )
-
                 assertTrue(reached)
                 assertEquals(listOf(SEED_ID), subscription.anchorReports)
                 assertEquals(
@@ -213,12 +187,10 @@ class ConversationTimelinePagingTest {
             withController(subscription) { controller ->
                 settle()
                 var checks = 0
-
                 val reached =
                     controller.loadSearchResultMessageAvailable(
                         ConversationSearchMatch(messageIdHex = TARGET_ID, timelineAt = 10uL),
                     ) { checks++ == 0 }
-
                 assertFalse(reached)
                 assertEquals(1, subscription.backwardsCallCount)
             }
@@ -228,13 +200,10 @@ class ConversationTimelinePagingTest {
     @Test
     fun unretainedRowIsNeverSentAsAnAnchor() =
         runBlocking {
-            val subscription =
-                subscriptionWith(olderPage())
+            val subscription = subscriptionWith(olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 controller.loadOlderPageInternal(anchorId = "0d2b6c1e-4f6a-4b1e-9c1d-optimistic")
-
                 assertTrue(subscription.anchorReports.isEmpty())
                 assertEquals(1, subscription.backwardsCallCount)
             }
@@ -250,9 +219,7 @@ class ConversationTimelinePagingTest {
                     snapshotPage = page(listOf(record(SEED_ID, timelineAt = 200uL)), hasMoreBefore = true),
                     jumpOutcomes =
                         mutableListOf(
-                            ConversationJumpOutcome.Window(
-                                outcome(ConversationWindowUnchangedReason.NOT_READY),
-                            ),
+                            ConversationJumpOutcome.Window(outcome(ConversationWindowUnchangedReason.NOT_READY)),
                             ConversationJumpOutcome.Window(
                                 TimelinePageOutcome.Advanced(page(listOf(target), hasMoreBefore = true)),
                             ),
@@ -260,9 +227,7 @@ class ConversationTimelinePagingTest {
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val availability = controller.loadMessageAvailability(TARGET_ID)
-
                 assertEquals(MessageAvailability.AVAILABLE, availability)
                 assertEquals(2, subscription.jumpCallCount)
                 assertTrue(controller.timeline.any { it.record.messageIdHex == TARGET_ID })
@@ -280,9 +245,7 @@ class ConversationTimelinePagingTest {
                     snapshotPage = page(listOf(record(SEED_ID, timelineAt = 200uL)), hasMoreBefore = true),
                     jumpOutcomes =
                         mutableListOf(
-                            ConversationJumpOutcome.Window(
-                                outcome(ConversationWindowUnchangedReason.SUPERSEDED),
-                            ),
+                            ConversationJumpOutcome.Window(outcome(ConversationWindowUnchangedReason.SUPERSEDED)),
                             ConversationJumpOutcome.Window(
                                 TimelinePageOutcome.Advanced(page(listOf(target), hasMoreBefore = true)),
                             ),
@@ -290,9 +253,7 @@ class ConversationTimelinePagingTest {
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val availability = controller.loadMessageAvailability(TARGET_ID)
-
                 assertEquals(MessageAvailability.AVAILABLE, availability)
                 assertEquals(2, subscription.jumpCallCount)
                 assertEquals(0, subscription.backwardsCallCount)
@@ -317,9 +278,7 @@ class ConversationTimelinePagingTest {
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val availability = controller.loadMessageAvailability(TARGET_ID)
-
                 assertEquals(MessageAvailability.RETRYABLE, availability)
                 assertEquals(1, subscription.jumpCallCount)
                 assertEquals(0, subscription.backwardsCallCount)
@@ -335,16 +294,12 @@ class ConversationTimelinePagingTest {
                     snapshotPage = page(listOf(record(SEED_ID, timelineAt = 200uL)), hasMoreBefore = true),
                     jumpOutcomes =
                         mutableListOf(
-                            ConversationJumpOutcome.Window(
-                                outcome(ConversationWindowUnchangedReason.TIMED_OUT),
-                            ),
+                            ConversationJumpOutcome.Window(outcome(ConversationWindowUnchangedReason.TIMED_OUT)),
                         ),
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val availability = controller.loadMessageAvailability(TARGET_ID)
-
                 assertEquals(MessageAvailability.RETRYABLE, availability)
                 assertEquals(0, subscription.backwardsCallCount)
             }
@@ -361,9 +316,7 @@ class ConversationTimelinePagingTest {
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val availability = controller.loadMessageAvailability(TARGET_ID)
-
                 assertEquals(MessageAvailability.RETRYABLE, availability)
                 assertEquals(1, subscription.jumpCallCount)
                 assertEquals(0, subscription.backwardsCallCount)
@@ -381,9 +334,7 @@ class ConversationTimelinePagingTest {
                 )
             withController(subscription) { controller ->
                 settle()
-
                 val availability = controller.loadMessageAvailability(TARGET_ID)
-
                 assertEquals(MessageAvailability.MISSING, availability)
             }
         }
@@ -399,10 +350,8 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(sameWindow(), sameWindow())
             withController(subscription) { controller ->
                 settle()
-
                 val first = controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 val second = controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
-
                 assertEquals(ConversationPageLoad.NO_PROGRESS, first)
                 assertEquals(ConversationPageLoad.NO_PROGRESS, second)
                 assertTrue(controller.automaticOlderPagingBlocked)
@@ -421,9 +370,7 @@ class ConversationTimelinePagingTest {
                 settle()
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertTrue(controller.automaticOlderPagingBlocked)
-
                 val load = controller.loadOlderPageInternal()
-
                 assertEquals(ConversationPageLoad.ADVANCED, load)
                 assertEquals(2, subscription.backwardsCallCount)
                 assertFalse("rows that arrived release the block", controller.automaticOlderPagingBlocked)
@@ -437,9 +384,7 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(outcome(ConversationWindowUnchangedReason.TIMED_OUT))
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
-
                 assertEquals(ConversationPageLoad.TIMED_OUT, load)
                 assertFalse(controller.olderPageBlocked)
                 assertTrue(controller.automaticOlderPagingBlocked)
@@ -458,9 +403,7 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(outcome(ConversationWindowUnchangedReason.SUPERSEDED), olderPage())
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
-
                 assertEquals(ConversationPageLoad.ADVANCED, load)
                 assertEquals(2, subscription.backwardsCallCount)
                 assertFalse(controller.automaticOlderPagingBlocked)
@@ -478,7 +421,6 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(*stale)
             withController(subscription) { controller ->
                 settle()
-
                 val load = controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertEquals(ConversationPageLoad.FAILED, load)
                 assertFalse(controller.olderPageBlocked)
@@ -497,12 +439,10 @@ class ConversationTimelinePagingTest {
                 settle()
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertTrue(controller.automaticOlderPagingBlocked)
-
                 controller.testRefreshCurrentTimeline(ConversationTimelineTestIds.ACCOUNT_REF) {
                     page(listOf(record(TARGET_ID, timelineAt = 150uL)), hasMoreBefore = true)
                 }
                 settle()
-
                 assertFalse("a replaced window releases the prefetch", controller.automaticOlderPagingBlocked)
             }
         }
@@ -516,12 +456,10 @@ class ConversationTimelinePagingTest {
                 settle()
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertTrue(controller.automaticOlderPagingBlocked)
-
                 awaitConversationCondition { subscription.nextWindowCallCount >= 1 }
                 subscription.emitWindow(page(listOf(record(OLDER_ID)), hasMoreBefore = true))
                 awaitConversationCondition { subscription.nextWindowCallCount >= 2 }
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
-
                 awaitConversationCondition(timeoutMs = 15_000) { !controller.automaticOlderPagingBlocked }
                 assertFalse(controller.automaticOlderPagingBlocked)
             }
@@ -545,7 +483,6 @@ class ConversationTimelinePagingTest {
                 assertNull(controller.error)
                 emitWindowAndDrain(subscription, page(listOf(record(SEED_ID, 200uL)), hasMoreBefore = true))
                 awaitRecoveryCondition { !controller.automaticOlderPagingBlocked }
-
                 assertEquals(
                     ConversationPageLoad.ADVANCED,
                     controller.loadOlderPageInternal(anchorId = SEED_ID, origin = ConversationPagingOrigin.AUTOMATIC),
@@ -565,7 +502,6 @@ class ConversationTimelinePagingTest {
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertTrue(controller.automaticOlderPagingBlocked)
                 controller.onOlderPagingGestureStarted()
-
                 assertEquals(
                     ConversationPageLoad.ADVANCED,
                     controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC),
@@ -583,9 +519,7 @@ class ConversationTimelinePagingTest {
             withController(subscription) { controller ->
                 controller.reportPageFailure(ConversationSearchPageDirection.NEWER, IllegalStateException())
                 val failure = controller.pageError
-
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
-
                 assertSame(failure, controller.pageError)
                 assertEquals(ConversationSearchPageDirection.NEWER, controller.failedPageDirection)
             }
@@ -602,7 +536,6 @@ class ConversationTimelinePagingTest {
                 emitWindowAndDrain(subscription, page(listOf(record(SEED_ID, 200uL), record(TARGET_ID, 300uL)), true))
                 awaitRecoveryCondition { controller.timeline.any { it.record.messageIdHex == TARGET_ID } }
                 assertTrue(controller.olderPageBlocked)
-
                 emitWindowAndDrain(subscription, page(listOf(record(OLDER_ID, 100uL), record(SEED_ID, 200uL)), true))
                 awaitRecoveryCondition { !controller.olderPageBlocked }
                 assertNull(controller.pageError)
@@ -623,12 +556,8 @@ class ConversationTimelinePagingTest {
                 PerformancePhase.PAGE_APPLY,
                 PerformancePhase.PAGE_COMPLETE,
             )
-
         assertTrue(phases.all { it in PerformancePhase.entries })
-        assertEquals(
-            listOf("page_anchor", "page_window", "page_apply", "page_complete"),
-            phases.map { it.wireName },
-        )
+        assertEquals(listOf("page_anchor", "page_window", "page_apply", "page_complete"), phases.map { it.wireName })
         assertEquals("chat_history_page", PerformanceOperation.CHAT_HISTORY_PAGE.wireName)
     }
 

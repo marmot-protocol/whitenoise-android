@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -22,24 +23,15 @@ import org.robolectric.annotation.Config
 class SectionHeaderTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
-    @Test
-    fun plainHeaderExposesHeadingRole() {
+    @Test fun plainHeaderExposesHeadingRole() {
         composeRule.setContent { WhiteNoiseTheme { SectionHeader("Contacts", Modifier.testTag("header")) } }
-
         composeRule.onNodeWithTag("header").assertIsDisplayed().assert(isHeading)
     }
 
-    @Test
-    fun headerWithTrailingActionKeepsHeadingOnTheLabel() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SectionHeader("Recent") { Text("Clear", Modifier.testTag("action")) }
-            }
-        }
-
+    @Test fun headerWithTrailingActionKeepsHeadingOnTheLabel() {
+        composeRule.setUiOtherContent { SectionHeader("Recent") { Text("Clear", Modifier.testTag("action")) } }
         composeRule
             .onNodeWithTag("action")
             .assertIsDisplayed()

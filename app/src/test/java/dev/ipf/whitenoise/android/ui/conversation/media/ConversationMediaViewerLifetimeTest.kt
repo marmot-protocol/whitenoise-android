@@ -25,8 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -45,7 +44,6 @@ class ConversationMediaViewerLifetimeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Keeps one mounted player and its state while the origin row disposes and the viewport resizes. */
     @Test
     fun activeViewerOutlivesItsOriginatingLazyRowAndViewportResize() {
         val fixture = mountLifetimeViewer()
@@ -55,7 +53,6 @@ class ConversationMediaViewerLifetimeTest {
             assertScenarioSurvivesResize(fixture, initialPlayer, scenario)
         }
         composeRule.runOnIdle { assertEquals(1, fixture.playerMounts) }
-
         assertDismissalPreservesAnchor(fixture)
     }
 
@@ -141,7 +138,6 @@ class ConversationMediaViewerLifetimeTest {
         }
     }
 
-    /** Dismisses the host without changing the lazy conversation anchor. */
     private fun assertDismissalPreservesAnchor(fixture: LifetimeViewerFixture) {
         val anchorBeforeDismiss = composeRule.runOnIdle { fixture.timelineState.firstVisibleItemIndex }
         composeRule.onNodeWithTag(VIEWER_TAG).performClick().assertDoesNotExist()
@@ -155,7 +151,6 @@ class ConversationMediaViewerLifetimeTest {
     fun accountConversationAndRuntimeOwnerTransitionsFailClosedInComposition() {
         var owner by mutableStateOf(ConversationMediaViewerOwner("personal", "group-a", 1))
         lateinit var currentState: ConversationMediaViewerSessionState
-
         composeRule.setContent {
             val sessionState = rememberConversationMediaViewerSessionState(owner).also { currentState = it }
             Text(
@@ -166,7 +161,6 @@ class ConversationMediaViewerLifetimeTest {
                         .clickable { sessionState.open(request()) },
             )
         }
-
         val owners =
             listOf(
                 owner.copy(accountRef = "work"),
@@ -177,10 +171,8 @@ class ConversationMediaViewerLifetimeTest {
             composeRule.onNodeWithTag(OWNER_TRANSITION_TAG).performClick()
             val previous = composeRule.runOnIdle { currentState }
             composeRule.runOnIdle { assertEquals(request().openingAttachment, previous.active?.selectedAttachment) }
-
             composeRule.runOnIdle { owner = replacement }
             composeRule.waitForIdle()
-
             composeRule.runOnIdle {
                 assertNotSame(previous, currentState)
                 assertEquals(replacement, currentState.owner)
@@ -189,7 +181,6 @@ class ConversationMediaViewerLifetimeTest {
         }
     }
 
-    /** Creates the single-video open request used by the lifetime host. */
     private fun request() =
         ConversationMediaViewerOpenRequest(
             messageIdHex = "video-message",
@@ -200,19 +191,14 @@ class ConversationMediaViewerLifetimeTest {
             mine = false,
         )
 
-    /** Creates a stable encrypted-video reference whose identity does not change during resize. */
     private fun reference() =
-        MediaAttachmentReferenceFfi(
-            locators = emptyList(),
+        attachmentReference(
             ciphertextSha256 = "aa".repeat(32),
             plaintextSha256 = "bb".repeat(32),
             nonceHex = "cc".repeat(12),
             fileName = "clip.mp4",
             mediaType = "video/mp4",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
             dim = "1920x1080",
-            thumbhash = null,
         )
 
     private data class FakePlayer(

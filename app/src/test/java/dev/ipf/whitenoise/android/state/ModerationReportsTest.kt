@@ -36,13 +36,11 @@ class ModerationReportsTest {
                     if (fail) throw MarmotKitException.ModerationReportingNotConfigured()
                     true
                 }
-
             state.loadTeamReporting()
             assertFalse(state.teamReportingAvailable)
             fail = false
             state.loadTeamReporting()
             state.loadTeamReporting()
-
             assertTrue(state.teamReportingAvailable)
             assertEquals(2, reads)
         }
@@ -59,9 +57,7 @@ class ModerationReportsTest {
                     ModerationReportOutcomeFfi("report", SendAcceptDispositionFfi.PUBLISHED)
                 }
             val explanation = "  " + "x".repeat(REPORT_EXPLANATION_LIMIT + 5) + "  "
-
             val outcome = state.reportToTeam(ACCOUNT, REPORTED, ReportReasonFfi.SPAM, explanation)
-
             assertEquals(TeamReportOutcome.Accepted(R.string.report_team_sent), outcome)
             val expected = "x".repeat(REPORT_EXPLANATION_LIMIT)
             assertEquals(
@@ -87,7 +83,6 @@ class ModerationReportsTest {
         runBlocking {
             var failure: Throwable = MarmotKitException.ModerationReportRateLimited()
             val state = appState(submit = { throw failure }) { name, _ -> error("Unexpected native call: $name") }
-
             assertEquals(
                 TeamReportOutcome.Failed(R.string.report_team_rate_limited),
                 state.reportToTeam(ACCOUNT, REPORTED, ReportReasonFfi.OTHER, ""),
@@ -99,10 +94,7 @@ class ModerationReportsTest {
             )
         }
 
-    /**
-     * An app state whose MDK answers each call through [onCall], with its coroutine continuation left off. A [submit]
-     * replaces the report call directly, because a reflective proxy would wrap the typed exception it throws.
-     */
+    /** An app state whose MDK answers through [onCall]; [submit] replaces the report call directly. */
     private fun appState(
         submit: (suspend () -> ModerationReportOutcomeFfi)? = null,
         onCall: (String, Array<out Any?>) -> Any?,

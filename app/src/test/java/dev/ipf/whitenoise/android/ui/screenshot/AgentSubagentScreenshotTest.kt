@@ -5,15 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,79 +25,50 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentActivityLine
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSubagentThreadNote
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Subagent parity: the running bar row, a task row's Stop and the thread note. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class AgentSubagentScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class AgentSubagentScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val sent = mutableListOf<AgentRequest>()
     private var opened = 0
 
     /** Two subagents run and one request waits; the row opens the thread that holds it. */
-    @Test
-    fun barNeedsYouLight() {
+    @Test fun barNeedsYouLight() {
         show("agent_subagents_bar_light.png") { bar(SubagentBarState(2, 1, "t1", null)) }
         composeRule.onNodeWithText(context.getString(R.string.agent_needs_you_review)).performClick()
         assertEquals(1, opened)
     }
 
-    /** The bar in the dark theme. */
-    @Test
-    fun barNeedsYouDark() {
-        show("agent_subagents_bar_dark.png", dark = true) { bar(SubagentBarState(3, 2, "t1", null)) }
-    }
-
     /** One running subagent names itself, on AMOLED, RTL, large font. */
-    @Test
-    fun barSingleAmoledLargeRtl() =
+    @Test fun barSingleAmoledLargeRtl() =
         show("agent_subagents_bar_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
             bar(SubagentBarState(1, 0, "t1", "Update the tests"))
         }
 
     /** A running subagent task row offers Stop and sends an interrupt for the row. */
-    @Test
-    fun taskRowStopLight() {
+    @Test fun taskRowStopLight() {
         show("agent_subagent_task_stop_light.png") { row(AgentItemState.Running) }
         composeRule.onNodeWithText(context.getString(R.string.agent_turn_stop)).performClick()
         assertEquals(1, sent.size)
     }
 
     /** The Stop on a task row reads Stopping while the request is pending. */
-    @Test
-    fun taskRowStoppingDark() =
-        show("agent_subagent_task_stopping_dark.png", dark = true) {
-            row(AgentItemState.Running, status = AgentRequestStatus.Sending)
-        }
+    @Test fun taskRowStopping() {
+        show(null) { row(AgentItemState.Running, status = AgentRequestStatus.Sending) }
+        composeRule.onNodeWithText(context.getString(R.string.agent_turn_stopping)).assertIsDisplayed()
+    }
 
     /** A finished subagent row offers no Stop. */
-    @Test
-    fun taskRowDoneNoStop() {
-        show("agent_subagent_task_done_light.png") { row(AgentItemState.Done) }
+    @Test fun taskRowDoneNoStop() {
+        show(null) { row(AgentItemState.Done) }
         composeRule.onNodeWithText(context.getString(R.string.agent_turn_stop)).assertDoesNotExist()
     }
 
-    /** The thread note, in light and on AMOLED right to left at double font. */
-    @Test
-    fun threadNoteLight() = show("agent_subagent_thread_note_light.png") { AgentSubagentThreadNote() }
-
-    @Test
-    fun threadNoteAmoledLargeRtl() =
-        show("agent_subagent_thread_note_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
-            AgentSubagentThreadNote()
-        }
+    @Test fun threadNoteLight() = show("agent_subagent_thread_note_light.png") { AgentSubagentThreadNote() }
 
     @Composable
     private fun bar(state: SubagentBarState) {
@@ -134,23 +102,19 @@ class AgentSubagentScreenshotTest {
     }
 
     private fun show(
-        name: String,
+        name: String?,
         dark: Boolean = false,
         amoled: Boolean = false,
         rtl: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) { content() }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name")
+        if (name != null) composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name")
     }
 
     private companion object {

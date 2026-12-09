@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.R
 
-/** Actions a read-only deleted placeholder's long-press menu must never offer. */
 internal val PLACEHOLDER_ABSENT_MENU_LABELS =
     listOf(
         R.string.delete,

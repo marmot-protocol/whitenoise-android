@@ -7,13 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** The collection journal holds bounded metadata only, scoped and expiring as #2576 requires. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class AttachmentCollectionJournalTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -73,9 +68,7 @@ class AttachmentCollectionJournalTest {
         val token = "token-0"
         val caption = CollectionSentCaption(token, draftCreatedAtMs = 7L, draftUpdatedAtMs = 9L)
         val written = base.withChunkToken(base.chunks[0].id, token, now).copy(sentCaption = caption)
-
         assertTrue(journal.write(written))
-
         assertEquals(caption, journal.read("account", "group").single().sentCaption)
         assertNull(decodeCollectionOperation(encodeCollectionOperation(base, withUris = true)).sentCaption)
     }
@@ -86,18 +79,13 @@ class AttachmentCollectionJournalTest {
         val base = operation()
         val first = base.chunks[0]
         val bound =
-            base
-                .withChunkToken(first.id, "token-0", now)
-                .copy(sentCaption = CollectionSentCaption("token-0", 7L, 9L))
+            base.withChunkToken(first.id, "token-0", now).copy(sentCaption = CollectionSentCaption("token-0", 7L, 9L))
         assertNull(bound.pendingSentCaption)
         assertFalse(bound.needsStoredDraftCleanup)
         assertTrue("an unresolved caption token outlives expiry", bound.mayNeedStoredDraftCleanup)
-
-        val accepted =
-            bound.withChunkState(first.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, now)
+        val accepted = bound.withChunkState(first.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, now)
         assertEquals(bound.sentCaption, accepted.pendingSentCaption)
         assertTrue(accepted.needsStoredDraftCleanup)
-
         val otherToken = accepted.copy(sentCaption = CollectionSentCaption("another", 7L, 9L))
         assertNull(otherToken.pendingSentCaption)
         assertFalse(otherToken.needsStoredDraftCleanup)
@@ -148,7 +136,6 @@ class AttachmentCollectionJournalTest {
         now += ATTACHMENT_COLLECTION_JOURNAL_TTL_MS + 1
         val coldRegistry = AttachmentCollectionRegistry(journal) { now }
         coldRegistry.sweepExpired()
-
         val restored = coldRegistry.journaledFor(accepted.accountRef, accepted.groupIdHex).single()
         assertEquals(CollectionOperationPhase.FINISHED, restored.phase)
         assertTrue(restored.needsStoredDraftCleanup)
@@ -173,7 +160,6 @@ class AttachmentCollectionJournalTest {
         assertTrue(registry.start(paused))
         registry.discard(paused.id)
         awaitAttachmentCollectionJournal()
-
         val restored = journal.read(paused.accountRef, paused.groupIdHex).single()
         assertEquals("later", restored.nextChunk?.clientToken)
         assertFalse(restored.canDiscard)
@@ -189,9 +175,7 @@ class AttachmentCollectionJournalTest {
         assertTrue(registry.start(original))
         val file = folder.root.walkTopDown().single { it.isFile }
         assertTrue(java.io.File(file.parentFile, file.name + ".tmp").mkdir())
-
         assertFalse(registry.start(original.copy(updatedAtMs = now + 1)))
-
         assertEquals(original, registry.operations.value[original.id])
         val saved = journal.read(original.accountRef, original.groupIdHex).single()
         assertEquals("accepted-before-retry", saved.nextChunk?.clientToken)
@@ -209,9 +193,7 @@ class AttachmentCollectionJournalTest {
         val file = folder.root.walkTopDown().single { it.isFile }
         assertTrue(java.io.File(file.parentFile, file.name + ".tmp").mkdir())
         now += ATTACHMENT_COLLECTION_JOURNAL_TTL_MS + 1
-
         val reopened = journal.read(recorded.accountRef, recorded.groupIdHex).single()
-
         assertEquals(owned.uri, reopened.items.single().uri)
         assertTrue(journal.contains(reopened))
     }
@@ -226,17 +208,11 @@ class AttachmentCollectionJournalTest {
         val sent =
             planned.items[2].copy(
                 state = CollectionItemState.PUBLISHED,
-                storedDraft =
-                    shared.copy(
-                        attachmentId = "sent",
-                    ),
+                storedDraft = shared.copy(attachmentId = "sent"),
             )
         val restored =
             decodeCollectionOperation(
-                encodeCollectionOperation(
-                    planned.copy(items = listOf(first, skipped, sent)),
-                    withUris = true,
-                ),
+                encodeCollectionOperation(planned.copy(items = listOf(first, skipped, sent)), withUris = true),
             )
         assertEquals(listOf(sent.storedDraft), restored.pendingDraftFiles)
     }
@@ -301,11 +277,9 @@ class AttachmentCollectionJournalTest {
         val retained = registry.admissions.begin("second", "retained")
         registry.forgetAccount("account")
         registry.invalidateConversation("second", "deleted")
-
         assertFalse(registry.start(operation(), leaving))
         assertFalse(registry.start(operation(id = "deleted", account = "second", group = "deleted"), deleting))
         assertTrue(registry.start(operation(id = "retained", account = "second", group = "retained"), retained))
-
         assertEquals(setOf("retained"), registry.operations.value.keys)
         assertTrue(journal().read("account", "group").isEmpty())
         assertTrue(journal().read("second", "deleted").isEmpty())

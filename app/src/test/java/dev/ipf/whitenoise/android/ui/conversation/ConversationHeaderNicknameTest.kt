@@ -32,10 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A DM header shows the viewer's own private nickname for the peer, and only for that account
- * (#2766). Groups keep the title MDK prepared for them.
- */
+/** A DM header shows the viewer's own private nickname for the peer, and only for that account (#2766). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationHeaderNicknameTest {
@@ -102,10 +99,7 @@ class ConversationHeaderNicknameTest {
         composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
     }
 
-    /**
-     * Nicknames stay account-scoped: the other signed-in account, reading the same preference
-     * store, sees the prepared network name rather than the first account's private label.
-     */
+    /** Nicknames are account-scoped: another account sees the network name, not the first account's label. */
     @Test
     fun nicknameDoesNotLeakToAnotherAccount() {
         appState().setContactNickname(PEER_ID, "Alex Cousin")
@@ -118,7 +112,6 @@ class ConversationHeaderNicknameTest {
         composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
     }
 
-    /** A frozen route and a later live-window replacement both keep the nickname on screen. */
     @Test
     fun frozenRouteAndLiveWindowReplacementKeepTheNickname() {
         val appState = appState()

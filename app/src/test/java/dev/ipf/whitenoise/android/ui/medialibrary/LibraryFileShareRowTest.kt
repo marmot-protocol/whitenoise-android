@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -42,7 +42,6 @@ import org.robolectric.annotation.Config
 class LibraryFileShareRowTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
@@ -71,20 +70,18 @@ class LibraryFileShareRowTest {
                 appState = fixture.state,
                 initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val scope = rememberCoroutineScope()
-                shares = remember { LibraryFileShares(scope) { awaitRelease() } }
-                if (rowShown) {
-                    FileLibraryRow(
-                        row = row,
-                        controller = controller,
-                        appState = fixture.state,
-                        documentSaveFallback =
-                            rememberDocumentSaveFallback(fixture.state, MediaDownloadIntegrationFixture.GROUP),
-                        shares = shares,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            val scope = rememberCoroutineScope()
+            shares = remember { LibraryFileShares(scope) { awaitRelease() } }
+            if (rowShown) {
+                FileLibraryRow(
+                    row = row,
+                    controller = controller,
+                    appState = fixture.state,
+                    documentSaveFallback =
+                        rememberDocumentSaveFallback(fixture.state, MediaDownloadIntegrationFixture.GROUP),
+                    shares = shares,
+                )
             }
         }
     }
@@ -96,22 +93,18 @@ class LibraryFileShareRowTest {
     }
 
     /** A row that leaves composition mid-share keeps the share running and shows it again when it returns. */
-    @Test
-    fun aRowLeavingCompositionKeepsItsShareRunning() {
+    @Test fun aRowLeavingCompositionKeepsItsShareRunning() {
         composeRule.onNodeWithContentDescription(text(R.string.shared_media_file_actions)).performClick()
         composeRule.onNodeWithText(text(R.string.shared_media_share)).performClick()
         composeRule.waitUntil(TIMEOUT_MS) { started == 1 }
         // While it stages, the row shows progress in place of its actions, so a second Share cannot start.
         assertActionsHidden()
-
         composeRule.runOnIdle { rowShown = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { rowShown = true }
         assertActionsHidden()
         composeRule.runOnIdle { rowShown = false }
         composeRule.waitForIdle()
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { finished == 1 }
         composeRule.runOnIdle {
             assertEquals(0, cancelled)
@@ -121,15 +114,13 @@ class LibraryFileShareRowTest {
     }
 
     /** A row removed while its menu is still closing, as by a reload, still starts the share it was tapped for. */
-    @Test
-    fun aShareTappedJustBeforeTheRowLeavesStillStarts() {
+    @Test fun aShareTappedJustBeforeTheRowLeavesStillStarts() {
         composeRule.onNodeWithContentDescription(text(R.string.shared_media_file_actions)).performClick()
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText(text(R.string.shared_media_share)).performClick()
         composeRule.runOnIdle { rowShown = false }
         composeRule.mainClock.autoAdvance = true
-
         composeRule.waitUntil(TIMEOUT_MS) { started == 1 }
         release.complete(Unit)
         composeRule.waitUntil(TIMEOUT_MS) { finished == 1 }
@@ -150,7 +141,6 @@ class LibraryFileShareRowTest {
 
     /** Asserts that the row offers no file actions, as it does while a share of its file is staging. */
     private fun assertActionsHidden() {
-        composeRule.waitForIdle()
         composeRule.onAllNodesWithContentDescription(text(R.string.shared_media_file_actions)).assertCountEquals(0)
     }
 

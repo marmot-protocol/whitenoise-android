@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.OPAQUE_BLACK_ARGB
 import dev.ipf.whitenoise.android.state.readableTextArgb
 import dev.ipf.whitenoise.android.state.resolveBubbleColorArgb
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.whiteNoiseBaseColorScheme
 import org.junit.Assert.assertEquals
@@ -35,16 +36,9 @@ class MessageBubbleAmoledStyleTest {
     @Test
     fun invalidationWarningRendersWithoutMessageBodyText() {
         val warning = "May not be visible to everyone"
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageBubbleInvalidationWarning(
-                    warning = warning,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        composeRule.setThemed {
+            MessageBubbleInvalidationWarning(warning = warning, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-
         composeRule.onNodeWithText(warning).assertIsDisplayed()
     }
 
@@ -62,27 +56,22 @@ class MessageBubbleAmoledStyleTest {
         var receivedTimestamp = Color.Unspecified
         var expectedSentAccent = Color.Unspecified
         var expectedReceivedAccent = Color.Unspecified
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val sent = messageBubbleBorder(highlighted = false, mine = true)
-                val received = messageBubbleBorder(highlighted = false, mine = false)
-                val sentTime = messageBubbleTimestampColor(mine = true, deleted = false)
-                val receivedTime = messageBubbleTimestampColor(mine = false, deleted = false)
-                val sentAccent = MaterialTheme.colorScheme.primary
-                val receivedAccent = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-
-                SideEffect {
-                    sentBorder = sent
-                    receivedBorder = received
-                    sentTimestamp = sentTime
-                    receivedTimestamp = receivedTime
-                    expectedSentAccent = sentAccent
-                    expectedReceivedAccent = receivedAccent
-                }
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            val sent = messageBubbleBorder(highlighted = false, mine = true)
+            val received = messageBubbleBorder(highlighted = false, mine = false)
+            val sentTime = messageBubbleTimestampColor(mine = true, deleted = false)
+            val receivedTime = messageBubbleTimestampColor(mine = false, deleted = false)
+            val sentAccent = MaterialTheme.colorScheme.primary
+            val receivedAccent = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            SideEffect {
+                sentBorder = sent
+                receivedBorder = received
+                sentTimestamp = sentTime
+                receivedTimestamp = receivedTime
+                expectedSentAccent = sentAccent
+                expectedReceivedAccent = receivedAccent
             }
         }
-
         composeRule.runOnIdle {
             assertEquals(2.dp, requireNotNull(sentBorder).width)
             assertEquals(2.dp, requireNotNull(receivedBorder).width)
@@ -94,7 +83,6 @@ class MessageBubbleAmoledStyleTest {
         }
     }
 
-    /** AMOLED keeps a black fill while applying each saved colour to the complete bubble border. */
     @Test
     fun amoledCustomColorPaintsTheBubbleBorder() {
         val sentCustomArgb = 0xFF336699L
@@ -105,43 +93,28 @@ class MessageBubbleAmoledStyleTest {
         var borderOverrideArgb: Long? = null
         var sentBorder: BorderStroke? = null
         var receivedBorder: BorderStroke? = null
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val presentation =
-                    messageBubblePresentation(
-                        deleted = false,
-                        mine = true,
-                        customArgb = sentCustomArgb,
-                    )
-                val expectedContent =
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                        .toArgb()
-                        .toLong() and 0xFFFFFFFFL
-                val sent =
-                    messageBubbleBorder(
-                        highlighted = false,
-                        mine = true,
-                        customBorderArgb = presentation.borderOverrideArgb,
-                    )
-                val received =
-                    messageBubbleBorder(
-                        highlighted = false,
-                        mine = false,
-                        customBorderArgb = receivedCustomArgb,
-                    )
-
-                SideEffect {
-                    backgroundArgb = presentation.backgroundArgb
-                    contentArgb = presentation.contentArgb
-                    expectedContentArgb = expectedContent
-                    borderOverrideArgb = presentation.borderOverrideArgb
-                    sentBorder = sent
-                    receivedBorder = received
-                }
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            val presentation = messageBubblePresentation(deleted = false, mine = true, customArgb = sentCustomArgb)
+            val expectedContent =
+                MaterialTheme.colorScheme.onSurfaceVariant
+                    .toArgb()
+                    .toLong() and 0xFFFFFFFFL
+            val sent =
+                messageBubbleBorder(
+                    highlighted = false,
+                    mine = true,
+                    customBorderArgb = presentation.borderOverrideArgb,
+                )
+            val received = messageBubbleBorder(highlighted = false, mine = false, customBorderArgb = receivedCustomArgb)
+            SideEffect {
+                backgroundArgb = presentation.backgroundArgb
+                contentArgb = presentation.contentArgb
+                expectedContentArgb = expectedContent
+                borderOverrideArgb = presentation.borderOverrideArgb
+                sentBorder = sent
+                receivedBorder = received
             }
         }
-
         composeRule.runOnIdle {
             assertEquals(OPAQUE_BLACK_ARGB, backgroundArgb)
             assertEquals(expectedContentArgb, contentArgb)
@@ -153,45 +126,37 @@ class MessageBubbleAmoledStyleTest {
         }
     }
 
-    /** A received self-mention replaces the custom AMOLED outline instead of adding an interior rail. */
     @Test
     fun amoledSelfMentionAccentOverridesCustomOutline() {
         val customArgb = 0xFF336699L
         val mentionArgb = 0xFFFFCC00L
         var border: BorderStroke? = null
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val resolved =
-                    messageBubbleBorder(
-                        highlighted = false,
-                        mine = false,
-                        customBorderArgb = customArgb,
-                        mentionAccentArgb = mentionArgb,
-                    )
-                SideEffect { border = resolved }
-            }
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            val resolved =
+                messageBubbleBorder(
+                    highlighted = false,
+                    mine = false,
+                    customBorderArgb = customArgb,
+                    mentionAccentArgb = mentionArgb,
+                )
+            SideEffect { border = resolved }
         }
-
         composeRule.runOnIdle {
             assertEquals(2.dp, requireNotNull(border).width)
             assertEquals(Color(mentionArgb), borderColor(border))
         }
     }
 
-    /** Highlight uses the semantic theme role, regardless of stored custom colours. */
     @Test
     fun highlightedAmoledBubbleUsesTheThemeHighlight() {
         var highlightedBorder: BorderStroke? = null
         var expectedHighlight = Color.Unspecified
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val border = messageBubbleBorder(highlighted = true, mine = false)
-                val highlight = MaterialTheme.colorScheme.tertiary
-                SideEffect {
-                    highlightedBorder = border
-                    expectedHighlight = highlight
-                }
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            val border = messageBubbleBorder(highlighted = true, mine = false)
+            val highlight = MaterialTheme.colorScheme.tertiary
+            SideEffect {
+                highlightedBorder = border
+                expectedHighlight = highlight
             }
         }
         composeRule.runOnIdle {
@@ -200,7 +165,6 @@ class MessageBubbleAmoledStyleTest {
         }
     }
 
-    /** Standard dark bubble chrome uses paired prototype foregrounds. */
     @Test
     fun standardDarkBubbleChromeUsesPairedPrototypeForegrounds() {
         var sentBorder: BorderStroke? = BorderStroke(2.dp, Color.Red)
@@ -209,27 +173,22 @@ class MessageBubbleAmoledStyleTest {
         var receivedTimestamp = Color.Unspecified
         var expectedSentTimestamp = Color.Unspecified
         var expectedReceivedTimestamp = Color.Unspecified
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = false) {
-                val sent = messageBubbleBorder(highlighted = false, mine = true)
-                val received = messageBubbleBorder(highlighted = false, mine = false)
-                val sentTime = messageBubbleTimestampColor(mine = true, deleted = false)
-                val receivedTime = messageBubbleTimestampColor(mine = false, deleted = false)
-                val sentExpected = MaterialTheme.colorScheme.onPrimary
-                val receivedExpected = MaterialTheme.colorScheme.onSurface
-
-                SideEffect {
-                    sentBorder = sent
-                    receivedBorder = received
-                    sentTimestamp = sentTime
-                    receivedTimestamp = receivedTime
-                    expectedSentTimestamp = sentExpected
-                    expectedReceivedTimestamp = receivedExpected
-                }
+        composeRule.setThemed(darkTheme = true, amoled = false) {
+            val sent = messageBubbleBorder(highlighted = false, mine = true)
+            val received = messageBubbleBorder(highlighted = false, mine = false)
+            val sentTime = messageBubbleTimestampColor(mine = true, deleted = false)
+            val receivedTime = messageBubbleTimestampColor(mine = false, deleted = false)
+            val sentExpected = MaterialTheme.colorScheme.onPrimary
+            val receivedExpected = MaterialTheme.colorScheme.onSurface
+            SideEffect {
+                sentBorder = sent
+                receivedBorder = received
+                sentTimestamp = sentTime
+                receivedTimestamp = receivedTime
+                expectedSentTimestamp = sentExpected
+                expectedReceivedTimestamp = receivedExpected
             }
         }
-
         composeRule.runOnIdle {
             assertNull(sentBorder)
             assertNull(receivedBorder)
@@ -238,7 +197,6 @@ class MessageBubbleAmoledStyleTest {
         }
     }
 
-    /** Message bubble fill color preserves theme and semantic precedence. */
     @Test
     fun messageBubbleFillColorPreservesThemeAndSemanticPrecedence() {
         val customArgb = 0xFF336699L
@@ -250,7 +208,6 @@ class MessageBubbleAmoledStyleTest {
         var customContentArgb = 0L
         var amoledMine = Color.Unspecified
         var amoledDeleted = Color.Unspecified
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 val actual = messageBubbleFillColor(deleted = false, mine = true)
@@ -263,12 +220,7 @@ class MessageBubbleAmoledStyleTest {
             WhiteNoiseTheme(darkTheme = true, amoled = false) {
                 val actual = messageBubbleFillColor(deleted = false, mine = false)
                 val expected = MaterialTheme.colorScheme.surfaceContainerHigh
-                val custom =
-                    messageBubblePresentation(
-                        deleted = false,
-                        mine = true,
-                        customArgb = customArgb,
-                    )
+                val custom = messageBubblePresentation(deleted = false, mine = true, customArgb = customArgb)
                 SideEffect {
                     darkReceived = actual
                     darkReceivedExpected = expected
@@ -285,7 +237,6 @@ class MessageBubbleAmoledStyleTest {
                 }
             }
         }
-
         composeRule.runOnIdle {
             assertEquals(lightMineExpected, lightMine)
             assertEquals(darkReceivedExpected, darkReceived)
@@ -301,15 +252,11 @@ class MessageBubbleAmoledStyleTest {
         var tint = Color.Unspecified
         var surface = Color.Unspecified
         var primary = Color.Unspecified
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                tint = messageBubbleSelectionRowTint(selected = true)
-                surface = MaterialTheme.colorScheme.surface
-                primary = MaterialTheme.colorScheme.primary
-            }
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            tint = messageBubbleSelectionRowTint(selected = true)
+            surface = MaterialTheme.colorScheme.surface
+            primary = MaterialTheme.colorScheme.primary
         }
-
         composeRule.runOnIdle {
             assertNotEquals(Color.Transparent, tint)
             assertNotEquals(surface, tint)
@@ -317,14 +264,12 @@ class MessageBubbleAmoledStyleTest {
         }
     }
 
-    /** Standard themes use readable selection tint behind content. */
     @Test
     fun standardThemesUseReadableSelectionTintBehindContent() {
         var lightTint = Color.Unspecified
         var darkTint = Color.Unspecified
         var lightPrimary = Color.Unspecified
         var darkPrimary = Color.Unspecified
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 lightTint = messageBubbleSelectionRowTint(selected = true)
@@ -335,7 +280,6 @@ class MessageBubbleAmoledStyleTest {
                 darkPrimary = MaterialTheme.colorScheme.primary
             }
         }
-
         composeRule.runOnIdle {
             assertEquals(lightPrimary.copy(alpha = 0.24f), lightTint)
             assertEquals(darkPrimary.copy(alpha = 0.24f), darkTint)
@@ -344,7 +288,6 @@ class MessageBubbleAmoledStyleTest {
         }
     }
 
-    /** Action accent does not recolor default bubbles or override saved bubble colors. */
     @Test
     fun actionAccentDoesNotRecolorDefaultBubblesOrOverrideSavedBubbleColors() {
         val actionArgb = 0xFF217A44L

@@ -28,30 +28,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.asTestInviteResult
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.chatRow
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -72,41 +68,27 @@ import kotlin.coroutines.Continuation
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ProfileAddToGroupsFlowTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    /** Add to groups and back reuse one modal host. */
-    @Test
-    fun addToGroupsAndBackReuseOneModalHost() {
+    @Test fun addToGroupsAndBackReuseOneModalHost() {
         renderProfile()
         val hostDialog = latestComponentDialog()
-
-        composeRule
-            .onNodeWithText(app.getString(R.string.person_add_to_group))
-            .performScrollTo()
-            .performClick()
+        composeRule.onNodeWithText(app.getString(R.string.person_add_to_group)).performScrollTo().performClick()
         finishContentTransition()
-
         assertSame(hostDialog, latestComponentDialog())
         composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertExists()
-
-        composeRule.runOnUiThread {
-            hostDialog.onBackPressedDispatcher.onBackPressed()
-        }
+        composeRule.runOnUiThread { hostDialog.onBackPressedDispatcher.onBackPressed() }
         finishContentTransition()
-
         assertSame(hostDialog, latestComponentDialog())
         composeRule.onNodeWithTag(PROFILE_SHEET_CONTENT_TAG).assertExists()
         composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
     }
 
-    /** Without a shared group the profile has no Groups in common row, and Add to group opens from the profile. */
-    @Test
-    fun profileWithoutSharedGroupsOffersAddWithoutAnEmptyGroupsRow() {
+    @Test fun profileWithoutSharedGroupsOffersAddWithoutAnEmptyGroupsRow() {
         renderProfile()
         composeRule.onNodeWithText(app.getString(R.string.person_groups_in_common)).assertDoesNotExist()
         composeRule
@@ -119,19 +101,66 @@ class ProfileAddToGroupsFlowTest {
     }
 
     /** Shows loading while group eligibility is unresolved rather than declaring an empty result. */
-    @Test
-    fun unresolvedGroupsShowLoadingInsteadOfTerminalEmptyCopy() {
+    @Test fun unresolvedGroupsShowLoadingInsteadOfTerminalEmptyCopy() {
         val appState = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
+        composeRule.setUiOtherContent {
+            ProfileAddToGroupsContent(
+                appState = appState,
+                target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                state =
+                    ProfileGroupPickerState(
+                        groups = emptyList(),
+                        pendingGroupIds = setOf("pending"),
+                        loadState = ProfileGroupPickerLoadState.LOADING,
+                    ),
+                busy = false,
+                onClose = {},
+                onRetry = {},
+                onAdd = {},
+            )
+        }
+        composeRule.onNodeWithText(app.getString(R.string.profile_addable_groups_loading)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.profile_no_addable_groups)).assertDoesNotExist()
+    }
+
+    /** Offers Retry when checking eligible shared groups fails. */
+    @Test fun failedGroupCheckShowsRetryAction() {
+        val appState = testAppState()
+        var retryCount = 0
+        composeRule.setUiOtherContent {
+            ProfileAddToGroupsContent(
+                appState = appState,
+                target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                state =
+                    ProfileGroupPickerState(
+                        groups = emptyList(),
+                        pendingGroupIds = setOf("failed"),
+                        loadState = ProfileGroupPickerLoadState.FAILED,
+                    ),
+                busy = false,
+                onClose = {},
+                onRetry = { retryCount += 1 },
+                onAdd = {},
+            )
+        }
+        composeRule.onNodeWithText(app.getString(R.string.profile_addable_groups_failed)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.retry)).performClick()
+        composeRule.runOnIdle { assertEquals(1, retryCount) }
+    }
+
+    /** Captures eligible group choices with their ready confirmation action. */
+    @Test fun addToGroupsPickerReadyStateScreenshot() {
+        val appState = testAppState()
+        composeRule.setUiOtherContent(darkTheme = true) {
+            Surface {
                 ProfileAddToGroupsContent(
                     appState = appState,
                     target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
                     state =
                         ProfileGroupPickerState(
-                            groups = emptyList(),
-                            pendingGroupIds = setOf("pending"),
-                            loadState = ProfileGroupPickerLoadState.LOADING,
+                            groups = listOf(groupItem("friends", "Friends"), groupItem("work", "Work")),
+                            pendingGroupIds = emptySet(),
+                            loadState = ProfileGroupPickerLoadState.READY,
                         ),
                     busy = false,
                     onClose = {},
@@ -140,72 +169,10 @@ class ProfileAddToGroupsFlowTest {
                 )
             }
         }
-
-        composeRule.onNodeWithText(app.getString(R.string.profile_addable_groups_loading)).assertExists()
-        composeRule.onNodeWithText(app.getString(R.string.profile_no_addable_groups)).assertDoesNotExist()
-    }
-
-    /** Offers Retry when checking eligible shared groups fails. */
-    @Test
-    fun failedGroupCheckShowsRetryAction() {
-        val appState = testAppState()
-        var retryCount = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileAddToGroupsContent(
-                    appState = appState,
-                    target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
-                    state =
-                        ProfileGroupPickerState(
-                            groups = emptyList(),
-                            pendingGroupIds = setOf("failed"),
-                            loadState = ProfileGroupPickerLoadState.FAILED,
-                        ),
-                    busy = false,
-                    onClose = {},
-                    onRetry = { retryCount += 1 },
-                    onAdd = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText(app.getString(R.string.profile_addable_groups_failed)).assertExists()
-        composeRule.onNodeWithText(app.getString(R.string.retry)).performClick()
-        composeRule.runOnIdle { assertEquals(1, retryCount) }
-    }
-
-    /** Captures eligible group choices with their ready confirmation action. */
-    @Test
-    fun addToGroupsPickerReadyStateScreenshot() {
-        val appState = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface {
-                    ProfileAddToGroupsContent(
-                        appState = appState,
-                        target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
-                        state =
-                            ProfileGroupPickerState(
-                                groups = listOf(groupItem("friends", "Friends"), groupItem("work", "Work")),
-                                pendingGroupIds = emptySet(),
-                                loadState = ProfileGroupPickerLoadState.READY,
-                            ),
-                        busy = false,
-                        onClose = {},
-                        onRetry = {},
-                        onAdd = {},
-                    )
-                }
-            }
-        }
-
         composeRule.onNodeWithText("Friends").performClick()
-        composeRule
-            .onRoot()
-            .captureRoboImage("src/test/snapshots/profile_add_to_groups_ready_dark.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_add_to_groups_ready_dark.png")
     }
 
-    /** Returns the chosen shared group from the Make-admin picker. */
     @Test
     @OptIn(ExperimentalMaterial3Api::class)
     fun makeAdminPickerReturnsTheSelectedSharedGroup() {
@@ -236,15 +203,11 @@ class ProfileAddToGroupsFlowTest {
                 }
             }
         }
-
         composeRule.onNodeWithText("Friends").performClick()
-        composeRule
-            .onRoot()
-            .captureRoboImage("src/test/snapshots/profile_make_admin_ready_dark.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_make_admin_ready_dark.png")
         composeRule.onNode(hasText(app.getString(R.string.make_admin)) and hasClickAction()).performClick()
         composeRule.runOnIdle { assertEquals(null, promotedGroupId) }
         composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("group.members.review.destination").assertIsDisplayed()
         composeRule
             .onNodeWithTag("group.members.review.dialog")
@@ -254,12 +217,10 @@ class ProfileAddToGroupsFlowTest {
     }
 
     /** A failed invitation returns to its picker and opens a fresh, cancellable review. */
-    @Test
-    fun inviteFailureCanReopenCancelAndRetryFreshReview() = failedMutationCanReopenReview(promoting = false)
+    @Test fun inviteFailureCanReopenCancelAndRetryFreshReview() = failedMutationCanReopenReview(promoting = false)
 
     /** A failed cross-group promotion does not retain a consumed review ticket. */
-    @Test
-    fun promotionFailureCanReopenCancelAndRetryFreshReview() = failedMutationCanReopenReview(promoting = true)
+    @Test fun promotionFailureCanReopenCancelAndRetryFreshReview() = failedMutationCanReopenReview(promoting = true)
 
     private fun failedMutationCanReopenReview(promoting: Boolean) {
         val appState = testAppState()
@@ -272,43 +233,40 @@ class ProfileAddToGroupsFlowTest {
                 pendingGroupIds = emptySet(),
                 loadState = ProfileGroupPickerLoadState.READY,
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (promoting) {
-                    ProfileMakeAdminContent(
-                        appState,
-                        "Alice",
-                        target,
-                        picker,
-                        busy.value,
-                        {},
-                        {},
-                        onPromote = {
-                            submissions++
-                            busy.value = true
-                        },
-                    )
-                } else {
-                    ProfileAddToGroupsContent(
-                        appState,
-                        target,
-                        picker,
-                        busy.value,
-                        {},
-                        {},
-                        onAdd = {
-                            submissions++
-                            busy.value = true
-                        },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (promoting) {
+                ProfileMakeAdminContent(
+                    appState,
+                    "Alice",
+                    target,
+                    picker,
+                    busy.value,
+                    {},
+                    {},
+                    onPromote = {
+                        submissions++
+                        busy.value = true
+                    },
+                )
+            } else {
+                ProfileAddToGroupsContent(
+                    appState,
+                    target,
+                    picker,
+                    busy.value,
+                    {},
+                    {},
+                    onAdd = {
+                        submissions++
+                        busy.value = true
+                    },
+                )
             }
         }
         composeRule.onNodeWithText("Friends").performClick()
         val action = app.getString(if (promoting) R.string.make_admin else R.string.profile_add_to_groups_confirm_label)
         composeRule.onNode(hasText(action) and hasClickAction()).performClick()
         composeRule.onNodeWithTag("selected_members_confirm").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         assertEquals(1, submissions)
         // The native operation failed without changing the selected group; the caller releases busy.
@@ -322,26 +280,23 @@ class ProfileAddToGroupsFlowTest {
     }
 
     /** Keeps the bottom action fixed while scrolling to the last eligible group. */
-    @Test
-    fun overflowingListKeepsActionAtBottomAndLastGroupReachable() {
+    @Test fun overflowingListKeepsActionAtBottomAndLastGroupReachable() {
         val state = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileAddToGroupsScreen(
-                    appState = state,
-                    target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
-                    state =
-                        ProfileGroupPickerState(
-                            groups = (1..30).map { groupItem("group-$it", "Group $it") },
-                            pendingGroupIds = emptySet(),
-                            loadState = ProfileGroupPickerLoadState.READY,
-                        ),
-                    busy = false,
-                    onClose = {},
-                    onRetry = {},
-                    onAdd = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileAddToGroupsScreen(
+                appState = state,
+                target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                state =
+                    ProfileGroupPickerState(
+                        groups = (1..30).map { groupItem("group-$it", "Group $it") },
+                        pendingGroupIds = emptySet(),
+                        loadState = ProfileGroupPickerLoadState.READY,
+                    ),
+                busy = false,
+                onClose = {},
+                onRetry = {},
+                onAdd = {},
+            )
         }
         val action = composeRule.onNodeWithTag("profile.add_groups.action")
         val initial = action.fetchSemanticsNode().boundsInRoot
@@ -353,27 +308,24 @@ class ProfileAddToGroupsFlowTest {
     }
 
     /** Reserves keyboard space once for the full-screen Add-to-groups route. */
-    @Test
-    fun fullRouteConsumesKeyboardSpaceOnce() {
+    @Test fun fullRouteConsumesKeyboardSpaceOnce() {
         val state = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileAddToGroupsScreen(
-                    appState = state,
-                    target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
-                    state =
-                        ProfileGroupPickerState(
-                            groups = (1..30).map { groupItem("group-$it", "Group $it") },
-                            pendingGroupIds = emptySet(),
-                            loadState = ProfileGroupPickerLoadState.READY,
-                        ),
-                    busy = false,
-                    onClose = {},
-                    onRetry = {},
-                    onAdd = {},
-                    keyboardInsets = WindowInsets(bottom = 210.dp),
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileAddToGroupsScreen(
+                appState = state,
+                target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                state =
+                    ProfileGroupPickerState(
+                        groups = (1..30).map { groupItem("group-$it", "Group $it") },
+                        pendingGroupIds = emptySet(),
+                        loadState = ProfileGroupPickerLoadState.READY,
+                    ),
+                busy = false,
+                onClose = {},
+                onRetry = {},
+                onAdd = {},
+                keyboardInsets = WindowInsets(bottom = 210.dp),
+            )
         }
         val action = composeRule.onNodeWithTag("profile.add_groups.action")
         action.assertIsDisplayed()
@@ -385,59 +337,51 @@ class ProfileAddToGroupsFlowTest {
     }
 
     /** Clears selected groups and open confirmation when the profile recipient changes. */
-    @Test
-    fun changingRecipientClearsSelectionAndOpenReview() {
+    @Test fun changingRecipientClearsSelectionAndOpenReview() {
         val state = testAppState()
         val recipient = mutableStateOf(RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileAddToGroupsScreen(
-                    appState = state,
-                    target = recipient.value,
-                    state =
-                        ProfileGroupPickerState(
-                            listOf(groupItem("garden", "Garden club")),
-                            emptySet(),
-                            ProfileGroupPickerLoadState.READY,
-                        ),
-                    busy = false,
-                    onClose = {},
-                    onRetry = {},
-                    onAdd = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileAddToGroupsScreen(
+                appState = state,
+                target = recipient.value,
+                state =
+                    ProfileGroupPickerState(
+                        listOf(groupItem("garden", "Garden club")),
+                        emptySet(),
+                        ProfileGroupPickerLoadState.READY,
+                    ),
+                busy = false,
+                onClose = {},
+                onRetry = {},
+                onAdd = {},
+            )
         }
         composeRule.onNodeWithText("Garden club").performClick()
         composeRule.onNodeWithTag("profile.add_groups.action").performClick()
         composeRule.onNodeWithTag("group.members.review.dialog").assertExists()
-        composeRule.runOnIdle {
-            recipient.value = RecipientSearch.Candidate("c".repeat(64), "Bob", "npub1bob")
-        }
+        composeRule.runOnIdle { recipient.value = RecipientSearch.Candidate("c".repeat(64), "Bob", "npub1bob") }
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("profile.add_groups.action").assertIsNotEnabled()
     }
 
     /** Checks that the production screen keeps its list bounded and its action reachable. */
-    @Test
-    fun screenCallerRetainsBoundedListAndReachableAction() {
+    @Test fun screenCallerRetainsBoundedListAndReachableAction() {
         val state = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileAddToGroupsScreen(
-                    appState = state,
-                    target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
-                    state =
-                        ProfileGroupPickerState(
-                            groups = (1..30).map { groupItem("group-$it", "Group $it") },
-                            pendingGroupIds = emptySet(),
-                            loadState = ProfileGroupPickerLoadState.READY,
-                        ),
-                    busy = false,
-                    onClose = {},
-                    onRetry = {},
-                    onAdd = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileAddToGroupsScreen(
+                appState = state,
+                target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                state =
+                    ProfileGroupPickerState(
+                        groups = (1..30).map { groupItem("group-$it", "Group $it") },
+                        pendingGroupIds = emptySet(),
+                        loadState = ProfileGroupPickerLoadState.READY,
+                    ),
+                busy = false,
+                onClose = {},
+                onRetry = {},
+                onAdd = {},
+            )
         }
         composeRule.onNodeWithTag("profile.add_groups.action").assertIsDisplayed()
         composeRule.onNodeWithTag("profile.add_groups.list").performScrollToNode(hasText("Group 30"))
@@ -446,8 +390,7 @@ class ProfileAddToGroupsFlowTest {
     }
 
     /** Both dismissal controls return the nested picker to its captured Groups parent. */
-    @Test
-    fun nestedPickerBackAndCloseReturnToGroups() {
+    @Test fun nestedPickerBackAndCloseReturnToGroups() {
         renderProfile(groupsInCommon = true)
         val host = latestComponentDialog()
         openNestedPicker()
@@ -456,7 +399,6 @@ class ProfileAddToGroupsFlowTest {
         composeRule.onNodeWithTag("groups_in_common.list").assertExists()
         composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
         assertSame(host, latestComponentDialog())
-
         composeRule.onNodeWithText(app.getString(R.string.person_add_to_group)).performClick()
         finishContentTransition()
         composeRule.onNodeWithText(app.getString(R.string.close)).performClick()
@@ -486,7 +428,7 @@ class ProfileAddToGroupsFlowTest {
         val state =
             WhiteNoiseAppState(
                 context = app,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { ref -> if (ref == TARGET_NPROFILE) TARGET_HEX else null },
                 accounts = listOf(activeAccount()),
                 activeAccountRef = ACTIVE_ACCOUNT_REF,
@@ -555,94 +497,42 @@ class ProfileAddToGroupsFlowTest {
         groupsInCommon: Boolean = false,
     ) {
         appState.presentProfile(TARGET_NPROFILE, groupsInCommon = groupsInCommon)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileGroupForegroundCoordinator(
-                    appState = appState,
-                    conversationController = null,
-                    profileGroupForegroundState = ProfileGroupForegroundState(),
-                    secureWindowEnabled = null,
-                    profileSecurePolicy = SecureFlagPolicy.Inherit,
-                    onOpenConversation = { _, _ -> },
-                    onDismissProfile = appState::clearPresentedProfile,
-                    onClosePicker = {},
-                ) {
-                    Text("Chat list shell")
-                }
-            }
+        composeRule.setUiOtherContent {
+            ProfileGroupForegroundCoordinator(
+                appState = appState,
+                conversationController = null,
+                profileGroupForegroundState = ProfileGroupForegroundState(),
+                secureWindowEnabled = null,
+                profileSecurePolicy = SecureFlagPolicy.Inherit,
+                onOpenConversation = { _, _ -> },
+                onDismissProfile = appState::clearPresentedProfile,
+                onClosePicker = {},
+            ) { Text("Chat list shell") }
         }
         composeRule.waitForIdle()
     }
 
     private fun testAppState() =
-        WhiteNoiseAppState(
-            context = app,
-            draftStore = DraftStore(EmptyDraftPersistence()),
-            accountIdHexResolver = { reference -> reference.takeIf { it == TARGET_NPROFILE }?.let { TARGET_HEX } },
+        UiOtherFixtures.appState(
+            app,
+            ACTIVE_ACCOUNT_REF,
             accounts = listOf(activeAccount()),
-            activeAccountRef = ACTIVE_ACCOUNT_REF,
+            accountIdHexResolver = { reference -> reference.takeIf { it == TARGET_NPROFILE }?.let { TARGET_HEX } },
         )
 
     /** Builds the running local-signing active account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACTIVE_ACCOUNT_REF,
-            accountIdHex = ACTIVE_ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACTIVE_ACCOUNT_REF, ACTIVE_ACCOUNT_HEX)
 
     private fun groupItem(
         groupIdHex: String,
         name: String,
     ) = ChatListItem(
         group =
-            AppGroupRecordFfi(
-                selfMembership = SelfMembershipFfi.MEMBER,
-                groupIdHex = groupIdHex,
-                protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-                profilePresent = false,
-                endpoint = "endpoint",
+            UiOtherFixtures.groupRecord(groupIdHex, "nostr-$groupIdHex").copy(
                 name = name,
-                description = "",
                 admins = listOf(ACTIVE_ACCOUNT_HEX),
                 relays = listOf("wss://relay.example"),
-                nostrGroupIdHex = "nostr-$groupIdHex",
-                avatarUrl = null,
-                avatarDim = null,
-                avatarThumbhash = null,
-                imageHashHex = null,
-                encryptedMedia =
-                    AppGroupEncryptedMediaComponentFfi(
-                        componentId = 0x8008u,
-                        component = "marmot.group.encrypted-media.v1",
-                        required = true,
-                        version = EncryptedMediaVersionFfi.V1,
-                        mediaFormat = "encrypted-media-v1",
-                        allowedLocatorKinds = listOf("blossom-v1"),
-                        defaultBlobEndpoints =
-                            listOf(
-                                AppBlobEndpointFfi(
-                                    locatorKind = "blossom-v1",
-                                    baseUrl = "https://blossom.primal.net",
-                                ),
-                            ),
-                    ),
-                archived = false,
-                pendingConfirmation = false,
-                unrecoverable = false,
-                welcomerAccountIdHex = null,
-                viaWelcomeMessageIdHex = null,
-                disappearingMessageSecs = 0uL,
-                leaveRequestPending = false,
-                leaveRequestedAtMs = null,
-                leaveBlocked = false,
-                disbanding = false,
-                disbanded = false,
-                disbandRequest = null,
+                encryptedMedia = UiOtherFixtures.encryptedMedia("https://blossom.primal.net"),
             ),
         latest = null,
         otherMemberAccount = null,
@@ -660,15 +550,6 @@ class ProfileAddToGroupsFlowTest {
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-    }
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

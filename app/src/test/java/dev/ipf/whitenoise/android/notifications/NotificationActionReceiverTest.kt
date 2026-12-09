@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.audio.awaitCondition
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -98,21 +99,16 @@ class NotificationActionReceiverTest {
         assertEquals(1, failureFinishes.get())
     }
 
-    /**
-     * Waits in real wall-clock time: the orchestration runs on real Default
-     * threads, so a virtual-time `runTest` loop would burn its timeout budget
-     * instantly on a slow runner before those threads ever get scheduled.
-     */
+    /** The orchestration runs on real Default threads, so this waits for its finish callback. */
     private fun awaitFinishCount(
         description: String,
         finishes: java.util.concurrent.atomic.AtomicInteger,
     ) {
-        val deadline = System.currentTimeMillis() + 10_000L
-        while (finishes.get() != 1 && System.currentTimeMillis() < deadline) {
+        awaitCondition(description) {
             org.robolectric.Shadows
                 .shadowOf(android.os.Looper.getMainLooper())
                 .idle()
-            Thread.sleep(10L)
+            finishes.get() == 1
         }
         check(finishes.get() == 1) { description }
     }

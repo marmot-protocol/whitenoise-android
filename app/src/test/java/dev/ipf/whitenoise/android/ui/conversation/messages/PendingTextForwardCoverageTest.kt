@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageTagFfi
@@ -30,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.batchForwardPayloads
 import dev.ipf.whitenoise.android.ui.conversation.batchForwardSnapshotFor
 import dev.ipf.whitenoise.android.ui.conversation.batchSelectionActionAvailability
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -56,37 +56,30 @@ import org.robolectric.annotation.Config
 class PendingTextForwardCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** A pending text send offers Forward in its own action menu, and Forward opens the destination picker. */
     @Test
     fun pendingTextOffersForwardFromTheMessageMenu() {
         val robot = PendingBubbleRobot()
         robot.render()
-
         composeRule.onNodeWithText("Forward", substring = false).performClick()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
     }
 
-    /** The open picker keeps its text snapshot when the source send fails underneath it. */
     @Test
     fun theOpenPickerSurvivesTheSourceFailing() {
         val robot = PendingBubbleRobot()
         robot.render()
         composeRule.onNodeWithText("Forward", substring = false).performClick()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
-
         composeRule.runOnIdle { robot.item = robot.item.copy(status = MessageStatus.Failed) }
-
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
     }
 
-    /** A sent message whose edit is in flight is not a pending send, so its Forward stays blocked as before. */
     @Test
     fun aSentMessageWithAnEditInFlightIsNotAPendingSend() {
         val robot = PendingBubbleRobot()
         robot.item = robot.item.copy(statusFromEdit = true)
         assertFalse(robot.item.isPendingSend)
         robot.render()
-
         if (composeRule.onAllNodesWithText("Forward", substring = false).fetchSemanticsNodes().isNotEmpty()) {
             composeRule.onNodeWithText("Forward", substring = false).performClick()
         }
@@ -102,20 +95,17 @@ class PendingTextForwardCoverageTest {
         val committed = actionItem("m1", "first", pending = false)
         val pending = actionItem(TEMP_ID, "second", pending = true)
         val opened = batchForwardPayloads(listOf(committed, pending))
-
         val afterFailure = batchForwardSnapshotFor(opened, batchForwardPayloads(listOf(committed)))
         assertEquals(listOf("first", "second"), afterFailure?.texts())
         assertNull(batchForwardSnapshotFor(opened, emptyList()))
         assertNull(batchForwardSnapshotFor(null, opened))
     }
 
-    /** Pending text forwards exactly the accepted body, while pending media keeps its pending-attachment reason. */
     @Test
     fun pendingTextForwardsItsBodyAndPendingMediaStaysBlocked() {
         val text = MessageProjector.pendingForwardEligibility(record(TEMP_ID, "accepted body"), emptyList(), null, 1uL)
         val payload = (text as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Text
         assertEquals("accepted body", payload.text)
-
         val media =
             MessageProjector.pendingForwardEligibility(
                 record(TEMP_ID, "photo.jpg", tags = listOf(MessageTagFfi(listOf("_media_pending", "photo.jpg")))),
@@ -126,24 +116,19 @@ class PendingTextForwardCoverageTest {
         assertEquals(ForwardEligibility.Blocked(ForwardBlockedReason.PendingAttachment), media)
     }
 
-    /** An edited pending text forwards its latest edit, and a non-chat pending row stays unsupported. */
     @Test
     fun pendingForwardUsesTheLatestEditAndRejectsNonChatRows() {
-        val edited =
-            MessageProjector.pendingForwardEligibility(record(TEMP_ID, "first"), emptyList(), "edited", 1uL)
+        val edited = MessageProjector.pendingForwardEligibility(record(TEMP_ID, "first"), emptyList(), "edited", 1uL)
         assertEquals("edited", ((edited as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Text).text)
-
         val reaction =
             MessageProjector.pendingForwardEligibility(record(TEMP_ID, "+", kind = 7uL), emptyList(), null, 1uL)
         assertEquals(ForwardEligibility.Blocked(ForwardBlockedReason.Unsupported), reaction)
     }
 
-    /** A batch of committed and pending text forwards in order but offers no reply, info, save or delete. */
     @Test
     fun aBatchWithPendingTextForwardsInOrderAndOffersOnlyCopyAndForward() {
         val committed = actionItem("m1", "first", pending = false)
         val pending = actionItem(TEMP_ID, "second", pending = true)
-
         assertEquals(listOf("first", "second"), batchForwardPayloads(listOf(committed, pending)).texts())
         val availability = batchSelectionActionAvailability(listOf(pending), ComposerGate.COMPOSER)
         assertTrue(availability.canCopy)
@@ -155,7 +140,6 @@ class PendingTextForwardCoverageTest {
         assertTrue(batchSelectionActionAvailability(listOf(committed), ComposerGate.COMPOSER).canDelete)
     }
 
-    /** One pending media selection disables the whole batch forward instead of silently dropping it. */
     @Test
     fun pendingMediaInABatchDisablesForwardAtomically() {
         val pendingMedia =
@@ -170,15 +154,10 @@ class PendingTextForwardCoverageTest {
                 pendingSend = true,
             )
         val items = listOf(actionItem("m1", "first", pending = false), pendingMedia)
-
         assertTrue(batchForwardPayloads(items).isEmpty())
         assertFalse(batchSelectionActionAvailability(items, ComposerGate.COMPOSER).canForward)
     }
 
-    /**
-     * An accepted forward of a pending text carries only the body to each destination, never source identity, and the
-     * source later confirming, failing or reconciling cannot make it publish again.
-     */
     @Test
     fun anAcceptedPendingTextForwardPublishesOnlyItsBodyOnce() =
         runTest {
@@ -256,7 +235,6 @@ class PendingTextForwardCoverageTest {
             swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = true, media = false)
         var item by mutableStateOf(surface.item.copy(status = MessageStatus.Pending, projected = null))
 
-        /** Renders the bubble with its action menu open. */
         fun render() {
             composeRule.setContent {
                 SwipeTestBubbleHost(surface = surface.copy(item = item), isActionMenuOpen = true)
@@ -270,14 +248,12 @@ class PendingTextForwardCoverageTest {
         val EMPTY_DOCUMENT =
             MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
 
-        /** A chat record for [id] with [plaintext], as an optimistic send holds it. */
         fun record(
             id: String,
             plaintext: String,
             kind: ULong = 9uL,
             tags: List<MessageTagFfi> = emptyList(),
-        ) = AppMessageRecordFfi(
-            invalidated = false,
+        ) = appMessageRecord(
             messageIdHex = id,
             direction = "sent",
             groupIdHex = "source-group",
@@ -286,12 +262,6 @@ class PendingTextForwardCoverageTest {
             contentTokens = EMPTY_DOCUMENT,
             kind = kind,
             tags = tags,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
         /** A selected text row with its forward snapshot, marked pending when it is still being sent. */

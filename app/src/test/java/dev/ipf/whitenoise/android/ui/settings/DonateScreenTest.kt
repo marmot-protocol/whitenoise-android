@@ -35,8 +35,7 @@ class DonateScreenTest {
     private val openedUris = mutableListOf<String>()
 
     /** The single action opens the exact HTTPS donation page. */
-    @Test
-    fun donateOpensFoundationPage() {
+    @Test fun donateOpensFoundationPage() {
         show()
         composeRule.onNodeWithTag("donate.method_selector").assertDoesNotExist()
         composeRule.onNodeWithTag("donate.qr_surface").assertDoesNotExist()
@@ -51,8 +50,7 @@ class DonateScreenTest {
     }
 
     /** A missing browser reports failure, and retrying the same button can succeed. */
-    @Test
-    fun refusedHandoffKeepsScreenAndCanRetry() {
+    @Test fun refusedHandoffKeepsScreenAndCanRetry() {
         refuseUri = true
         show()
         composeRule.onNodeWithTag("donate.open").performClick()
@@ -69,8 +67,7 @@ class DonateScreenTest {
     }
 
     /** Back invokes the caller once. */
-    @Test
-    fun backReturnsOnce() {
+    @Test fun backReturnsOnce() {
         show()
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.runOnIdle { assertEquals(1, backCount) }
@@ -87,9 +84,7 @@ class DonateScreenTest {
                             openedUris.add(uri)
                         }
                     },
-            ) {
-                WhiteNoiseTheme(darkTheme = false) { DonateScreen(onBack = { backCount++ }) }
-            }
+            ) { WhiteNoiseTheme(darkTheme = false) { DonateScreen(onBack = { backCount++ }) } }
         }
     }
 }

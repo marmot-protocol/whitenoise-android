@@ -38,7 +38,6 @@ class GroupCreationRecoveryTest {
      */
     @Test fun incompleteLookupKeepsTheWholeSelectionForRetry() {
         val failure = groupCreationRecovery(MarmotKitException.DirectoryLookupIncomplete("3"), 1, members)
-
         assertNull(failure.recipient)
         assertNull(failure.removableRecipient(1, members, GroupCreationSession { true }, null))
         assertEquals(members.map { it.accountIdHex }, failure.submittedMembers)

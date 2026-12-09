@@ -36,10 +36,8 @@ import org.junit.Test
 
 class InviteFailurePresentationTest {
     /** An all-skipped report names everyone or no one, so an unnamed recipient is never left out of a named list. */
-    @Test
-    fun foundingFailureNamesEveryoneOrNoOne() {
+    @Test fun foundingFailureNamesEveryoneOrNoOne() {
         val report = allSkipped(MISSING_KEY_PACKAGE, MISSING_KEY_PACKAGE)
-
         assertEquals(
             AppText.Resource(R.string.error_no_group_members_selected),
             groupCreateSelectionFailureDetail(report, null),
@@ -55,8 +53,7 @@ class InviteFailurePresentationTest {
     }
 
     /** A skip reason every recipient shares keeps its own remedy; mixed reasons keep the chat setup guidance. */
-    @Test
-    fun allSkippedGuidanceFollowsTheSharedReason() {
+    @Test fun allSkippedGuidanceFollowsTheSharedReason() {
         val cases =
             listOf(
                 allSkipped(INCOMPLETE, INCOMPLETE) to R.string.error_no_group_members_selected_lookup_incomplete_for,
@@ -67,16 +64,12 @@ class InviteFailurePresentationTest {
                 allSkipped(INVALID_KEY_PACKAGE, MISSING_KEY_PACKAGE) to R.string.error_no_group_members_selected_for,
                 allSkipped(INCOMPLETE, MISSING_KEY_PACKAGE) to R.string.error_no_group_members_selected_for,
             )
-
         cases.forEach { (report, resource) ->
             assertEquals(
                 AppText.Resource(resource, listOf("Alice, Bob")),
                 groupCreateSelectionFailureDetail(report, null, ::named),
             )
-            assertEquals(
-                AppText.Resource(resource, listOf("Alice, Bob")),
-                inviteFailureDetail(report, ::named),
-            )
+            assertEquals(AppText.Resource(resource, listOf("Alice, Bob")), inviteFailureDetail(report, ::named))
         }
     }
 
@@ -92,11 +85,9 @@ class InviteFailurePresentationTest {
     private fun named(ref: String): String = ref.replaceFirstChar(Char::uppercaseChar)
 
     /** An incompatible chat key has a reason and action even without a known name. */
-    @Test
-    fun incompatibleRecipientShowsChatKeyGuidance() {
+    @Test fun incompatibleRecipientShowsChatKeyGuidance() {
         val outcome = MemberResolutionOutcomeFfi("alice", MemberResolutionStatusFfi.INCOMPATIBLE_KEY_PACKAGE, 0u)
         val failure = groupMemberSelectionFailure(listOf(outcome))
-
         assertEquals(
             AppText.Resource(R.string.error_incompatible_key_package_for, listOf("Alice")),
             startProfileChatFailureDetail(failure) { "Alice" },
@@ -110,13 +101,11 @@ class InviteFailurePresentationTest {
     }
 
     /** Blank names cannot make a partial commit appear to have added everyone. */
-    @Test
-    fun partialCommitCountsAllSkippedPeopleWhenSomeNamesAreBlank() {
+    @Test fun partialCommitCountsAllSkippedPeopleWhenSomeNamesAreBlank() {
         val selected = MemberResolutionOutcomeFfi("alice", MemberResolutionStatusFfi.SELECTED, 1u)
         val unavailable = MemberResolutionStatusFfi.MISSING_KEY_PACKAGE
         val outcomes = listOf(selected, MemberResolutionOutcomeFfi("bob", unavailable, 0u))
         val twoSkipped = outcomes + MemberResolutionOutcomeFfi("carol", unavailable, 0u)
-
         assertEquals(
             AppText.Resource(R.string.group_members_not_added_count, listOf(1)),
             outcomes.skippedGroupMembersDetail { " " },
@@ -129,17 +118,14 @@ class InviteFailurePresentationTest {
     }
 
     /** An explicit solo create can return a valid group ID without any recipient outcomes. */
-    @Test
-    fun emptySelectionCanCreateASoloGroup() {
+    @Test fun emptySelectionCanCreateASoloGroup() {
         val result = GroupCreationResultFfi("solo-group", emptyList())
-
         assertEquals("solo-group", result.requireCreatedGroupId())
         assertNull(result.memberOutcomes.skippedGroupMembersDetail { "" })
     }
 
     /** Every native single-recipient rejection keeps its typed recovery reason. */
-    @Test
-    fun singleRecipientOutcomesPreserveTypedFailures() {
+    @Test fun singleRecipientOutcomesPreserveTypedFailures() {
         val cases =
             mapOf(
                 MemberResolutionStatusFfi.MISSING_KEY_PACKAGE to MarmotKitException.MissingKeyPackage::class.java,
@@ -192,20 +178,16 @@ class InviteFailurePresentationTest {
     }
 
     /** A full disk asks the user to free space rather than blaming the recipient or offering a bare retry. */
-    @Test
-    fun aFullDiskAsksForSpaceInsteadOfTheGenericFailure() {
+    @Test fun aFullDiskAsksForSpaceInsteadOfTheGenericFailure() {
         val full = MarmotKitException.StorageFull("synthetic native reserve")
-
         assertEquals(AppText.Resource(R.string.error_storage_full), groupCreateFailureDetail(full) { "Alice" })
         assertEquals(AppText.Resource(R.string.error_storage_full), startProfileChatFailureDetail(full) { "Alice" })
     }
 
     /** A Welcome too large for every inbox relay says so instead of offering a retry that cannot succeed. */
-    @Test
-    fun anOversizedWelcomeSaysTheInvitationIsTooLarge() {
+    @Test fun anOversizedWelcomeSaysTheInvitationIsTooLarge() {
         val welcome = MarmotKitException.EventTooLarge(OversizedArtifactFfi.WELCOME, EventSizeClassFfi.FROM64_TO128_KIB)
         val commit = MarmotKitException.EventTooLarge(OversizedArtifactFfi.COMMIT, EventSizeClassFfi.FROM64_TO128_KIB)
-
         assertEquals(
             AppText.Resource(R.string.error_invite_welcome_too_large),
             groupCreateFailureDetail(welcome) { "Alice" },
@@ -221,10 +203,8 @@ class InviteFailurePresentationTest {
     }
 
     /** Obsolete-only KeyPackages ask the recipient to update, never to set up, and offer no install link. */
-    @Test
-    fun obsoleteOnlyKeyPackagesAskTheRecipientToUpdate() {
+    @Test fun obsoleteOnlyKeyPackagesAskTheRecipientToUpdate() {
         val obsolete = MarmotKitException.MissingKeyPackage("deadbeef", MissingKeyPackageReasonFfi.OBSOLETE_ONLY)
-
         assertEquals(
             AppText.Resource(R.string.error_obsolete_key_package_for, listOf("Alice")),
             startProfileChatFailureDetail(obsolete) { "Alice" },
@@ -243,10 +223,8 @@ class InviteFailurePresentationTest {
     }
 
     /** An incomplete directory lookup is a retryable problem for that recipient, never proof of missing setup. */
-    @Test
-    fun incompleteLookupIsRetryableNotMissingSetup() {
+    @Test fun incompleteLookupIsRetryableNotMissingSetup() {
         val incomplete = MarmotKitException.DirectoryLookupIncomplete("deadbeef")
-
         assertEquals(
             AppText.Resource(R.string.error_directory_lookup_incomplete_for, listOf("Alice")),
             startProfileChatFailureDetail(incomplete) { "Alice" },
@@ -264,19 +242,13 @@ class InviteFailurePresentationTest {
     }
 
     /** A confirmed missing KeyPackage reads as missing setup, not as a native error. */
-    @Test
-    fun startProfileChatFailureMapsMissingSetupToHumanCopy() {
+    @Test fun startProfileChatFailureMapsMissingSetupToHumanCopy() {
         val missing = MarmotKitException.MissingKeyPackage("deadbeef", MissingKeyPackageReasonFfi.NOT_FOUND)
-
         assertEquals(
-            AppText.Resource(
-                R.string.error_missing_key_package_for,
-                listOf("Alice"),
-            ),
+            AppText.Resource(R.string.error_missing_key_package_for, listOf("Alice")),
             startProfileChatFailureDetail(missing) { "Alice" },
         )
         assertFalse(groupCreateFailureCopyable(missing))
-
         val missingBlankAccount = MarmotKitException.MissingKeyPackage("  ", MissingKeyPackageReasonFfi.NOT_FOUND)
         assertEquals(
             AppText.Resource(R.string.error_missing_key_package),
@@ -285,10 +257,8 @@ class InviteFailurePresentationTest {
         assertFalse(groupCreateFailureCopyable(missingBlankAccount))
     }
 
-    @Test
-    fun startProfileChatDistinguishesInvalidRecipientFromUnusableKeyPackage() {
+    @Test fun startProfileChatDistinguishesInvalidRecipientFromUnusableKeyPackage() {
         val invalidIdentity = MarmotKitException.InvalidIdentity("bad npub")
-
         assertFalse(startProfileChatFailureIsMissingSetup(invalidIdentity))
         assertEquals(
             AppText.Resource(R.string.error_invalid_identity_reference),
@@ -299,7 +269,6 @@ class InviteFailurePresentationTest {
             AppText.Resource(R.string.error_invalid_identity_reference),
             groupCreateFailureDetail(invalidIdentity) { "ignored" },
         )
-
         val invalidKeyPackage = MarmotKitException.InvalidKeyPackageEvent("unsupported cipher suite")
         assertFalse(startProfileChatFailureIsMissingSetup(invalidKeyPackage))
         assertEquals(
@@ -313,8 +282,7 @@ class InviteFailurePresentationTest {
         assertFalse(groupCreateFailureCopyable(invalidKeyPackage))
     }
 
-    @Test
-    fun groupFailureNamesTheAffectedInboxRecipientAndNeverExposesNativeDetails() {
+    @Test fun groupFailureNamesTheAffectedInboxRecipientAndNeverExposesNativeDetails() {
         val missing = MarmotKitException.MissingMemberInboxRoute(" bob ")
         assertEquals(
             AppText.Resource(R.string.error_missing_member_inbox_for, listOf("Bob")),
@@ -334,10 +302,8 @@ class InviteFailurePresentationTest {
         )
     }
 
-    @Test
-    fun aHydrationPendingGroupReadsAsStillLoadingNotAsACreateFailure() {
+    @Test fun aHydrationPendingGroupReadsAsStillLoadingNotAsACreateFailure() {
         val pending = MarmotKitException.GroupHydrationPending("7c3bdc38")
-
         assertFalse(startProfileChatFailureIsMissingSetup(pending))
         assertEquals(
             AppText.Resource(R.string.toast_chat_still_loading),
@@ -350,8 +316,7 @@ class InviteFailurePresentationTest {
         assertFalse(groupCreateFailureCopyable(pending))
     }
 
-    @Test
-    fun startChatCreationAndReadFailuresUseTheSameFallback() {
+    @Test fun startChatCreationAndReadFailuresUseTheSameFallback() {
         val failures =
             listOf(
                 MarmotKitException.Publish("relay unreachable"),
@@ -366,8 +331,7 @@ class InviteFailurePresentationTest {
         }
     }
 
-    @Test
-    fun startProfileChatFailureDistinguishesTechnicalFailures() {
+    @Test fun startProfileChatFailureDistinguishesTechnicalFailures() {
         val publishFailure = MarmotKitException.Publish("relay unreachable")
         assertEquals(
             AppText.Resource(R.string.error_group_create_failed_retry),
@@ -388,10 +352,8 @@ class InviteFailurePresentationTest {
         assertTrue(groupCreateFailureCopyable(unexpectedFailure))
     }
 
-    @Test
-    fun startProfileChatFailureMapsNoActiveAccountToLocalizedCopy() {
+    @Test fun startProfileChatFailureMapsNoActiveAccountToLocalizedCopy() {
         val noActiveAccount = StartProfileChatNoActiveAccountException()
-
         assertEquals(
             AppText.Resource(R.string.toast_no_active_account),
             startProfileChatFailureDetail(noActiveAccount) { "ignored" },

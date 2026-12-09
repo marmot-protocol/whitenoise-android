@@ -16,31 +16,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The reactor card floats beside the tapped reactions over a dimmed chat, clear of the composer. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ReactionDetailsPopupScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Reactions on the newest message open the card upward, above the composer. */
@@ -48,8 +40,7 @@ class ReactionDetailsPopupScreenshotTest {
     fun newestMessageOpensAboveLight() = capture("reaction_details_popup_newest_light", dark = false, newest = true)
 
     /** The AMOLED card stays black with the long-press menu's outline. */
-    @Test
-    fun newestMessageOpensAboveAmoled() {
+    @Test fun newestMessageOpensAboveAmoled() {
         capture("reaction_details_popup_newest_amoled", dark = true, amoled = true, newest = true)
     }
 
@@ -153,17 +144,7 @@ class ReactionDetailsPopupScreenshotTest {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
             profileReader = { null },
             profileDisplayNameReader = { null },

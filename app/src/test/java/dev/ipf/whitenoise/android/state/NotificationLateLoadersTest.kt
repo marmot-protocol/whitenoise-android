@@ -14,11 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * #3635: the late refresh's loader wiring, run as AppState runs it. Every picture it may still supply loads through a
- * loader, never a raw URL, the chat row's peer is carried for the rewrite to record, and a loader starts nothing
- * behind the app lock.
- */
+/** #3635: late refresh pictures load through loaders, carry the row's peer, start nothing behind app lock. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationLateLoadersTest {
@@ -41,7 +37,6 @@ class NotificationLateLoadersTest {
                         suspend { picture }
                     },
                 )
-
             assertEquals(listOf(GROUP_URL to GROUP_DOMAIN, SENDER_URL to SENDER_DOMAIN), requested)
             assertSame(picture, sources.conversationLoader?.invoke())
             assertSame(picture, sources.senderLoader?.invoke())
@@ -62,7 +57,6 @@ class NotificationLateLoadersTest {
                     encryptedGroupLoader = { encrypted },
                     urlLoader = { _, _ -> error("no URL to load") },
                 )
-
             assertSame(encrypted, sources.conversationLoader)
         }
 
@@ -79,7 +73,6 @@ class NotificationLateLoadersTest {
                     encryptedGroupLoader = { error("a direct chat has no group picture") },
                     urlLoader = { _, _ -> error("no URL to load") },
                 )
-
             assertNull(sources.conversationLoader)
         }
 
@@ -96,14 +89,10 @@ class NotificationLateLoadersTest {
                     encryptedGroupLoader = { error("a shown picture decrypts nothing") },
                     urlLoader = { _, _ -> error("a shown picture is never fetched") },
                 )
-
             assertNull(sources.conversationLoader)
         }
 
-    /**
-     * The row's stored-picture loader and the peer whose private picture it shows are carried, and the peer alone is
-     * enough for a refresh, so the rewrite can record them.
-     */
+    /** The row's stored-picture loader and peer are carried; the peer alone is enough for a refresh. */
     @Test
     fun rowsStoredLoaderAndPeerAreCarried() =
         runBlocking {
@@ -126,7 +115,6 @@ class NotificationLateLoadersTest {
                     encryptedGroupLoader = { null },
                     urlLoader = { _, _ -> error("no URL to load") },
                 )
-
             assertSame(stored, withStored.storedConversationLoader)
             assertEquals(PEER, withStored.identityContact)
             assertFalse("no picture can change", peerOnly.mayUpdatePictures)
@@ -147,7 +135,6 @@ class NotificationLateLoadersTest {
                         encryptedGroupLoader = { error("a settled conversation picture decrypts nothing") },
                         urlLoader = { _, _ -> suspend { picture } },
                     )
-
                 assertNull(sources.storedConversationLoader)
                 assertNull(sources.identityContact)
                 assertSame(picture, sources.senderLoader?.invoke())
@@ -162,7 +149,6 @@ class NotificationLateLoadersTest {
                 lockCheckedPictureLoader(SENDER_URL, SENDER_DOMAIN, locked = { true }) { _, _ ->
                     error("nothing starts behind the lock")
                 }
-
             assertNull(loader())
         }
 
@@ -177,7 +163,6 @@ class NotificationLateLoadersTest {
                     picture
                 }
             assertNull(lockedMidLoad())
-
             locked = false
             val unlocked = lockCheckedPictureLoader(SENDER_URL, SENDER_DOMAIN, locked = { locked }) { _, _ -> picture }
             assertSame(picture, unlocked())

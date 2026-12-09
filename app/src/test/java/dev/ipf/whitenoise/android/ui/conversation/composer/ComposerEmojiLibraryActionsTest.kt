@@ -41,11 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The conversation emoji pane offers Browse sets and the emoji settings cog beside search (#3882).
- * Each opens its page through the conversation and leaves the draft alone; without an owner for the
- * active account's library the pane hides both.
- */
+/** The conversation emoji pane offers Browse sets and the emoji settings cog beside search (#3882). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -85,7 +81,6 @@ class ComposerEmojiLibraryActionsTest {
         assertEquals("the draft survives both actions", "draft", text.valueState.value.text)
     }
 
-    /** Without a library owner the pane shows neither action. */
     @Test
     fun paneHidesLibraryActionsWithoutAnOwner() {
         render(ComposerTextState(TextFieldValue()), onBrowse = null, onSettings = null)

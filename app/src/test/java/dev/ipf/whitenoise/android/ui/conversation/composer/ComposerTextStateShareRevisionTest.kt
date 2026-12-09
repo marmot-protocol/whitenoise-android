@@ -179,7 +179,6 @@ class ComposerTextStateShareRevisionTest {
         assertFalse("typing never re-arms a consumed collapse", state.collapsedBySend)
     }
 
-    /** Typing before the pill applies the collapse also releases it. */
     @Test
     fun typingBeforeTheCollapseIsAppliedReleasesIt() {
         val state = ComposerTextState(TextFieldValue("draft", TextRange(5)))

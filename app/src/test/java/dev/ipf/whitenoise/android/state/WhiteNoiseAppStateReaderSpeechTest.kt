@@ -5,7 +5,6 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
@@ -74,7 +73,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
             appState.ttsController.pause()
             assertTrue(appState.ttsController.state.value is TtsState.Paused)
             val spoken = engine.spoken.size
-
             assertTrue(appState.setActiveAccount("account-b"))
             assertTrue(appState.setActiveAccount("account-a"))
             appState.ttsController.resume()
@@ -83,7 +81,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
             assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
             assertFalse(appState.ownsCurrentAccountSpeech())
             assertEquals(spoken, engine.spoken.size)
-
             assertTrue(
                 appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Fresh private speech.")), Locale.US),
             )
@@ -120,12 +117,10 @@ class WhiteNoiseAppStateReaderSpeechTest {
         val entries = listOf(TtsSpeakableEntry("s", "Sender", "Private speech."))
         assertTrue(appState.speakAloudAutoRead("group-a", entries, Locale.US))
         val previous = appState.ttsController.state.value
-
         assertFalse(appState.speakAloud(emptyList(), Locale.US))
         assertEquals(previous, appState.ttsController.state.value)
         assertTrue(appState.ownsTtsAutoReadSession("group-a"))
         assertTrue(appState.ownsCurrentAccountSpeech())
-
         rejectSpeech = true
         appState.speakAloud(entries, Locale.US)
         assertTrue(rejectedSubmissions > 0)
@@ -143,9 +138,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
             assertTrue(appState.speakAloudAutoRead("group-a", entries, Locale.US))
             assertTrue(appState.ownsTtsAutoReadSession("group-a"))
             engine.languageStatus = TextToSpeech.LANG_MISSING_DATA
-
             assertFalse(appState.speakAloudPrepared(entries, Locale.US))
-
             assertTrue(appState.ttsController.state.value is TtsState.Idle)
             assertFalse(appState.ownsTtsAutoReadSession("group-a"))
             assertFalse(appState.ownsCurrentAccountSpeech())
@@ -274,7 +267,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
         appState.ttsController.attachEngine(FakeSessionEngine())
         assertTrue(appState.speakAloud(entries, Locale.US))
         assertTrue(appState.ownsCurrentAccountSpeech())
-
         val delegate = FakeSessionEngine()
         appState.ttsController.attachEngine(
             object : TtsSpeechEngine by delegate {
@@ -329,13 +321,11 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 requireNotNull(consent.pending).respond(true)
                 assertTrue(approved.await())
                 assertFalse(consent.needsAcknowledgment())
-
                 appState.setActiveAccount("account-b")
                 assertTrue(consent.needsAcknowledgment())
                 val prompted = async(start = CoroutineStart.UNDISPATCHED) { consent.confirm { true } }
                 requireNotNull(consent.pending).respond(false)
                 assertFalse(prompted.await())
-
                 appState.setActiveAccount("account-a")
                 assertTrue(consent.needsAcknowledgment())
             } finally {
@@ -356,14 +346,12 @@ class WhiteNoiseAppStateReaderSpeechTest {
             val consent = TtsPlaybackTrustConsent(appState.readAloud) { attachedHandle }
             try {
                 suspend fun startSpeech() = consent.confirm { true } && appState.speakAloud(entries, Locale.US)
-
                 val dismissed = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertTrue(engine.spoken.isEmpty())
                 requireNotNull(consent.pending).respond(false)
                 assertFalse(dismissed.await())
                 assertTrue(consent.needsAcknowledgment())
                 assertTrue(engine.spoken.isEmpty())
-
                 val cancelled = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 val cancelledRequest = requireNotNull(consent.pending)
                 consent.cancel()
@@ -372,7 +360,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertNull(consent.pending)
                 assertTrue(consent.needsAcknowledgment())
                 assertTrue(engine.spoken.isEmpty())
-
                 val detached = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 val detachedRequest = requireNotNull(consent.pending)
                 attachedHandle = null
@@ -382,7 +369,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 attachedHandle = handle
                 assertTrue(consent.needsAcknowledgment())
                 assertTrue(engine.spoken.isEmpty())
-
                 val accepted = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertTrue(engine.spoken.isEmpty())
                 requireNotNull(consent.pending).respond(true)
@@ -417,7 +403,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 if (!appState.confirmTtsPlaybackTrust(Locale.US) { true }) return false
                 return appState.speakAloud(entries, Locale.US)
             }
-
             try {
                 shadowOf(context.getSystemService(AudioManager::class.java))
                     .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
@@ -426,14 +411,12 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertFalse(appState.speakAloud(entries, Locale.US))
                 assertFalse(appState.speakAloudPrepared(entries, Locale.US))
                 assertEquals(0, original.utterances)
-
                 val accepted = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertEquals(0, original.utterances)
                 requireNotNull(appState.ttsPlaybackTrust.pending).respond(true)
                 assertTrue(accepted.await())
                 awaitUtterance(original)
                 assertFalse(appState.ttsEngineNeedsAcknowledgment())
-
                 val previousStops = original.stops
                 attach(replacement)
                 assertTrue(original.stops > previousStops)
@@ -444,8 +427,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertEquals(0, replacement.utterances)
                 requireNotNull(appState.ttsPlaybackTrust.pending).respond(false)
                 assertFalse(pending.await())
-                // A sentence handed off on another thread may not have reached the fake yet, so the refusal is also
-                // checked where text would enter: no queue was started for the replacement.
+                // A cross-thread handoff may lag, so also check no replacement queue started.
                 assertEquals(queueBeforeRefusal, appState.ttsController.playbackCallbackGeneration())
                 assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertEquals(0, replacement.utterances)
@@ -457,10 +439,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
             }
         }
 
-    /**
-     * An approved auto-read session cannot survive a provider connection swap: the swap stops the queue and
-     * revokes ownership, so the continuation (whose host also requires consent) has nothing left to speak.
-     */
+    /** A provider connection swap stops the auto-read queue and revokes ownership. */
     @Test
     fun autoReadRequiresConsentForLocalLabelAndStopsOnConnectionReplacement() =
         runBlocking {
@@ -491,7 +470,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertTrue(appState.speakAloudAutoRead("group-1", entries, Locale.US))
                 assertTrue(appState.ownsTtsAutoReadSession("group-1"))
                 awaitUtterance(original)
-
                 attach(replacement, verified = false)
                 val queueAfterSwap = appState.ttsController.playbackCallbackGeneration()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -596,7 +574,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
         appState.setConversationAutoReadOverride("group-a", TtsAutoReadOverride.ON)
         val policyIsCurrent = appState.captureTtsAutoReadPolicy("group-a")
         assertTrue(policyIsCurrent())
-
         appState.setConversationAutoReadOverride("group-a", TtsAutoReadOverride.OFF)
         assertFalse(policyIsCurrent())
         appState.setConversationAutoReadOverride("group-a", TtsAutoReadOverride.ON)
@@ -624,7 +601,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
         appState.ttsController.attachEngine(FakeSessionEngine())
         val accountIsCurrent = appState.captureTtsAccountOwner("account-a")
         assertTrue(accountIsCurrent())
-
         runBlocking {
             appState.setActiveAccount("account-b")
             assertFalse(accountIsCurrent())
@@ -655,34 +631,15 @@ class WhiteNoiseAppStateReaderSpeechTest {
             }
         return WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts =
                 accounts.map { (label, id) ->
-                    AccountSummaryFfi(
-                        label = label,
-                        accountIdHex = id,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    )
+                    stateBAccount(label, id)
                 },
             activeAccountRef = "account-a",
             preferences = preferences,
         )
-    }
-
-    private object DiscardedDrafts : DraftPersistence {
-        /** Fixture drafts are never retained outside the test's transient AppState. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Deliberately persists nothing, keeping protocol/draft ownership outside this fixture. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }
 

@@ -8,6 +8,7 @@ import android.content.pm.ServiceInfo
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -136,13 +137,13 @@ class TtsVoiceCatalogueTest {
         try {
             val read = threads.submit<TtsVoiceRead> { catalogue.read() }
             val connection = opened.get(5, TimeUnit.SECONDS)
-            assertTrue(connection.readStarted.await(5, TimeUnit.SECONDS))
+            connection.readStarted.awaitSignal()
 
             threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
             readGate.countDown()
 
             assertSame("a read in flight at release is void", TtsVoiceRead.Unreadable, read.get(5, TimeUnit.SECONDS))
-            assertTrue(connection.closed.await(5, TimeUnit.SECONDS))
+            connection.closed.awaitSignal()
         } finally {
             threads.shutdownNow()
         }
@@ -159,13 +160,13 @@ class TtsVoiceCatalogueTest {
         val bindGate = CountDownLatch(1)
         configure = {
             opening.countDown()
-            bindGate.await(5, TimeUnit.SECONDS)
+            bindGate.awaitSignal()
         }
         val catalogue = ConnectedTtsVoiceCatalogue(context, factory, "engine.a", fallbackEngines = { fallbackEngines })
         val threads = Executors.newFixedThreadPool(2)
         try {
             val read = threads.submit<TtsVoiceRead> { catalogue.read() }
-            assertTrue(opening.await(5, TimeUnit.SECONDS))
+            opening.awaitSignal()
 
             try {
                 threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
@@ -174,7 +175,7 @@ class TtsVoiceCatalogueTest {
             }
 
             assertSame("released mid-open, it lists nothing", TtsVoiceRead.Unreadable, read.get(5, TimeUnit.SECONDS))
-            assertTrue("the late connection is closed", connections.single().closed.await(5, TimeUnit.SECONDS))
+            connections.single().closed.awaitSignal("the late connection is closed")
             assertEquals(0, connections.single().reads)
         } finally {
             threads.shutdownNow()
@@ -252,7 +253,7 @@ class TtsVoiceCatalogueTest {
             val read = thread.submit<TtsVoiceRead> { catalogue.read() }
             val first = opened.get(5, TimeUnit.SECONDS)
             configure = {}
-            assertTrue(first.readStarted.await(5, TimeUnit.SECONDS))
+            first.readStarted.awaitSignal()
             fallbackEngines = setOf("engine.a", "engine.b")
             readGate.countDown()
 
@@ -404,7 +405,7 @@ class TtsVoiceCatalogueTest {
             synchronized(this) {
                 reads++
                 readStarted.countDown()
-                readGate?.await(5, TimeUnit.SECONDS)
+                readGate?.awaitSignal()
                 if (answersNothing) null else mutableSetOf(offlineVoice)
             }
 

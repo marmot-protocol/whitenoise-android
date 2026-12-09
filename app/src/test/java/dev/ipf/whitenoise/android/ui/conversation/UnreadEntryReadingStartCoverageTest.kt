@@ -32,12 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Opening a conversation from the chat list with unread messages lands at the first unread message's beginning: its
- * first line meets the top of the clear reading viewport, so an expanded message taller than the screen opens where
- * it starts rather than at its last line. A short first unread message with more unread rows below is top-aligned
- * too, and a backlog that fits rests at the natural tail.
- */
+/** Unread entry lands at the first unread message's beginning; a backlog that fits rests at the tail. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -144,10 +139,7 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
         }
     }
 
-    /**
-     * The first unread row begins at the transcript's reading top: its unread line is wholly visible within the row's
-     * leading separator space below that top, and the bubble's first line follows directly beneath it.
-     */
+    /** The first unread row's unread line sits wholly below the reading top, with the bubble right beneath. */
     private fun assertFirstUnreadAtReadingTop() {
         val top = transcriptTop()
         val dividerTop =

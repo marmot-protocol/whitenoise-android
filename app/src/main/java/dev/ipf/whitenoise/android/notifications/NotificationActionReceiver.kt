@@ -345,7 +345,7 @@ internal suspend fun surfaceNotificationReplyFailure(
  */
 internal suspend fun retryReplyCardRestore(
     attempts: Int = REPLY_DISMISS_RETRIES,
-    retryDelayMs: Long = REPLY_DISMISS_RETRY_DELAY_MS,
+    retryDelayMs: Long = NotificationReplyDismissTiming.retryDelayMillis,
     restore: () -> Boolean,
 ): Boolean {
     repeat(attempts) { attempt ->

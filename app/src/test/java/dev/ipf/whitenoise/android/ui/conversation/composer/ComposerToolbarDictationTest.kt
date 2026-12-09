@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,12 @@ class ComposerToolbarDictationTest {
     private var cameraCalls = 0
     private var leaves = 0
 
+    /** Starts each test without a keyboard height another test in this JVM remembered for the same window. */
+    @Before
+    fun clearRememberedKeyboardHeight() {
+        composerImePaneHeightMemory.clear()
+    }
+
     /** A tall row keeps every mandatory dictation outcome reachable beside the full optional toolbar. */
     @Test fun activeControlsSurviveManyActionsAndARemovedLauncher() = assertActiveControls(360)
 
@@ -84,10 +91,7 @@ class ComposerToolbarDictationTest {
     /** A short narrow row keeps readable input and scrollable outcomes, with no room spent on an Emoji entry. */
     @Test fun shortNarrowActiveRowKeepsInputAndScrollableMandatoryOutcomes() = assertActiveControls(200, 100)
 
-    /**
-     * When dictation controls replace both toolbar groups in a short row, the row keeps an enabled Emoji entry beside
-     * every fully shown mandatory outcome, and it opens the picker while dictation keeps running.
-     */
+    /** A short dictation row keeps an enabled Emoji entry that opens the picker without stopping dictation. */
     @Test
     fun shortActiveRowKeepsAnEmojiEntryWhileDictationRuns() {
         val controller = renderDictating(listOf(ComposerShortcut.Camera, ComposerShortcut.Paste), height = 100)
@@ -118,11 +122,7 @@ class ComposerToolbarDictationTest {
         }
     }
 
-    /**
-     * At 200% system text, nonlinear scaling gives the editor less room than the commands' linear text reserve. In a
-     * row just wide enough for the Emoji entry by the first measure alone, it is left out rather than making the widest
-     * dictation commands scroll.
-     */
+    /** At 200% system text, nonlinear scaling gives the editor less room than the commands' linear text reserve. */
     @Test
     @Config(fontScale = 2f, qualifiers = "+w464dp")
     fun shortRowEmojiNeverNarrowsTheCommandsAtLargeSystemText() {
@@ -150,10 +150,7 @@ class ComposerToolbarDictationTest {
     @Config(qualifiers = "+w640dp")
     fun shortActiveRowEmojiLargeFont() = captureShortRow("large_font", fontScale = 1.5f, width = 640)
 
-    /**
-     * An emoji picked from the toolbar while dictation listens is still in the draft once Paste finalizes the
-     * dictation, next to the finalized transcript, and the composer leaves its dictation transaction.
-     */
+    /** A toolbar emoji picked while listening survives Paste beside the transcript, ending the transaction. */
     @Test
     fun emojiPickedMidDictationSurvivesFinalization() {
         val controller = renderDictating(listOf(ComposerShortcut.Emoji))
@@ -176,10 +173,7 @@ class ComposerToolbarDictationTest {
         }
     }
 
-    /**
-     * A right-side Emoji opens the picker during dictation, and its emoji joins the draft without ending the dictation,
-     * while Camera and the picker's exits to other screens stay unavailable.
-     */
+    /** A right-side Emoji works during dictation while Camera and the picker's screen exits stay unavailable. */
     @Test
     fun rightPinnedEmojiAddsToTheDraftWhileDictationRuns() {
         val controller =
@@ -328,10 +322,7 @@ class ComposerToolbarDictationTest {
         val width: Int = 420,
     )
 
-    /**
-     * Renders the production composer, [height] dp tall in [style], with [shortcuts] pinned while a dictation of this
-     * chat is listening. Like the conversation screen, it stores the draft and re-presents it when dictation completes.
-     */
+    /** Renders the composer [height] dp tall in [style] while dictating, re-presenting the draft on completion. */
     private fun renderDictating(
         shortcuts: List<ComposerShortcut>,
         height: Int = 780,

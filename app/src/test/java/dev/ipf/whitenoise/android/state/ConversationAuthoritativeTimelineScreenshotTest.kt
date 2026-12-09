@@ -239,9 +239,7 @@ class ConversationAuthoritativeTimelineScreenshotTest {
             composerTop - tailBottom,
             1f,
         )
-        composeRule
-            .onRoot()
-            .captureRoboImage("src/test/snapshots/conversation_authoritative_timeline_order_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_authoritative_timeline_order_light.png")
     }
 
     /** Builds the later-timestamp membership event that anchors the authoritative pair. */

@@ -40,12 +40,10 @@ import org.robolectric.annotation.GraphicsMode
 class OrganizeExplanationsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var clicks = 0
 
-    @Test
-    fun hubLinkHoldExplainsAndQuickClickRuns() =
+    @Test fun hubLinkHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_organize_hub_chat_folders) { explanation ->
             SettingsGroup {
                 row("link") { rowContext ->
@@ -61,8 +59,7 @@ class OrganizeExplanationsTest {
             }
         }
 
-    @Test
-    fun developerSwitchHoldExplainsAndQuickClickRuns() =
+    @Test fun developerSwitchHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_organize_dev_mode) { explanation ->
             SettingsGroup {
                 row("switch") { rowContext ->
@@ -79,8 +76,7 @@ class OrganizeExplanationsTest {
             }
         }
 
-    @Test
-    fun emojiActionHoldExplainsAndQuickClickRuns() =
+    @Test fun emojiActionHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_organize_emoji_check_update) { explanation ->
             SettingsGroup {
                 row("action") { rowContext ->
@@ -96,8 +92,7 @@ class OrganizeExplanationsTest {
             }
         }
 
-    @Test
-    fun customButtonHoldExplainsAndQuickClickRuns() =
+    @Test fun customButtonHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_organize_share_scan) { explanation ->
             TextButton(
                 onClick = { clicks++ },
@@ -110,14 +105,11 @@ class OrganizeExplanationsTest {
         body: Int,
         content: @Composable (explanation: String) -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme { ExplanationHost { Surface { content(context.getString(body)) } } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ExplanationHost { Surface { content(context.getString(body)) } } } }
         composeRule.onNode(hasText(TITLE)).performClick()
         assertEquals(1, clicks)
         clicks = 0
         composeRule.onNode(hasText(TITLE)).performTouchInput { longClick() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("explanation.body").assertTextEquals(context.getString(body))
         composeRule.onNode(hasText(TITLE) and hasAnyAncestor(hasTestTag("explanation.sheet"))).assertIsDisplayed()

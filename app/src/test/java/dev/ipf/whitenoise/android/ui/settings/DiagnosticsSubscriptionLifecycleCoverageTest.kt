@@ -11,8 +11,7 @@ import org.junit.Test
  */
 class DiagnosticsSubscriptionLifecycleCoverageTest {
     /** The screen acquires its subscription inside the stream helper and never destroys it itself. */
-    @Test
-    fun screenStreamsThroughTheReleasingHelper() {
+    @Test fun screenStreamsThroughTheReleasingHelper() {
         val screen = appModuleSource("$SETTINGS/DiagnosticsScreen.kt")
         assertTrue("the screen uses the helper", "streamDiagnosticEvents(" in screen)
         assertTrue(
@@ -27,8 +26,7 @@ class DiagnosticsSubscriptionLifecycleCoverageTest {
     }
 
     /** The helper releases outside the effect's cancellation, once, for any acquired subscription. */
-    @Test
-    fun helperReleasesOutsideCancellation() {
+    @Test fun helperReleasesOutsideCancellation() {
         // The helper file holds only this generic function, which functionBody cannot locate by name.
         val helper = appModuleSource("$SETTINGS/DiagnosticEventStream.kt")
         assertTrue("the helper is declared", "suspend fun <S : Any, E : Any> streamDiagnosticEvents(" in helper)

@@ -2,19 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -103,7 +94,6 @@ class ChatsControllerDmMemberHydrationTest {
             controller.setChatListVisible(true)
         }
         awaitCondition { controller.items.isNotEmpty() }
-
         val item = controller.items.single()
         assertEquals(
             "Peer Name",
@@ -125,7 +115,6 @@ class ChatsControllerDmMemberHydrationTest {
                 listOf(member(ME, local = true), member(PEER, local = false))
             }
         awaitCondition { controller.items.singleOrNull()?.otherMemberAccount == PEER }
-
         // An initial member-id page carrying an empty roster is a transient
         // catch-up result. Caching it would pin the Unknown fallback forever —
         // a cached key is never retried.
@@ -134,7 +123,6 @@ class ChatsControllerDmMemberHydrationTest {
             ME,
             false,
         )
-
         // A self-only roster for a direct conversation is equally transient —
         // the streaming path grace-retries it, so the page path must too.
         controller.applyInitialMemberIdProjections(
@@ -162,12 +150,9 @@ class ChatsControllerDmMemberHydrationTest {
                 }
                 listOf(member(ME, local = true), member(PEER, local = false))
             }
-
         awaitCondition { controller.items.isNotEmpty() }
         assertNull(controller.items.single().otherMemberAccount)
-
         releaseRoster = true
-
         awaitCondition {
             controller.items
                 .single()
@@ -187,13 +172,10 @@ class ChatsControllerDmMemberHydrationTest {
                 if (!allowSuccess) error("transient roster read failure")
                 listOf(member(ME, local = true), member(PEER, local = false))
             }
-
         awaitCondition { controller.items.isNotEmpty() }
         awaitCondition { attempts >= 1 }
         assertNull(controller.items.single().otherMemberAccount)
-
         allowSuccess = true
-
         awaitCondition(timeoutMs = 10_000) { attempts >= 2 }
         awaitCondition(timeoutMs = 10_000) {
             controller.items
@@ -214,10 +196,8 @@ class ChatsControllerDmMemberHydrationTest {
                 attempts += 1
                 throw MarmotKitException.UnknownGroup(groupIdHex)
             }
-
         awaitCondition { attempts >= 1 }
         drainMainLooperFor(300)
-
         assertEquals(1, attempts)
         assertNull(controller.items.single().otherMemberAccount)
     }
@@ -230,7 +210,6 @@ class ChatsControllerDmMemberHydrationTest {
                 attempts += 1
                 error("persistent roster read failure")
             }
-
         awaitCondition { attempts >= 1 }
         composeRule.runOnIdle {
             controller.applyChatListRow(
@@ -238,7 +217,6 @@ class ChatsControllerDmMemberHydrationTest {
             )
         }
         drainMainLooperFor(100)
-
         assertEquals(1, attempts)
     }
 
@@ -251,14 +229,10 @@ class ChatsControllerDmMemberHydrationTest {
                 if (attempts == 1) error("roster not ready")
                 listOf(member(ME, local = true), member(PEER, local = false))
             }
-
         awaitCondition { attempts >= 1 }
         composeRule.runOnIdle {
-            controller.applyLocalGroupUpdate(
-                unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"),
-            )
+            controller.applyLocalGroupUpdate(unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"))
         }
-
         awaitCondition { attempts >= 2 }
         awaitCondition { controller.items.single().otherMemberAccount == PEER }
     }
@@ -278,14 +252,10 @@ class ChatsControllerDmMemberHydrationTest {
                 }
                 listOf(member(ME, local = true))
             }
-
         awaitCondition { controller.items.singleOrNull()?.otherMemberAccount == PEER }
         assertEquals(DM_GROUP, controller.existingDirectChat(PEER)?.id)
-
         composeRule.runOnIdle {
-            controller.applyLocalGroupUpdate(
-                unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"),
-            )
+            controller.applyLocalGroupUpdate(unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"))
         }
         awaitCondition { attempts >= 2 }
         val refreshing = controller.items.single()
@@ -293,15 +263,10 @@ class ChatsControllerDmMemberHydrationTest {
         assertNull(refreshing.otherMemberAccount)
         assertEquals(PEER, refreshing.presentationOtherMemberAccount)
         assertEquals(2, refreshing.presentationMemberCount)
-        assertEquals(
-            PEER,
-            chatListItemAvatarAccount(refreshing),
-        )
+        assertEquals(PEER, chatListItemAvatarAccount(refreshing))
         assertNull(controller.existingDirectChat(PEER))
-
         releaseRefresh = true
         drainMainLooperFor(100)
-
         assertEquals(2, attempts)
         val transientSelfOnly = controller.items.single()
         assertNull(transientSelfOnly.memberSnapshot)
@@ -313,10 +278,7 @@ class ChatsControllerDmMemberHydrationTest {
     fun persistentSelfOnlyDirectRosterBecomesAuthoritativeAfterOneGraceRetry() {
         var attempts = 0
         val controller =
-            bindDmController(
-                conversationKind = ChatConversationKindFfi.DIRECT,
-                retryDelayMillis = { 0L },
-            ) { _, _ ->
+            bindDmController(conversationKind = ChatConversationKindFfi.DIRECT, retryDelayMillis = { 0L }) { _, _ ->
                 attempts += 1
                 if (attempts == 1) {
                     listOf(member(ME, local = true), member(PEER, local = false))
@@ -324,21 +286,16 @@ class ChatsControllerDmMemberHydrationTest {
                     listOf(member(ME, local = true))
                 }
             }
-
         awaitCondition { controller.items.singleOrNull()?.otherMemberAccount == PEER }
         composeRule.runOnIdle {
-            controller.applyLocalGroupUpdate(
-                unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"),
-            )
+            controller.applyLocalGroupUpdate(unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"))
         }
-
         awaitCondition { attempts >= 3 }
         awaitCondition {
             controller.items.single().let { item ->
                 item.memberSnapshot?.memberCount == 1 && item.presentationActiveAccountIsSoleMember
             }
         }
-
         val selfOnly = controller.items.single()
         assertEquals(3, attempts)
         assertEquals(
@@ -361,10 +318,7 @@ class ChatsControllerDmMemberHydrationTest {
         var attempts = 0
         var releaseSecondRefresh = false
         val controller =
-            bindDmController(
-                conversationKind = ChatConversationKindFfi.DIRECT,
-                retryDelayMillis = { 0L },
-            ) { _, _ ->
+            bindDmController(conversationKind = ChatConversationKindFfi.DIRECT, retryDelayMillis = { 0L }) { _, _ ->
                 attempts += 1
                 when {
                     attempts == 1 -> listOf(member(ME, local = true), member(PEER, local = false))
@@ -377,7 +331,6 @@ class ChatsControllerDmMemberHydrationTest {
                     }
                 }
             }
-
         awaitCondition { controller.items.singleOrNull()?.otherMemberAccount == PEER }
         composeRule.runOnIdle {
             controller.applyLocalGroupUpdate(
@@ -391,14 +344,12 @@ class ChatsControllerDmMemberHydrationTest {
                 .memberSnapshot
                 ?.memberCount == 1
         }
-
         composeRule.runOnIdle {
             controller.applyLocalGroupUpdate(
                 unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "second update"),
             )
         }
         awaitCondition { attempts >= 4 }
-
         val refreshing = controller.items.single()
         assertNull(refreshing.memberSnapshot)
         assertTrue(refreshing.presentationActiveAccountIsSoleMember)
@@ -422,10 +373,7 @@ class ChatsControllerDmMemberHydrationTest {
         var attempts = 0
         var releaseFourthAttempt = false
         val controller =
-            bindDmController(
-                conversationKind = ChatConversationKindFfi.DIRECT,
-                retryDelayMillis = { 0L },
-            ) { _, _ ->
+            bindDmController(conversationKind = ChatConversationKindFfi.DIRECT, retryDelayMillis = { 0L }) { _, _ ->
                 attempts += 1
                 when (attempts) {
                     1 -> listOf(member(ME, local = true), member(PEER, local = false))
@@ -439,15 +387,11 @@ class ChatsControllerDmMemberHydrationTest {
                     }
                 }
             }
-
         awaitCondition { controller.items.singleOrNull()?.otherMemberAccount == PEER }
         composeRule.runOnIdle {
-            controller.applyLocalGroupUpdate(
-                unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"),
-            )
+            controller.applyLocalGroupUpdate(unnamedDmGroup(SelfMembershipFfi.MEMBER).copy(description = "updated"))
         }
         awaitCondition { attempts >= 4 }
-
         val awaitingGraceRetry = controller.items.single()
         assertNull(awaitingGraceRetry.memberSnapshot)
         assertEquals(PEER, awaitingGraceRetry.presentationOtherMemberAccount)
@@ -465,7 +409,6 @@ class ChatsControllerDmMemberHydrationTest {
                     else -> listOf(member(ME, local = true), member(PEER, local = false))
                 }
             }
-
         awaitCondition { attempts >= 1 }
         awaitCondition(timeoutMs = 10_000) { attempts >= 2 }
         awaitCondition(timeoutMs = 10_000) {
@@ -487,7 +430,6 @@ class ChatsControllerDmMemberHydrationTest {
                     else -> listOf(member(ME, local = true), member(PEER, local = false))
                 }
             }
-
         awaitCondition(timeoutMs = 10_000) { attempts >= 2 }
         awaitCondition(timeoutMs = 10_000) {
             controller.items.single().otherMemberAccount == PEER
@@ -505,7 +447,6 @@ class ChatsControllerDmMemberHydrationTest {
                     else -> listOf(member(ME, local = true), member(PEER, local = false))
                 }
             }
-
         awaitCondition(timeoutMs = 10_000) { attempts >= 2 }
         awaitCondition(timeoutMs = 10_000) {
             controller.items.single().otherMemberAccount == PEER
@@ -519,10 +460,8 @@ class ChatsControllerDmMemberHydrationTest {
             attempts += 1
             emptyList()
         }
-
         awaitCondition { attempts >= 1 }
         drainMainLooperFor(1_000)
-
         assertEquals(1, attempts)
     }
 
@@ -543,7 +482,6 @@ class ChatsControllerDmMemberHydrationTest {
                 listOf(member(ME, local = true), member(PEER, local = false))
             }
         awaitCondition { controller.items.isNotEmpty() }
-
         val item = controller.items.single()
         assertEquals(
             "Unknown",
@@ -555,10 +493,8 @@ class ChatsControllerDmMemberHydrationTest {
                 copy = copy,
             ),
         )
-
         releaseRoster = true
         awaitCondition { controller.items.single().otherMemberAccount == PEER }
-
         val resolved = controller.items.single()
         assertEquals(
             "Peer Name",
@@ -578,137 +514,41 @@ class ChatsControllerDmMemberHydrationTest {
             context = ApplicationProvider.getApplicationContext(),
             draftStore = DraftStore(HydrationTestDraftPersistence()),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ME,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ME)),
             activeAccountRef = ACCOUNT_REF,
         )
 
     private fun unnamedDmGroup(selfMembership: SelfMembershipFfi) =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             selfMembership = selfMembership,
             groupIdHex = DM_GROUP,
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint",
-            name = "",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
             nostrGroupIdHex = "nostr-dm",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     /** Supplies a direct-message row whose member hydration is the only changing input. */
     private fun dmRow(
         selfMembership: SelfMembershipFfi,
         conversationKind: ChatConversationKindFfi,
-    ) = ChatListRowFfi(
+    ) = StateRecords.chatListRow(
         selfMembership = selfMembership,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
         groupIdHex = DM_GROUP,
-        archived = false,
-        pendingConfirmation = false,
         title = DM_GROUP,
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
         lastMessage =
-            ChatListMessagePreviewFfi(
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                messageIdHex = "msg-1",
-                sender = PEER,
-                senderDisplayName = null,
-                plaintext = "hi",
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
-                timelineAt = 1uL,
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                attachmentKind = null,
-                attachmentCount = 0u,
-                groupSystem = null,
-                deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                sticker = null,
-            ),
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
+            StateRecords.chatListPreview(messageIdHex = "msg-1", sender = PEER, plaintext = "hi", timelineAt = 1uL),
         activitySortAt = 1uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = conversationKind,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun member(
         accountIdHex: String,
         local: Boolean,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = accountIdHex,
-        account = if (local) accountIdHex else null,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = accountIdHex, account = if (local) accountIdHex else null, local = local)
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
+                listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 
     private fun drainMainLooperFor(durationMs: Long) {

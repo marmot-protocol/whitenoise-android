@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -27,8 +27,7 @@ class FolderDragDropTargetCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun everyRowDropsOnTheFolderUnderTheFinger() {
+    @Test fun everyRowDropsOnTheFolderUnderTheFinger() {
         val ids = (0 until 6).map { "f$it" }
         val moves = mutableListOf<Pair<String, Int>>()
         render(ids) { id, delta -> moves.add(id to delta) }
@@ -44,8 +43,7 @@ class FolderDragDropTargetCoverageTest {
         }
     }
 
-    @Test
-    fun theInsertionGapOpensUnderTheFingerBeforeRelease() {
+    @Test fun theInsertionGapOpensUnderTheFingerBeforeRelease() {
         val ids = (0 until 5).map { "f$it" }
         render(ids) { _, _ -> }
         val held = handleCenter("f1")
@@ -118,19 +116,17 @@ class FolderDragDropTargetCoverageTest {
                     canMoveDown = index < ids.lastIndex,
                 )
             }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatFoldersContent(
-                        state = chatFoldersState(folders),
-                        onBack = {},
-                        onCreate = {},
-                        onMove = onMove,
-                        onEdit = {},
-                        onDelete = {},
-                        onRestoreDefaults = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFoldersContent(
+                    state = chatFoldersState(folders),
+                    onBack = {},
+                    onCreate = {},
+                    onMove = onMove,
+                    onEdit = {},
+                    onDelete = {},
+                    onRestoreDefaults = {},
+                )
             }
         }
     }

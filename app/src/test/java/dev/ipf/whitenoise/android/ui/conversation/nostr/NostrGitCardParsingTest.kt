@@ -8,10 +8,7 @@ import org.junit.Test
 class NostrGitCardParsingTest {
     private val id = "a".repeat(64)
 
-    /**
-     * A clone address that a shell would expand, or that git would read as an option, is never offered for Copy.
-     * An https one stays listed only so the reader can open it behind a confirmation.
-     */
+    /** A clone address that a shell would expand, or that git would read as an option, is never offered for Copy. */
     @Test
     fun cloneAddressesAShellWouldExpandAreNotCopyable() {
         val safe =

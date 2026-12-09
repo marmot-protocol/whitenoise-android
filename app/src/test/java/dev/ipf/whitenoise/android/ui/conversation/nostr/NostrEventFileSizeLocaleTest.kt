@@ -21,11 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Locale
 
-/**
- * A shared file's size follows the app's language even when the device's differs, as with a per-app language on
- * Android 11 and 12, where only the activity's context carries the app language and the application context keeps the
- * device's. The card and the reader must both write it as Manage storage does on that screen.
- */
+/** File sizes follow the app language from the activity context, not the device's, as Manage storage does. */
 @RunWith(AndroidJUnit4::class)
 class NostrEventFileSizeLocaleTest {
     @get:Rule

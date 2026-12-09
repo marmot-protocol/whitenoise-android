@@ -52,5 +52,5 @@ internal suspend fun ChatListLiveSubscriptions.openFolderSource(
     if (complete) {
         ChatListWindowSet.openComplete(account, requireNotNull(openPresentedChatList))
     } else {
-        ChatListWindowSet.open(account, openPresentedChatList, openChatListWindow)
+        ChatListWindowSet.open(account, openPresentedChatList, openWindow = openChatListWindow)
     }

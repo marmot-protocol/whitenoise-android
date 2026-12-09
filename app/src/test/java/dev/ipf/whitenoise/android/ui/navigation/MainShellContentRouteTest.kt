@@ -8,27 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MainShellContentRouteTest {
-    @Test
-    fun notificationRoutingTakesPrecedenceOverOpenConversation() {
+    @Test fun notificationRoutingTakesPrecedenceOverOpenConversation() {
         assertEquals(
             MainShellContentRoute.NotificationLoading,
-            resolveMainShellContentRoute(
-                conversationOpen = true,
-                routingNotification = true,
-                routingTtsReturn = true,
-            ),
+            resolveMainShellContentRoute(conversationOpen = true, routingNotification = true, routingTtsReturn = true),
         )
     }
 
-    @Test
-    fun ttsReturnTransitionHidesAnOpenConversationAndMainContent() {
+    @Test fun ttsReturnTransitionHidesAnOpenConversationAndMainContent() {
         assertEquals(
             MainShellContentRoute.TtsReturnTransition,
-            resolveMainShellContentRoute(
-                conversationOpen = true,
-                routingNotification = false,
-                routingTtsReturn = true,
-            ),
+            resolveMainShellContentRoute(conversationOpen = true, routingNotification = false, routingTtsReturn = true),
         )
         assertEquals(
             MainShellContentRoute.TtsReturnTransition,
@@ -40,8 +30,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun openConversationShownWhenNotRoutingNotification() {
+    @Test fun openConversationShownWhenNotRoutingNotification() {
         assertEquals(
             MainShellContentRoute.Conversation,
             resolveMainShellContentRoute(
@@ -52,8 +41,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun mainShellWhenNoConversationAndNotRouting() {
+    @Test fun mainShellWhenNoConversationAndNotRouting() {
         assertEquals(
             MainShellContentRoute.Main,
             resolveMainShellContentRoute(
@@ -64,8 +52,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun tappedConversationWaitsForItsAuthoritativeLocalPage() {
+    @Test fun tappedConversationWaitsForItsAuthoritativeLocalPage() {
         assertFalse(
             preparedConversationCanOpen(
                 hasPublishedAuthoritativeTimeline = false,
@@ -92,8 +79,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun preparedConversationStillOpensToItsDistinctErrorSurface() {
+    @Test fun preparedConversationStillOpensToItsDistinctErrorSurface() {
         assertTrue(
             preparedConversationCanOpen(
                 hasPublishedAuthoritativeTimeline = false,
@@ -104,8 +90,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun terminallyUnavailableConversationStillResolvesThePendingTap() {
+    @Test fun terminallyUnavailableConversationStillResolvesThePendingTap() {
         assertTrue(
             preparedConversationCanOpen(
                 hasPublishedAuthoritativeTimeline = false,
@@ -116,21 +101,18 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun conversationSlideMirrorsInRtl() {
+    @Test fun conversationSlideMirrorsInRtl() {
         assertEquals(1, conversationRouteForwardDirection(LayoutDirection.Ltr))
         assertEquals(-1, conversationRouteForwardDirection(LayoutDirection.Rtl))
     }
 
-    @Test
-    fun mainShellConversationContentRequiresStableAccountOwnership() {
+    @Test fun mainShellConversationContentRequiresStableAccountOwnership() {
         assertTrue(mainShellAccountContentOwned("personal", "personal"))
         assertFalse(mainShellAccountContentOwned("personal", "work"))
         assertFalse(mainShellAccountContentOwned("personal", null))
     }
 
-    @Test
-    fun retainedExitKeepsItsPinnedAccountAfterSelectedContextClears() {
+    @Test fun retainedExitKeepsItsPinnedAccountAfterSelectedContextClears() {
         assertEquals(
             "target",
             conversationControllerAccountRef(
@@ -150,8 +132,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun retainedExitRejectsContentFromAnUnrelatedAccount() {
+    @Test fun retainedExitRejectsContentFromAnUnrelatedAccount() {
         assertFalse(
             retainedConversationContentBelongsToRoute(
                 contentAccountRef = "personal",
@@ -163,8 +144,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun conversationRouteHasNoAccountWhenEveryOwnershipSourceIsAbsent() {
+    @Test fun conversationRouteHasNoAccountWhenEveryOwnershipSourceIsAbsent() {
         assertNull(
             conversationControllerAccountRef(
                 selectedPinnedAccountRef = null,
@@ -174,8 +154,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun selectedNotificationConversationKeepsItsPinnedAccountUntilTheSwitchLands() {
+    @Test fun selectedNotificationConversationKeepsItsPinnedAccountUntilTheSwitchLands() {
         assertEquals(
             "account-b",
             conversationControllerAccountRef(
@@ -186,8 +165,7 @@ class MainShellContentRouteTest {
         )
     }
 
-    @Test
-    fun ordinarySelectedConversationUsesTheActiveAccount() {
+    @Test fun ordinarySelectedConversationUsesTheActiveAccount() {
         assertEquals(
             "account-a",
             conversationControllerAccountRef(

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
@@ -34,17 +33,7 @@ class ViewerGroupImageControllerTest {
                         draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                         accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
                         accounts =
-                            listOf(
-                                AccountSummaryFfi(
-                                    label = ACCOUNT,
-                                    accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                                    localSigning = true,
-                                    externalSigning = false,
-                                    signedOut = false,
-                                    running = true,
-                                    unlinked = false,
-                                ),
-                            ),
+                            listOf(stateBAccount(ACCOUNT, ConversationTimelineTestIds.ACCOUNT_ID)),
                         activeAccountRef = ACCOUNT,
                         initialMarmotRuntime = AppMarmotRuntime("test", native.proxy()),
                         marmotIoDispatcher = StandardTestDispatcher(testScheduler),
@@ -86,17 +75,7 @@ class ViewerGroupImageControllerTest {
                     draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                     accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
                     accounts =
-                        listOf(
-                            AccountSummaryFfi(
-                                label = ACCOUNT,
-                                accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                                localSigning = true,
-                                externalSigning = false,
-                                signedOut = false,
-                                running = true,
-                                unlinked = false,
-                            ),
-                        ),
+                        listOf(stateBAccount(ACCOUNT, ConversationTimelineTestIds.ACCOUNT_ID)),
                     activeAccountRef = ACCOUNT,
                     initialMarmotRuntime = AppMarmotRuntime("test", native.proxy()),
                     marmotIoDispatcher = StandardTestDispatcher(testScheduler),

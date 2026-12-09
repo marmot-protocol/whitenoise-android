@@ -32,10 +32,7 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.intercepted
 import kotlin.coroutines.resumeWithException
 
-/**
- * A group change MDK could not make reaches the user once, says what did not happen and why, and clears MDK's record of
- * it once shown. MDK's own upkeep changes and a change MDK sent again stay silent.
- */
+/** A failed group change reaches the user once and is cleared once shown; MDK upkeep and resends stay silent. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupChangeNoticeTest {
@@ -90,10 +87,7 @@ class GroupChangeNoticeTest {
         )
     }
 
-    /**
-     * An invite refused because the invitee's KeyPackage expired while it waited says only that the group could not
-     * accept it: the group itself may not have changed.
-     */
+    /** An invite refused for an expired KeyPackage says only that the group could not accept it. */
     @Test
     fun anInviteKeyThatExpiredInTheQueueIsNotCalledAGroupChange() {
         val notice = groupChangeNotice(refusal(artifact = null, reason = "invalid_key_package_lifetime"))
@@ -152,10 +146,7 @@ class GroupChangeNoticeTest {
         val named = groupChangeNotice(refusal(artifact = null, reason = "not_group_admin"))!!
         val (title, detail) = groupChangeToast("Team", named)
         assertEquals(AppText.Plain("Team"), title)
-        assertEquals(
-            "Invitation not sent. You’re no longer an admin of this group.",
-            detail?.resolve(context),
-        )
+        assertEquals("Invitation not sent. You’re no longer an admin of this group.", detail?.resolve(context))
         assertEquals(named.headline to named.reason, groupChangeToast(null, named))
         val size = groupChangeNotice(refusal(OversizedArtifactFfi.COMMIT))!!
         assertEquals(AppText.Plain("Team") to size.reason, groupChangeToast("Team", size))
@@ -194,10 +185,7 @@ class GroupChangeNoticeTest {
             assertTrue(seen.await())
         }
 
-    /**
-     * A toast that replaces the notice and is cleared before the notice looks, without its snackbar running, does not
-     * count as the notice being seen: the notice shows again.
-     */
+    /** A toast replacing the notice and cleared before its snackbar runs does not mark the notice seen. */
     @Test
     fun aNoticeReplacedAndClearedAtOnceIsNotSeen() =
         runBlocking {
@@ -234,10 +222,7 @@ class GroupChangeNoticeTest {
             assertTrue(firstSeen.await())
         }
 
-    /**
-     * A change MDK reports again while its notice is showing is left to that notice; once seen, it returns at once so a
-     * failed acknowledgement can be retried, without showing again. A different change still shows.
-     */
+    /** A resent change while showing is left to that notice; once seen it returns for retry without showing. */
     @Test
     fun aChangeIsShownOnceAndItsAcknowledgementCanBeRetried() =
         runBlocking {
@@ -278,10 +263,7 @@ class GroupChangeNoticeTest {
             assertNull(state.toast)
         }
 
-    /**
-     * A switch to another profile while the notice is on screen takes it off there and leaves the change unseen, so it
-     * shows again once its own profile is active.
-     */
+    /** A profile switch withdraws the notice unseen so it shows again on its own profile. */
     @Test
     fun aProfileSwitchWithdrawsTheNoticeAndLeavesItUnseen() =
         runBlocking {
@@ -337,10 +319,7 @@ class GroupChangeNoticeTest {
             assertEquals(AppText.Plain("Other"), state.toast?.title)
         }
 
-    /**
-     * Cancelling a notice, as a closing event stream does, takes it off screen unseen, so the next profile never sees
-     * it, but leaves a newer toast that replaced it.
-     */
+    /** Cancelling a notice withdraws it unseen but leaves a newer toast that replaced it. */
     @Test
     fun aCancelledNoticeIsWithdrawnButANewerToastStays() =
         runBlocking {
@@ -348,7 +327,6 @@ class GroupChangeNoticeTest {
             val notice = groupChangeNotice(notDelivered("invite", "not_delivered"))!!
             async(start = CoroutineStart.UNDISPATCHED) { state.showGroupChangeNotice(notice) }.cancelAndJoin()
             assertNull(state.toast)
-
             val again = async(start = CoroutineStart.UNDISPATCHED) { state.showGroupChangeNotice(notice) }
             assertEquals(notice.headline, state.toast?.title)
             state.presentText(AppText.Plain("Other"))
@@ -358,9 +336,7 @@ class GroupChangeNoticeTest {
             assertEquals(AppText.Plain("Other"), state.toast?.title)
         }
 
-    /**
-     * Retires the current toast as its snackbar does when it ends, then, when [settle], lets the waiting notice run.
-     */
+    /** Retires the current toast as its snackbar does, then lets the waiting notice run when [settle]. */
     private suspend fun retireToast(
         state: WhiteNoiseAppState,
         settle: Boolean = true,
@@ -390,16 +366,12 @@ class GroupChangeNoticeTest {
             val notice = groupChangeNotice(refusal(artifact = null, reason = "not_group_admin"))!!
             marmot.proxy.acknowledgeGroupChange(notice)
             assertEquals(listOf("read $GROUP", "ack $GROUP $COMMIT"), marmot.calls)
-
             val empty = RecordingMarmot()
             empty.proxy.acknowledgeGroupChange(notice)
             assertEquals(listOf("read $GROUP"), empty.calls)
         }
 
-    /**
-     * The stream-open read covers listed and archived chats and raises the newest change of the user's, skipping MDK's
-     * upkeep and any chat whose read fails.
-     */
+    /** The stream-open read raises the newest user change over listed and archived chats, skipping upkeep. */
     @Test
     fun newestRetainedChangeComesFromEveryChat() =
         runBlocking {
@@ -426,10 +398,7 @@ class GroupChangeNoticeTest {
             assertNull(RecordingMarmot().proxy.newestRetainedGroupChange(ACCOUNT))
         }
 
-    /**
-     * A chat list MDK is still loading at stream open is read again, so its chat's retained change still shows. One
-     * that never finishes loading is given up, with nothing shown.
-     */
+    /** A chat list still loading at stream open is read again; one that never loads is given up. */
     @Test
     fun aChatListStillLoadingIsReadAgain() =
         runTest {
@@ -441,17 +410,12 @@ class GroupChangeNoticeTest {
                 )
             assertEquals(COMMIT, marmot.proxy.newestRetainedGroupChange(ACCOUNT)?.commitIdHex)
             assertEquals(listOf("not ready CHATS", "not ready CHATS", "read $GROUP"), marmot.calls)
-
             val loading = RecordingMarmot(ids = mapOf(ChatListViewFfi.CHATS to listOf(GROUP)), notReadyReads = 100)
             assertNull(loading.proxy.newestRetainedGroupChange(ACCOUNT))
             assertFalse("read $GROUP" in loading.calls)
         }
 
-    /**
-     * A [MarmotInterface] answering only the calls these notices make and recording them. [ids] are each view's chats,
-     * [records] each group's retained changes, [upkeepNewest] an extra record in the first listed chat,
-     * [failingGroup] a chat whose read throws, and [notReadyReads] how many chat-list reads MDK refuses as not ready.
-     */
+    /** A [MarmotInterface] answering and recording only the calls these notices make. */
     private class RecordingMarmot(
         private val ids: Map<ChatListViewFfi, List<String>> = emptyMap(),
         private val records: Map<String, List<GroupChangeNotDeliveredFfi>> = emptyMap(),
@@ -460,7 +424,6 @@ class GroupChangeNoticeTest {
         private var notReadyReads: Int = 0,
     ) {
         val calls = mutableListOf<String>()
-
         val proxy: MarmotInterface =
             Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
                 _,
@@ -480,10 +443,7 @@ class GroupChangeNoticeTest {
                 }
             } as MarmotInterface
 
-        /**
-         * Refuses [view]'s read as MDK does while it loads the chat list. The binding declares no exception, so a proxy
-         * cannot throw it: the suspended call is resumed with it instead.
-         */
+        /** Refuses [view]'s read as not ready by resuming the suspended call; the binding declares no exception. */
         @Suppress("UNCHECKED_CAST")
         private fun notReady(
             view: Any?,

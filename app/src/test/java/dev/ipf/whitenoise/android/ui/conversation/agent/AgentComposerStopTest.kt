@@ -39,7 +39,6 @@ class AgentComposerStopTest {
         }
     }
 
-    /** A viewer who may not send controls keeps Send. */
     @Test
     fun viewerWhoCannotSendControlsKeepsSend() {
         assertFalse(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running)), canSendControls = false))
@@ -121,7 +120,6 @@ class AgentComposerStopTest {
         assertEquals(listOf(outside), composerStopTurns(mergeAgentTurns(window, listOf(outside)), true))
     }
 
-    /** An older closed turn in the window does not hide the agent's latest open turn. */
     @Test
     fun anOlderClosedWindowTurnDoesNotHideTheLatestOpenOne() {
         val history = listOf(turn("old", CODEX, AgentItemState.Done))
@@ -129,7 +127,6 @@ class AgentComposerStopTest {
         assertEquals(listOf(latest), composerStopTurns(mergeAgentTurns(history, listOf(latest)), true))
     }
 
-    /** Across agents, the most recent open turn comes first. */
     @Test
     fun theMostRecentOpenTurnAcrossAgentsComesFirst() {
         val older = turn("a", CLAUDE, AgentItemState.Running)

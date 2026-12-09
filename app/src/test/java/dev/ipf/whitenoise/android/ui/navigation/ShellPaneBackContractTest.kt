@@ -24,13 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Back with two panes acts on the pane that owns it. The section in the list pane sits below the conversation on the
- * route stack, so popping the top would close the conversation: system Back from Diagnostics beside a conversation
- * must instead return to the Settings screen it came from and leave the conversation open, as on master.
- */
+/** Back with two panes acts on the pane that owns it. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellPaneBackContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -38,12 +34,10 @@ class ShellPaneBackContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** Diagnostics beside a conversation goes Back to Developer, then Help & support, and the chat stays open. */
-    @Test
-    fun backFromDiagnosticsBesideAConversationKeepsTheConversationOpen() {
+    @Test fun backFromDiagnosticsBesideAConversationKeepsTheConversationOpen() {
         shell.withMountedShell(mutableStateOf(EXPANDED_WIDTH), messageFixture()) { fixture, holder ->
             shell.openTarget(fixture, holder)
             shell.awaitCondition { reads(MESSAGE) }
@@ -51,7 +45,6 @@ class ShellPaneBackContractTest {
             shell.awaitCondition { shown(DIAGNOSTICS_CONTENT_TAG) }
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
             assertFalse(reads(string(R.string.developer_mode)))
-
             Espresso.pressBack()
             shell.settle()
             assertFalse("Back leaves Diagnostics", shown(DIAGNOSTICS_CONTENT_TAG))
@@ -61,7 +54,6 @@ class ShellPaneBackContractTest {
             assertEquals("the conversation beside it stays open", fixture.target.groupIdHex, open)
             assertTrue("the list pane shows Developer", reads(string(R.string.developer_mode)))
             assertTrue("the conversation beside it is still on screen", reads(MESSAGE))
-
             Espresso.pressBack()
             shell.settle()
             assertEquals(SettingsDetail.HelpSupport.name, holder.sectionState.settingsDetailName)

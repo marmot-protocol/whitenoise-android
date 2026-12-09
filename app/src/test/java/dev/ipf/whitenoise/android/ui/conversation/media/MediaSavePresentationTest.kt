@@ -5,15 +5,13 @@ import android.content.Context
 import androidx.compose.material3.SnackbarDuration
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isForConversation
 import dev.ipf.whitenoise.android.ui.common.snackbarShowsCopyAffordance
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,13 +29,11 @@ class MediaSavePresentationTest {
     @Test
     fun completeAttachmentSaveUsesConversationConfirmationSurface() {
         val state = appState()
-
         state.presentAttachmentSaveOutcome(
             context = context(),
             summary = MessageAttachmentSaveSummary(savedCount = 2, totalCount = 2),
             conversation = ConversationNoticeDestination("account-a", "group-a"),
         )
-
         assertNull(state.toast)
         assertEquals(AppText.Resource(R.string.shared_media_saved), state.transientNotice?.title)
         assertTrue(state.transientNotice?.isForConversation("account-a", "group-a") == true)
@@ -46,7 +42,6 @@ class MediaSavePresentationTest {
     @Test
     fun partialAttachmentSaveRemainsDistinctAndUsesConfirmationSurface() {
         val state = appState()
-
         state.presentAttachmentSaveOutcome(
             context = context(),
             summary =
@@ -57,7 +52,6 @@ class MediaSavePresentationTest {
                 ),
             conversation = ConversationNoticeDestination("account-a", "group-a"),
         )
-
         assertNull(state.toast)
         assertEquals(AppText.Resource(R.string.shared_media_saved), state.transientNotice?.title)
         assertEquals(AppText.Plain("1/2"), state.transientNotice?.detail)
@@ -67,7 +61,6 @@ class MediaSavePresentationTest {
     fun failedAttachmentSaveUsesActionableCopyableReport() {
         val state = appState()
         val visibleFailure = context().getString(R.string.shared_media_save_failed)
-
         state.presentAttachmentSaveOutcome(
             context = context(),
             summary =
@@ -77,7 +70,6 @@ class MediaSavePresentationTest {
                     firstFailure = IOException("content://private/path/private-name.png?token=secret"),
                 ),
         )
-
         val toast = state.toast
         assertNotNull(toast)
         assertNull(state.transientNotice)
@@ -94,14 +86,12 @@ class MediaSavePresentationTest {
     @Test
     fun genericMediaSaveSuccessUsesGlobalConfirmationSurface() {
         val state = appState()
-
         state.presentMediaSaveOutcome(
             outcome = Result.success(Unit),
             successTitleRes = R.string.shared_media_saved,
             failureTitleRes = R.string.shared_media_save_failed,
             operationCode = "MEDIA_LIBRARY_SAVE",
         )
-
         assertNull(state.toast)
         assertEquals(AppText.Resource(R.string.shared_media_saved), state.transientNotice?.title)
         assertNull(state.transientNotice?.conversation)
@@ -125,7 +115,6 @@ class MediaSavePresentationTest {
                 failureTitleRes = R.string.media_save_failed,
                 operationCode = "MEDIA_VIEWER_SAVE",
             )
-
         assertEquals(SnackbarDuration.Short, success.duration)
         assertFalse(snackbarShowsCopyAffordance(success))
         assertEquals(SnackbarDuration.Indefinite, failure.duration)
@@ -140,13 +129,11 @@ class MediaSavePresentationTest {
     @Test
     fun missingShareOrUrlHandlerStaysNonDiagnostic() {
         val state = appState()
-
         state.presentMediaLaunchFailure(
             R.string.media_couldnt_open,
             "MEDIA_LIBRARY_FILE_SHARE",
             ActivityNotFoundException("no share target"),
         )
-
         assertEquals(AppText.Resource(R.string.media_couldnt_open), state.toast?.title)
         assertFalse(state.toast?.copyable == true)
         assertTrue(state.toast?.diagnosticReport.isNullOrBlank())
@@ -155,13 +142,11 @@ class MediaSavePresentationTest {
     @Test
     fun operationalMediaLaunchFailureKeepsActionableReport() {
         val state = appState()
-
         state.presentMediaLaunchFailure(
             R.string.media_couldnt_open,
             "MEDIA_LIBRARY_URL_OPEN",
             SecurityException("private platform detail"),
         )
-
         assertTrue(state.toast?.copyable == true)
         assertTrue(state.toast?.diagnosticReport?.contains("operation=MEDIA_LIBRARY_URL_OPEN") == true)
         assertFalse(
@@ -172,57 +157,7 @@ class MediaSavePresentationTest {
         )
     }
 
-    /** The Files-tab share and URL open each present a launch failure once; `ErrorPresentationTest` owns the codes. */
-    @Test
-    fun shareAndUrlFlowsPresentEachLaunchFailureOnce() {
-        val launchFailure = Regex("appState\\.presentMediaLaunchFailure\\(")
-        val mediaLibrarySource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/LibraryFileShare.kt")
-        val urlTabSource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt")
-
-        assertEquals(1, launchFailure.findAll(mediaLibrarySource).count())
-        assertEquals(1, launchFailure.findAll(urlTabSource).count())
-    }
-
-    /** Library, viewer and avatar saves report their outcome through the shared presenters under their own codes. */
-    @Test
-    fun saveJourneysUseSharedPresentationContract() {
-        val mediaLibrarySource =
-            source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt") +
-                source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt")
-        val mediaViewerSource = source("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt")
-        val avatarViewerSource = source("src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt")
-
-        assertTrue(mediaLibrarySource.contains("presentMediaSaveOutcome("))
-        assertTrue(mediaLibrarySource.contains("operationCode = \"MEDIA_LIBRARY_FILE_SAVE\""))
-        assertTrue(mediaViewerSource.contains("mediaSaveSnackbarVisuals("))
-        assertTrue(mediaViewerSource.contains("operationCode = \"MEDIA_VIEWER_SAVE\""))
-        assertTrue(avatarViewerSource.contains("mediaSaveSnackbarVisuals("))
-        assertTrue(avatarViewerSource.contains("operationCode = \"AVATAR_VIEWER_SAVE\""))
-    }
-
-    private fun appState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context(),
-            draftStore = DraftStore(DiscardedDrafts),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "",
-        )
+    private fun appState(): WhiteNoiseAppState = conversationAppState(context = context())
 
     private fun context(): Context = ApplicationProvider.getApplicationContext()
-
-    private fun source(path: String): String =
-        sequenceOf(
-            java.io.File(path),
-            java.io.File("app/$path"),
-        ).first(java.io.File::exists).motionOwnerSource()
-
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

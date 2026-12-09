@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,25 +25,18 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Staged PDFs on the composer shelf (#3377): first page, page count and what happens to their metadata, plus the
  * question asked before PDFs that keep their metadata are sent, across light, AMOLED and large RTL text.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ComposerPdfAttachmentScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ComposerPdfAttachmentScreenshotTest : ShotsComposeTest() {
     /** Cleaned, signed, chosen-as-is, protected and still-preparing PDFs on a light shelf. */
     @Test fun cardsLight() = captureCards("light", dark = false, large = false)
 
@@ -58,14 +50,12 @@ class ComposerPdfAttachmentScreenshotTest {
     @Test fun signedQuestionLight() = captureDialog("signed_light", dark = false, large = false, names = listOf(SIGNED))
 
     /** Several PDFs are listed by name; both answers stay reachable at large RTL text. */
-    @Test
-    fun severalQuestionLargeRtl() {
+    @Test fun severalQuestionLargeRtl() {
         captureDialog("several_large_rtl", dark = true, large = true, names = listOf(SIGNED, "Scan 2024-03.pdf"))
     }
 
     /** Confirming sends once and records the choice; cancelling keeps the PDF waiting. */
-    @Test
-    fun answersReachOnlyTheirOwnOutcome() {
+    @Test fun answersReachOnlyTheirOwnOutcome() {
         val choices = ComposerPdfMetadataChoices()
         val uri = Uri.parse("content://fixture/signed")
         choices.record(uri, ComposerPdfState(SIGNED, PdfMetadataResult.Refused(PdfMetadataRefusal.Signed)))
@@ -73,7 +63,6 @@ class ComposerPdfAttachmentScreenshotTest {
         var approved = emptySet<Uri>()
         var cancelled = 0
         composeRule.setContent { WhiteNoiseTheme { ComposerPdfMetadataDialog(choices) } }
-
         choices.confirmThen(listOf(uri), { cancelled++ }) {
             approved = it
             sent++
@@ -81,7 +70,6 @@ class ComposerPdfAttachmentScreenshotTest {
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
         assertEquals(0 to 1, sent to cancelled)
-
         choices.confirmThen(listOf(uri), { cancelled++ }) {
             approved = it
             sent++
@@ -93,8 +81,7 @@ class ComposerPdfAttachmentScreenshotTest {
     }
 
     /** Per-file metadata choice after opening the card options. */
-    @Test
-    fun keepMetadataOptions() {
+    @Test fun keepMetadataOptions() {
         composeRule.setContent {
             Themed(dark = true, large = false) {
                 ComposerPdfMetadataOptions("Invoice.pdf", keepsMetadata = false, onChange = {}, onDismiss = {})
@@ -181,7 +168,6 @@ class ComposerPdfAttachmentScreenshotTest {
         )
     }
 
-    /** A plain document page: a heading bar and lines of text, as a first-page render would show. */
     private fun samplePage(): ImageBitmap {
         val bitmap = Bitmap.createBitmap(168, 224, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)

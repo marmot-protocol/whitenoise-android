@@ -6,74 +6,54 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Target chrome snapshots supplement real persisted-store and callback tests; fixtures never claim native success. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatOrganizationScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatOrganizationScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Selection light. */
     @Test fun selectionLight() = selection("chat_selection_light")
 
-    /** Selection dark all selected. */
     @Test fun selectionDarkAllSelected() = selection("chat_selection_dark_all", dark = true, all = true)
 
-    /** Selection amoled. */
     @Test fun selectionAmoled() = selection("chat_selection_amoled", dark = true, amoled = true)
 
-    /** Single selection exposes direct actions. */
     @Test fun selectionSingleActions() = selection("chat_selection_menu", menu = true)
 
-    /** Selection short rtl large text. */
     @Test
     @Config(qualifiers = "en-w320dp-h480dp-mdpi")
     fun selectionShortRtlLargeText() = selection("chat_selection_short_rtl_large", scale = 2f, rtl = true)
 
-    /** Folder mixed and rule. */
     @Test fun folderMixedAndRule() = folder("chat_folder_picker_mixed_rule")
 
-    /** Folder amoled large text. */
     @Test fun folderAmoledLargeText() = folder("chat_folder_picker_amoled_large", amoled = true, scale = 2f)
 
-    /** Plain fab. */
     @Test fun plainFab() = fab("chats_fab_plain", missing = false)
 
     @Test fun plainFabDark() = fab("chats_fab_plain_dark", missing = false, dark = true)
 
     @Test fun plainFabAmoled() = fab("chats_fab_plain_amoled", missing = false, amoled = true)
 
-    /** Warning fab. */
     @Test fun warningFab() = fab("chats_fab_warning", missing = true)
 
-    /** The expanded AMOLED FAB fixture. */
     @Test
     @Config(qualifiers = "en-w840dp-h900dp-mdpi")
     fun expandedAmoledFab() = fab("chats_fab_expanded_amoled", missing = true, amoled = true)
 
-    /** Builds a selection fixture. */
     @Suppress("LongParameterList")
     private fun selection(
         name: String,
@@ -85,14 +65,10 @@ class ChatOrganizationScreenshotTest {
         rtl: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = scale) {
-                    Scaffold(topBar = { ChatListSelectionBar {} }, bottomBar = {
-                        AdaptiveContent { chatSelectionFixture(all = all, single = menu, count = if (menu) 1 else 2) }
-                    }) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
+                Scaffold(topBar = { ChatListSelectionBar {} }, bottomBar = {
+                    AdaptiveContent { chatSelectionFixture(all = all, single = menu, count = if (menu) 1 else 2) }
+                }) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
             }
         }
         val selectionLabel = if (all) R.string.chat_list_deselect_all else R.string.chat_list_select_all
@@ -106,7 +82,6 @@ class ChatOrganizationScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Builds a folder fixture. */
     private fun folder(
         name: String,
         amoled: Boolean = false,
@@ -128,7 +103,6 @@ class ChatOrganizationScreenshotTest {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** The FAB node under test. */
     private fun fab(
         name: String,
         missing: Boolean,

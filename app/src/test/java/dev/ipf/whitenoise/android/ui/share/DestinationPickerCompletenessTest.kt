@@ -98,13 +98,7 @@ class DestinationPickerCompletenessTest {
                     current.memberSnapshotsRevision,
                 )
             val inputsComplete =
-                destinationFolderInputsComplete(
-                    state,
-                    current.targets,
-                    ACCOUNT_REF,
-                    folder.id,
-                    folders,
-                )
+                destinationFolderInputsComplete(state, current.targets, ACCOUNT_REF, folder.id, folders)
             SideEffect {
                 source = current
                 complete = current.targetsComplete && inputsComplete
@@ -118,9 +112,7 @@ class DestinationPickerCompletenessTest {
             assertTrue(source!!.targets.any { it.group.groupIdHex == GROUP_B })
             roster.complete(Unit)
         }
-        awaitPicker {
-            complete && GROUP_B in matches
-        }
+        awaitPicker { complete && GROUP_B in matches }
         composeRule.runOnIdle {
             assertEquals(listOf(ACCOUNT_REF to GROUP_B), reads)
             assertFalse(controller.containsGroup(GROUP_B))
@@ -130,13 +122,9 @@ class DestinationPickerCompletenessTest {
                 .shadowOf(android.os.Looper.getMainLooper())
                 .idleFor(java.time.Duration.ofMillis(100))
         }
-        awaitPicker {
-            reads.size == 2 && !complete
-        }
+        awaitPicker { reads.size == 2 && !complete }
         composeRule.runOnIdle { updatedRoster.complete(Unit) }
-        awaitPicker {
-            complete && matches.isEmpty()
-        }
+        awaitPicker { complete && matches.isEmpty() }
         composeRule.runOnIdle {
             assertEquals(listOf(ACCOUNT_REF to GROUP_B, ACCOUNT_REF to GROUP_B), reads)
             assertFalse(controller.containsGroup(GROUP_B))
@@ -147,8 +135,7 @@ class DestinationPickerCompletenessTest {
     }
 
     /** A failed retry keeps previously chosen off-window destinations without claiming a complete folder. */
-    @Test
-    fun failedRetryRetainsSameAccountTargetsAndReportsIncomplete() {
+    @Test fun failedRetryRetainsSameAccountTargetsAndReportsIncomplete() {
         val state = emptyAppState().also(states::add)
         var failRead = false
         var reads = 0
@@ -177,9 +164,7 @@ class DestinationPickerCompletenessTest {
             failRead = true
             source!!.retryLoad()
         }
-        awaitPicker {
-            reads >= 2 && source?.targetsComplete == false
-        }
+        awaitPicker { reads >= 2 && source?.targetsComplete == false }
         composeRule.runOnIdle {
             assertFalse(source!!.targetsComplete)
             assertTrue(source!!.targets.any { it.group.groupIdHex == GROUP_B })

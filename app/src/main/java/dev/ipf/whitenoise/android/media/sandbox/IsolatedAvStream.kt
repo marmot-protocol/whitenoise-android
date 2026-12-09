@@ -824,7 +824,7 @@ internal class IsolatedAvStream private constructor(
             lane: AvStreamLane,
         ): IsolatedAvStream {
             val expectedEpoch = admissions.epoch()
-            val deadline = SystemClock.elapsedRealtime() + AvStreamProtocol.CALL_DEADLINE_MS
+            val deadline = SystemClock.elapsedRealtime() + AvStreamReserveTiming.deadlineMs
             while (true) {
                 val current = admissions.current(lane, expectedEpoch)
                 if (current == null) {

@@ -323,7 +323,6 @@ class CustomEmojiSendTest {
             val recovered = recordingEngine(calls) { n -> if (n == 1) throw stale else sent }
             assertEquals(sent, recovered.send(listOf(artwork("party"))))
             assertEquals(2, calls.count { it.first == "uploadMedia" })
-
             val failing = mutableListOf<Pair<String, List<Any?>>>()
             val rejection = staleEpochRejection()
             val engine = recordingEngine(failing) { throw rejection }
@@ -370,12 +369,10 @@ class CustomEmojiSendTest {
                 group: String,
                 emoji: List<LocalEmojiArtwork>,
             ) = engine.sendTextWithCustomEmoji("a", group, "hi", emoji, cache, { 7uL })
-
             sendIn("chat-a", listOf(x))
             val inFlight = async { sendIn("chat-a", listOf(x, y)) }
             runCurrent()
             assertEquals(1, held.size)
-
             sendIn("chat-b", (0 until 64).map { artwork("b$it", byteArrayOf(it.toByte(), 9)) })
             held.single().resume(
                 MediaUploadResultFfi(
@@ -383,7 +380,6 @@ class CustomEmojiSendTest {
                     null,
                 ),
             )
-
             assertEquals(sent, inFlight.await())
             assertEquals(listOf("chat-a", "chat-b", "chat-a"), sends)
         }
@@ -473,9 +469,7 @@ class CustomEmojiSendTest {
             val calls = mutableListOf<Pair<String, List<Any?>>>()
             val failure =
                 runCatching {
-                    recordingEngine(
-                        calls,
-                    ).send(
+                    recordingEngine(calls).send(
                         listOf(artwork("party")),
                         ensureCurrent = { check(calls.none { it.first == "uploadMedia" }) { "account changed" } },
                     )
@@ -549,8 +543,7 @@ class CustomEmojiSendTest {
     @Test
     fun publicationStageTransportLossStaysUncertain() =
         runTest {
-            val engine =
-                recordingEngine(mutableListOf()) { throw MarmotKitException.TransportClosed() }
+            val engine = recordingEngine(mutableListOf()) { throw MarmotKitException.TransportClosed() }
             val failure = runCatching { engine.send(listOf(artwork("party"))) }.exceptionOrNull()
             assertFalse(failure is EmojiUploadFailure)
             assertTrue(isAmbiguousRelayDeliveryError(failure!!))

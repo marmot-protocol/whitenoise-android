@@ -13,19 +13,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListDraftPreviewFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -70,7 +63,7 @@ class PendingSendDraftPresentationTest {
             val finishPublish = CompletableDeferred<Unit>()
             val controller = controller(appState, publishStarted, finishPublish)
             var conversationOpen by mutableStateOf(true)
-
+            contentSet = true
             composeRule.setContent {
                 WhiteNoiseTheme {
                     if (conversationOpen) {
@@ -92,7 +85,6 @@ class PendingSendDraftPresentationTest {
                     }
                 }
             }
-
             composeRule.onNode(hasSetTextAction()).performTextInput("sending now")
             composeRule.waitForIdle()
             val send =
@@ -100,12 +92,9 @@ class PendingSendDraftPresentationTest {
                     appState.sendConversationText(controller, "sending now")
                 }
             publishStarted.await()
-
             composeRule.runOnIdle { conversationOpen = false }
             composeRule.runOnIdle { conversationOpen = true }
-
             composeRule.onNode(hasSetTextAction()).assertTextEquals("")
-
             finishPublish.complete(Unit)
             send.await()
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
@@ -119,17 +108,13 @@ class PendingSendDraftPresentationTest {
             val publishStarted = CompletableDeferred<Unit>()
             val finishPublish = CompletableDeferred<Unit>()
             val controller = controller(appState, publishStarted, finishPublish)
-
             val send = async { appState.sendConversationText(controller, "sending now") }
             publishStarted.await()
-
             assertEquals(null, appState.draftFor(ACCOUNT_REF, GROUP_ID))
             assertEquals(null, appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID))
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-
             finishPublish.complete(Unit)
             send.await()
-
             assertEquals(null, appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
@@ -147,14 +132,9 @@ class PendingSendDraftPresentationTest {
                         throw MarmotKitException.Publish("relay rejected event")
                     },
                 )
-
             appState.sendConversationText(controller, "try again")
-
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
-            assertEquals(
-                "try again",
-                appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals("try again", appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID))
         }
 
     /** Verifies a failed send restores the newest accepted MDK timestamp with its captured text. */
@@ -162,7 +142,7 @@ class PendingSendDraftPresentationTest {
     fun failedSendRestoresTheCapturedAuthoritativeDraftTimestamp() =
         runTest {
             var clock = 100L
-            val draftStore = DraftStore(TestDraftPersistence()) { clock }
+            val draftStore = DraftStore(StateBNoDrafts) { clock }
             val appState = appState(draftStore)
             appState.setDraft(TextFieldValue("try again"))
             clock = 999L
@@ -172,16 +152,12 @@ class PendingSendDraftPresentationTest {
                     initialGroup = pendingSendGroup(GROUP_ID, ACCOUNT_ID),
                     initialMemberSnapshot = memberSnapshot(),
                     textPublisher = { _, _, _, _ ->
-                        // The coalesced MDK save may acknowledge after the UI
-                        // has hidden the accepted send but before publishing
-                        // fails. Recovery must retain that newer ordering time.
+                        // A late MDK save ack after hiding the send keeps its newer ordering time on recovery.
                         draftStore.applyAuthoritativeTimestamp(ACCOUNT_REF, GROUP_ID, draftedAtMs = 250_000)
                         throw MarmotKitException.Publish("relay rejected event")
                     },
                 )
-
             appState.sendConversationText(controller, "try again")
-
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
             assertEquals(250uL, draftStore.draftedAtSecondsFor(ACCOUNT_REF, GROUP_ID))
         }
@@ -200,9 +176,7 @@ class PendingSendDraftPresentationTest {
                         throw MarmotKitException.Publish("send event timed out")
                     },
                 )
-
             appState.sendConversationText(controller, "may already be delivered")
-
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertEquals(null, appState.draftFor(ACCOUNT_REF, GROUP_ID))
             assertEquals(null, appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID))
@@ -216,19 +190,12 @@ class PendingSendDraftPresentationTest {
             val publishStarted = CompletableDeferred<Unit>()
             val finishPublish = CompletableDeferred<Unit>()
             val controller = controller(appState, publishStarted, finishPublish)
-
             val send = async { appState.sendConversationText(controller, "first message") }
             publishStarted.await()
             appState.setDraft(TextFieldValue("next message"))
-
-            assertEquals(
-                "next message",
-                appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID),
-            )
-
+            assertEquals("next message", appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID))
             finishPublish.complete(Unit)
             send.await()
-
             assertEquals("next message", appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
@@ -240,19 +207,12 @@ class PendingSendDraftPresentationTest {
             val publishStarted = CompletableDeferred<Unit>()
             val finishPublish = CompletableDeferred<Unit>()
             val controller = controller(appState, publishStarted, finishPublish)
-
             val send = async { appState.sendConversationText(controller, "same words") }
             publishStarted.await()
             appState.setDraft(TextFieldValue("same words"))
-
-            assertEquals(
-                "same words",
-                appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID),
-            )
-
+            assertEquals("same words", appState.chatRowDraftFor(ACCOUNT_REF, GROUP_ID))
             finishPublish.complete(Unit)
             send.await()
-
             assertEquals("same words", appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
@@ -309,6 +269,7 @@ class PendingSendDraftPresentationTest {
         staleNative: SelectedChatPreviewFfi,
         dark: Boolean,
     ) {
+        contentSet = true
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark) {
                 fixture.chats.items.singleOrNull()?.let { item ->
@@ -325,8 +286,12 @@ class PendingSendDraftPresentationTest {
 
     private fun settleChatRowRecompute() {
         ShadowLooper.idleMainLooper(32, TimeUnit.MILLISECONDS)
-        composeRule.waitForIdle()
+        // Without content the rule's idle wait first waits seconds for a Compose root; the looper idle settles it.
+        if (contentSet) composeRule.waitForIdle() else ShadowLooper.idleMainLooper()
     }
+
+    /** Whether this test set content, so a settle has a Compose root to wait on. */
+    private var contentSet = false
 
     private fun assertSendPreview(
         stage: String,
@@ -346,11 +311,7 @@ class PendingSendDraftPresentationTest {
         state.setDraft(TextFieldValue("sending now"))
         val row = requireNotNull(ChatRowPortFixtures.item().projection).copy(groupIdHex = GROUP_ID)
         val chats =
-            ChatsController(
-                state,
-                initialAccountRef = ACCOUNT_REF,
-                memberSnapshotLoader = { _, _ -> emptyList() },
-            )
+            ChatsController(state, initialAccountRef = ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
         state.attachChatsController(chats)
         chats.setChatListVisible(false)
         chats.applyChatListRow(row)
@@ -540,9 +501,7 @@ class PendingSendDraftPresentationTest {
         val presentation = SentComposerDraftPresentation()
         presentation.hide(DraftSendClearToken(ACCOUNT_REF, GROUP_ID, MessageDraftGeneration(1L), null, null))
         val attachmentDraft =
-            SelectedChatPreviewFfi.Draft(
-                ChatListDraftPreviewFfi("", true, 1uL, ChatListAttachmentKindFfi.PHOTO),
-            )
+            SelectedChatPreviewFfi.Draft(ChatListDraftPreviewFfi("", true, 1uL, ChatListAttachmentKindFfi.PHOTO))
         assertEquals(
             attachmentDraft,
             presentation.selectedPreview(ACCOUNT_REF, GROUP_ID, MessageDraftGeneration(2L), null, attachmentDraft),
@@ -568,11 +527,7 @@ class PendingSendDraftPresentationTest {
                 assertEquals(true, replacement.items.single().awaitingSendPreview)
                 assertEquals(
                     SelectedChatPreviewFfi.Message,
-                    fixture.state.chatRowSelectedPreviewFor(
-                        ACCOUNT_REF,
-                        GROUP_ID,
-                        nativeDraft("sending now"),
-                    ),
+                    fixture.state.chatRowSelectedPreviewFor(ACCOUNT_REF, GROUP_ID, nativeDraft("sending now")),
                 )
                 fixture.finishParse.complete(Unit)
                 fixture.publishStarted.await()
@@ -651,23 +606,13 @@ class PendingSendDraftPresentationTest {
     )
 
     /** Creates account-bound state while allowing timestamp-aware tests to inject their draft store. */
-    private fun appState(draftStore: DraftStore = DraftStore(TestDraftPersistence())) =
+    private fun appState(draftStore: DraftStore = DraftStore(StateBNoDrafts)) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
             draftStore = draftStore,
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
@@ -675,23 +620,8 @@ class PendingSendDraftPresentationTest {
 
     private fun memberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = ACCOUNT_ID,
-                    account = ACCOUNT_REF,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
         )
-
-    private class TestDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"
@@ -704,47 +634,10 @@ class PendingSendDraftPresentationTest {
 private fun pendingSendGroup(
     groupIdHex: String,
     accountIdHex: String,
-) = AppGroupRecordFfi(
+) = stateBGroupRecord().copy(
     groupIdHex = groupIdHex,
-    protocolProfile = AppProtocolProfileFfi.LEGACY,
-    endpoint = "wss://relay.example",
     profilePresent = true,
     name = "Pending draft group",
-    description = "",
     admins = listOf(accountIdHex),
-    relays = listOf("wss://relay.example"),
     nostrGroupIdHex = "04".repeat(32),
-    avatarUrl = null,
-    avatarDim = null,
-    avatarThumbhash = null,
-    imageHashHex = null,
-    encryptedMedia =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.example",
-                    ),
-                ),
-        ),
-    disappearingMessageSecs = 0uL,
-    archived = false,
-    pendingConfirmation = false,
-    unrecoverable = false,
-    selfMembership = SelfMembershipFfi.MEMBER,
-    leaveRequestPending = false,
-    leaveRequestedAtMs = null,
-    leaveBlocked = false,
-    disbanding = false,
-    disbandRequest = null,
-    disbanded = false,
-    welcomerAccountIdHex = null,
-    viaWelcomeMessageIdHex = null,
 )

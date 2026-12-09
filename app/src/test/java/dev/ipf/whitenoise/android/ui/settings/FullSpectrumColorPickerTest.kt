@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,13 +27,11 @@ import org.robolectric.annotation.Config
 class FullSpectrumColorPickerTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private var latest: Long? = null
     private val validity = mutableListOf<Boolean>()
 
     /** A preset swatch reports its colour, marks itself selected and rewrites the hex field. */
-    @Test
-    fun presetSwatchSelectsAndFillsHex() {
+    @Test fun presetSwatchSelectsAndFillsHex() {
         setPicker(0xFFFF0000L)
         composeRule.onNodeWithContentDescription("Color #1D4ED8").performClick()
         composeRule.runOnIdle {
@@ -45,8 +43,7 @@ class FullSpectrumColorPickerTest {
     }
 
     /** Hue, saturation and brightness drive the colour without touch and label their current values. */
-    @Test
-    fun slidersDriveTheColour() {
+    @Test fun slidersDriveTheColour() {
         setPicker(0xFFFF0000L)
         setProgress("color.hue", 120f)
         composeRule.runOnIdle { assertEquals(0xFF00FF00L, latest) }
@@ -60,8 +57,7 @@ class FullSpectrumColorPickerTest {
     }
 
     /** A valid hex applies the colour and moves the sliders; an invalid one flags the field and reports invalidity. */
-    @Test
-    fun hexFieldAppliesValidColoursAndFlagsInvalidOnes() {
+    @Test fun hexFieldAppliesValidColoursAndFlagsInvalidOnes() {
         setPicker(0xFFFF0000L)
         composeRule.onNodeWithTag("color.hex").performTextReplacement("#00FF00")
         composeRule.runOnIdle {
@@ -80,8 +76,7 @@ class FullSpectrumColorPickerTest {
     }
 
     /** Without a saved colour the controls start from the fallback and report nothing until touched. */
-    @Test
-    fun fallbackSeedsTheControlsWithoutReporting() {
+    @Test fun fallbackSeedsTheControlsWithoutReporting() {
         setPicker(selected = null, fallback = 0xFF1D4ED8L)
         composeRule.onNodeWithTag("color.hex").assertTextContains("#1D4ED8")
         composeRule.onNodeWithContentDescription("Color #1D4ED8").assertIsSelected()
@@ -104,15 +99,13 @@ class FullSpectrumColorPickerTest {
         selected: Long?,
         fallback: Long = 0xFF000000L,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                FullSpectrumColorPicker(
-                    selectedArgb = selected,
-                    fallbackArgb = fallback,
-                    onColorSelected = { latest = it },
-                    onValidityChanged = { validity += it },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            FullSpectrumColorPicker(
+                selectedArgb = selected,
+                fallbackArgb = fallback,
+                onColorSelected = { latest = it },
+                onValidityChanged = { validity += it },
+            )
         }
     }
 }

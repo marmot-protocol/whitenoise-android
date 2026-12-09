@@ -15,7 +15,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,30 +42,22 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
-    /** Uses the real controller with only its native download boundary replaced. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
     }
 
-    /** Cancels fixture transfers and removes its private temporary cache. */
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    /** An undelivered own file row shows Preparing and starts no fetch, so its card stays downloadable underneath. */
     @Test
     fun anUndeliveredOwnFileRowStartsNoFetch() {
         val row = undelivered(ownFileRow())
         val host = controller.attachmentTransferState(row.record.messageIdHex, 0, initiallyAvailable = false)
         composeRule.setContent { WhiteNoiseTheme { FileMessage(row) } }
-
         composeRule.waitUntil(WAIT_MILLIS) { host.value != AttachmentTransferState.Resolving }
         composeRule.waitForIdle()
         assertTrue("an undelivered own file must not fetch", fixture.calls.isEmpty())
@@ -73,7 +65,6 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.onNodeWithText(context.getString(R.string.media_preparing_attachment)).assertExists()
     }
 
-    /** Delivery of a held own row, as MDK's upsert with the published source event, releases one fetch. */
     @Test
     fun deliveryReleasesTheHeldOwnRow() {
         val delivered = ownFileRow()
@@ -83,19 +74,15 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.waitUntil(WAIT_MILLIS) { host.value != AttachmentTransferState.Resolving }
         composeRule.waitForIdle()
         assertTrue(fixture.calls.isEmpty())
-
         composeRule.runOnIdle { row = delivered }
-
         awaitOneFetch()
     }
 
-    /** A row whose delivery only the controller's record map has seen is delivered, not held. */
     @Test
     fun deliveryKnownOnlyToTheRecordMapIsNotHeld() {
         val delivered = ownFileRow()
         controller.timelineRecords[delivered.record.messageIdHex] = requireNotNull(delivered.projected)
         composeRule.setContent { WhiteNoiseTheme { FileMessage(undelivered(delivered)) } }
-
         awaitOneFetch()
     }
 
@@ -107,25 +94,21 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.setContent { WhiteNoiseTheme { FileMessage(row) } }
         composeRule.waitForIdle()
         assertTrue(fixture.calls.isEmpty())
-
         composeRule.runOnIdle {
             row =
                 delivered.copy(
                     projected = delivered.projected?.copy(sourceMessageIdHex = null, recipientConfirmed = true),
                 )
         }
-
         awaitOneFetch()
     }
 
-    /** A retained stale row also observes confirmation held only in the controller's native record map. */
     @Test
     fun recipientConfirmationKnownOnlyToTheRecordMapIsNotHeld() {
         val delivered = ownFileRow()
         controller.timelineRecords[delivered.record.messageIdHex] =
             requireNotNull(delivered.projected).copy(sourceMessageIdHex = null, recipientConfirmed = true)
         composeRule.setContent { WhiteNoiseTheme { FileMessage(undelivered(delivered)) } }
-
         awaitOneFetch()
     }
 
@@ -139,7 +122,6 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
         assertEquals("delivery must release exactly one fetch", 1, fixture.calls.size)
     }
 
-    /** A delivered own PDF row keyed to the fixture's first native attachment. */
     private fun ownFileRow(): TimelineMessage {
         val id = request(0).messageIdHex
         val group = MediaDownloadIntegrationFixture.GROUP
@@ -157,7 +139,6 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
         return row.copy(status = MessageStatus.Pending, projected = projected)
     }
 
-    /** The production message bubble for [item] in a plain conversation. */
     @Composable
     private fun FileMessage(item: TimelineMessage) {
         MessageBubble(

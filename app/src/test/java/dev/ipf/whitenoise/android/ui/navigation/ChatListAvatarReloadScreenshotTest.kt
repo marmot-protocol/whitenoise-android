@@ -23,7 +23,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
@@ -34,29 +33,25 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
 import dev.ipf.whitenoise.android.ui.account.otherAccountAvatarTag
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.graphics.Color as ComposeColor
 
 /** Exercises the production chat-list Back route while evicted images cannot reload. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatListAvatarReloadScreenshotTest {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatListAvatarReloadScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
 
     /** Back must redraw both signed-in accounts and both compatibility group picture sources. */
-    @Test
-    fun returnKeepsAccountAndCompatibilityGroupAvatars() {
+    @Test fun returnKeepsAccountAndCompatibilityGroupAvatars() {
         val fixture = returnFixture()
         val app = fixture.appState
         val holder = MainShellStateHolder(app, SavedStateHandle())
@@ -89,7 +84,6 @@ class ChatListAvatarReloadScreenshotTest {
             rule.mainClock.advanceTimeBy(1_000L)
             rule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").assertDoesNotExist()
             evictAvatars(fixture)
-
             rule.mainClock.autoAdvance = false
             rule.onNodeWithContentDescription("Back").performClick()
             val missingOnFirstFrame = missingFirstVisibleAvatars(fixture)
@@ -136,7 +130,7 @@ class ChatListAvatarReloadScreenshotTest {
     /** Models a URL-backed group and an encrypted group without a durable avatar selection. */
     private fun returnFixture(): ReturnFixture =
         ReturnFixture(
-            additionalAccounts = listOf(AccountSummaryFfi(OTHER_ACCOUNT, OTHER_ID, true, false, false, true, false)),
+            additionalAccounts = listOf(ShotsFixtures.account(OTHER_ACCOUNT, OTHER_ID)),
             customizeRow = { index, row ->
                 when (index) {
                     0 -> row.copy(avatarUrl = LEGACY_URL)
@@ -146,7 +140,6 @@ class ChatListAvatarReloadScreenshotTest {
             },
         )
 
-    /** Seeds the existing decoders' presentation caches and the two authoritative profile URLs. */
     private fun seedAvatars(fixture: ReturnFixture) {
         fixture.appState.applyAccountSwitchProfileSeed(
             AccountSwitchProfileSeed(ConversationTimelineTestIds.ACCOUNT_ID, null, "First account", ACTIVE_URL),
@@ -177,7 +170,6 @@ class ChatListAvatarReloadScreenshotTest {
         assertTrue("missing avatar pixels $phase: $missing", missing.isEmpty())
     }
 
-    /** Samples each target as soon as the route draws it through the return animation. */
     private fun missingFirstVisibleAvatars(fixture: ReturnFixture): List<String> {
         val pending = avatarColors(fixture).toMap(mutableMapOf())
         val missing = mutableListOf<String>()
@@ -265,7 +257,6 @@ class ChatListAvatarReloadScreenshotTest {
             "maxChannelSpan=$maxChannelSpan maxAlpha=$maxAlpha"
     }
 
-    /** The independent search icon marks the first frame painted by the header band. */
     private fun hasPaintedHeader(): Boolean {
         val searchIcon = rule.onNodeWithContentDescription("Search chats")
         return hasCyanInk(searchIcon, FIRST_HEADER_CONTRAST)
@@ -293,7 +284,6 @@ class ChatListAvatarReloadScreenshotTest {
             }
         } ?: false
 
-    /** All four expected identities have different synthetic colors. */
     private fun avatarColors(fixture: ReturnFixture): List<Pair<String, Int>> =
         listOf(
             "chats.switchProfile" to Color.RED,
@@ -335,7 +325,6 @@ class ChatListAvatarReloadScreenshotTest {
         return encryptedGroupAvatarCacheKey(ACCOUNT, groupId, ENCRYPTED_HASH)
     }
 
-    /** Builds a distinguishable synthetic decoded avatar. */
     private fun solidAvatar(color: Int) =
         Bitmap
             .createBitmap(64, 64, Bitmap.Config.ARGB_8888)

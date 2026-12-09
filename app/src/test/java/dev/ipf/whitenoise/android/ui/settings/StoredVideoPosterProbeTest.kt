@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.os.Looper
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -14,17 +14,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class StoredVideoPosterProbeTest {
     /** Called from the main thread, as the row's producer is, the probe still runs on a worker thread. */
-    @Test
-    fun theCachedFileProbeRunsOffTheMainThread() {
-        val probeThreads = mutableListOf<Boolean>()
-        val poster =
-            runBlocking {
+    @Test fun theCachedFileProbeRunsOffTheMainThread() =
+        runTest {
+            val probeThreads = mutableListOf<Boolean>()
+            val poster =
                 decodeStoredVideoPoster {
                     probeThreads += Looper.myLooper() == Looper.getMainLooper()
                     null
                 }
-            }
-        assertEquals("the probe must run exactly once, off Main", listOf(false), probeThreads)
-        assertNull("no cached file gives no poster", poster)
-    }
+            assertEquals("the probe must run exactly once, off Main", listOf(false), probeThreads)
+            assertNull("no cached file gives no poster", poster)
+        }
 }

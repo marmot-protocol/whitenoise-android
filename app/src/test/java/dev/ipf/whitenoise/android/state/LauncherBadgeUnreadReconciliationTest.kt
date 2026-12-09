@@ -4,17 +4,8 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -57,13 +48,11 @@ class LauncherBadgeUnreadReconciliationTest {
                 initialAccountRef = ACCOUNT_REF,
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
-
         try {
             runBlocking {
                 fixture.ensureNotificationRuntimeStarted()
                 assertTrue(controller.markAllRead(chatListItem(unreadRow)))
             }
-
             assertEquals(1, fixture.markReadCalls.get())
             assertTrue(manager.activeNotifications.isEmpty())
         } finally {
@@ -87,87 +76,37 @@ class LauncherBadgeUnreadReconciliationTest {
     private fun chatRow(
         unreadCount: ULong,
         lastReadMessageIdHex: String?,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = stateBChatRow().copy(
         groupIdHex = GROUP_ID,
-        archived = false,
-        pendingConfirmation = false,
         title = "Chat",
         groupName = "Chat",
-        avatarUrl = null,
-        avatar = null,
         lastMessage =
-            ChatListMessagePreviewFfi(
-                retentionSeconds = null,
-                retentionExpiresAt = null,
+            stateBChatPreview().copy(
                 messageIdHex = MESSAGE_ID,
                 sender = "sender",
                 senderDisplayName = "Sender",
                 plaintext = "hello",
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
-                timelineAt = 100uL,
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                attachmentKind = null,
-                attachmentCount = 0u,
-                groupSystem = null,
-                deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                sticker = null,
             ),
         unreadCount = unreadCount,
         hasUnread = unreadCount > 0uL,
         firstUnreadMessageIdHex = MESSAGE_ID.takeIf { unreadCount > 0uL },
         lastReadMessageIdHex = lastReadMessageIdHex,
         lastReadTimelineAt = 100uL.takeIf { lastReadMessageIdHex != null },
-        conversationCreatedAt = 0uL,
         activitySortAt = 100uL,
         updatedAt = 100uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun group() =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        stateBGroupRecord().copy(
             groupIdHex = GROUP_ID,
             protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint-$GROUP_ID",
             name = "Chat",
-            description = "",
-            admins = emptyList(),
             relays = emptyList(),
             nostrGroupIdHex = "nostr-$GROUP_ID",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
+                stateBEncryptedMedia().copy(
                     defaultBlobEndpoints =
                         listOf(
                             AppBlobEndpointFfi(
@@ -176,18 +115,6 @@ class LauncherBadgeUnreadReconciliationTest {
                             ),
                         ),
                 ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     private companion object {

@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,8 +49,7 @@ class DeviceLinkFlowTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Only a matching code offers They match; waiting and joining never offer a way to finish. */
-    @Test
-    fun onlyComparingOffersTheyMatchOnTheNewDevice() {
+    @Test fun onlyComparingOffersTheyMatchOnTheNewDevice() {
         assertEquals(DeviceLinkAction.ConfirmMatch, newDeviceLinkStep(NewDeviceLinkStateFfi.Comparing(CODE)).primary)
         listOf(
             NewDeviceLinkStateFfi.WaitingForAnswer,
@@ -63,11 +63,9 @@ class DeviceLinkFlowTest {
     }
 
     /** With no link and nothing starting, the step offers a new attempt and no Cancel; while starting it waits. */
-    @Test
-    fun aLinkThatNeverStartedIsNotShownAsWaiting() {
+    @Test fun aLinkThatNeverStartedIsNotShownAsWaiting() {
         val idle = notStartedLinkStep(starting = false)
         val starting = notStartedLinkStep(starting = true)
-
         assertEquals(DeviceLinkAction.TryAgain, idle.primary)
         assertEquals(DeviceLinkAction.Close, idle.secondary)
         assertEquals(R.string.link_device_waiting_title, starting.title)
@@ -75,22 +73,18 @@ class DeviceLinkFlowTest {
     }
 
     /** Joining is not shown as linked: only MDK's Linked state gets the linked wording and Done. */
-    @Test
-    fun onlyLinkedSaysTheDeviceIsLinked() {
+    @Test fun onlyLinkedSaysTheDeviceIsLinked() {
         val linked = newDeviceLinkStep(NewDeviceLinkStateFfi.Linked)
         val joining = newDeviceLinkStep(NewDeviceLinkStateFfi.Joining)
-
         assertEquals(R.string.link_device_linked_title, linked.title)
         assertEquals(DeviceLinkAction.Done, linked.primary)
         assertEquals(R.string.link_device_joining_title, joining.title)
     }
 
     /** An ended link names MDK's reason and offers a new attempt, never a resumed one. */
-    @Test
-    fun anEndedLinkNamesItsReasonAndOffersANewAttempt() {
+    @Test fun anEndedLinkNamesItsReasonAndOffersANewAttempt() {
         val reasons = DeviceLinkEndReasonFfi.entries
         val steps = reasons.map { newDeviceLinkStep(NewDeviceLinkStateFfi.Ended(it)) }
-
         assertEquals(reasons.size, steps.map { it.detail }.toSet().size)
         steps.forEach { step ->
             assertEquals(DeviceLinkAction.TryAgain, step.primary)
@@ -100,8 +94,7 @@ class DeviceLinkFlowTest {
     }
 
     /** On the approving device, Link device and Not now are offered only while MDK shows the code. */
-    @Test
-    fun onlyComparingOffersLinkAndNotNowOnTheApprovingDevice() {
+    @Test fun onlyComparingOffersLinkAndNotNowOnTheApprovingDevice() {
         val comparing = deviceLinkRequestStep(DeviceLinkPromptStateFfi.Comparing(CODE)) { "" }
         assertEquals(DeviceLinkAction.Link, comparing.primary)
         assertEquals(DeviceLinkAction.DontLink, comparing.secondary)
@@ -121,14 +114,12 @@ class DeviceLinkFlowTest {
     }
 
     /** Linking is not shown as linked, and each settled outcome keeps its own wording. */
-    @Test
-    fun settledRequestsReportTheirOwnOutcome() {
+    @Test fun settledRequestsReportTheirOwnOutcome() {
         val linking = deviceLinkRequestStep(DeviceLinkPromptStateFfi.Linking) { "" }
         val linked = deviceLinkRequestStep(DeviceLinkPromptStateFfi.Linked) { "" }
         val named = deviceLinkRequestStep(DeviceLinkPromptStateFfi.AddedElsewhere("Tablet", "Pixel")) { "" }
         val unnamed = deviceLinkRequestStep(DeviceLinkPromptStateFfi.AddedElsewhere("", "Pixel")) { "" }
         val ended = deviceLinkRequestStep(DeviceLinkPromptStateFfi.Ended(DeviceLinkEndReasonFfi.TIMED_OUT)) { "" }
-
         assertEquals(R.string.link_request_linking, linking.detail)
         assertEquals(R.string.link_request_linked, linked.detail)
         assertEquals(DeviceLinkAction.Done, linked.primary)
@@ -138,18 +129,14 @@ class DeviceLinkFlowTest {
     }
 
     /** A rate-limited request shows the time MDK gave, formatted by the caller. */
-    @Test
-    fun aRateLimitedRequestShowsMdksRetryTime() {
+    @Test fun aRateLimitedRequestShowsMdksRetryTime() {
         val step = deviceLinkRequestStep(DeviceLinkPromptStateFfi.RateLimited(42u)) { "at $it" }
-
         assertEquals(listOf("at 42"), step.detailArgs)
     }
 
     /** Every emoji is shown in MDK's order and announced with its position and description. */
-    @Test
-    fun theCodeIsShownInOrderWithPositions() {
+    @Test fun theCodeIsShownInOrderWithPositions() {
         compose.setContent { WhiteNoiseTheme { DeviceLinkCode(CODE) } }
-
         CODE.forEachIndexed { index, emoji ->
             val spoken = context.getString(R.string.link_device_emoji_position, index + 1, CODE.size, emoji.description)
             compose.onNodeWithContentDescription(spoken).assertIsDisplayed()
@@ -167,7 +154,6 @@ class DeviceLinkFlowTest {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
     fun theCodeReadsLeftToRightFourOverThreeInRtl() {
         compose.setContent { WhiteNoiseTheme { DeviceLinkCode(CODE) } }
-
         val bounds =
             CODE.mapIndexed { index, emoji ->
                 val position = index + 1
@@ -185,33 +171,27 @@ class DeviceLinkFlowTest {
     }
 
     /** Link device sends the name entered on the step and both choices as entered. */
-    @Test
-    fun linkDeviceSendsTheEnteredChoices() {
+    @Test fun linkDeviceSendsTheEnteredChoices() {
         var linked: DeviceLinkChoices? = null
         request(DeviceLinkPromptStateFfi.Comparing(CODE), onLink = { linked = it })
-
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).performScrollTo().performTextReplacement("  Desk  ")
         compose.onNodeWithTag(DEVICE_LINK_BRING_HISTORY_TAG).performScrollTo().performClick()
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS + 100L)
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().performClick()
-
         compose.runOnIdle {
             assertEquals(DeviceLinkChoices(label = "Desk", addToAllChats = true, bringHistory = false), linked)
         }
     }
 
     /** Locking cannot turn history back on. A new prompt starts with its own choices. */
-    @Test
-    fun historyChoiceSurvivesLockOnlyForTheSamePrompt() {
+    @Test fun historyChoiceSurvivesLockOnlyForTheSamePrompt() {
         val blocked = mutableStateOf(false)
         val request = mutableStateOf(DeviceLinkRequest("account", "first", 0L))
         var linked: DeviceLinkChoices? = null
-        compose.setContent {
-            WhiteNoiseTheme {
-                DeviceLinkApprovalGate(1, request.value, blocked.value) { draft ->
-                    val state = DeviceLinkPromptStateFfi.Comparing(CODE)
-                    DeviceLinkRequestContent(state, null, { linked = it }, {}, {}, draft = draft)
-                }
+        compose.setUiOtherContent {
+            DeviceLinkApprovalGate(1, request.value, blocked.value) { draft ->
+                val state = DeviceLinkPromptStateFfi.Comparing(CODE)
+                DeviceLinkRequestContent(state, null, { linked = it }, {}, {}, draft = draft)
             }
         }
         compose.onNodeWithTag(DEVICE_LINK_BRING_HISTORY_TAG).performScrollTo().performClick()
@@ -235,31 +215,23 @@ class DeviceLinkFlowTest {
         compose.runOnIdle { assertEquals(true, linked?.bringHistory) }
     }
 
-    /**
-     * Both visible choices start on, as MDK offers them. The empty name field
-     * is on the step and shows the default name, which is the one sent.
-     */
-    @Test
-    fun bothChoicesStartOn() {
+    /** Both visible choices start on, as MDK offers them. */
+    @Test fun bothChoicesStartOn() {
         var linked: DeviceLinkChoices? = null
         request(DeviceLinkPromptStateFfi.Comparing(CODE), onLink = { linked = it })
-
         val placeholder = context.getString(R.string.link_request_default_label)
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(placeholder, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_ADD_TO_CHATS_TAG).assertExists()
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS + 100L)
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().performClick()
-
         compose.runOnIdle { assertEquals(DeviceLinkChoices(label = placeholder), linked) }
     }
 
     /** A name the user clears, or one of only spaces, goes back to showing the default, which is the name sent. */
-    @Test
-    fun aClearedNameFallsBackToTheShownDefault() {
+    @Test fun aClearedNameFallsBackToTheShownDefault() {
         var linked: DeviceLinkChoices? = null
         request(DeviceLinkPromptStateFfi.Comparing(CODE), onLink = { linked = it })
-
         val placeholder = context.getString(R.string.link_request_default_label)
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).performScrollTo().performTextReplacement("Desk")
         compose.onNodeWithText(placeholder, useUnmergedTree = true).assertDoesNotExist()
@@ -269,18 +241,13 @@ class DeviceLinkFlowTest {
         }
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS + 100L)
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().performClick()
-
         compose.runOnIdle { assertEquals(DeviceLinkChoices(label = placeholder), linked) }
     }
 
     /** The name is asked for only while the code is compared, not once the request is answered or over. */
-    @Test
-    fun theNameFieldShowsOnlyWhileComparing() {
+    @Test fun theNameFieldShowsOnlyWhileComparing() {
         val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Preparing)
-        compose.setContent {
-            WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}) }
-        }
-
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}) } }
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertDoesNotExist()
         compose.runOnIdle { state.value = DeviceLinkPromptStateFfi.Comparing(CODE) }
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertExists()
@@ -291,27 +258,21 @@ class DeviceLinkFlowTest {
     }
 
     /** A name over MDK's byte limit says so on the step and cannot be submitted, with the options closed. */
-    @Test
-    fun anOverlongNameCannotBeSubmitted() {
+    @Test fun anOverlongNameCannotBeSubmitted() {
         var links = 0
         request(DeviceLinkPromptStateFfi.Comparing(CODE), onLink = { links++ })
-
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).performScrollTo().performTextReplacement("a".repeat(65))
         compose.onNodeWithTag(DEVICE_LINK_ADD_TO_CHATS_TAG).assertExists()
-
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText(context.getString(R.string.link_request_label_too_long)).assertExists()
         compose.runOnIdle { assertEquals(0, links) }
     }
 
     /** A saved overlong draft only blocks Link; the user can always finish a settled request. */
-    @Test
-    fun anOverlongNameCannotTrapASettledRequest() {
+    @Test fun anOverlongNameCannotTrapASettledRequest() {
         val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Comparing(CODE))
         var closes = 0
-        compose.setContent {
-            WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, { closes++ }) }
-        }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, { closes++ }) } }
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).performScrollTo().performTextReplacement("é".repeat(33))
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         listOf(DeviceLinkPromptStateFfi.Linked, DeviceLinkPromptStateFfi.Ended(DeviceLinkEndReasonFfi.TIMED_OUT))
@@ -327,23 +288,19 @@ class DeviceLinkFlowTest {
     }
 
     /** Not now declines; Back only closes and declines nothing. */
-    @Test
-    fun notNowDeclinesAndCloseAnswersNothing() {
+    @Test fun notNowDeclinesAndCloseAnswersNothing() {
         var declines = 0
         var closes = 0
         request(DeviceLinkPromptStateFfi.Comparing(CODE), onDecline = { declines++ }, onClose = { closes++ })
-
         compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1 to 0, declines to closes) }
     }
 
     /** A request that cannot be linked offers only Close, which answers nothing. */
-    @Test
-    fun aRequestThatCannotBeLinkedOnlyCloses() {
+    @Test fun aRequestThatCannotBeLinkedOnlyCloses() {
         var declines = 0
         var closes = 0
         request(DeviceLinkPromptStateFfi.TooManyDevices, onDecline = { declines++ }, onClose = { closes++ })
-
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertDoesNotExist()
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertDoesNotExist()
         compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performClick()
@@ -351,52 +308,41 @@ class DeviceLinkFlowTest {
     }
 
     /** While a command runs neither action can be pressed again. */
-    @Test
-    fun actionsAreDisabledWhileACommandRuns() {
+    @Test fun actionsAreDisabledWhileACommandRuns() {
         request(DeviceLinkPromptStateFfi.Comparing(CODE), running = DeviceLinkCommand.Link)
-
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performScrollTo().assertIsNotEnabled()
     }
 
     /** The new device's actions reach the caller as the action the step named. */
-    @Test
-    fun theNewDeviceStepReportsItsActions() {
+    @Test fun theNewDeviceStepReportsItsActions() {
         val actions = mutableListOf<DeviceLinkAction>()
-        compose.setContent {
-            WhiteNoiseTheme {
-                LinkThisDeviceContent(
-                    step = newDeviceLinkStep(NewDeviceLinkStateFfi.Comparing(CODE)),
-                    running = null,
-                    onBack = {},
-                    onAction = { actions += it },
-                )
-            }
+        compose.setUiOtherContent {
+            LinkThisDeviceContent(
+                step = newDeviceLinkStep(NewDeviceLinkStateFfi.Comparing(CODE)),
+                running = null,
+                onBack = {},
+                onAction = { actions += it },
+            )
         }
-
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsEnabled().performClick()
         compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performClick()
-
         compose.runOnIdle { assertEquals(listOf(DeviceLinkAction.ConfirmMatch, DeviceLinkAction.Cancel), actions) }
     }
 
     /** Link this device is offered once the roster is read and lists no sibling. */
-    @Test
-    fun linkThisDeviceIsOfferedWhenNoSiblingIsLinked() {
+    @Test fun linkThisDeviceIsOfferedWhenNoSiblingIsLinked() {
         var starts = 0
         val onlySelf = LinkedDeviceRoster(fixtureDevice("self", isThisDevice = true), emptyList(), emptyList())
         roster(LinkedDeviceRosterState(roster = onlySelf), onLinkThisDevice = { starts++ })
-
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, starts) }
         compose.onNodeWithText(context.getString(R.string.link_device_add_steps)).assertExists()
     }
 
     /** An account that already has a sibling is offered a move, worded as one, beside the steps for adding a device. */
-    @Test
-    fun aLinkedAccountIsOfferedAMove() {
+    @Test fun aLinkedAccountIsOfferedAMove() {
         roster(fixtureRosterState())
-
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertExists()
         compose.onNodeWithText(context.getString(R.string.device_move_title)).assertExists()
         compose.onNodeWithText(context.getString(R.string.link_device_this_title)).assertDoesNotExist()
@@ -404,25 +350,19 @@ class DeviceLinkFlowTest {
     }
 
     /** While a device this one approved is still joining, the move stays offered with a note to let it finish. */
-    @Test
-    fun aMoveIsOfferedWithANoteWhileAnApprovedDeviceIsStillJoining() {
+    @Test fun aMoveIsOfferedWithANoteWhileAnApprovedDeviceIsStillJoining() {
         roster(fixtureRosterState(), LinkedDevicesLinking(approvedLinkJoining = true))
-
         compose.onNodeWithText(context.getString(R.string.device_move_title)).assertExists()
         compose.onNodeWithTag(LINKED_DEVICES_MOVE_FINISH_LINKING_TAG).assertExists()
     }
 
-    /** With no approved device still joining, the move carries no note. */
-    @Test
-    fun aMoveCarriesNoNoteWhenNoApprovedDeviceIsJoining() {
+    @Test fun aMoveCarriesNoNoteWhenNoApprovedDeviceIsJoining() {
         roster(fixtureRosterState())
-
         compose.onNodeWithTag(LINKED_DEVICES_MOVE_FINISH_LINKING_TAG).assertDoesNotExist()
     }
 
     /** While a move is pending no further move is offered, because MDK accepts none. */
-    @Test
-    fun noMoveIsOfferedWhileOneIsPending() {
+    @Test fun noMoveIsOfferedWhileOneIsPending() {
         listOf(DeviceGroupMoveStateFfi.WAITING_FOR_WELCOME, DeviceGroupMoveStateFfi.JOINING).forEach { state ->
             assertTrue(move(state).pending())
         }
@@ -430,14 +370,12 @@ class DeviceLinkFlowTest {
             assertFalse(move(state).pending())
         }
         roster(fixtureRosterState(), LinkedDevicesLinking(moves = listOf(move(DeviceGroupMoveStateFfi.JOINING))))
-
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.device_move_joining)).assertExists()
     }
 
     /** Waiting and joining are never worded as moved, and a failed move says the earlier trust stands. */
-    @Test
-    fun onlyAMadeMoveSaysTheDeviceMoved() {
+    @Test fun onlyAMadeMoveSaysTheDeviceMoved() {
         assertEquals(R.string.device_move_waiting, deviceMoveStateLabel(DeviceGroupMoveStateFfi.WAITING_FOR_WELCOME))
         assertEquals(R.string.device_move_joining, deviceMoveStateLabel(DeviceGroupMoveStateFfi.JOINING))
         assertEquals(R.string.device_move_made, deviceMoveStateLabel(DeviceGroupMoveStateFfi.MADE))
@@ -445,8 +383,7 @@ class DeviceLinkFlowTest {
     }
 
     /** Only a reminder MDK still suppresses is shown, and dismissing it names its move and device. */
-    @Test
-    fun dismissingAReminderNamesItsMoveAndDevice() {
+    @Test fun dismissingAReminderNamesItsMoveAndDevice() {
         val dismissed = mutableListOf<Pair<String, String>>()
         val made =
             move(
@@ -458,17 +395,14 @@ class DeviceLinkFlowTest {
                     ),
                 overridden = listOf("slot"),
             )
-        compose.setContent {
-            WhiteNoiseTheme {
-                LinkedDevicesContent(
-                    state = fixtureRosterState(),
-                    onBack = {},
-                    linking = LinkedDevicesLinking(moves = listOf(made)),
-                    actions = LinkedDevicesActions(onDismissMoveSibling = { id, slot -> dismissed += id to slot }),
-                )
-            }
+        compose.setUiOtherContent {
+            LinkedDevicesContent(
+                state = fixtureRosterState(),
+                onBack = {},
+                linking = LinkedDevicesLinking(moves = listOf(made)),
+                actions = LinkedDevicesActions(onDismissMoveSibling = { id, slot -> dismissed += id to slot }),
+            )
         }
-
         compose.onNodeWithText(context.getString(R.string.device_move_old_sibling, "Laptop")).assertExists()
         compose.onNodeWithText(context.getString(R.string.device_move_overridden)).assertExists()
         compose.onNodeWithTag("linked_devices.move.dismiss.gone").assertDoesNotExist()
@@ -477,28 +411,20 @@ class DeviceLinkFlowTest {
     }
 
     /** Link this device is not offered before the roster is read or after a failed read. */
-    @Test
-    fun linkThisDeviceWaitsForTheRoster() {
+    @Test fun linkThisDeviceWaitsForTheRoster() {
         roster(LinkedDeviceRosterState(readFailed = true))
-
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertDoesNotExist()
     }
 
     /** A link under way keeps its way back in and says it is in progress. */
-    @Test
-    fun aLinkUnderWayCanBeReopened() {
-        roster(
-            fixtureRosterState(),
-            LinkedDevicesLinking(newDevice = NewDeviceLinkStateFfi.WaitingForOtherDevice),
-        )
-
+    @Test fun aLinkUnderWayCanBeReopened() {
+        roster(fixtureRosterState(), LinkedDevicesLinking(newDevice = NewDeviceLinkStateFfi.WaitingForOtherDevice))
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertExists()
         compose.onNodeWithText(context.getString(R.string.link_device_in_progress), substring = true).assertExists()
     }
 
     /** A finished or ended link is not treated as under way. */
-    @Test
-    fun finishedLinksAreNotUnderWay() {
+    @Test fun finishedLinksAreNotUnderWay() {
         assertFalse(null.inProgress())
         assertFalse(NewDeviceLinkStateFfi.Linked.inProgress())
         assertFalse(NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANCELLED).inProgress())
@@ -506,28 +432,24 @@ class DeviceLinkFlowTest {
     }
 
     /** An account that signs through an external signer app is told linking is unavailable and offered no action. */
-    @Test
-    fun anExternalSignerAccountIsOfferedNoLinkAction() {
+    @Test fun anExternalSignerAccountIsOfferedNoLinkAction() {
         val onlySelf = LinkedDeviceRoster(fixtureDevice("self", isThisDevice = true), emptyList(), emptyList())
         roster(
             LinkedDeviceRosterState(roster = onlySelf),
             LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner),
         )
-
         compose.onNodeWithTag(LINKED_DEVICES_EXTERNAL_SIGNER_TAG).assertExists()
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.link_device_add_steps)).assertDoesNotExist()
     }
 
     /** A request on another profile is announced with that profile's name; Review and Not now are distinct. */
-    @Test
-    fun aRequestOnAnotherProfileIsAnnouncedNotAnswered() {
+    @Test fun aRequestOnAnotherProfileIsAnnouncedNotAnswered() {
         var reviews = 0
         var hides = 0
         compose.setContent {
             WhiteNoiseTheme { DeviceLinkOtherProfileDialog("Work", onReview = { reviews++ }, onNotNow = { hides++ }) }
         }
-
         compose.onNodeWithText(context.getString(R.string.link_request_other_profile, "Work")).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
@@ -542,9 +464,7 @@ class DeviceLinkFlowTest {
         onDecline: () -> Unit = {},
         onClose: () -> Unit = {},
     ) {
-        compose.setContent {
-            WhiteNoiseTheme { DeviceLinkRequestContent(state, running, onLink, onDecline, onClose) }
-        }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state, running, onLink, onDecline, onClose) } }
     }
 
     /** Renders the roster screen with its linking section. */
@@ -553,10 +473,8 @@ class DeviceLinkFlowTest {
         linking: LinkedDevicesLinking = LinkedDevicesLinking(),
         onLinkThisDevice: () -> Unit = {},
     ) {
-        compose.setContent {
-            WhiteNoiseTheme {
-                LinkedDevicesContent(state, {}, linking, LinkedDevicesActions(onLinkThisDevice = onLinkThisDevice))
-            }
+        compose.setUiOtherContent {
+            LinkedDevicesContent(state, {}, linking, LinkedDevicesActions(onLinkThisDevice = onLinkThisDevice))
         }
     }
 

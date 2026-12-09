@@ -8,8 +8,7 @@ import org.junit.Test
 class ProfileGroupOpeningPageTest {
     private val host = Rect(0f, 24f, 400f, 800f)
 
-    @Test
-    fun onlyFullyVisibleFiniteControlCanLaunch() {
+    @Test fun onlyFullyVisibleFiniteControlCanLaunch() {
         assertTrue(validProfileGroupOrigin(Rect(10f, 40f, 390f, 90f), host))
         assertFalse(validProfileGroupOrigin(null, host))
         assertFalse(validProfileGroupOrigin(Rect.Zero, host))

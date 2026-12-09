@@ -24,7 +24,6 @@ class UserFacingErrorArchitectureTest {
                         "${file.relativeTo(sourceRoot)}:$line"
                     }
                 }.toList()
-
         assertTrue("Raw Throwable detail reached a UI sink:\n${violations.joinToString("\n")}", violations.isEmpty())
     }
 
@@ -44,7 +43,6 @@ class UserFacingErrorArchitectureTest {
                         "${file.relativeTo(sourceRoot)}:$line"
                     }
                 }.toList()
-
         assertTrue(
             "A system failure discarded its cause before requesting diagnostic Copy:\n" +
                 violations.joinToString("\n"),
@@ -124,7 +122,6 @@ class UserFacingErrorArchitectureTest {
                     .resolve(context),
             )
             """.trimIndent()
-
         assertTrue(rawThrowableUiSinkLines(unsafe).isNotEmpty())
         assertFalse(rawThrowableUiSinkLines(safe).isNotEmpty())
     }
@@ -136,6 +133,8 @@ class UserFacingErrorArchitectureTest {
                 "\\b(?:throwable|exception|cause|it)\\s*\\.\\s*(?:message\\b|javaClass\\b|readableMessage\\s*\\(\\))" +
                     "|\\berror\\s*\\.\\s*(?:message\\b(?!\\s*\\.\\s*resolve)|javaClass\\b|readableMessage\\s*\\(\\))",
             )
+        // Each sink call is a contiguous slice of the source, so a source without raw detail has no violation.
+        if (!rawDetail.containsMatchIn(source)) return emptyList()
         return sink
             .findAll(source)
             .mapNotNull { match ->
@@ -161,8 +160,7 @@ class UserFacingErrorArchitectureTest {
             )
         return systemCatch
             .findAll(source)
-            // No installed activity is an expected platform capability result,
-            // not a system failure with useful diagnostics.
+            // No installed activity is an expected capability result, not a system failure.
             .filterNot { it.groupValues[1].endsWith("ActivityNotFoundException") }
             .flatMap { catchMatch ->
                 val openBrace = source.indexOf('{', catchMatch.range.first)

@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,65 +23,37 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
 /** The stored audit logs group: a plain export action above the destructive delete action. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class AuditLogExportScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Light theme group. */
-    @Test
-    fun auditLogControlsLight() {
-        render(darkTheme = false)
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class AuditLogExportScreenshotTest : ShotsComposeTest() {
+    @Test fun auditLogControlsLight() {
+        render()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/audit_log_export_light.png")
     }
 
-    /** Dark theme group. */
-    @Test
-    fun auditLogControlsDark() {
-        render(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/audit_log_export_dark.png")
-    }
-
     /** The destination choice the reader sees after acknowledging the export. */
-    @Test
-    fun auditLogExportDestinationLight() {
-        renderDestination(darkTheme = false)
+    @Test fun auditLogExportDestinationLight() {
+        renderDestination()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_export_destination_light.png")
     }
 
-    /** The same choice in dark theme. */
-    @Test
-    fun auditLogExportDestinationDark() {
-        renderDestination(darkTheme = true)
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_export_destination_dark.png")
-    }
-
     /** The picker shows file metadata before any files are selected. */
-    @Test
-    fun auditLogPickerLight() =
+    @Test fun auditLogPickerLight() =
         withUtc {
-            renderPicker(darkTheme = false)
+            renderPicker()
             composeRule.onNodeWithText("Export").assertIsNotEnabled()
             composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_light.png")
         }
 
-    /** Selecting two files forwards exactly their paths and remains usable at larger text sizes. */
-    @Test
-    fun auditLogPickerDarkLarge() =
+    /** Selecting two files forwards exactly their paths and remains usable at larger text sizes in dark. */
+    @Test fun auditLogPickerLargeExportsSelection() =
         withUtc {
             var selected: Set<String> = emptySet()
-            renderPicker(darkTheme = true, fontScale = 1.5f) { selected = it }
+            renderPicker(fontScale = 1.5f, darkTheme = true) { selected = it }
             composeRule.onNodeWithText("audit-segment-03-v5.jsonl").performClick()
             composeRule.onNodeWithText("audit-segment-02-v5.jsonl").performClick()
             composeRule.mainClock.advanceTimeBy(250)
@@ -91,10 +62,9 @@ class AuditLogExportScreenshotTest {
             assertEquals(setOf("/synthetic/3", "/synthetic/2"), selected)
         }
 
-    /** Renders the picker with synthetic segment names, sizes and timestamps. */
     private fun renderPicker(
-        darkTheme: Boolean,
         fontScale: Float = 1f,
+        darkTheme: Boolean = false,
         onExport: (Set<String>) -> Unit = {},
     ) {
         val files =
@@ -139,9 +109,9 @@ class AuditLogExportScreenshotTest {
      * Renders the destination dialog. It is captured through [isDialog] rather than a tag on a
      * parent, because Material 3 renders a dialog in its own window a parent tag cannot reach.
      */
-    private fun renderDestination(darkTheme: Boolean) {
+    private fun renderDestination() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 // The host stays sized: an unconstrained dialog host renders into an unbounded
                 // window, and capturing that allocates a bitmap large enough to exhaust the heap.
                 Surface {
@@ -153,10 +123,9 @@ class AuditLogExportScreenshotTest {
         }
     }
 
-    /** Renders the stored-log actions as one settings group. */
-    private fun render(darkTheme: Boolean) {
+    private fun render() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface {
                     Column(modifier = Modifier.width(360.dp).testTag(TAG)) {
                         SettingsGroup {

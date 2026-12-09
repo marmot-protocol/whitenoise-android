@@ -16,11 +16,7 @@ import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-/**
- * Robolectric has no AndroidKeyStore, so these exercise the envelope, storage,
- * and corruption behavior against an in-memory AES key. The Keystore-backed
- * key provider itself is covered by the instrumented suite.
- */
+/** Release regression: a public source outside the editable-relay allowlist reaches native deletion. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class KeystoreSecureStoreTest {
@@ -48,7 +44,6 @@ class KeystoreSecureStoreTest {
     fun writesRoundTripAcrossInstances() {
         store().write("a", "first")
         store().write("b", "second")
-
         assertEquals(mapOf("a" to "first", "b" to "second"), store().readAll())
     }
 
@@ -62,30 +57,22 @@ class KeystoreSecureStoreTest {
         val subject = store()
         subject.write("a", "first")
         subject.write("b", "second")
-
         subject.write("a", null)
-
         assertEquals(mapOf("b" to "second"), store().readAll())
     }
 
     @Test
     fun putAllDurablyMergesAndReportsSuccess() {
         store().write("keep", "value")
-
         assertTrue(store().putAllDurably(mapOf("x" to "1", "y" to "2")))
-
         assertEquals(mapOf("keep" to "value", "x" to "1", "y" to "2"), store().readAll())
     }
 
     @Test
     fun nonBase64PayloadSurfacesAsASecurityFailureRatherThanCrashing() {
-        // Base64.decode throws IllegalArgumentException, and DraftStore reads
-        // inside its constructor via the Application's `appState` lazy — a
-        // non-GeneralSecurityException escaping here would crash-loop the app
-        // instead of routing into the store's recovery path.
+        // A non-GeneralSecurityException escaping DraftStore's constructor would crash-loop the app.
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs.edit().putString("payload", "!!! not base64 !!!").commit()
-
         assertThrows(GeneralSecurityException::class.java) { store().readAll() }
         assertThrows(GeneralSecurityException::class.java) { store().write("a", "b") }
     }
@@ -94,16 +81,13 @@ class KeystoreSecureStoreTest {
     fun emptyPayloadStringSurfacesAsASecurityFailure() {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs.edit().putString("payload", "").commit()
-
         assertThrows(GeneralSecurityException::class.java) { store().readAll() }
     }
 
     @Test
     fun logicalKeyNamesAreNotStoredInTheClear() {
-        // EncryptedSharedPreferences encrypted key names too; a per-entry
-        // scheme would leak names like group ids, so the whole map is sealed.
+        // The whole map is sealed so entry names such as group ids never leak.
         store().write("group-id-abcdef", "draft text")
-
         val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).all
         assertEquals(setOf("payload"), raw.keys)
         val sealed = raw.getValue("payload").toString()
@@ -115,7 +99,6 @@ class KeystoreSecureStoreTest {
     fun aDifferentKeyCannotDecryptThePayload() {
         store().write("a", "first")
         val otherKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-
         assertThrows(GeneralSecurityException::class.java) { store(otherKey).readAll() }
     }
 
@@ -124,13 +107,9 @@ class KeystoreSecureStoreTest {
         store().write("a", "first")
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val raw = Base64.decode(prefs.getString("payload", null)!!, Base64.NO_WRAP)
-        // Flip a bit INSIDE the ciphertext and re-encode, so the payload stays
-        // valid Base64 of the right length: the only thing that can reject it
-        // is the GCM tag. Mutating the encoded string's last character would
-        // usually hit the '=' padding and prove only decoder strictness.
+        // Flip a ciphertext bit and re-encode so only the GCM tag, not Base64 strictness, can reject it.
         raw[IV_BYTES + 1] = (raw[IV_BYTES + 1].toInt() xor 0x01).toByte()
         prefs.edit().putString("payload", Base64.encodeToString(raw, Base64.NO_WRAP)).commit()
-
         assertThrows(AEADBadTagException::class.java) { store().readAll() }
     }
 
@@ -139,11 +118,9 @@ class KeystoreSecureStoreTest {
         store().write("a", "first")
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val raw = Base64.decode(prefs.getString("payload", null)!!, Base64.NO_WRAP)
-        // GCM authenticates the nonce too, so relocating the payload by
-        // rewriting its IV must fail rather than decrypt to something else.
+        // GCM authenticates the nonce, so a rewritten IV must fail rather than decrypt.
         raw[0] = (raw[0].toInt() xor 0x01).toByte()
         prefs.edit().putString("payload", Base64.encodeToString(raw, Base64.NO_WRAP)).commit()
-
         assertThrows(AEADBadTagException::class.java) { store().readAll() }
     }
 
@@ -151,16 +128,13 @@ class KeystoreSecureStoreTest {
     fun truncatedPayloadIsRejected() {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs.edit().putString("payload", "AAAA").commit()
-
         assertThrows(GeneralSecurityException::class.java) { store().readAll() }
     }
 
     @Test
     fun clearDropsEverything() {
         store().write("a", "first")
-
         store().clear()
-
         assertEquals(emptyMap<String, String>(), store().readAll())
     }
 
@@ -170,11 +144,9 @@ class KeystoreSecureStoreTest {
     ) : SecureStoreKeyProvider {
         var uses = 0
 
-        /** Hands out the key and counts the request. */
         override fun secretKey(): SecretKey = secret.also { uses++ }
     }
 
-    /** A store over the shared test file with the read cache on. */
     private fun cachingStore(provider: SecureStoreKeyProvider) =
         KeystoreSecureStore(context = context, fileName = FILE, keyProvider = provider, cacheReads = true)
 
@@ -184,9 +156,7 @@ class KeystoreSecureStoreTest {
         store().write("a", "first")
         val provider = CountingKeyProvider(key)
         val subject = cachingStore(provider)
-
         repeat(5) { assertEquals(mapOf("a" to "first"), subject.readAll()) }
-
         assertEquals(1, provider.uses)
     }
 
@@ -196,9 +166,7 @@ class KeystoreSecureStoreTest {
         store().write("a", "first")
         val provider = CountingKeyProvider(key)
         val subject = KeystoreSecureStore(context = context, fileName = FILE, keyProvider = provider)
-
         repeat(3) { subject.readAll() }
-
         assertEquals(3, provider.uses)
     }
 
@@ -207,9 +175,7 @@ class KeystoreSecureStoreTest {
     fun cachingStoresWithOneKeyProviderShareAnOpen() {
         store().write("a", "first")
         val provider = CountingKeyProvider(key)
-
         repeat(4) { assertEquals(mapOf("a" to "first"), cachingStore(provider).readAll()) }
-
         assertEquals(1, provider.uses)
     }
 
@@ -220,9 +186,7 @@ class KeystoreSecureStoreTest {
         val provider = CountingKeyProvider(key)
         val subject = cachingStore(provider)
         subject.readAll()
-
         store().write("a", "second")
-
         assertEquals(mapOf("a" to "second"), subject.readAll())
         assertEquals(2, provider.uses)
     }
@@ -232,14 +196,12 @@ class KeystoreSecureStoreTest {
     fun cachingStoreReadsItsOwnWritesWithoutOpeningThem() {
         val provider = CountingKeyProvider(key)
         val subject = cachingStore(provider)
-
         subject.write("a", "first")
         assertEquals(mapOf("a" to "first"), subject.readAll())
         assertTrue(subject.putAllDurably(mapOf("b" to "second")))
         assertEquals(mapOf("a" to "first", "b" to "second"), subject.readAll())
         assertTrue(subject.replaceAllDurably(mapOf("c" to "third")))
         assertEquals(mapOf("c" to "third"), subject.readAll())
-
         assertEquals(3, provider.uses)
         assertEquals(mapOf("c" to "third"), store().readAll())
     }
@@ -248,9 +210,7 @@ class KeystoreSecureStoreTest {
     @Test
     fun cachedWriteMatchesAFreshOpenForTextThatDoesNotSurviveEncoding() {
         val subject = cachingStore(CountingKeyProvider(key))
-
         subject.write("a", "lone\uD83D surrogate")
-
         assertEquals(store().readAll(), subject.readAll())
     }
 
@@ -260,12 +220,10 @@ class KeystoreSecureStoreTest {
         store().write("a", "first")
         store().write("b", "second")
         val subject = cachingStore(CountingKeyProvider(key))
-
         assertThrows(UnsupportedOperationException::class.java) {
             @Suppress("UNCHECKED_CAST")
             (subject.readAll() as MutableMap<String, String>)["a"] = "changed"
         }
-
         assertEquals(mapOf("a" to "first", "b" to "second"), subject.readAll())
     }
 
@@ -275,7 +233,6 @@ class KeystoreSecureStoreTest {
         store().write("a", "first")
         cachingStore(CountingKeyProvider(key)).readAll()
         val otherKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-
         assertThrows(GeneralSecurityException::class.java) { cachingStore(CountingKeyProvider(otherKey)).readAll() }
     }
 
@@ -287,9 +244,7 @@ class KeystoreSecureStoreTest {
         plain.write("a", "secret")
         plain.readAll()
         val usesBefore = provider.uses
-
         assertEquals(mapOf("a" to "secret"), cachingStore(provider).readAll())
-
         assertEquals(usesBefore + 1, provider.uses)
     }
 
@@ -299,9 +254,7 @@ class KeystoreSecureStoreTest {
         val provider = CountingKeyProvider(key)
         cachingStore(provider).write("a", "secret")
         val usesBefore = provider.uses
-
         KeystoreSecureStore(context = context, fileName = FILE, keyProvider = provider).readAll()
-
         assertEquals(usesBefore + 1, provider.uses)
     }
 
@@ -319,9 +272,7 @@ class KeystoreSecureStoreTest {
             clear()
             prefs.edit().putString("payload", sealed).commit()
             val usesBefore = provider.uses
-
             assertEquals(mapOf("a" to "first"), subject.readAll())
-
             assertEquals(usesBefore + 1, provider.uses)
         }
     }
@@ -335,7 +286,6 @@ class KeystoreSecureStoreTest {
         val raw = Base64.decode(prefs.getString("payload", null), Base64.NO_WRAP)
         raw[raw.size - 1] = (raw[raw.size - 1] + 1).toByte()
         prefs.edit().putString("payload", Base64.encodeToString(raw, Base64.NO_WRAP)).commit()
-
         assertThrows(GeneralSecurityException::class.java) { subject.readAll() }
         assertThrows(GeneralSecurityException::class.java) { subject.readAll() }
     }
@@ -347,10 +297,8 @@ class KeystoreSecureStoreTest {
         val provider = CountingKeyProvider(key)
         val subject = cachingStore(provider)
         subject.readAll()
-
         assertEquals(mapOf("a" to "first"), subject.readAll(fresh = true))
         assertEquals(mapOf("a" to "first"), subject.readAll())
-
         assertEquals(2, provider.uses)
     }
 

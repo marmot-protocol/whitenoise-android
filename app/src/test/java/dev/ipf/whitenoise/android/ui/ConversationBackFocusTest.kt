@@ -9,56 +9,35 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ConversationBackFocusTest {
-    @Test
-    fun preImeBackDownDismissesTheFocusedComposer() {
+    @Test fun preImeBackDownDismissesTheFocusedComposer() {
         assertEquals(
             ComposerPreImeBackAction.DISMISS,
-            composerPreImeBackAction(
-                enabled = true,
-                isBackKey = true,
-                isKeyDown = true,
-            ),
+            composerPreImeBackAction(enabled = true, isBackKey = true, isKeyDown = true),
         )
     }
 
-    @Test
-    fun preImeBackUpIsConsumedWithoutDismissingTwice() {
+    @Test fun preImeBackUpIsConsumedWithoutDismissingTwice() {
         assertEquals(
             ComposerPreImeBackAction.CONSUME,
-            composerPreImeBackAction(
-                enabled = true,
-                isBackKey = true,
-                isKeyDown = false,
-            ),
+            composerPreImeBackAction(enabled = true, isBackKey = true, isKeyDown = false),
         )
     }
 
-    @Test
-    fun nonBackKeysContinueToTheIme() {
+    @Test fun nonBackKeysContinueToTheIme() {
         assertEquals(
             ComposerPreImeBackAction.IGNORE,
-            composerPreImeBackAction(
-                enabled = true,
-                isBackKey = false,
-                isKeyDown = true,
-            ),
+            composerPreImeBackAction(enabled = true, isBackKey = false, isKeyDown = true),
         )
     }
 
-    @Test
-    fun customInputPaneKeepsItsExistingBackHandler() {
+    @Test fun customInputPaneKeepsItsExistingBackHandler() {
         assertEquals(
             ComposerPreImeBackAction.IGNORE,
-            composerPreImeBackAction(
-                enabled = false,
-                isBackKey = true,
-                isKeyDown = true,
-            ),
+            composerPreImeBackAction(enabled = false, isBackKey = true, isKeyDown = true),
         )
     }
 
-    @Test
-    fun conversationBackActionsRespectPriority() {
+    @Test fun conversationBackActionsRespectPriority() {
         val cases =
             listOf(
                 BackCase(
@@ -82,16 +61,8 @@ class ConversationBackFocusTest {
                     imeIsOpen = true,
                     expected = ConversationBackAction.CLOSE_SEARCH,
                 ),
-                BackCase(
-                    composerFocused = true,
-                    imeIsOpen = false,
-                    expected = ConversationBackAction.DISMISS_COMPOSER,
-                ),
-                BackCase(
-                    composerFocused = false,
-                    imeIsOpen = true,
-                    expected = ConversationBackAction.DISMISS_COMPOSER,
-                ),
+                BackCase(composerFocused = true, imeIsOpen = false, expected = ConversationBackAction.DISMISS_COMPOSER),
+                BackCase(composerFocused = false, imeIsOpen = true, expected = ConversationBackAction.DISMISS_COMPOSER),
                 BackCase(
                     composerFocused = false,
                     imeIsOpen = true,
@@ -100,7 +71,6 @@ class ConversationBackFocusTest {
                 ),
                 BackCase(expected = ConversationBackAction.NAVIGATE_UP),
             )
-
         cases.forEach { case ->
             assertEquals(
                 case.expected,
@@ -116,8 +86,7 @@ class ConversationBackFocusTest {
         }
     }
 
-    @Test
-    fun settledReturnCanHandOffToAKeyboardShorterThanThePrevious320Pixels() =
+    @Test fun settledReturnCanHandOffToAKeyboardShorterThanThePrevious320Pixels() =
         kotlinx.coroutines.test.runTest {
             var current = 0
             val frames = ArrayDeque(listOf(40, 120, 200, 200))
@@ -130,13 +99,11 @@ class ConversationBackFocusTest {
             assertEquals(0, frames.size)
         }
 
-    @Test
-    fun imeSettleWaitsForTheAnimationTargetThenStops() =
+    @Test fun imeSettleWaitsForTheAnimationTargetThenStops() =
         kotlinx.coroutines.test.runTest {
             val insets = ArrayDeque(listOf(100, 180, 240, 240, 240))
             var current = 40
             var frames = 0
-
             awaitImeInsetAtTarget(
                 readInset = { current },
                 readTargetInset = { 240 },
@@ -145,30 +112,17 @@ class ConversationBackFocusTest {
                     current = insets.removeFirst()
                 },
             )
-
             assertEquals(4, frames)
         }
 
-    /**
-     * A gesture-driven drag whose finger pauses produces frame-stable insets
-     * below the animation target. The frames-stable idiom this helper replaced
-     * read that pause as "settled" and authorized a scroll write mid-gesture —
-     * the swipe-up keyboard jitter. Equality with the target must be the only
-     * exit: the wait outlives any pause and ends when the release animation
-     * converges the inset onto the target.
-     */
-    @Test
-    fun imeSettleDoesNotTreatAPausedDragAsSettled() =
+    /** A gesture-driven drag whose finger pauses produces frame-stable insets below the animation target. */
+    @Test fun imeSettleDoesNotTreatAPausedDragAsSettled() =
         kotlinx.coroutines.test.runTest {
             // Finger drags to 500 and pauses for many frames (stable but below
             // the 800 target), then releases: system animates to the target.
-            val insets =
-                ArrayDeque(
-                    listOf(120, 300, 500, 500, 500, 500, 500, 500, 500, 500, 640, 760, 800, 800),
-                )
+            val insets = ArrayDeque(listOf(120, 300, 500, 500, 500, 500, 500, 500, 500, 500, 640, 760, 800, 800))
             var current = 0
             var frames = 0
-
             awaitImeInsetAtTarget(
                 readInset = { current },
                 readTargetInset = { 800 },
@@ -177,7 +131,6 @@ class ConversationBackFocusTest {
                     current = insets.removeFirst()
                 },
             )
-
             assertEquals(14, frames)
         }
 }

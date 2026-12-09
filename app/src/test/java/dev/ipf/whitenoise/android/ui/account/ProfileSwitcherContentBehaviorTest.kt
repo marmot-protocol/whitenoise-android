@@ -9,10 +9,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -45,7 +45,6 @@ class ProfileSwitcherContentBehaviorTest {
             ).assertExists()
     }
 
-    /** Each profile and pinned destination invokes its own callback. */
     @Test fun eachProfileAndPinnedDestinationInvokesItsOwnCallback() {
         val selected = mutableListOf<String>()
         var adds = 0
@@ -99,7 +98,6 @@ class ProfileSwitcherContentBehaviorTest {
             ApplicationProvider
                 .getApplicationContext<android.content.Context>()
                 .getSystemService(android.content.ClipboardManager::class.java)
-
         composeRule.onNodeWithText("npub…bbbb", useUnmergedTree = true).performClick()
         assertEquals(
             keyB,
@@ -123,33 +121,29 @@ class ProfileSwitcherContentBehaviorTest {
         npub: (String) -> String = { "" },
     ) {
         val accounts =
-            listOf("a", "b", "c", "d").map {
-                AccountSummaryFfi(it, it.repeat(64), true, false, false, true, false)
-            }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
-                Surface {
-                    ProfileSwitcherSheet(
-                        accountSelectorState(accounts, "a", false),
-                        displayName = { it.take(1) },
-                        shortNpub = { "npub…${it.take(4)}" },
-                        avatarUrl = { null },
-                        unreadCountForAccount = {
-                            when (it) {
-                                "a" -> 10uL
-                                "b" -> 1000uL
-                                "d" -> 999uL
-                                else -> 0uL
-                            }
-                        },
-                        hasUnreadForAccount = { it == "c" },
-                        onSelectProfile = onSelect,
-                        onAddProfile = onAdd,
-                        onSettings = onSettings,
-                        onAddProfileContour = onContour,
-                        npub = npub,
-                    )
-                }
+            listOf("a", "b", "c", "d").map { UiOtherFixtures.account(it, it.repeat(64)) }
+        composeRule.setUiOtherContent(darkTheme = amoled, amoled = amoled) {
+            Surface {
+                ProfileSwitcherSheet(
+                    accountSelectorState(accounts, "a", false),
+                    displayName = { it.take(1) },
+                    shortNpub = { "npub…${it.take(4)}" },
+                    avatarUrl = { null },
+                    unreadCountForAccount = {
+                        when (it) {
+                            "a" -> 10uL
+                            "b" -> 1000uL
+                            "d" -> 999uL
+                            else -> 0uL
+                        }
+                    },
+                    hasUnreadForAccount = { it == "c" },
+                    onSelectProfile = onSelect,
+                    onAddProfile = onAdd,
+                    onSettings = onSettings,
+                    onAddProfileContour = onContour,
+                    npub = npub,
+                )
             }
         }
     }

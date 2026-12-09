@@ -36,7 +36,6 @@ class DeviceLinkReviewGateTest {
     @get:Rule val compose = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-
     private val accounts = listOf("a", "b")
     private val withPrompt = DeviceLinkSnapshotFfi(null, listOf(prompt()), emptyList())
     private var nextReadOfB: suspend () -> DeviceLinkSnapshotFfi = { withPrompt }
@@ -47,59 +46,44 @@ class DeviceLinkReviewGateTest {
         })
 
     /** A read still under way after Review shows the request as being checked, not its cached comparison. */
-    @Test
-    fun aSlowReadAfterReviewKeepsTheComparisonDown() {
+    @Test fun aSlowReadAfterReviewKeepsTheComparisonDown() {
         val held = CompletableDeferred<DeviceLinkSnapshotFfi>()
         showRequestOnB()
         nextReadOfB = { held.await() }
-
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
-        compose.waitForIdle()
         compose.onNodeWithText(COMPARISON).assertDoesNotExist()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_PENDING_TAG).assertExists()
-
         held.complete(withPrompt)
-        compose.waitForIdle()
         compose.onNodeWithText(COMPARISON).assertExists()
     }
 
     /** A failed read after Review never shows the cached comparison, and the request's own retry recovers it. */
-    @Test
-    fun aFailedReadAfterReviewRetriesUntilARead() {
+    @Test fun aFailedReadAfterReviewRetriesUntilARead() {
         showRequestOnB()
         nextReadOfB = { error("read failed") }
-
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
-        compose.waitForIdle()
         compose.onNodeWithText(COMPARISON).assertDoesNotExist()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_PENDING_TAG).assertExists()
-
         nextReadOfB = { withPrompt }
         compose.mainClock.advanceTimeBy(DEVICE_LINK_REVIEW_RETRY_MS + 100L)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DEVICE_LINK_REVIEW_RETRY_MS + 100L))
-        compose.waitForIdle()
         compose.onNodeWithText(COMPARISON).assertExists()
     }
 
     /** Not now on a request still being checked puts it off without answering or showing the comparison. */
-    @Test
-    fun notNowPutsOffARequestBeingChecked() {
+    @Test fun notNowPutsOffARequestBeingChecked() {
         val held = CompletableDeferred<DeviceLinkSnapshotFfi>()
         showRequestOnB()
         nextReadOfB = { held.await() }
-
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
-        compose.waitForIdle()
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
-        compose.waitForIdle()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_PENDING_TAG).assertDoesNotExist()
         compose.onNodeWithText(COMPARISON).assertDoesNotExist()
         held.complete(withPrompt)
     }
 
     /** A request already on the active profile shows its comparison without waiting. */
-    @Test
-    fun aRequestOnTheActiveProfileShowsAtOnce() {
+    @Test fun aRequestOnTheActiveProfileShowsAtOnce() {
         active = "b"
         showRequestOnB()
         compose.onNodeWithText(COMPARISON).assertExists()

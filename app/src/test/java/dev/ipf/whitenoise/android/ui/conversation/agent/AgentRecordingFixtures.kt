@@ -15,13 +15,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import org.json.JSONObject
 
-/**
- * Real marmot-agents sessions as the timeline rows MDK hands an app.
- *
- * Each recording line is one agent event. A `message` becomes the agent's kind 9 chat message with
- * its turn tag. Every other type becomes a kind 1201 row at the item's first event, and each later
- * version replaces that row's projected [AgentItemFfi] and plain text, as MDK's projection does.
- */
+/** Real marmot-agents sessions as the timeline rows MDK hands an app. */
 internal object AgentRecordingFixtures {
     val VIEWER_ID = "11".repeat(32)
     val AGENT_ID = "22".repeat(32)
@@ -36,10 +30,7 @@ internal object AgentRecordingFixtures {
         return activityHistoryRows(page, deletedIds)
     }
 
-    /**
-     * Loads [name] from `src/test/resources/agent-recordings`. [events] keeps only the first events,
-     * to show a turn mid-way; [prompt] adds the viewer's message that started the turn.
-     */
+    /** Loads [name] from `src/test/resources/agent-recordings`. */
     fun load(
         name: String,
         events: Int = Int.MAX_VALUE,

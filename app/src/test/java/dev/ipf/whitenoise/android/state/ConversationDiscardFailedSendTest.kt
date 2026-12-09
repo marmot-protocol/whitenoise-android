@@ -30,7 +30,6 @@ class ConversationDiscardFailedSendTest {
             awaitConversationCondition { controller.canSendMessages }
             val failed = controller.timeline.single { it.record.messageIdHex == FAILED }
             val delivered = controller.timeline.single { it.record.messageIdHex == DELIVERED }
-
             assertTrue(controller.isDurableFailedSend(failed))
             assertFalse(controller.isDurableFailedSend(delivered))
             val failedScope = controller.deleteCapabilityFor(failed.record)
@@ -44,7 +43,6 @@ class ConversationDiscardFailedSendTest {
     fun discardedSendLeavesTheTimelineWithoutAPublishedDelete() =
         withController(listOf(failedSend())) { controller ->
             val calls = mutableListOf<Triple<String, String, String>>()
-
             val discarded =
                 controller.discardDurableFailedSend(FAILED) { account, group, message ->
                     calls += Triple(account, group, message)
@@ -53,7 +51,6 @@ class ConversationDiscardFailedSendTest {
             controller.testApplyLiveTimelineChanges(
                 listOf(TimelineMessageChangeFfi.Remove(FAILED, TimelineRemoveReasonFfi.CLEARED)),
             )
-
             assertTrue(discarded)
             assertEquals(
                 listOf(Triple(ConversationTimelineTestIds.ACCOUNT_REF, ConversationTimelineTestIds.GROUP_ID, FAILED)),
@@ -70,7 +67,6 @@ class ConversationDiscardFailedSendTest {
                 controller.discardDurableFailedSend(FAILED) { _, _, _ ->
                     result(DiscardFailedSendOutcomeFfi.STILL_SENDING)
                 }
-
             assertFalse(discarded)
             assertTrue(controller.timeline.any { it.record.messageIdHex == FAILED })
         }
@@ -80,7 +76,6 @@ class ConversationDiscardFailedSendTest {
     fun nativeFailureKeepsTheRow() =
         withController(listOf(failedSend())) { controller ->
             val discarded = controller.discardDurableFailedSend(FAILED) { _, _, _ -> error("runtime unavailable") }
-
             assertFalse(discarded)
             assertTrue(controller.timeline.any { it.record.messageIdHex == FAILED })
         }
@@ -96,7 +91,6 @@ class ConversationDiscardFailedSendTest {
                 release.await()
                 result(DiscardFailedSendOutcomeFfi.DISCARDED)
             }
-
             // Undispatched, the first discard runs until it waits on MDK, so it is in flight for the second tap.
             val first =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -105,7 +99,6 @@ class ConversationDiscardFailedSendTest {
             assertEquals(1, calls)
             val second = controller.discardDurableFailedSend(FAILED, discard = discard)
             release.complete(Unit)
-
             assertFalse(second)
             assertTrue(first.await())
             assertEquals(1, calls)
@@ -119,7 +112,6 @@ class ConversationDiscardFailedSendTest {
                 controller.discardDurableFailedSend(FAILED) { _, _, _ ->
                     result(DiscardFailedSendOutcomeFfi.NOT_FAILED_SEND)
                 }
-
             assertFalse(removed)
             assertTrue(controller.timeline.any { it.record.messageIdHex == FAILED })
         }

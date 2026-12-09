@@ -41,7 +41,6 @@ class TtsAutoReadContinuationTest {
                 ),
             )
             runCurrent()
-
             assertEquals(listOf("Text m1.", "Text m2.", "Alice: Text m3."), host.engine.spoken.map { it.text })
             assertEquals(listOf("m1", "m2", "m3"), host.controller.queuedMessageIds())
             assertEquals(1, host.opens)
@@ -60,7 +59,6 @@ class TtsAutoReadContinuationTest {
             runCurrent()
             host.windows.send(page("m1", "m2", "m3"))
             runCurrent()
-
             assertEquals(listOf("m1", "m2", "m3"), host.controller.queuedMessageIds())
             assertEquals(3, host.engine.spoken.size)
             host.controller.stop()
@@ -77,7 +75,6 @@ class TtsAutoReadContinuationTest {
             host.controller.pause()
             host.windows.send(page("m1", "m2", "m3"))
             runCurrent()
-
             assertTrue(host.controller.state.value is TtsState.Paused)
             assertEquals(listOf("m1", "m2", "m3"), host.controller.queuedMessageIds())
             assertEquals(1, host.engine.spoken.size)
@@ -233,7 +230,6 @@ class TtsAutoReadContinuationTest {
             host.forward = page("m2", "m3", "m4")
             host.start(this)
             runCurrent()
-
             assertEquals(listOf("m1", "m2", "m3", "m4"), host.controller.queuedMessageIds())
             assertEquals(listOf("m1"), host.jumps)
             assertEquals(1, host.pages)
@@ -253,7 +249,6 @@ class TtsAutoReadContinuationTest {
             assertEquals(1, host.closes)
             runCurrent()
             assertEquals(1, host.opens)
-
             val submissions = host.engine.spoken.size
             host.controller.resume()
             runCurrent()
@@ -370,7 +365,6 @@ class TtsAutoReadContinuationTest {
             val initial = page("m1")
             host.windows.send(initial.copy(messages = initial.messages.map { it.copy(deleted = true) }))
             runCurrent()
-
             assertTrue(host.controller.state.value is TtsState.Idle)
             assertTrue(host.controller.queuedMessageIds().isEmpty())
             assertEquals(1, host.closes)
@@ -380,20 +374,15 @@ class TtsAutoReadContinuationTest {
     fun nativeAcceptedEditsRemainReadableWithoutAVisibleControllerOverlay() =
         runTest {
             val edited =
-                timelineRecord("m1", 1uL, "Already edited.").copy(
-                    edit = TimelineEditSummaryFfi(1uL, "edit-m1", 2uL),
-                )
+                timelineRecord("m1", 1uL, "Already edited.").copy(edit = TimelineEditSummaryFfi(1uL, "edit-m1", 2uL))
             val initial = timelinePage(edited)
             val host = Host(initial)
             host.controller.speak(listOf(entry("m1", edited.plaintext)), Locale.US)
             host.start(this)
             runCurrent()
             assertTrue(host.controller.state.value is TtsState.Speaking)
-
             val incoming =
-                timelineRecord("m2", 3uL, "New accepted edit.").copy(
-                    edit = TimelineEditSummaryFfi(1uL, "edit-m2", 4uL),
-                )
+                timelineRecord("m2", 3uL, "New accepted edit.").copy(edit = TimelineEditSummaryFfi(1uL, "edit-m2", 4uL))
             host.windows.send(timelinePage(edited, incoming))
             runCurrent()
             assertEquals(listOf("m1", "m2"), host.controller.queuedMessageIds())
@@ -436,7 +425,6 @@ class TtsAutoReadContinuationTest {
             }
             host.windows.send(page("m1", "m2"))
             runCurrent()
-
             assertEquals(listOf("other"), host.controller.queuedMessageIds())
             assertEquals(1, host.closes)
             host.controller.stop()

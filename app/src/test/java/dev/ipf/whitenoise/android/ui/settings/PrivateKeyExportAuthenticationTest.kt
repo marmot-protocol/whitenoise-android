@@ -11,8 +11,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PrivateKeyExportAuthenticationTest {
     /** Encrypted export waits for a fresh challenge and ignores success after its dialog is reopened. */
-    @Test
-    fun encryptedExportWaitsForAuthenticationInItsOwnDialog() {
+    @Test fun encryptedExportWaitsForAuthenticationInItsOwnDialog() {
         var pending: (() -> Unit)? = null
         val exports = mutableListOf<Pair<Boolean, KeyExportDestination>>()
         val ui = ProfileKeysUiState().apply { openEncryptedExport() }
@@ -21,7 +20,6 @@ class PrivateKeyExportAuthenticationTest {
             authenticate.gateExport(ui, { true }) { encrypted, destination ->
                 exports += encrypted to destination
             }
-
         ui.enterPassphrase()
         export(true, KeyExportDestination.Preview)
         assertTrue(exports.isEmpty())
@@ -30,7 +28,6 @@ class PrivateKeyExportAuthenticationTest {
         ui.enterPassphrase()
         checkNotNull(pending).invoke()
         assertTrue(exports.isEmpty())
-
         export(true, KeyExportDestination.File)
         assertTrue(exports.isEmpty())
         checkNotNull(pending).invoke()
@@ -38,8 +35,7 @@ class PrivateKeyExportAuthenticationTest {
     }
 
     /** An invalid passphrase never opens a challenge, and clearing it during one rejects the result. */
-    @Test
-    fun encryptedExportRequiresValidPassphraseAroundAuthentication() {
+    @Test fun encryptedExportRequiresValidPassphraseAroundAuthentication() {
         var requests = 0
         var pending: (() -> Unit)? = null
         var delivered = false
@@ -50,10 +46,8 @@ class PrivateKeyExportAuthenticationTest {
                 pending = it
             }
         val export = authenticate.gateExport(ui, { true }) { _, _ -> delivered = true }
-
         export(true, KeyExportDestination.File)
         assertEquals(0, requests)
-
         ui.enterPassphrase()
         export(true, KeyExportDestination.File)
         assertEquals(1, requests)
@@ -63,37 +57,31 @@ class PrivateKeyExportAuthenticationTest {
     }
 
     /** Dismissing the password dialog retires a pending challenge before the dialog disappears. */
-    @Test
-    fun encryptedDismissalStartRejectsAuthentication() {
+    @Test fun encryptedDismissalStartRejectsAuthentication() {
         var pending: (() -> Unit)? = null
         var delivered = false
         val ui = ProfileKeysUiState().apply { openEncryptedExport() }
         val authentication = RawKeyExportAuthentication { pending = it }
         val export = authentication.gateExport(ui, { true }) { _, _ -> delivered = true }
-
         ui.enterPassphrase()
         export(true, KeyExportDestination.File)
         ui.cancelExportPreparation()
         assertTrue(ui.passwordDialog)
         checkNotNull(pending).invoke()
-
         assertFalse(delivered)
     }
 
     /** Leaving the screen rejects a challenge that succeeds afterwards. */
-    @Test
-    fun encryptedExportRejectsAResultAfterTheScreenStops() {
+    @Test fun encryptedExportRejectsAResultAfterTheScreenStops() {
         var pending: (() -> Unit)? = null
         var delivered = false
         val ui = ProfileKeysUiState().apply { openEncryptedExport() }
         val authentication = RawKeyExportAuthentication { pending = it }
         val export = authentication.gateExport(ui, { true }) { _, _ -> delivered = true }
-
         ui.enterPassphrase()
         export(true, KeyExportDestination.Preview)
         ui.stopSensitiveOperations()
         checkNotNull(pending).invoke()
-
         assertFalse(delivered)
     }
 

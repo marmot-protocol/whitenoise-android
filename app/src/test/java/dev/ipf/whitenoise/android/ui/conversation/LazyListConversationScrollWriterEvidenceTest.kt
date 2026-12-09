@@ -52,11 +52,7 @@ internal class LazyListConversationScrollWriterEvidenceTest {
     @Test
     fun unmeasuredAnimatedTailReportsOneOriginWrite() = assertTailWrites(animated = true, visible = false)
 
-    /**
-     * On the real reversed list, an appended incoming row taller than the viewport is first reached at its newest edge
-     * with the unchanged offset-zero tail write, then corrected by exactly its measured overhang so its beginning
-     * meets the viewport's far edge.
-     */
+    /** A tall incoming row is reached by the tail write, then corrected by exactly its measured overhang. */
     @Test
     fun oversizedIncomingAppendWritesTailThenMeasuredReadingStart() {
         val fixture = mountReversedList()

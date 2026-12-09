@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,7 +21,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -64,7 +64,7 @@ class LocalNotificationEnrichmentRaceTest {
                 notificationPoster = { _, tag, id, notification ->
                     if (postCount.incrementAndGet() == 2) {
                         enrichmentReadyToWrite.countDown()
-                        check(allowEnrichmentWrite.await(5, TimeUnit.SECONDS))
+                        allowEnrichmentWrite.awaitSignal()
                     }
                     manager.notify(tag, id, notification)
                 },
@@ -107,7 +107,7 @@ class LocalNotificationEnrichmentRaceTest {
                 )
             },
         )
-        assertTrue(enrichmentReadyToWrite.await(5, TimeUnit.SECONDS))
+        enrichmentReadyToWrite.awaitSignal()
 
         Thread {
             try {
@@ -118,10 +118,10 @@ class LocalNotificationEnrichmentRaceTest {
                 dismissFinished.countDown()
             }
         }.start()
-        assertTrue(dismissalAwaitingLock.await(5, TimeUnit.SECONDS))
+        dismissalAwaitingLock.awaitSignal()
         allowEnrichmentWrite.countDown()
-        assertTrue(enrichmentFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(dismissFinished.await(5, TimeUnit.SECONDS))
+        enrichmentFinished.awaitSignal()
+        dismissFinished.awaitSignal()
         dismissFailure.get()?.let { throw it }
 
         assertEquals(2, postCount.get())
@@ -149,7 +149,7 @@ class LocalNotificationEnrichmentRaceTest {
                 notificationPoster = { _, tag, id, notification ->
                     if (tag == conversation.tag && postCount.incrementAndGet() == 2) {
                         enrichmentReadyToWrite.countDown()
-                        check(allowEnrichmentWrite.await(5, TimeUnit.SECONDS))
+                        allowEnrichmentWrite.awaitSignal()
                     }
                     manager.notify(tag, id, notification)
                 },
@@ -191,7 +191,7 @@ class LocalNotificationEnrichmentRaceTest {
                 )
             },
         )
-        assertTrue(enrichmentReadyToWrite.await(5, TimeUnit.SECONDS))
+        enrichmentReadyToWrite.awaitSignal()
         Thread {
             try {
                 presenter.reconcileConversationContent(ACCOUNT, GROUP, true) { id, _ -> id != "msg-a" }
@@ -199,10 +199,10 @@ class LocalNotificationEnrichmentRaceTest {
                 deletionFinished.countDown()
             }
         }.start()
-        assertTrue(deletionAwaitingLock.await(5, TimeUnit.SECONDS))
+        deletionAwaitingLock.awaitSignal()
         allowEnrichmentWrite.countDown()
-        assertTrue(enrichmentFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(deletionFinished.await(5, TimeUnit.SECONDS))
+        enrichmentFinished.awaitSignal()
+        deletionFinished.awaitSignal()
 
         assertTrue(manager.activeNotifications.none { it.tag == conversation.tag && it.id == conversation.id })
         assertTrue(manager.activeNotifications.any { it.tag == other.tag && it.id == other.id })

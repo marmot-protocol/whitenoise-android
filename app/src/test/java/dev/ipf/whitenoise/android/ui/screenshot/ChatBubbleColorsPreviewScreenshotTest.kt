@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,7 +11,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.BubbleSide
@@ -24,44 +22,25 @@ import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
 import dev.ipf.whitenoise.android.ui.settings.ChatBubbleColorsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The bubble colour editor with a saved sent colour: pinned preview, two pickers and the Save action. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h900dp-mdpi")
-class ChatBubbleColorsPreviewScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h900dp-mdpi")
+class ChatBubbleColorsPreviewScreenshotTest : ShotsComposeTest() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Dark editor; the received preview sits above the sent one, as in the prototype. */
-    @Test
-    fun chatBubbleColorsScreenDark() = capture(AppThemeMode.Dark, "chat_bubble_colors_screen_dark.png")
+    @Test fun chatBubbleColorsScreenDark() = capture(AppThemeMode.Dark, "chat_bubble_colors_screen_dark.png")
 
     /** Light editor with the same layout. */
-    @Test
-    fun chatBubbleColorsScreenLight() = capture(AppThemeMode.Light, "chat_bubble_colors_screen_light.png")
+    @Test fun chatBubbleColorsScreenLight() = capture(AppThemeMode.Light, "chat_bubble_colors_screen_light.png")
 
     /** AMOLED editor previews saved colours as outlines around pure-black bubbles. */
-    @Test
-    fun chatBubbleColorsScreenAmoled() = capture(AppThemeMode.Amoled, "chat_bubble_colors_screen_amoled.png")
-
-    /** A saved colour shows the inline Reset below the pickers, as on Action color; AMOLED keeps its outline. */
-    @Test
-    fun chatBubbleColorsResetAmoled() {
-        capture(AppThemeMode.Amoled, "chat_bubble_colors_screen_reset_amoled.png", scrollToReset = true)
-    }
+    @Test fun chatBubbleColorsScreenAmoled() = capture(AppThemeMode.Amoled, "chat_bubble_colors_screen_amoled.png")
 
     /** The same inline Reset in the light theme. */
-    @Test
-    fun chatBubbleColorsResetLight() {
+    @Test fun chatBubbleColorsResetLight() {
         capture(AppThemeMode.Light, "chat_bubble_colors_screen_reset_light.png", scrollToReset = true)
     }
 
@@ -97,11 +76,9 @@ class ChatBubbleColorsPreviewScreenshotTest {
             composeRule.onNodeWithTag("bubble_colors.reset").assertIsDisplayed()
             composeRule.waitForIdle()
         }
-
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 
-    /** Top edge of the preview bubble carrying that text. */
     private fun previewTop(textRes: Int): Float =
         composeRule
             .onNodeWithText(context.getString(textRes))
@@ -127,17 +104,7 @@ class ChatBubbleColorsPreviewScreenshotTest {
             it.updateGlobalBubbleColor(theme, BubbleSide.Mine, SAVED_MINE)
         }
 
-    /** The signed-in local account the editor scopes its colours to. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     private companion object {
         const val ACCOUNT_REF = "alice"

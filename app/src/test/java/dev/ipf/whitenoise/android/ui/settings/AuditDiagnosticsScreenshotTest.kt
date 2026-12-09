@@ -1,11 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,26 +19,19 @@ import dev.ipf.marmotkit.AuditLogRetentionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AuditDeliveryState
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Exercises the real Android settings entry point with synthetic MDK delivery and retention records. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class AuditDiagnosticsScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class AuditDiagnosticsScreenshotTest : ShotsComposeTest() {
     /** A second profile's persisted pause is visible and only the explicit button runs an upload. */
-    @Test
-    fun pausedDeliveryAndExplicitResume() {
+    @Test fun pausedDeliveryAndExplicitResume() {
         val active = auditStatus("account")
         val paused =
             auditStatus("another-profile").copy(
@@ -64,7 +55,6 @@ class AuditDiagnosticsScreenshotTest {
         composeRule
             .onNodeWithTag("audit.delivery.group")
             .captureRoboImage("src/test/snapshots/audit_delivery_paused_light.png")
-
         composeRule.onNodeWithText("Resume delivery").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { audit.resumeCalls == 1 && audit.deliveryReads >= 3 }
         composeRule.onNodeWithText("Active").assertIsDisplayed()
@@ -72,8 +62,7 @@ class AuditDiagnosticsScreenshotTest {
     }
 
     /** Shortening warns before any write, and the persisted policy keeps MDK's existing byte budget. */
-    @Test
-    fun shorterRetentionConfirmsBeforeWriting() {
+    @Test fun shorterRetentionConfirmsBeforeWriting() {
         val audit = PrivacyAuditFixture(retention = AuditLogRetentionFfi(30u, 64uL * 1024uL * 1024uL))
         render(audit, darkLarge = true)
         scrollTo("Keep audit logs for")
@@ -85,7 +74,6 @@ class AuditDiagnosticsScreenshotTest {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_retention_confirm_dark_large_rtl.png")
         composeRule.onNodeWithText("Cancel").performClick()
         assertEquals(0, audit.retentionWrites)
-
         chooseSevenDays()
         composeRule.onNodeWithText("Delete older logs").performClick()
         composeRule.waitForIdle()
@@ -94,8 +82,7 @@ class AuditDiagnosticsScreenshotTest {
     }
 
     /** Clearing starts only after the visible confirmation has completed its shared exit. */
-    @Test
-    fun clearLogsWaitsForExitAndDispatchesOnce() {
+    @Test fun clearLogsWaitsForExitAndDispatchesOnce() {
         val audit = PrivacyAuditFixture()
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED, audit = audit)
         runBlocking { state.refreshSecurityPrivacySettings() }
@@ -125,8 +112,7 @@ class AuditDiagnosticsScreenshotTest {
     }
 
     /** A stale native pause cannot trigger reads or a manual send without Android's consent receipt. */
-    @Test
-    fun noConsentKeepsDeliveryOff() =
+    @Test fun noConsentKeepsDeliveryOff() =
         runBlocking {
             val audit =
                 PrivacyAuditFixture(
@@ -146,8 +132,7 @@ class AuditDiagnosticsScreenshotTest {
         }
 
     /** A receiver still refusing delivery keeps the pause visible after an explicit retry. */
-    @Test
-    fun manualAttemptDoesNotClearAReceiverPauseOnItsOwn() =
+    @Test fun manualAttemptDoesNotClearAReceiverPauseOnItsOwn() =
         runBlocking {
             val audit =
                 PrivacyAuditFixture(
@@ -167,7 +152,6 @@ class AuditDiagnosticsScreenshotTest {
             assertEquals(AuditDeliveryState.PAUSED, settings.delivery?.getOrThrow()?.state)
         }
 
-    /** Opens the integrated Settings route with a disposable runtime and optional consent. */
     private fun render(
         audit: PrivacyAuditFixture,
         granted: Boolean = false,
@@ -182,15 +166,16 @@ class AuditDiagnosticsScreenshotTest {
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setContent {
             val layoutDirection = if (darkLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = darkLarge, fontScale = if (darkLarge) 1.6f else 1f) {
-                    DiagnosticsImprovementsScreen(state, onBack = {})
-                }
+            ShotsTheme(
+                darkTheme = darkLarge,
+                fontScale = if (darkLarge) 1.6f else 1f,
+                rtl = layoutDirection == LayoutDirection.Rtl,
+            ) {
+                DiagnosticsImprovementsScreen(state, onBack = {})
             }
         }
     }
 
-    /** Scrolls the actual diagnostics list to a localized row. */
     private fun scrollTo(label: String) {
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasText(label))
     }

@@ -153,10 +153,7 @@ class VoiceTransportBarTest {
         rule.onNodeWithTag("voice-transport").captureRoboImage("src/test/snapshots/shell_voice_$name.png")
     }
 
-    /**
-     * Mounts a fixed-width shell with a separate clickable destination to expose overlay and action-routing
-     * regressions.
-     */
+    /** Mounts a fixed-width shell with a separate clickable destination to expose overlay routing regressions. */
     private fun render(
         dark: Boolean = false,
         amoled: Boolean = false,

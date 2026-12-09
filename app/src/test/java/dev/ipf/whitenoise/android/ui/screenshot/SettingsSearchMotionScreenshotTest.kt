@@ -23,16 +23,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Frozen-clock evidence for the production keyed list, rather than a static animation claim. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class SettingsSearchMotionScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class SettingsSearchMotionScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private val query = mutableStateOf("appearance")
     private val motion = mutableStateOf(true)

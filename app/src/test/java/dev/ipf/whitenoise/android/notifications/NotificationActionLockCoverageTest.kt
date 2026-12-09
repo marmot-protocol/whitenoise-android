@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.audio.awaitCondition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -132,10 +133,9 @@ class NotificationActionLockCoverageTest {
             finish = { finishes.incrementAndGet() },
             deviceLocked = { deviceLocked },
         )
-        val deadline = System.currentTimeMillis() + 10_000L
-        while (finishes.get() == 0 && System.currentTimeMillis() < deadline) {
+        awaitCondition {
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            Thread.sleep(10L)
+            finishes.get() != 0
         }
         shadowOf(android.os.Looper.getMainLooper()).idle()
         check(finishes.get() == 1) { "action orchestration must finish" }

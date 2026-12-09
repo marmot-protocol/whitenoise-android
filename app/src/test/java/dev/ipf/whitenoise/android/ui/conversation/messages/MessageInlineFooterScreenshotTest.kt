@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,15 +38,13 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.WCAG_NON_TEXT_CONTRAST
 import dev.ipf.whitenoise.android.state.contrastRatio
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 private const val ROOT_TAG = "footer.status.matrix"
 private const val OPAQUE_ARGB_MASK = 0xFFFFFFFFL
@@ -59,39 +56,29 @@ private const val CHANNEL_TOLERANCE = 2.5f / 255f
  * The bubble footer's delivery states. A settled Sent disc must read as metadata beside the
  * timestamp, while Sending and a failure stay as legible as before and keep their own glyphs.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class MessageInlineFooterScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class MessageInlineFooterScreenshotTest : ShotsComposeV2Test() {
     /** Light theme: every delivery state on an own bubble, another sender's bubble and media. */
-    @Test
-    fun footerStatusMatrixLight() {
+    @Test fun footerStatusMatrixLight() {
         renderMatrix(darkTheme = false, amoled = false)
         capture("message_footer_status_matrix_light")
     }
 
     /** Dark theme keeps the same weights against the darker fills. */
-    @Test
-    fun footerStatusMatrixDark() {
+    @Test fun footerStatusMatrixDark() {
         renderMatrix(darkTheme = true, amoled = false)
         capture("message_footer_status_matrix_dark")
     }
 
     /** AMOLED draws the footer in its directional accent, so the softened disc is checked there too. */
-    @Test
-    fun footerStatusMatrixAmoled() {
+    @Test fun footerStatusMatrixAmoled() {
         renderMatrix(darkTheme = true, amoled = true)
         capture("message_footer_status_matrix_amoled")
     }
 
     /** The settled disc is lighter than the footer colour yet clears the non-text contrast floor. */
-    @Test
-    fun sentDiscRecedesAsFarAsTheContrastFloorAllows() {
+    @Test fun sentDiscRecedesAsFarAsTheContrastFloorAllows() {
         val samples = mutableListOf<Triple<String, Color, Color>>()
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 collectFooterSample("light-own", mine = true, samples)
@@ -103,7 +90,6 @@ class MessageInlineFooterScreenshotTest {
                 collectFooterSample("amoled-own", mine = true, samples)
             }
         }
-
         composeRule.runOnIdle {
             assertTrue("no footer samples were collected", samples.isNotEmpty())
             samples.forEach { (name, fill, footer) ->
@@ -117,8 +103,7 @@ class MessageInlineFooterScreenshotTest {
     }
 
     /** On a fill with little room the disc stops receding early instead of dropping under the floor. */
-    @Test
-    fun sentDiscStopsRecedingBeforeItBecomesUnreadable() {
+    @Test fun sentDiscStopsRecedingBeforeItBecomesUnreadable() {
         val tightFill = Color(0xFFE9E9E9)
         val footer = Color(0xFF666666)
         val disc = sentDeliveryDiscColor(footer, tightFill)
@@ -128,8 +113,7 @@ class MessageInlineFooterScreenshotTest {
     }
 
     /** The media scrim chip keeps its white-on-black footer readable at the softened alpha. */
-    @Test
-    fun sentDiscStaysReadableOnTheMediaScrim() {
+    @Test fun sentDiscStaysReadableOnTheMediaScrim() {
         val disc = sentDeliveryDiscColor(Color.White, Color.Black)
         val ratio = contrastRatio(disc.compositeOver(Color.Black).opaqueArgb(), Color.Black.opaqueArgb())
         assertTrue("media chip disc contrast $ratio is below the non-text floor", ratio >= WCAG_NON_TEXT_CONTRAST)
@@ -140,8 +124,7 @@ class MessageInlineFooterScreenshotTest {
      * disc colour shows above and below the check. Robolectric applies layer clips, so this alone cannot tell a
      * drawn circle from a clipped square; [sentDiscDrawsWithoutAGraphicsLayer] covers that.
      */
-    @Test
-    fun sentDiscCornersShowTheBubbleFill() {
+    @Test fun sentDiscCornersShowTheBubbleFill() {
         val samples = mutableListOf<Triple<String, Color, Color>>()
         composeRule.setContent {
             Column {
@@ -177,8 +160,7 @@ class MessageInlineFooterScreenshotTest {
      * The disc draws its circle itself, with no graphics layer on its node (#3610). A clipped square needs a layer
      * whose clip a device can skip, which is how the disc showed as a grey square; this fails on that version.
      */
-    @Test
-    fun sentDiscDrawsWithoutAGraphicsLayer() {
+    @Test fun sentDiscDrawsWithoutAGraphicsLayer() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) { SentFooterSample("layer-free", mutableListOf()) }
         }
@@ -195,8 +177,7 @@ class MessageInlineFooterScreenshotTest {
     }
 
     /** Each delivery state keeps a description, so the state never rests on colour alone. */
-    @Test
-    fun statusKeepsNonColourSemantics() {
+    @Test fun statusKeepsNonColourSemantics() {
         renderMatrix(darkTheme = false, amoled = false)
         listOf("Sending", "Sent", "Send failed").forEach { description ->
             val nodes = composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes()
@@ -205,22 +186,19 @@ class MessageInlineFooterScreenshotTest {
     }
 
     /** A focused preview shares the same logical footer geometry as its source message. */
-    @Test
-    fun focusedLatinPreviewInRtlDoesNotOverlapItsFooter() {
+    @Test fun focusedLatinPreviewInRtlDoesNotOverlapItsFooter() {
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Box(Modifier.width(220.dp).testTag(ROOT_TAG)) {
-                        FocusedTextMessagePreview(
-                            presentation = messageBubblePresentation(deleted = false, mine = true),
-                            mine = true,
-                            text = "A Latin preview with several wrapped lines of ordinary text.\nHi",
-                            document = null,
-                            time = "12:45",
-                            status = MessageStatus.Sent,
-                            showStatus = true,
-                        )
-                    }
+            ShotsTheme(darkTheme = false, rtl = true) {
+                Box(Modifier.width(220.dp).testTag(ROOT_TAG)) {
+                    FocusedTextMessagePreview(
+                        presentation = messageBubblePresentation(deleted = false, mine = true),
+                        mine = true,
+                        text = "A Latin preview with several wrapped lines of ordinary text.\nHi",
+                        document = null,
+                        time = "12:45",
+                        status = MessageStatus.Sent,
+                        showStatus = true,
+                    )
                 }
             }
         }
@@ -259,8 +237,7 @@ class MessageInlineFooterScreenshotTest {
     }
 
     /** The warning follows the terminal timestamp baseline, not a preceding metadata label. */
-    @Test
-    fun warningAlignsWithTheTerminalLineOfMultilineMetadata() {
+    @Test fun warningAlignsWithTheTerminalLineOfMultilineMetadata() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.width(180.dp).testTag(ROOT_TAG)) {
@@ -273,7 +250,6 @@ class MessageInlineFooterScreenshotTest {
                 }
             }
         }
-        composeRule.waitForIdle()
         val warning = composeRule.onNodeWithText("Note").fetchSemanticsNode().boundsInRoot
         val edited = composeRule.onNodeWithText("Edited").fetchSemanticsNode().boundsInRoot
         val time = composeRule.onNodeWithText("12:45").fetchSemanticsNode().boundsInRoot
@@ -286,8 +262,7 @@ class MessageInlineFooterScreenshotTest {
     }
 
     /** Long translated copy and edited metadata wrap without covering the terminal timestamp. */
-    @Test
-    fun longWarningAndEditedLabelStayBoundedAtLargeRtlFonts() {
+    @Test fun longWarningAndEditedLabelStayBoundedAtLargeRtlFonts() {
         val warning = "Die Zustellung dieser Nachricht konnte noch nicht bestätigt werden"
         val edited = "Nachträglich bearbeitet"
         composeRule.setContent {
@@ -313,7 +288,6 @@ class MessageInlineFooterScreenshotTest {
                 }
             }
         }
-        composeRule.waitForIdle()
         val root = composeRule.onNodeWithTag(ROOT_TAG).fetchSemanticsNode().boundsInRoot
         val time = composeRule.onNodeWithText("12:45", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         listOf(warning, edited).forEach { text ->
@@ -329,7 +303,6 @@ class MessageInlineFooterScreenshotTest {
         capture("message_footer_long_warning_large_rtl")
     }
 
-    /** Captures the footer colour and its bubble fill for one theme and bubble direction. */
     @Composable
     private fun collectFooterSample(
         name: String,
@@ -341,7 +314,6 @@ class MessageInlineFooterScreenshotTest {
         SideEffect { into += Triple(name, fill, footer) }
     }
 
-    /** One own-bubble Sent footer on its production fill, tagged so the fill can be read back as rendered. */
     @Composable
     private fun SentFooterSample(
         name: String,
@@ -378,7 +350,6 @@ class MessageInlineFooterScreenshotTest {
         assertTrue("$message: expected $expected, was $actual", near)
     }
 
-    /** Mounts one footer row per delivery state on both bubble directions plus the media chip. */
     private fun renderMatrix(
         darkTheme: Boolean,
         amoled: Boolean,
@@ -400,7 +371,6 @@ class MessageInlineFooterScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** One bubble direction: the pending ring, the settled disc and the failure glyph in a row each. */
     @Composable
     private fun FooterStates(mine: Boolean) {
         val fill = bubbleFill(mine)
@@ -427,7 +397,6 @@ class MessageInlineFooterScreenshotTest {
         }
     }
 
-    /** The overlay footer a visual-media bubble paints on its own scrim. */
     @Composable
     private fun MediaFooterChip() {
         Box(modifier = Modifier.size(width = 200.dp, height = 60.dp)) {
@@ -435,19 +404,15 @@ class MessageInlineFooterScreenshotTest {
         }
     }
 
-    /** The fill the production bubble paints behind its footer for this direction. */
     @Composable
     private fun bubbleFill(mine: Boolean): Color = messageBubbleFillColor(deleted = false, mine = mine)
 
-    /** The footer colour production pairs with that fill. */
     @Composable
     private fun footerColor(mine: Boolean): Color = messageBubbleTimestampColor(mine = mine, deleted = false)
 
-    /** Captures the mounted matrix as the named baseline. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 }
 
-/** Opaque ARGB value of a colour, for the shared contrast helper. */
 private fun Color.opaqueArgb(): Long = toArgb().toLong() and OPAQUE_ARGB_MASK

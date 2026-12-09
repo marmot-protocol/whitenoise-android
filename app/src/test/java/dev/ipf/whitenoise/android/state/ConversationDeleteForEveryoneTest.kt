@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
@@ -36,9 +34,7 @@ class ConversationDeleteForEveryoneTest {
         runTest {
             val controller = open()
             controller.applyGroupStateForTest(controller.group.copy(admins = emptyList()))
-
             val result = controller.deleteMessageResult(received(), presentFailure = false)
-
             assertTrue("${result.exceptionOrNull()}", result.exceptionOrNull() is SecurityException)
             assertEquals(emptySet<String>(), controller.deletedMessageIds)
             assertEquals(emptyList<List<Any?>>(), deletes)
@@ -51,9 +47,7 @@ class ConversationDeleteForEveryoneTest {
             val controller = open()
             var hiddenDuringDelete = false
             nativeDelete = { hiddenDuringDelete = MESSAGE in it.deletedMessageIds }
-
             val result = controller.deleteMessageResult(received(), presentFailure = false)
-
             assertTrue(result.isSuccess)
             assertTrue("the message was not hidden while MDK deleted it", hiddenDuringDelete)
             assertEquals(setOf(MESSAGE), controller.deletedMessageIds)
@@ -67,9 +61,7 @@ class ConversationDeleteForEveryoneTest {
             val controller = open()
             val rejection = IllegalStateException("relay refused")
             nativeDelete = { throw rejection }
-
             val result = controller.deleteMessageResult(received(), presentFailure = false)
-
             assertEquals(rejection.message, result.exceptionOrNull()?.message)
             assertEquals(emptySet<String>(), controller.deletedMessageIds)
             assertNull(state.toast)
@@ -81,9 +73,7 @@ class ConversationDeleteForEveryoneTest {
         runTest {
             val controller = open()
             nativeDelete = { throw CancellationException("screen left") }
-
             val failure = runCatching { controller.deleteMessageResult(received(), presentFailure = false) }
-
             assertTrue("${failure.exceptionOrNull()}", failure.exceptionOrNull() is CancellationException)
             assertEquals(emptySet<String>(), controller.deletedMessageIds)
         }
@@ -106,23 +96,12 @@ class ConversationDeleteForEveryoneTest {
 
         /** A delivered chat message from another member. */
         fun received() =
-            AppMessageRecordFfi(
+            StateRecords.messageRecord(
                 messageIdHex = MESSAGE,
-                invalidated = false,
-                direction = "received",
                 groupIdHex = GROUP_ID,
                 sender = "f6".repeat(32),
                 plaintext = "Original",
-                contentTokens =
-                    MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-                kind = 9uL,
-                tags = emptyList(),
                 sourceEpoch = 1uL,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
     }
 }

@@ -21,12 +21,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.EmptyCoroutineContext
 
-/**
- * A forward's destination upload must not look stalled for minutes (#2556). MDK bounds a transfer once it runs, so
- * the watchdog bounds only the wait before it starts: a counter that never leaves its first reading cancels the native
- * transfer and the upload call and fails as a stall. A started transfer, whose counter MDK raises to a per-file
- * high-water mark that can stand still while a smaller album item or a fallback server catches up, is never cancelled.
- */
+/** #2556: the watchdog bounds only the wait before a transfer starts; a started transfer is never cancelled. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ForwardUploadStallTest {
     private var cancels = 0
@@ -37,19 +32,13 @@ class ForwardUploadStallTest {
     fun aTransferThatNeverStartsIsAbandonedAndReportedAsStalled() =
         runTest {
             val failure = runCatching { watch(progress = { 0L }) { awaitCancellation() } }.exceptionOrNull()
-
             assertTrue("$failure", failure is ForwardUploadStalledException)
             assertEquals(1, cancels)
             assertEquals(FORWARD_UPLOAD_START_MILLIS, testScheduler.currentTime)
             assertTrue("the caller was never cancelled", coroutineContext.isActive)
         }
 
-    /**
-     * The production shape, a queued binding call that suspends between polls on the I/O dispatcher as UniFFI's async
-     * calls do, is abandoned at the bound: the watchdog reports the stall without waiting for MDK to answer. The
-     * first counter reading waits for the call to be suspended on the I/O dispatcher, so the test clock cannot reach
-     * the bound before the call it is meant to abandon has started.
-     */
+    /** A queued binding call suspended on the I/O dispatcher is abandoned at the bound without waiting for MDK. */
     @Test
     fun aQueuedBindingCallOnTheIoDispatcherIsAbandonedAtTheBound() =
         runTest {
@@ -66,7 +55,6 @@ class ForwardUploadStallTest {
                         }
                     }
                 }.exceptionOrNull()
-
             assertEquals("the I/O call never started", 0L, ioCallStarted.count)
             assertTrue("$failure", failure is ForwardUploadStalledException)
             assertEquals(1, cancels)
@@ -84,20 +72,15 @@ class ForwardUploadStallTest {
                         throw IllegalStateException("native transfer cancelled")
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is ForwardUploadStalledException)
             assertEquals(1, cancels)
         }
 
-    /**
-     * Once the counter moves the transfer is MDK's to bound: a high-water mark that then stands still for far longer
-     * than the start bound, as while a smaller album item uploads, is never cancelled.
-     */
+    /** Once the counter moves, a high-water mark standing still past the start bound is never cancelled. */
     @Test
     fun aStartedTransferIsNeverCancelledWhileItsHighWaterMarkStandsStill() =
         runTest {
             var counter = 0L
-
             val result =
                 watch(progress = { counter }) {
                     delay(FORWARD_UPLOAD_START_MILLIS / 2)
@@ -105,7 +88,6 @@ class ForwardUploadStallTest {
                     delay(FORWARD_UPLOAD_START_MILLIS * 5)
                     "uploaded"
                 }
-
             assertEquals("uploaded", result)
             assertEquals(0, cancels)
         }
@@ -119,7 +101,6 @@ class ForwardUploadStallTest {
                     delay(FORWARD_UPLOAD_START_MILLIS * 5)
                     "uploaded"
                 }
-
             assertEquals("uploaded", result)
             assertEquals(0, cancels)
         }
@@ -131,7 +112,6 @@ class ForwardUploadStallTest {
             assertEquals("uploaded", watch(progress = { 0L }) { "uploaded" })
             advanceTimeBy(FORWARD_UPLOAD_START_MILLIS * 2)
             runCurrent()
-
             assertEquals(0, cancels)
         }
 
@@ -145,7 +125,6 @@ class ForwardUploadStallTest {
                     delay(FORWARD_UPLOAD_START_MILLIS * 3)
                     "uploaded"
                 }
-
             assertEquals("uploaded", result)
             assertEquals(0, cancels)
         }
@@ -155,7 +134,6 @@ class ForwardUploadStallTest {
     fun anOrdinaryFailureKeepsItsOwnError() =
         runTest {
             val own = IOException("server refused")
-
             val failure = runCatching { watch(progress = { 0L }) { throw own } }.exceptionOrNull()
 
             // Coroutine stack-trace recovery may hand back a copy, so the type and message identify it.
@@ -175,7 +153,6 @@ class ForwardUploadStallTest {
             advanceTimeBy(FORWARD_UPLOAD_START_MILLIS / 2)
             upload.cancel()
             runCurrent()
-
             assertTrue(upload.isCancelled)
             assertEquals(0, cancels)
         }
@@ -193,7 +170,6 @@ class ForwardUploadStallTest {
                         pollContext = EmptyCoroutineContext,
                     ) { awaitCancellation() }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is ForwardUploadStalledException)
         }
 

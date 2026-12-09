@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberAvatarUrl
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberDisplayName
+import dev.ipf.whitenoise.android.ui.settings.settingsRouteDirection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -14,10 +17,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ProfileParityTest {
-    @Test
-    fun sparseCachedProfileFallsBackToDiscoveryMetadataFieldByField() {
+    @Test fun sparseCachedProfileFallsBackToDiscoveryMetadataFieldByField() {
         val cached =
             UserProfileMetadataFfi(
                 name = "cached-name",
@@ -38,14 +41,7 @@ class ProfileParityTest {
                 nip05 = "person@example.com",
                 lud16 = "person@example.com",
             )
-
-        val resolved =
-            resolveProfileSheetMetadata(
-                cached = cached,
-                discovered = discovered,
-                cachedAvatarUrl = null,
-            )
-
+        val resolved = resolveProfileSheetMetadata(cached = cached, discovered = discovered, cachedAvatarUrl = null)
         assertEquals("Discovered Name", resolved.displayName)
         assertEquals("Cached about", resolved.about)
         // Protocol image URLs stay field-authoritative here; MDK owns their
@@ -56,8 +52,7 @@ class ProfileParityTest {
         assertEquals("person@example.com", resolved.lightningAddress)
     }
 
-    @Test
-    fun completeCachedProfileRemainsAuthoritativeOverDiscoveryMetadata() {
+    @Test fun completeCachedProfileRemainsAuthoritativeOverDiscoveryMetadata() {
         val cached =
             UserProfileMetadataFfi(
                 name = "cached-name",
@@ -78,14 +73,12 @@ class ProfileParityTest {
                 nip05 = "discovered@example.com",
                 lud16 = "discovered@example.com",
             )
-
         val resolved =
             resolveProfileSheetMetadata(
                 cached = cached,
                 discovered = discovered,
                 cachedAvatarUrl = "https://example.com/presentation.png",
             )
-
         assertEquals("Cached Name", resolved.displayName)
         assertEquals("Cached about", resolved.about)
         assertEquals("https://example.com/presentation.png", resolved.pictureUrl)
@@ -94,8 +87,7 @@ class ProfileParityTest {
         assertEquals("cached@example.com", resolved.lightningAddress)
     }
 
-    @Test
-    fun followLoadFailureKeepsPreviousStateAndCancellationPropagates() =
+    @Test fun followLoadFailureKeepsPreviousStateAndCancellationPropagates() =
         runTest {
             assertEquals(true, loadProfileFollowing(previous = true) { error("binding unavailable") })
             // An initial read failure stays unknown: reporting "not following"
@@ -111,8 +103,7 @@ class ProfileParityTest {
         }
 
     /** A follow change that succeeds while an older confirmation read is out keeps its result when the read returns. */
-    @Test
-    fun followChangeDuringTheConfirmationReadKeepsItsResult() =
+    @Test fun followChangeDuringTheConfirmationReadKeepsItsResult() =
         runTest {
             var revision = 0L
             var following: Boolean? = true
@@ -126,7 +117,6 @@ class ProfileParityTest {
             answer.complete(true)
             confirmation.join()
             assertEquals(false, following)
-
             // A read that fails after the change would fall back to the older answer; that is dropped too.
             val failing = CompletableDeferred<Boolean?>()
             val failed =
@@ -139,8 +129,7 @@ class ProfileParityTest {
         }
 
     /** With no follow change during the read, its answer applies, and a failed read keeps the current answer. */
-    @Test
-    fun confirmationReadAppliesItsAnswerWhenNothingChanged() =
+    @Test fun confirmationReadAppliesItsAnswerWhenNothingChanged() =
         runTest {
             var following: Boolean? = true
             confirmFollowingRead(following, { 0L }, { false }) { following = it }
@@ -149,8 +138,7 @@ class ProfileParityTest {
             assertEquals(false, following)
         }
 
-    @Test
-    fun noActiveAccountStaysUnknownRatherThanAssertingNotFollowing() =
+    @Test fun noActiveAccountStaysUnknownRatherThanAssertingNotFollowing() =
         runTest {
             // The read returns null without an active account, matching the write
             // side, which throws — a false would enable a follow that must fail.
@@ -162,42 +150,31 @@ class ProfileParityTest {
             assertFalse(row.showsUnfollow)
         }
 
-    @Test
-    fun unknownFollowStatusDisablesTheRowWithoutSpinningOrPromisingAFollow() =
+    @Test fun unknownFollowStatusDisablesTheRowWithoutSpinningOrPromisingAFollow() =
         runTest {
             val unknown = loadProfileFollowing(previous = null) { error("binding unavailable") }
-            val row =
-                profileFollowRowState(
-                    following = unknown,
-                    loading = false,
-                    busy = false,
-                    creatingChat = false,
-                )
+            val row = profileFollowRowState(following = unknown, loading = false, busy = false, creatingChat = false)
             assertFalse(row.enabled)
             assertFalse(row.inProgress)
             assertFalse(row.showsUnfollow)
         }
 
-    @Test
-    fun knownFollowStatusEnablesTheRowAndPicksTheOppositeAction() {
+    @Test fun knownFollowStatusEnablesTheRowAndPicksTheOppositeAction() {
         val following =
             profileFollowRowState(following = true, loading = false, busy = false, creatingChat = false)
         assertTrue(following.enabled)
         assertTrue(following.showsUnfollow)
-
         val notFollowing =
             profileFollowRowState(following = false, loading = false, busy = false, creatingChat = false)
         assertTrue(notFollowing.enabled)
         assertFalse(notFollowing.showsUnfollow)
-
         val loading =
             profileFollowRowState(following = null, loading = true, busy = false, creatingChat = false)
         assertFalse(loading.enabled)
         assertTrue(loading.inProgress)
     }
 
-    @Test
-    fun selectedDiscoveryCandidateKeepsEphemeralNameAndAvatar() {
+    @Test fun selectedDiscoveryCandidateKeepsEphemeralNameAndAvatar() {
         val remoteAvatar = "https://example.com/jack.png"
         val candidate =
             RecipientSearch.Candidate(
@@ -215,7 +192,6 @@ class ProfileParityTest {
                         lud16 = null,
                     ),
             )
-
         assertEquals("Jack", selectedMemberDisplayName(candidate, liveDisplayName = null))
         assertEquals(remoteAvatar, selectedMemberAvatarUrl(candidate, localAvatarUrl = null))
         assertEquals(
@@ -224,8 +200,7 @@ class ProfileParityTest {
         )
     }
 
-    @Test
-    fun selectedMemberNameFollowsALateResolvingProfile() {
+    @Test fun selectedMemberNameFollowsALateResolvingProfile() {
         // What ContactPickerScreen bakes in when a pasted npub is selected before
         // its profile has loaded.
         val frozen =
@@ -234,9 +209,73 @@ class ProfileParityTest {
                 displayName = "npub1abcde…vwxyz",
                 npub = "npub1abcdefghijklmnopqrstuvwxyz",
             )
-
         assertEquals("npub1abcde…vwxyz", selectedMemberDisplayName(frozen, liveDisplayName = null))
         assertEquals("npub1abcde…vwxyz", selectedMemberDisplayName(frozen, liveDisplayName = "  "))
         assertEquals("Camille", selectedMemberDisplayName(frozen, liveDisplayName = "Camille"))
     }
+
+    @Test fun nestedPickerBackReturnsTowardGroupsInsteadOfAdvancingAgain() {
+        val groups = ProfileSheetPage.GROUPS_IN_COMMON
+        val picker = ProfileSheetPage.ADD_TO_GROUPS
+        val root = ProfileSheetPage.PROFILE
+        assertEquals(0, profileSheetPageDepth(root, root))
+        assertEquals(1, profileSheetPageDepth(groups, root))
+        assertEquals(2, profileSheetPageDepth(picker, groups))
+        assertEquals(
+            1,
+            settingsRouteDirection(profileSheetPageDepth(groups, groups), profileSheetPageDepth(picker, groups)),
+        )
+        assertEquals(
+            -1,
+            settingsRouteDirection(profileSheetPageDepth(picker, groups), profileSheetPageDepth(groups, groups)),
+        )
+        assertEquals(1, profileSheetPageDepth(picker, root))
+        assertEquals(-1, settingsRouteDirection(profileSheetPageDepth(picker, root), profileSheetPageDepth(root, root)))
+    }
+
+    @Test fun profileBannerUsesDedicatedPickerUploadAndStaleResultState() {
+        val source = profileEditSource().motionOwnerSource()
+        val body = source.functionBody("ProfileEditScreen")
+        assertTrue("screen must delegate to the profile form", "ProfileEditContent(" in body)
+        assertTrue(
+            "banner picker must use the wide preview",
+            "previewPresentation = ImagePreviewPresentation.Banner" in body,
+        )
+        assertTrue("banner upload must have independent progress state", "bannerUploading" in body)
+        assertTrue("save must wait for banner upload", "!bannerUploading" in body)
+        assertTrue(
+            "banner gallery and URL/search paths must target banner state",
+            Regex("target = ProfileImageTarget\\.Banner").findAll(body).count() >= 2,
+        )
+        assertTrue("account changes must cancel banner upload", "bannerUploadJob?.cancel()" in body)
+        assertTrue(
+            "banner completion must be stale-guarded by account",
+            "activeAccountRef = appState.activeAccountRef" in body,
+        )
+        assertFalse("the developer-facing standalone banner URL field must be removed", "value = banner" in body)
+    }
+
+    @Test fun galleryUploadOwnsAVisiblePickerProgressIndicator() {
+        val source = groupImageSearchSource().motionOwnerSource()
+        assertTrue(
+            "gallery selection must own the pending action before upload starts",
+            "pendingAction = GroupImageAction.PickPhoto" in source,
+        )
+        assertTrue(
+            "gallery button must render progress for its pending upload",
+            "pendingAction == GroupImageAction.PickPhoto" in source,
+        )
+    }
+
+    private fun profileEditSource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt"),
+        ).firstOrNull(File::exists) ?: error("Missing ProfileEditScreen.kt")
+
+    private fun groupImageSearchSource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt"),
+        ).firstOrNull(File::exists) ?: error("Missing GroupImageSearch.kt")
 }

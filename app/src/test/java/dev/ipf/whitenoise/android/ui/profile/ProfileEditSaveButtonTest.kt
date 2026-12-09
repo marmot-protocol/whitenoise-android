@@ -18,14 +18,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
@@ -38,7 +38,7 @@ import java.util.concurrent.LinkedBlockingQueue
 
 /** Exercises the real profile owner under the read/Edit/Save contract without native publication or network calls. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ProfileEditSaveButtonTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -47,40 +47,33 @@ class ProfileEditSaveButtonTest {
     private var backs = 0
 
     /** The standalone Save control continues to respect the authoritative load/submission baseline. */
-    @Test
-    fun renderedSaveTracksLoadEditsRevertsAndPublishCompletion() {
+    @Test fun renderedSaveTracksLoadEditsRevertsAndPublishCompletion() {
         val state = ProfileEditSaveState()
         val loaded = profilePortTestMetadata("Alice")
         val current = mutableStateOf(loaded)
         val busy = mutableStateOf(false)
         state.beginLoad(ACCOUNT_A)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileSaveButton(
-                    enabled = !busy.value && state.canSave(ACCOUNT_A, current.value),
-                    busy = busy.value,
-                    onSave = {},
-                    modifier = Modifier.testTag("standalone.save"),
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileSaveButton(
+                enabled = !busy.value && state.canSave(ACCOUNT_A, current.value),
+                busy = busy.value,
+                onSave = {},
+                modifier = Modifier.testTag("standalone.save"),
+            )
         }
         // Progress swaps the label, so the button is found by tag.
         val saveButton = composeRule.onNodeWithTag("standalone.save")
-
         saveButton.assertIsNotEnabled()
         composeRule.runOnIdle { state.completeLoad(ACCOUNT_A, loaded) }
         saveButton.assertIsNotEnabled()
-
         composeRule.runOnIdle { current.value = loaded.copy(about = "Changed") }
         saveButton.assertIsEnabled()
         composeRule.runOnIdle { current.value = loaded }
         saveButton.assertIsNotEnabled()
-
         composeRule.runOnIdle { current.value = loaded.copy(picture = "https://example.com/new-picture.jpg") }
         saveButton.assertIsEnabled()
         composeRule.runOnIdle { current.value = loaded.copy(banner = "https://example.com/new-banner.jpg") }
         saveButton.assertIsEnabled()
-
         val successfulSubmission = current.value
         composeRule.runOnIdle { busy.value = true }
         saveButton.assertIsNotEnabled()
@@ -89,7 +82,6 @@ class ProfileEditSaveButtonTest {
             busy.value = false
         }
         saveButton.assertIsNotEnabled()
-
         composeRule.runOnIdle { current.value = successfulSubmission.copy(about = "retry") }
         val failedSubmission = current.value
         composeRule.runOnIdle { busy.value = true }
@@ -99,7 +91,6 @@ class ProfileEditSaveButtonTest {
             busy.value = false
         }
         saveButton.assertIsEnabled()
-
         composeRule.runOnIdle {
             busy.value = true
             current.value = failedSubmission.copy(displayName = "Edited while saving", name = "Edited while saving")
@@ -113,8 +104,7 @@ class ProfileEditSaveButtonTest {
     }
 
     /** Initial content is read-only; Back from an edit discards it before a second Back leaves the destination. */
-    @Test
-    fun readModeAndEditBackPreserveTheSavedProfile() {
+    @Test fun readModeAndEditBackPreserveTheSavedProfile() {
         show()
         composeRule.onNodeWithTag("profile.save").assertDoesNotExist()
         composeRule.onNodeWithTag("profile.name_field").assert(hasSetTextAction().not())
@@ -129,24 +119,16 @@ class ProfileEditSaveButtonTest {
     }
 
     /** Back consumes a direct picture-menu request even when profile loading has not enabled the menu yet. */
-    @Test
-    fun backBeforePictureActionsAreReadyConsumesDirectEntryRequest() {
+    @Test fun backBeforePictureActionsAreReadyConsumesDirectEntryRequest() {
         var consumed = 0
-        show(
-            cached = null,
-            openPictureActionsOnEntry = true,
-            onPictureActionsOpened = { consumed++ },
-        )
-
+        show(cached = null, openPictureActionsOnEntry = true, onPictureActionsOpened = { consumed++ })
         back()
-
         composeRule.runOnIdle { assertEquals(1, consumed) }
         composeRule.onNodeWithTag("profile.save").assertDoesNotExist()
     }
 
     /** Save publishes one captured snapshot, freezes field edits during publication, then returns to read mode. */
-    @Test
-    fun successfulSaveUsesOneSnapshotAndReturnsToReadMode() {
+    @Test fun successfulSaveUsesOneSnapshotAndReturnsToReadMode() {
         val submitted = LinkedBlockingQueue<UserProfileMetadataFfi>()
         val complete = CompletableDeferred<Boolean>()
         show(publish = {
@@ -167,8 +149,7 @@ class ProfileEditSaveButtonTest {
     }
 
     /** Publication alone never completes readiness; only the subsequent native read can add or clear the name. */
-    @Test
-    fun readinessFollowsActualSaveReadbackAndSurvivesFailure() {
+    @Test fun readinessFollowsActualSaveReadbackAndSurvivesFailure() {
         val empty = profileEditMetadata("", "", "", "", "", "")
         var accepted = false
         var published = false
@@ -180,7 +161,6 @@ class ProfileEditSaveButtonTest {
         editName("Alice")
         composeRule.onNodeWithText(app.getString(R.string.profile_readiness_setup)).assertExists()
         composeRule.onNodeWithTag("profile.save").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.save").assertIsEnabled()
         composeRule.onNodeWithText(app.getString(R.string.profile_readiness_setup)).assertExists()
         accepted = true
@@ -189,7 +169,6 @@ class ProfileEditSaveButtonTest {
         composeRule.onNodeWithTag("profile.edit").performClick()
         composeRule.onNodeWithText(app.getString(R.string.profile_readiness_setup)).assertExists()
         readback.complete(null)
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(app.getString(R.string.profile_readiness_setup)).assertExists()
         readback = CompletableDeferred()
         composeRule.onNodeWithTag("profile.name_field").performScrollTo().performTextReplacement("Bob")
@@ -197,7 +176,6 @@ class ProfileEditSaveButtonTest {
         composeRule.waitUntil { composeRule.onAllNodesWithTag("profile.save").fetchSemanticsNodes().isEmpty() }
         readback.complete(empty.copy(name = "Bob"))
         composeRule.onNodeWithTag("profile.edit").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(app.getString(R.string.profile_readiness_optional)).assertExists()
         readback = CompletableDeferred()
         composeRule.onNodeWithTag("profile.name_field").performScrollTo().performTextReplacement("")
@@ -209,8 +187,7 @@ class ProfileEditSaveButtonTest {
     }
 
     /** Failed publication leaves the complete draft available for retry instead of accepting it as a baseline. */
-    @Test
-    fun failedSaveRetainsTheDraftForRetry() {
+    @Test fun failedSaveRetainsTheDraftForRetry() {
         val submitted = LinkedBlockingQueue<UserProfileMetadataFfi>()
         show(publish = {
             submitted.add(it)
@@ -219,33 +196,28 @@ class ProfileEditSaveButtonTest {
         editName("Retry draft")
         composeRule.onNodeWithTag("profile.save").performClick()
         composeRule.waitUntil { submitted.isNotEmpty() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.save").assertIsEnabled()
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Retry draft")
     }
 
     /** Cached fields paint without waiting for refresh and remain authoritative when the refresh fails. */
-    @Test
-    fun cachedProfileSurvivesBlockedAndFailedRefresh() {
+    @Test fun cachedProfileSurvivesBlockedAndFailedRefresh() {
         val refresh = CompletableDeferred<UserProfileMetadataFfi?>()
         show(load = { refresh.await() })
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Alice")
         composeRule.onNodeWithTag(PROFILE_HERO_LOADING_TAG).assertDoesNotExist()
         refresh.completeExceptionally(IllegalStateException("offline"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Alice")
         editName("Local edit")
         composeRule.onNodeWithTag("profile.save").assertIsEnabled()
     }
 
     /** An async refresh replaces untouched fields while preserving text the user changed after loading began. */
-    @Test
-    fun asyncRefreshMergesUntouchedFieldsWithoutClobberingEdits() {
+    @Test fun asyncRefreshMergesUntouchedFieldsWithoutClobberingEdits() {
         val refresh = CompletableDeferred<UserProfileMetadataFfi?>()
         show(load = { refresh.await() })
         editName("Local name")
         refresh.complete(profilePortTestMetadata("Fresh", "Fresh biography"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Local name")
         composeRule.onNodeWithTag("profile.about_field").performScrollTo().assertTextContains("Fresh biography")
         back()
@@ -253,15 +225,13 @@ class ProfileEditSaveButtonTest {
     }
 
     /** A pre-save refresh cannot reset the accepted baseline used by the next Edit session. */
-    @Test
-    fun slowRefreshAfterAcceptedSaveKeepsThePublishedBaseline() {
+    @Test fun slowRefreshAfterAcceptedSaveKeepsThePublishedBaseline() {
         val refresh = CompletableDeferred<UserProfileMetadataFfi?>()
         show(load = { refresh.await() }, publish = { true })
         editName("Published Bob")
         composeRule.onNodeWithTag("profile.save").performClick()
         composeRule.waitUntil { composeRule.onAllNodesWithTag("profile.save").fetchSemanticsNodes().isEmpty() }
         refresh.complete(profilePortTestMetadata("Stale Alice", "Stale biography"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Published Bob")
         composeRule.onNodeWithTag("profile.edit").performClick()
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Published Bob")
@@ -271,63 +241,54 @@ class ProfileEditSaveButtonTest {
     }
 
     /** Failure without any trusted baseline may show the editor but cannot publish an invented replacement. */
-    @Test
-    fun cacheMissFailureKeepsSaveUnqualified() {
+    @Test fun cacheMissFailureKeepsSaveUnqualified() {
         val refresh = CompletableDeferred<UserProfileMetadataFfi?>()
         show(cached = null, load = { refresh.await() })
         composeRule.onNodeWithTag(PROFILE_HERO_LOADING_TAG).assertExists()
         composeRule.onNodeWithTag("profile.edit").assertIsNotEnabled()
         refresh.completeExceptionally(IllegalStateException("offline"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.edit").performClick()
         composeRule.onNodeWithTag("profile.name_field").performScrollTo().performTextReplacement("Untrusted")
         composeRule.onNodeWithTag("profile.save").assertIsNotEnabled()
     }
 
     /** Replacing the account clears the old edit session; a late old load cannot overwrite the new cached profile. */
-    @Test
-    fun accountSwitchClearsDraftAndIgnoresLateOldRefresh() {
+    @Test fun accountSwitchClearsDraftAndIgnoresLateOldRefresh() {
         val oldRefresh = CompletableDeferred<UserProfileMetadataFfi?>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileEditScreen(
-                    appState = owner.value,
-                    onBack = {},
-                    cachedProfile = { profilePortTestMetadata(if (it == ACCOUNT_A) "Alice" else "Bob") },
-                    loadProfile = { if (it == ACCOUNT_A) oldRefresh.await() else awaitCancellation() },
-                    resolveAddress = { null },
-                    resolveLightning = { true },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileEditScreen(
+                appState = owner.value,
+                onBack = {},
+                cachedProfile = { profilePortTestMetadata(if (it == ACCOUNT_A) "Alice" else "Bob") },
+                loadProfile = { if (it == ACCOUNT_A) oldRefresh.await() else awaitCancellation() },
+                resolveAddress = { null },
+                resolveLightning = { true },
+            )
         }
         editName("Old draft")
         composeRule.runOnIdle { owner.value = profilePortTestState(app, "bob", ACCOUNT_B) }
         oldRefresh.complete(profilePortTestMetadata("Late Alice"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.save").assertDoesNotExist()
         composeRule.onNodeWithTag("profile.name_field").performScrollTo().assertTextContains("Bob")
     }
 
     /** A completion owned by the old account cannot close or replace the new account's edit session. */
-    @Test
-    fun stalePublicationDoesNotChangeNewAccountDraft() {
+    @Test fun stalePublicationDoesNotChangeNewAccountDraft() {
         val complete = CompletableDeferred<Boolean>()
         val started = CompletableDeferred<Unit>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileEditScreen(
-                    appState = owner.value,
-                    onBack = {},
-                    cachedProfile = { profilePortTestMetadata(if (it == ACCOUNT_A) "Alice" else "Bob") },
-                    loadProfile = { awaitCancellation() },
-                    publishProfile = {
-                        started.complete(Unit)
-                        complete.await()
-                    },
-                    resolveAddress = { null },
-                    resolveLightning = { true },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileEditScreen(
+                appState = owner.value,
+                onBack = {},
+                cachedProfile = { profilePortTestMetadata(if (it == ACCOUNT_A) "Alice" else "Bob") },
+                loadProfile = { awaitCancellation() },
+                publishProfile = {
+                    started.complete(Unit)
+                    complete.await()
+                },
+                resolveAddress = { null },
+                resolveLightning = { true },
+            )
         }
         editName("Submitted Alice")
         composeRule.onNodeWithTag("profile.save").performClick()
@@ -335,14 +296,12 @@ class ProfileEditSaveButtonTest {
         composeRule.runOnIdle { owner.value = profilePortTestState(app, "bob", ACCOUNT_B) }
         editName("Bob draft")
         complete.complete(true)
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Bob draft")
         composeRule.onNodeWithTag("profile.save").assertIsEnabled()
     }
 
     /** Back during Lightning preflight invalidates that attempt before any irreversible publication begins. */
-    @Test
-    fun backDuringLightningPreflightPreventsPublication() {
+    @Test fun backDuringLightningPreflightPreventsPublication() {
         val lightning = CompletableDeferred<Boolean>()
         val started = CompletableDeferred<Unit>()
         var publications = 0
@@ -376,20 +335,18 @@ class ProfileEditSaveButtonTest {
         openPictureActionsOnEntry: Boolean = false,
         onPictureActionsOpened: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileEditScreen(
-                    owner.value,
-                    { backs++ },
-                    { cached },
-                    load,
-                    publish,
-                    resolveAddress = { null },
-                    resolveLightning = resolveLightning,
-                    openPictureActionsOnEntry = openPictureActionsOnEntry,
-                    onPictureActionsOpened = onPictureActionsOpened,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileEditScreen(
+                owner.value,
+                { backs++ },
+                { cached },
+                load,
+                publish,
+                resolveAddress = { null },
+                resolveLightning = resolveLightning,
+                openPictureActionsOnEntry = openPictureActionsOnEntry,
+                onPictureActionsOpened = onPictureActionsOpened,
+            )
         }
     }
 
@@ -423,18 +380,7 @@ internal fun profilePortTestState(
         accountIdHexResolver = { null },
         initialMarmotRuntime =
             marmot?.let { engine -> AppMarmotRuntime(context.cacheDir.resolve("profile-port-$label").path, engine) },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = label,
-                    accountIdHex = account,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(UiOtherFixtures.account(label, account)),
         activeAccountRef = label,
     )
 

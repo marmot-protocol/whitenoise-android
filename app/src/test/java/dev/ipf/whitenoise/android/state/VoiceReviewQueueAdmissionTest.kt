@@ -2,13 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -95,7 +89,6 @@ class VoiceReviewQueueAdmissionTest {
                 assertTrue(appState.retainedMediaUploads(ACCOUNT_REF, GROUP_ID).keysSnapshot().isEmpty())
                 assertTrue(appState.activeUploadKeys(ACCOUNT_REF, GROUP_ID).isEmpty())
                 assertTrue(appState.retentionAtSend(ACCOUNT_REF, GROUP_ID).isEmpty())
-
                 val currentReview = review()
                 val currentFile = files.newFile("current.m4a").apply { writeBytes(byteArrayOf(3, 4)) }
                 currentReview.offer(currentFile, 2_000L)
@@ -141,7 +134,6 @@ class VoiceReviewQueueAdmissionTest {
                         false
                     },
                 )
-
             assertEquals(1, attempts)
             assertNull(queued)
             assertTrue(controller.timeline.isEmpty())
@@ -161,83 +153,31 @@ private fun testAppState(): WhiteNoiseAppState =
         draftStore = DraftStore(queueTestDraftPersistence()),
         accountIdHexResolver = { ACCOUNT_ID },
         accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+            listOf(stateBAccount(ACCOUNT_REF, ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
     )
 
 /** Seeds verified local membership so send guards admit the fixture account. */
 private fun memberSnapshot() =
     GroupMemberSnapshot(
-        listOf(
-            AppGroupMemberRecordFfi(
-                memberIdHex = ACCOUNT_ID,
-                account = ACCOUNT_REF,
-                local = true,
-            ),
-        ),
+        listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
     )
 
 /** Creates the stable group generation shared by the controller and member fixture. */
 private fun group(selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER) =
-    AppGroupRecordFfi(
+    stateBGroupRecord().copy(
         groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
         profilePresent = true,
         name = "Send group",
-        description = "",
         admins = listOf(ACCOUNT_ID),
-        relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "04".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            ),
         disappearingMessageSecs = 60uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
         selfMembership = selfMembership,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
 /** Keeps send-test drafts process-local while honoring the production persistence boundary. */
 private fun queueTestDraftPersistence(): DraftPersistence =
     object : DraftPersistence {
-        /** Starts every fixture without persisted composer text. */
         override fun read(): Map<String, String> = emptyMap()
 
         /** Accepts fixture writes without touching disk. */

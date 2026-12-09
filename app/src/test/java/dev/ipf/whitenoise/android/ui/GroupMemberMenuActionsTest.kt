@@ -6,8 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GroupMemberMenuActionsTest {
-    @Test
-    fun adminViewerGetsGrantAndRemoveForOtherNonAdmin() {
+    @Test fun adminViewerGetsGrantAndRemoveForOtherNonAdmin() {
         assertEquals(
             listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember),
             groupMemberMenuActions(
@@ -19,8 +18,7 @@ class GroupMemberMenuActionsTest {
         )
     }
 
-    @Test
-    fun adminViewerGetsRevokeAndRemoveForOtherAdmin() {
+    @Test fun adminViewerGetsRevokeAndRemoveForOtherAdmin() {
         assertEquals(
             listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember),
             groupMemberMenuActions(
@@ -32,8 +30,7 @@ class GroupMemberMenuActionsTest {
         )
     }
 
-    @Test
-    fun adminViewerGetsStepDownOnlyForOwnAdminRow() {
+    @Test fun adminViewerGetsStepDownOnlyForOwnAdminRow() {
         assertEquals(
             listOf(GroupMemberMenuAction.StepDownAsAdmin),
             groupMemberMenuActions(
@@ -45,8 +42,7 @@ class GroupMemberMenuActionsTest {
         )
     }
 
-    @Test
-    fun nonAdminViewerGetsNoMemberMenuActions() {
+    @Test fun nonAdminViewerGetsNoMemberMenuActions() {
         assertEquals(
             emptyList<GroupMemberMenuAction>(),
             groupMemberMenuActions(
@@ -58,8 +54,7 @@ class GroupMemberMenuActionsTest {
         )
     }
 
-    @Test
-    fun nonMemberViewerGetsNoMemberMenuActions() {
+    @Test fun nonMemberViewerGetsNoMemberMenuActions() {
         assertEquals(
             emptyList<GroupMemberMenuAction>(),
             groupMemberMenuActions(

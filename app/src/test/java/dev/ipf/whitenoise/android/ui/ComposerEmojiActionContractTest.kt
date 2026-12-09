@@ -24,7 +24,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerPill
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,32 +36,26 @@ import org.robolectric.annotation.Config
 class ComposerEmojiActionContractTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Composer uses the shared action and exposes its keyboard toggle state. */
-    @Test
-    fun composerUsesTheSharedActionAndExposesItsKeyboardToggleState() {
+    @Test fun composerUsesTheSharedActionAndExposesItsKeyboardToggleState() {
         var pickerOpen by mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ComposerPill(
-                        actionColors = accountActionColors(appState = null),
-                        textFieldValue = TextFieldValue("Draft"),
-                        composerFocus = remember { FocusRequester() },
-                        emojiPickerOpen = pickerOpen,
-                        onValueChange = {},
-                        onEmojiPickerToggle = { pickerOpen = !pickerOpen },
-                        onAttachmentsToggle = {},
-                        attachmentSheetOpen = false,
-                        onPickFromGallery = null,
-                        onPickDocument = null,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ComposerPill(
+                    actionColors = accountActionColors(appState = null),
+                    textFieldValue = TextFieldValue("Draft"),
+                    composerFocus = remember { FocusRequester() },
+                    emojiPickerOpen = pickerOpen,
+                    onValueChange = {},
+                    onEmojiPickerToggle = { pickerOpen = !pickerOpen },
+                    onAttachmentsToggle = {},
+                    attachmentSheetOpen = false,
+                    onPickFromGallery = null,
+                    onPickDocument = null,
+                )
             }
         }
-
         val openAction = composeRule.onNodeWithContentDescription(string(R.string.open_emoji_picker))
         openAction.assertHasClickAction()
         openAction.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
@@ -81,9 +74,7 @@ class ComposerEmojiActionContractTest {
             "Composer emoji action touch height must be at least 48dp",
             touchBounds.height >= minimumTouchTargetPx,
         )
-
         openAction.performClick()
-
         composeRule
             .onNodeWithContentDescription(string(R.string.show_keyboard))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))

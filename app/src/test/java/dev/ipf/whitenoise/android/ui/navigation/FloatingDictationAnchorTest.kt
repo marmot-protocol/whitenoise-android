@@ -54,8 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 
 class FloatingDictationAnchorTest {
     /** A moving visual obstacle must not displace an unrelated measured notice or footer. */
-    @Test
-    fun movingComposerOverridesOnlyItsOwnObstacle() {
+    @Test fun movingComposerOverridesOnlyItsOwnObstacle() {
         val anchor = FloatingDictationAnchor()
         val composer = Any()
         val notice = Any()
@@ -68,11 +67,7 @@ class FloatingDictationAnchorTest {
         assertEquals(650f, anchor.topInWindow(moving))
         val precedingRow = Any()
         anchor.report(precedingRow, Rect(0f, 550f, 360f, 590f))
-        assertEquals(
-            "Additional live rows above the pill keep their clearance",
-            550f,
-            anchor.topInWindow(moving),
-        )
+        assertEquals("Additional live rows above the pill keep their clearance", 550f, anchor.topInWindow(moving))
         anchor.remove(composer)
         anchor.remove(precedingRow)
         assertEquals(650f, anchor.topInWindow(moving))
@@ -81,8 +76,7 @@ class FloatingDictationAnchorTest {
     }
 
     /** Subpixel endpoint placement must not switch the persistent capsule to the final pill edge. */
-    @Test
-    fun paintedEdgeKeepsItsClockAcrossEndpointPlacementSkew() {
+    @Test fun paintedEdgeKeepsItsClockAcrossEndpointPlacementSkew() {
         val anchor = FloatingDictationAnchor()
         val pill = Any()
         val measuredTops = listOf(600f, 601.25f, 600f)
@@ -96,8 +90,7 @@ class FloatingDictationAnchorTest {
     }
 
     /** Keeps the highest live obstacle until its token leaves, then releases the final obstacle. */
-    @Test
-    fun outgoingComposerReservesSpaceUntilItActuallyLeaves() {
+    @Test fun outgoingComposerReservesSpaceUntilItActuallyLeaves() {
         val anchor = FloatingDictationAnchor()
         val outgoing = Any()
         val incoming = Any()
@@ -111,8 +104,7 @@ class FloatingDictationAnchorTest {
     }
 
     /** Retires an offscreen token without disturbing the visible replacement obstacle. */
-    @Test
-    fun translatedOffscreenNodeStopsObstructingWithoutWaitingForDisposal() {
+    @Test fun translatedOffscreenNodeStopsObstructingWithoutWaitingForDisposal() {
         val anchor = FloatingDictationAnchor()
         val outgoing = Any()
         val replacement = Any()
@@ -124,8 +116,7 @@ class FloatingDictationAnchorTest {
     }
 
     /** A clipped outgoing footer must not win over the visible replacement or its scroll owner. */
-    @Test
-    fun offscreenFooterCannotClipTheOnlyCapsuleAway() {
+    @Test fun offscreenFooterCannotClipTheOnlyCapsuleAway() {
         val anchor = FloatingDictationAnchor()
         val outgoing = Any()
         val incoming = Any()
@@ -145,13 +136,11 @@ class FloatingDictationAnchorTest {
 
 /** The one shell action set remains placed even before its current composer slot is measured. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class FloatingDictationFallbackTest {
     @get:Rule val rule = createComposeRule()
 
     /** A retired route or removed painted surface cannot leave an obstacle for the next owner. */
-    @Test
-    fun paintedAnchorReleasesOnEndpointAndCompositionChanges() {
+    @Test fun paintedAnchorReleasesOnEndpointAndCompositionChanges() {
         val anchor = FloatingDictationAnchor()
         val current = mutableStateOf(true)
         val painted = mutableStateOf(true)
@@ -174,28 +163,23 @@ class FloatingDictationFallbackTest {
                 )
             }
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             assertEquals(700f, anchor.topInWindow(moving))
             current.value = false
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             assertNull(anchor.topInWindow(moving))
             current.value = true
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             assertEquals(700f, anchor.topInWindow(moving))
             painted.value = false
         }
-        rule.waitForIdle()
         rule.runOnIdle { assertNull(anchor.topInWindow(moving)) }
     }
 
     /** An empty suggestion component stays composed without reserving its former visible row. */
-    @Test
-    fun emojiSuggestionAnchorLeavesWhenTheSameCallSiteRendersNothing() {
+    @Test fun emojiSuggestionAnchorLeavesWhenTheSameCallSiteRendersNothing() {
         val anchor = FloatingDictationAnchor()
         val field = mutableStateOf(TextFieldValue(":sm", TextRange(3)))
         rule.setContent {
@@ -214,7 +198,6 @@ class FloatingDictationFallbackTest {
             assertTrue(anchor.topInWindow != null)
             field.value = TextFieldValue("")
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             assertNull(anchor.topInWindow)
             field.value = TextFieldValue(":sm", TextRange(3))
@@ -224,8 +207,7 @@ class FloatingDictationFallbackTest {
     }
 
     /** Keeps one visible action set at fallback until a new inline slot is measured. */
-    @Test
-    fun missingInlineSlotPlacesOneClickableCancelAtSafeFallbackWithoutStaleBounds() {
+    @Test fun missingInlineSlotPlacesOneClickableCancelAtSafeFallbackWithoutStaleBounds() {
         val anchor = FloatingDictationAnchor()
         val oldSlot = Any()
         val stale = Rect(10f, 20f, 58f, 68f)
@@ -295,8 +277,7 @@ class FloatingDictationFallbackTest {
     }
 
     /** Reports the control window origin as its footer slot moves instead of reusing target bounds. */
-    @Test
-    fun scrollingSlotReportsTheActualControlOriginBeforeAndAfterScroll() {
+    @Test fun scrollingSlotReportsTheActualControlOriginBeforeAndAfterScroll() {
         val anchor = FloatingDictationAnchor()
         val footer = Any()
         val motion = MeasuredControlHandoff(ConversationDictationControlOwner.Persistent)
@@ -319,7 +300,6 @@ class FloatingDictationFallbackTest {
                 )
             }
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             assertEquals(30f, placed?.top)
             assertEquals(placed, motion.targetBounds)
@@ -327,7 +307,6 @@ class FloatingDictationFallbackTest {
             // Footer placement reports a new slot as its scroll position changes.
             anchor.reportFooter(footer, slot = Rect(0f, 50f, 360f, 98f))
         }
-        rule.waitForIdle()
         rule.runOnIdle {
             assertEquals(50f, placed?.top)
             assertEquals(placed, motion.targetBounds)
@@ -365,7 +344,6 @@ class FloatingDictationFallbackTest {
         assertTrue("Intermediate control must remain between endpoints", moving.top > initial.top)
         assertClippedMorphPixels(moving, viewport, rootOrigin)
         rule.mainClock.advanceTimeBy(300)
-        rule.waitForIdle()
         rule.runOnIdle { assertNull(motion.renderedBounds) }
         assertClippedMorphPixels(initial, viewport, rootOrigin)
     }

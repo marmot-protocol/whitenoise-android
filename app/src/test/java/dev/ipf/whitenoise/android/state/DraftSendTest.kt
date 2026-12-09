@@ -14,10 +14,8 @@ import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,7 +25,7 @@ class DraftSendTest {
     /** A text send publishes with one engine call and reads no draft on the way. */
     @Test
     fun textSendPublishesWithASingleEngineCall() =
-        runBlocking {
+        runTest {
             val engine = ScriptedEngine(draft = content("typed so fa", attachments = emptyList()))
             val summary = engine.marmot.sendComposerText("acct", "group", null, "typed so far")
             assertEquals(listOf("sendText"), engine.calls)
@@ -37,7 +35,7 @@ class DraftSendTest {
     /** A reply send takes the same single-call path through the reply entry point. */
     @Test
     fun replySendPublishesWithASingleEngineCall() =
-        runBlocking {
+        runTest {
             val engine = ScriptedEngine(draft = content("hello", attachments = emptyList(), replyTo = "parent"))
             engine.marmot.sendComposerText("acct", "group", "parent", "hello")
             assertEquals(listOf("replyToMessage"), engine.calls)
@@ -46,7 +44,7 @@ class DraftSendTest {
     /** A staged-media draft does not divert a text send into the revision route. */
     @Test
     fun textSendIgnoresAStagedMediaDraft() =
-        runBlocking {
+        runTest {
             val engine = ScriptedEngine(draft = content("caption", attachments = listOf(jpeg("a.jpg"))))
             engine.marmot.sendComposerText("acct", "group", null, "caption")
             assertEquals(listOf("sendText"), engine.calls)
@@ -55,7 +53,7 @@ class DraftSendTest {
     /** A text send never writes the draft, so a revision conflict cannot arise on this path. */
     @Test
     fun textSendNeverWritesTheDraft() =
-        runBlocking {
+        runTest {
             val engine = ScriptedEngine(draft = content("x", attachments = emptyList()), conflictOnSave = true)
             engine.marmot.sendComposerText("acct", "group", "parent", "y")
             assertEquals(listOf("replyToMessage"), engine.calls)
@@ -65,11 +63,10 @@ class DraftSendTest {
     /** Media sends submit the revision only when every uploaded reference matches a descriptor in order. */
     @Test
     fun mediaSendRequiresMatchingDescriptors() =
-        runBlocking {
+        runTest {
             val matching = ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("a.jpg"))))
             matching.marmot.sendComposerMedia("acct", "group", listOf(reference("a.jpg", "image/jpeg")), "cap")
             assertEquals(listOf("selectedMessageDraft", "sendMessageDraft"), matching.calls)
-
             val mismatched = ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("a.jpg"))))
             mismatched.marmot.sendComposerMedia("acct", "group", listOf(reference("b.pdf", "application/pdf")), "cap")
             assertEquals(listOf("selectedMessageDraft", "sendMediaAttachments"), mismatched.calls)
@@ -78,13 +75,11 @@ class DraftSendTest {
     /** A caption change before a draft send keeps every attachment by id, a stored file included, and reads no body. */
     @Test
     fun captionSaveKeepsEveryAttachmentById() =
-        runBlocking {
+        runTest {
             val stored = descriptor("clip.mp4", "video/mp4").copy(fileBacked = true)
             val engine = ScriptedEngine(draft = content("old", attachments = listOf(jpeg("a.jpg"), stored)))
             val references = listOf(reference("a.jpg", "image/jpeg"), reference("clip.mp4", "video/mp4"))
-
             engine.marmot.sendComposerMedia("acct", "group", references, "new caption")
-
             assertEquals(
                 listOf("selectedMessageDraft", "saveMessageDraftInputsIfRevision", "sendMessageDraft"),
                 engine.calls,
@@ -102,7 +97,7 @@ class DraftSendTest {
     /** A draft whose media references MDK refuses, stale or unsettled epoch included, falls back to a direct send. */
     @Test
     fun refusedMediaReferencesFallBackToDirectSend() =
-        runBlocking {
+        runTest {
             for (refusal in listOf(
                 MarmotKitException.InvalidMediaReference("synthetic"),
                 MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 3uL, currentEpoch = 4uL),
@@ -111,17 +106,14 @@ class DraftSendTest {
                 val draft = content("cap", attachments = listOf(jpeg("a.jpg")))
                 val engine = ScriptedEngine(draft = draft, draftSendFailure = refusal)
                 engine.marmot.sendComposerMedia("acct", "group", listOf(reference("a.jpg", "image/jpeg")), "cap")
-                assertEquals(
-                    listOf("selectedMessageDraft", "sendMessageDraft", "sendMediaAttachments"),
-                    engine.calls,
-                )
+                assertEquals(listOf("selectedMessageDraft", "sendMessageDraft", "sendMediaAttachments"), engine.calls)
             }
         }
 
     /** Any other draft-send failure reaches the caller instead of being retried as a direct send. */
     @Test
     fun otherDraftSendFailuresPropagate() =
-        runBlocking {
+        runTest {
             val engine =
                 ScriptedEngine(
                     draft = content("cap", attachments = listOf(jpeg("a.jpg"))),
@@ -131,7 +123,6 @@ class DraftSendTest {
                 runCatching {
                     engine.marmot.sendComposerMedia("acct", "group", listOf(reference("a.jpg", "image/jpeg")), "cap")
                 }.exceptionOrNull()
-
             assertTrue(failure is MarmotKitException.MediaUnfetchable)
             assertFalse("sendMediaAttachments" in engine.calls)
         }
@@ -142,13 +133,10 @@ class DraftSendTest {
      */
     @Test
     fun tokenizedMediaSendWithoutItsDraftAdmitsUnderTheSameToken() =
-        runBlocking {
+        runTest {
             for (engine in listOf(
                 ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("b.jpg")))),
-                ScriptedEngine(
-                    draft = content("cap", attachments = listOf(jpeg("a.jpg"))),
-                    conflictOnSave = true,
-                ),
+                ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("a.jpg"))), conflictOnSave = true),
             )) {
                 engine.marmot.sendComposerMedia(
                     "acct",
@@ -157,7 +145,6 @@ class DraftSendTest {
                     "changed caption",
                     clientToken = "stable-token",
                 )
-
                 assertTrue("sendPrepared:stable-token:no draft" in engine.calls)
                 assertFalse("sendMediaAttachments" in engine.calls)
                 assertFalse("sendMessageDraft" in engine.calls)
@@ -277,12 +264,7 @@ private class ScriptedEngine private constructor() : Marmot(NoPointer) {
 
     private fun record(source: String): SendSummaryFfi {
         calls += source
-        return SendSummaryFfi(
-            published = 1u,
-            messageIds = listOf(if (source == "sendMessageDraft") "draft" else source),
-            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
+        return StateRecords.sendSummary(messageIds = listOf(if (source == "sendMessageDraft") "draft" else source))
     }
 
     companion object {

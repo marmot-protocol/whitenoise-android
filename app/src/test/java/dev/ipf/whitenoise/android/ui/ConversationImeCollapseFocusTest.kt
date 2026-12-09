@@ -30,27 +30,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ErrorPresentation
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
@@ -86,19 +73,12 @@ import java.util.TimeZone
 class ConversationImeCollapseFocusTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun residualConversationLoadingIndicatorHonorsItsGracePeriod() {
+    @Test fun residualConversationLoadingIndicatorHonorsItsGracePeriod() {
         composeRule.mainClock.autoAdvance = false
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ConversationInitialLoadingOverlay(visible = true)
-                }
-            }
-
+            composeRule.setUiOtherContent { ConversationInitialLoadingOverlay(visible = true) }
             composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
             composeRule.mainClock.advanceTimeBy(149L)
             composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
@@ -109,19 +89,10 @@ class ConversationImeCollapseFocusTest {
         }
     }
 
-    @Test
-    fun anchoredTimelineDoesNotFlashLoadingDuringTheRouteTransition() {
+    @Test fun anchoredTimelineDoesNotFlashLoadingDuringTheRouteTransition() {
         composeRule.mainClock.autoAdvance = false
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ConversationInitialLoadingOverlay(
-                        visible = true,
-                        graceMillis = 300L,
-                    )
-                }
-            }
-
+            composeRule.setUiOtherContent { ConversationInitialLoadingOverlay(visible = true, graceMillis = 300L) }
             composeRule.mainClock.advanceTimeBy(299L)
             composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
             composeRule.mainClock.advanceTimeBy(2L)
@@ -132,17 +103,12 @@ class ConversationImeCollapseFocusTest {
     }
 
     /** Captures the cached first frame with the #415 single-tail-gap contract. */
-    @Test
-    fun cachedConversationPaintsMessageWithoutProgressOnFirstFrameLight() {
-        captureSeededConversationFirstFrame(
-            snapshotName = "conversation_cached_first_frame_light",
-            darkTheme = false,
-        )
+    @Test fun cachedConversationPaintsMessageWithoutProgressOnFirstFrameLight() {
+        captureSeededConversationFirstFrame(snapshotName = "conversation_cached_first_frame_light", darkTheme = false)
     }
 
     /** Repeats the cached #415 contract under large-font RTL rendering. */
-    @Test
-    fun cachedConversationPaintsMessageWithoutProgressOnFirstFrameDarkLargeFontRtl() {
+    @Test fun cachedConversationPaintsMessageWithoutProgressOnFirstFrameDarkLargeFontRtl() {
         captureSeededConversationFirstFrame(
             snapshotName = "conversation_cached_first_frame_dark_large_font_rtl",
             darkTheme = true,
@@ -151,28 +117,18 @@ class ConversationImeCollapseFocusTest {
         )
     }
 
-    /**
-     * A keyboard-to-voice handoff collapses the IME insets to zero while the
-     * user is still composing. The composer has to keep focus and its draft
-     * across that edge, while an explicit Back still dismisses it — the second
-     * half is what stops "never clear focus" from passing as a fix.
-     */
-    @Test
-    fun imeCollapseKeepsTheComposerFocusedButExplicitBackStillDismissesIt() {
+    /** A keyboard-to-voice handoff collapses the IME insets to zero while the user is still composing. */
+    @Test fun imeCollapseKeepsTheComposerFocusedButExplicitBackStillDismissesIt() {
         val view = showConversation()
         val composer = composeRule.onNode(hasSetTextAction())
-
         composer.performClick()
         composeRule.waitForIdle()
         composer.performTextInput(DRAFT)
         composeRule.waitForIdle()
         composer.assertIsFocused()
-
         dispatchImeBottom(view, 300)
         composer.assertIsFocused()
-
         dispatchImeBottom(view, 0)
-
         val draftAfterCollapse =
             composer
                 .fetchSemanticsNode()
@@ -181,12 +137,10 @@ class ConversationImeCollapseFocusTest {
                 ?.text
         composer.assertIsFocused()
         assertEquals(DRAFT, draftAfterCollapse)
-
         composeRule.runOnUiThread {
             (view.context.lifecycleOwner() as ComponentActivity).onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-
         val draftAfterBack =
             composer
                 .fetchSemanticsNode()
@@ -197,31 +151,24 @@ class ConversationImeCollapseFocusTest {
         assertEquals("dismissing the composer must not discard the draft", DRAFT, draftAfterBack)
     }
 
-    @Test
-    fun explicitBackWaitsForZeroImeInsetBeforeClearingFocusAndReclaimsTheGap() {
+    @Test fun explicitBackWaitsForZeroImeInsetBeforeClearingFocusAndReclaimsTheGap() {
         var navigationCount = 0
         val view = showConversation { navigationCount++ }
         val composer = composeRule.onNode(hasSetTextAction())
-
         composer.performClick()
         composer.performTextInput(DRAFT)
         dispatchImeBottom(view, 300)
         val openImeComposerBottom = composer.fetchSemanticsNode().boundsInRoot.bottom
-
         composeRule.runOnUiThread {
             (view.context.lifecycleOwner() as ComponentActivity).onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-
         composer.assertIsFocused()
         assertEquals("the first Back must not leave the conversation", 0, navigationCount)
-
         dispatchImeBottom(view, 0)
-
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composer.fetchSemanticsNode().boundsInRoot.bottom > openImeComposerBottom
         }
-
         val closedImeComposerBottom = composer.fetchSemanticsNode().boundsInRoot.bottom
         val draftAfterDismissal =
             composer
@@ -230,32 +177,24 @@ class ConversationImeCollapseFocusTest {
                 .getOrNull(EditableText)
                 ?.text
         composer.assertIsNotFocused()
-        assertTrue(
-            "the composer must move into the released IME area",
-            closedImeComposerBottom > openImeComposerBottom,
-        )
+        assertTrue("the composer must move into the released IME area", closedImeComposerBottom > openImeComposerBottom)
         assertEquals(DRAFT, draftAfterDismissal)
         assertEquals(0, navigationCount)
-        composeRule
-            .onRoot()
-            .captureRoboImage("src/test/snapshots/ime_back_dismissed_composer_light.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/ime_back_dismissed_composer_light.png")
     }
 
     /** Keeps one production-screen tail interval before, during, and after IME resize. */
-    @Test
-    fun seededConversationKeepsSingleTailGapAcrossImeOpenAndClose() =
+    @Test fun seededConversationKeepsSingleTailGapAcrossImeOpenAndClose() =
         withUtcTimeZone {
             val fixture = showSeededConversation()
             val composer = composeRule.onNode(hasSetTextAction())
             try {
                 assertSingleTailGap(CACHED_MESSAGE_ID)
                 composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_tail_gap_before_ime_light.png")
-
                 composer.performClick()
                 dispatchImeBottom(fixture.view, 300)
                 assertSingleTailGap(CACHED_MESSAGE_ID)
                 composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_tail_gap_ime_open_light.png")
-
                 dispatchImeBottom(fixture.view, 0)
                 assertSingleTailGap(CACHED_MESSAGE_ID)
                 composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_tail_gap_after_ime_light.png")
@@ -265,17 +204,12 @@ class ConversationImeCollapseFocusTest {
         }
 
     /** Seeds both leading structural rows and still aligns the real final message. */
-    @Test
-    fun seededConversationWithOlderHeaderAndTopErrorKeepsSingleTailGap() =
+    @Test fun seededConversationWithOlderHeaderAndTopErrorKeepsSingleTailGap() =
         withUtcTimeZone {
             val fixture =
                 showSeededConversation(
                     hasOlderHeader = true,
-                    topError =
-                        ErrorPresentation(
-                            message = AppText.Plain(TOP_ERROR_TEXT),
-                            report = "operation=TEST",
-                        ),
+                    topError = ErrorPresentation(message = AppText.Plain(TOP_ERROR_TEXT), report = "operation=TEST"),
                 )
             try {
                 composeRule.onNodeWithText(TOP_ERROR_TEXT).assertIsDisplayed()
@@ -307,12 +241,7 @@ class ConversationImeCollapseFocusTest {
         composeRule.setContent {
             view = LocalView.current
             WhiteNoiseTheme {
-                ConversationScreen(
-                    appState = appState,
-                    chat = chat,
-                    controller = controller,
-                    onBack = onBack,
-                )
+                ConversationScreen(appState = appState, chat = chat, controller = controller, onBack = onBack)
             }
         }
         composeRule.waitForIdle()
@@ -328,11 +257,7 @@ class ConversationImeCollapseFocusTest {
         val group = group()
         val preview = cachedPreview()
         val controller =
-            ConversationController(
-                appState = appState,
-                initialGroup = group,
-                initialTimelinePreview = preview,
-            )
+            ConversationController(appState = appState, initialGroup = group, initialTimelinePreview = preview)
         controller.markAuthoritativeTimelinePublishedForTest()
         replaceControllerState(controller, "hasMoreBefore\$delegate", hasOlderHeader)
         replaceControllerState(controller, "subscriptionError\$delegate", topError)
@@ -349,15 +274,9 @@ class ConversationImeCollapseFocusTest {
         composeRule.setContent {
             view = LocalView.current
             WhiteNoiseTheme {
-                ConversationScreen(
-                    appState = appState,
-                    chat = chat,
-                    controller = controller,
-                    onBack = {},
-                )
+                ConversationScreen(appState = appState, chat = chat, controller = controller, onBack = {})
             }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(CACHED_MESSAGE).assertIsDisplayed()
         return SeededConversationFixture(view, controller)
     }
@@ -372,11 +291,7 @@ class ConversationImeCollapseFocusTest {
         val group = group()
         val preview = cachedPreview()
         val controller =
-            ConversationController(
-                appState = appState,
-                initialGroup = group,
-                initialTimelinePreview = preview,
-            )
+            ConversationController(appState = appState, initialGroup = group, initialTimelinePreview = preview)
         // Model the promoted chat-list-tap open: navigation only promotes after
         // the authoritative page publishes, and the tapped row always carries
         // the projection its preview came from. A projection-less open is the
@@ -391,7 +306,6 @@ class ConversationImeCollapseFocusTest {
                 memberSnapshot = null,
                 projection = cachedProjection(preview),
             )
-
         // The bubble timestamp renders in the default zone — pin it so the
         // snapshot matches regardless of the recording machine's locale.
         val originalTimeZone = TimeZone.getDefault()
@@ -404,26 +318,16 @@ class ConversationImeCollapseFocusTest {
                     CompositionLocalProvider(
                         LocalDensity provides Density(density.density, fontScale),
                         LocalLayoutDirection provides layoutDirection,
-                    ) {
-                        ConversationScreen(
-                            appState = appState,
-                            chat = chat,
-                            controller = controller,
-                            onBack = {},
-                        )
-                    }
+                    ) { ConversationScreen(appState = appState, chat = chat, controller = controller, onBack = {}) }
                 }
             }
             composeRule.mainClock.advanceTimeByFrame()
-            composeRule.waitForIdle()
-
             composeRule.onNodeWithText(CACHED_MESSAGE).assertIsDisplayed()
             progressNodes().assertCountEquals(0)
             assertSingleTailGap(CACHED_MESSAGE_ID)
             composeRule
                 .onRoot()
                 .captureRoboImage("src/test/snapshots/$snapshotName.png")
-
             // Keep the cached transcript spinner-free after the loading grace,
             // not only during the first frame where the grace hides it anyway.
             composeRule.mainClock.advanceTimeBy(500L)
@@ -465,11 +369,7 @@ class ConversationImeCollapseFocusTest {
                 .onNodeWithTag(messageBubbleRowTestTag(messageId), useUnmergedTree = true)
                 .fetchSemanticsNode()
                 .boundsInRoot.bottom
-        assertEquals(
-            with(composeRule.density) { CONVERSATION_TIMELINE_TAIL_GAP.toPx() },
-            composerTop - tailBottom,
-            1f,
-        )
+        assertEquals(with(composeRule.density) { CONVERSATION_TIMELINE_TAIL_GAP.toPx() }, composerTop - tailBottom, 1f)
     }
 
     /** Builds the cached chat-list preview shown before the timeline loads. */
@@ -482,11 +382,7 @@ class ConversationImeCollapseFocusTest {
             senderDisplayName = "Cached sender",
             plaintext = CACHED_MESSAGE,
             contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
+                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
             kind = 9uL,
             timelineAt = 10uL,
             deleted = false,
@@ -499,38 +395,13 @@ class ConversationImeCollapseFocusTest {
         )
 
     private fun cachedProjection(preview: ChatListMessagePreviewFfi) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
-            groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
-            title = "Handoff group",
+        UiOtherFixtures.chatListRow(GROUP_ID, "Handoff group").copy(
             groupName = "Handoff group",
-            avatarUrl = null,
-            avatar = null,
             lastMessage = preview,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
             lastReadMessageIdHex = preview.messageIdHex,
             lastReadTimelineAt = preview.timelineAt,
-            conversationCreatedAt = 0uL,
             activitySortAt = preview.timelineAt,
             updatedAt = preview.timelineAt,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     private fun dispatchImeBottom(
@@ -563,79 +434,20 @@ class ConversationImeCollapseFocusTest {
 
     /** Builds an app state with one running local-signing account. */
     private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
         )
 
     private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
+        UiOtherFixtures.groupRecord(GROUP_ID, "03".repeat(32)).copy(
             endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Handoff group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private data class SeededConversationFixture(
         val view: View,

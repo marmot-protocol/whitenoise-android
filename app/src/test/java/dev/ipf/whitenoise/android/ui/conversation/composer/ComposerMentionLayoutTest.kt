@@ -31,11 +31,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -276,25 +275,7 @@ class ComposerMentionLayoutTest {
     }
 
     /** Supplies a synthetic reply owner without persistence or network access. */
-    private fun replyRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = "parent",
-            direction = "received",
-            groupIdHex = "group",
-            sender = "alice",
-            plaintext = "Parent message",
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
-        )
+    private fun replyRecord() = ConversationCoreRecords.received("parent", "Parent message")
 
     private companion object {
         const val TAG = "mention-composer"

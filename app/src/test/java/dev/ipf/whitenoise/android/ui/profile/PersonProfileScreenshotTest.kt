@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,31 +23,21 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.ReadyPeople
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Profile and shared-group presentation only; fixtures never create identities, follow people or join groups. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class PersonProfileScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** Public profile and pinned Message. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class PersonProfileScreenshotTest : ShotsComposeTest() {
     @Test fun light() = profile("light")
 
-    /** Dark public profile. */
     @Test fun dark() = profile("dark", dark = true)
 
-    /** AMOLED surfaces and grouped actions. */
     @Test fun amoled() = profile("amoled", dark = true, amoled = true)
 
-    /** Actual unknown relationship state remains disabled. */
     @Test fun unknownFollow() = profile("unknown_follow", follow = ProfileFollowRowState(false, false, false))
 
     /** Existing native creation busy state remains visible without navigating away. */
@@ -60,8 +49,7 @@ class PersonProfileScreenshotTest {
     /** A followed person MDK reports ready carries the Ready to chat icon after the name, apart from the badge. */
     @Test fun readyToChatLight() = profile("ready_light", followed = true, ready = true)
 
-    @Test
-    fun readyToChatAmoled() = profile("ready_amoled", dark = true, amoled = true, followed = true, ready = true)
+    @Test fun readyToChatAmoled() = profile("ready_amoled", dark = true, amoled = true, followed = true, ready = true)
 
     @Test
     fun readyToChatLargeRtl() = profile("ready_large_rtl", rtl = true, scale = 1.6f, followed = true, ready = true)
@@ -82,10 +70,8 @@ class PersonProfileScreenshotTest {
     /** A nameless person shows one complete copyable key and no shortened key title (#3565). */
     @Test fun namelessLight() = profile("nameless_light", nameless = true)
 
-    /** The nameless profile in the dark theme. */
     @Test fun namelessDark() = profile("nameless_dark", nameless = true, dark = true)
 
-    /** The nameless profile in the AMOLED theme. */
     @Test fun namelessAmoled() = profile("nameless_amoled", nameless = true, dark = true, amoled = true)
 
     /** Every key character stays visible and left to right at double font scale in RTL on a narrow screen. */
@@ -95,7 +81,6 @@ class PersonProfileScreenshotTest {
         profile("nameless_narrow_rtl_200", nameless = true, rtl = true, scale = 2f, scrollToKey = true)
     }
 
-    /** Authoritative shared groups remain separate from Add. */
     @Test fun sharedGroups() = groups("groups", false)
 
     /** Unavailable roster explains incomplete evidence while keeping known rows. */
@@ -115,10 +100,8 @@ class PersonProfileScreenshotTest {
     /** The production destructive confirmation names exact identities with accessible controls. */
     @Test fun membershipConfirmationLight() = membershipConfirmation("light")
 
-    /** Dark confirmation retains readable identity and destructive-action contrast. */
     @Test fun membershipConfirmationDark() = membershipConfirmation("dark", dark = true)
 
-    /** AMOLED confirmation uses the existing pure-black dialog surface. */
     @Test fun membershipConfirmationAmoled() = membershipConfirmation("amoled", dark = true, amoled = true)
 
     /** Long identity text scrolls without clipping the confirm/cancel controls in large RTL layout. */
@@ -142,18 +125,14 @@ class PersonProfileScreenshotTest {
             )
         try {
             composeRule.setContent {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                        MembershipRemovalConfirmation(
-                            fixture.state,
-                            state,
-                            context,
-                            "River",
-                            stringResource(R.string.shared_group_remove_person),
-                        ) {}
-                    }
+                ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                    MembershipRemovalConfirmation(
+                        fixture.state,
+                        state,
+                        context,
+                        "River",
+                        stringResource(R.string.shared_group_remove_person),
+                    ) {}
                 }
             }
             composeRule.onNodeWithText("Remove River from Friends").assertIsDisplayed()
@@ -174,23 +153,19 @@ class PersonProfileScreenshotTest {
         rtl: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    PersonGroupsInCommonContent(
-                        rows = listOf(sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight", true))),
-                        unresolved = false,
-                        onBack = {},
-                        onOpen = {},
-                        onAdd = {},
-                        onRetry = {},
-                        removeLabel = { "Remove River from ${it.title}" },
-                        onRemove = {},
-                        canRemove = { true },
-                        appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                PersonGroupsInCommonContent(
+                    rows = listOf(sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight", true))),
+                    unresolved = false,
+                    onBack = {},
+                    onOpen = {},
+                    onAdd = {},
+                    onRetry = {},
+                    removeLabel = { "Remove River from ${it.title}" },
+                    onRemove = {},
+                    canRemove = { true },
+                    appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
+                )
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_group_membership_$name.png")

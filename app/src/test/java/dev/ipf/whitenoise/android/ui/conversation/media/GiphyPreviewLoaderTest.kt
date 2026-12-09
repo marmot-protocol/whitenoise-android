@@ -21,7 +21,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class GiphyPreviewLoaderTest {
-    /** Scrolling back to a result reuses bytes, while closing the picker retires its private cache. */
     @Test
     fun revisitedTilesReuseBytesWithinThePicker() =
         runTest {
@@ -40,7 +39,6 @@ class GiphyPreviewLoaderTest {
             assertEquals(2, requests)
         }
 
-    /** Retaining preview responses cannot grow past the existing byte-bounded cache budget. */
     @Test
     fun previewByteCacheEvictsOlderResponses() =
         runTest {
@@ -114,7 +112,6 @@ class GiphyPreviewLoaderTest {
         return drawable
     }
 
-    /** Produces a tiny solid frame so capture tests can distinguish worker updates by their pixels. */
     private fun pixels(color: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(color)

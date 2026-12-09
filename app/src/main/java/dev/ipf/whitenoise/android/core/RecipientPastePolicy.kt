@@ -43,8 +43,9 @@ internal object RecipientPastePolicy {
 
     // Capture a whole Unicode token around one '@'; the canonical validator below decides
     // whether that token is an accepted NIP-05 shape. Keeping tokenization broader than the
-    // validator prevents non-ASCII identities from evading cross-type ambiguity checks.
-    private val possibleNip05Token = Regex("[^@\\s]+@[^@\\s]+")
+    // validator prevents non-ASCII identities from evading cross-type ambiguity checks. The lookbehind
+    // starts attempts only at token starts, so a long token without '@' is scanned once, not per character.
+    private val possibleNip05Token = Regex("(?<![^@\\s])[^@\\s]+@[^@\\s]+")
     private val unsupportedNip19Prefixes =
         listOf(
             "nprofile1",

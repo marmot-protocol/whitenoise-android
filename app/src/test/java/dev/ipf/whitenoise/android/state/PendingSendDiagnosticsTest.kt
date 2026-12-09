@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,16 +25,9 @@ class PendingSendDiagnosticsTest {
         runTest {
             val events = mutableListOf<PendingSendDiagnosticEvent>()
             var connectivity = PerformanceConnectivity.ONLINE_WITH_RELAY
-            val tracker =
-                PendingSendDiagnosticTracker(
-                    scope = this,
-                    nowMs = { testScheduler.currentTime },
-                    connectivity = { connectivity },
-                    record = events::add,
-                )
+            val tracker = pendingTracker(events) { connectivity }
             tracker.track("local-optimistic-id", trace())
             tracker.update("local-optimistic-id", PerformanceSendStage.FFI_ADMISSION, attempt = 2)
-
             advanceTimeBy(PendingSendDiagnosticTracker.FIRST_CHECKPOINT_MS)
             runCurrent()
             connectivity = PerformanceConnectivity.ONLINE_NO_RELAY
@@ -44,7 +38,6 @@ class PendingSendDiagnosticsTest {
             )
             runCurrent()
             tracker.clear()
-
             assertEquals(
                 listOf(PerformancePhase.PENDING_CHECKPOINT_10S, PerformancePhase.PENDING_CHECKPOINT_60S),
                 events.map(PendingSendDiagnosticEvent::phase),
@@ -60,25 +53,17 @@ class PendingSendDiagnosticsTest {
     fun projectionSurfacesSettleOneProcessOwnedTraceAcrossControllerReplacement() =
         runTest {
             val events = mutableListOf<PendingSendDiagnosticEvent>()
-            val tracker =
-                PendingSendDiagnosticTracker(
-                    scope = this,
-                    nowMs = { testScheduler.currentTime },
-                    connectivity = { PerformanceConnectivity.OFFLINE },
-                    record = events::add,
-                )
+            val tracker = pendingTracker(events) { PerformanceConnectivity.OFFLINE }
             tracker.track("local-optimistic-id", trace())
             tracker.milestone(
                 "local-optimistic-id",
                 PerformancePhase.DURABLE_ACCEPTED,
                 PerformanceSendStage.ACCEPTED_PENDING,
             )
-
             tracker.surfaceSettled("local-optimistic-id", PerformancePhase.CHAT_LIST_SETTLED)
             tracker.surfaceSettled("local-optimistic-id", PerformancePhase.TIMELINE_SETTLED)
             advanceTimeBy(PendingSendDiagnosticTracker.SECOND_CHECKPOINT_MS)
             runCurrent()
-
             assertEquals(
                 listOf(
                     PerformancePhase.DURABLE_ACCEPTED,
@@ -94,21 +79,13 @@ class PendingSendDiagnosticsTest {
     fun canonicalAliasSettlesSuccessfulSendOnBothAuthoritativeSurfaces() =
         runTest {
             val events = mutableListOf<PendingSendDiagnosticEvent>()
-            val tracker =
-                PendingSendDiagnosticTracker(
-                    scope = this,
-                    nowMs = { testScheduler.currentTime },
-                    connectivity = { PerformanceConnectivity.ONLINE_WITH_RELAY },
-                    record = events::add,
-                )
+            val tracker = pendingTracker(events)
             tracker.track("local-optimistic-id", trace())
             tracker.alias("local-optimistic-id", "canonical-id")
-
             tracker.surfaceSettled("canonical-id", PerformancePhase.CHAT_LIST_SETTLED)
             tracker.recordEchoReconcile("canonical-id")
             advanceTimeBy(PendingSendDiagnosticTracker.SECOND_CHECKPOINT_MS)
             runCurrent()
-
             assertEquals(
                 listOf(
                     PerformancePhase.CHAT_LIST_SETTLED,
@@ -127,7 +104,6 @@ class PendingSendDiagnosticsTest {
                 File("src/main/java/dev/ipf/whitenoise/android/state/PendingSendDiagnostics.kt"),
                 File("app/src/main/java/dev/ipf/whitenoise/android/state/PendingSendDiagnostics.kt"),
             ).first(File::isFile).readText()
-
         listOf(
             "plaintext",
             "messageIdHex",
@@ -145,20 +121,12 @@ class PendingSendDiagnosticsTest {
     fun acceptedPendingRecordsDurableHandoffAndUnavailableEnginePhase() =
         runTest {
             val events = mutableListOf<PendingSendDiagnosticEvent>()
-            val tracker =
-                PendingSendDiagnosticTracker(
-                    scope = this,
-                    nowMs = { testScheduler.currentTime },
-                    connectivity = { PerformanceConnectivity.ONLINE_WITH_RELAY },
-                    record = events::add,
-                )
+            val tracker = pendingTracker(events)
             tracker.track("local-optimistic-id", trace())
-
             tracker.recordAcceptedPending("local-optimistic-id", acceptedPending = false)
             assertEquals("a send MDK did not accept durably", emptyList<PendingSendDiagnosticEvent>(), events)
             tracker.recordAcceptedPending("local-optimistic-id", acceptedPending = true)
             tracker.clear()
-
             assertEquals(
                 listOf(PerformancePhase.DURABLE_ACCEPTED, PerformancePhase.ENGINE_PHASE_UNAVAILABLE),
                 events.map(PendingSendDiagnosticEvent::phase),
@@ -171,11 +139,20 @@ class PendingSendDiagnosticsTest {
     @Test
     fun textSendAndChatListSurfaceUseTheProcessOwnedTracker() {
         val controllersSource = chatsControllerSource() + "\n" + conversationControllerSource()
-
         assertTrue(controllersSource.contains("pendingSendDiagnostics.track(tempId, trace)"))
         assertTrue(controllersSource.contains("PerformancePhase.PENDING_CHECKPOINT_10S").not())
         assertTrue(controllersSource.contains("PerformancePhase.CHAT_LIST_SETTLED"))
     }
+
+    private fun TestScope.pendingTracker(
+        events: MutableList<PendingSendDiagnosticEvent>,
+        connectivity: () -> PerformanceConnectivity = { PerformanceConnectivity.ONLINE_WITH_RELAY },
+    ) = PendingSendDiagnosticTracker(
+        scope = this,
+        nowMs = { testScheduler.currentTime },
+        connectivity = connectivity,
+        record = events::add,
+    )
 
     private fun trace(): PerformanceTrace =
         PerformanceTrace(

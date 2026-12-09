@@ -17,7 +17,6 @@ class DefaultNotificationDeliveryTest {
     fun deliveryModeProjectionConvergesLegacyStates() {
         val push = notificationSettings("account", nativePushEnabled = true)
         val local = notificationSettings("account", nativePushEnabled = false)
-
         assertEquals(
             NotificationDeliveryMode.Fcm,
             notificationDeliveryMode(push, false, NativePushCapability.Available),
@@ -39,24 +38,9 @@ class DefaultNotificationDeliveryTest {
     /** Requires both global registration success and an active-account fingerprint. */
     @Test
     fun nativePushEnablementRequiresAllAccountsAndActiveRegistration() {
-        assertTrue(
-            nativePushEnablementConfirmed(
-                allAccountsReady = true,
-                activeAccountRegistered = true,
-            ),
-        )
-        assertFalse(
-            nativePushEnablementConfirmed(
-                allAccountsReady = false,
-                activeAccountRegistered = true,
-            ),
-        )
-        assertFalse(
-            nativePushEnablementConfirmed(
-                allAccountsReady = true,
-                activeAccountRegistered = false,
-            ),
-        )
+        assertTrue(nativePushEnablementConfirmed(allAccountsReady = true, activeAccountRegistered = true))
+        assertFalse(nativePushEnablementConfirmed(allAccountsReady = false, activeAccountRegistered = true))
+        assertFalse(nativePushEnablementConfirmed(allAccountsReady = true, activeAccountRegistered = false))
     }
 
     /** Confirms a usable native-push path replaces the persistent connection. */
@@ -66,7 +50,6 @@ class DefaultNotificationDeliveryTest {
             var nativePushEnableCalls = 0
             var nativePushDisableCalls = 0
             val backgroundUpdates = mutableListOf<Boolean>()
-
             val configured =
                 configureDefaultNotificationDelivery(
                     nativePushCapability = NativePushCapability.Available,
@@ -83,7 +66,6 @@ class DefaultNotificationDeliveryTest {
                         true
                     },
                 )
-
             assertTrue(configured)
             assertEquals(1, nativePushEnableCalls)
             assertEquals(0, nativePushDisableCalls)
@@ -98,7 +80,6 @@ class DefaultNotificationDeliveryTest {
                 var nativePushEnableCalled = false
                 var nativePushDisableCalled = false
                 val backgroundUpdates = mutableListOf<Boolean>()
-
                 val configured =
                     configureDefaultNotificationDelivery(
                         nativePushCapability = capability,
@@ -115,7 +96,6 @@ class DefaultNotificationDeliveryTest {
                             true
                         },
                     )
-
                 assertTrue("$capability should configure persistent delivery", configured)
                 assertFalse("$capability must not enable native push", nativePushEnableCalled)
                 assertFalse("$capability must not disable native push", nativePushDisableCalled)
@@ -128,7 +108,6 @@ class DefaultNotificationDeliveryTest {
     fun failedNativePushEnableFallsBackToPersistentConnection() =
         runTest {
             val updates = mutableListOf<String>()
-
             val configured =
                 configureDefaultNotificationDelivery(
                     nativePushCapability = NativePushCapability.Available,
@@ -145,7 +124,6 @@ class DefaultNotificationDeliveryTest {
                         true
                     },
                 )
-
             assertTrue(configured)
             assertEquals(listOf("native:on", "native:off", "background:true"), updates)
         }
@@ -155,7 +133,6 @@ class DefaultNotificationDeliveryTest {
     fun failedPersistentConnectionShutdownRollsBackNativePush() =
         runTest {
             val updates = mutableListOf<String>()
-
             val configured =
                 configureDefaultNotificationDelivery(
                     nativePushCapability = NativePushCapability.Available,
@@ -172,12 +149,8 @@ class DefaultNotificationDeliveryTest {
                         it
                     },
                 )
-
             assertTrue(configured)
-            assertEquals(
-                listOf("native:on", "background:false", "native:off", "background:true"),
-                updates,
-            )
+            assertEquals(listOf("native:on", "background:false", "native:off", "background:true"), updates)
         }
 
     /** Reports incomplete configuration when rollback fails despite restoring delivery. */
@@ -185,7 +158,6 @@ class DefaultNotificationDeliveryTest {
     fun failedNativePushRollbackReportsUnconfiguredButRestoresPersistentConnection() =
         runTest {
             val updates = mutableListOf<String>()
-
             val configured =
                 configureDefaultNotificationDelivery(
                     nativePushCapability = NativePushCapability.Available,
@@ -202,12 +174,8 @@ class DefaultNotificationDeliveryTest {
                         it
                     },
                 )
-
             assertFalse(configured)
-            assertEquals(
-                listOf("native:on", "background:false", "native:off", "background:true"),
-                updates,
-            )
+            assertEquals(listOf("native:on", "background:false", "native:off", "background:true"), updates)
         }
 
     /** Every capability loss establishes persistent delivery before disabling an existing native path. */
@@ -216,7 +184,6 @@ class DefaultNotificationDeliveryTest {
         runTest {
             NativePushCapability.entries.filterNot { it.isAvailable }.forEach { capability ->
                 val updates = mutableListOf<String>()
-
                 val reconciled =
                     reconcileUnavailableNativePushDelivery(
                         capability = capability,
@@ -231,7 +198,6 @@ class DefaultNotificationDeliveryTest {
                             true
                         },
                     )
-
                 assertTrue("$capability should reconcile", reconciled)
                 assertEquals("$capability ordering", listOf("background:on", "native:off"), updates)
             }
@@ -242,7 +208,6 @@ class DefaultNotificationDeliveryTest {
     fun reconciliationPreservesAvailableOrIntentionallyDisabledDelivery() =
         runTest {
             val calls = mutableListOf<String>()
-
             listOf(
                 NativePushCapability.Available to true,
                 NativePushCapability.MissingPushServerConfiguration to false,
@@ -263,7 +228,6 @@ class DefaultNotificationDeliveryTest {
                     ),
                 )
             }
-
             assertTrue(calls.isEmpty())
         }
 
@@ -272,7 +236,6 @@ class DefaultNotificationDeliveryTest {
     fun failedPersistentFallbackDoesNotDisableNativePush() =
         runTest {
             var nativeDisableCalled = false
-
             val reconciled =
                 reconcileUnavailableNativePushDelivery(
                     capability = NativePushCapability.FirebaseUnavailable,
@@ -284,7 +247,6 @@ class DefaultNotificationDeliveryTest {
                         true
                     },
                 )
-
             assertFalse(reconciled)
             assertFalse(nativeDisableCalled)
         }
@@ -294,7 +256,6 @@ class DefaultNotificationDeliveryTest {
     fun failedNativeDisableKeepsPersistentFallbackActive() =
         runTest {
             val updates = mutableListOf<String>()
-
             val reconciled =
                 reconcileUnavailableNativePushDelivery(
                     capability = NativePushCapability.GooglePlayServicesUnavailable,
@@ -309,7 +270,6 @@ class DefaultNotificationDeliveryTest {
                         false
                     },
                 )
-
             assertFalse(reconciled)
             assertEquals(listOf("background:on", "native:off-failed"), updates)
         }
@@ -335,9 +295,7 @@ class DefaultNotificationDeliveryTest {
                         },
                     )
                 }
-
             reconciliation.join()
-
             assertTrue(reconciliation.isCancelled)
             assertFalse(nativeDisableCalled)
         }
@@ -348,7 +306,6 @@ class DefaultNotificationDeliveryTest {
         runTest {
             var ownerIsCurrent = true
             var nativeDisableCalled = false
-
             val reconciled =
                 reconcileUnavailableNativePushDelivery(
                     capability = NativePushCapability.MissingPushServerConfiguration,
@@ -363,7 +320,6 @@ class DefaultNotificationDeliveryTest {
                         true
                     },
                 )
-
             assertFalse(reconciled)
             assertFalse(nativeDisableCalled)
         }
@@ -376,14 +332,12 @@ class DefaultNotificationDeliveryTest {
                 "account-a" to notificationSettings("account-a", nativePushEnabled = false),
                 "account-b" to notificationSettings("account-b", nativePushEnabled = true),
             )
-
         val snapshot =
             NativePushFallbackSettingsSnapshot(
                 active = settings.getValue("account-a"),
                 knownByAccount = settings,
                 allAccountsRead = true,
             )
-
         assertTrue(snapshot.hasUnreconciledAccountOutside("account-a"))
         assertFalse(snapshot.hasUnreconciledAccountOutside("account-b"))
     }

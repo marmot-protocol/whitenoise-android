@@ -3,15 +3,17 @@ package dev.ipf.whitenoise.android.media.sandbox
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.clearFileProviderStrategyCache
 import java.io.File
 
 /** JVM rendering tests use an explicit codec fixture. Only device tests attest process isolation. */
 class MediaDecodeTestApplication : WhiteNoiseApplication() {
     /**
-     * Enables the explicit JVM SVG fixture and installs deterministic decoding after normal application
-     * initialization.
+     * Drops FileProvider roots cached from an earlier test's sandbox data directory, then enables the explicit JVM
+     * SVG fixture and installs deterministic decoding after normal application initialization.
      */
     override fun onCreate() {
+        clearFileProviderStrategyCache()
         super.onCreate()
         ViewerSvgDecoder.allowInProcessDecodingForTests()
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)

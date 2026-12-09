@@ -30,10 +30,7 @@ class TranscriptEdgeFadeTest {
         )
     }
 
-    /**
-     * The covered strip is the point of the inset: the content must be gone by the time it reaches
-     * the composer, so the transparent stop lands at the strip's top edge and not at the transcript's.
-     */
+    /** The transparent stop lands at the covered strip's top edge, so content is gone before the composer. */
     @Test
     fun theBottomFadeFinishesWhereTheCoveredStripBegins() {
         val stops = transcriptEdgeFadeStops(heightPx = 1000f, topFadePx = 0f, bottomFadePx = 100f, bottomInsetPx = 200f)
@@ -60,10 +57,7 @@ class TranscriptEdgeFadeTest {
         assertEquals(1f to Color.Transparent, stops.last())
     }
 
-    /**
-     * A short transcript cannot give both fades their full height. Sharing what is left keeps the
-     * gradient in order; overrunning would put the bottom stop above the top one and invert the mask.
-     */
+    /** A short transcript cannot give both fades their full height. */
     @Test
     fun fadesTallerThanTheTranscriptShareItRatherThanInvert() {
         val stops = transcriptEdgeFadeStops(heightPx = 100f, topFadePx = 90f, bottomFadePx = 90f)!!
@@ -87,10 +81,7 @@ class TranscriptEdgeFadeTest {
         assertEquals(1f to Color.Transparent, stops.last())
     }
 
-    /**
-     * If chrome ever claimed the whole transcript the mask would have nothing left to reveal. Failing
-     * open keeps the messages on screen, which is the recoverable direction to get this wrong.
-     */
+    /** If chrome ever claimed the whole transcript the mask would have nothing left to reveal. */
     @Test
     fun chromeSwallowingTheWholeTranscriptFailsOpen() {
         assertNull(

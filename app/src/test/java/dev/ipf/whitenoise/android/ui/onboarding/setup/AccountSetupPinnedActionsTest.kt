@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -243,22 +243,20 @@ class AccountSetupPinnedActionsTest {
 
     /** Renders the real setup content with recording callbacks. */
     private fun show(state: AccountSetupState) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                primary = MaterialTheme.colorScheme.primary.toArgb()
-                AccountSetupContent(
-                    state,
-                    actions::add,
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    { reconnected++ },
-                    { opened++ },
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            primary = MaterialTheme.colorScheme.primary.toArgb()
+            AccountSetupContent(
+                state,
+                actions::add,
+                { _, _, _ -> },
+                {},
+                {},
+                {},
+                { reconnected++ },
+                { opened++ },
+                {},
+                { "Quiet Otter" },
+            )
         }
     }
 

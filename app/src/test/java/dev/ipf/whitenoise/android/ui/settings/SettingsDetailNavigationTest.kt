@@ -15,8 +15,7 @@ class SettingsDetailNavigationTest {
     }
 
     /** Key packages returns to Developer tools, a hub destination; About returns to Help, which returns home. */
-    @Test
-    fun developerToolsAndHelpFormBackStacksDownToHome() {
+    @Test fun developerToolsAndHelpFormBackStacksDownToHome() {
         // Key packages → Developer tools → home (null); About → Help → home (null).
         assertEquals(SettingsDetail.Developer, settingsDetailParent(SettingsDetail.KeyPackages))
         assertEquals(SettingsDetail.HelpSupport, settingsDetailParent(SettingsDetail.Developer))
@@ -26,15 +25,12 @@ class SettingsDetailNavigationTest {
         assertEquals(SettingsDetail.HelpSupport, settingsDetailParent(SettingsDetail.Help))
     }
 
-    @Test
-    fun appearanceSubscreensReturnToAppearance() {
+    @Test fun appearanceSubscreensReturnToAppearance() {
         assertEquals(SettingsDetail.Appearance, settingsDetailParent(SettingsDetail.ActionColor))
         assertEquals(SettingsDetail.Appearance, settingsDetailParent(SettingsDetail.ChatBubbleColors))
     }
 
-    /** Back from each Chats and Voice language subscreen returns to the hub that opened it. */
-    @Test
-    fun chatsAndVoiceLanguageSubscreensReturnToTheirHubs() {
+    @Test fun chatsAndVoiceLanguageSubscreensReturnToTheirHubs() {
         assertEquals(SettingsDetail.Chats, settingsDetailParent(SettingsDetail.CustomEmoji))
         assertEquals(SettingsDetail.Chats, settingsDetailParent(SettingsDetail.Composer))
         assertEquals(SettingsDetail.Chats, settingsDetailParent(SettingsDetail.ChatHeader))
@@ -45,15 +41,13 @@ class SettingsDetailNavigationTest {
     }
 
     /** Diagnostics & improvements returns to Privacy & security, which returns home. */
-    @Test
-    fun diagnosticsReturnsToPrivacySecurity() {
+    @Test fun diagnosticsReturnsToPrivacySecurity() {
         assertEquals(SettingsDetail.DevicePrivacy, settingsDetailParent(SettingsDetail.DiagnosticsImprovements))
         assertNull(settingsDetailParent(SettingsDetail.DevicePrivacy))
     }
 
     /** Manage storage returns to Data Usage, which returns home, and its search entries open it in place. */
-    @Test
-    fun manageStorageReturnsToDataUsage() {
+    @Test fun manageStorageReturnsToDataUsage() {
         assertEquals(SettingsDetail.Data, settingsDetailParent(SettingsDetail.ManageStorage))
         assertNull(settingsDetailParent(SettingsDetail.Data))
         val catalog = settingsSearchCatalog().associateBy { it.id }
@@ -62,8 +56,7 @@ class SettingsDetailNavigationTest {
         assertEquals(SettingsDetail.ManageStorage, catalog.getValue("ManageStorage.keep_media").destination)
     }
 
-    @Test
-    fun topLevelDetailsReturnToHome() {
+    @Test fun topLevelDetailsReturnToHome() {
         listOf(
             SettingsDetail.Account,
             SettingsDetail.AiAgents,

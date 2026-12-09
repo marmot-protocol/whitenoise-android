@@ -7,10 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class WarmResumeLifecycleRoutingTest {
-    @Test
-    fun lifecycleEvidenceDistinguishesEveryRestorationOwner() {
+    @Test fun lifecycleEvidenceDistinguishesEveryRestorationOwner() {
         assertEquals(
             WarmResumeLifecycleClass.RetainedViewModelActivity,
             warmResumeActivityLifecycleClass(
@@ -52,60 +52,39 @@ class WarmResumeLifecycleRoutingTest {
         )
     }
 
-    @Test
-    fun appLockAlwaysOwnsTheFirstUsefulFrame() {
+    @Test fun appLockAlwaysOwnsTheFirstUsefulFrame() {
         assertEquals(
             WarmResumeFirstUsefulSurface.AppLock,
-            warmResumeFirstUsefulSurface(
-                appLockScreenVisible = true,
-                inboundRoutePending = true,
-                shellReady = true,
-            ),
+            warmResumeFirstUsefulSurface(appLockScreenVisible = true, inboundRoutePending = true, shellReady = true),
         )
         assertFalse(shouldComposeProtectedMainShell(WarmResumeFirstUsefulSurface.AppLock))
     }
 
-    @Test
-    fun inboundRouteTakesPrecedenceOverRetainedShellContent() {
+    @Test fun inboundRouteTakesPrecedenceOverRetainedShellContent() {
         assertEquals(
             WarmResumeFirstUsefulSurface.InboundRoute,
-            warmResumeFirstUsefulSurface(
-                appLockScreenVisible = false,
-                inboundRoutePending = true,
-                shellReady = true,
-            ),
+            warmResumeFirstUsefulSurface(appLockScreenVisible = false, inboundRoutePending = true, shellReady = true),
         )
         assertTrue(shouldComposeProtectedMainShell(WarmResumeFirstUsefulSurface.InboundRoute))
     }
 
-    @Test
-    fun retainedProjectionSkipsStartupProgress() {
+    @Test fun retainedProjectionSkipsStartupProgress() {
         assertEquals(
             WarmResumeFirstUsefulSurface.RestoredShell,
-            warmResumeFirstUsefulSurface(
-                appLockScreenVisible = false,
-                inboundRoutePending = false,
-                shellReady = true,
-            ),
+            warmResumeFirstUsefulSurface(appLockScreenVisible = false, inboundRoutePending = false, shellReady = true),
         )
         assertTrue(shouldComposeProtectedMainShell(WarmResumeFirstUsefulSurface.RestoredShell))
     }
 
-    @Test
-    fun coldLocalRehydrationKeepsTheBrandedStartupSurface() {
+    @Test fun coldLocalRehydrationKeepsTheBrandedStartupSurface() {
         assertEquals(
             WarmResumeFirstUsefulSurface.Startup,
-            warmResumeFirstUsefulSurface(
-                appLockScreenVisible = false,
-                inboundRoutePending = false,
-                shellReady = false,
-            ),
+            warmResumeFirstUsefulSurface(appLockScreenVisible = false, inboundRoutePending = false, shellReady = false),
         )
         assertFalse(shouldComposeProtectedMainShell(WarmResumeFirstUsefulSurface.Startup))
     }
 
-    @Test
-    fun readyPhaseHoldsSystemSplashOnlyUntilTheLocalUsefulFrameOrDeadline() {
+    @Test fun readyPhaseHoldsSystemSplashOnlyUntilTheLocalUsefulFrameOrDeadline() {
         assertTrue(
             shouldRetainSystemSplash(
                 phase = AppPhase.Ready,
@@ -113,13 +92,7 @@ class WarmResumeLifecycleRoutingTest {
                 firstUsefulFrameReady = false,
             ),
         )
-        assertFalse(
-            shouldRetainSystemSplash(
-                phase = AppPhase.Ready,
-                elapsedMs = 0L,
-                firstUsefulFrameReady = true,
-            ),
-        )
+        assertFalse(shouldRetainSystemSplash(phase = AppPhase.Ready, elapsedMs = 0L, firstUsefulFrameReady = true))
         assertFalse(
             shouldRetainSystemSplash(
                 phase = AppPhase.Ready,
@@ -128,4 +101,22 @@ class WarmResumeLifecycleRoutingTest {
             ),
         )
     }
+
+    @Test fun lockedBranchComposesNoProtectedShell() {
+        val source = whiteNoiseAppSource()
+        val lockedBranch =
+            source
+                .substringAfter("if (appState.appLock.screenVisible) {")
+                .substringBefore("                    } else {")
+        assertTrue(lockedBranch.contains("AppLockScreen("))
+        assertFalse(lockedBranch.contains("MainShell("))
+        assertFalse(lockedBranch.contains("ForwardOperationStatusHost("))
+        assertFalse(lockedBranch.contains("WipeOutcomeSheet("))
+    }
+
+    private fun whiteNoiseAppSource(): String =
+        sequenceOf(
+            File("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
+        ).firstOrNull(File::isFile)?.readText() ?: error("Missing WhiteNoiseApp.kt")
 }

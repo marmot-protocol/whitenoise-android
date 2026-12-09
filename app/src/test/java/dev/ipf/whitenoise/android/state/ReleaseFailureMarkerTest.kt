@@ -6,11 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Release logs may name the failing operation, the stable category and MarmotKit's error variant, and in
- * non-production builds a redacted note, but never an identifier or exception text. The forbidden shapes
- * mirror `scripts/verify-release-runtime.sh`, which fails a release build that emits them.
- */
+/** Release logs never carry identifiers or exception text; shapes mirror `scripts/verify-release-runtime.sh`. */
 class ReleaseFailureMarkerTest {
     private val forbidden =
         Regex(
@@ -26,7 +22,6 @@ class ReleaseFailureMarkerTest {
                 "CHAT_LIST_WINDOW_OPEN",
                 MarmotKitException.ChatWindowQuery("group=${"a".repeat(64)} detail=boom"),
             )
-
         assertTrue(marker.startsWith("operation_failed op=CHAT_LIST_WINDOW_OPEN code=WINDOW_QUERY mdk=ChatWindowQuery"))
         assertFalse(forbidden.containsMatchIn(marker))
     }
@@ -38,7 +33,6 @@ class ReleaseFailureMarkerTest {
             "bind failed account=abcdef12: https://relay.example/x group=${"b".repeat(64)} " +
                 "Caused by: java.io.IOException path=/data/user/0/x npub1qy352euf40x77qfrg4ncn27daufwuj22r4ttmxhstefp92xqnjgs8pjhstefp92"
         val marker = releaseFailureMarker("CHATS", IllegalStateException("plain"), note)
-
         assertTrue(marker.contains("note="))
         assertFalse(forbidden.containsMatchIn(marker))
         assertTrue(marker.contains("account=abcdef12"))

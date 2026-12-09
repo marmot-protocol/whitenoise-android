@@ -82,7 +82,6 @@ class TimelineRowTtsReuseBehaviorTest {
         appState.ttsController.attachEngine(engine)
     }
 
-    /** Keyed row reuse clears highlight and read aloud progress. */
     @Test
     @Suppress("LongMethod")
     fun keyedRowReuseClearsHighlightAndReadAloudProgress() {
@@ -228,22 +227,12 @@ class TimelineRowTtsReuseBehaviorTest {
     private fun speakableRecord(
         messageIdHex: String,
         plaintext: String,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = messageIdHex,
-        direction = "received",
-        groupIdHex = GROUP_ID,
+    ) = ConversationCoreRecords.received(
+        messageIdHex,
+        plaintext,
         sender = SENDER_ID,
-        plaintext = plaintext,
+        groupIdHex = GROUP_ID,
         contentTokens = plainTextDocument(plaintext),
-        kind = 9uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 
     private fun plainTextDocument(text: String) =

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,19 +55,16 @@ class FocusedMessageImeBoundsCoverageTest {
 
     /** A full-height body under a bounded height leaves a dropped footer inside the layout. */
     @Test fun droppedFooterStaysInsideABoundedLayout() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.width(200.dp).height(100.dp).testTag("bound")) {
-                    BubbleFooterLayout(
-                        footer = { Text("12:34 footer too wide to fit inline", Modifier.testTag("footer")) },
-                        allowInline = false,
-                    ) {
-                        Box(Modifier.width(200.dp).fillMaxHeight())
-                    }
+        composeRule.setThemed {
+            Box(Modifier.width(200.dp).height(100.dp).testTag("bound")) {
+                BubbleFooterLayout(
+                    footer = { Text("12:34 footer too wide to fit inline", Modifier.testTag("footer")) },
+                    allowInline = false,
+                ) {
+                    Box(Modifier.width(200.dp).fillMaxHeight())
                 }
             }
         }
-
         assertFullyInside(placed(composeRule.onAllNodesWithTag("footer")), label = "dropped footer")
     }
 
@@ -85,7 +83,6 @@ class FocusedMessageImeBoundsCoverageTest {
         val naturalWarningHeight = textNode(WARNING).size.height
         assertTrue("the quote shows in a tall frame", isShown(QUOTE_LINES.first()))
         assertTrue("the sender shows in a tall frame", isShown(SENDER))
-
         for (next in listOf(320.dp, 260.dp, 230.dp, 201.dp, 199.dp, 180.dp)) {
             height = next
             composeRule.waitForIdle()
@@ -114,7 +111,6 @@ class FocusedMessageImeBoundsCoverageTest {
                 }
             }
         }
-
         for (next in listOf(201.dp, 120.dp)) {
             height = next
             composeRule.waitForIdle()
@@ -133,7 +129,6 @@ class FocusedMessageImeBoundsCoverageTest {
         composeRule.setContent { GroupPreview(height) }
         composeRule.waitForIdle()
         val naturalWarningHeight = textNode(WARNING).size.height
-
         for ((next, quoteShown) in listOf(180.dp to false, 260.dp to null, 400.dp to true, 201.dp to null)) {
             height = next
             composeRule.waitForIdle()
@@ -146,14 +141,11 @@ class FocusedMessageImeBoundsCoverageTest {
 
     /** With no height bound at all, the preview keeps its sender, quote and full five-line excerpt. */
     @Test fun unboundedPreviewKeepsSenderQuoteAndExcerpt() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.width(260.dp).wrapContentHeight(align = Alignment.Top, unbounded = true)) {
-                    GroupPreviewContent()
-                }
+        composeRule.setThemed {
+            Box(Modifier.width(260.dp).wrapContentHeight(align = Alignment.Top, unbounded = true)) {
+                GroupPreviewContent()
             }
         }
-
         assertTrue("sender shown", isShown(SENDER))
         assertTrue("quote shown", isShown(QUOTE_LINES.first()))
         assertEquals(5, excerptLayout().lineCount)
@@ -161,27 +153,23 @@ class FocusedMessageImeBoundsCoverageTest {
 
     /** A one-line message whose footer fits inline keeps its line whole in a keyboard-tiny frame. */
     @Test fun inlineFooterKeepsTheExcerptLineWholeInATinyFrame() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.width(260.dp).height(48.dp).testTag("bound")) {
-                    FocusedTextMessagePreview(
-                        presentation = messageBubblePresentation(deleted = false, mine = true),
-                        mine = true,
-                        text = "ok",
-                        document = null,
-                        time = "12:34",
-                        status = MessageStatus.Sent,
-                        showStatus = true,
-                    )
-                }
+        composeRule.setThemed {
+            Box(Modifier.width(260.dp).height(48.dp).testTag("bound")) {
+                FocusedTextMessagePreview(
+                    presentation = messageBubblePresentation(deleted = false, mine = true),
+                    mine = true,
+                    text = "ok",
+                    document = null,
+                    time = "12:34",
+                    status = MessageStatus.Sent,
+                    showStatus = true,
+                )
             }
         }
-
         assertExcerptFits("in a tiny frame")
         assertFullyInside(textNode("12:34"), label = "inline footer")
     }
 
-    /** The group preview bounded to [height] at 2× font. */
     @Composable
     private fun GroupPreview(height: Dp) {
         WhiteNoiseTheme(fontScale = 2f) {
@@ -206,7 +194,6 @@ class FocusedMessageImeBoundsCoverageTest {
         )
     }
 
-    /** Every placed part of the group preview fits: excerpt, full warning, footer, and any quote or sender. */
     private fun assertPreviewFits(
         label: String,
         naturalWarningHeight: Int,
@@ -219,7 +206,6 @@ class FocusedMessageImeBoundsCoverageTest {
         if (isShown(SENDER)) assertFullyInside(textNode(SENDER), "sender $label")
     }
 
-    /** The excerpt is fully visible and its last laid-out line fits its height, so no line is cut part-way. */
     private fun assertExcerptFits(label: String) {
         val layout = excerptLayout()
         val lastLineBottom = layout.getLineBottom(layout.lineCount - 1)
@@ -230,7 +216,6 @@ class FocusedMessageImeBoundsCoverageTest {
         assertFullyInside(placed(composeRule.onAllNodesWithTag("message-actions-excerpt")), "excerpt $label")
     }
 
-    /** The text layout of the placed excerpt. */
     private fun excerptLayout(): TextLayoutResult {
         val node = placed(composeRule.onAllNodesWithTag("message-actions-excerpt"))
         val results = mutableListOf<TextLayoutResult>()
@@ -245,13 +230,11 @@ class FocusedMessageImeBoundsCoverageTest {
             .fetchSemanticsNodes()
             .any { it.layoutInfo.isPlaced }
 
-    /** The single placed node showing [text]. */
     private fun textNode(text: String): SemanticsNode {
         val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true)
         return placed(nodes)
     }
 
-    /** The single placed node among [nodes]. */
     private fun placed(nodes: SemanticsNodeInteractionCollection): SemanticsNode {
         val shown = nodes.fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
         assertEquals("exactly one placed node", 1, shown.size)

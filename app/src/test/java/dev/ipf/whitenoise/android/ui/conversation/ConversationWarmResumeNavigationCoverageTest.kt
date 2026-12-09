@@ -109,6 +109,20 @@ class ConversationWarmResumeNavigationCoverageTest {
             correction.cancelAndJoin()
         }
 
+    private class RecordingWriter : ConversationScrollWriter {
+        override val firstVisibleItemIndex = 0
+
+        override suspend fun scrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) = Unit
+
+        override suspend fun animateScrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) = Unit
+    }
+
     @Test
     fun productionResumeReleasesOnlyAdmittedRetainedContentBeforeWaiting() {
         val source =
@@ -156,19 +170,5 @@ class ConversationWarmResumeNavigationCoverageTest {
         assertTrue(preDraw.contains("currentCanPresentRetainedFrame()"))
         assertTrue(preDraw.contains("currentForegroundSettleStateProvider().timelineMeasured"))
         assertTrue(preDraw.indexOf("releaseMeasuredFrame(") < preDraw.indexOf("foregroundPreDrawSignals.trySend(Unit)"))
-    }
-
-    private class RecordingWriter : ConversationScrollWriter {
-        override val firstVisibleItemIndex = 0
-
-        override suspend fun scrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) = Unit
-
-        override suspend fun animateScrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) = Unit
     }
 }

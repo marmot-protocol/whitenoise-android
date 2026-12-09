@@ -68,10 +68,8 @@ class ChangedGroupPictureCoverageTest {
     fun dirtyPresentationOfTheReplacedPictureYieldsToTheRowsCurrentPicture() {
         val presentation = groupPresentation(OLD_HASH, PresentationResolutionFfi.LAST_KNOWN)
         val row = groupRow(NEW_HASH)
-
         assertTrue(presentation.selectsSupersededGroupPicture(row))
         val item = chatListItemFromProjection(row, presentation, asset("old-reference"))
-
         assertNull("the replaced picture's stored bytes are never adopted", item.selectedAvatarAsset)
         assertEquals("the row shows its current picture", NEW_HASH, item.group.imageHashHex)
         assertEquals(row.groupIdHex, item.selectedAvatarSeed)
@@ -83,7 +81,6 @@ class ChangedGroupPictureCoverageTest {
         val dirtyCurrent = groupPresentation(NEW_HASH, PresentationResolutionFfi.LAST_KNOWN)
         val cached = groupPresentation(OLD_HASH, PresentationResolutionFfi.CACHED)
         val row = groupRow(NEW_HASH)
-
         assertFalse(dirtyCurrent.selectsSupersededGroupPicture(row))
         assertFalse("only a dirty presentation can be superseded", cached.selectsSupersededGroupPicture(row))
         assertEquals(asset("new"), chatListItemFromProjection(row, dirtyCurrent, asset("new")).selectedAvatarAsset)
@@ -99,7 +96,6 @@ class ChangedGroupPictureCoverageTest {
                 avatar = SelectedAvatarFfi.RemoteImage("https://example.invalid/peer.png", "peer"),
                 avatarSource = PresentationSourceFfi.PEER_PROFILE,
             )
-
         assertFalse(dirty.selectsSupersededGroupPicture(groupRow(null)))
         assertFalse(peer.selectsSupersededGroupPicture(groupRow(NEW_HASH)))
     }
@@ -111,7 +107,6 @@ class ChangedGroupPictureCoverageTest {
         val dirtyUrl =
             dirtyImage.copy(avatar = SelectedAvatarFfi.RemoteImage("https://example.invalid/old.png", "old-url"))
         val urlRow = groupRow(null).copy(avatarUrl = "https://example.invalid/new.png")
-
         assertTrue(dirtyImage.selectsSupersededGroupPicture(urlRow))
         assertTrue(dirtyUrl.selectsSupersededGroupPicture(urlRow))
         assertTrue(dirtyUrl.selectsSupersededGroupPicture(groupRow(NEW_HASH)))
@@ -126,15 +121,8 @@ class ChangedGroupPictureCoverageTest {
         val stored = presented(OTHER, asset("stored"))
         val missing = presented(MISSING_GROUP, asset("pending", AvatarAvailabilityFfi.MISSING))
         val entering = presented(ENTERING, asset("entering"))
-        val shown =
-            mapOf(
-                GROUP to asset("old"),
-                OTHER to asset("stored"),
-                MISSING_GROUP to asset("before"),
-            )
-
+        val shown = mapOf(GROUP to asset("old"), OTHER to asset("stored"), MISSING_GROUP to asset("before"))
         val selections = changedDurableAvatarSelections(listOf(changed, stored, missing, entering), ACCOUNT, shown)
-
         assertEquals(listOf(asset("new")), selections.map { it.first })
     }
 
@@ -143,7 +131,6 @@ class ChangedGroupPictureCoverageTest {
     fun aPictureStoredForARowShowingInitialsIsPrepared() {
         val ready = presented(GROUP, asset("downloaded"))
         val shown = mapOf(GROUP to asset("downloaded", AvatarAvailabilityFfi.MISSING), OTHER to null)
-
         assertEquals(
             listOf(asset("downloaded")),
             changedDurableAvatarSelections(listOf(ready), ACCOUNT, shown).map { it.first },
@@ -157,7 +144,6 @@ class ChangedGroupPictureCoverageTest {
             checkNotNull(asset("new").cacheKey(ACCOUNT)),
             AvatarScreenshotFixtures.distinctAvatarBitmap(Color.RED),
         )
-
         assertTrue(
             changedDurableAvatarSelections(
                 listOf(presented(GROUP, asset("new"))),
@@ -172,45 +158,19 @@ class ChangedGroupPictureCoverageTest {
     fun aChangedPictureIsDecodedBeforeTheFramePublishes() =
         runBlocking {
             val fixture = NativeAvatars { listOf(payload("new")) }
-
             withTimeout(SETTLE_TIMEOUT_MS) {
                 fixture.state.prepareChangedChatListAvatars(
                     ACCOUNT,
                     listOf(presented(GROUP, asset("new"))),
                     mapOf(GROUP to asset("old")),
+                    // A cold decoder on a loaded runner can miss the 250 ms frame budget; the budget has its own test.
+                    budgetMillis = DECODE_BUDGET_MS,
                 )
             }
-
             assertEquals(1, fixture.reads.get())
             assertEquals("preparation never starts acquisition", 0, fixture.requests.get())
             assertNotNull(AvatarImageLoader.cachedImage(checkNotNull(asset("new").cacheKey(ACCOUNT))))
         }
-
-    /**
-     * Every chat-list projection screens out a superseded selection, and every published window frame prepares its
-     * changed pictures before it publishes.
-     */
-    @Test
-    fun projectionAndPublicationKeepTheChangedPictureInvariant() {
-        val projection =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListItem.kt")
-                .functionBody("chatListItemFromProjection")
-        assertTrue(
-            "a superseded selection must neither choose the display group nor the stored asset",
-            "selectsSupersededGroupPicture(row)" in projection &&
-                "selectedPresentation.takeUnless { supersededPicture }" in projection &&
-                "selectedAvatarAsset.takeUnless { supersededPicture }" in projection,
-        )
-        val publication =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerRows.kt")
-                .functionBody("applyChatListWindowRows")
-        val prepared = publication.indexOf("prepareChangedChatListAvatars(")
-        assertTrue("changed pictures must be prepared", prepared >= 0)
-        assertTrue(
-            "changed pictures must be prepared before the frame publishes",
-            prepared < publication.indexOf("publishIfCurrent(frame)"),
-        )
-    }
 
     /** Counts native avatar calls; bytes come only from MDK's local store. */
     private class NativeAvatars(
@@ -251,6 +211,32 @@ class ChangedGroupPictureCoverageTest {
             )
     }
 
+    /**
+     * Every chat-list projection screens out a superseded selection, and every published window frame prepares its
+     * changed pictures before it publishes.
+     */
+    @Test
+    fun projectionAndPublicationKeepTheChangedPictureInvariant() {
+        val projection =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListItem.kt")
+                .functionBody("chatListItemFromProjection")
+        assertTrue(
+            "a superseded selection must neither choose the display group nor the stored asset",
+            "selectsSupersededGroupPicture(row)" in projection &&
+                "selectedPresentation.takeUnless { supersededPicture }" in projection &&
+                "selectedAvatarAsset.takeUnless { supersededPicture }" in projection,
+        )
+        val publication =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerRows.kt")
+                .functionBody("applyChatListWindowRows")
+        val prepared = publication.indexOf("prepareChangedChatListAvatars(")
+        assertTrue("changed pictures must be prepared", prepared >= 0)
+        assertTrue(
+            "changed pictures must be prepared before the frame publishes",
+            prepared < publication.indexOf("publishIfCurrent(frame)"),
+        )
+    }
+
     /** Drafts are irrelevant to row presentation. */
     private object NoDrafts : DraftPersistence {
         override fun read(): Map<String, String> = emptyMap()
@@ -271,6 +257,7 @@ class ChangedGroupPictureCoverageTest {
         val OLD_HASH = "0a".repeat(32)
         val NEW_HASH = "0b".repeat(32)
         const val SETTLE_TIMEOUT_MS = 5_000L
+        const val DECODE_BUDGET_MS = 4_000L
 
         /** A named group row whose current encrypted picture has [hash], or none. */
         fun groupRow(

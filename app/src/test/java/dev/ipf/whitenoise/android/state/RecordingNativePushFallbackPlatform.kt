@@ -43,8 +43,7 @@ internal class RecordingNativePushFallbackPlatform(
             BackgroundConnectionPreferences.setEnabledDurablyIf(context, enabled, isStillDesired)
         } else {
             if (!isStillDesired()) return false
-            // SharedPreferences may expose the new in-memory value even when
-            // its disk commit fails. Reconciliation must still call us again.
+            // SharedPreferences may show the new value after a failed commit; reconciliation must call again.
             context
                 .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
                 .edit()

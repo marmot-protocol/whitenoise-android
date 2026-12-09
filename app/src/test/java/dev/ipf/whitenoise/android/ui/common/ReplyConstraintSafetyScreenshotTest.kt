@@ -9,42 +9,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Oversized reply content remains a readable bounded bubble across supported themes and accessibility. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class ReplyConstraintSafetyScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class ReplyConstraintSafetyScreenshotTest : ShotsComposeV2Test() {
     /** Light surfaces retain normal wrap-content geometry alongside oversized content. */
-    @Test
-    fun light() = capture("reply_constraint_safety_light")
+    @Test fun light() = capture("reply_constraint_safety_light")
 
     /** Dark surfaces retain readable quote insets and bounded long bodies. */
-    @Test
-    fun dark() = capture("reply_constraint_safety_dark", dark = true)
+    @Test fun dark() = capture("reply_constraint_safety_dark", dark = true)
 
     /** AMOLED borders remain correctly inset around the same bounded content. */
-    @Test
-    fun amoled() = capture("reply_constraint_safety_amoled", dark = true, amoled = true)
+    @Test fun amoled() = capture("reply_constraint_safety_amoled", dark = true, amoled = true)
 
     /** Narrow RTL bubbles at 200 percent text size remain visible and aligned. */
-    @Test
-    fun largeRtl() = capture("reply_constraint_safety_large_rtl", largeRtl = true)
+    @Test fun largeRtl() = capture("reply_constraint_safety_large_rtl", largeRtl = true)
 
     /** Renders real frame/quote components with synthetic content and no account data. */
     private fun capture(

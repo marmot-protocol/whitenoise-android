@@ -226,7 +226,6 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         assertTrue(recordedCalls().any { it.first == "pollVotes" })
     }
 
-    /** A poll without participants offers no View votes action. */
     @Test
     fun pollWithoutParticipantsHasNoViewVotesAction() {
         render(pollMessage())
@@ -383,10 +382,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         return item.copy(record = item.record.copy(direction = "sent", retentionExpiresAt = deadline))
     }
 
-    /**
-     * Puts a poll through a real timeline page apply, as sent or received, with the engine deadline [seconds]
-     * after the fixture clock, and returns the row the controller built from it.
-     */
+    /** Applies a poll through a real timeline page with a deadline [seconds] out and returns its row. */
     private fun applyExpiringPage(
         seconds: Long,
         direction: String,
@@ -397,10 +393,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         return checkNotNull(pollController.retainedTimelineItem(projected.messageIdHex))
     }
 
-    /**
-     * Mounts the poll row, opens its sheet with the compose clock paused, and returns once voters show. The row
-     * is retained directly unless the caller already put it into the controller.
-     */
+    /** Mounts the poll row, opens its sheet with the compose clock paused, and returns once voters show. */
     private fun openWithPausedClock(
         item: TimelineMessage,
         alreadyRetained: Boolean = false,
@@ -531,10 +524,6 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.countTagged(POLL_VOTES_SHEET_TAG) == 0 }
     }
 
-    /**
-     * A poll read during this visit keeps its engine deadline when an optimistic copy later moves the read message
-     * ahead of it. Raw-id precedence against the opening read cursor is owned by DisappearingExpiryOrderControllerTest.
-     */
     @Test
     fun readPollKeepsItsDeadlineWhenAnOptimisticCopyReordersTheReadMessage() {
         val poll = checkNotNull(applyExpiringPage(seconds = 300, direction = "received").projected)

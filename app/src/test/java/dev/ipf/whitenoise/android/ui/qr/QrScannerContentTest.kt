@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -120,24 +120,22 @@ class QrScannerContentTest {
         heightDp: Int? = null,
         fontScale: Float = 1f,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                QrScannerDialogContent(
-                    modifier = heightDp?.let { Modifier.height(it.dp) } ?: Modifier,
-                    permissionGranted = granted,
-                    scannerError = null,
-                    onDismiss = {},
-                    onRequestPermission = { requests++ },
-                    cameraPreview = { Box(Modifier.fillMaxSize().testTag("preview")) },
-                    permissionPending = pending,
-                    openSettings = permanent,
-                    onOpenSettings = { settings++ },
-                    hasFlashUnit = flash,
-                    torchEnabled = true,
-                    torchPending = torchPending,
-                    onToggleTorch = { toggles++ },
-                )
-            }
+        composeRule.setUiOtherContent(fontScale = fontScale) {
+            QrScannerDialogContent(
+                modifier = heightDp?.let { Modifier.height(it.dp) } ?: Modifier,
+                permissionGranted = granted,
+                scannerError = null,
+                onDismiss = {},
+                onRequestPermission = { requests++ },
+                cameraPreview = { Box(Modifier.fillMaxSize().testTag("preview")) },
+                permissionPending = pending,
+                openSettings = permanent,
+                onOpenSettings = { settings++ },
+                hasFlashUnit = flash,
+                torchEnabled = true,
+                torchPending = torchPending,
+                onToggleTorch = { toggles++ },
+            )
         }
     }
 }

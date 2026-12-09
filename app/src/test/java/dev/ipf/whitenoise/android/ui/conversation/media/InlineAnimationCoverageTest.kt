@@ -14,7 +14,6 @@ import java.io.File
  * platform image parser outside the isolated worker).
  */
 class InlineAnimationCoverageTest {
-    /** The image load holder binds its animation source to the row's account and reads only local bytes. */
     @Test
     fun imageLoadHolderAnimatesOnlyFromLocalBytes() {
         val holder = source("MediaImageBubbles.kt").functionBody("rememberImageLoadState")
@@ -22,7 +21,6 @@ class InlineAnimationCoverageTest {
         assertTrue("The image load holder promotion must only read local bytes", "localAttachmentBytes(" in holder)
     }
 
-    /** The GIPHY row hands its card an animation source that reads only the shared local byte cache. */
     @Test
     fun giphyRowAnimatesOnlyFromItsLocalByteCache() {
         val giphy = source("RemoteGiphyMediaBubble.kt")
@@ -42,7 +40,6 @@ class InlineAnimationCoverageTest {
         assertFalse("SafeHttpsGet" in source)
     }
 
-    /** Resolves the source under Gradle's app directory or a repository-root runner. */
     private fun source(name: String): String =
         listOf(File("src/main/java"), File("app/src/main/java"))
             .map { File(it, "dev/ipf/whitenoise/android/ui/conversation/media/$name") }

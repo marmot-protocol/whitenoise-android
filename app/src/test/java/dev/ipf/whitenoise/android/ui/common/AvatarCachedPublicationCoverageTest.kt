@@ -39,7 +39,6 @@ import java.util.concurrent.atomic.AtomicInteger
 class AvatarCachedPublicationCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val online = AtomicBoolean(false)
     private val fetches = AtomicInteger()
 
@@ -65,8 +64,7 @@ class AvatarCachedPublicationCoverageTest {
      * Consumer A (the profile header) fails and stays visible; after the cooldown a newly mounted consumer B
      * (a list avatar) loads the same URL. Both end up showing it, and only B's request fetched successfully.
      */
-    @Test
-    fun visibleFailedConsumerAdoptsAnotherConsumersSuccess() {
+    @Test fun visibleFailedConsumerAdoptsAnotherConsumersSuccess() {
         val secondMounted = mutableStateOf(false)
         composeRule.setContent {
             Column {
@@ -75,11 +73,9 @@ class AvatarCachedPublicationCoverageTest {
             }
         }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("A").assertExists()
         // Joins A's request, so its failure is recorded before the cooldown is expired below.
         assertNull(runBlocking { AvatarImageLoader.load(URL) })
-
         composeRule.runOnIdle {
             AvatarImageLoader.expireFailureCooldownForTests()
             online.set(true)
@@ -87,8 +83,6 @@ class AvatarCachedPublicationCoverageTest {
         }
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) { AvatarImageLoader.peek(URL) != null }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText("A").assertDoesNotExist()
         composeRule.onNodeWithText("B").assertDoesNotExist()
         assertEquals(2, fetches.get())
@@ -96,26 +90,19 @@ class AvatarCachedPublicationCoverageTest {
     }
 
     /** Another URL's success neither wakes the placeholder into a fetch nor changes what it shows. */
-    @Test
-    fun unrelatedPublicationLeavesThePlaceholderAlone() {
-        composeRule.setContent {
-            Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL)
-        }
+    @Test fun unrelatedPublicationLeavesThePlaceholderAlone() {
+        composeRule.setContent { Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL) }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
         composeRule.waitForIdle()
-
         online.set(true)
         runBlocking { checkNotNull(AvatarImageLoader.load("$URL/other")) }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText("A").assertExists()
         assertEquals(2, fetches.get())
         assertEquals(1, AvatarImageLoader.waitingPublicationKeyCount())
     }
 
     /** Removing the placeholder releases its cache registration, so no observer outlives it. */
-    @Test
-    fun disposedPlaceholderReleasesItsWait() {
+    @Test fun disposedPlaceholderReleasesItsWait() {
         val mounted = mutableStateOf(true)
         composeRule.setContent {
             if (mounted.value) Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL)
@@ -132,8 +119,7 @@ class AvatarCachedPublicationCoverageTest {
      * Every production recoverable avatar that loads a profile-image URL (public or private handle) also
      * waits for that key's publication, so a new call site cannot reintroduce the stuck placeholder.
      */
-    @Test
-    fun everyUrlBackedRecoverableAvatarAdoptsCachedPublications() {
+    @Test fun everyUrlBackedRecoverableAvatarAdoptsCachedPublications() {
         val calls =
             mainSources().flatMap { (path, source) ->
                 CALL.findAll(source).map { match -> path to callWithTrailingLambda(source, match.range.last) }

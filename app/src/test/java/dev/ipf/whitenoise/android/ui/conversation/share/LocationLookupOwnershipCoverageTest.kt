@@ -6,10 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The location picker moves the map only through [LocationLookupOwner]: a manual drag, pinch or pan
- * retires the outstanding lookup, and an explicit locate stops earlier motion before it starts (#3719).
- */
+/** The map moves only through [LocationLookupOwner]; manual motion retires the lookup (#3719). */
 class LocationLookupOwnershipCoverageTest {
     private val picker = appModuleSource("$SHARE/LocationPickerScreen.kt")
 
@@ -26,10 +23,7 @@ class LocationLookupOwnershipCoverageTest {
         assertTrue("only a user gesture counts as a manual pan", "REASON_API_GESTURE" in map)
     }
 
-    /**
-     * Any touch on the map retires the lookup before MapLibre sees it, so a lookup finishing before
-     * the first camera callback cannot move the map away from a drag, pinch or double-tap.
-     */
+    /** Any map touch retires the lookup before MapLibre sees it. */
     @Test
     fun gestureStartRetiresTheLookupBeforeCameraCallbacks() {
         assertTrue("gesture start retires the lookup", "lookups.retire()" in picker.functionBody("onGestureStart"))

@@ -1,31 +1,21 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MemberRefFfi
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic visual coverage for agent key review; AiAgentsScreenScreenshotTest covers the AI agents screen. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
-class AiAgentsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
+class AiAgentsScreenshotTest : ShotsComposeTest() {
     /** The full reference stays readable on AMOLED after a public key is checked. */
-    @Test
-    fun checkedAgentKey() {
+    @Test fun checkedAgentKey() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 AgentKeyReviewScreen(

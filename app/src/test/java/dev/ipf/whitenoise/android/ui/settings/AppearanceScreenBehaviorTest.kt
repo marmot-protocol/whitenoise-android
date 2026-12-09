@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.AppFontScale
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.fontFamilyOrNull
 import org.junit.Assert.assertEquals
@@ -38,15 +39,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Behaviour contract of the Appearance screen: every callback and preference write a restyle must preserve.
- */
+/** Behaviour contract of the Appearance screen: every callback and preference write a restyle must preserve. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class AppearanceScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var appState: WhiteNoiseAppState
     private var backCount = 0
     private var actionColorCount = 0
@@ -62,13 +60,7 @@ class AppearanceScreenBehaviorTest {
             .clear()
             .commit()
         appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "missing-account",
-            )
+            UiOtherFixtures.appState(context, "missing-account", draftStore = DraftStore.forContext(context))
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, fontScale = appState.fontScale.factor, appFont = appState.appFont) {
                 AppearanceScreen(
@@ -82,8 +74,7 @@ class AppearanceScreenBehaviorTest {
     }
 
     /** Back and the colour editor rows each invoke their caller exactly once per tap. */
-    @Test
-    fun navigationCallbacksFireOncePerTap() {
+    @Test fun navigationCallbacksFireOncePerTap() {
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("Action color").performClick()
         composeRule.onNodeWithText("Chat bubble colors").performClick()
@@ -95,8 +86,7 @@ class AppearanceScreenBehaviorTest {
     }
 
     /** AMOLED retains global bubble customization while keeping action buttons fixed white. */
-    @Test
-    fun amoledKeepsBubbleColorsEnabledAndHidesOnlyActionColor() {
+    @Test fun amoledKeepsBubbleColorsEnabledAndHidesOnlyActionColor() {
         composeRule.onNodeWithTag("appearance.colors.group").assertExists()
         chooseTheme("AMOLED")
         composeRule.runOnIdle { assertEquals(AppThemeMode.Amoled, appState.themeMode) }
@@ -116,8 +106,7 @@ class AppearanceScreenBehaviorTest {
     }
 
     /** The compact theme row opens every existing choice; selection applies immediately and dismissal is safe. */
-    @Test
-    fun compactThemePickerWritesEveryModeAndKeepsTheSelectedSummary() {
+    @Test fun compactThemePickerWritesEveryModeAndKeepsTheSelectedSummary() {
         assertEquals(AppThemeMode.System, appState.themeMode)
         composeRule.onNodeWithTag("appearance.theme.group").performClick()
         composeRule.onNode(hasText("System default") and hasAnyAncestor(isDialog())).assertIsSelected()
@@ -132,8 +121,7 @@ class AppearanceScreenBehaviorTest {
     }
 
     /** Each saved step updates the live sample and stays selected until the picker is dismissed. */
-    @Test
-    fun fontSizeSheetPreviewsEveryStepUntilDone() {
+    @Test fun fontSizeSheetPreviewsEveryStepUntilDone() {
         composeRule.onNodeWithText("Font size").performClick()
         composeRule.onNodeWithText("Adds to your device font size.").assertExists()
         for (scale in AppFontScale.entries) {
@@ -149,8 +137,7 @@ class AppearanceScreenBehaviorTest {
     }
 
     /** Every font restyles the actual live sample; System restores the platform face before Done. */
-    @Test
-    fun appFontSheetPreviewsEveryFamilyUntilDone() {
+    @Test fun appFontSheetPreviewsEveryFamilyUntilDone() {
         assertEquals(AppFont.System, appState.appFont)
         composeRule.onNodeWithText("App font").performClick()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -170,22 +157,15 @@ class AppearanceScreenBehaviorTest {
                 .style
                 .fontFamily
         }
-
         val systemFamily = sampleFamily()
         for (font in AppFont.entries) {
-            composeRule
-                .onNodeWithTag("font_family.${font.name}")
-                .performScrollTo()
-                .performClick()
+            composeRule.onNodeWithTag("font_family.${font.name}").performScrollTo().performClick()
             composeRule.runOnIdle { assertEquals(font, appState.appFont) }
             composeRule.onNodeWithTag("font_family.preview").assertExists()
             composeRule.onNodeWithTag("font_family.${font.name}").assertIsSelected()
             assertEquals(font.fontFamilyOrNull() ?: systemFamily, sampleFamily())
         }
-        composeRule
-            .onNodeWithTag("font_family.System")
-            .performScrollTo()
-            .performClick()
+        composeRule.onNodeWithTag("font_family.System").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(AppFont.System, appState.appFont) }
         assertEquals(systemFamily, sampleFamily())
         composeRule.onNodeWithText("Done").performClick()
@@ -193,8 +173,7 @@ class AppearanceScreenBehaviorTest {
     }
 
     /** Sample switches and reset affect only the inline sample, never the persistent appearance owner. */
-    @Test
-    fun accessibilityPreviewResetsWithoutWritingAppearancePreferences() {
+    @Test fun accessibilityPreviewResetsWithoutWritingAppearancePreferences() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val rtl = context.getString(R.string.appearance_preview_rtl)
         val large = context.getString(R.string.appearance_preview_large_text)

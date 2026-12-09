@@ -4,6 +4,7 @@ import android.speech.tts.TextToSpeech
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.audio.FakeNoisyRoutes
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.canonicalTimelineRecords
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
@@ -17,7 +18,6 @@ import kotlinx.coroutines.test.TestScope
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -265,7 +265,7 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         val release = CountDownLatch(1)
 
         /** Waits for [release], failing the call, and with it the test, if the test never opens it. */
-        fun await() = check(release.await(5, TimeUnit.SECONDS)) { "the held engine call was never released" }
+        fun await() = release.awaitSignal("the held engine call was never released")
     }
 
     private val nextLanguageHold = AtomicReference<Hold?>()

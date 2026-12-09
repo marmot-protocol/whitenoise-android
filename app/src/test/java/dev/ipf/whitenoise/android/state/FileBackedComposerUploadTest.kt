@@ -25,10 +25,7 @@ class FileBackedComposerUploadTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    /**
-     * An account switch that cancels the caller while staging runs still releases the staged batch: the
-     * temporary snapshot of an in-memory item is deleted and the file-backed item's pin is dropped.
-     */
+    /** An account switch cancelling staging still deletes the in-memory snapshot and drops the file pin. */
     @Test
     fun cancellationDuringStagingStillReleasesTheStagedBatch() =
         runTest {
@@ -41,7 +38,6 @@ class FileBackedComposerUploadTest {
                     PendingAttachment(ByteArray(0), "video/mp4", "clip.mp4", sourceFile = pinned),
                 )
             var uploaded = false
-
             val call =
                 launch {
                     coroutineContext.job.cancel()
@@ -50,7 +46,6 @@ class FileBackedComposerUploadTest {
                     }
                 }
             call.join()
-
             assertFalse(uploaded)
             assertEquals("only the send's own snapshot is left", listOf(pinned.file.name), directory.list()!!.toList())
             pinned.close()
@@ -62,7 +57,6 @@ class FileBackedComposerUploadTest {
     fun controlIsRegisteredForTheCallAndWithdrawnBeforeRelease() =
         runTest {
             val control = RecordingControl()
-
             val result =
                 withNativeTransferControl(
                     register = { cancel -> control.events += if (cancel == null) "withdraw" else "register" },
@@ -72,7 +66,6 @@ class FileBackedComposerUploadTest {
                     control.events += "upload"
                     7
                 }
-
             assertEquals(7, result)
             assertEquals(listOf("register", "upload", "withdraw", "close"), control.events)
         }
@@ -91,9 +84,7 @@ class FileBackedComposerUploadTest {
                     }
                 }
             started.await()
-
             call.cancelAndJoin()
-
             assertEquals(listOf("cancel", "close"), control.events)
         }
 
@@ -104,11 +95,9 @@ class FileBackedComposerUploadTest {
             val retained = RetainedMediaUpload(attachments = emptyList(), caption = null)
             val control = RecordingControl()
             retained.requestTransferCancel()
-
             withNativeTransferControl(retained::attachTransferCancel, newControl = { control }) {
                 assertEquals("cancelled before any work", listOf("cancel"), control.events)
             }
-
             assertEquals(listOf("cancel", "close"), control.events)
         }
 
@@ -118,7 +107,6 @@ class FileBackedComposerUploadTest {
         runBlocking {
             val control = RecordingControl()
             val heard = mutableListOf<Long>()
-
             val runningCounterReported = CompletableDeferred<Unit>()
             val report: (Long) -> Unit = { bytes ->
                 heard += bytes
@@ -129,7 +117,6 @@ class FileBackedComposerUploadTest {
                 withTimeout(10_000L) { runningCounterReported.await() }
                 control.counter = 30L
             }
-
             assertTrue("the running counter was reported", 10L in heard)
             assertEquals("the final value is reported last", 30L, heard.last())
             assertEquals(listOf("close"), control.events)
@@ -141,7 +128,6 @@ class FileBackedComposerUploadTest {
         runBlocking {
             val control = RecordingControl()
             val heard = mutableListOf<Long>()
-
             val failure =
                 runCatching {
                     withNativeTransferControl(register = {}, onProgress = { heard += it }, newControl = { control }) {
@@ -149,7 +135,6 @@ class FileBackedComposerUploadTest {
                         error("upload refused")
                     }
                 }.exceptionOrNull()
-
             assertEquals("upload refused", failure?.message)
             assertEquals(7L, heard.last())
             assertEquals(listOf("close"), control.events)
@@ -161,12 +146,10 @@ class FileBackedComposerUploadTest {
         runBlocking {
             val control = RecordingControl().apply { readable = false }
             val heard = mutableListOf<Long>()
-
             val result =
                 withNativeTransferControl(register = {}, onProgress = { heard += it }, newControl = { control }) {
                     "sent"
                 }
-
             assertEquals("sent", result)
             assertTrue(heard.isEmpty())
             assertEquals("one failed read, never retried", 1, control.failedReads)
@@ -178,9 +161,7 @@ class FileBackedComposerUploadTest {
     fun withoutAListenerTheCounterIsNeverRead() =
         runTest {
             val control = RecordingControl()
-
             withNativeTransferControl(register = {}, newControl = { control }) { control.counter = 5L }
-
             assertTrue(control.reads.isEmpty())
         }
 }
@@ -198,10 +179,7 @@ private class RecordingControl : MediaFileTransferControlFfi(NoPointer) {
 
     @Volatile var failedReads = 0
 
-    /**
-     * Returns the scripted counter, fails a read made after release as the native handle would, and fails
-     * every read while the counter is made unreadable.
-     */
+    /** Returns the scripted counter and fails reads after release or while the counter is unreadable. */
     override fun processedBytes(): ULong {
         check(!closed) { "counter read after the control was released" }
         if (!readable) {

@@ -23,16 +23,14 @@ import org.junit.Test
 
 class ComposerExpansionTest {
     /** A release between the endpoints keeps its own height instead of snapping to one of them. */
-    @Test
-    fun newGesturesKeepTheHeightTheyWereReleasedAt() {
+    @Test fun newGesturesKeepTheHeightTheyWereReleasedAt() {
         val belowMiddle = ComposerExpansionState(ComposerExpansionMode.Manual, 399f)
         val aboveMiddle = ComposerExpansionState(ComposerExpansionMode.Manual, 401f)
         assertEquals(belowMiddle, settleComposerHeight(belowMiddle, 200f, 200f, 600f, 24f))
         assertEquals(aboveMiddle, settleComposerHeight(aboveMiddle, 200f, 200f, 600f, 24f))
     }
 
-    @Test
-    fun onlyDiscreteHeightChangesAnimateOutsideThePill() {
+    @Test fun onlyDiscreteHeightChangesAnimateOutsideThePill() {
         assertEquals(
             0,
             composerHeightAnimationDurationMillis(
@@ -68,8 +66,7 @@ class ComposerExpansionTest {
     }
 
     /** Accepted send geometry uses the flight duration; ordinary changes retain their own timing. */
-    @Test
-    fun acceptedSendCollapseTweensEveryPieceOfPillGeometry() {
+    @Test fun acceptedSendCollapseTweensEveryPieceOfPillGeometry() {
         val tweened = composerGeometrySpec<Int>(collapsedBySend = false, durationMillis = 160, easing = LinearEasing)
         val sendCollapse =
             composerGeometrySpec<Int>(
@@ -78,7 +75,6 @@ class ComposerExpansionTest {
                 durationMillis = 160,
                 easing = LinearEasing,
             )
-
         assertTrue(tweened is TweenSpec<Int>)
         assertEquals(160, (tweened as TweenSpec<Int>).durationMillis)
         val snapped = composerGeometrySpec<Int>(collapsedBySend = true, durationMillis = 160, easing = LinearEasing)
@@ -87,47 +83,37 @@ class ComposerExpansionTest {
         assertEquals(280, (sendCollapse as TweenSpec<Int>).durationMillis)
     }
 
-    @Test
-    fun automaticHeightFollowsTextAndNeverExceedsTheViewport() {
+    @Test fun automaticHeightFollowsTextAndNeverExceedsTheViewport() {
         assertEquals(240f, composerHeightPx(ComposerExpansionState(), 240f, 140f, 600f))
         assertEquals(600f, composerHeightPx(ComposerExpansionState(), 700f, 140f, 600f))
     }
 
-    @Test
-    fun dragUsesContinuousPixelsAndClampsAtBothEnds() {
+    @Test fun dragUsesContinuousPixelsAndClampsAtBothEnds() {
         val expanded = dragComposerHeight(ComposerExpansionState(), -73f, 200f, 140f, 600f)
         assertEquals(ComposerExpansionMode.Manual, expanded.mode)
         assertEquals(273f, expanded.manualHeightPx)
-
         val full = dragComposerHeight(expanded, -1_000f, 200f, 140f, 600f)
         assertEquals(600f, full.manualHeightPx)
-
         val collapsed = dragComposerHeight(full, 1_000f, 200f, 140f, 600f)
         assertEquals(140f, collapsed.manualHeightPx)
     }
 
-    @Test
-    fun dragNormalizesAnAutomaticHeightAboveTheAvailableViewport() {
+    @Test fun dragNormalizesAnAutomaticHeightAboveTheAvailableViewport() {
         val dragged = dragComposerHeight(ComposerExpansionState(), -40f, 700f, 140f, 600f)
-
         assertEquals(ComposerExpansionMode.Manual, dragged.mode)
         assertEquals(600f, dragged.manualHeightPx)
     }
 
-    @Test
-    fun manualHeightCanShrinkBelowALongDraftsAutomaticHeight() {
+    @Test fun manualHeightCanShrinkBelowALongDraftsAutomaticHeight() {
         val shrunk = dragComposerHeight(ComposerExpansionState(), 260f, 420f, 140f, 600f)
-
         assertEquals(ComposerExpansionMode.Manual, shrunk.mode)
         assertEquals(160f, shrunk.manualHeightPx)
         assertEquals(160f, composerHeightPx(shrunk, 420f, 140f, 600f))
     }
 
-    @Test
-    fun releaseOnlySnapsInsideTheEndpointDeadband() {
+    @Test fun releaseOnlySnapsInsideTheEndpointDeadband() {
         val middle = ComposerExpansionState(ComposerExpansionMode.Manual, 351f)
         assertEquals(middle, settleComposerHeight(middle, 200f, 140f, 600f, 20f))
-
         assertEquals(
             ComposerExpansionState(),
             settleComposerHeight(middle.copy(manualHeightPx = 214f), 200f, 140f, 600f, 20f),
@@ -136,7 +122,6 @@ class ComposerExpansionTest {
             ComposerExpansionMode.FullScreen,
             settleComposerHeight(middle.copy(manualHeightPx = 585f), 200f, 140f, 600f, 20f).mode,
         )
-
         // Both boundaries, from both sides: the deadband is inclusive, and one pixel past it the
         // release keeps its own height rather than being pulled onto the endpoint.
         val settle = { height: Float ->
@@ -154,15 +139,13 @@ class ComposerExpansionTest {
         assertEquals(579f, settle(579f).manualHeightPx)
     }
 
-    @Test
-    fun shrinkingAnAlreadyCompactAutomaticRowDoesNotGrowItOrDisableAutomatic() {
+    @Test fun shrinkingAnAlreadyCompactAutomaticRowDoesNotGrowItOrDisableAutomatic() {
         val automatic = ComposerExpansionState()
         assertEquals(automatic, dragComposerHeight(automatic, 120f, 84f, 108f, 600f))
         assertEquals(automatic, settleComposerHeight(automatic, 84f, 108f, 600f, 24f))
     }
 
-    @Test
-    fun oneLinePixelRoundingPreservesAutomaticGrowthAndCollapse() {
+    @Test fun oneLinePixelRoundingPreservesAutomaticGrowthAndCollapse() {
         for ((automatic, minimum) in listOf(284f to 283.5f, 298f to 297f, 319f to 317.5f)) {
             val state = ComposerExpansionState()
             assertEquals(state, dragComposerHeight(state, 120f, automatic, minimum, 1_600f))
@@ -174,8 +157,7 @@ class ComposerExpansionTest {
         assertEquals(taller, settleComposerHeight(taller, 345f, 283.5f, 1_600f, 60f))
     }
 
-    @Test
-    fun overlappingLandingZonesChooseTheCloserDestination() {
+    @Test fun overlappingLandingZonesChooseTheCloserDestination() {
         val settle = { height: Float ->
             settleComposerHeight(ComposerExpansionState(ComposerExpansionMode.Manual, height), 132f, 108f, 600f, 24f)
         }
@@ -185,15 +167,13 @@ class ComposerExpansionTest {
         assertEquals(108f, settle(108f).manualHeightPx)
     }
 
-    @Test
-    fun compactGrowthStartsAtTheCurrentHeightWithoutJumpingToTheManualFloor() {
+    @Test fun compactGrowthStartsAtTheCurrentHeightWithoutJumpingToTheManualFloor() {
         val grown = dragComposerHeight(ComposerExpansionState(), -1f, 84f, 108f, 600f)
         assertEquals(85f, grown.manualHeightPx)
         assertEquals(ComposerExpansionMode.Automatic, settleComposerHeight(grown, 84f, 108f, 600f, 24f).mode)
     }
 
-    @Test
-    fun compactGapSettlesAtItsCloserDestinationAndAnEquivalentSingleLineRestoresAutomatic() {
+    @Test fun compactGapSettlesAtItsCloserDestinationAndAnEquivalentSingleLineRestoresAutomatic() {
         val nearManual = ComposerExpansionState(ComposerExpansionMode.Manual, 105f)
         assertEquals(108f, settleComposerHeight(nearManual, 84f, 108f, 600f, 24f).manualHeightPx)
         assertEquals(
@@ -203,24 +183,18 @@ class ComposerExpansionTest {
     }
 
     /** The resize handle remains the only gesture that explicitly leaves full-screen mode. */
-    @Test
-    fun resizeHandleTapIsTheExplicitFullScreenCollapsePath() {
+    @Test fun resizeHandleTapIsTheExplicitFullScreenCollapsePath() {
         val full = toggleComposerFullScreen(ComposerExpansionState(ComposerExpansionMode.Manual, 320f))
         assertEquals(ComposerExpansionMode.FullScreen, full.mode)
         assertEquals(ComposerExpansionState(), toggleComposerFullScreen(full))
     }
 
     /** Retained dp geometry scales with density and clamps against the live viewport. */
-    @Test
-    fun retainedManualHeightUsesDpAndReclampsAgainstEachLiveViewport() {
+    @Test fun retainedManualHeightUsesDpAndReclampsAgainstEachLiveViewport() {
         val retained =
             ComposerExpansionState(ComposerExpansionMode.Manual, manualHeightPx = 480f)
                 .toRetainedPreference(Density(density = 2f))
-
-        assertEquals(
-            RetainedComposerExpansion(RetainedComposerExpansionMode.Manual, manualHeightDp = 240f),
-            retained,
-        )
+        assertEquals(RetainedComposerExpansion(RetainedComposerExpansionMode.Manual, manualHeightDp = 240f), retained)
         val restored = checkNotNull(retained).toComposerExpansionState(Density(density = 3f))
         assertEquals(720f, restored.manualHeightPx)
         assertEquals(600f, composerHeightPx(restored, 400f, 140f, 600f))

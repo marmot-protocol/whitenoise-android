@@ -6,7 +6,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageSpeakableProjection
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -15,7 +15,7 @@ import org.junit.Test
 class TtsSpeakableProjectionContractTest {
     @Test
     fun editedPlainMessageUiProjectionMatchesTtsQueue() =
-        runBlocking {
+        runTest {
             val emptyDocument = emptyDocument()
             val record = message(plaintext = "Original hello", contentTokens = emptyDocument)
             val editedText = "Edited plain hello"
@@ -40,7 +40,7 @@ class TtsSpeakableProjectionContractTest {
 
     @Test
     fun editedMarkdownMessageUiProjectionMatchesTtsQueue() =
-        runBlocking {
+        runTest {
             val originalDocument =
                 document(
                     "Original ",
@@ -75,7 +75,7 @@ class TtsSpeakableProjectionContractTest {
 
     @Test
     fun editedMarkdownMessageLegacyUiProjectionDoesNotMatchTtsQueue() =
-        runBlocking {
+        runTest {
             val originalDocument =
                 document(
                     "Original ",

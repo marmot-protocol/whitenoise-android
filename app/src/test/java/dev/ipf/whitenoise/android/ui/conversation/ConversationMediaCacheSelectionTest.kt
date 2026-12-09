@@ -53,10 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * App-wide media cache changes refresh the affected selected messages, kept media cards, and viewer actions
- * without invalidating the conversation root.
- */
+/** Media cache changes refresh selections, cards and viewer actions without invalidating the root. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -302,9 +299,8 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /**
-     * Advances frames until [QUIET_FRAMES] in a row recompose nothing in [source], pausing briefly in real time between
-     * them. Initial loads that mounting starts off the main thread can land well after `waitForIdle`, and one landing
-     * inside a counting window would be miscounted as a recomposition the window caused.
+     * Advances until [QUIET_FRAMES] frames in a row recompose nothing in [source]. Mount starts loads off the main
+     * thread that can land after `waitForIdle`; the short real pause lets them land before counting starts (#3886).
      */
     private fun settleCompositions(source: String) {
         var quiet = 0

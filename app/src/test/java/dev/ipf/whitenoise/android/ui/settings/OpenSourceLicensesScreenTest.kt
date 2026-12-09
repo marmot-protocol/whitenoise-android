@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,8 +29,7 @@ class OpenSourceLicensesScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** The list retries a failed read and reports the tapped notice, and toolbar Back leaves the list page. */
-    @Test
-    fun theListRetriesAndOpensANoticeByItsId() {
+    @Test fun theListRetriesAndOpensANoticeByItsId() {
         val reads = AtomicInteger()
         var parentReturns = 0
         val opened = mutableListOf<String>()
@@ -38,10 +38,8 @@ class OpenSourceLicensesScreenTest {
             if (reads.incrementAndGet() == 1) error("Controlled resource failure")
             listOf(notice)
         }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesScreen({ parentReturns++ }, onSelect = { opened += it.id }, noticesLoader = loader)
-            }
+        composeRule.setUiOtherContent {
+            OpenSourceLicensesScreen({ parentReturns++ }, onSelect = { opened += it.id }, noticesLoader = loader)
         }
         waitFor("licenses.failed")
         composeRule.onNodeWithText("Retry").performClick()
@@ -54,18 +52,11 @@ class OpenSourceLicensesScreenTest {
     }
 
     /** A notice page shows its text under the notice's name, and toolbar Back returns to the list page. */
-    @Test
-    fun aNoticePageShowsItsTextAndBackLeavesIt() {
+    @Test fun aNoticePageShowsItsTextAndBackLeavesIt() {
         var parentReturns = 0
         val notice = OpenSourceNotice("notice", "Example library", "Full notice body")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesScreen(
-                    { parentReturns++ },
-                    selectedId = notice.id,
-                    noticesLoader = { listOf(notice) },
-                )
-            }
+        composeRule.setUiOtherContent {
+            OpenSourceLicensesScreen({ parentReturns++ }, selectedId = notice.id, noticesLoader = { listOf(notice) })
         }
         waitFor("licenses.text")
         composeRule.onNodeWithText(notice.name).assertIsDisplayed()
@@ -74,21 +65,17 @@ class OpenSourceLicensesScreenTest {
     }
 
     /** A notice that is no longer bundled returns to the list instead of showing an empty page. */
-    @Test
-    fun aMissingNoticeReturnsToTheList() {
+    @Test fun aMissingNoticeReturnsToTheList() {
         var parentReturns = 0
         val notice = OpenSourceNotice("notice", "Example library", "Full notice body")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OpenSourceLicensesScreen({ parentReturns++ }, selectedId = "gone", noticesLoader = { listOf(notice) })
-            }
+        composeRule.setUiOtherContent {
+            OpenSourceLicensesScreen({ parentReturns++ }, selectedId = "gone", noticesLoader = { listOf(notice) })
         }
         composeRule.waitUntil(5_000) { parentReturns == 1 }
     }
 
     /** A loader that changes after a failure is read again only once Retry is tapped. */
-    @Test
-    fun aChangedLoaderWaitsForExplicitRetryAfterFailure() {
+    @Test fun aChangedLoaderWaitsForExplicitRetryAfterFailure() {
         val reads = AtomicInteger()
         val notice = OpenSourceNotice("notice", "Example library", "Full notice body")
         var loader by
@@ -98,9 +85,7 @@ class OpenSourceLicensesScreenTest {
                     error("Controlled resource failure")
                 },
             )
-        composeRule.setContent {
-            WhiteNoiseTheme { OpenSourceLicensesScreen({}, noticesLoader = loader) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { OpenSourceLicensesScreen({}, noticesLoader = loader) } }
         waitFor("licenses.failed")
         composeRule.runOnIdle {
             loader = {
@@ -108,7 +93,6 @@ class OpenSourceLicensesScreenTest {
                 listOf(notice)
             }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("licenses.failed").assertIsDisplayed()
         assertEquals(1, reads.get())
         composeRule.onNodeWithText("Retry").performClick()

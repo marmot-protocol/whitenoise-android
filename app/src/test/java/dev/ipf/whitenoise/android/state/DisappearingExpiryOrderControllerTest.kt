@@ -49,10 +49,7 @@ class DisappearingExpiryOrderControllerTest {
             val second = disappearingRow(SECOND, timelineAt = 200uL, expiresAt = PAST_EXPIRES_AT)
             val third = disappearingRow(THIRD, timelineAt = 300uL, expiresAt = PAST_EXPIRES_AT)
             val controller =
-                buildController(
-                    appState = standaloneAppState(),
-                    readRow = readCursorRow(lastReadId = FIRST, lastReadAt = 100uL),
-                )
+                buildController(standaloneAppState(), readCursorRow(lastReadId = FIRST, lastReadAt = 100uL))
             try {
                 controller.applyTimelinePage(
                     timelinePage(first, second, third),
@@ -60,11 +57,9 @@ class DisappearingExpiryOrderControllerTest {
                     updatePagination = true,
                 )
                 assertEquals(listOf(FIRST, SECOND, THIRD), timelineMessageIds(controller))
-
                 val edited = first.copy(plaintext = "edited last read")
                 val trigger = TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED
                 controller.applyTimelineChanges(listOf(TimelineMessageChangeFfi.Upsert(trigger, edited)))
-
                 assertEquals(listOf("msg:$SECOND", "msg:$THIRD", "msg:$FIRST"), controller.timelineOrder)
                 assertEquals(listOf(FIRST, SECOND, THIRD), timelineMessageIds(controller))
                 assertFalse(checkNotNull(controller.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
@@ -105,7 +100,6 @@ class DisappearingExpiryOrderControllerTest {
                             ?.blocks
                             ?.isNotEmpty() == true
                 }
-
                 assertTrue(
                     mounted.timelineRecords
                         .getValue(SECOND)
@@ -133,31 +127,21 @@ class DisappearingExpiryOrderControllerTest {
             val second = disappearingRow(SECOND, timelineAt = 200uL, expiresAt = LIVE_EXPIRES_AT)
             val third = disappearingRow(THIRD, timelineAt = 300uL, expiresAt = PAST_EXPIRES_AT)
             val controller =
-                buildController(
-                    appState = standaloneAppState(),
-                    readRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL),
-                )
+                buildController(standaloneAppState(), readCursorRow(lastReadId = SECOND, lastReadAt = 200uL))
             try {
-                controller.applyTimelinePage(
-                    timelinePage(second, third),
-                    replaceWindow = true,
-                    updatePagination = true,
-                )
+                controller.applyTimelinePage(timelinePage(second, third), replaceWindow = true, updatePagination = true)
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
-
                 controller.applyTimelinePage(
                     TimelinePageFfi(listOf(first, second, third), hasMoreBefore = false, hasMoreAfter = false),
                     replaceWindow = false,
                     updatePagination = true,
                 )
-
                 assertEquals(listOf("msg:$SECOND", "msg:$THIRD", "msg:$FIRST"), controller.timelineOrder)
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
                 assertTrue(controller.isRetainedRowGone(FIRST))
                 assertFalse(controller.isRetainedRowGone(THIRD))
                 assertFalse(checkNotNull(controller.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
                 assertTrue(checkNotNull(controller.retainedExpiryRow(THIRD)).second.deferSendTimeExpiry)
-
                 val sweepRows = controller.foregroundSweepExpiryRows()
                 assertEquals(listOf(100uL, 200uL, 300uL), sweepRows.map { it.timelineAtSeconds })
                 assertFalse(sweepRows[0].deferSendTimeExpiry)
@@ -185,23 +169,14 @@ class DisappearingExpiryOrderControllerTest {
                 fixture.bootstrap()
                 val mounted = buildController(fixture.appState, initialRow, attachVisible = true)
                 controller = mounted
-                mounted.applyTimelinePage(
-                    timelinePage(third, fourth),
-                    replaceWindow = true,
-                    updatePagination = true,
-                )
+                mounted.applyTimelinePage(timelinePage(third, fourth), replaceWindow = true, updatePagination = true)
                 mounted.applyTimelinePage(
                     TimelinePageFfi(listOf(first, second, third, fourth), hasMoreBefore = false, hasMoreAfter = false),
                     replaceWindow = false,
                     updatePagination = true,
                 )
-                assertEquals(
-                    listOf("msg:$THIRD", "msg:$FOURTH", "msg:$FIRST", "msg:$SECOND"),
-                    mounted.timelineOrder,
-                )
-
+                assertEquals(listOf("msg:$THIRD", "msg:$FOURTH", "msg:$FIRST", "msg:$SECOND"), mounted.timelineOrder)
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[FIRST])
                 assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[SECOND])
                 assertNull(mounted.readAnchoredAtSeconds[THIRD])
@@ -229,7 +204,6 @@ class DisappearingExpiryOrderControllerTest {
                 },
             ) { mounted ->
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(listOf(true, true), inFlightDeferrals)
                 assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
                 assertFalse(mounted.isRetainedRowGone(SECOND))
@@ -269,7 +243,6 @@ class DisappearingExpiryOrderControllerTest {
             ) { mounted ->
                 runCatching { mounted.markReadUpTo(SECOND) }
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(2, calls)
                 assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
                 assertFalse(mounted.isRetainedRowGone(SECOND))
@@ -295,7 +268,6 @@ class DisappearingExpiryOrderControllerTest {
             ) { mounted ->
                 runCatching { mounted.markReadUpTo(SECOND) }
                 mounted.markReadUpTo(FIRST)
-
                 assertEquals(2, calls)
                 assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[FIRST])
                 assertNull(mounted.readAnchoredAtSeconds[SECOND])
@@ -318,7 +290,6 @@ class DisappearingExpiryOrderControllerTest {
                 },
             ) { mounted ->
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(listOf(emptyMap<String, ULong>()), inFlightAnchors)
                 assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
             }
@@ -331,7 +302,6 @@ class DisappearingExpiryOrderControllerTest {
             onRead = { throw failure },
         ) { mounted ->
             val thrown = runCatching { mounted.markReadUpTo(SECOND) }.exceptionOrNull()
-
             assertEquals(failure is CancellationException, thrown is CancellationException)
             assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
             assertNull(mounted.lastReadMessageId)
@@ -380,9 +350,7 @@ class DisappearingExpiryOrderControllerTest {
                         timelineOrder = 1uL,
                         retentionAtSendSeconds = null,
                     )
-
                 val rows = controller.foregroundSweepExpiryRows()
-
                 assertEquals(1_000L, DisappearingMessageSweep.nextForegroundSweepDelayMillis(NOW_MILLIS, rows))
             } finally {
                 controller.onCleared()
@@ -401,7 +369,6 @@ class DisappearingExpiryOrderControllerTest {
                 controller.applyTimelinePage(timelinePage(first, second), replaceWindow = true, updatePagination = true)
                 val ordered = controller.loadedTimelineMessagesInDisplayOrder()
                 assertSame(ordered, controller.loadedTimelineMessagesInDisplayOrder())
-
                 val optimisticId = "optimistic-$THIRD"
                 appState.optimisticMessages(controller.boundAccountRef, GROUP_ID)[optimisticId] =
                     TimelineMessage(
@@ -412,7 +379,6 @@ class DisappearingExpiryOrderControllerTest {
                         timelineOrder = 1uL,
                         retentionAtSendSeconds = null,
                     )
-
                 val reordered = controller.loadedTimelineMessagesInDisplayOrder()
                 assertNotSame(ordered, reordered)
                 assertEquals(3, reordered.size)
@@ -428,15 +394,10 @@ class DisappearingExpiryOrderControllerTest {
         val appState = standaloneAppState()
         val controller = buildController(appState, readCursorRow(lastReadId = SECOND, lastReadAt = 100uL))
         try {
-            controller.applyTimelinePage(
-                timelinePage(first, second),
-                replaceWindow = true,
-                updatePagination = true,
-            )
+            controller.applyTimelinePage(timelinePage(first, second), replaceWindow = true, updatePagination = true)
             // Authoritative page order puts first before second, so first is initially read and expired.
             assertFalse(checkNotNull(controller.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
             assertTrue(controller.isRetainedRowGone(FIRST))
-
             val optimistic = appState.optimisticMessages(controller.boundAccountRef, GROUP_ID)
             val duplicate =
                 TimelineMessage(
@@ -448,9 +409,7 @@ class DisappearingExpiryOrderControllerTest {
                     retentionAtSendSeconds = RETENTION_SECONDS,
                 )
             optimistic[optimisticItemId] = duplicate
-
             val ordered = controller.loadedTimelineMessagesInDisplayOrder()
-
             assertEquals(listOf(SECOND, FIRST), ordered.map { it.record.messageIdHex })
             assertEquals(optimisticItemId, ordered[0].id)
             assertNull("optimistic duplicate must keep raw-id precedence", ordered[0].projected)

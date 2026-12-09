@@ -16,8 +16,7 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
 class NotificationTonePreviewTest {
-    @Test
-    fun replacingAndLeavingReleasePlayersAndIgnoreLateCallbacks() {
+    @Test fun replacingAndLeavingReleasePlayersAndIgnoreLateCallbacks() {
         val players = mutableListOf<Pair<MediaPlayer, ShadowMediaPlayer>>()
         ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(650, 100) }
         ShadowMediaPlayer.setCreateListener { player, shadow -> players += player to shadow }

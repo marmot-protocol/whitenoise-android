@@ -53,9 +53,7 @@ class AmberSignInBoundaryTest {
         runBlocking {
             val fixture = fixture(legacyFallback = false)
             fixture.state.amberPublicKeyRequest = { throw MarmotKitException.ExternalSignerRejected() }
-
             fixture.state.loginWithAmber()
-
             assertEquals(AppText.Resource(R.string.toast_amber_sign_in_cancelled), fixture.state.transientNotice?.title)
             assertNull(fixture.state.toast)
             assertNull(fixture.state.amberSignInStage)
@@ -70,9 +68,7 @@ class AmberSignInBoundaryTest {
             fixture.state.amberPublicKeyRequest = {
                 throw MarmotKitException.ExternalSignerUnavailable("private account")
             }
-
             fixture.state.loginWithAmber()
-
             assertEquals(AppText.Resource(R.string.error_try_again), fixture.state.toast?.detail)
             assertTrue(fixture.state.toast?.copyable == true)
             assertEquals(null, fixture.state.transientNotice)
@@ -84,9 +80,7 @@ class AmberSignInBoundaryTest {
     private fun assertDuplicateBoundary(legacyFallback: Boolean) =
         runBlocking {
             val fixture = fixture(legacyFallback)
-
             fixture.state.loginWithAmber()
-
             val expectedCalls =
                 if (legacyFallback) {
                     listOf("accountIdHex", "beginExternalSignerOnboarding", "loginExternalSigner")

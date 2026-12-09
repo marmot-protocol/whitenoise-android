@@ -51,10 +51,7 @@ class ChatListCompleteSelectionTest {
 
     /** Revalidation removes only chats MDK no longer places in the view. */
     @Test fun revalidationKeepsSurvivorsCaseInsensitively() {
-        assertEquals(
-            setOf("Aa", "cc"),
-            retainRevalidatedChatListIds(setOf("Aa", "bb", "cc"), listOf("aa", "CC")),
-        )
+        assertEquals(setOf("Aa", "cc"), retainRevalidatedChatListIds(setOf("Aa", "bb", "cc"), listOf("aa", "CC")))
         assertTrue(retainRevalidatedChatListIds(setOf("aa"), emptyList()).isEmpty())
     }
 
@@ -103,7 +100,6 @@ class ChatListCompleteSelectionTest {
             }
         }
 
-    /** Other failures are not retried. */
     @Test fun otherFailuresAreNotRetried() =
         runTest {
             var reads = 0

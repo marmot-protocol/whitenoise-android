@@ -92,7 +92,6 @@ class ConversationLiveReactionReferenceTest {
                 val two = thumbsUp().copy(totalCount = 2uL, items = listOf(both))
                 handle.replace(frame(sequence = 2uL, reactions = two))
                 awaitLiveWindowApplied(handle, calls = 2) { !controller.reactionState.hasOptimisticChanges }
-
                 handle.replace(frame(sequence = 3uL, reactions = thumbsUp()))
                 awaitLiveWindowApplied(handle, calls = 3) {
                     controller.reactions[messageId] == listOf(ReactionTally("👍", 1, mine = false))
@@ -115,11 +114,9 @@ class ConversationLiveReactionReferenceTest {
             try {
                 awaitConversationCondition { timelineMessageIds(controller) == listOf(messageId) }
                 assertNull(controller.reactions[messageId])
-
                 handle.replace(frame(sequence = 2uL, reactions = thumbsUp()))
                 awaitLiveWindowApplied(handle, calls = 2) { controller.reactions[messageId] != null }
                 assertEquals(listOf(ReactionTally("👍", 1, mine = false)), controller.reactions[messageId])
-
                 handle.replace(frame(sequence = 3uL, reactions = null))
                 awaitLiveWindowApplied(handle, calls = 3) { controller.reactions[messageId] == null }
             } finally {

@@ -138,7 +138,6 @@ class AgentItemTimelineTest {
         )
     }
 
-    /** An explicit agent error item stays visible in the chat. */
     @Test
     fun explicitAgentErrorStaysInChat() {
         val turn = AgentRecordingFixtures.load("claude_failing_command").single { read(it)?.body is AgentItemBody.Turn }

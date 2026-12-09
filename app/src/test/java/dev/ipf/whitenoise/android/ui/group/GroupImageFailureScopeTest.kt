@@ -19,53 +19,42 @@ class GroupImageFailureScopeTest {
         )
 
     /** A new image choice clears the previous attempt's notice. */
-    @Test
-    fun replacementClearsItsFailure() {
+    @Test fun replacementClearsItsFailure() {
         val attempt = scope.begin()
         current = notice("image failed")
         scope.captureFailure(attempt)
-
         scope.begin()
-
         assertNull(current)
         assertFalse(scope.isCurrent(attempt))
     }
 
     /** A later unrelated error survives cleanup of an older image attempt. */
-    @Test
-    fun unrelatedNewerNoticeSurvivesLeavingImageFlow() {
+    @Test fun unrelatedNewerNoticeSurvivesLeavingImageFlow() {
         val attempt = scope.begin()
         current = notice("image failed")
         scope.captureFailure(attempt)
         val unrelated = notice("newer unrelated failure")
         current = unrelated
-
         scope.dispose()
-
         assertSame(unrelated, current)
     }
 
     /** An in-flight image attempt cannot present after the screen leaves. */
-    @Test
-    fun leavingInvalidatesPendingAttemptAndClearsOwnedNotice() {
+    @Test fun leavingInvalidatesPendingAttemptAndClearsOwnedNotice() {
         val attempt = scope.begin()
         current = notice("image failed")
         scope.captureFailure(attempt)
-
         scope.dispose()
-
         assertNull(current)
         assertFalse(scope.isCurrent(attempt))
     }
 
     /** Only the latest attempt may capture an error after a retry begins. */
-    @Test
-    fun staleAttemptCannotCaptureNewFailure() {
+    @Test fun staleAttemptCannotCaptureNewFailure() {
         val first = scope.begin()
         val latest = scope.begin()
         current = notice("latest error")
         scope.captureFailure(first)
-
         assertFalse(scope.isCurrent(first))
         assertTrue(scope.isCurrent(latest))
         scope.dispose()
@@ -73,8 +62,7 @@ class GroupImageFailureScopeTest {
     }
 
     /** A cleanup callback cannot still admit the replaced attempt to native IO. */
-    @Test
-    fun replacementInvalidatesBeforeRetiringItsNotice() {
+    @Test fun replacementInvalidatesBeforeRetiringItsNotice() {
         lateinit var guardedScope: GroupImageFailureScope
         var attempt = 0L
         guardedScope =
@@ -88,9 +76,7 @@ class GroupImageFailureScopeTest {
         attempt = guardedScope.begin()
         current = notice("old image failed")
         guardedScope.captureFailure(attempt)
-
         guardedScope.begin()
-
         assertNull(current)
     }
 

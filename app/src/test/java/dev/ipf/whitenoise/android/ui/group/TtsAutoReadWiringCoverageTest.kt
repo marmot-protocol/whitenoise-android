@@ -10,10 +10,8 @@ import org.junit.Test
 import java.io.File
 
 class TtsAutoReadWiringCoverageTest {
-    @Test
-    fun groupDetailsScreenWiresPerChatOverridePicker() {
+    @Test fun groupDetailsScreenWiresPerChatOverridePicker() {
         val body = source("ui/group/GroupDetailsScreen.kt")
-
         assertTrue("group details must observe auto-read prefs", "ttsAutoReadPrefs" in body)
         assertTrue("group details must resolve per-account override", "overrideFor(accountRef" in body)
         assertTrue("picker must be shown from the action row", "showAutoReadPicker = true" in body)
@@ -32,21 +30,16 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** The open-time trigger waits for the reveal, reads the bounded backlog and starts through auto-read ownership. */
-    @Test
-    fun conversationTtsEffectsOpenIdleTriggerUsesRevealedBacklogAndAutoReadOwnership() {
+    @Test fun conversationTtsEffectsOpenIdleTriggerUsesRevealedBacklogAndAutoReadOwnership() {
         val body = source("ui/conversation/ConversationTtsEffects.kt")
         val openEffectStart = body.indexOf("LaunchedEffect(controller, chatId, transcriptReadyToReveal)")
         val openEffectEnd = body.indexOf("// The process-owned continuation", openEffectStart)
         val openEffect = body.substring(openEffectStart, openEffectEnd)
-
         assertTrue(
             "open-time auto-read must wait for the authoritative transcript reveal",
             "if (!transcriptReadyToReveal) return@LaunchedEffect" in openEffect,
         )
-        assertFalse(
-            "open-time auto-read must not use manual speech entry",
-            "appState.speakAloud(" in openEffect,
-        )
+        assertFalse("open-time auto-read must not use manual speech entry", "appState.speakAloud(" in openEffect)
         val backlogHelper =
             body.substring(
                 body.indexOf("suspend fun autoReadBacklogEntries()"),
@@ -58,11 +51,9 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
-    @Test
-    fun processOwnedLiveContinuationUsesNativeWindowsAndRejectsReplacedSessions() {
+    @Test fun processOwnedLiveContinuationUsesNativeWindowsAndRejectsReplacedSessions() {
         val body = source("state/TtsAutoReadContinuation.kt")
         val app = source("state/AppReadAloud.kt")
-
         assertTrue(
             "both auto-read starts must attach their own native continuation",
             app.split("ttsAutoReadContinuation.start(").size == 3,
@@ -94,12 +85,10 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** Withheld notification transcripts must gate every automatic speech lane, not only paint. */
-    @Test
-    fun notificationTranscriptRevealOwnsOpenAndLiveAutoRead() {
+    @Test fun notificationTranscriptRevealOwnsOpenAndLiveAutoRead() {
         val effects = source("ui/conversation/ConversationTtsEffects.kt").replace(Regex("\\s+"), " ")
         val screen = source("ui/conversation/ConversationScreen.kt").replace(Regex("\\s+"), " ")
         val open = effects.substringAfter("LaunchedEffect(controller, chatId, transcriptReadyToReveal) {")
-
         assertTrue(
             "the screen must pass the same reveal owner used by paint and accessibility",
             "transcriptReadyToReveal = transcriptReadyToReveal" in screen,
@@ -130,12 +119,10 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** Arrivals in an open chat start a queue only when idle and visible, and never read the reader's own messages. */
-    @Test
-    fun liveArrivalsStartOnlyIdleVisibleIncomingSpeechAfterConsent() {
+    @Test fun liveArrivalsStartOnlyIdleVisibleIncomingSpeechAfterConsent() {
         val live = ownSource("ui/conversation/ConversationLiveAutoRead.kt")
         val flat = live.replace(Regex("\\s+"), " ")
         val start = live.functionBody("start").replace(Regex("\\s+"), " ")
-
         assertTrue(
             "the reader's own, invalidated and deleted messages must never be spoken",
             "!controller.isMessageMine(row.record)" in live &&
@@ -184,11 +171,9 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** Notification, media-session and transport-bar Stops count as the reader's; app cleanup never does. */
-    @Test
-    fun onlyReaderControlsCountAsAReaderStop() {
+    @Test fun onlyReaderControlsCountAsAReaderStop() {
         val flat = ownSource("ui/conversation/ConversationLiveAutoRead.kt").replace(Regex("\\s+"), " ")
         val service = ownSource("audio/tts/TtsPlaybackForegroundService.kt").replace(Regex("\\s+"), " ")
-
         // Reader stops: declaration, override and the two reader controls. Other callers are automatic cleanup.
         assertTrue(
             "only the reader's own Stop may silence the lane, not stops the app makes itself",
@@ -207,11 +192,9 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** Only the reader's own Stop or decline, or a language without a voice, keeps the live lane quiet. */
-    @Test
-    fun liveLaneGoesQuietOnlyForTheReaderOrAMissingVoice() {
+    @Test fun liveLaneGoesQuietOnlyForTheReaderOrAMissingVoice() {
         val live = ownSource("ui/conversation/ConversationLiveAutoRead.kt")
         val speak = live.functionBody("speak").replace(Regex("\\s+"), " ")
-
         assertTrue(
             "speech that began before the claim must hand the rows back rather than drop them",
             speak.indexOf("if (!playbackIsCurrent()) return LiveStart.Superseded") in 0 until
@@ -234,8 +217,7 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** Each projected start checks ownership, then asks consent for the language it then reads in, then starts. */
-    @Test
-    fun projectedSpeechRequiresCurrentOwnershipAndExternalEngineConsent() {
+    @Test fun projectedSpeechRequiresCurrentOwnershipAndExternalEngineConsent() {
         val effects = source("ui/conversation/ConversationTtsEffects.kt")
         val open =
             effects
@@ -278,25 +260,18 @@ class TtsAutoReadWiringCoverageTest {
         assertTrue("ttsAutoReadSessionKey = null" in ownership)
     }
 
-    @Test
-    fun conversationScreenDelegatesTtsOrchestrationOutOfItsGeneratedMethod() {
+    @Test fun conversationScreenDelegatesTtsOrchestrationOutOfItsGeneratedMethod() {
         val body = source("ui/conversation/ConversationScreen.kt")
-
         assertTrue("screen must delegate auto-read orchestration", "ConversationTtsAutoReadEffects(" in body)
         assertTrue("screen must delegate follow orchestration", "ConversationTtsFollowEffects(" in body)
         assertFalse("screen must not inline auto-read backlog work", "autoReadBacklogEntries" in body)
-        assertFalse(
-            "screen must not inline the TTS StateFlow collector",
-            "ttsController.state.collectAsState" in body,
-        )
+        assertFalse("screen must not inline the TTS StateFlow collector", "ttsController.state.collectAsState" in body)
     }
 
     /** Read-aloud follow keeps its keys outside the screen, and every screen event resolves ownership at call time. */
-    @Test
-    fun conversationScreenRoutesReadAloudFollowThroughItsKeyedHolder() {
+    @Test fun conversationScreenRoutesReadAloudFollowThroughItsKeyedHolder() {
         val screen = ownSource("ui/conversation/ConversationScreen.kt")
         val follow = ownSource("ui/conversation/ConversationReadAloudFollow.kt")
-
         assertTrue(
             "the holder must keep the handle's group key and be remembered on everything it holds",
             "rememberConversationTtsFollowHandle(controller.group.groupIdHex)" in follow &&
@@ -330,26 +305,20 @@ class TtsAutoReadWiringCoverageTest {
     }
 
     /** Speak-from-here builds its bounded entries through the shared helper and never takes the manual speech path. */
-    @Test
-    fun speakFromHereClaimsAutoReadOwnershipThroughAppState() {
+    @Test fun speakFromHereClaimsAutoReadOwnershipThroughAppState() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
         val body = source.functionBody("startSpeakAloud")
         val entries =
             source.substringAfter("suspend fun Inputs.speakFromHereEntries").substringBefore("fun startSpeakAloud")
-
         assertTrue(
             "speak-from-here must build bounded candidates through the shared preparation helper",
             "val entries = speakFromHereEntries(literalCode)" in body && "ttsSpeakFromHereCandidates(" in entries,
         )
-        assertFalse(
-            "speak-from-here must not use manual-only speech",
-            "appState.speakAloud(" in body,
-        )
+        assertFalse("speak-from-here must not use manual-only speech", "appState.speakAloud(" in body)
     }
 
     /** The preparing session claims the account captured before preparation, never the one active at commit. */
-    @Test
-    fun asynchronousSpeechOwnershipUsesTheAccountCapturedBeforePreparation() {
+    @Test fun asynchronousSpeechOwnershipUsesTheAccountCapturedBeforePreparation() {
         val source = source("state/AppReadAloud.kt")
         val prepared = source.functionBody("speakAloudPrepared")
         val capture = prepared.indexOf("val ownerAccount = host.activeAccountRef")
@@ -363,7 +332,6 @@ class TtsAutoReadWiringCoverageTest {
                 searchForOpening = true,
             )
         val afterPreparation = prepared.substring(prepared.indexOf('(', preparation) + arguments.length)
-
         assertTrue("the account must be captured before preparation", capture >= 0 && preparation > capture)
         assertTrue(
             "the preparing session must claim the captured account inside its onPreparing callback",
@@ -386,13 +354,10 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
-    /** Literal-code mode applies only to the first, selected speak-from-here entry. */
-    @Test
-    fun literalCodeModeAppliesOnlyToTheSelectedSpeakFromHereEntry() {
+    @Test fun literalCodeModeAppliesOnlyToTheSelectedSpeakFromHereEntry() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
         val entries =
             source.substringAfter("suspend fun Inputs.speakFromHereEntries").substringBefore("fun startSpeakAloud")
-
         assertTrue("the entry position must participate in mode selection", "mapIndexed" in entries)
         assertTrue("only the selected first entry may become literal code", "index == 0 && literalCode" in entries)
     }

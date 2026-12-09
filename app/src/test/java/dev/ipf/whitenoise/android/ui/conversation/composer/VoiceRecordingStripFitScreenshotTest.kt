@@ -15,7 +15,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -37,6 +36,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ComposerVoicePlacement
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -46,23 +46,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A locked voice take at 240, 280, 360 and 412 dp with 200% text, in both directions, keeps its Lock indicator and
  * its Pause or Resume control whole, inside the composer, clear of Cancel and Stop, and with a 48 dp target.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w412dp-h780dp-mdpi")
-class VoiceRecordingStripFitScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w412dp-h780dp-mdpi")
+class VoiceRecordingStripFitScreenshotTest : ShotsComposeTest() {
     private lateinit var voice: VoiceRecordingController
 
     private var replyCancels = 0
@@ -247,7 +239,6 @@ class VoiceRecordingStripFitScreenshotTest {
         }
     }
 
-    /** Returns the root bounds of the node with the given content description. */
     private fun bounds(description: String): Rect {
         val node = composeRule.onNodeWithContentDescription(description).fetchSemanticsNode()
         return node.boundsInRoot
@@ -270,7 +261,6 @@ private fun Rect.contains(inner: Rect): Boolean {
     return withinWidth && inner.top >= top - 1f && inner.bottom <= bottom + 1f
 }
 
-/** A received text message for the composer to reply to. */
 private fun replyRecord() =
     AppMessageRecordFfi(
         invalidated = false,
@@ -295,7 +285,6 @@ private fun replyRecord() =
         sticker = null,
     )
 
-/** A voice controller whose session records nothing and runs on unconfined dispatchers. */
 private fun fakeVoice(
     context: Context,
     scope: CoroutineScope,

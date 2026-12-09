@@ -8,42 +8,29 @@ import org.junit.Test
 import java.io.File
 
 class ForwardMessageSheetCoverageTest {
-    @Test
-    fun acceptedForwardStartsInAppScopeAndDismissesPickerImmediately() {
+    @Test fun acceptedForwardStartsInAppScopeAndDismissesPickerImmediately() {
         var dismissed = false
-
         val accepted =
             confirmForwardTargets(
                 targets = listOf("one", "two"),
                 start = { it == listOf("one", "two") },
                 dismiss = { dismissed = true },
             )
-
         assertTrue(accepted)
         assertTrue(dismissed)
     }
 
-    @Test
-    fun rejectedForwardKeepsPickerOpen() {
+    @Test fun rejectedForwardKeepsPickerOpen() {
         var dismissed = false
-
-        val accepted =
-            confirmForwardTargets(
-                targets = listOf("one"),
-                start = { false },
-                dismiss = { dismissed = true },
-            )
-
+        val accepted = confirmForwardTargets(targets = listOf("one"), start = { false }, dismiss = { dismissed = true })
         assertFalse(accepted)
         assertFalse(dismissed)
     }
 
     /** The forward picker lays out full height with a sticky action and never uses a draggable sheet. */
-    @Test
-    fun forwardingUsesAFullScreenPickerWithAStickyAction() {
+    @Test fun forwardingUsesAFullScreenPickerWithAStickyAction() {
         val source = forwardPickerSource().readText()
         val content = source.functionBody("ForwardMessagePickerContent")
-
         assertTrue(
             "the picker must use full-height scaffold layout",
             "Scaffold(" in content && ".fillMaxSize()" in content,
@@ -52,12 +39,10 @@ class ForwardMessageSheetCoverageTest {
         assertFalse("the picker must not compete with a draggable sheet", "ModalBottomSheet(" in source)
     }
 
-    @Test
-    fun pickerShowsCountsInsteadOfConcatenatedMessageBodies() {
+    @Test fun pickerShowsCountsInsteadOfConcatenatedMessageBodies() {
         val source = forwardPickerSource().readText()
         val summary = source.functionBody("ForwardSelectionSummary")
         val wrapper = messageActionsSource().readText().functionBody("ForwardMessageSheet")
-
         assertTrue("R.plurals.forward_message_count" in summary)
         assertTrue("R.plurals.forward_attachment_count" in summary)
         assertFalse("the message body must not be forwarded into the recipient picker", "body =" in wrapper)
@@ -65,12 +50,10 @@ class ForwardMessageSheetCoverageTest {
     }
 
     /** The picker observes loading, errors and member snapshots, and each destination row exports its selection. */
-    @Test
-    fun pickerObservesLoadingErrorsAndSelectionAccessibility() {
+    @Test fun pickerObservesLoadingErrorsAndSelectionAccessibility() {
         val source = forwardPickerSource().readText()
         val content = source.functionBody("ForwardMessagePickerContent")
         val targetList = source.functionBody("ForwardTargetList")
-
         assertTrue("rememberShareChatPickerDataSource(" in content)
         assertTrue("dataSource.isLoading" in content)
         assertTrue("dataSource.error" in content)
@@ -89,14 +72,10 @@ class ForwardMessageSheetCoverageTest {
     }
 
     /** Every picker of chats draws the chat list's own row, never a person row. */
-    @Test
-    fun everyChatPickerDrawsTheChatListRow() {
+    @Test fun everyChatPickerDrawsTheChatListRow() {
         val sheet = sourceFile("ui/common/WhiteNoiseEntityPickerSheet.kt").readText()
         assertTrue("picker sheets draw chat items with the chat list row", "ChatPickerRow(" in sheet)
-        listOf(
-            "ui/share/ShareChatPickerFullScreen.kt",
-            "ui/profile/ProfileSheetGroupPickers.kt",
-        ).forEach { path ->
+        listOf("ui/share/ShareChatPickerFullScreen.kt", "ui/profile/ProfileSheetGroupPickers.kt").forEach { path ->
             val source = sourceFile(path).readText()
             assertTrue("$path must draw chats with ChatPickerRow", "ChatPickerRow(" in source)
             assertFalse("$path must not draw chats as person rows", "PersonRow(" in source)
@@ -137,18 +116,15 @@ class ForwardMessageSheetCoverageTest {
     }
 
     /** Account and chat identifiers must never enter the plain saved-state Bundle. */
-    @Test
-    fun forwardPickerStateStaysOutOfTheSavedStateBundle() {
+    @Test fun forwardPickerStateStaysOutOfTheSavedStateBundle() {
         assertFalse("rememberSaveable" in forwardPickerSource().readText())
         val sheet = messageActionsSource().readText().functionBody("ForwardMessageSheet")
         assertFalse("rememberSaveable" in sheet)
     }
 
     /** Forward rows resolve titles and avatars through the originating owner, including private nicknames. */
-    @Test
-    fun forwardingTitlesUseTheDestinationOwnersNameResolution() {
+    @Test fun forwardingTitlesUseTheDestinationOwnersNameResolution() {
         val body = forwardPickerSource().readText().functionBody("ForwardTargetList")
-
         assertTrue("ownerAccountRef = ownerAccountRef" in body && "ownerAccountIdHex = ownerAccountIdHex" in body)
         val picker = forwardPickerSource().readText()
         assertTrue("val titleOwner = destination.selectedAccountRef" in picker)

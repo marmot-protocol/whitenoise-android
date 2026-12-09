@@ -15,8 +15,6 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -25,6 +23,10 @@ import dev.ipf.whitenoise.android.state.clearMediaDiskCaches
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaPng
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -40,7 +42,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -58,18 +59,12 @@ class MediaDisplayThumbnailPersistenceTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
-    /** Keeps MDK's idle retention feed readable while using the real host cache and bubble. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
     }
 
-    /** Releases this fixture's transfers and private cached bytes. */
     @After
     fun tearDown() = fixture.close()
 
@@ -130,7 +125,7 @@ class MediaDisplayThumbnailPersistenceTest {
     /** A cache-only wipe during a native original read must restart the current loader. */
     @Test
     fun clearDuringAnOriginalLoadCannotLeaveTheBubbleBlank() {
-        enableAutomaticImages()
+        fixture.enableAutomaticImages()
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
@@ -148,11 +143,7 @@ class MediaDisplayThumbnailPersistenceTest {
         fixture.retainNatively(0, imageBytes())
         fixture.nativeAssetDeclaredBytes = Long.MAX_VALUE.toULong()
         var loadState: ImageLoadState? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                loadState = ObserveLoad()
-            }
-        }
+        composeRule.setThemed { loadState = ObserveLoad() }
         composeRule.runOnIdle { checkNotNull(loadState).decodeRequest.onSizeChanged(IntSize(128, 128)) }
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
@@ -286,7 +277,6 @@ class MediaDisplayThumbnailPersistenceTest {
         private val current = ThreadLocal<Job?>()
         private val mainJobs = ConcurrentHashMap.newKeySet<Job>()
 
-        /** Remembers jobs executing on Main before their IO children run the fake binding. */
         override fun updateThreadContext(context: CoroutineContext): Job? {
             val previous = current.get()
             val job = context[Job]
@@ -295,7 +285,6 @@ class MediaDisplayThumbnailPersistenceTest {
             return previous
         }
 
-        /** Restores the prior coroutine when a dispatcher leaves this thread. */
         override fun restoreThreadContext(
             context: CoroutineContext,
             oldState: Job?,
@@ -357,23 +346,6 @@ class MediaDisplayThumbnailPersistenceTest {
         }
     }
 
-    /** Makes the synthetic acquisition policy eligible without broadcasting a device network change. */
-    private fun enableAutomaticImages() {
-        fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
-        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
-        assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
-    }
-
     /** Supplies a valid small native body for the clear-during-load regression. */
-    private fun imageBytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        return try {
-            ByteArrayOutputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                output.toByteArray()
-            }
-        } finally {
-            bitmap.recycle()
-        }
-    }
+    private fun imageBytes() = msgMediaPng(verifyDecodes = false)
 }

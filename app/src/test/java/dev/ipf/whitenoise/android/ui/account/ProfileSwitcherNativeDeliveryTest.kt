@@ -10,11 +10,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -24,7 +24,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Actual rendered sheet callbacks cross a held native local-row boundary, never an assigned fake active profile. */
@@ -33,28 +32,20 @@ import java.util.concurrent.atomic.AtomicInteger
 class ProfileSwitcherNativeDeliveryTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Repeated target selects once and dismisses only after native activation. */
     @Test fun repeatedTargetSelectsOnceAndDismissesOnlyAfterNativeActivation() = heldSelection(Mode.Activate)
 
-    /** Close during native read rejects late activation and navigation. */
     @Test fun closeDuringNativeReadRejectsLateActivationAndNavigation() = heldSelection(Mode.Close)
 
-    /** Wipe during native read rejects late activation and navigation. */
     @Test fun wipeDuringNativeReadRejectsLateActivationAndNavigation() = heldSelection(Mode.Wipe)
 
-    /** Sign out during native read rejects late activation and navigation. */
     @Test fun signOutDuringNativeReadRejectsLateActivationAndNavigation() = heldSelection(Mode.SignOut)
 
-    /** Disposed sheet rejects late activation and navigation. */
     @Test fun disposedSheetRejectsLateActivationAndNavigation() = heldSelection(Mode.Dispose)
 
-    /** Removal during native read rejects late activation and navigation. */
     @Test fun removalDuringNativeReadRejectsLateActivationAndNavigation() = heldSelection(Mode.Remove)
 
-    /** Callback only recomposition uses current completion. */
     @Test fun callbackOnlyRecompositionUsesCurrentCompletion() = heldSelection(Mode.Callback)
 
-    /** Newer row selection supersedes held native target. */
     @Test fun newerRowSelectionSupersedesHeldNativeTarget() = heldSelection(Mode.Supersede)
 
     /** Holds the synchronous FFI read on native IO, then waits for the production request's terminal fence. */
@@ -71,7 +62,7 @@ class ProfileSwitcherNativeDeliveryTest {
                 onPresentedChatList = { label ->
                     if (label == B.label) {
                         reads.incrementAndGet()
-                        check(release.await(10, TimeUnit.SECONDS))
+                        release.await()
                     }
                     emptyList()
                 },
@@ -84,24 +75,22 @@ class ProfileSwitcherNativeDeliveryTest {
             var dismissals = 0
             var oldCompletions = 0
             var newCompletions = 0
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    if (visible) {
-                        AccountSelectorSheet(
-                            app,
-                            onDismiss = {
-                                dismissals++
-                                visible = false
+            composeRule.setUiOtherContent {
+                if (visible) {
+                    AccountSelectorSheet(
+                        app,
+                        onDismiss = {
+                            dismissals++
+                            visible = false
+                        },
+                        onAddAccount = {},
+                        onAccountSwitched =
+                            if (latestCallback) {
+                                { newCompletions++ }
+                            } else {
+                                { oldCompletions++ }
                             },
-                            onAddAccount = {},
-                            onAccountSwitched =
-                                if (latestCallback) {
-                                    { newCompletions++ }
-                                } else {
-                                    { oldCompletions++ }
-                                },
-                        )
-                    }
+                    )
                 }
             }
             composeRule.onNodeWithTag("profile_switcher.profile.b").performClick()
@@ -163,8 +152,8 @@ class ProfileSwitcherNativeDeliveryTest {
     private enum class Mode { Activate, Close, Wipe, SignOut, Dispose, Remove, Callback, Supersede }
 
     private companion object {
-        val A = AccountSummaryFfi("a", "aa".repeat(32), true, false, false, true, false)
-        val B = AccountSummaryFfi("b", "bb".repeat(32), true, false, false, true, false)
-        val C = AccountSummaryFfi("c", "cc".repeat(32), true, false, false, true, false)
+        val A = UiOtherFixtures.account("a", "aa".repeat(32))
+        val B = UiOtherFixtures.account("b", "bb".repeat(32))
+        val C = UiOtherFixtures.account("c", "cc".repeat(32))
     }
 }

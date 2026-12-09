@@ -32,7 +32,6 @@ class StickerPickerRetryTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    /** Try again rereads the installed packs and replaces the failure with the pack. */
     @Test
     fun tryAgainRereadsTheInstalledPacks() {
         var readable = false
