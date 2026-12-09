@@ -5,12 +5,12 @@ import android.os.Process
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.EmojiUploadCache
@@ -281,7 +281,7 @@ class TaggedEmojiRestartDeviceTest {
         account: String,
         group: String,
         id: String,
-    ): List<AppMessageRecordFfi> =
+    ): List<TimelineMessageRecordFfi> =
         withTimeout(30_000L) {
             val query = TimelineMessageQueryFfi.page(group, null, null, null, null, null, 30u)
             var messages = marmot.timelineMessages(account, query).messages
