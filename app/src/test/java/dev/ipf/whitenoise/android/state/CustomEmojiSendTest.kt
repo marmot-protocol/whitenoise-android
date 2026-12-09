@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -9,8 +11,6 @@ import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
@@ -31,6 +31,8 @@ import java.io.File
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
+
+private const val TOKEN = "custom-emoji-send-token"
 
 private val RED_PNG =
     java.util.Base64.getDecoder().decode(
@@ -63,12 +65,11 @@ class CustomEmojiSendTest {
             thumbhash = null,
         )
 
-    private val sent =
-        SendSummaryFfi(1u, listOf("event"), SendAcceptDispositionFfi.PUBLISHED, SendMaintenanceDispositionFfi.READY)
+    private val sent = pendingLocalSend(listOf("event"))
 
     /**
      * A recording native boundary that uploads each image to `https://blob/<fileName>`. [publish]
-     * decides what `sendTaggedMedia` does for the n-th call (starting at 1).
+     * decides what `submitTaggedMedia` does for the n-th call (starting at 1).
      */
     private fun recordingEngine(
         calls: MutableList<Pair<String, List<Any?>>>,
@@ -85,7 +86,12 @@ class CustomEmojiSendTest {
                         },
                         null,
                     )
-                "sendTaggedMedia", "reactWithMedia" -> publish(++publishes)
+                "submitTaggedMedia" -> {
+                    val id = publish(++publishes).messageIds.single()
+                    LocalSendAcceptanceFfi(args[5] as String, id)
+                }
+                "reactWithMedia" -> publish(++publishes)
+                "localSendStatus" -> null
                 else -> error(method)
             }
         }
@@ -108,10 +114,11 @@ class CustomEmojiSendTest {
                 "hi :party:",
                 listOf(artwork("party")),
                 EmojiUploadCache(),
+                clientToken = TOKEN,
                 currentEpoch = { 7uL },
                 replyTarget = "parent",
             )
-            val sent = calls.single { it.first == "sendTaggedMedia" }.second
+            val sent = calls.single { it.first == "submitTaggedMedia" }.second
             assertEquals(
                 listOf(
                     listOf("emoji", "party", "https://blob/party.png"),
@@ -141,7 +148,7 @@ class CustomEmojiSendTest {
             assertEquals(":party:", sent[3])
             assertEquals(listOf(listOf("emoji", "party", "https://blob/party.png")), sent[4])
             assertEquals(listOf(reference("https://blob/party.png")), sent[5])
-            assertTrue(calls.none { it.first == "sendTaggedMedia" })
+            assertTrue(calls.none { it.first == "submitTaggedMedia" })
         }
 
     /** Reply reference rows count toward the native limit before any image upload begins. */
@@ -157,6 +164,7 @@ class CustomEmojiSendTest {
                         "reply",
                         List(Nip30Emoji.MAX_TAGS - 1) { artwork("code$it") },
                         EmojiUploadCache(),
+                        clientToken = TOKEN,
                         currentEpoch = { 7uL },
                         replyTarget = "parent",
                     )
@@ -171,7 +179,7 @@ class CustomEmojiSendTest {
         cache: EmojiUploadCache = EmojiUploadCache(),
         epoch: ULong = 7uL,
         ensureCurrent: () -> Unit = {},
-    ) = sendTextWithCustomEmoji("a", "g", "hi :party:", artwork, cache, { epoch }, ensureCurrent)
+    ) = sendTextWithCustomEmoji("a", "g", "hi :party:", artwork, cache, TOKEN, { epoch }, ensureCurrent)
 
     /** Only the user's real, supported, bounded, sendable image files are returned, in the order asked. */
     @Test
@@ -260,12 +268,13 @@ class CustomEmojiSendTest {
             val calls = mutableListOf<Pair<String, List<Any?>>>()
             val result = recordingEngine(calls).send(listOf(artwork("party"), artwork("wave")))
             assertEquals(sent, result)
-            assertEquals(listOf("uploadMedia", "sendTaggedMedia"), calls.map { it.first })
+            assertEquals(listOf("uploadMedia", "submitTaggedMedia"), calls.map { it.first })
             val upload = calls[0].second[2] as MediaUploadRequestFfi
             assertFalse(upload.send)
             assertEquals(listOf("party.png", "wave.png"), upload.attachments.map { it.fileName })
             val tagged = calls[1].second
             assertEquals("hi :party:", tagged[3])
+            assertEquals(TOKEN, tagged[5])
             assertEquals(
                 listOf(
                     listOf("emoji", "party", "https://blob/party.png"),
@@ -274,6 +283,32 @@ class CustomEmojiSendTest {
                 tagged[4],
             )
             assertEquals(2, (tagged[2] as List<*>).size)
+        }
+
+    /** A retried admission with native ownership skips both a fresh upload and a second send. */
+    @Test
+    fun retryRecoversNativeOwnershipBeforeUploading() =
+        runTest {
+            val calls = mutableListOf<String>()
+            val engine =
+                nativeBoundary { method, args ->
+                    calls += method
+                    check(method == "localSendStatus")
+                    assertEquals(TOKEN, args[2])
+                    LocalSendStatusFfi.Queued("event")
+                }
+            val result =
+                engine.sendTextWithCustomEmoji(
+                    "a",
+                    "g",
+                    "hi :party:",
+                    listOf(artwork("party")),
+                    EmojiUploadCache(),
+                    TOKEN,
+                    probeExistingAdmission = true,
+                )
+            assertEquals(pendingLocalSend(), result)
+            assertEquals(listOf("localSendStatus"), calls)
         }
 
     /** Two shortcodes for one image send one attachment and one tag each. */
@@ -323,12 +358,14 @@ class CustomEmojiSendTest {
             val recovered = recordingEngine(calls) { n -> if (n == 1) throw stale else sent }
             assertEquals(sent, recovered.send(listOf(artwork("party"))))
             assertEquals(2, calls.count { it.first == "uploadMedia" })
+            assertEquals(listOf(TOKEN, TOKEN), calls.filter { it.first == "submitTaggedMedia" }.map { it.second[5] })
+
             val failing = mutableListOf<Pair<String, List<Any?>>>()
             val rejection = staleEpochRejection()
             val engine = recordingEngine(failing) { throw rejection }
             val failure = runCatching { engine.send(listOf(artwork("party"))) }.exceptionOrNull()
             assertTrue(failure is EmojiChatChangedException)
-            assertEquals(2, failing.count { it.first == "sendTaggedMedia" })
+            assertEquals(2, failing.count { it.first == "submitTaggedMedia" })
         }
 
     /**
@@ -353,9 +390,9 @@ class CustomEmojiSendTest {
                                 uploaded(request)
                             }
                         }
-                        "sendTaggedMedia" -> {
+                        "submitTaggedMedia" -> {
                             sends += args[1] as String
-                            sent
+                            LocalSendAcceptanceFfi(args[5] as String, "event")
                         }
                         else -> error(method)
                     }
@@ -368,7 +405,8 @@ class CustomEmojiSendTest {
             suspend fun sendIn(
                 group: String,
                 emoji: List<LocalEmojiArtwork>,
-            ) = engine.sendTextWithCustomEmoji("a", group, "hi", emoji, cache, { 7uL })
+            ) = engine.sendTextWithCustomEmoji("a", group, "hi", emoji, cache, TOKEN, { 7uL })
+
             sendIn("chat-a", listOf(x))
             val inFlight = async { sendIn("chat-a", listOf(x, y)) }
             runCurrent()
@@ -402,7 +440,7 @@ class CustomEmojiSendTest {
             engine.send(first, cache)
             val next = listOf(first.first(), artwork("fresh", byteArrayOf(99, 99)))
             assertEquals(sent, engine.send(next, cache))
-            assertEquals(2, calls.count { it.first == "sendTaggedMedia" })
+            assertEquals(2, calls.count { it.first == "submitTaggedMedia" })
             assertEquals(2, calls.count { it.first == "uploadMedia" })
         }
 
@@ -425,7 +463,7 @@ class CustomEmojiSendTest {
             val failure = runCatching { engine.send(listOf(artwork("party"))) }.exceptionOrNull()
             assertFalse(failure is EmojiChatChangedException)
             assertEquals(1, calls.count { it.first == "uploadMedia" })
-            assertEquals(1, calls.count { it.first == "sendTaggedMedia" })
+            assertEquals(1, calls.count { it.first == "submitTaggedMedia" })
         }
 
     /** Each failure kind has its own notice: over the limit and a changed chat are not the generic failure. */

@@ -2270,7 +2270,7 @@ class ConversationController(
                 elapsedMs = 0L,
                 result = PerformanceResult.PENDING,
             )
-            val summary = publishTextWithRetry(replyTarget, account, text, retryTrace, tempId, key)
+            val summary = publishTextWithRetry(replyTarget, account, text, retryTrace, tempId, key, retrying = true)
             completeDurableAcceptance(key)
             if (discardedDuringRetry.remove(key)) {
                 // User discarded mid-flight; drop the result entirely.

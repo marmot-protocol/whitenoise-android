@@ -250,13 +250,12 @@ private suspend fun MarmotInterface.attemptEmojiSend(
 }
 
 /**
- * Sends [text] as a chat message carrying the images of the emoji it uses: upload-only first, then
- * one tagged media send whose caption is the text. Limits are checked before any upload. An upload
+ * Durably admits [text] and its emoji artwork as one tagged media message under [clientToken].
+ * A retry checks native ownership before uploading. Limits are checked before any upload. An upload
  * failure is an [EmojiUploadFailure] (nothing published). A reference MDK rejects is re-uploaded
  * once, then reported as [EmojiChatChangedException]. [ensureCurrent] runs after the upload and
  * throws when the account, chat or send was cancelled meanwhile, and runs again inside [publishLock].
- * A failure of the send itself
- * propagates unchanged, because the event may have reached a relay.
+ * If the admission response is interrupted, native status resolves any recorded acceptance.
  */
 @Suppress("LongParameterList")
 internal suspend fun MarmotInterface.sendTextWithCustomEmoji(
@@ -265,12 +264,18 @@ internal suspend fun MarmotInterface.sendTextWithCustomEmoji(
     text: String,
     artwork: List<LocalEmojiArtwork>,
     cache: EmojiUploadCache,
+    clientToken: String,
     currentEpoch: suspend () -> ULong = { groupMlsState(account, group).epoch },
     ensureCurrent: suspend () -> Unit = {},
     publishLock: EmojiPublishLock = { it() },
     replyTarget: String? = null,
-): SendSummaryFfi =
-    sendCustomEmojiArtwork(
+    probeExistingAdmission: Boolean = false,
+): SendSummaryFfi {
+    if (probeExistingAdmission) {
+        ensureCurrent()
+        recoveredLocalSend(account, group, clientToken)?.let { return it }
+    }
+    return sendCustomEmojiArtwork(
         account,
         group,
         artwork,
@@ -279,7 +284,12 @@ internal suspend fun MarmotInterface.sendTextWithCustomEmoji(
         ensureCurrent,
         publishLock,
         extraTags = replyTarget?.let { listOf(listOf("e", it), listOf("q", it)) }.orEmpty(),
-    ) { attachments, tags -> sendTaggedMedia(account, group, attachments, text, tags) }
+    ) { attachments, tags ->
+        admitLocalSend(account, group, clientToken, probeExistingAdmission = false) {
+            submitTaggedMedia(account, group, attachments, text, tags, clientToken)
+        }
+    }
+}
 
 /** Carries one reaction's original artwork and emoji tag through MDK's kind-7 media reaction API. */
 @Suppress("LongParameterList")

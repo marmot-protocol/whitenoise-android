@@ -315,9 +315,11 @@ private suspend fun ConversationController.publishComposerTextOnce(
                         text,
                         emojiArtwork,
                         appState.emojiUploads,
+                        clientToken = clientToken,
                         ensureCurrent = ensureCurrent,
                         publishLock = commitPublishLock(account, optimisticKey, controllerContext, uploadJob),
                         replyTarget = replyTarget,
+                        probeExistingAdmission = probeExistingAdmission,
                     )
                 }
         }
@@ -341,6 +343,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
     trace: PerformanceTrace?,
     clientToken: String,
     optimisticKey: String,
+    retrying: Boolean = false,
 ): dev.ipf.marmotkit.SendSummaryFfi =
     appState.withConversationTextSendOrder(account, group.groupIdHex) {
         // Artwork uploads run outside the commit lock, and only an upload-stage failure is retried.
@@ -391,7 +394,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
                                 replyTarget,
                                 trimmed,
                                 clientToken,
-                                attempt > 1,
+                                retrying || attempt > 1,
                                 emojiArtwork,
                                 optimisticKey,
                             )
