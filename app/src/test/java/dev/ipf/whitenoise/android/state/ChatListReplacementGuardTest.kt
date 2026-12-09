@@ -13,11 +13,7 @@ import org.junit.Test
 
 class ChatListReplacementGuardTest {
     private val pinnedDm =
-        chatRow("pinned-dm").copy(
-            pinned = true,
-            pinnedPosition = 0u,
-            conversationKind = ChatConversationKindFfi.DIRECT,
-        )
+        chatRow("pinned-dm").copy(pinned = true, pinnedPosition = 0u, conversationKind = ChatConversationKindFfi.DIRECT)
     private val group = chatRow("active-group").copy(activitySortAt = 90uL)
     private val tail = chatRow("tail").copy(activitySortAt = 20uL)
 
@@ -25,7 +21,6 @@ class ChatListReplacementGuardTest {
     fun completeTopReplacementChecksMissingPinnedDmAndGroup() {
         val incoming = listOf(presentedRow(tail.groupIdHex))
         val candidates = missingActiveTopChatRows(listOf(pinnedDm, group), incoming, topWindow(incoming))
-
         assertEquals(listOf("pinned-dm", "active-group"), candidates.map { it.groupIdHex })
     }
 
@@ -34,12 +29,7 @@ class ChatListReplacementGuardTest {
         val older = chatRow("older-group").copy(activitySortAt = 10uL)
         val incoming = listOf(presentedRow(tail.groupIdHex).copy(row = tail))
         val candidates =
-            missingActiveTopChatRows(
-                listOf(pinnedDm, group, older),
-                incoming,
-                topWindow(incoming, hasMoreAfter = true),
-            )
-
+            missingActiveTopChatRows(listOf(pinnedDm, group, older), incoming, topWindow(incoming, hasMoreAfter = true))
         assertEquals(listOf("pinned-dm", "active-group"), candidates.map { it.groupIdHex })
         assertFalse(topWindow(incoming, hasMoreAfter = true).shouldContain(older))
     }
@@ -48,7 +38,6 @@ class ChatListReplacementGuardTest {
     fun pendingConfirmationDoesNotOverrideMdkActivityOrder() {
         val olderInvitation = chatRow("older-invitation").copy(activitySortAt = 10uL, pendingConfirmation = true)
         val incoming = listOf(presentedRow(tail.groupIdHex).copy(row = tail))
-
         assertFalse(topWindow(incoming, hasMoreAfter = true).shouldContain(olderInvitation))
         // A blocked pending invitation is hidden by MDK's page query but the keyed row
         // lookup still returns it, so it cannot be treated as a missing active chat.
@@ -60,7 +49,6 @@ class ChatListReplacementGuardTest {
         val last = chatRow("bb").copy(activitySortAt = 20uL)
         val incoming = listOf(presentedRow(last.groupIdHex).copy(row = last))
         val window = topWindow(incoming, hasMoreAfter = true)
-
         assertTrue(window.shouldContain(chatRow("aa").copy(activitySortAt = 20uL)))
         assertFalse(window.shouldContain(chatRow("cc").copy(activitySortAt = 20uL)))
     }
@@ -69,7 +57,6 @@ class ChatListReplacementGuardTest {
     fun shiftedWindowDoesNotTreatNormalPagingAsChatLoss() {
         val incoming = listOf(presentedRow(tail.groupIdHex))
         val shifted = topWindow(incoming, hasMoreBefore = true)
-
         assertTrue(missingActiveTopChatRows(listOf(pinnedDm, group), incoming, shifted).isEmpty())
     }
 
@@ -82,7 +69,6 @@ class ChatListReplacementGuardTest {
         val evicted = chatRow("evicted").copy(activitySortAt = 10uL)
         val incoming = listOf(presentedRow(tail.groupIdHex).copy(row = tail))
         val full = topWindow(incoming, hasMoreAfter = true)
-
         assertTrue(evicted.evictedFrom(full))
         assertFalse("a row ranking ahead of the tail left for another reason", group.evictedFrom(full))
         assertFalse("a complete window holds every active row", evicted.evictedFrom(topWindow(incoming)))
@@ -103,7 +89,6 @@ class ChatListReplacementGuardTest {
         val older = chatRow("older").copy(activitySortAt = 10uL)
         val incoming = listOf(first, last).map { presentedRow(it.groupIdHex).copy(row = it) }
         val middle = topWindow(incoming, hasMoreBefore = true, hasMoreAfter = true)
-
         assertTrue("a newer row scrolled off the head", newer.evictedFrom(middle))
         assertTrue("a pinned row scrolled off the head", pinnedDm.evictedFrom(middle))
         assertTrue("an older row pushed past the tail", older.evictedFrom(middle))
@@ -112,7 +97,6 @@ class ChatListReplacementGuardTest {
         assertFalse("tie inside the span", chatRow("a").copy(activitySortAt = 40uL).evictedFrom(middle))
         assertTrue("tie past the tail", chatRow("z").copy(activitySortAt = 40uL).evictedFrom(middle))
         assertFalse("an archived row is a real removal", newer.copy(archived = true).evictedFrom(middle))
-
         val throughTail = middle.copy(hasMoreAfter = false)
         assertTrue("the head side still evicts", newer.evictedFrom(throughTail))
         assertFalse("a window holding the true tail holds every older row", older.evictedFrom(throughTail))
@@ -147,7 +131,6 @@ class ChatListReplacementGuardTest {
                 anchor = ChatListAnchorOutcomeFfi.Retained(tail.groupIdHex, 0u),
             )
         val older = chatRow("older-group").copy(activitySortAt = 10uL)
-
         assertEquals(
             listOf(pinnedDm.groupIdHex, group.groupIdHex),
             missingActiveTopChatRows(listOf(pinnedDm, group, older), incoming, window).map { it.groupIdHex },

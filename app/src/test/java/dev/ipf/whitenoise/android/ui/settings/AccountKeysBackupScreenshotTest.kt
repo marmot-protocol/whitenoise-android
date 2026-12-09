@@ -2,8 +2,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -19,11 +17,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -33,39 +29,31 @@ import dev.ipf.whitenoise.android.state.WipeFailureItem
 import dev.ipf.whitenoise.android.state.WipeReport
 import dev.ipf.whitenoise.android.state.WipeStage
 import dev.ipf.whitenoise.android.state.WipeStageReport
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
 
 /** Synthetic-only real-screen captures for the retained backup and raw-share actions. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class AccountKeysBackupScreenshotTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** The temporary encrypted result uses the common light dialog surface. */
-    @Test
-    fun encryptedBackupLight() = capture("profile_keys_backup_light", Stage.Preview)
+    @Test fun encryptedBackupLight() = capture("profile_keys_backup_light", Stage.Preview)
 
     /** Native-result text is legible on the dark dialog surface. */
-    @Test
-    fun encryptedBackupDark() = capture("profile_keys_backup_dark", Stage.Preview, dark = true)
+    @Test fun encryptedBackupDark() = capture("profile_keys_backup_dark", Stage.Preview, dark = true)
 
     /** AMOLED keeps the shared outline and backup actions. */
-    @Test
-    fun encryptedBackupAmoled() = capture("profile_keys_backup_amoled", Stage.Preview, dark = true, amoled = true)
+    @Test fun encryptedBackupAmoled() = capture("profile_keys_backup_amoled", Stage.Preview, dark = true, amoled = true)
 
     /** At large RTL scale the backup body scrolls and Copy, Export and Hide remain reachable. */
-    @Test
-    fun encryptedBackupLargeRtl() =
+    @Test fun encryptedBackupLargeRtl() =
         capture(
             "profile_keys_backup_large_rtl",
             Stage.Preview,
@@ -74,12 +62,10 @@ class AccountKeysBackupScreenshotTest {
         )
 
     /** The consequence dialog keeps Share alongside the original explicit raw file export. */
-    @Test
-    fun rawShareConfirmationLight() = capture("profile_keys_raw_share_light", Stage.Raw)
+    @Test fun rawShareConfirmationLight() = capture("profile_keys_raw_share_light", Stage.Raw)
 
     /** Raw actions wrap under translated or enlarged text without hiding Cancel. */
-    @Test
-    fun rawShareConfirmationLargeRtl() =
+    @Test fun rawShareConfirmationLargeRtl() =
         capture(
             "profile_keys_raw_share_large_rtl",
             Stage.Raw,
@@ -88,12 +74,10 @@ class AccountKeysBackupScreenshotTest {
         )
 
     /** Both encrypted destinations require matching passphrase inputs in the existing focused dialog. */
-    @Test
-    fun encryptedDestinationChoicesLight() = capture("profile_keys_backup_choices_light", Stage.Password)
+    @Test fun encryptedDestinationChoicesLight() = capture("profile_keys_backup_choices_light", Stage.Password)
 
     /** Large secure inputs and both destination choices fit in an RTL viewport. */
-    @Test
-    fun encryptedDestinationChoicesLargeRtl() =
+    @Test fun encryptedDestinationChoicesLargeRtl() =
         capture(
             "profile_keys_backup_choices_large_rtl",
             Stage.Password,
@@ -102,16 +86,13 @@ class AccountKeysBackupScreenshotTest {
         )
 
     /** The session sheet uses a logout glyph and retains its labelled action. */
-    @Test
-    fun signOutActionsLight() = capture("profile_keys_signout_actions_light", Stage.SignOut)
+    @Test fun signOutActionsLight() = capture("profile_keys_signout_actions_light", Stage.SignOut)
 
     /** The wipe sheet retains all review text and its destructive action. */
-    @Test
-    fun wipeSheetLight() = capture("profile_keys_wipe_sheet_light", Stage.WipeSheet)
+    @Test fun wipeSheetLight() = capture("profile_keys_wipe_sheet_light", Stage.WipeSheet)
 
     /** At 200% RTL the real sheet scrolls to its displayed action. */
-    @Test
-    fun wipeSheetLargeRtl() =
+    @Test fun wipeSheetLargeRtl() =
         capture(
             "profile_keys_wipe_sheet_large_rtl",
             Stage.WipeSheet,
@@ -121,54 +102,46 @@ class AccountKeysBackupScreenshotTest {
         )
 
     /** Feedback dismissal and post-wipe dismissal carry matching close/acknowledgment glyphs. */
-    @Test
-    fun feedbackActionsLight() = captureFeedback(largeRtl = false, outcome = false)
+    @Test fun feedbackActionsLight() = captureFeedback(largeRtl = false, outcome = false)
 
-    @Test
-    fun feedbackActionsLargeRtl() = captureFeedback(largeRtl = true, outcome = false)
+    @Test fun feedbackActionsLargeRtl() = captureFeedback(largeRtl = true, outcome = false)
 
-    @Test
-    fun wipeOutcomeActionsLight() = captureFeedback(largeRtl = false, outcome = true)
+    @Test fun wipeOutcomeActionsLight() = captureFeedback(largeRtl = false, outcome = true)
 
-    @Test
-    fun wipeOutcomeActionsLargeRtl() = captureFeedback(largeRtl = true, outcome = true)
+    @Test fun wipeOutcomeActionsLargeRtl() = captureFeedback(largeRtl = true, outcome = true)
 
     private fun captureFeedback(
         largeRtl: Boolean,
         outcome: Boolean,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
-                    if (outcome) {
-                        val retained = stringResource(R.string.wipe_media_ownership_unknown)
-                        WipeOutcomeSheet(
-                            report =
-                                WipeReport(
-                                    listOf(
-                                        WipeStageReport(
-                                            WipeStage.WipingLocalData,
-                                            null,
-                                            listOf(WipeFailureItem(null, retained)),
-                                        ),
+            ShotsTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                if (outcome) {
+                    val retained = stringResource(R.string.wipe_media_ownership_unknown)
+                    WipeOutcomeSheet(
+                        report =
+                            WipeReport(
+                                listOf(
+                                    WipeStageReport(
+                                        WipeStage.WipingLocalData,
+                                        null,
+                                        listOf(WipeFailureItem(null, retained)),
                                     ),
                                 ),
-                            onDismiss = {},
-                        )
-                    } else {
-                        ProfileKeyFeedbackDialogs(
-                            nativeExportError = null,
-                            shareErrorDialog = false,
-                            saveErrorDialog = true,
-                            expiredExportDialog = false,
-                            onNativeErrorDismiss = {},
-                            onShareErrorDismiss = {},
-                            onSaveErrorDismiss = {},
-                            onExpiryDismiss = {},
-                        )
-                    }
+                            ),
+                        onDismiss = {},
+                    )
+                } else {
+                    ProfileKeyFeedbackDialogs(
+                        nativeExportError = null,
+                        shareErrorDialog = false,
+                        saveErrorDialog = true,
+                        expiredExportDialog = false,
+                        onNativeErrorDismiss = {},
+                        onShareErrorDismiss = {},
+                        onSaveErrorDismiss = {},
+                        onExpiryDismiss = {},
+                    )
                 }
             }
         }
@@ -187,16 +160,12 @@ class AccountKeysBackupScreenshotTest {
     ) {
         val appState = fixtureState()
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    AccountKeysScreen(
-                        appState = appState,
-                        onBack = {},
-                        rawExportAuthenticator = RawKeyExportAuthentication { authenticated -> authenticated() },
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                AccountKeysScreen(
+                    appState = appState,
+                    onBack = {},
+                    rawExportAuthenticator = RawKeyExportAuthentication { authenticated -> authenticated() },
+                )
             }
         }
         if (stage == Stage.SignOut || stage == Stage.WipeSheet) {
@@ -231,7 +200,6 @@ class AccountKeysBackupScreenshotTest {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Uses displayed controls through the scrollable sheet; keeping the destructive review action reachable. */
     private fun openSessionStage(stage: Stage) {
         val tag = if (stage == Stage.SignOut) "profile_keys.sign_out" else WIPE_ACTION_TAG
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(tag))
@@ -270,17 +238,7 @@ class AccountKeysBackupScreenshotTest {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "backup-screenshot",
-                        accountIdHex = "a".repeat(64),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account("backup-screenshot", "a".repeat(64))),
             activeAccountRef = "backup-screenshot",
             initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native),
         )

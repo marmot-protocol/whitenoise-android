@@ -8,116 +8,61 @@ import org.junit.Test
 import java.io.File
 
 class ConversationExitCoordinatorTest {
+    private val events = mutableListOf<String>()
+    private val coordinator = ConversationExitCoordinator()
+
+    private fun requestExit(
+        imeIsOpen: Boolean,
+        hide: String = "hide-ime",
+        suffix: String = "",
+    ) = coordinator.requestExit(
+        imeIsOpen = imeIsOpen,
+        hideIme = { events += hide + suffix },
+        clearComposerFocus = { events += "clear-focus$suffix" },
+        navigate = { events += "navigate$suffix" },
+    )
+
     @Test
     fun imeVisibleExitWaitsForInsetReleaseBeforeClearingFocusAndNavigating() {
-        val events = mutableListOf<String>()
-        val coordinator = ConversationExitCoordinator()
-
-        coordinator.requestExit(
-            imeIsOpen = true,
-            hideIme = { events += "hide-ime" },
-            clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
-        )
-
+        requestExit(imeIsOpen = true)
         assertEquals(listOf("hide-ime"), events)
         assertTrue(coordinator.awaitingImeDismiss)
-
         coordinator.onImeVisibilityChanged(
             imeIsOpen = false,
             clearComposerFocus = { events += "clear-focus" },
             navigate = { events += "navigate" },
         )
-
         assertEquals(listOf("hide-ime", "clear-focus", "navigate"), events)
         assertFalse(coordinator.awaitingImeDismiss)
     }
 
     @Test
     fun repeatedExitWithClosedImeRecoversWhenObserverMissesDismissEdge() {
-        val events = mutableListOf<String>()
-        val coordinator = ConversationExitCoordinator()
-
-        coordinator.requestExit(
-            imeIsOpen = true,
-            hideIme = { events += "hide-ime" },
-            clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
-        )
-        coordinator.requestExit(
-            imeIsOpen = false,
-            hideIme = { events += "hide-ime-retry" },
-            clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
-        )
-
-        assertEquals(
-            listOf("hide-ime", "hide-ime-retry", "clear-focus", "navigate"),
-            events,
-        )
+        requestExit(imeIsOpen = true)
+        requestExit(imeIsOpen = false, hide = "hide-ime-retry")
+        assertEquals(listOf("hide-ime", "hide-ime-retry", "clear-focus", "navigate"), events)
         assertFalse(coordinator.awaitingImeDismiss)
     }
 
     @Test
     fun rapidRepeatedExitWhileImeIsOpenRetriesHideWithoutNavigating() {
-        val events = mutableListOf<String>()
-        val coordinator = ConversationExitCoordinator()
-
-        coordinator.requestExit(
-            imeIsOpen = true,
-            hideIme = { events += "hide-ime" },
-            clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
-        )
-        coordinator.requestExit(
-            imeIsOpen = true,
-            hideIme = { events += "hide-ime-retry" },
-            clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
-        )
-
+        requestExit(imeIsOpen = true)
+        requestExit(imeIsOpen = true, hide = "hide-ime-retry")
         assertEquals(listOf("hide-ime", "hide-ime-retry"), events)
         assertTrue(coordinator.awaitingImeDismiss)
     }
 
     @Test
     fun closedImeExitStillRequestsHideBeforeClearingFocusAndNavigating() {
-        val events = mutableListOf<String>()
-        val coordinator = ConversationExitCoordinator()
-
-        coordinator.requestExit(
-            imeIsOpen = false,
-            hideIme = { events += "hide-ime" },
-            clearComposerFocus = { events += "clear-focus" },
-            navigate = { events += "navigate" },
-        )
-
+        requestExit(imeIsOpen = false)
         assertEquals(listOf("hide-ime", "clear-focus", "navigate"), events)
     }
 
     @Test
     fun completedExitStartsFreshCycleForSameRetainedCoordinator() {
-        val events = mutableListOf<String>()
-        val coordinator = ConversationExitCoordinator()
-
-        repeat(2) { cycle ->
-            coordinator.requestExit(
-                imeIsOpen = false,
-                hideIme = { events += "hide-ime-$cycle" },
-                clearComposerFocus = { events += "clear-focus-$cycle" },
-                navigate = { events += "navigate-$cycle" },
-            )
-        }
-
+        repeat(2) { cycle -> requestExit(imeIsOpen = false, suffix = "-$cycle") }
         assertEquals(
-            listOf(
-                "hide-ime-0",
-                "clear-focus-0",
-                "navigate-0",
-                "hide-ime-1",
-                "clear-focus-1",
-                "navigate-1",
-            ),
+            listOf("hide-ime-0", "clear-focus-0", "navigate-0", "hide-ime-1", "clear-focus-1", "navigate-1"),
             events,
         )
     }
@@ -125,7 +70,6 @@ class ConversationExitCoordinatorTest {
     @Test
     fun conversationScreenRoutesEveryListExitThroughTheCoordinator() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
-
         assertTrue(screen.contains("val exitConversation ="))
         assertTrue(screen.contains("rememberConversationExitHandler("))
         assertTrue(screen.contains("ConversationTopBar("))

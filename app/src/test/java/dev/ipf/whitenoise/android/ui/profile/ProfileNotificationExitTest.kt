@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverridePreferences
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 
 /** Animated exits retain composition, but their page no longer owns queued Android platform actions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ProfileNotificationExitTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -46,22 +46,20 @@ class ProfileNotificationExitTest {
         val notificationPage = mutableStateOf(true)
         val entry = mutableStateOf(Any())
         val author = "a".repeat(64)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AnimatedContent(notificationPage.value, label = "profile-page") { shown ->
-                    if (shown) {
-                        key(entry.value) {
-                            val capturedEntry = entry.value
-                            ProfileNotificationOverrideRoot(
-                                preferences,
-                                "personal",
-                                author,
-                                "Alice",
-                                ownerIsCurrent = { notificationPage.value && entry.value === capturedEntry },
-                                onBack = { notificationPage.value = false },
-                                ioDispatcher = io,
-                            )
-                        }
+        composeRule.setUiOtherContent {
+            AnimatedContent(notificationPage.value, label = "profile-page") { shown ->
+                if (shown) {
+                    key(entry.value) {
+                        val capturedEntry = entry.value
+                        ProfileNotificationOverrideRoot(
+                            preferences,
+                            "personal",
+                            author,
+                            "Alice",
+                            ownerIsCurrent = { notificationPage.value && entry.value === capturedEntry },
+                            onBack = { notificationPage.value = false },
+                            ioDispatcher = io,
+                        )
                     }
                 }
             }

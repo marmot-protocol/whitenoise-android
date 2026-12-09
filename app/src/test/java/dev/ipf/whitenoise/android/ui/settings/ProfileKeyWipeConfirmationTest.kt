@@ -24,26 +24,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Real-window pixel baselines for the final typed wipe gate.
- * ProfileKeyWipeConfirmationAndroidTest owns platform text input, IME and physical action coverage.
- */
+/** Real-window pixel baselines for the final typed wipe gate. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileKeyWipeConfirmationTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** The final destructive gate keeps its disabled action and Cancel readable. */
-    @Test
-    fun wipeConfirmationLight() = captureWipeConfirmation(largeRtl = false)
+    @Test fun wipeConfirmationLight() = captureWipeConfirmation(largeRtl = false)
 
     /** Icon-bearing confirmation actions remain reachable at 200% RTL text. */
-    @Test
-    fun wipeConfirmationLargeRtl() = captureWipeConfirmation(largeRtl = true)
+    @Test fun wipeConfirmationLargeRtl() = captureWipeConfirmation(largeRtl = true)
 
     /**
      * On a 320 dp window at 200% RTL the shared dialog width leaves too little room for both actions on one row, so

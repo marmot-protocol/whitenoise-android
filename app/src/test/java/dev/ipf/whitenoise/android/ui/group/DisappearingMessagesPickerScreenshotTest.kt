@@ -24,34 +24,26 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-/** The green action colour from the quick-swatch palette, used for the dark baselines. */
 private const val GREEN_ACCENT_ARGB = 0xFF15803DL
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-xhdpi")
-class DisappearingMessagesPickerScreenshotTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+@Config(qualifiers = "en-w360dp-h780dp-xhdpi")
+class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Every preset, Off and Custom fit in one screen without scrolling; this is the baseline for the sheet. */
-    @Test
-    fun everyDurationIsVisibleAtOnce() {
+    @Test fun everyDurationIsVisibleAtOnce() {
         render(currentSecs = 604_800L)
-
         (disappearingGridSecs + 0L).forEach { secs ->
             composeRule.onNodeWithTag(disappearingPresetTag(secs)).assertIsDisplayed()
         }
@@ -61,68 +53,55 @@ class DisappearingMessagesPickerScreenshotTest {
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_picker.png")
     }
 
-    @Test
-    fun darkGreenSheetBaseline() {
+    @Test fun darkGreenSheetBaseline() {
         render(currentSecs = 604_800L, dark = true)
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_dark_green.png")
     }
 
-    @Test
-    fun amoledSheetBaseline() {
+    @Test fun amoledSheetBaseline() {
         render(currentSecs = 0L, dark = true, amoled = true)
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_amoled.png")
     }
 
     /** A pick that keeps history applies on the tap itself: no Save, no second dialog. */
-    @Test
-    fun safePickAppliesOnTap() {
+    @Test fun safePickAppliesOnTap() {
         val events = mutableListOf<String>()
         render(
             currentSecs = 3_600L,
             onPick = { events += "pick:$it" },
             onDismiss = { events += "dismiss" },
         )
-
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).performClick()
         composeRule.waitForIdle()
-
         composeRule.runOnIdle { assertEquals(listOf("pick:604800", "dismiss"), events) }
     }
 
     /** Tapping the current value just closes the sheet without a mutation. */
-    @Test
-    fun unchangedPickOnlyCloses() {
+    @Test fun unchangedPickOnlyCloses() {
         val events = mutableListOf<String>()
         render(currentSecs = 3_600L, onPick = { events += "pick:$it" }, onDismiss = { events += "dismiss" })
-
         composeRule.onNodeWithTag(disappearingPresetTag(3_600L)).performClick()
         composeRule.waitForIdle()
-
         composeRule.runOnIdle { assertEquals(listOf("dismiss"), events) }
     }
 
     /** A pick that removes history expands an inline warning; nothing applies until it is confirmed. */
-    @Test
-    fun pruningPickConfirmsInline() {
+    @Test fun pruningPickConfirmsInline() {
         var picked: Long? = null
         render(currentSecs = 0L, dark = true, onPick = { picked = it }, requiresConfirmation = { it > 0L })
-
         composeRule.onNodeWithTag(disappearingPresetTag(300L)).performClick()
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(disappearingPresetTag(0L)).assertIsSelected()
         assertNull(picked)
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_confirm_dark_green.png")
-
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_ACTION_TAG).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.mainClock.advanceTimeUntil(timeoutMillis = 5_000L) { picked != null }
         composeRule.runOnIdle { assertEquals(300L, picked) }
     }
 
     /** Cancelling the warning restores the current selection and keeps the sheet open. */
-    @Test
-    fun cancellingInlineConfirmKeepsCurrentTimer() {
+    @Test fun cancellingInlineConfirmKeepsCurrentTimer() {
         var picked: Long? = null
         var dismissed = false
         render(
@@ -131,12 +110,9 @@ class DisappearingMessagesPickerScreenshotTest {
             onDismiss = { dismissed = true },
             requiresConfirmation = { it in 1L until 86_400L },
         )
-
         composeRule.onNodeWithTag(disappearingPresetTag(30L)).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(disappearingPresetTag(86_400L)).assertIsSelected()
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertDoesNotExist()
         assertNull(picked)
@@ -144,49 +120,37 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 
     /** Custom opens a second page in the same sheet; unit, stepper and Set produce the exact duration. */
-    @Test
-    fun customPageComposesUnitAndValue() {
+    @Test fun customPageComposesUnitAndValue() {
         var picked: Long? = null
         render(currentSecs = 0L, dark = true, onPick = { picked = it })
-
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_PAGE_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(DAY_SECONDS))).performClick()
         repeat(2) { composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_INCREASE_TAG).performClick() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("3 days").assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_custom_dark_green.png")
-
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(3L * DAY_SECONDS, picked) }
     }
 
     /** Switching to a smaller unit clamps the value into that unit's range. */
-    @Test
-    fun customUnitSwitchClampsValue() {
+    @Test fun customUnitSwitchClampsValue() {
         var picked: Long? = null
         render(currentSecs = 31_104_000L, onPick = { picked = it })
-
         composeRule.onNodeWithText("12 months").assertIsDisplayed()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(WEEK_SECONDS))).performClick()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
         composeRule.waitForIdle()
-
         composeRule.runOnIdle { assertEquals(4L * WEEK_SECONDS, picked) }
     }
 
-    @Test
-    fun customKeepsAnOutOfRangeValueWithoutExpandingTheSlider() {
+    @Test fun customKeepsAnOutOfRangeValueWithoutExpandingTheSlider() {
         val currentSecs = 31_535_999L
         val maxSeconds = disappearingCustomUnits.first().max
         render(currentSecs = currentSecs)
-
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SLIDER_TAG).assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ProgressBarRangeInfo,
@@ -196,23 +160,18 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 
     /** Back from Custom returns to the presets without picking anything. */
-    @Test
-    fun customBackReturnsToPresets() {
+    @Test fun customBackReturnsToPresets() {
         var picked: Long? = null
         render(currentSecs = 3_600L, onPick = { picked = it })
-
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_PAGE_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("1 hour").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(disappearingPresetTag(3_600L)).assertIsSelected()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
         composeRule.waitForIdle()
         Espresso.pressBack()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(disappearingPresetTag(3_600L)).assertIsSelected()
         assertNull(picked)
     }
@@ -228,7 +187,6 @@ class DisappearingMessagesPickerScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(disappearingPresetTag(0L)).assertIsDisplayed()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("2 days").assertIsDisplayed()
@@ -236,8 +194,7 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 
     /** The Settings default is a radio dialog (#4094): every preset is a radio row and the current one is selected. */
-    @Test
-    fun defaultDialogListsRadioPresets() {
+    @Test fun defaultDialogListsRadioPresets() {
         renderDefault(currentSecs = 604_800L)
         (disappearingGridSecs + 0L).forEach { secs ->
             composeRule.onNodeWithTag(disappearingPresetTag(secs)).assertExists()
@@ -247,8 +204,7 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 
     /** A tap on another preset applies it and closes the dialog, with no Save step. */
-    @Test
-    fun defaultDialogAppliesOnTap() {
+    @Test fun defaultDialogAppliesOnTap() {
         val events = mutableListOf<String>()
         renderDefault(currentSecs = 0L, onPick = { events += "pick:$it" }, onDismiss = { events += "dismiss" })
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).performClick()
@@ -257,8 +213,7 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 
     /** Tapping the current value only closes, and still releases the owner so the dialog can open again. */
-    @Test
-    fun defaultDialogUnchangedPickOnlyCloses() {
+    @Test fun defaultDialogUnchangedPickOnlyCloses() {
         val events = mutableListOf<String>()
         renderDefault(currentSecs = 0L, onPick = { events += "pick:$it" }, onDismiss = { events += "dismiss" })
         composeRule.onNodeWithTag(disappearingPresetTag(0L)).performClick()
@@ -267,8 +222,7 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 
     /** System Back on the Custom editor returns to the rows and keeps the dialog open. */
-    @Test
-    fun defaultDialogSystemBackLeavesCustomForTheRows() {
+    @Test fun defaultDialogSystemBackLeavesCustomForTheRows() {
         var dismissed = false
         renderDefault(currentSecs = 0L, onDismiss = { dismissed = true })
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
@@ -276,14 +230,12 @@ class DisappearingMessagesPickerScreenshotTest {
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_PAGE_TAG).assertIsDisplayed()
         Espresso.pressBack()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
         composeRule.runOnIdle { assertTrue(!dismissed) }
     }
 
     /** Custom swaps the rows for the shared controls in the same dialog, Back returns, and Set applies the value. */
-    @Test
-    fun defaultDialogCustomEditsInPlace() {
+    @Test fun defaultDialogCustomEditsInPlace() {
         var picked: Long? = null
         renderDefault(currentSecs = 0L, dark = true, onPick = { picked = it })
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
@@ -308,17 +260,13 @@ class DisappearingMessagesPickerScreenshotTest {
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_large_rtl.png")
     }
 
-    @Test
-    fun twelveMonthLabelUsesPluralMonths() = assertLabel(31_104_000L, "12 months")
+    @Test fun twelveMonthLabelUsesPluralMonths() = assertLabel(31_104_000L, "12 months")
 
-    @Test
-    fun oneMonthLabelUsesSingularMonth() = assertLabel(2_592_000L, "1 month")
+    @Test fun oneMonthLabelUsesSingularMonth() = assertLabel(2_592_000L, "1 month")
 
-    @Test
-    fun oneYearLabelUsesSingularYear() = assertLabel(31_536_000L, "1 year")
+    @Test fun oneYearLabelUsesSingularYear() = assertLabel(31_536_000L, "1 year")
 
-    @Test
-    fun tenYearLabelUsesPluralYears() = assertLabel(315_360_000L, "10 years")
+    @Test fun tenYearLabelUsesPluralYears() = assertLabel(315_360_000L, "10 years")
 
     private fun assertLabel(
         secs: Long,
@@ -330,7 +278,6 @@ class DisappearingMessagesPickerScreenshotTest {
         composeRule.onNodeWithText(expected).assertIsDisplayed()
     }
 
-    /** Renders the Settings default-timer dialog with the Settings explainer. */
     private fun renderDefault(
         currentSecs: Long,
         dark: Boolean = false,
@@ -401,17 +348,13 @@ class DisappearingMessagesPickerScreenshotTest {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "fr")
-class DisappearingMessagesPickerFrenchTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+@Config(qualifiers = "fr")
+class DisappearingMessagesPickerFrenchTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test
-    fun threeMonthPresetUsesLocalizedLabel() {
+    @Test fun threeMonthPresetUsesLocalizedLabel() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 DisappearingMessagesPickerSheet(currentSecs = 0L, onDismiss = {}, onPick = {})
@@ -420,8 +363,7 @@ class DisappearingMessagesPickerFrenchTest {
         composeRule.onNodeWithText(context.getString(R.string.disappearing_90_days)).assertIsDisplayed()
     }
 
-    @Test
-    fun monthAndYearLabelsUseLocalizedPlurals() {
+    @Test fun monthAndYearLabelsUseLocalizedPlurals() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 androidx.compose.foundation.layout.Column {

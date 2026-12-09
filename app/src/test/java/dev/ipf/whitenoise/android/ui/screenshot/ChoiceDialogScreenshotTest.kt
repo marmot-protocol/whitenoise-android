@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -16,39 +15,27 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Pins the choice dialog's row overhang, selected fill, and supporting copy across themes. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ChoiceDialogScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ChoiceDialogScreenshotTest : ShotsComposeTest() {
     /** Light dialog with a tonal selected row and supporting copy beneath the choices. */
-    @Test
-    fun choiceDialogLight() {
+    @Test fun choiceDialogLight() {
         render(darkTheme = false)
         capture("light")
     }
 
     /** Dark dialog keeps the selected row legible on the dark container. */
-    @Test
-    fun choiceDialogDark() {
+    @Test fun choiceDialogDark() {
         render(darkTheme = true)
         capture("dark")
     }
 
     /** The current AMOLED palette marks the selected row with a faint content wash instead of a tonal fill. */
-    @Test
-    fun choiceDialogAmoled() {
+    @Test fun choiceDialogAmoled() {
         render(darkTheme = true, amoled = true)
         capture("amoled")
     }

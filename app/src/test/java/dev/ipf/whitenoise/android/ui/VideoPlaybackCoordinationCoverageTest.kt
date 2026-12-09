@@ -9,11 +9,9 @@ import org.junit.Test
 /** Keeps every attachment route on the same focus, foreground and page-ownership contract. */
 class VideoPlaybackCoordinationCoverageTest {
     /** Media3 owns focus and headphones; video admission pauses the existing voice session. */
-    @Test
-    fun everyVideoPlayerOwnsAudioFocusAndPausesVoicePlayback() {
+    @Test fun everyVideoPlayerOwnsAudioFocusAndPausesVoicePlayback() {
         val source = mediaVideoSource()
         val body = source.functionBody("VideoViewerPage")
-
         assertTrue(
             "the shared video viewer must delegate audio focus to Media3",
             "setAudioAttributes(videoPlaybackAudioAttributes, true)" in body,
@@ -33,15 +31,13 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** Neighbour pages cannot consume a decoder or play, including after a background materialization. */
-    @Test
-    fun pagerVideoOnlyPreparesWhileItIsCurrent() {
+    @Test fun pagerVideoOnlyPreparesWhileItIsCurrent() {
         val body = mediaVideoSource().functionBody("VideoViewerPage")
         val beforePlaybackEffect = body.substringBefore("LaunchedEffect(isCurrent, exo)")
         val playbackEffect =
             body
                 .substringAfter("LaunchedEffect(isCurrent, exo)")
                 .substringBefore("androidx.compose.ui.viewinterop.AndroidView")
-
         assertFalse(
             "pre-composed neighbour pages must not eagerly prepare a decoder",
             "prepare()" in beforePlaybackEffect,
@@ -58,8 +54,7 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** STOP pauses the retained player, while foreground return has no automatic resume path. */
-    @Test
-    fun mountedPlayerPausesOnStopAndDetachesItsObserver() {
+    @Test fun mountedPlayerPausesOnStopAndDetachesItsObserver() {
         val body = mediaVideoSource().functionBody("VideoViewerPage")
         val observer =
             body
@@ -102,10 +97,8 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** Nostr event videos follow the attachment viewer's focus, voice and headphone contract. */
-    @Test
-    fun nostrEventVideoPausesWhenHeadphonesDisconnect() {
+    @Test fun nostrEventVideoPausesWhenHeadphonesDisconnect() {
         val body = mainSource("ui/conversation/nostr/NostrVideoPlayer.kt").functionBody("rememberNostrVideoPlayer")
-
         assertTrue(
             "the Nostr video player must delegate audio focus to Media3",
             "setAudioAttributes(nostrVideoAudioAttributes, true)" in body,
@@ -121,8 +114,7 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** Voice notes and read-aloud register the platform headphone-disconnect source in the app graph. */
-    @Test
-    fun appAudioOwnersUseThePlatformNoisyRoute() {
+    @Test fun appAudioOwnersUseThePlatformNoisyRoute() {
         assertTrue(
             "voice playback must listen for headphone disconnection once attached",
             "noisyRoutes = AndroidNoisyAudioRouteRegistrar(context)" in

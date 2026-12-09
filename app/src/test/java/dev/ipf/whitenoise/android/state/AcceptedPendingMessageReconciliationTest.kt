@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.conversationControllerSource
 import org.junit.Assert.assertEquals
@@ -18,12 +17,9 @@ class AcceptedPendingMessageReconciliationTest {
         val key = "msg:$tempId"
         val record = message(tempId)
         val optimisticMessages =
-            linkedMapOf(
-                key to TimelineMessage(id = key, record = record, status = MessageStatus.Pending),
-            )
+            linkedMapOf(key to TimelineMessage(id = key, record = record, status = MessageStatus.Pending))
         val messageById = linkedMapOf(tempId to record)
         val acceptedPendingOptimisticIdsByMessageId = linkedMapOf<String, String>()
-
         val reconciliation =
             reconcileSuccessfulTextSend(
                 summaryMessageIds = listOf(canonicalMessageId),
@@ -37,7 +33,6 @@ class AcceptedPendingMessageReconciliationTest {
                 timelineOrder = 13uL,
                 acceptedPendingTextOptimisticIdsByMessageId = acceptedPendingOptimisticIdsByMessageId,
             )
-
         assertFalse(reconciliation.awaitingEcho)
         assertTrue(reconciliation.acceptedPending)
         assertTrue(reconciliation.awaitingProjection)
@@ -52,11 +47,7 @@ class AcceptedPendingMessageReconciliationTest {
         val firstMessageId = "a".repeat(64)
         val secondMessageId = "b".repeat(64)
         val acceptedPendingMessageIdsByOptimisticId =
-            mapOf(
-                "first-temp" to firstMessageId,
-                "second-temp" to secondMessageId,
-            )
-
+            mapOf("first-temp" to firstMessageId, "second-temp" to secondMessageId)
         assertEquals(
             "second-temp",
             acceptedPendingMediaOptimisticIdForProjection(
@@ -84,11 +75,7 @@ class AcceptedPendingMessageReconciliationTest {
         val firstMessageId = "a".repeat(64)
         val secondMessageId = "b".repeat(64)
         val acceptedPendingOptimisticIdsByMessageId =
-            mapOf(
-                firstMessageId to "first-temp",
-                secondMessageId to "second-temp",
-            )
-
+            mapOf(firstMessageId to "first-temp", secondMessageId to "second-temp")
         assertEquals(
             "second-temp",
             acceptedPendingTextOptimisticIdForProjection(
@@ -118,7 +105,6 @@ class AcceptedPendingMessageReconciliationTest {
             source.indexOf("if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING)")
         val discardCheck = source.indexOf("if (discardedDuringRetry.remove(key))", acceptedPendingBranch)
         val bridgeStore = source.indexOf("retained.acceptedPending = true", acceptedPendingBranch)
-
         assertTrue("accepted-pending media branch must exist", acceptedPendingBranch >= 0)
         assertTrue(
             "discard must be checked before the canonical bridge is stored",
@@ -126,7 +112,6 @@ class AcceptedPendingMessageReconciliationTest {
         )
         assertTrue("the canonical bridge must be stored after the discard check", bridgeStore > discardCheck)
         val discardBlock = source.substring(discardCheck, bridgeStore)
-
         // The shared cleanup clears the optimistic bubble, both upload maps and,
         // for an in-flight discard, the chat-list preview.
         assertTrue(
@@ -137,26 +122,10 @@ class AcceptedPendingMessageReconciliationTest {
 
     /** Builds a sent message record from alice with the given id. */
     private fun message(id: String): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = id,
             direction = "sent",
-            groupIdHex = "group",
             sender = "alice",
             plaintext = "queued for publication",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 }

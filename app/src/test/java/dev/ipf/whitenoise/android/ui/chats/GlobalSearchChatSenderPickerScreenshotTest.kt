@@ -1,28 +1,17 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the real multi-select sheet with pending and unavailable identities. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GlobalSearchChatSenderPickerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GlobalSearchChatSenderPickerScreenshotTest : ShotsComposeTest() {
     @Test fun pendingLight() = capture("pending_light", pending = true)
 
     @Test fun unavailableDark() = capture("unavailable_dark", dark = true)
@@ -52,12 +41,8 @@ class GlobalSearchChatSenderPickerScreenshotTest {
                 membersPending = pending,
             )
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface { GlobalSearchFilterPicker(state, options, {}) }
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                Surface { GlobalSearchFilterPicker(state, options, {}) }
             }
         }
         composeRule.waitForIdle()

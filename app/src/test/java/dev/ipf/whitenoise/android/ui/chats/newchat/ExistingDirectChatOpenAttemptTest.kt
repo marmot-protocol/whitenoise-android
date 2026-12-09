@@ -9,14 +9,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ExistingDirectChatOpenAttemptTest {
-    @Test
-    fun resolvedDmOpensWithoutCreatingGroupAndRecordsLookupTiming() =
+    @Test fun resolvedDmOpensWithoutCreatingGroupAndRecordsLookupTiming() =
         runTest {
             val expected = dmChatItem(groupId = "existing-dm", activeHex = "me", members = emptyList())
             val stages = mutableListOf<String>()
             val abandoned = mutableListOf<String>()
             var createCalled = false
-
             val result =
                 attemptOpenOrStartProfileChat(
                     npub = "npub1support",
@@ -34,7 +32,6 @@ class ExistingDirectChatOpenAttemptTest {
                     markCreateOpenStage = stages::add,
                     abandonCreateOpenTiming = abandoned::add,
                 )
-
             assertFalse(createCalled)
             val opened = result as StartChatAttemptResult.Open
             assertEquals(expected, opened.item)
@@ -49,13 +46,11 @@ class ExistingDirectChatOpenAttemptTest {
             assertEquals(emptyList<String>(), abandoned)
         }
 
-    @Test
-    fun unavailableResolutionShowsRetryErrorWithoutCreatingGroup() =
+    @Test fun unavailableResolutionShowsRetryErrorWithoutCreatingGroup() =
         runTest {
             val stages = mutableListOf<String>()
             val abandoned = mutableListOf<String>()
             var createCalled = false
-
             val result =
                 attemptOpenOrStartProfileChat(
                     npub = "npub1support",
@@ -73,7 +68,6 @@ class ExistingDirectChatOpenAttemptTest {
                     markCreateOpenStage = stages::add,
                     abandonCreateOpenTiming = abandoned::add,
                 )
-
             assertFalse(createCalled)
             val failure = result as StartChatAttemptResult.Failed
             assertEquals(AppText.Resource(R.string.couldnt_load_chats), failure.error.detail)

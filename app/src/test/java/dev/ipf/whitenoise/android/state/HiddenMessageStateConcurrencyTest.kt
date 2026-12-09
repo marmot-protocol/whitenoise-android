@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
-import dev.ipf.marmotkit.AccountSummaryFfi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -47,23 +46,19 @@ class HiddenMessageStateConcurrencyTest {
             val secondDispatcher = secondExecutor.asCoroutineDispatcher()
             val firstContinuationBlocked = CountDownLatch(1)
             val releaseFirstContinuation = CountDownLatch(1)
-
             try {
                 val first =
                     async(firstDispatcher) {
                         appState.hideMessageForMe(ACCOUNT_REF, GROUP_ID, MESSAGE_ONE)
                     }
                 assertTrue(preferences.firstHiddenPutCommitEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-
                 firstExecutor.execute {
                     firstContinuationBlocked.countDown()
                     check(releaseFirstContinuation.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
                 }
                 assertTrue(firstContinuationBlocked.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-
                 preferences.releaseFirstHiddenPutCommit.countDown()
                 assertTrue(preferences.firstHiddenPutCommitFinished.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-
                 val second =
                     async(secondDispatcher) {
                         appState.hideMessageForMe(ACCOUNT_REF, GROUP_ID, MESSAGE_TWO)
@@ -71,11 +66,7 @@ class HiddenMessageStateConcurrencyTest {
                 releaseFirstContinuation.countDown()
                 assertTrue(first.await())
                 assertTrue(second.await())
-
-                assertEquals(
-                    setOf(MESSAGE_ONE, MESSAGE_TWO),
-                    appState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID),
-                )
+                assertEquals(setOf(MESSAGE_ONE, MESSAGE_TWO), appState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID))
             } finally {
                 preferences.releaseFirstHiddenPutCommit.countDown()
                 releaseFirstContinuation.countDown()
@@ -95,11 +86,9 @@ class HiddenMessageStateConcurrencyTest {
                 }
             assertTrue(preferences.firstHiddenPutCommitEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
 
-            // Queued on this runBlocking event loop. Without shared serialization,
-            // clear returns before this release and the older hide resurrects state.
+            // Queued on this event loop; without shared serialization the older hide would resurrect state.
             val releaseCommit = launch { preferences.releaseFirstHiddenPutCommit.countDown() }
             assertTrue(appState.clearHiddenMessagesForAccount(ACCOUNT_REF))
-
             releaseCommit.join()
             assertTrue(hide.await())
             assertTrue(appState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID).isEmpty())
@@ -114,14 +103,9 @@ class HiddenMessageStateConcurrencyTest {
             val preferences = ClearFailingPreferences(backingPreferences)
             val appState = appState(preferences)
             assertTrue(appState.hideMessageForMe(ACCOUNT_REF, GROUP_ID, MESSAGE_ONE))
-
             val cleared = appState.clearHiddenMessagesForAccount(ACCOUNT_REF)
-
             assertFalse(cleared)
-            assertEquals(
-                setOf(MESSAGE_ONE),
-                appState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(setOf(MESSAGE_ONE), appState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID))
             assertEquals(
                 setOf(MESSAGE_ONE),
                 MessageHidePreferences.readHiddenMessageIds(backingPreferences, ACCOUNT_REF, GROUP_ID),
@@ -132,20 +116,10 @@ class HiddenMessageStateConcurrencyTest {
     private fun appState(preferences: SharedPreferences) =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
             preferences = preferences,
         )
@@ -224,15 +198,6 @@ class HiddenMessageStateConcurrencyTest {
                 return result && !removesHiddenMessages
             }
         }
-    }
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingEvent
 import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingStage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.processNotificationUpdateForTest
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -647,19 +648,6 @@ class NotificationHapticVisualTimingDeviceTest {
             ).use { output ->
                 output.readBytes().toString(Charsets.UTF_8)
             }
-
-    /** Polls a device-owned readiness condition up to a fixed deadline. */
-    private fun waitUntil(
-        timeoutMillis: Long,
-        condition: () -> Boolean,
-    ): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (condition()) return true
-            Thread.sleep(50)
-        }
-        return condition()
-    }
 
     private companion object {
         // Instrumentation can kill an already-bound process; allow Android's 10-second rebind delay.

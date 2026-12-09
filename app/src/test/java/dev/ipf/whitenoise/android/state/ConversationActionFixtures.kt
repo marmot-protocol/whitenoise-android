@@ -1,13 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -88,24 +82,8 @@ internal object ConversationActionFixtures {
         accountIdHexResolver = { PREVIOUS_ID },
         accounts =
             listOf(
-                AccountSummaryFfi(
-                    label = PREVIOUS_REF,
-                    accountIdHex = PREVIOUS_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-                AccountSummaryFfi(
-                    label = TARGET_REF,
-                    accountIdHex = TARGET_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
+                StateRecords.accountSummary(label = PREVIOUS_REF, accountIdHex = PREVIOUS_ID),
+                StateRecords.accountSummary(label = TARGET_REF, accountIdHex = TARGET_ID),
             ),
         activeAccountRef = activeAccountRef,
         initialMarmotRuntime = AppMarmotRuntime("test", native),
@@ -114,60 +92,18 @@ internal object ConversationActionFixtures {
     /** The bound account as the group's only local member. */
     private fun memberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = TARGET_ID,
-                    account = TARGET_REF,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = TARGET_ID, account = TARGET_REF, local = true)),
         )
 
     /** A stable named group, not a direct chat, administered by the bound account. */
     private fun group() =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Pinned group",
-            description = "",
             admins = listOf(TARGET_ID),
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     /** Draft storage that keeps nothing, so each test starts with an empty composer. */

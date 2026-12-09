@@ -10,6 +10,30 @@
         "test_ids": [
           "MSG-004"
         ]
+      },
+      {
+        "surface": "FocusedMessageScaffold",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ActionMenuBackdropBlur.kt",
+        "anchor": "fun FocusedMessageScaffold(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "FocusedMessageBackdropLease",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ActionMenuBackdropBlur.kt",
+        "anchor": "fun FocusedMessageBackdropLease(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "Focused message scrim waits for drawable preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ActionMenuBackdropBlur.kt",
+        "anchor": "fun focusedMessageScrim(",
+        "test_ids": [
+          "MSG-004"
+        ]
       }
     ]
   },

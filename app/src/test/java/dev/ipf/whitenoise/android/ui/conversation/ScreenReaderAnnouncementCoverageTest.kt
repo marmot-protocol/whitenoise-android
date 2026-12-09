@@ -2,11 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.TimelineThreadRefFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingPhase
@@ -21,11 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Events a screen reader cannot see are spoken. A live append announces only new chat and thread messages someone else
- * sent, naming a single sender and counting a burst; a replaced timeline or a reordered existing row announces
- * nothing. The voice recorder speaks only after the microphone is released, so nothing spoken lands in the take.
- */
+/** Events a screen reader cannot see are spoken. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ScreenReaderAnnouncementCoverageTest {
@@ -156,32 +149,5 @@ class ScreenReaderAnnouncementCoverageTest {
         id: String,
         sender: String = "alice",
         kind: ULong = 9uL,
-    ): TimelineMessage =
-        TimelineMessage(
-            id = "msg:$id",
-            record =
-                AppMessageRecordFfi(
-                    invalidated = false,
-                    messageIdHex = id,
-                    direction = "received",
-                    groupIdHex = "group",
-                    sender = sender,
-                    plaintext = id,
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = kind,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 0uL,
-                    receivedAt = 0uL,
-                    sticker = null,
-                ),
-            status = MessageStatus.Received,
-        )
+    ): TimelineMessage = ConversationCoreRecords.receivedRow(id, sender = sender, kind = kind, recordedAt = 0uL)
 }

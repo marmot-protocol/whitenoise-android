@@ -16,8 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SharedMediaVisibilityTest {
-    @Test
-    fun sharedMediaExcludesRowsHiddenFromTheConversation() {
+    @Test fun sharedMediaExcludesRowsHiddenFromTheConversation() {
         val messages =
             listOf(
                 imageMessage("live"),
@@ -30,7 +29,6 @@ class SharedMediaVisibilityTest {
                 imageMessage("future", retentionExpiresAt = 101uL),
                 imageMessage("zero-expiry", retentionExpiresAt = 0uL),
             )
-
         val tiles =
             buildVisibleSharedMediaTiles(
                 messages = messages,
@@ -39,23 +37,16 @@ class SharedMediaVisibilityTest {
                 pendingTimelineRemovedMessageIds = setOf("pending-removal"),
                 nowSeconds = 100uL,
             )
-
-        assertEquals(
-            listOf("zero-expiry", "future", "live"),
-            tiles.images.map { it.messageIdHex },
-        )
+        assertEquals(listOf("zero-expiry", "future", "live"), tiles.images.map { it.messageIdHex })
     }
 
-    /** Visual media preserves combined newest first order. */
-    @Test
-    fun visualMediaPreservesCombinedNewestFirstOrder() {
+    @Test fun visualMediaPreservesCombinedNewestFirstOrder() {
         val messages =
             listOf(
                 imageMessage("old-image", recordedAt = 100uL),
                 imageMessage("middle-video", recordedAt = 200uL, mediaType = "video/mp4"),
                 imageMessage("new-image", recordedAt = 300uL),
             )
-
         val tiles =
             buildVisibleSharedMediaTiles(
                 messages = messages,
@@ -64,11 +55,7 @@ class SharedMediaVisibilityTest {
                 pendingTimelineRemovedMessageIds = emptySet(),
                 nowSeconds = 400uL,
             )
-
-        assertEquals(
-            listOf("new-image", "middle-video", "old-image"),
-            tiles.visuals.map { it.messageIdHex },
-        )
+        assertEquals(listOf("new-image", "middle-video", "old-image"), tiles.visuals.map { it.messageIdHex })
         assertFalse(tiles.visuals.first().isVideo)
         assertEquals(true, tiles.visuals[1].isVideo)
         assertEquals(tiles.visuals, tiles.visualsFor(SharedVisualFilter.All))
@@ -86,12 +73,9 @@ class SharedMediaVisibilityTest {
     }
 
     /** Newest-first grids retain authored attachment slots within each album. */
-    @Test
-    fun newestFirstGridPreservesAlbumAttachmentOrder() {
+    @Test fun newestFirstGridPreservesAlbumAttachmentOrder() {
         val messages = listOf(imageMessage("older", recordedAt = 100uL), imageAlbum("album", recordedAt = 200uL))
-
         val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 300uL)
-
         assertEquals(listOf("album", "album", "older"), tiles.visuals.map { it.messageIdHex })
         assertEquals(listOf(0, 1, 0), tiles.visuals.map { it.attachmentIndex })
         assertEquals(listOf("album", "album", "older"), tiles.visuals.toGalleryViewerPages().map { it.messageIdHex })
@@ -99,20 +83,15 @@ class SharedMediaVisibilityTest {
     }
 
     /** Conversation traversal reverses message groups but never authored slots inside an album. */
-    @Test
-    fun conversationViewerUsesChronologicalMessagesAndAuthoredAlbumSlots() {
+    @Test fun conversationViewerUsesChronologicalMessagesAndAuthoredAlbumSlots() {
         val messages = listOf(imageMessage("older", recordedAt = 100uL), imageAlbum("album", recordedAt = 200uL))
         val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 300uL)
-
         val pages = tiles.visuals.toConversationViewerPages()
-
         assertEquals(listOf("older", "album", "album"), pages.map { it.messageIdHex })
         assertEquals(listOf(0, 0, 1), pages.map { it.attachmentIndex })
     }
 
-    /** Viewer keeps current page across loading and clears only confirmed removal. */
-    @Test
-    fun viewerKeepsCurrentPageAcrossLoadingAndClearsOnlyConfirmedRemoval() {
+    @Test fun viewerKeepsCurrentPageAcrossLoadingAndClearsOnlyConfirmedRemoval() {
         val tiles =
             buildVisibleSharedMediaTiles(
                 listOf(imageMessage("first"), imageMessage("second")),
@@ -158,10 +137,8 @@ class SharedMediaVisibilityTest {
     }
 
     /** An image an emoji tag claims as inline artwork is not shared media, in the gallery or the viewer. */
-    @Test
-    fun emojiArtworkIsExcludedFromSharedMediaAndViewerPages() {
+    @Test fun emojiArtworkIsExcludedFromSharedMediaAndViewerPages() {
         val tiles = buildVisibleSharedMediaTiles(listOf(emojiMessage("m")), null, emptySet(), emptySet(), 100uL)
-
         assertEquals(listOf(1), tiles.visuals.map { it.attachmentIndex })
         assertEquals(listOf(1), tiles.images.map { it.attachmentIndex })
         assertEquals(listOf(1), tiles.visuals.toConversationViewerPages().map { it.attachmentIndex })
@@ -169,8 +146,7 @@ class SharedMediaVisibilityTest {
     }
 
     /** Recent tiles and native history exclude every duplicate artwork slot without renumbering photos. */
-    @Test
-    fun duplicateArtworkAgreesWithNativeGalleryRoles() {
+    @Test fun duplicateArtworkAgreesWithNativeGalleryRoles() {
         val original = emojiMessage("m")
         val projected = requireNotNull(original.projected)
         val artwork = projected.media[0] as MediaAttachmentOutcomeFfi.Accepted
@@ -194,8 +170,7 @@ class SharedMediaVisibilityTest {
     }
 
     /** Native Shared roles for malformed long tags must not disagree with the recent-media strip. */
-    @Test
-    fun malformedEmojiTagLeavesTheImageSharedOnBothSurfaces() {
+    @Test fun malformedEmojiTagLeavesTheImageSharedOnBothSurfaces() {
         val original = emojiMessage("m")
         val tags = listOf(MessageTagFfi(listOf("emoji", "party", "https://blob/party", "set", "extra")))
         val message = original.copy(record = original.record.copy(tags = tags))
@@ -209,12 +184,9 @@ class SharedMediaVisibilityTest {
     }
 
     /** A tag that matches no attachment claims nothing, so every image stays shared media. */
-    @Test
-    fun unmatchedEmojiTagLeavesEveryImageShared() {
+    @Test fun unmatchedEmojiTagLeavesEveryImageShared() {
         val message = emojiMessage("m", tagUrl = "https://blob/other")
-
         val tiles = buildVisibleSharedMediaTiles(listOf(message), null, emptySet(), emptySet(), 100uL)
-
         assertEquals(listOf(0, 1), tiles.visuals.map { it.attachmentIndex })
     }
 
@@ -236,11 +208,7 @@ class SharedMediaVisibilityTest {
                 sender = "alice",
                 plaintext = "",
                 contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
+                    MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
                 kind = kind,
                 tags = emptyList(),
                 sourceEpoch = null,

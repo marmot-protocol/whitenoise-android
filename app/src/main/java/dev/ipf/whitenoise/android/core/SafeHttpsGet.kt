@@ -34,11 +34,13 @@ internal class SafeHttpsPinnedRequest(
     val requestHeaders: Map<String, String>,
     val activate: (HttpURLConnection) -> Boolean = { true },
     val isCancelled: () -> Boolean = { false },
+    val nanoTime: () -> Long = System::nanoTime,
 )
 
 internal class SafeHttpsGetDependencies(
     val resolve: (String) -> Array<InetAddress>?,
     val openPinnedConnection: (SafeHttpsPinnedRequest) -> HttpURLConnection?,
+    val nanoTime: () -> Long = System::nanoTime,
 )
 
 /** Tracks and disconnects the request hop active when cancellation arrives. */
@@ -131,14 +133,6 @@ object SafeHttpsGet {
             readTimeoutMillis.toLong() * 2L,
         ).coerceAtLeast(1L)
 
-    /** Converts the timeout policy to the monotonic deadline used by each hop. */
-    private fun requestDeadlineNanos(
-        connectTimeoutMillis: Int,
-        readTimeoutMillis: Int,
-    ): Long =
-        System.nanoTime() +
-            TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis(connectTimeoutMillis, readTimeoutMillis))
-
     /**
      * Executes a bounded request and exposes one cancellation callback that
      * disconnects whichever redirect hop is currently blocking.
@@ -187,11 +181,13 @@ object SafeHttpsGet {
     ): ByteArray? {
         val cancellation = ActiveConnectionCancellation(registerCancellation)
         val original = runCatching { URL(url) }.getOrNull() ?: return null
-        val requestDeadlineNanos = requestDeadlineNanos(connectTimeoutMillis, readTimeoutMillis)
+        val now = dependencies.nanoTime
+        val requestDeadlineNanos =
+            now() + TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis(connectTimeoutMillis, readTimeoutMillis))
         var currentSpec = url
         var hops = 0
         while (true) {
-            if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos)) return null
+            if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos, now())) return null
             val parsed = runCatching { URL(currentSpec) }.getOrNull() ?: return null
             if (parsed.protocol?.lowercase(Locale.ROOT) != "https") return null
             val host = parsed.host
@@ -201,9 +197,7 @@ object SafeHttpsGet {
             if (HostSafety.isPrivateOrLoopbackHost(host)) return null
             if (!hostAllowed(parsed)) return null
             val resolved = runCatching { dependencies.resolve(host) }.getOrNull()
-            if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) {
-                return null
-            }
+            if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) return null
 
             val connection =
                 dependencies.openPinnedConnection(
@@ -216,30 +210,29 @@ object SafeHttpsGet {
                         requestHeaders = headersForHop(requestHeaders, original = original, current = parsed),
                         activate = cancellation::activate,
                         isCancelled = cancellation::isCancelled,
+                        nanoTime = now,
                     ),
                 ) ?: return null
             if (!cancellation.activate(connection)) return null
             try {
                 connection.readTimeout =
-                    timeoutMillisWithinDeadline(readTimeoutMillis, requestDeadlineNanos) ?: return null
+                    timeoutMillisWithinDeadline(readTimeoutMillis, requestDeadlineNanos, now()) ?: return null
                 val code = connection.responseCode
-                if (cancellation.isCancelled()) return null
-                if (deadlineExceeded(requestDeadlineNanos)) return null
+                if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos, now())) return null
                 when {
                     code in 300..399 -> {
                         if (hops >= maxRedirectHops) return null
                         val location = connection.getHeaderField("Location") ?: return null
                         currentSpec = runCatching { URL(parsed, location).toString() }.getOrNull() ?: return null
                         hops += 1
-                        // Loop re-validates the post-redirect URL with the same
-                        // scheme + host-safety checks as the initial request,
-                        // and re-resolves + re-pins the new hop's addresses.
+                        // The loop re-validates the post-redirect URL with the initial request's scheme and
+                        // host-safety checks, then re-resolves and re-pins the new hop's addresses.
                     }
                     code !in 200..299 -> return null
                     else -> {
                         if (!contentTypeAllowed(connection.contentType)) return null
                         if (connection.contentLengthLong > maxBodyBytes) return null
-                        return connection.inputStream.use { readBounded(it, maxBodyBytes, requestDeadlineNanos) }
+                        return connection.inputStream.use { readBounded(it, maxBodyBytes, requestDeadlineNanos, now) }
                     }
                 }
             } catch (_: IOException) {
@@ -297,12 +290,14 @@ object SafeHttpsGet {
             requestHeaders: Map<String, String>,
         ) -> HttpURLConnection? = ::pinnedConnection,
     ): HttpURLConnection? {
+        val deadline = request.requestDeadlineNanos
         for (address in request.addresses) {
-            if (request.isCancelled() || deadlineExceeded(request.requestDeadlineNanos)) return null
+            val now = request.nanoTime()
+            if (request.isCancelled() || deadlineExceeded(deadline, now)) return null
             val boundedConnectTimeout =
-                timeoutMillisWithinDeadline(request.connectTimeoutMillis, request.requestDeadlineNanos) ?: return null
+                timeoutMillisWithinDeadline(request.connectTimeoutMillis, deadline, now) ?: return null
             val boundedReadTimeout =
-                timeoutMillisWithinDeadline(request.readTimeoutMillis, request.requestDeadlineNanos) ?: return null
+                timeoutMillisWithinDeadline(request.readTimeoutMillis, deadline, now) ?: return null
             val connection =
                 connectionFactory(
                     request.parsed,
@@ -390,12 +385,13 @@ object SafeHttpsGet {
         input: InputStream,
         limit: Int,
         deadlineNanos: Long,
+        nanoTime: () -> Long,
     ): ByteArray? {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var total = 0
         while (true) {
-            if (deadlineExceeded(deadlineNanos)) return null
+            if (deadlineExceeded(deadlineNanos, nanoTime())) return null
             val read = input.read(buffer)
             if (read == -1) break
             total += read
@@ -405,7 +401,10 @@ object SafeHttpsGet {
         return output.toByteArray()
     }
 
-    internal fun deadlineExceeded(deadlineNanos: Long): Boolean = System.nanoTime() - deadlineNanos >= 0
+    internal fun deadlineExceeded(
+        deadlineNanos: Long,
+        nowNanos: Long = System.nanoTime(),
+    ): Boolean = nowNanos - deadlineNanos >= 0
 
     internal fun timeoutMillisWithinDeadline(
         configuredTimeoutMillis: Int,

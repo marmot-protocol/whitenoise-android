@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -11,7 +12,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -51,13 +51,13 @@ class PushTokenStoreConstructionTest {
                 /** Parks the first caller while it holds the process-wide store lock. */
                 override fun secretKey(): SecretKey {
                     inKeystore.countDown()
-                    release.await(10, TimeUnit.SECONDS)
+                    release.awaitSignal()
                     return key
                 }
             },
         )
         val first = Thread { PushTokenStore.create(context).lastToken() }.apply { start() }
-        assertTrue(inKeystore.await(10, TimeUnit.SECONDS))
+        inKeystore.awaitSignal()
         var constructed = false
         val second = Thread { constructed = PushTokenStore.create(context) != null }.apply { start() }
         second.join(5_000)

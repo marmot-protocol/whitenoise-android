@@ -11,7 +11,7 @@ import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AppLockDelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.defaultDisappearingMessagesSeconds
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,13 +28,11 @@ import org.robolectric.annotation.Config
 class PrivacySecurityScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private var backCount = 0
     private var diagnosticsOpened = 0
 
     /** Screen security and Incognito keyboard write their preferences on tap. */
-    @Test
-    fun screenSecurityAndIncognitoWritePreferences() {
+    @Test fun screenSecurityAndIncognitoWritePreferences() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-switches")
         show(state, secure = false)
         composeRule.onNodeWithText("Screen security").performClick()
@@ -44,8 +42,7 @@ class PrivacySecurityScreenBehaviorTest {
     }
 
     /** Without a device credential the authentication switch is disabled and Android security settings are offered. */
-    @Test
-    fun withoutCredentialAuthenticationIsDisabledAndSecuritySettingsOffered() {
+    @Test fun withoutCredentialAuthenticationIsDisabledAndSecuritySettingsOffered() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-insecure")
         show(state, secure = false)
         composeRule.onNodeWithText("Require device authentication").assertIsNotEnabled()
@@ -55,8 +52,7 @@ class PrivacySecurityScreenBehaviorTest {
     }
 
     /** With a credential and the lock on, Auto-lock shows the delay and its dialog writes the chosen one. */
-    @Test
-    fun withCredentialAutoLockChoiceWritesTheDelay() {
+    @Test fun withCredentialAutoLockChoiceWritesTheDelay() {
         val state =
             privacyAppState(
                 decision = UsageDiagnosticsDecisionFfi.DECLINED,
@@ -74,8 +70,7 @@ class PrivacySecurityScreenBehaviorTest {
     }
 
     /** The Diagnostics & improvements row summarises the granted usage choice and opens the detail once per tap. */
-    @Test
-    fun diagnosticsRowSummarisesAndOpens() {
+    @Test fun diagnosticsRowSummarisesAndOpens() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.GRANTED, "privacy-behaviour-granted")
         show(state, secure = false)
         composeRule.onNodeWithText("Usage").assertExists()
@@ -86,17 +81,14 @@ class PrivacySecurityScreenBehaviorTest {
         }
     }
 
-    /** A declined receipt with logs off summarises as Off. */
-    @Test
-    fun declinedReceiptSummarisesAsOff() {
+    @Test fun declinedReceiptSummarisesAsOff() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-declined")
         show(state, secure = false)
         composeRule.onNodeWithText("Off").assertExists()
     }
 
     /** The account default starts Off and applies the chosen duration on tap. */
-    @Test
-    fun defaultDisappearingMessagesPickerSavesForTheActiveAccount() {
+    @Test fun defaultDisappearingMessagesPickerSavesForTheActiveAccount() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-disappearing")
         show(state, secure = false)
         composeRule.onNodeWithText("Default disappearing messages").performClick()
@@ -107,13 +99,11 @@ class PrivacySecurityScreenBehaviorTest {
     }
 
     /** Blocked users is listed, on the screen and in Settings search, only while someone is blocked. */
-    @Test
-    fun blockedUsersRowAppearsOnlyWhileSomeoneIsBlocked() {
+    @Test fun blockedUsersRowAppearsOnlyWhileSomeoneIsBlocked() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.GRANTED, "privacy-behaviour-blocked")
         show(state, secure = false)
         composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(state.blockedUsersHiddenFromSearch()) }
-
         composeRule.runOnIdle {
             state.runtimeMirrors.blocks.install(
                 BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi("a".repeat(64), isPrivate = false, createdAtMs = 1L))),
@@ -121,7 +111,6 @@ class PrivacySecurityScreenBehaviorTest {
         }
         composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertExists()
         composeRule.runOnIdle { assertFalse(state.blockedUsersHiddenFromSearch()) }
-
         composeRule.runOnIdle { state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList())) }
         composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertDoesNotExist()
         composeRule.runOnIdle { state.runtimeMirrors.blocks.markUnavailable() }
@@ -144,15 +133,13 @@ class PrivacySecurityScreenBehaviorTest {
         secure: Boolean,
     ) {
         runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                DevicePrivacyScreen(
-                    appState = state,
-                    onBack = { backCount++ },
-                    onOpenDiagnostics = { diagnosticsOpened++ },
-                    credentialAvailableOverride = secure,
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            DevicePrivacyScreen(
+                appState = state,
+                onBack = { backCount++ },
+                onOpenDiagnostics = { diagnosticsOpened++ },
+                credentialAvailableOverride = secure,
+            )
         }
     }
 

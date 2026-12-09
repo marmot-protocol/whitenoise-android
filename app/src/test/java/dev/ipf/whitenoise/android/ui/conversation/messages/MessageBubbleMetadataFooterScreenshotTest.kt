@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -59,24 +58,16 @@ import java.util.TimeZone
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
+    private val controller = fixtureController(appState)
     private val composer = ComposerTextState(TextFieldValue(""))
     private val originalTimeZone = TimeZone.getDefault()
     private var originalTimeFormat: String? = null
 
-    @Before
-    fun pinTime() {
+    @Before fun pinTime() {
         originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
@@ -84,8 +75,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         DateTimeFormatState.refreshSystem(context)
     }
 
-    @After
-    fun releaseFixture() {
+    @After fun releaseFixture() {
         try {
             controller.onCleared()
         } finally {
@@ -95,18 +85,14 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         }
     }
 
-    @Test
-    fun shortWordDeliveryStatesLight() = renderStateMatrix(dark = false, amoled = false)
+    @Test fun shortWordDeliveryStatesLight() = renderStateMatrix(dark = false, amoled = false)
 
-    @Test
-    fun shortWordDeliveryStatesDark() = renderStateMatrix(dark = true, amoled = false)
+    @Test fun shortWordDeliveryStatesDark() = renderStateMatrix(dark = true, amoled = false)
 
-    @Test
-    fun shortWordDeliveryStatesAmoled() = renderStateMatrix(dark = true, amoled = true)
+    @Test fun shortWordDeliveryStatesAmoled() = renderStateMatrix(dark = true, amoled = true)
 
     /** A genuinely projected unconfirmed row must suppress the pending glyph and retain its warning. */
-    @Test
-    fun narrowLargeRtlUnconfirmedFooterStaysInsideTheBubble() {
+    @Test fun narrowLargeRtlUnconfirmedFooterStaysInsideTheBubble() {
         val item = textMessage(60, "🙂", unconfirmed = true)
         render(listOf(item), dark = true, amoled = true, width = 200, fontScale = 1.6f, rtl = true)
         assertUnconfirmedFooter(item, "01:01", rtl = true)
@@ -115,8 +101,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** At large text in RTL, a failed send's Retry and Discard keep separate full touch targets (#4850). */
-    @Test
-    fun failedSendActionsLargeRtlKeepSeparateTargets() {
+    @Test fun failedSendActionsLargeRtlKeepSeparateTargets() {
         val failed = textMessage(240, "Hi", status = MessageStatus.Failed)
         render(listOf(failed), dark = false, amoled = false, fontScale = 2f, rtl = true)
         assertSeparateFullTargets(failedDiscardIndex = 0)
@@ -124,16 +109,14 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** A reply's minimum width may widen the bubble but cannot detach metadata from its trailing edge. */
-    @Test
-    fun replyWidenedUnconfirmedFooterRemainsTerminal() {
+    @Test fun replyWidenedUnconfirmedFooterRemainsTerminal() {
         val item = textMessage(60, "Hi", unconfirmed = true, hasReply = true)
         render(listOf(item), dark = false, amoled = false)
         assertUnconfirmedFooter(item, "01:01", rtl = false)
         capture("message_metadata_footer_reply_widened")
     }
 
-    @Test
-    fun confirmedTransitionReusesOneTimestampAndRemovesTheWarning() {
+    @Test fun confirmedTransitionReusesOneTimestampAndRemovesTheWarning() {
         val unconfirmed = textMessage(60, "Hi", status = MessageStatus.Pending, unconfirmed = true)
         var item by mutableStateOf(unconfirmed)
         composeRule.setContent {
@@ -156,8 +139,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** Physical left-aligned Latin lines cannot share the footer's logical trailing edge in RTL. */
-    @Test
-    fun sentMultilineLatinPlainTextInRtlDoesNotOverlapItsFooter() {
+    @Test fun sentMultilineLatinPlainTextInRtlDoesNotOverlapItsFooter() {
         val body = "A Latin message with several wrapped lines of ordinary text.\nHi"
         val base = textMessage(60, body)
         // An unhydrated timeline document is empty, never null. Keep fallback parsing empty as
@@ -174,8 +156,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** The actual projected Markdown paragraph follows the same logical extent contract. */
-    @Test
-    fun sentMultilineLatinMarkdownInRtlDoesNotOverlapItsFooter() {
+    @Test fun sentMultilineLatinMarkdownInRtlDoesNotOverlapItsFooter() {
         val body = "A Latin message with several wrapped lines of ordinary text.\nHi"
         render(listOf(textMessage(60, body)), dark = true, amoled = true, width = 220, rtl = true)
         capture("message_metadata_footer_sent_latin_markdown_rtl")
@@ -183,8 +164,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** A short RTL word still shares its final line with compact successful metadata. */
-    @Test
-    fun shortSuccessfulRtlTextRetainsCompactInlineMetadata() {
+    @Test fun shortSuccessfulRtlTextRetainsCompactInlineMetadata() {
         val body = "שלום"
         render(listOf(textMessage(60, body)), dark = false, amoled = false, width = 220, rtl = true)
         val text = composeRule.onNodeWithText(body, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot

@@ -2372,9 +2372,13 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn("'ENABLE_PERFORMANCE_TEST_SELECTORS', 'true'", fixture_build)
         # API34 permits shell receiver suppression only for a FLAG_TEST_ONLY target APK.
         test_only = '-Pandroid.injected.testOnly=true'
-        self.assertIn(test_only, json.dumps(jobs['maestro-runtime-build']))
+        physical = jobs['physical-attachment-apks']
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.physical_fixture_sha", physical['if'])
+        self.assertIn('--init-script scripts/media-latency.init.gradle', json.dumps(physical))
         for job_name, job in jobs.items():
-            if job_name != 'maestro-runtime-build':
+            if job_name in ('maestro-runtime-build', 'physical-attachment-apks'):
+                self.assertIn(test_only, json.dumps(job))
+            else:
                 self.assertNotIn(test_only, json.dumps(job))
         application = (runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro/MaestroFixtureRunner.kt').read_text()
         self.assertIn('applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY != 0', application)

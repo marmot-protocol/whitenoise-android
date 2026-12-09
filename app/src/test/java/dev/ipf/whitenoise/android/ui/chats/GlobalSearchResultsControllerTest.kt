@@ -26,8 +26,7 @@ import org.junit.Test
 /** The controller drives MDK's typed account-wide search through the `timelineMessages` seam (#1944). */
 class GlobalSearchResultsControllerTest {
     /** The first page carries every typed filter MDK can apply and wall-clock account order, with no cursor. */
-    @Test
-    fun firstPageCarriesTheTypedFiltersAndNoCursor() =
+    @Test fun firstPageCarriesTheTypedFiltersAndNoCursor() =
         runTest {
             val reader = FakeReader({ page(record("g1", "m1", at = 50uL, text = "gm everyone")) })
             val bounds = GlobalSearchEpochBounds(startEpochMillisInclusive = 1_500L, endEpochMillisExclusive = 9_001L)
@@ -39,7 +38,6 @@ class GlobalSearchResultsControllerTest {
                 )
             controller(reader).search(query)
             advanceUntilIdle()
-
             val sent = reader.queries.single()
             assertEquals("g1", sent.groupIdHex)
             assertEquals("gm", sent.search)
@@ -55,8 +53,7 @@ class GlobalSearchResultsControllerTest {
         }
 
     /** The next page's cursor is the previous page's oldest row: its time, message id and group. */
-    @Test
-    fun nextPageCursorIsTheOldestRowsTimeIdAndGroup() =
+    @Test fun nextPageCursorIsTheOldestRowsTimeIdAndGroup() =
         runTest {
             val first = (0 until 50).map { record("g${it % 2}", "m%02d".format(it), at = 100uL + it.toULong()) }
             val reader =
@@ -69,7 +66,6 @@ class GlobalSearchResultsControllerTest {
             advanceUntilIdle()
             controller.loadMore()
             advanceUntilIdle()
-
             val second = reader.queries[1]
             assertNull(second.groupIdHex)
             assertEquals(100uL, second.before)
@@ -80,8 +76,7 @@ class GlobalSearchResultsControllerTest {
         }
 
     /** Several senders, or a scope too large to read chat by chat, search account-wide and narrow on the host. */
-    @Test
-    fun widerFiltersSearchAccountWideAndNarrowOnTheHost() =
+    @Test fun widerFiltersSearchAccountWideAndNarrowOnTheHost() =
         runTest {
             val reader =
                 FakeReader({
@@ -102,7 +97,6 @@ class GlobalSearchResultsControllerTest {
             val controller = controller(reader)
             controller.search(query)
             advanceUntilIdle()
-
             val sent = reader.queries.single()
             assertNull(sent.groupIdHex)
             assertNull(sent.sender)
@@ -110,21 +104,18 @@ class GlobalSearchResultsControllerTest {
         }
 
     /** Text and link content needs no attachment, so MDK is not narrowed by attachment type. */
-    @Test
-    fun textContentFiltersDoNotNarrowTheAttachmentType() =
+    @Test fun textContentFiltersDoNotNarrowTheAttachmentType() =
         runTest {
             val reader = FakeReader({ page() })
             val constraints = MessageSearchConstraints(contentKinds = setOf(GlobalSearchContentKind.LINKS))
             controller(reader).search(GlobalSearchResultsQuery(needle = "", constraints = constraints))
             advanceUntilIdle()
-
             assertEquals(0u, reader.queries.single().attachmentType)
             assertNull(reader.queries.single().search)
         }
 
     /** Hidden, deleted, expired, system and never-accepted rows never become results or show their text. */
-    @Test
-    fun hiddenDeletedExpiredAndSystemRowsNeverShow() =
+    @Test fun hiddenDeletedExpiredAndSystemRowsNeverShow() =
         runTest {
             val reader =
                 FakeReader({
@@ -142,7 +133,6 @@ class GlobalSearchResultsControllerTest {
                 controller(reader, hidden = { group -> if (group == "g") setOf("HIDDEN") else emptySet() })
             controller.search(GlobalSearchResultsQuery(needle = "secret"))
             advanceUntilIdle()
-
             assertEquals(listOf("g:visible"), controller.state.results.map { it.key })
             val snippet =
                 controller.state.results
@@ -153,8 +143,7 @@ class GlobalSearchResultsControllerTest {
         }
 
     /** A new query cancels the batch in flight; the old query's late page never appears. */
-    @Test
-    fun newQueryCancelsTheBatchInFlightAndRejectsItsLatePage() =
+    @Test fun newQueryCancelsTheBatchInFlightAndRejectsItsLatePage() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             val reader =
@@ -171,14 +160,12 @@ class GlobalSearchResultsControllerTest {
             controller.search(GlobalSearchResultsQuery(needle = "beta"))
             gate.complete(Unit)
             advanceUntilIdle()
-
             assertEquals(listOf("g:new"), controller.state.results.map { it.key })
             assertEquals(2, controller.state.generation)
         }
 
     /** An account or runtime change fences a completed read, so it never publishes. */
-    @Test
-    fun ownerChangeRejectsACompletedRead() =
+    @Test fun ownerChangeRejectsACompletedRead() =
         runTest {
             var current = true
             val reader =
@@ -189,14 +176,12 @@ class GlobalSearchResultsControllerTest {
             val controller = controller(reader, isCurrent = { current })
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
-
             assertTrue(controller.state.results.isEmpty())
             assertFalse(controller.state.failed)
         }
 
     /** A failed later page keeps loaded results; retry rereads from the same cursor and continues. */
-    @Test
-    fun failedPageKeepsResultsAndRetryContinuesFromItsCursor() =
+    @Test fun failedPageKeepsResultsAndRetryContinuesFromItsCursor() =
         runTest {
             val first = (0 until 50).map { record("g", "m%02d".format(it), at = 100uL + it.toULong()) }
             val reader =
@@ -212,7 +197,6 @@ class GlobalSearchResultsControllerTest {
             advanceUntilIdle()
             assertTrue(controller.state.failed)
             assertEquals(50, controller.state.results.size)
-
             controller.retry()
             advanceUntilIdle()
             assertFalse(controller.state.failed)
@@ -222,22 +206,18 @@ class GlobalSearchResultsControllerTest {
         }
 
     /** A scope with no chats ends at once without reading MDK. */
-    @Test
-    fun emptyScopeEndsWithoutAnyRead() =
+    @Test fun emptyScopeEndsWithoutAnyRead() =
         runTest {
             val reader = FakeReader()
             val controller = controller(reader)
             controller.search(GlobalSearchResultsQuery(needle = "hello", groups = emptySet()))
             advanceUntilIdle()
-
             assertTrue(reader.queries.isEmpty())
             assertTrue(controller.state.endReached)
             assertFalse(controller.state.loading)
         }
 
-    /** Repeating the current query does not restart its generation. */
-    @Test
-    fun repeatingTheCurrentQueryKeepsItsGeneration() =
+    @Test fun repeatingTheCurrentQueryKeepsItsGeneration() =
         runTest {
             val reader = FakeReader({ page(record("g", "m", at = 1uL)) })
             val controller = controller(reader)
@@ -246,27 +226,23 @@ class GlobalSearchResultsControllerTest {
             advanceUntilIdle()
             controller.search(query.copy())
             advanceUntilIdle()
-
             assertEquals(1, controller.state.generation)
             assertEquals(1, reader.queries.size)
         }
 
     /** MDK's case folding is trusted: a dotted capital İ that MDK matched is not dropped by a host re-check. */
-    @Test
-    fun mdkNeedleMatchIsNotDroppedByHostCaseFolding() =
+    @Test fun mdkNeedleMatchIsNotDroppedByHostCaseFolding() =
         runTest {
             val reader = FakeReader({ page(record("g", "trip", at = 5uL, text = "İstanbul trip")) })
             val controller = controller(reader)
             controller.search(GlobalSearchResultsQuery(needle = "İstanbul"))
             advanceUntilIdle()
-
             assertEquals("İstanbul", reader.queries.single().search)
             assertEquals(listOf("g:trip"), controller.state.results.map { it.key })
         }
 
     /** Two scoped chats buried under 600 newer matches elsewhere are read chat by chat and found at once. */
-    @Test
-    fun smallScopeReadsEachChatAndFindsBuriedMatches() =
+    @Test fun smallScopeReadsEachChatAndFindsBuriedMatches() =
         runTest {
             val noise = (0 until 600).map { record("noise${it % 30}", "n$it", at = 10_000uL + it.toULong()) }
             val scoped = (0 until 6).map { record(chosen(it), "s$it", at = 100uL + it.toULong()) }
@@ -274,7 +250,6 @@ class GlobalSearchResultsControllerTest {
             val controller = controller(store)
             controller.search(GlobalSearchResultsQuery(needle = "hello", groups = setOf("chosen-a", "chosen-b")))
             advanceUntilIdle()
-
             assertEquals((5 downTo 0).map { "${chosen(it)}:s$it" }, keys(controller))
             assertTrue(controller.state.endReached)
             assertTrue(store.queries.all { it.groupIdHex in setOf("chosen-a", "chosen-b") && it.searchWallClock })
@@ -282,8 +257,7 @@ class GlobalSearchResultsControllerTest {
         }
 
     /** A merged chat-by-chat read pages in account order across chats with no duplicate or gap. */
-    @Test
-    fun smallScopeMergesChatsInAccountOrderAcrossPages() =
+    @Test fun smallScopeMergesChatsInAccountOrderAcrossPages() =
         runTest {
             val rows = (0 until 120).map { record("c${it % 3}", "m%03d".format(it), at = 500uL + (it / 4).toULong()) }
             val store = StoreReader(rows + (0 until 40).map { record("other", "o$it", at = 900uL + it.toULong()) })
@@ -294,14 +268,12 @@ class GlobalSearchResultsControllerTest {
                 controller.loadMore()
                 advanceUntilIdle()
             }
-
             val expected = rows.sortedWith(ACCOUNT_ORDER).map { "${it.groupIdHex}:${it.messageIdHex}" }
             assertEquals(expected, keys(controller))
         }
 
     /** A same-second, same-id twin in another scoped chat at the merged page edge is listed, not skipped. */
-    @Test
-    fun smallScopeTakesATwinRowAtThePageEdge() =
+    @Test fun smallScopeTakesATwinRowAtThePageEdge() =
         runTest {
             // Chat b fills its 25-row share exactly down to (100, "x"); chat a holds the twin (100, "x").
             val chatB =
@@ -317,7 +289,6 @@ class GlobalSearchResultsControllerTest {
                 controller.loadMore()
                 advanceUntilIdle()
             }
-
             val expected = (chatB + chatA).sortedWith(ACCOUNT_ORDER).map { "${it.groupIdHex}:${it.messageIdHex}" }
             assertEquals(expected, keys(controller))
             assertTrue("a:x" in keys(controller))

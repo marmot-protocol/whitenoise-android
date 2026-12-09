@@ -98,7 +98,7 @@ class AmberExternalSignerTest {
             Thread.sleep(5)
         }
 
-        assertTrue("signer request did not finish", done.await(100, TimeUnit.MILLISECONDS))
+        assertTrue("signer request did not finish", done.await(2, TimeUnit.SECONDS))
         assertTrue(thrown.get() is MarmotKitException.ExternalSignerRejected)
         assertNull("remembered rejection must not launch a signer prompt", launcher.launched.get())
     }

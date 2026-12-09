@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,12 +41,10 @@ class DeviceLinkRequestSafetyTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Link stays disabled until the code has been on screen for a second. */
-    @Test
-    fun linkArmsASecondAfterTheCodeAppears() {
+    @Test fun linkArmsASecondAfterTheCodeAppears() {
         compose.mainClock.autoAdvance = false
         compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(COMPARING, null, {}, {}, {}) } }
         compose.mainClock.advanceTimeByFrame()
-
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS - 100L)
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsNotEnabled()
@@ -53,8 +52,7 @@ class DeviceLinkRequestSafetyTest {
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsEnabled()
     }
 
-    @Test
-    fun aPressBeforeLinkArmsCannotApproveWhenReleasedAfterward() {
+    @Test fun aPressBeforeLinkArmsCannotApproveWhenReleasedAfterward() {
         var links = 0
         compose.mainClock.autoAdvance = false
         compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(COMPARING, null, { links++ }, {}, {}) } }
@@ -68,21 +66,15 @@ class DeviceLinkRequestSafetyTest {
         compose.runOnIdle { assertEquals(1, links) }
     }
 
-    @Test
-    fun aPressDuringDeclineCannotApproveWhenTheDeclineFails() {
+    @Test fun aPressDuringDeclineCannotApproveWhenTheDeclineFails() {
         var links = 0
         val running = mutableStateOf<DeviceLinkCommand?>(null)
         compose.mainClock.autoAdvance = false
-        compose.setContent {
-            WhiteNoiseTheme {
-                DeviceLinkRequestContent(COMPARING, running.value, { links++ }, {}, {})
-            }
-        }
+        compose.setUiOtherContent { DeviceLinkRequestContent(COMPARING, running.value, { links++ }, {}, {}) }
         compose.mainClock.advanceTimeByFrame()
         val link = compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo()
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS + 100L)
         link.assertIsEnabled()
-
         compose.runOnIdle {
             running.value = DeviceLinkCommand.Decline
             Snapshot.sendApplyNotifications()
@@ -101,13 +93,11 @@ class DeviceLinkRequestSafetyTest {
     }
 
     /** Time spent preparing does not count: the wait starts when the code appears. */
-    @Test
-    fun theWaitStartsWhenTheCodeAppears() {
+    @Test fun theWaitStartsWhenTheCodeAppears() {
         compose.mainClock.autoAdvance = false
         val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Preparing)
         compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}) } }
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS * 3)
-
         compose.runOnIdle {
             state.value = COMPARING
             Snapshot.sendApplyNotifications()
@@ -119,24 +109,20 @@ class DeviceLinkRequestSafetyTest {
     }
 
     /** A repeated request shows the warning with no code and no Link; its two actions decline or open Devices. */
-    @Test
-    fun aRepeatedRequestWarnsInsteadOfOfferingLink() {
+    @Test fun aRepeatedRequestWarnsInsteadOfOfferingLink() {
         var declines = 0
         var devices = 0
-        compose.setContent {
-            WhiteNoiseTheme {
-                DeviceLinkRequestContent(
-                    state = COMPARING,
-                    running = null,
-                    onLink = { error("Link must not be offered") },
-                    onDecline = { declines++ },
-                    onClose = {},
-                    repeated = true,
-                    onReviewDevices = { devices++ },
-                )
-            }
+        compose.setUiOtherContent {
+            DeviceLinkRequestContent(
+                state = COMPARING,
+                running = null,
+                onLink = { error("Link must not be offered") },
+                onDecline = { declines++ },
+                onClose = {},
+                repeated = true,
+                onReviewDevices = { devices++ },
+            )
         }
-
         compose.onNodeWithText(context.getString(R.string.link_request_repeated_title)).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_CODE_TAG).assertDoesNotExist()
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertDoesNotExist()
@@ -151,21 +137,16 @@ class DeviceLinkRequestSafetyTest {
     }
 
     /** A request this user already approved keeps its own step even when its profile's requests are repeated. */
-    @Test
-    fun aRepeatedRequestAlreadyLinkingKeepsItsStep() {
-        compose.setContent {
-            WhiteNoiseTheme {
-                DeviceLinkRequestContent(DeviceLinkPromptStateFfi.Linking, null, {}, {}, {}, repeated = true)
-            }
+    @Test fun aRepeatedRequestAlreadyLinkingKeepsItsStep() {
+        compose.setUiOtherContent {
+            DeviceLinkRequestContent(DeviceLinkPromptStateFfi.Linking, null, {}, {}, {}, repeated = true)
         }
-
         compose.onNodeWithText(context.getString(R.string.link_request_linking)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.link_request_repeated_title)).assertDoesNotExist()
     }
 
     /** The notice names the profile, turns into the warning when repeated, and Review and Not now stay distinct. */
-    @Test
-    fun theNoticeReviewsOrPutsOff() {
+    @Test fun theNoticeReviewsOrPutsOff() {
         var reviews = 0
         var putOff = 0
         val repeated = mutableStateOf(false)
@@ -173,12 +154,10 @@ class DeviceLinkRequestSafetyTest {
         compose.setContent {
             WhiteNoiseTheme { DeviceLinkRequestBanner(repeated.value, profile.value, { reviews++ }, { putOff++ }) }
         }
-
         compose.onNodeWithText(context.getString(R.string.link_request_notice)).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_REQUEST_NOTICE_REVIEW_TAG).performClick()
         compose.onNodeWithTag(DEVICE_LINK_REQUEST_NOTICE_DISMISS_TAG).performClick()
         compose.runOnIdle { assertEquals(1 to 1, reviews to putOff) }
-
         compose.runOnIdle { profile.value = "Work" }
         compose
             .onNodeWithText(context.getString(R.string.link_request_notice_other_profile, "Work"))
@@ -192,8 +171,7 @@ class DeviceLinkRequestSafetyTest {
     }
 
     /** A touch that began before the request was shown never reaches its buttons; a later one does. */
-    @Test
-    fun touchesBegunBeforeTheRequestAreIgnored() {
+    @Test fun touchesBegunBeforeTheRequestAreIgnored() {
         var taps = 0
         val shownAt = mutableStateOf(Long.MAX_VALUE)
         compose.setContent {
@@ -201,7 +179,6 @@ class DeviceLinkRequestSafetyTest {
                 Button(onClick = { taps++ }, modifier = Modifier.testTag("button")) { Text("Link") }
             }
         }
-
         compose.onNodeWithTag("button").performClick()
         compose.runOnIdle { assertEquals(0, taps) }
         compose.runOnIdle { shownAt.value = 0L }
@@ -210,8 +187,7 @@ class DeviceLinkRequestSafetyTest {
     }
 
     /** Only a touch that went down strictly before the request appeared counts as earlier. */
-    @Test
-    fun anEarlierTouchIsOneThatWentDownBeforeTheRequest() {
+    @Test fun anEarlierTouchIsOneThatWentDownBeforeTheRequest() {
         assertTrue(touchBeganBefore(downUptimeMs = 99L, shownUptimeMs = 100L))
         assertFalse(touchBeganBefore(downUptimeMs = 100L, shownUptimeMs = 100L))
         assertFalse(touchBeganBefore(downUptimeMs = 101L, shownUptimeMs = 100L))

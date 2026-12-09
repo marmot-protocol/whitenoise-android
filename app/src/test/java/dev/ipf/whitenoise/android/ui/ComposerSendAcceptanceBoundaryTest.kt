@@ -44,8 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en")
 class ComposerSendAcceptanceBoundaryTest {
     /** Both editor surfaces use one explicit intent revision without changing acceptance ownership rules. */
-    @Test
-    fun sharedComposerUserIntentExcludesSelectionCompositionAndProgrammaticUpdates() {
+    @Test fun sharedComposerUserIntentExcludesSelectionCompositionAndProgrammaticUpdates() {
         val shared = ComposerTextState(TextFieldValue("original"))
         shared.updateValueFromUser(TextFieldValue("original", TextRange(1, 4), TextRange(0, 4)))
         assertEquals(0L, shared.userTextEditRevision)
@@ -62,36 +61,28 @@ class ComposerSendAcceptanceBoundaryTest {
 
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Optimistic acceptance clears presentation but leaves persistence to durable acceptance. */
-    @Test
-    fun optimisticAcceptanceClearsVisibleTextWithoutDeletingThePersistedDraft() {
+    @Test fun optimisticAcceptanceClearsVisibleTextWithoutDeletingThePersistedDraft() {
         val persistedDraftChanges = mutableListOf<String>()
         var afterSendCount = 0
         val sentText = longDraft("survives until MDK accepts")
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, onAccepted -> onAccepted() },
-                        initialDraft = TextFieldValue(sentText),
-                        onDraftChange = { draftValue, _ -> persistedDraftChanges += draftValue.text },
-                        onAfterSend = { afterSendCount += 1 },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, onAccepted -> onAccepted() },
+                    initialDraft = TextFieldValue(sentText),
+                    onDraftChange = { draftValue, _ -> persistedDraftChanges += draftValue.text },
+                    onAfterSend = { afterSendCount += 1 },
+                )
             }
         }
-
         performAccessibleResizeAction()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(sentText).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.composer_resize)).assertExists()
         composeRule.onNodeWithContentDescription(context.getString(R.string.composer_collapse)).assertDoesNotExist()
@@ -100,126 +91,102 @@ class ComposerSendAcceptanceBoundaryTest {
     }
 
     /** A send that never reaches optimistic acceptance leaves text and geometry untouched. */
-    @Test
-    fun pendingSendPreservesTheDraftAndExplicitExpansion() {
+    @Test fun pendingSendPreservesTheDraftAndExplicitExpansion() {
         val sentText = longDraft("pending")
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        initialDraft = TextFieldValue(sentText),
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    initialDraft = TextFieldValue(sentText),
+                )
             }
         }
-
         performAccessibleResizeAction()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(sentText).assertExists()
         assertResizeHandleToggleLabel(R.string.composer_collapse)
     }
 
     /** A delayed acceptance callback cannot clear a draft edited after the send tap. */
-    @Test
-    fun lateAcceptanceCannotClearANewerDraftOrItsExpansion() {
+    @Test fun lateAcceptanceCannotClearANewerDraftOrItsExpansion() {
         val sentText = longDraft("first")
         val newerText = longDraft("newer")
         var accepted: (() -> Unit)? = null
         var value by mutableStateOf(TextFieldValue(sentText))
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, callback -> accepted = callback },
-                        initialDraft = value,
-                        onDraftChange = { draftValue, _ -> value = draftValue },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, callback -> accepted = callback },
+                    initialDraft = value,
+                    onDraftChange = { draftValue, _ -> value = draftValue },
+                )
             }
         }
-
         performAccessibleResizeAction()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         composeRule.onNodeWithText(sentText).performTextReplacement(newerText)
         composeRule.runOnIdle { checkNotNull(accepted).invoke() }
-
         composeRule.onNodeWithText(newerText).assertExists()
         assertResizeHandleToggleLabel(R.string.composer_collapse)
     }
 
     /** A delayed callback cannot clear text recreated by a later content-edit generation. */
-    @Test
-    fun lateAcceptanceCannotClearAnABARecreatedDraft() {
+    @Test fun lateAcceptanceCannotClearAnABARecreatedDraft() {
         val sentText = longDraft("first")
         val interimText = longDraft("interim")
         var accepted: (() -> Unit)? = null
+        composeRule.setUiOtherContent {
+            Surface {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, callback -> accepted = callback },
+                    initialDraft = TextFieldValue(sentText),
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+        composeRule.onNodeWithText(sentText).performTextReplacement(interimText)
+        composeRule.onNodeWithText(interimText).performTextReplacement(sentText)
+        composeRule.runOnIdle { checkNotNull(accepted).invoke() }
+        composeRule.onNodeWithText(sentText).assertExists()
+    }
 
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
+    /** A reader-surface ABA edit invalidates the same token captured by the main composer. */
+    @Test fun mountedMainAndReaderComposersShareAcceptanceOwnership() {
+        val sentText = "Shared draft"
+        val interimText = "Reader edit"
+        val sharedState = ComposerTextState(TextFieldValue(sentText))
+        var accepted: (() -> Unit)? = null
+        composeRule.setUiOtherContent {
+            Surface {
+                Column {
                     ComposerBar(
                         replyingTo = null,
                         messageTextCopy = MessageTextCopy.Default,
                         onCancelReply = {},
                         onSend = { _, callback -> accepted = callback },
-                        initialDraft = TextFieldValue(sentText),
+                        modifier = Modifier.testTag("main-composer"),
+                        textState = sharedState,
+                    )
+                    ComposerBar(
+                        replyingTo = null,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        modifier = Modifier.testTag("reader-composer"),
+                        textState = sharedState,
                     )
                 }
             }
         }
-
-        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        composeRule.onNodeWithText(sentText).performTextReplacement(interimText)
-        composeRule.onNodeWithText(interimText).performTextReplacement(sentText)
-        composeRule.runOnIdle { checkNotNull(accepted).invoke() }
-
-        composeRule.onNodeWithText(sentText).assertExists()
-    }
-
-    /** A reader-surface ABA edit invalidates the same token captured by the main composer. */
-    @Test
-    fun mountedMainAndReaderComposersShareAcceptanceOwnership() {
-        val sentText = "Shared draft"
-        val interimText = "Reader edit"
-        val sharedState = ComposerTextState(TextFieldValue(sentText))
-        var accepted: (() -> Unit)? = null
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    Column {
-                        ComposerBar(
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, callback -> accepted = callback },
-                            modifier = Modifier.testTag("main-composer"),
-                            textState = sharedState,
-                        )
-                        ComposerBar(
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            modifier = Modifier.testTag("reader-composer"),
-                            textState = sharedState,
-                        )
-                    }
-                }
-            }
-        }
-
         composeRule
             .onNode(
                 hasContentDescription(context.getString(R.string.send)) and
@@ -232,18 +199,15 @@ class ComposerSendAcceptanceBoundaryTest {
             .onNode(hasText(interimText) and hasAnyAncestor(hasTestTag("main-composer")))
             .performTextReplacement(sentText)
         composeRule.runOnIdle { checkNotNull(accepted).invoke() }
-
         composeRule.onNode(hasText(sentText) and hasAnyAncestor(hasTestTag("main-composer"))).assertExists()
         composeRule.onNode(hasText(sentText) and hasAnyAncestor(hasTestTag("reader-composer"))).assertExists()
     }
 
     /** Replacing an account owner in place prevents its delayed callback from clearing the successor. */
-    @Test
-    fun sameGroupAccountReplacementRejectsThePreviousOwnersAcceptance() {
+    @Test fun sameGroupAccountReplacementRejectsThePreviousOwnersAcceptance() {
         var accountRef by mutableStateOf("account-a")
         var initialDraft by mutableStateOf(TextFieldValue("Account A draft"))
         var accepted: (() -> Unit)? = null
-
         composeRule.setContent {
             val ownerKey = composerDraftOwnerKey(accountRef, "shared-group")
             val textState = rememberComposerTextState(ownerKey, initialDraft)
@@ -260,15 +224,12 @@ class ComposerSendAcceptanceBoundaryTest {
                 }
             }
         }
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         composeRule.runOnIdle {
             initialDraft = TextFieldValue("Account B draft")
             accountRef = "account-b"
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { checkNotNull(accepted).invoke() }
-
         composeRule.onNodeWithText("Account B draft").assertExists()
     }
 
@@ -284,10 +245,7 @@ class ComposerSendAcceptanceBoundaryTest {
     /** Invokes the named resize path retained for accessibility services. */
     private fun performAccessibleResizeAction() {
         val action =
-            resizeHandle()
-                .fetchSemanticsNode()
-                .config[SemanticsActions.CustomActions]
-                .single()
+            resizeHandle().fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
         composeRule.runOnUiThread { check(action.action()) }
     }
 

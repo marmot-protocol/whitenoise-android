@@ -37,11 +37,9 @@ class ConversationGroupSubscriptionOwnershipTest {
                     runCatching { subscriptions.openGroupState(ACCOUNT, GROUP) }
                 }
             runCurrent()
-
             caller.cancel()
             nativeOpen.complete(Unit)
             runCurrent()
-
             val outcome = runCatching { caller.await() }
             assertTrue(caller.isCancelled)
             assertTrue(outcome.exceptionOrNull() is CancellationException)
@@ -53,11 +51,8 @@ class ConversationGroupSubscriptionOwnershipTest {
     fun deliveredHandleIsLeftToItsCaller() =
         runTest {
             val handle = FakeGroupHandle()
-            val subscriptions =
-                subscriptions(StandardTestDispatcher(testScheduler), CompletableDeferred(Unit), handle)
-
+            val subscriptions = subscriptions(StandardTestDispatcher(testScheduler), CompletableDeferred(Unit), handle)
             val delivered = subscriptions.openGroupState(ACCOUNT, GROUP)
-
             assertSame(handle, delivered)
             assertEquals(0, handle.closes)
         }
@@ -67,11 +62,8 @@ class ConversationGroupSubscriptionOwnershipTest {
     fun inviteConfirmationClosesItsDeliveredHandleOnce() =
         runTest {
             val handle = FakeGroupHandle(group(GROUP))
-            val subscriptions =
-                subscriptions(StandardTestDispatcher(testScheduler), CompletableDeferred(Unit), handle)
-
+            val subscriptions = subscriptions(StandardTestDispatcher(testScheduler), CompletableDeferred(Unit), handle)
             val confirmed = subscriptions.readInviteConfirmation(ACCOUNT, GROUP)
-
             assertEquals(GROUP, confirmed.groupIdHex)
             assertEquals(1, handle.closes)
         }
@@ -92,9 +84,7 @@ class ConversationGroupSubscriptionOwnershipTest {
                         }
                     },
                 )
-
             val failure = runCatching { subscriptions.openGroupState(ACCOUNT, GROUP) }.exceptionOrNull()
-
             assertEquals("native open failed", failure?.message)
             assertEquals(0, closes)
         }

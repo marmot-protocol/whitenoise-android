@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceAttachmentPresentationRuntime
@@ -59,6 +60,7 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.navigation.openForTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
@@ -67,11 +69,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,7 +81,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
-import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -115,7 +114,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
         try {
             awaitConversationCondition { fixture.controller.timeline.size == fixture.records.size }
             val host = showConversation(fixture, runtime, evidence, historyAnchorMessageId = voiceId)
-
             clickVoiceAction(voiceId, R.string.media_tap_to_download)
             awaitAttachmentDownloadIntent(fixture.controller, voiceId)
             control.awaitMaterializationAttempt(0)
@@ -125,7 +123,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             assertVoiceActionTarget(voiceId, R.string.media_downloading)
             val transitionStart = evidence.checkpoint()
             evidence.clearWrites()
-
             control.succeedMaterialization(0)
             control.awaitHydrationStarted()
             // The download completes in place and never starts playback; the reader's Play tap does.
@@ -175,8 +172,7 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
      * Records complete production voice rows while the preceding keyed message
      * owns the history anchor, keeping visual proof separate from clipped-anchor coverage.
      */
-    @Test
-    fun screenshotsShowFullyVisibleDownloadingAndPlayableRows() {
+    @Test fun screenshotsShowFullyVisibleDownloadingAndPlayableRows() {
         val fixture = conversationFixture(voiceIndices = setOf(HISTORY_VOICE_INDEX), idOffset = 600)
         val voiceId = fixture.voiceMessageIds.single()
         // The reversed transcript reaches an anchor by its newest edge, so the rows
@@ -191,7 +187,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             showConversation(fixture, runtime, evidence, historyAnchorMessageId = precedingId)
             evidence.awaitAnchor(precedingId)
             assertVoiceBubbleFullyVisible(voiceId)
-
             activateVoiceActionForScreenshot(voiceId, R.string.media_tap_to_download)
             awaitAttachmentDownloadIntent(fixture.controller, voiceId)
             control.awaitMaterializationAttempt(0)
@@ -200,7 +195,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             composeRule
                 .onNodeWithTag(messageBubbleColumnTestTag(voiceId), useUnmergedTree = true)
                 .captureRoboImage("src/test/snapshots/voice_anchor_downloading_light.png")
-
             control.succeedMaterialization(0)
             control.awaitHydrationStarted()
             // The download completes in place and never starts playback; the reader's Play tap does.
@@ -301,7 +295,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             assertSame(fixture.controller, reusedController)
             assertSame(firstHolder.conversationScrollSnapshots, recreatedHolder.conversationScrollSnapshots)
             val restoredSnapshot = requireNotNull(recreatedHolder.conversationScrollSnapshots[routeKey])
-
             host.replaceWith(fixture, runtime, evidence, restoredSnapshot)
             val afterRecreation = evidence.awaitAnchor(voiceId)
             assertSameViewport("same-process Activity recreation", beforeRecreation, afterRecreation)
@@ -318,8 +311,7 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
      * Lets a tail follower consume a genuine incoming append, then proves the
      * overlapping voice hydration issues no additional corrective scroll.
      */
-    @Test
-    fun tailFollowerHandlesIncomingAppendWithoutVoiceHydrationChase() {
+    @Test fun tailFollowerHandlesIncomingAppendWithoutVoiceHydrationChase() {
         val fixture = conversationFixture(voiceIndices = setOf(MESSAGE_COUNT - 1), idOffset = 100)
         val voiceId = fixture.voiceMessageIds.single()
         val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 1)
@@ -344,7 +336,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             assertTimelineOrder(fixture, fixture.records + incoming)
             evidence.clearWrites()
             val hydrationStart = evidence.checkpoint()
-
             control.succeedMaterialization(0)
             control.awaitHydrationStarted()
             control.releaseHydration()
@@ -352,7 +343,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             composeRule.waitUntil(timeoutMillis = PHASE_TIMEOUT_MILLIS) {
                 composeRule.onAllNodesWithText("0:12", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
-
             assertViewportStayedFixed("tail voice hydration", afterIncoming, evidence, hydrationStart)
             assertNoScrollWrites("voice hydration after incoming append", evidence)
         } finally {
@@ -395,7 +385,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             assertVoiceActionTarget(voiceId, R.string.media_downloading)
             evidence.clearWrites()
             val failureStart = evidence.checkpoint()
-
             control.failMaterialization(0, IOException("controlled voice failure"))
             awaitVoiceAction(voiceId, R.string.voice_message_failed)
             assertVoiceActionTarget(voiceId, R.string.voice_message_failed)
@@ -468,7 +457,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             )
             evidence.awaitAnchor(precedingId)
             assertVoiceBubbleFullyVisible(voiceId)
-
             activateVoiceActionForScreenshot(voiceId, R.string.media_tap_to_download)
             awaitAttachmentDownloadIntent(fixture.controller, voiceId)
             control.awaitMaterializationAttempt(0)
@@ -510,8 +498,7 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
      * Preserves a history reader and chronological uniqueness while two voice
      * notes materialize concurrently with an authoritative incoming window.
      */
-    @Test
-    fun concurrentVoiceHydrationAndIncomingMessageKeepHistoryIntentAndOrdering() {
+    @Test fun concurrentVoiceHydrationAndIncomingMessageKeepHistoryIntentAndOrdering() {
         val voiceIndices = setOf(HISTORY_VOICE_INDEX, HISTORY_VOICE_INDEX + 1)
         val fixture = conversationFixture(voiceIndices = voiceIndices, idOffset = 300)
         val firstVoiceId = fixture.voiceMessageIds.first()
@@ -545,11 +532,9 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             )
             evidence.clearWrites()
             val hydrationStart = evidence.checkpoint()
-
             controls.values.forEach { it.releaseHydration() }
             controls.values.forEach { it.awaitHydrationCompleted() }
             composeRule.waitForIdle()
-
             assertViewportStayedFixed(
                 "voice hydration after concurrent incoming reanchor",
                 afterIncoming,
@@ -571,7 +556,6 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
         }
     }
 
-    /** Requires the complete voice bubble to remain inside the measured production transcript. */
     private fun assertVoiceBubbleFullyVisible(messageId: String) {
         val transcript =
             composeRule
@@ -717,24 +701,11 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
 
 /** Shared real-screen fixture owner kept separate from the focused regression class. */
 internal abstract class ConversationVoiceDownloadAnchorTestBase {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     protected val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val originalTimeZone: TimeZone = TimeZone.getDefault()
-
-    /** Keeps production message timestamps independent of the workstation and CI runner timezone. */
-    @Before
-    fun pinVoiceFixtureTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Restores the process timezone so this fixture cannot alter later screenshot classes. */
-    @After
-    fun restoreVoiceFixtureTimeZone() {
-        TimeZone.setDefault(originalTimeZone)
-    }
+    @get:Rule val clock = ShotsClockRule()
 
     /** Renders the production conversation and retains the shell-owned saved history anchor. */
     @Suppress("LongMethod") // The composition host intentionally wires every real screen owner in one place.
@@ -868,8 +839,7 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
                 group = conversationTimelineTestGroup(),
             )
         val entryProjection =
-            dev.ipf.whitenoise.android.state
-                .notificationChatListRow()
+            notificationChatListRow()
                 .copy(
                     lastMessage = null,
                     unreadCount = 0uL,
@@ -1076,7 +1046,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
         private val focusMessageId: MutableState<String?>,
         private val focusMessageRequestId: MutableState<Long>,
     ) {
-        /** Disposes the active screen and returns the snapshot emitted by its shell callback. */
         fun leave(): ConversationScrollSnapshot {
             composeRule.runOnUiThread { mounted.value = false }
             composeRule.waitForIdle()
@@ -1085,7 +1054,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
             }
         }
 
-        /** Mounts a fresh account/controller/runtime generation with explicit shell restoration. */
         fun replaceWith(
             fixture: VoiceConversationFixture,
             runtime: VoiceAttachmentPresentationRuntime,
@@ -1139,7 +1107,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
             composeRule.waitForIdle()
         }
 
-        /** Issues a newer explicit message-focus intent and waits for history ownership to settle. */
         fun focus(
             messageId: String,
             evidence: RecordingConversationScrollEvidenceSink,
@@ -1218,7 +1185,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
             }
         }
 
-        /** Releases one controlled attempt into the real cache-publication boundary. */
         fun succeedMaterialization(index: Int) {
             attemptResults[index].complete(MaterializationResult.Success)
         }
@@ -1230,7 +1196,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
             }
         }
 
-        /** Releases one controlled attempt with a failure or explicit cancellation. */
         fun failMaterialization(
             index: Int,
             failure: Throwable,
@@ -1323,10 +1288,8 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
             viewports.clear()
         }
 
-        /** Returns the most recently measured production viewport. */
         fun latestViewport(): ConversationViewportEvidence = requireNotNull(viewports.lastOrNull())
 
-        /** Waits for the requested logical message to own the production read anchor. */
         fun awaitAnchor(messageId: String): ConversationViewportEvidence =
             awaitViewport {
                 it.anchor.messageId == messageId
@@ -1375,7 +1338,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
             idOffset: Int,
         ): String = "%064x".format(idOffset + index + 1)
 
-        /** Creates one attachment reference whose cache path is unique to its test scenario and row. */
         fun voiceReference(
             index: Int,
             idOffset: Int,
@@ -1394,7 +1356,6 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
     }
 }
 
-/** Returns the fixture's authoritative empty recovery state for a conversation. */
 private fun emptyVoiceRecoveryStatus(groupIdHex: String): GroupRecoveryStatusFfi =
     GroupRecoveryStatusFfi(
         groupIdHex = groupIdHex,

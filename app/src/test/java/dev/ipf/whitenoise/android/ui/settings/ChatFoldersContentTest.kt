@@ -20,7 +20,7 @@ import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.SystemFolderKind
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,11 +34,9 @@ import org.robolectric.annotation.Config
 class ChatFoldersContentTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun handleDragCommitsOnlyOnDropAndDoesNotEdit() {
+    @Test fun handleDragCommitsOnlyOnDropAndDoesNotEdit() {
         val moves = mutableListOf<Pair<String, Int>>()
         var edited: String? = null
         render(
@@ -63,8 +61,7 @@ class ChatFoldersContentTest {
         assertEquals(null, edited)
     }
 
-    @Test
-    fun cancellingHandleDragDoesNotPersistAReorder() {
+    @Test fun cancellingHandleDragDoesNotPersistAReorder() {
         val moves = mutableListOf<Pair<String, Int>>()
         render(
             folders = listOf(folderRow("a", "A"), folderRow("b", "B")),
@@ -106,9 +103,7 @@ class ChatFoldersContentTest {
         org.junit.Assert.assertTrue("Drag must pass the first viewport", (moved?.second ?: 0) > 4)
     }
 
-    /** The row is one button that edits, with Edit, the in-bounds move and Delete as accessibility actions. */
-    @Test
-    fun rowExposesEditMoveAndDeleteAccessibilityActionsRespectingListBounds() {
+    @Test fun rowExposesEditMoveAndDeleteAccessibilityActionsRespectingListBounds() {
         var moved: Pair<String, Int>? = null
         var editedId: String? = null
         var deletedId: String? = null
@@ -145,8 +140,7 @@ class ChatFoldersContentTest {
     }
 
     /** Tapping a default or custom folder name opens exactly that editor. */
-    @Test
-    fun customAndDefaultFolderNamesOpenTheirExactEditors() {
+    @Test fun customAndDefaultFolderNamesOpenTheirExactEditors() {
         val editedIds = mutableListOf<String>()
         render(
             folders =
@@ -161,9 +155,7 @@ class ChatFoldersContentTest {
         assertEquals(listOf("unread", "work"), editedIds)
     }
 
-    /** The actions menu of a custom folder offers Edit folder, both moves and Delete. */
-    @Test
-    fun customFolderActionsMenuExposesEditMovesAndDelete() {
+    @Test fun customFolderActionsMenuExposesEditMovesAndDelete() {
         var editedId: String? = null
         var deletedId: String? = null
         var moved: Pair<String, Int>? = null
@@ -189,8 +181,7 @@ class ChatFoldersContentTest {
     }
 
     /** A default folder's menu offers the same Edit and Delete actions under its localized name. */
-    @Test
-    fun defaultFolderRowExposesTheSameEditAndDeleteActions() {
+    @Test fun defaultFolderRowExposesTheSameEditAndDeleteActions() {
         var editedId: String? = null
         var deletedId: String? = null
         render(
@@ -210,39 +201,31 @@ class ChatFoldersContentTest {
     }
 
     /** A row shows its chat count and, when set, its description after a separator. */
-    @Test
-    fun rowShowsCountAndDescription() {
+    @Test fun rowShowsCountAndDescription() {
         render(folders = listOf(folderRow(id = "work", name = "Work", systemKind = null, description = "Team")))
         val count = app.resources.getQuantityString(R.plurals.chat_folder_chat_count, 2, 2)
         composeRule.onNodeWithText("$count · Team").assertExists()
     }
 
     /** Restore invokes its callback while a default is missing and is disabled when none is. */
-    @Test
-    fun restoreDefaultsFollowsMissingDefaults() {
+    @Test fun restoreDefaultsFollowsMissingDefaults() {
         var restored = false
         render(
             folders = listOf(folderRow(id = "work", name = "Work", systemKind = null)),
             defaultsMissing = true,
             onRestoreDefaults = { restored = true },
         )
-        composeRule
-            .onNodeWithText(app.getString(R.string.folder_restore_defaults))
-            .assertIsEnabled()
-            .performClick()
+        composeRule.onNodeWithText(app.getString(R.string.folder_restore_defaults)).assertIsEnabled().performClick()
         assertEquals(true, restored)
     }
 
-    /** With every default present, Restore is disabled. */
-    @Test
-    fun restoreDefaultsIsDisabledWhenDefaultsArePresent() {
+    @Test fun restoreDefaultsIsDisabledWhenDefaultsArePresent() {
         render(folders = listOf(folderRow(id = "unread", name = "Unread")), defaultsMissing = false)
         composeRule.onNodeWithText(app.getString(R.string.folder_restore_defaults)).assertIsNotEnabled()
     }
 
     /** An empty list shows the empty state and still offers New folder in the top bar. */
-    @Test
-    fun emptyListShowsEmptyStateAndNewFolderAction() {
+    @Test fun emptyListShowsEmptyStateAndNewFolderAction() {
         var created = false
         render(folders = emptyList(), onCreate = { created = true })
         composeRule.onNodeWithText(app.getString(R.string.folder_none)).assertExists()
@@ -250,9 +233,7 @@ class ChatFoldersContentTest {
         assertEquals(true, created)
     }
 
-    /** Native long-press opens the menu without also editing; choosing a move closes that menu. */
-    @Test
-    fun nativeLongPressDoesNotAlsoEditAndMoveClosesMenu() {
+    @Test fun nativeLongPressDoesNotAlsoEditAndMoveClosesMenu() {
         var edited: String? = null
         var moved: Pair<String, Int>? = null
         render(
@@ -268,7 +249,6 @@ class ChatFoldersContentTest {
         composeRule.onNodeWithTag("folder.menu.work").assertDoesNotExist()
     }
 
-    /** Folder row. */
     private fun folderRow(
         id: String,
         name: String,
@@ -298,19 +278,17 @@ class ChatFoldersContentTest {
         onBack: () -> Unit = {},
         onRestoreDefaults: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatFoldersContent(
-                        state = chatFoldersState(folders, defaultsMissing),
-                        onBack = onBack,
-                        onCreate = onCreate,
-                        onMove = onMove,
-                        onEdit = onEdit,
-                        onDelete = onDelete,
-                        onRestoreDefaults = onRestoreDefaults,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFoldersContent(
+                    state = chatFoldersState(folders, defaultsMissing),
+                    onBack = onBack,
+                    onCreate = onCreate,
+                    onMove = onMove,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onRestoreDefaults = onRestoreDefaults,
+                )
             }
         }
     }

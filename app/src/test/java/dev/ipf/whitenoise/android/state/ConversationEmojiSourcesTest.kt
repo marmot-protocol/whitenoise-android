@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -21,7 +19,7 @@ import org.robolectric.annotation.Config
 
 /** Received emoji sources ignore built-ins and reuse each row's native tag read until that row changes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class ConversationEmojiSourcesTest {
     /** Built-in-only rows are never read, unrelated row updates reuse the first read, and departed rows are dropped. */
     @Test
@@ -44,18 +42,15 @@ class ConversationEmojiSourcesTest {
                     storedNeighbour(stored, query)
                 }
                 val definitions: EmojiSourceDefinitions = HashMap()
-
                 controller.timeline = listOf(row(builtin), row(custom))
                 val rows = controller.emojiSourceRows()
                 val sources = controller.conversationEmojiSources(rows, definitions)
                 assertEquals(listOf(CUSTOM_ID), rows.map { it.messageIdHex })
                 assertEquals(setOf(":party:"), sources.keys)
                 assertEquals(1, reads)
-
                 controller.timeline = listOf(row(builtin), row(custom).copy(status = MessageStatus.Sent))
                 controller.conversationEmojiSources(controller.emojiSourceRows(), definitions)
                 assertEquals(1, reads)
-
                 controller.timeline = listOf(row(builtin))
                 assertTrue(controller.conversationEmojiSources(controller.emojiSourceRows(), definitions).isEmpty())
                 assertTrue(definitions.isEmpty())
@@ -95,11 +90,8 @@ class ConversationEmojiSourcesTest {
     ): TimelineMessageRecordFfi {
         val locator = MediaLocatorFfi("blossom", url)
         val reference = MediaDownloadIntegrationFixture.reference(0).copy(locators = listOf(locator))
-        val tokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
-        return TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        val tokens = StateRecords.markdown()
+        return StateRecords.timelineRecord(
             messageIdHex = messageId,
             sourceMessageIdHex = messageId,
             direction = "received",
@@ -107,31 +99,11 @@ class ConversationEmojiSourcesTest {
             sender = "33".repeat(32),
             plaintext = text,
             contentTokens = tokens,
-            kind = 9uL,
-            tags = emptyList(),
             timelineAt = 11uL,
             receivedAt = 11uL,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
             media = MessageAttachments.acceptedOutcomes(listOf(reference)),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
             reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
             sourceEpoch = 1uL,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
     }
 

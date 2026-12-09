@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class OwnedMediaDecodeTest {
     @Test
     fun cancellationDisposesAResultCreatedBeforeItsDelivery() =
-        runBlocking {
+        runTest {
             val entered = CountDownLatch(1)
             val releases = AtomicInteger()
             val job =
@@ -37,7 +37,7 @@ class OwnedMediaDecodeTest {
 
     @Test
     fun successfullyDeliveredOwnershipIsNotDiscarded() =
-        runBlocking {
+        runTest {
             val owned = Any()
             val releases = AtomicInteger()
             assertEquals(owned, decodeOwnedMedia(decode = { owned }, discard = { releases.incrementAndGet() }))

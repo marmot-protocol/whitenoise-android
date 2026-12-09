@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,7 +29,7 @@ import org.robolectric.annotation.Config
 
 /** Real picker callbacks exercise local pending intent, persisted state and same-frame callback ownership. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatOrganizationOwnerTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -45,7 +46,6 @@ class ChatOrganizationOwnerTest {
         app = chatOrganizationAppState(context)
     }
 
-    /** Selecting mixed folder does not write until save. */
     @Test fun selectingMixedFolderDoesNotWriteUntilSave() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         app.chatFolderPreferences.setChatInFolder("alice", folder.id, "g1", true)
@@ -159,13 +159,10 @@ class ChatOrganizationOwnerTest {
         assertTrue(app.chatFolderPreferences.membershipFor("bob", folder.id).isEmpty())
     }
 
-    /** Native new folder handoff cancels uncommitted picker choices. */
     @Test fun nativeNewFolderHandoffCancelsUncommittedPickerChoices() {
         val folder = app.chatFolderPreferences.createFolder("alice", "Work")!!
         var creates = 0
-        composeRule.setContent {
-            WhiteNoiseTheme { ChatFolderPickerSheet(app, listOf("g1", "g2"), { creates++ }, {}) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ChatFolderPickerSheet(app, listOf("g1", "g2"), { creates++ }, {}) } }
         composeRule.onNodeWithTag("chat.folderChoice.${folder.id}").performClick()
         val save = click("chat.folderSave")
         composeRule.onNodeWithTag("chat.folderCreate").performClick()
@@ -196,23 +193,11 @@ private const val DRAG_PAUSE_MILLIS = 200L
 
 /** Local account metadata fixture; no native identity, publication or user data is created. */
 internal fun chatOrganizationAppState(context: Context): WhiteNoiseAppState =
-    WhiteNoiseAppState(
-        context = context,
+    UiOtherFixtures.appState(
+        context,
+        "alice",
+        accounts = listOf(UiOtherFixtures.account("alice", "a".repeat(64))),
         draftStore = DraftStore.forContext(context),
-        accountIdHexResolver = { null },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = "alice",
-                    accountIdHex = "a".repeat(64),
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
-        activeAccountRef = "alice",
     )
 
 /**

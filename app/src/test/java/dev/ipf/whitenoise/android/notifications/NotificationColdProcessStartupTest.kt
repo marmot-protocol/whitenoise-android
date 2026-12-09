@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.os.Looper
+import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -48,14 +49,9 @@ class NotificationColdProcessStartupTest {
         }
 
     private fun waitForNotification(manager: NotificationManager) {
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (
-            manager.activeNotifications.none { UserEventNotificationGroup.child(it) != null } &&
-            System.nanoTime() < deadline
-        ) {
+        awaitCondition {
             shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(25L)
+            manager.activeNotifications.any { UserEventNotificationGroup.child(it) != null }
         }
-        shadowOf(Looper.getMainLooper()).idle()
     }
 }

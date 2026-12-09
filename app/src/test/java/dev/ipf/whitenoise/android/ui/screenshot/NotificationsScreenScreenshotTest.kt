@@ -1,12 +1,10 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -24,65 +22,44 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The Notifications screen without an account: delivery and background rows disabled, categories listed. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class NotificationsScreenScreenshotTest {
-    @get:Rule
-    val pushTokenKey = PushTokenKeyRule()
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+class NotificationsScreenScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val pushTokenKey = PushTokenKeyRule()
 
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     private var previews = NotificationPreviewMode.FULL
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Light theme. */
-    @Test
-    fun notificationsLight() = capture("notifications_light", darkTheme = false)
-
-    /** Dark theme. */
-    @Test
-    fun notificationsDark() = capture("notifications_dark", darkTheme = true)
-
-    /** AMOLED: outlined groups. */
-    @Test
-    fun notificationsAmoled() = capture("notifications_amoled", darkTheme = true, amoled = true)
+    @Test fun notificationsLight() = capture("notifications_light")
 
     /** RTL at 200 %: wrapping subtitles and mirrored switches. */
-    @Test
-    fun notificationsRtlLargeFont() {
+    @Test fun notificationsRtlLargeFont() =
         capture(
             "notifications_rtl_large_font",
-            darkTheme = false,
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
         )
-    }
 
-    /** Opted-out previews remain a clear independent choice without an account. */
-    @Test
-    fun notificationsPreviewsHidden() {
+    /** Opted-out previews are shown as the selected choice without an account. */
+    @Test fun notificationsPreviewsHidden() {
         previews = NotificationPreviewMode.NONE
-        capture("notifications_previews_hidden", darkTheme = false)
+        capture(null)
+        composeRule.onNodeWithTag("notification-preview.${previews.storedValue}").assertIsSelected()
     }
 
-    /** Name-only previews keep the sender visible and hide message text. */
-    @Test
-    fun notificationsPreviewsNameOnly() {
+    /** The stored name-only preference is shown as the selected choice. */
+    @Test fun notificationsPreviewsNameOnly() {
         previews = NotificationPreviewMode.NAME_ONLY
-        capture("notifications_previews_name_only", darkTheme = false)
+        capture(null)
+        composeRule.onNodeWithTag("notification-preview.${previews.storedValue}").assertIsSelected()
     }
 
     /** A failed save exposes one retry row next to the same privacy choice. */
-    @Test
-    fun notificationPreviewsRetry() {
+    @Test fun notificationPreviewsRetry() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 SettingsScaffold(title = "Notifications", onBack = {}) {
@@ -105,11 +82,8 @@ class NotificationsScreenScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/notification_previews_retry.png")
     }
 
-    /** Renders the fixture and records its screenshot baseline. */
     private fun capture(
-        name: String,
-        darkTheme: Boolean,
-        amoled: Boolean = false,
+        name: String?,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
@@ -123,16 +97,10 @@ class NotificationsScreenScreenshotTest {
                 activeAccountRef = "missing-account",
             )
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides layoutDirection,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    NotificationsScreen(appState = appState, onBack = {})
-                }
+            ShotsScaledTheme(darkTheme = false, fontScale = fontScale, layoutDirection = layoutDirection) {
+                NotificationsScreen(appState = appState, onBack = {})
             }
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

@@ -37,7 +37,6 @@ class AppLockPreferencesTest {
     fun writeLastUnlockedAtMillisRoundTrips() {
         val store = testStore()
         write(store, 1_700_000_123L)
-
         assertEquals(1_700_000_123L, read(store))
     }
 
@@ -50,7 +49,6 @@ class AppLockPreferencesTest {
             .edit()
             .putString("payload", "not-base64")
             .commit()
-
         assertEquals(0L, read(store))
     }
 
@@ -69,11 +67,7 @@ class AppLockPreferencesTest {
                 }.all
                 .mapValues { (_, value) -> value.toString() }
         }
-
-        assertEquals(
-            9_876L,
-            read(testStore(), legacyReader),
-        )
+        assertEquals(9_876L, read(testStore(), legacyReader))
         assertFalse(legacyPrefsFile().exists())
     }
 
@@ -88,9 +82,7 @@ class AppLockPreferencesTest {
             throw java.security.GeneralSecurityException("corrupt legacy payload")
         }
         val store = testStore()
-
         write(store, 55L, legacyReader)
-
         assertEquals(55L, read(store, legacyReader))
         assertFalse(legacyPrefsFile().exists())
     }
@@ -122,7 +114,6 @@ class AppLockPreferencesTest {
     fun monotonicBaselineRoundTripsWithinTheSameBoot() {
         val store = testStore()
         AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(1_700_000_123L, 456_789L), store, BOOT)
-
         assertEquals(
             AppLockBaseline(1_700_000_123L, 456_789L),
             AppLockPreferences.readUnlockBaseline(context, testStore(), BOOT),
@@ -134,7 +125,6 @@ class AppLockPreferencesTest {
     fun monotonicBaselineIsDroppedAfterAReboot() {
         val store = testStore()
         AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(1_000L, 456_789L), store, BOOT)
-
         assertEquals(AppLockBaseline(1_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT + 1))
         assertEquals(AppLockBaseline(1_000L, null), AppLockPreferences.readUnlockBaseline(context, store, null))
     }
@@ -145,7 +135,6 @@ class AppLockPreferencesTest {
         val store = testStore()
         AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(1_000L, 456_789L), store, BOOT)
         AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(2_000L, 9L), store, null)
-
         assertEquals(mapOf(LAST_UNLOCKED_AT_KEY to "2000"), store.readAll())
         assertEquals(AppLockBaseline(2_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT))
     }
@@ -155,7 +144,6 @@ class AppLockPreferencesTest {
     fun wallOnlyDataFromOlderVersionsReadsWithoutAMonotonicBaseline() {
         val store = testStore()
         store.write(LAST_UNLOCKED_AT_KEY, "3000")
-
         assertEquals(AppLockBaseline(3_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT))
     }
 

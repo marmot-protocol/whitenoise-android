@@ -24,7 +24,6 @@ import dev.ipf.marmotkit.OnboardingStepFfi
  */
 
 internal const val FLAKY_RELAY = "wss://relay.damus.io"
-
 private val INBOX_DEFAULT_TAG =
     OnboardingRelayTagFfi(
         listOf("relay", "wss://relay.us.whitenoise.chat"),
@@ -163,10 +162,7 @@ internal fun passedCleanupPreviewSnapshot(): OnboardingSnapshotFfi =
         .apply {
             steps.first { it.step == OnboardingStepFfi.RELAYS }.actions =
                 listOf(OnboardingActionFfi.APPROVE_REPAIR, OnboardingActionFfi.CANCEL_REPAIR)
-        }.copy(
-            revision = 4uL,
-            proposal = relayPreviewSnapshot().proposal!!.copy(relayRepair = removalPreview()),
-        )
+        }.copy(revision = 4uL, proposal = relayPreviewSnapshot().proposal!!.copy(relayRepair = removalPreview()))
 
 private fun removalPreview() =
     relayRepairFixture().let { repair ->

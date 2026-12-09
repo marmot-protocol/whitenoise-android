@@ -16,7 +16,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -30,46 +31,29 @@ class AccountSelectorContentTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun accountRowFiresSwitchActionForItsLabel() {
+    @Test fun accountRowFiresSwitchActionForItsLabel() {
         var switchedTo: String? = null
         render(onSwitchAccount = { switchedTo = it })
-
         composeRule.onNodeWithText("Work").performClick()
-
         assertEquals("work", switchedTo)
     }
 
-    /** Add account row is visible and fires add action. */
-    @Test
-    fun addAccountRowIsVisibleAndFiresAddAction() {
+    @Test fun addAccountRowIsVisibleAndFiresAddAction() {
         var addCount = 0
         render(onAddAccount = { addCount++ })
-
-        composeRule
-            .onNodeWithText(string(R.string.add_profile))
-            .assertIsDisplayed()
-            .performClick()
-
+        composeRule.onNodeWithText(string(R.string.add_profile)).assertIsDisplayed().performClick()
         assertEquals(1, addCount)
     }
 
-    @Test
-    fun unknownAccountDoesNotRenderOrAnnounceTheRetainedUnreadCount() {
+    @Test fun unknownAccountDoesNotRenderOrAnnounceTheRetainedUnreadCount() {
         render(unreadCountForAccount = { 0uL })
-
         composeRule.onNodeWithText("4").assertDoesNotExist()
     }
 
     /** Verifies a slow refresh cannot replace an actionable in-session snapshot with a spinner. */
-    @Test
-    fun preloadedAccountsRemainVisibleAndActionableWhileRefreshIsInFlight() {
+    @Test fun preloadedAccountsRemainVisibleAndActionableWhileRefreshIsInFlight() {
         var switchedTo: String? = null
-        render(
-            refreshing = true,
-            onSwitchAccount = { switchedTo = it },
-        )
-
+        render(refreshing = true, onSwitchAccount = { switchedTo = it })
         composeRule.onNodeWithText("Personal").assertIsDisplayed().assertIsEnabled()
         composeRule
             .onNodeWithText("Work")
@@ -77,13 +61,11 @@ class AccountSelectorContentTest {
             .assertIsEnabled()
             .performClick()
         composeRule.onNodeWithContentDescription(string(R.string.active)).assertIsDisplayed()
-
         assertEquals("work", switchedTo)
     }
 
     /** Verifies a completed refresh replaces the snapshot and active marker without stale rows. */
-    @Test
-    fun refreshedSnapshotReconcilesAccountsAndActiveHighlightWithoutDuplicates() {
+    @Test fun refreshedSnapshotReconcilesAccountsAndActiveHighlightWithoutDuplicates() {
         var state by
             mutableStateOf(
                 accountSelectorState(
@@ -93,7 +75,6 @@ class AccountSelectorContentTest {
                 ),
             )
         render(state = { state })
-
         composeRule.runOnUiThread {
             state =
                 accountSelectorState(
@@ -102,7 +83,6 @@ class AccountSelectorContentTest {
                     refreshing = false,
                 )
         }
-
         composeRule.onNodeWithText("Personal").assertDoesNotExist()
         composeRule.onAllNodesWithText("Work").assertCountEquals(1)
         composeRule.onAllNodesWithText("Archive").assertCountEquals(1)
@@ -110,8 +90,7 @@ class AccountSelectorContentTest {
     }
 
     /** Verifies refresh failure completion leaves the existing snapshot and recovery action intact. */
-    @Test
-    fun refreshFailureLeavesSnapshotAndAddAccountActionVisible() {
+    @Test fun refreshFailureLeavesSnapshotAndAddAccountActionVisible() {
         var state by
             mutableStateOf(
                 accountSelectorState(
@@ -121,9 +100,7 @@ class AccountSelectorContentTest {
                 ),
             )
         render(state = { state })
-
         composeRule.runOnUiThread { state = state.copy(refreshing = false) }
-
         composeRule.onNodeWithText("Personal").assertIsDisplayed()
         composeRule.onNodeWithText("Work").assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.add_profile)).assertIsDisplayed().assertIsEnabled()
@@ -143,19 +120,17 @@ class AccountSelectorContentTest {
                 activeAccountRef = "personal",
                 refreshing = refreshing,
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    AccountSelectorContent(
-                        state = state?.invoke() ?: initialState,
-                        displayName = ::displayName,
-                        shortNpub = { accountId -> "npub…${accountId.takeLast(4)}" },
-                        avatarUrl = { null },
-                        unreadCountForAccount = unreadCountForAccount,
-                        onSwitchAccount = onSwitchAccount,
-                        onAddAccount = onAddAccount,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                AccountSelectorContent(
+                    state = state?.invoke() ?: initialState,
+                    displayName = ::displayName,
+                    shortNpub = { accountId -> "npub…${accountId.takeLast(4)}" },
+                    avatarUrl = { null },
+                    unreadCountForAccount = unreadCountForAccount,
+                    onSwitchAccount = onSwitchAccount,
+                    onAddAccount = onAddAccount,
+                )
             }
         }
     }
@@ -166,14 +141,5 @@ class AccountSelectorContentTest {
     private fun displayName(id: String): String = id.removePrefix("hex-").replaceFirstChar { it.uppercase() }
 
     /** Builds a running local-signing account summary with a hex id derived from the label. */
-    private fun account(label: String): AccountSummaryFfi =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = "hex-$label",
-            localSigning = true,
-            signedOut = false,
-            running = true,
-            externalSigning = false,
-            unlinked = false,
-        )
+    private fun account(label: String): AccountSummaryFfi = UiOtherFixtures.account(label, "hex-$label")
 }

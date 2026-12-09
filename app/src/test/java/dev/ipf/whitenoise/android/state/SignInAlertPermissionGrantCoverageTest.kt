@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
@@ -73,10 +72,8 @@ class SignInAlertPermissionGrantCoverageTest {
     @Test
     fun grantPostsHeldBackSignInNoticesOnce() {
         refusedSecurityEvent()
-
         grantAndRefresh()
         awaitPosts(tag(REVIEW), tag(COMPROMISE))
-
         drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
     }
@@ -86,42 +83,30 @@ class SignInAlertPermissionGrantCoverageTest {
     fun grantPostsNoResolvedWarning() {
         refusedSecurityEvent()
         warnings[ACTIVE] = emptyList()
-
         grantAndRefresh()
         awaitPosts(tag(REVIEW))
-
         drainMutations { repeat(2) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW)), postedTags())
     }
 
-    /**
-     * Notifications turned off and on again while the app kept its cached "allowed": the sign-in that arrived in
-     * between is posted on the next refresh, once, though that refresh sees no refused-to-allowed change.
-     */
+    /** A sign-in arriving while notifications were off and on again posts once on the next refresh. */
     @Test
     fun allowedRefreshPostsANoticeHeldBackWhileTheAppThoughtThemAllowed() {
         grantAndRefresh()
         awaitPosts(tag(REVIEW), tag(COMPROMISE))
-
         shadowOf(context as Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         signIns[ACTIVE] = listOf(alertSignIn("a"), alertSignIn("e"))
         runBlocking { appState.refreshSignInAlerts(ACTIVE) }
         idle()
         assertTrue(appState.localNotificationPermissionGranted)
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
-
         grantAndRefresh()
         awaitPosts(tag(REVIEW), tag(COMPROMISE), tag(REVIEW))
-
         drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE), tag(REVIEW)), postedTags())
     }
 
-    /**
-     * Android 12 has no notification permission, so the switch in system settings is the only refusal and Android drops
-     * posts made while it is off. Notices found then stay held back, returns to the app while it stays off re-read
-     * nothing, and turning it back on posts each notice once.
-     */
+    /** Below Android 13 notices stay held while app notifications are off and post once when switched on. */
     @Test
     @Config(sdk = [31])
     fun appNotificationsSwitchedOffHoldNoticesBackBelowAndroid13() {
@@ -133,26 +118,19 @@ class SignInAlertPermissionGrantCoverageTest {
         idle()
         assertEquals(emptyList<String>(), postedTags())
         assertTrue(appState.signInAlerts.noticesHeldBack)
-
         val readsWhileOff = signInReads.get()
         drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertEquals(readsWhileOff, signInReads.get())
         assertEquals(emptyList<String>(), postedTags())
-
         manager.setNotificationsEnabled(true)
         appState.refreshLocalNotificationPermission()
         awaitPosts(tag(REVIEW), tag(COMPROMISE))
-
         drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertFalse(appState.signInAlerts.noticesHeldBack)
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
     }
 
-    /**
-     * Below Android 13, switching notifications back on is itself the allowed transition: a sign-in and warning MDK
-     * holds that the app never read while they were off, so nothing is held back, are read and posted once by the
-     * first refresh after they are switched on.
-     */
+    /** Below Android 13, switching notifications on reads and posts unseen notices once. */
     @Test
     @Config(sdk = [31])
     fun switchingAppNotificationsOnReadsUnseenNoticesBelowAndroid13() {
@@ -161,12 +139,10 @@ class SignInAlertPermissionGrantCoverageTest {
         drainMutations { appState.refreshLocalNotificationPermission() }
         assertFalse(appState.signInAlerts.noticesHeldBack)
         val readsWhileOff = signInReads.get()
-
         manager.setNotificationsEnabled(true)
         appState.refreshLocalNotificationPermission()
         awaitPosts(tag(REVIEW), tag(COMPROMISE))
         assertTrue(signInReads.get() > readsWhileOff)
-
         drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
     }
@@ -198,10 +174,7 @@ class SignInAlertPermissionGrantCoverageTest {
         assertEquals(tags.toList(), postedTags())
     }
 
-    /**
-     * Runs [refreshes], then waits until the notification-switch reads they started and every reconciliation those
-     * reads launched have finished, so the app has observed the switch before the test changes it again.
-     */
+    /** Runs [refreshes] and waits for their switch reads and reconciliations to finish. */
     private fun drainMutations(refreshes: () -> Unit) {
         val owners = listOf(appState.notificationScope, appState.mutationsScope).map { it.coroutineContext[Job]!! }
         val earlier = owners.flatMap { it.children }.toSet()
@@ -246,15 +219,7 @@ class SignInAlertPermissionGrantCoverageTest {
     private fun account(
         label: String,
         signedOut: Boolean,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = label.first().toString().repeat(64),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = signedOut,
-        running = !signedOut,
-        unlinked = false,
-    )
+    ) = stateBAccount(label, label.first().toString().repeat(64)).copy(signedOut = signedOut, running = !signedOut)
 
     private companion object {
         const val ACTIVE = "alerts-active"

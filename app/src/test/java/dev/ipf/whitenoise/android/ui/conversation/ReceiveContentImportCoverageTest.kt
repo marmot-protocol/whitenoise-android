@@ -8,11 +8,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,11 +20,8 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,24 +32,17 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
-/**
- * #3715: a composer image drop never blocks the main thread on the source app's provider, keeps the combined
- * attachment limit and never stages a result after its conversation lost ownership.
- */
+/** #3715: image drops never block on the provider, keep the limit, and never stage after losing ownership. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ReceiveContentImportCoverageTest {
-    @get:Rule
-    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     // Robolectric builds the test instance before it sets up this test's application, so anything bound to the
     // application is resolved lazily from inside the test.
     private val context by lazy { ApplicationProvider.getApplicationContext<Context>() }
-    private val provider = BlockingImageProvider()
+    private val provider = CountingImageProvider()
+    private val io = StepDispatcher()
     private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
     private val pasteDir by lazy { File(context.cacheDir, "composer_paste") }
     private val discarded = Collections.synchronizedList(mutableListOf<Uri>())
@@ -68,6 +58,7 @@ class ReceiveContentImportCoverageTest {
                 discarded += copy
                 pasteDir.listFiles { file -> file.name == copy.lastPathSegment }?.forEach(File::delete)
             },
+            io = io,
         )
     }
 
@@ -80,11 +71,8 @@ class ReceiveContentImportCoverageTest {
         }
     }
 
-    /** Every barrier opens and every import is cancelled, so a failed assertion cannot strand an IO thread. */
     @After
-    fun releaseBarriers() {
-        provider.typeGate.countDown()
-        provider.openGate.countDown()
+    fun cancelImports() {
         scope.cancel()
         ShadowContentResolver.reset()
         pasteDir.deleteRecursively()
@@ -92,25 +80,24 @@ class ReceiveContentImportCoverageTest {
 
     @Test
     fun providerTypeAndStreamRunOffMainWhileMainKeepsRunning() {
-        provider.typeGate = CountDownLatch(1)
-
         importDrop(listOf(dropUri(1)))
-        assertTrue("getType never started", provider.typeEntered.await(WAIT_SECONDS, TimeUnit.SECONDS))
 
-        // The provider is still blocked, yet the main thread runs other work and the composer reports the import.
+        // The provider is untouched on the calling thread, yet the main thread runs other work and reports the import.
         var sentinelRan = false
         Handler(Looper.getMainLooper()).post { sentinelRan = true }
-        shadowOf(Looper.getMainLooper()).idle()
+        idleMain()
         assertTrue(sentinelRan)
         assertTrue(dropImport.isImporting)
-        assertTrue(delivered.isEmpty())
+        assertEquals(0, provider.typeCalls)
 
-        provider.typeGate.countDown()
-        pumpMainUntil { !dropImport.isImporting }
+        io.runOldest()
+        idleMain()
+        assertEquals("type lookup runs on the io dispatcher", 1, provider.typeCalls)
+        assertEquals("the stream is opened only by the queued io copy", 0, provider.openCalls)
+        drain()
 
-        val mainThread = Looper.getMainLooper().thread
-        assertNotEquals(mainThread, requireNotNull(provider.typeThread))
-        assertNotEquals(mainThread, requireNotNull(provider.openThread))
+        assertEquals(1, provider.openCalls)
+        assertFalse(dropImport.isImporting)
         val result = delivered.single()
         assertEquals(1, result.localUris.size)
         assertEquals(0, result.unreadableCount)
@@ -119,14 +106,12 @@ class ReceiveContentImportCoverageTest {
 
     @Test
     fun lateResultAfterChatChangeIsDroppedAndItsCopyDeleted() {
-        provider.openGate = CountDownLatch(1)
         var current = true
 
         importDrop(listOf(dropUri(1)), isCurrent = { current })
-        awaitCopyStarted()
+        admitFirstBatch()
         current = false
-        provider.openGate.countDown()
-        pumpMainUntil { !dropImport.isImporting }
+        drain()
 
         assertTrue(delivered.isEmpty())
         assertEquals(1, discarded.size)
@@ -135,23 +120,22 @@ class ReceiveContentImportCoverageTest {
 
     @Test
     fun cancellingWithTheScreenStagesNothing() {
-        provider.typeGate = CountDownLatch(1)
-
+        // The screen goes away while the provider is still answering the type lookup.
+        provider.onType = { dropImport.cancel() }
         importDrop(listOf(dropUri(1)))
-        assertTrue("getType never started", provider.typeEntered.await(WAIT_SECONDS, TimeUnit.SECONDS))
-        dropImport.cancel()
-        provider.typeGate.countDown()
-        pumpMainUntil { !dropImport.isImporting }
+        drain()
 
+        assertEquals("the lookup was in flight when the import was cancelled", 1, provider.typeCalls)
+        assertFalse(dropImport.isImporting)
         assertTrue(delivered.isEmpty())
-        assertNull(provider.openThread)
+        assertEquals(0, provider.openCalls)
         assertTrue(pasteDir.listFiles().isNullOrEmpty())
     }
 
     @Test
     fun dropAdmitsOnlyWhatFitsTheCombinedLimit() {
         importDrop((1..3).map(::dropUri), maxItems = 3, stagedCount = { 2 })
-        pumpMainUntil { !dropImport.isImporting }
+        drain()
 
         val result = delivered.single()
         assertEquals(listOf(dropUri(1)), result.admission.accepted)
@@ -162,43 +146,42 @@ class ReceiveContentImportCoverageTest {
     @Test
     fun fullShelfReportsTheDropWithoutAskingTheProvider() {
         importDrop((1..3).map(::dropUri), maxItems = 2, stagedCount = { 2 })
-        pumpMainUntil { !dropImport.isImporting }
+        drain()
 
         val result = delivered.single()
         assertTrue(result.admission.accepted.isEmpty())
         assertEquals(3, result.admission.droppedCount)
-        assertEquals(0, provider.typeCalls.get())
+        assertEquals(0, provider.typeCalls)
     }
 
     @Test
     fun concurrentDropsShareTheLimitThroughReservations() {
-        provider.openGate = CountDownLatch(1)
-
         importDrop(listOf(dropUri(1), dropUri(2)), maxItems = 2)
-        awaitCopyStarted()
+        admitFirstBatch()
         importDrop(listOf(dropUri(3)), maxItems = 2)
-        pumpMainUntil { delivered.isNotEmpty() }
+        // Run only the second drop's io steps while the first batch's copy is still queued.
+        while (delivered.isEmpty()) {
+            io.runNewest()
+            idleMain()
+        }
 
         // The second drop is refused while the first still holds both slots.
         val refused = delivered.single()
         assertTrue(refused.localUris.isEmpty())
         assertEquals(1, refused.admission.droppedCount)
 
-        provider.openGate.countDown()
-        pumpMainUntil { !dropImport.isImporting }
+        drain()
         assertEquals(2, delivered.sumOf { it.localUris.size })
     }
 
     @Test
     fun shelfFilledDuringCopyTrimsTheResultAndDeletesTheExtraCopy() {
-        provider.openGate = CountDownLatch(1)
         var staged = 0
 
         importDrop(listOf(dropUri(1), dropUri(2)), maxItems = 2, stagedCount = { staged })
-        awaitCopyStarted()
+        admitFirstBatch()
         staged = 1
-        provider.openGate.countDown()
-        pumpMainUntil { !dropImport.isImporting }
+        drain()
 
         val result = delivered.single()
         assertEquals(1, result.localUris.size)
@@ -224,6 +207,23 @@ class ReceiveContentImportCoverageTest {
         assertTrue(screen.contains("attachments.imageDropImport.import("))
     }
 
+    /** The injected [io] stands in for production's default; pin that default and both provider hops to it. */
+    @Test
+    fun productionImportKeepsProviderWorkOnTheIoDispatcher() {
+        val source = appModuleSource(DROP_IMPORT)
+        assertTrue("the default dispatcher must stay IO", "io: CoroutineDispatcher = Dispatchers.IO" in source)
+        val importBody = source.functionBody("import")
+        assertTrue("the type lookup must run on io", "withContext(io) { classifyImages(" in importBody)
+        assertTrue(
+            "the copy must run on io",
+            Regex("""withContext\(io\) \{\s*admission\.accepted\.forEach""").containsMatchIn(importBody),
+        )
+        assertFalse(
+            "the screen's importer must keep the IO default",
+            "io =" in source.functionBody("rememberComposerImageDropImport"),
+        )
+    }
+
     private fun importDrop(
         uris: List<Uri>,
         maxItems: Int = 10,
@@ -231,50 +231,57 @@ class ReceiveContentImportCoverageTest {
         isCurrent: () -> Boolean = { true },
     ) = dropImport.import(uris, maxItems, stagedCount, isCurrent) { delivered += it }
 
-    /** The copy starts only after the main thread admits the batch, so the main looper runs while it waits. */
-    private fun awaitCopyStarted() = pumpMainUntil { provider.openEntered.count == 0L }
+    /** Runs the type lookup so the main thread admits the batch; its copy stays queued on [io]. */
+    private fun admitFirstBatch() {
+        io.runOldest()
+        idleMain()
+        assertEquals(0, provider.openCalls)
+    }
 
-    private fun pumpMainUntil(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS)
-        while (true) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            check(System.nanoTime() < deadline) { "condition not reached within $WAIT_SECONDS s" }
-            Thread.sleep(5)
+    private fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun drain() {
+        idleMain()
+        while (io.tasks.isNotEmpty()) {
+            io.runOldest()
+            idleMain()
         }
     }
 
     private fun dropUri(index: Int): Uri = Uri.parse("content://$AUTHORITY/images/$index")
 
-    /** A source app's provider whose type lookup and stream open can be held at a bounded barrier. */
-    private inner class BlockingImageProvider : ContentProvider() {
-        @Volatile var typeGate = CountDownLatch(0)
+    /** Queues io work so each test decides when the provider is touched; nothing runs on a real thread. */
+    private class StepDispatcher : CoroutineDispatcher() {
+        val tasks = ArrayDeque<Runnable>()
 
-        @Volatile var openGate = CountDownLatch(0)
-        val typeEntered = CountDownLatch(1)
-        val openEntered = CountDownLatch(1)
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            tasks += block
+        }
 
-        @Volatile var typeThread: Thread? = null
+        fun runOldest() = tasks.removeFirst().run()
 
-        @Volatile var openThread: Thread? = null
+        fun runNewest() = tasks.removeLast().run()
+    }
+
+    /** A source app's provider that counts its type lookups and stream opens; [onType] runs inside a lookup. */
+    private class CountingImageProvider : ContentProvider() {
+        var typeCalls = 0
+        var openCalls = 0
+        var onType: () -> Unit = {}
 
         override fun onCreate() = true
 
-        val typeCalls = AtomicInteger()
-
         override fun getType(uri: Uri): String {
-            typeCalls.incrementAndGet()
-            typeThread = Thread.currentThread()
-            typeEntered.countDown()
-            typeGate.await(WAIT_SECONDS, TimeUnit.SECONDS)
+            typeCalls += 1
+            onType()
             return "image/png"
         }
 
-        /** The source stream; it is opened on the calling thread, like a real provider's file descriptor. */
         fun openSource(): InputStream {
-            openThread = Thread.currentThread()
-            openEntered.countDown()
-            openGate.await(WAIT_SECONDS, TimeUnit.SECONDS)
+            openCalls += 1
             return ByteArrayInputStream(IMAGE_BYTES)
         }
 
@@ -307,7 +314,7 @@ class ReceiveContentImportCoverageTest {
 
     private companion object {
         const val AUTHORITY = "dev.test.dropsource"
-        const val WAIT_SECONDS = 5L
+        const val DROP_IMPORT = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerImageDropImport.kt"
         const val MAX_DROP_INDEX = 3
         val IMAGE_BYTES = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
     }

@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +34,7 @@ class ProfileBannerDecodeSizeTest {
     /** The banner variant reaches its bounded target while the avatar variant stays at 512px. */
     @Test
     fun bannerVariantDecodesToItsBoundedTargetWhileAvatarStaysCapped() =
-        runBlocking {
+        runTest {
             val bytes = bannerPngBytes(width = 4000, height = 2000)
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> bytes }
             val url = "https://profiles.example/high-resolution-banner.png"
@@ -55,7 +55,7 @@ class ProfileBannerDecodeSizeTest {
     /** A near-square source is cut back so one decode can never exceed the shared byte budget. */
     @Test
     fun nearSquareBannerIsCutBackToTheDecodedByteBudget() =
-        runBlocking {
+        runTest {
             val bytes = bannerPngBytes(width = 4000, height = 4000)
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> bytes }
             val url = "https://profiles.example/square-banner.png"

@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,61 +22,46 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.wipeReport
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Erase all app data (#3661): the explanation sheet, typed confirmation, and both outcome sheets in light, AMOLED
  * and large RTL text.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class EraseAllAppDataScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class EraseAllAppDataScreenshotTest : ShotsComposeTest() {
     /** The sheet lists every kind of data that goes, and what stays. */
     @Test
     fun sheetLight() = captureSheet("sheet_light", Look.Light) { EraseAllAppDataSheet(onConfirm = {}, onDismiss = {}) }
 
     /** The sheet wraps on AMOLED at 200% RTL text. */
-    @Test
-    fun sheetAmoledLargeRtl() =
+    @Test fun sheetAmoledLargeRtl() =
         captureSheet("sheet_amoled_large_rtl", Look.AmoledLargeRtl) {
             EraseAllAppDataSheet(onConfirm = {}, onDismiss = {})
         }
 
     /** The typed confirmation keeps Erase disabled until ERASE is typed. */
-    @Test
-    fun confirmationLight() = captureConfirmation("confirm_light", Look.Light)
+    @Test fun confirmationLight() = captureConfirmation("confirm_light", Look.Light)
 
-    /** The confirmation on AMOLED at 200% RTL text. */
-    @Test
-    fun confirmationAmoledLargeRtl() = captureConfirmation("confirm_amoled_large_rtl", Look.AmoledLargeRtl)
+    @Test fun confirmationAmoledLargeRtl() = captureConfirmation("confirm_amoled_large_rtl", Look.AmoledLargeRtl)
 
     /** A kept account is named as still on this device, with a retry. */
-    @Test
-    fun keptAccountsLight() =
+    @Test fun keptAccountsLight() =
         captureSheet("kept_light", Look.Light) {
             EraseAllKeptAccountsSheet(outcome = keptOutcome, onRetry = {}, onDismiss = {})
         }
 
     /** Every account gone with relay cleanup unfinished and linked devices not reached: the sheet names both. */
-    @Test
-    fun cleanupIssuesAmoled() =
+    @Test fun cleanupIssuesAmoled() =
         captureSheet("cleanup_issues_amoled", Look.Amoled) {
             EraseAllCleanupSheet(outcome = cleanupOutcome, onFinish = {})
         }
 
-    @Test
-    fun fastFinishFailureLeavesTheCleanupReportVisibleAndRetryable() {
+    @Test fun fastFinishFailureLeavesTheCleanupReportVisibleAndRetryable() {
         var finishUnconfirmed by mutableStateOf(false)
         var finishing by mutableStateOf(false)
         show(Look.Light) {
@@ -127,7 +111,6 @@ class EraseAllAppDataScreenshotTest {
         }
     }
 
-    /** Renders a sheet on a paused clock so its entry motion settles deterministically, then records the screen. */
     private fun captureSheet(
         name: String,
         look: Look,

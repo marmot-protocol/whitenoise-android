@@ -23,39 +23,33 @@ class StartupUnreadHydrationCoverageTest {
     @Test
     fun unreadFoldPublishesAfterTheFirstLocalFrame() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = ApplicationProvider.getApplicationContext(),
-                    accounts =
-                        listOf(
-                            AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false),
-                            AccountSummaryFfi("other", "22".repeat(32), true, false, false, true, false),
-                        ),
-                    emitStartupNotification = false,
-                    localDisplayName = null,
-                    onUserProfile = { null },
-                    // Only the background account has an unread row, so only the roster fold can count it.
-                    onChatList = { ref ->
-                        val unread = chatRow("aa".repeat(32)).copy(unreadCount = 3uL, hasUnread = true)
-                        if (ref == "other") listOf(unread) else emptyList()
-                    },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = ApplicationProvider.getApplicationContext(),
+                accounts =
+                    listOf(
+                        AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false),
+                        AccountSummaryFfi("other", "22".repeat(32), true, false, false, true, false),
+                    ),
+                emitStartupNotification = false,
+                localDisplayName = null,
+                onUserProfile = { null },
+                // Only the background account has an unread row, so only the roster fold can count it.
+                onChatList = { ref ->
+                    val unread = chatRow("aa".repeat(32)).copy(unreadCount = 3uL, hasUnread = true)
+                    if (ref == "other") listOf(unread) else emptyList()
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals("bootstrap must not read the unread summary", 0, fixture.accountUnreadSummaryCalls.get())
                 assertEquals(0uL, fixture.appState.confirmedUnreadCountForAccount("other"))
-
                 fixture.runOnMainLooperPumping { fixture.appState.recordAccountSwitchLocalSnapshotRendered("self", 0) }
                 fixture.runWithMainLooperPumping {
                     withTimeoutOrNull(5_000) {
                         while (fixture.appState.confirmedUnreadCountForAccount("other") == 0uL) delay(1)
                     }
                 }
-
                 assertEquals(3uL, fixture.appState.confirmedUnreadCountForAccount("other"))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -66,7 +60,6 @@ class StartupUnreadHydrationCoverageTest {
         val ready = bootstrap.indexOf("onActivated = { phase = AppPhase.Ready }", startIndex = activate)
         val requireActivation =
             bootstrap.indexOf("check(activated || accountSetup.controller != null)", startIndex = ready)
-
         assertTrue("bootstrap must select an account before publishing Ready", activate >= 0)
         assertTrue("Ready must be published from the account's local activation callback", ready > activate)
         assertTrue(
@@ -83,7 +76,6 @@ class StartupUnreadHydrationCoverageTest {
     @Test
     fun deferredUnreadPassRunsOnTheProcessScopeAndRejectsStaleSnapshots() {
         val recorder = appStateSource().readText().functionBody("startDeferredStartupUnreadRefresh")
-
         assertTrue("the deferred pass must run on a process-lifetime scope", "mutationsScope.launch" in recorder)
         assertTrue(
             "the deferred pass must reject stale account snapshots",

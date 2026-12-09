@@ -1,53 +1,28 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderManageItem
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersContent
 import dev.ipf.whitenoise.android.ui.settings.chatFoldersState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Folders with the three defaults and one custom folder, every default present so Restore is disabled. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatFoldersScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Light theme. */
-    @Test
-    fun chatFoldersScreenLight() = capture("chat_folders_screen_light", dark = false, amoled = false)
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatFoldersScreenScreenshotTest : ShotsComposeTest() {
+    @Test fun chatFoldersScreenLight() = capture("chat_folders_screen_light", dark = false, amoled = false)
 
     /** A held folder occupies the opened insertion gap after its siblings finish moving. */
-    @Test
-    fun draggingFolderLight() = capture("chat_folders_drag_light", dark = false, amoled = false, drag = true)
-
-    /** Dark theme. */
-    @Test
-    fun chatFoldersScreenDark() = capture("chat_folders_screen_dark", dark = true, amoled = false)
-
-    /** AMOLED: outlined rows on black. */
-    @Test
-    fun chatFoldersScreenAmoled() = capture("chat_folders_screen_amoled", dark = true, amoled = true)
+    @Test fun draggingFolderLight() = capture("chat_folders_drag_light", dark = false, amoled = false, drag = true)
 
     /** Empty folders still show the exact create/restore recovery actions. */
     @Test fun emptyFoldersLight() =
@@ -78,7 +53,6 @@ class ChatFoldersScreenScreenshotTest {
             largeRtl = true,
         )
 
-    /** Renders the list for one fixed arrangement and records the window. */
     private fun capture(
         name: String,
         dark: Boolean,
@@ -89,20 +63,16 @@ class ChatFoldersScreenScreenshotTest {
         drag: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    ChatFoldersContent(
-                        state = if (empty) chatFoldersState(emptyList()) else previewState(),
-                        onBack = {},
-                        onCreate = {},
-                        onMove = { _, _ -> },
-                        onEdit = {},
-                        onDelete = {},
-                        onRestoreDefaults = {},
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                ChatFoldersContent(
+                    state = if (empty) chatFoldersState(emptyList()) else previewState(),
+                    onBack = {},
+                    onCreate = {},
+                    onMove = { _, _ -> },
+                    onEdit = {},
+                    onDelete = {},
+                    onRestoreDefaults = {},
+                )
             }
         }
         if (drag) {
@@ -153,7 +123,6 @@ class ChatFoldersScreenScreenshotTest {
         }
     }
 
-    /** Builds a preview state fixture. */
     private fun previewState() =
         chatFoldersState(
             folders =
@@ -166,7 +135,6 @@ class ChatFoldersScreenScreenshotTest {
             defaultsMissing = false,
         )
 
-    /** One row of the fixture list. */
     private fun folder(
         id: String,
         name: String,

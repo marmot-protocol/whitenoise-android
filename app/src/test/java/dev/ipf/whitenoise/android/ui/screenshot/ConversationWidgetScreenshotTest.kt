@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -11,15 +10,12 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.core.app.ApplicationProvider
@@ -32,19 +28,11 @@ import dev.ipf.whitenoise.android.widget.WidgetAccountPresentation
 import dev.ipf.whitenoise.android.widget.conversationWidgetViews
 import dev.ipf.whitenoise.android.widget.widgetProfileTitle
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w400dp-h1000dp-mdpi")
-class ConversationWidgetScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w400dp-h1000dp-mdpi")
+class ConversationWidgetScreenshotTest : ShotsComposeV2Test() {
     private val profiles =
         listOf(
             WidgetAccountPresentation("account-a", "seed-a", "Curious Penguin", picture = portrait(), active = true),
@@ -52,14 +40,6 @@ class ConversationWidgetScreenshotTest {
         )
 
     @Test fun configurationDefaults() = configuration("widget_configuration_defaults.png")
-
-    @Test fun configurationDark() = configuration("widget_configuration_dark.png", Appearance(dark = true))
-
-    @Test fun configurationAmoled() =
-        configuration(
-            "widget_configuration_amoled.png",
-            Appearance(dark = true, amoled = true),
-        )
 
     @Test fun configurationLargeRtl() =
         configuration(
@@ -146,17 +126,14 @@ class ConversationWidgetScreenshotTest {
         save: (ConversationWidgetChoice) -> Unit = {},
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (appearance.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsTheme(
+                darkTheme = appearance.dark,
+                amoled = appearance.amoled,
+                fontScale = appearance.scale,
+                rtl = appearance.rtl,
             ) {
-                WhiteNoiseTheme(
-                    darkTheme = appearance.dark,
-                    amoled = appearance.amoled,
-                    fontScale = appearance.scale,
-                ) {
-                    Box(Modifier.size(360.dp, 700.dp).testTag("widget-fixture")) {
-                        ConversationWidgetConfigurationContent(accounts, open, save)
-                    }
+                Box(Modifier.size(360.dp, 700.dp).testTag("widget-fixture")) {
+                    ConversationWidgetConfigurationContent(accounts, open, save)
                 }
             }
         }

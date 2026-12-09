@@ -49,7 +49,6 @@ class ConversationAccountDevicesReadinessTest {
             val group = conversationTimelineTestGroup()
             val members = conversationTimelineMemberSnapshot()
             val controller = ConversationController(state, group, members)
-
             assertEquals(readiness, controller.readAccountDevicesReadiness())
             val generation = state.runtimeGeneration
             beforeReply = { replaceConversationTestRuntimeOwner(state) }

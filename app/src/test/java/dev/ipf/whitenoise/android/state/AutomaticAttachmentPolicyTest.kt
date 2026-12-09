@@ -12,7 +12,6 @@ class AutomaticAttachmentPolicyTest {
     @Test
     fun holdsAreReportedForTheirOwnReason() {
         val wifi = policy()
-
         assertNull(wifi.hold(MediaAutoDownloadType.Image))
         assertEquals(AutomaticAttachmentHold.Disabled, wifi.hold(MediaAutoDownloadType.Document))
         assertEquals(
@@ -43,7 +42,6 @@ class AutomaticAttachmentPolicyTest {
     @Test
     fun allowedNowMatchesTheNativePermission() {
         val wifi = policy()
-
         assertEquals(
             setOf(MediaAutoDownloadType.Image, MediaAutoDownloadType.Audio, MediaAutoDownloadType.Video),
             wifi.allowedNow(),
@@ -57,7 +55,6 @@ class AutomaticAttachmentPolicyTest {
     @Test
     fun receiptTypesFollowTheAccountAndEveryNetworkRow() {
         val mobile = policy().copy(networks = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
-
         assertEquals(
             setOf(MediaAutoDownloadType.Image, MediaAutoDownloadType.Audio, MediaAutoDownloadType.Video),
             mobile.receiptTypes(),
@@ -87,7 +84,6 @@ class AutomaticAttachmentPolicyTest {
                 matrix.withToggle(MediaAutoDownloadType.Audio, network, on = true)
             }
         val policy = policy().copy(matrix = everywhere)
-
         assertEquals(NetworkType.UNMETERED, policy.networkType(MediaAutoDownloadType.Video))
         assertEquals(NetworkType.NOT_ROAMING, policy.networkType(MediaAutoDownloadType.Image))
         assertEquals(NetworkType.CONNECTED, policy.networkType(MediaAutoDownloadType.Audio))

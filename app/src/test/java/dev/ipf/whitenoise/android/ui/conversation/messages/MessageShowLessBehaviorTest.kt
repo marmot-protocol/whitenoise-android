@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 class MessageShowLessBehaviorTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Read more expands under either chat default; the same bubble can collapse and expand again. */
     @Test
     fun readMoreExpandsInlineWhenAutomaticCollapseIsEnabled() = assertInlineRoundTrip(collapseByDefault = true)
 
@@ -58,10 +57,7 @@ class MessageShowLessBehaviorTest {
             )
         }
         val bubble =
-            composeRule.onNodeWithTag(
-                messageBubbleColumnTestTag(item.record.messageIdHex),
-                useUnmergedTree = true,
-            )
+            composeRule.onNodeWithTag(messageBubbleColumnTestTag(item.record.messageIdHex), useUnmergedTree = true)
         if (!collapseByDefault) {
             bubble.performTouchInput { longClick() }
             composeRule.onNodeWithText("Show less").performClick()
@@ -73,7 +69,6 @@ class MessageShowLessBehaviorTest {
         readMore.assertDoesNotExist()
         val expandedBounds = bubble.getUnclippedBoundsInRoot()
         assertTrue(expandedBounds.bottom - expandedBounds.top > collapsedHeight)
-
         bubble.performTouchInput { longClick() }
         composeRule.onNodeWithText("Show less").performClick()
         readMore.assertExists()
@@ -86,10 +81,6 @@ class MessageShowLessBehaviorTest {
         composeRule.onNodeWithText("Show less").assertDoesNotExist()
     }
 
-    /**
-     * Read more shows the whole stored body when its Markdown tokens hit MDK's parse cap. The capped document covers
-     * only a prefix, so the expanded bubble falls back to the complete source instead of that prefix.
-     */
     @Test
     fun readMoreShowsTheWholeBodyWhenStoredMarkdownIsCapped() {
         val fixture =
@@ -109,7 +100,6 @@ class MessageShowLessBehaviorTest {
         composeRule.setContent {
             SwipeTestBubbleHost(surface = fixture.copy(item = item), collapseLongMessages = true)
         }
-
         val tail = composeRule.onNodeWithText(CAPPED_TAIL, substring = true, useUnmergedTree = true)
         // The capped prefix would end before the tail and leave nothing to expand.
         tail.assertExists()
@@ -148,7 +138,6 @@ class MessageShowLessBehaviorTest {
         composeRule.onNodeWithText("Show less").assertDoesNotExist()
     }
 
-    /** A rendered body stays collapsible when the send fails after the reader expands it. */
     @Test
     fun explicitlyExpandedBubbleCanStillCollapseWhenTheSendFails() {
         val fixture =

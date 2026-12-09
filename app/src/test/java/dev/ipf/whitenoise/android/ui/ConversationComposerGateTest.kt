@@ -15,29 +15,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Pins the conversation bottom-bar membership-display gate (issues #545, #623,
- * #802). The gate must never paint a state it doesn't actually know during the
- * brief window before `refreshMembers()` confirms the roster:
- *
- * - #545: a group the user LEFT must never flash the active composer.
- * - #623 (inverse): a group the user IS a member of — especially an admin
- *   re-entering their own group, OR tapping another account's notification
- *   while its roster is still stale/cross-account — must not flash the "no
- *   longer a member" notice.
- * - #802: a pending invite shows explicit Join/Decline actions.
- *
- * The removed-member notice is shown only once `membersVerified` — i.e.
- * `refreshMembers()` has confirmed the roster. A merely-seeded roster that omits
- * self is NOT enough (it can be a stale/cross-account snapshot), so the gate
- * waits ([ComposerGate.PENDING]) — while a seed that positively contains self,
- * or an open from a message notification (which implies membership), shows the
- * composer immediately.
- */
+/** Pins the conversation bottom-bar membership-display gate (issues #545, #623, #802). */
 class ConversationComposerGateTest {
     /** Native refusal retires Join without flashing member or removed chrome before roster authority. */
-    @Test
-    fun unresolvedInviteAcceptanceWaitsForAuthoritativeMembership() {
+    @Test fun unresolvedInviteAcceptanceWaitsForAuthoritativeMembership() {
         assertEquals(
             ComposerGate.PENDING,
             conversationComposerGate(
@@ -52,19 +33,13 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun conversationFrameReadyCanBeRecordedBeforeComposerReady() {
+    @Test fun conversationFrameReadyCanBeRecordedBeforeComposerReady() {
         var state = ChatCreateOpenConversationTimingState()
-
         assertNull(
             "composer readiness must not complete timing before the first conversation frame",
             chatCreateOpenConversationTimingStage(state, ChatCreateOpenConversationTimingEvent.ComposerReady),
         )
-        state =
-            reduceChatCreateOpenConversationTiming(
-                state,
-                ChatCreateOpenConversationTimingEvent.ComposerReady,
-            )
+        state = reduceChatCreateOpenConversationTiming(state, ChatCreateOpenConversationTimingEvent.ComposerReady)
         assertFalse(state.composerReadyMarked)
         assertEquals(
             ChatCreateOpenTiming.STAGE_CONVERSATION_FRAME_READY,
@@ -86,22 +61,16 @@ class ConversationComposerGateTest {
                 ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
             ),
         )
-
         assertEquals(
             ChatCreateOpenTiming.STAGE_COMPOSER_READY,
             chatCreateOpenConversationTimingStage(state, ChatCreateOpenConversationTimingEvent.ComposerReady),
         )
-        state =
-            reduceChatCreateOpenConversationTiming(
-                state,
-                ChatCreateOpenConversationTimingEvent.ComposerReady,
-            )
+        state = reduceChatCreateOpenConversationTiming(state, ChatCreateOpenConversationTimingEvent.ComposerReady)
         assertTrue(state.frameReadyMarked)
         assertTrue(state.composerReadyMarked)
     }
 
-    @Test
-    fun unrecoverableGroupShowsFrozenNoticeBeforeOtherGates() {
+    @Test fun unrecoverableGroupShowsFrozenNoticeBeforeOtherGates() {
         assertEquals(
             ComposerGate.FROZEN,
             conversationComposerGate(
@@ -117,16 +86,11 @@ class ConversationComposerGateTest {
     }
 
     /** A terminal disband also outranks an unresolved invite authority read. */
-    @Test
-    fun disbandTerminalityOutranksEveryOtherGate() {
+    @Test fun disbandTerminalityOutranksEveryOtherGate() {
         // Converging and landed disbands both yield the notice, and the
         // terminal state wins even over a frozen local copy or a pending
         // invite — the group ended by design.
-        listOf(
-            true to false,
-            false to true,
-            true to true,
-        ).forEach { (disbanding, disbanded) ->
+        listOf(true to false, false to true, true to true).forEach { (disbanding, disbanded) ->
             assertEquals(
                 ComposerGate.DISBANDED,
                 conversationComposerGate(
@@ -145,8 +109,7 @@ class ConversationComposerGateTest {
         }
     }
 
-    @Test
-    fun pendingInviteShowsInviteActionsBeforeMembershipGate() {
+    @Test fun pendingInviteShowsInviteActionsBeforeMembershipGate() {
         assertEquals(
             ComposerGate.INVITE,
             conversationComposerGate(
@@ -160,8 +123,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun verifiedNotMemberShowsNotice() {
+    @Test fun verifiedNotMemberShowsNotice() {
         assertEquals(
             ComposerGate.NOTICE,
             conversationComposerGate(
@@ -175,8 +137,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun verifiedNotMemberWinsOverNotificationOptimism() {
+    @Test fun verifiedNotMemberWinsOverNotificationOptimism() {
         // A stale notification for a group the user has since left: once
         // refreshMembers() verifies non-membership, the notice wins even though
         // the open came from a notification.
@@ -193,8 +154,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun confirmedMemberShowsComposer() {
+    @Test fun confirmedMemberShowsComposer() {
         assertEquals(
             ComposerGate.COMPOSER,
             conversationComposerGate(
@@ -208,8 +168,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun loadingKnownMemberShowsComposerWithoutFlash() {
+    @Test fun loadingKnownMemberShowsComposerWithoutFlash() {
         // Seed positively places self in the roster → show the composer at once,
         // no blank-bar flash while refreshMembers() verifies (#264 intent).
         assertEquals(
@@ -225,8 +184,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun notificationOpenShowsComposerBeforeVerification() {
+    @Test fun notificationOpenShowsComposerBeforeVerification() {
         // Tapping a message notification implies membership of that group, so the
         // composer shows immediately even with a stale/cross-account seed that
         // omits self — no placeholder or removed-notice flash on the switch.
@@ -243,8 +201,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun unverifiedSeedWithoutSelfWaitsInsteadOfFlashingNotice() {
+    @Test fun unverifiedSeedWithoutSelfWaitsInsteadOfFlashingNotice() {
         // A seeded roster that omits self but is NOT yet verified, opened by a
         // path other than a notification (so no membership implication). The gate
         // waits rather than flashing the "removed" notice; it still never flashes
@@ -262,8 +219,7 @@ class ConversationComposerGateTest {
         )
     }
 
-    @Test
-    fun loadingColdOpenWaitsInsteadOfFlashing() {
+    @Test fun loadingColdOpenWaitsInsteadOfFlashing() {
         // #623: no cached snapshot at all → membership unknown → render nothing
         // and upgrade on the confirmed result.
         assertEquals(
@@ -284,19 +240,15 @@ class ConversationComposerGateTest {
      * invalidation), so once membership is verified the gate shows the notice
      * rather than the composer.
      */
-    @Test
-    fun leaveTransformSeedsNoSelfMemberAndVerifiedShowsNotice() {
+    @Test fun leaveTransformSeedsNoSelfMemberAndVerifiedShowsNotice() {
         val self = "aa11"
         val other = "bb22"
         val rosterBeforeLeave = listOf(member(self), member(other))
-
         val seededBeforeLeave = rosterBeforeLeave.any { GroupProjector.isActiveAccountMember(it, self) }
         assertEquals(true, seededBeforeLeave)
-
         val rosterAfterLeave = GroupProjector.membersWithoutActiveAccount(rosterBeforeLeave, self)
         val seededAfterLeave = rosterAfterLeave.any { GroupProjector.isActiveAccountMember(it, self) }
         assertEquals(false, seededAfterLeave)
-
         // Unverified, non-notification open: wait (no composer flash, no notice).
         assertEquals(
             ComposerGate.PENDING,

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -10,38 +9,27 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ReviewDemoProblem
 import dev.ipf.whitenoise.android.state.ReviewDemoStage
 import dev.ipf.whitenoise.android.state.ReviewDemoStatus
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Stable Developer tools frames for the new demo action and its recovery states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
-class DeveloperReviewDemoScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun confirmation() {
+@Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
+class DeveloperReviewDemoScreenshotTest : ShotsComposeTest() {
+    @Test fun confirmation() {
         render(ReviewDemoStatus.Idle, hasSaved = false)
         composeRule.onNodeWithTag("developer.demo.action").performClick()
         settle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/developer_review_demo_confirmation.png")
     }
 
-    @Test
-    fun readyToOpen() {
+    @Test fun readyToOpen() {
         render(ReviewDemoStatus.Ready("original", "group"), hasSaved = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/developer_review_demo_ready.png")
     }
 
-    @Test
-    fun recoverableFailure() {
+    @Test fun recoverableFailure() {
         render(
             ReviewDemoStatus.Failed(ReviewDemoStage.VerifyingDelivery, ReviewDemoProblem.DeliveryTimedOut),
             hasSaved = true,

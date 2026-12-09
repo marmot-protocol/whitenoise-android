@@ -14,10 +14,7 @@ class AppStateAccountAttentionMessageCountTest {
     /** Replacement snapshots suppress unavailable and other-account values without adding reminders. */
     @Test fun selectsMessageOnlyTotalFromCurrentReplacement() {
         val ready =
-            AccountAttentionEntryFfi(
-                "a",
-                AccountAttentionStateFfi.Ready(AccountAttentionTotalFfi(5uL, 0uL, 1uL, 7uL)),
-            )
+            AccountAttentionEntryFfi("a", AccountAttentionStateFfi.Ready(AccountAttentionTotalFfi(5uL, 0uL, 1uL, 7uL)))
         val other =
             AccountAttentionEntryFfi(
                 "b",
@@ -44,9 +41,7 @@ class AppStateAccountAttentionMessageCountTest {
                 "generation",
                 3uL,
                 listOf(
-                    ready.copy(
-                        state = AccountAttentionStateFfi.Ready(AccountAttentionTotalFfi(0uL, 0uL, 0uL, 7uL)),
-                    ),
+                    ready.copy(state = AccountAttentionStateFfi.Ready(AccountAttentionTotalFfi(0uL, 0uL, 0uL, 7uL))),
                 ),
             )
         assertEquals(0uL, reminderOnly.readyMessageCount("a"))

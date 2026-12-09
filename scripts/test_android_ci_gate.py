@@ -713,6 +713,7 @@ class AndroidCiGateTest(unittest.TestCase):
         master_only = "github.ref != 'refs/heads/master' }}"
         expected = {
             'android-instrumented.yml': [
+                'true',  # The opt-in physical attachment APK build is read-only.
                 "${{ matrix.distribution != 'Zapstore' || " + master_only,
                 '${{ matrix.shard != 0 || ' + master_only,
                 '${{ ' + master_only,

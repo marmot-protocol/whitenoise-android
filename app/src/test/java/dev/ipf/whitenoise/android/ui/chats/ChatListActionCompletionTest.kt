@@ -6,13 +6,14 @@ import dev.ipf.whitenoise.android.state.isConversationMuted
 import dev.ipf.whitenoise.android.state.setConversationMuted
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,13 +22,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListActionCompletionTest {
     @Test fun committedReadAndPinRefreshAfterPresentationRetires() = checkNativeCompletions(Retirement.PRESENTATION)
@@ -38,256 +38,226 @@ class ChatListActionCompletionTest {
 
     @Test fun committedReadAndPinCannotPublishAcrossBindingChange() = checkNativeCompletions(Retirement.BINDING)
 
-    @Test fun queuedReadAndPinCannotPassRetiredPresentationAdmission() =
-        runBlocking {
-            Command.entries.forEach { command ->
-                val scope = TestScope()
-                val fixture = OffWindowActionFixture(scope)
-                try {
-                    val present = AtomicBoolean(true)
-                    val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                    val item = fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner)!!
-                    val result = async(start = CoroutineStart.UNDISPATCHED) { command.commit(fixture, item, owner) }
-                    assertTrue("the IO dispatcher must still hold the unstarted command", fixture.calls.isEmpty())
-                    present.set(false)
-                    scope.testScheduler.runCurrent()
-                    assertFalse(result.await())
-                    assertTrue(fixture.calls.isEmpty())
-                } finally {
-                    closeFixture(fixture, scope)
-                }
-            }
-        }
-
-    @Test fun admittedArchiveSettlesOnlyItsSessionAfterPresentationChanges() =
-        runBlocking {
-            Retirement.entries.forEach { retirement ->
-                val scope = TestScope()
-                val fixture = OffWindowActionFixture(scope, Dispatchers.IO)
-                val release = CompletableDeferred<Unit>()
-                try {
-                    val present = AtomicBoolean(true)
-                    val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                    fixture.archiveEntered = CompletableDeferred()
-                    fixture.releaseArchive = release
-                    val result =
-                        async(start = CoroutineStart.UNDISPATCHED) {
-                            fixture.controller.setArchivedForOwner(listOf(ACTION_TARGET), true, false, owner)
-                        }
-                    fixture.archiveEntered!!.await()
-                    when (retirement) {
-                        Retirement.PRESENTATION -> present.set(false)
-                        Retirement.ACCOUNT -> fixture.replaceAccount()
-                        Retirement.RUNTIME -> fixture.replaceRuntimeGeneration()
-                        Retirement.BINDING -> fixture.controller.bind(null)
-                    }
-                    release.complete(Unit)
-                    assertEquals(if (retirement == Retirement.PRESENTATION) 1 else 0, result.await())
-                    assertTrue("the admitted native command committed", fixture.row.get().archived)
-                    assertEquals(listOf("archive:true"), fixture.calls.toList())
-                    assertFalse(fixture.controller.containsGroup(ACTION_TARGET))
-                } finally {
-                    release.complete(Unit)
-                    closeFixture(fixture, scope)
-                }
-            }
-        }
-
-    @Test fun archiveBatchCompletesAdmittedRowButDoesNotStartRetiredScopeSuccessor() =
-        runBlocking {
-            val scope = TestScope()
-            val fixture = OffWindowActionFixture(scope, Dispatchers.IO)
-            val release = CompletableDeferred<Unit>()
-            try {
+    @Test fun queuedReadAndPinCannotPassRetiredPresentationAdmission() {
+        Command.entries.forEach { command ->
+            withFixture { scope, fixture ->
                 val present = AtomicBoolean(true)
                 val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                fixture.archiveEntered = CompletableDeferred()
-                fixture.releaseArchive = release
-                val result =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        fixture.controller.setArchivedForOwner(
-                            listOf(ACTION_TARGET, ACTION_SURVIVOR),
-                            true,
-                            false,
-                            owner,
-                        )
-                    }
-                fixture.archiveEntered!!.await()
+                val item = scope.now { fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner) }!!
+                val result = scope.async(start = CoroutineStart.UNDISPATCHED) { command.commit(fixture, item, owner) }
+                assertTrue("the IO dispatcher must still hold the unstarted command", fixture.calls.isEmpty())
                 present.set(false)
-                release.complete(Unit)
-                assertEquals(1, result.await())
-                assertTrue(fixture.row.get().archived)
-                assertFalse("unstarted second row must not commit", fixture.retainedRow.get().archived)
-                assertEquals(listOf("archive:true"), fixture.calls.toList())
-                assertEquals(
-                    ACTION_SURVIVOR,
-                    fixture.controller.items
-                        .single()
-                        .id,
-                )
-            } finally {
-                release.complete(Unit)
-                closeFixture(fixture, scope)
+                assertFalse(scope.complete(result))
+                assertTrue(fixture.calls.isEmpty())
             }
-        }
-
-    @Test fun admittedMuteAndUnmuteCompleteOnlyForOriginalSession() =
-        runBlocking {
-            Retirement.entries.forEach { retirement ->
-                listOf(true, false).forEach { muted ->
-                    val scope = TestScope()
-                    val fixture = OffWindowActionFixture(scope, Dispatchers.IO)
-                    val release = CountDownLatch(1)
-                    try {
-                        fixture.row.updateAndGet { it.copy(muted = !muted) }
-                        val present = AtomicBoolean(true)
-                        val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                        val committed = AtomicInteger()
-                        fixture.nativeEntered = CountDownLatch(1)
-                        fixture.releaseNative = release
-                        fixture.state.setConversationMuted(
-                            ACTION_TARGET,
-                            muted,
-                            onCommitted = { committed.incrementAndGet() },
-                            isCurrent = { fixture.controller.chatListActionIsCurrent(owner) },
-                            completionIsCurrent = { fixture.controller.chatListActionSessionIsCurrent(owner) },
-                        )
-                        ShadowLooper.idleMainLooper()
-                        assertTrue(
-                            "the actual native mute command must start",
-                            fixture.nativeEntered!!.await(5, TimeUnit.SECONDS),
-                        )
-                        when (retirement) {
-                            Retirement.PRESENTATION -> present.set(false)
-                            Retirement.ACCOUNT -> fixture.replaceAccount()
-                            Retirement.RUNTIME -> fixture.replaceRuntimeGeneration()
-                            Retirement.BINDING -> fixture.controller.bind(null)
-                        }
-                        release.countDown()
-                        awaitMuteCleanup(fixture)
-                        val sameSession = retirement == Retirement.PRESENTATION
-                        assertEquals(if (sameSession) 1 else 0, committed.get())
-                        assertEquals(sameSession, muteOverrides(fixture).isNotEmpty())
-                        if (sameSession) assertEquals(muted, fixture.state.isConversationMuted(ACTION_TARGET))
-                        assertEquals(muted, fixture.row.get().muted)
-                        assertEquals(listOf("mute:$muted"), fixture.calls.toList())
-                    } finally {
-                        release.countDown()
-                        closeFixture(fixture, scope)
-                    }
-                }
-            }
-        }
-
-    @Test fun queuedMuteCannotPassRetiredPresentationAdmissionAndBothPendingCountersClear() {
-        val scope = TestScope()
-        val fixture = OffWindowActionFixture(scope, Dispatchers.IO)
-        val release = CountDownLatch(1)
-        try {
-            fixture.nativeEntered = CountDownLatch(1)
-            fixture.releaseNative = release
-            fixture.state.setConversationMuted(ACTION_TARGET, true)
-            ShadowLooper.idleMainLooper()
-            assertTrue(fixture.nativeEntered!!.await(5, TimeUnit.SECONDS))
-            val present = AtomicBoolean(true)
-            val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-            fixture.state.setConversationMuted(
-                ACTION_TARGET,
-                false,
-                isCurrent = { fixture.controller.chatListActionIsCurrent(owner) },
-                completionIsCurrent = { fixture.controller.chatListActionSessionIsCurrent(owner) },
-            )
-            // Run the AppState launch until the repository waits behind the held first command.
-            ShadowLooper.idleMainLooper()
-            present.set(false)
-            release.countDown()
-            awaitMuteCleanup(fixture)
-            assertEquals(listOf("mute:true"), fixture.calls.toList())
-            assertTrue(fixture.state.isConversationMuted(ACTION_TARGET))
-        } finally {
-            release.countDown()
-            closeFixture(fixture, scope)
         }
     }
 
-    private fun closeFixture(
-        fixture: OffWindowActionFixture,
-        scope: TestScope,
-    ) {
-        fixture.state.mutationsScope.cancel()
-        val job = fixture.state.mutationsScope.coroutineContext[Job]!!
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        try {
-            while (!job.isCompleted && System.nanoTime() < deadline) {
-                ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-                Thread.yield()
+    @Test fun admittedArchiveSettlesOnlyItsSessionAfterPresentationChanges() {
+        Retirement.entries.forEach { retirement ->
+            withFixture { scope, fixture ->
+                val present = AtomicBoolean(true)
+                val owner = fixture.controller.captureChatListActionOwner(present::get)!!
+                val entered = CompletableDeferred<Unit>().also { fixture.archiveEntered = it }
+                val release = CompletableDeferred<Unit>().also { fixture.releaseArchive = it }
+                val result =
+                    scope.async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.controller.setArchivedForOwner(listOf(ACTION_TARGET), true, false, owner)
+                    }
+                scope.testScheduler.runCurrent()
+                assertTrue("the archive command must be admitted", entered.isCompleted)
+                retire(scope, fixture, retirement, present)
+                release.complete(Unit)
+                assertEquals(if (retirement == Retirement.PRESENTATION) 1 else 0, scope.complete(result))
+                assertTrue("the admitted native command committed", fixture.row.get().archived)
+                assertEquals(listOf("archive:true"), fixture.calls.toList())
+                assertFalse(fixture.controller.containsGroup(ACTION_TARGET))
             }
-            assertTrue("AppState mutation jobs must drain", job.isCompleted)
+        }
+    }
+
+    @Test fun archiveBatchCompletesAdmittedRowButDoesNotStartRetiredScopeSuccessor() =
+        withFixture { scope, fixture ->
+            val present = AtomicBoolean(true)
+            val owner = fixture.controller.captureChatListActionOwner(present::get)!!
+            val entered = CompletableDeferred<Unit>().also { fixture.archiveEntered = it }
+            val release = CompletableDeferred<Unit>().also { fixture.releaseArchive = it }
+            val result =
+                scope.async(start = CoroutineStart.UNDISPATCHED) {
+                    fixture.controller.setArchivedForOwner(listOf(ACTION_TARGET, ACTION_SURVIVOR), true, false, owner)
+                }
+            scope.testScheduler.runCurrent()
+            assertTrue("the first archive command must be admitted", entered.isCompleted)
+            present.set(false)
+            release.complete(Unit)
+            assertEquals(1, scope.complete(result))
+            assertTrue(fixture.row.get().archived)
+            assertFalse("unstarted second row must not commit", fixture.retainedRow.get().archived)
+            assertEquals(listOf("archive:true"), fixture.calls.toList())
+            assertEquals(
+                ACTION_SURVIVOR,
+                fixture.controller.items
+                    .single()
+                    .id,
+            )
+        }
+
+    @Test fun admittedMuteAndUnmuteCompleteOnlyForOriginalSession() {
+        Retirement.entries.forEach { retirement ->
+            listOf(true, false).forEach { muted ->
+                withFixture { scope, fixture ->
+                    fixture.row.updateAndGet { it.copy(muted = !muted) }
+                    val present = AtomicBoolean(true)
+                    val owner = fixture.controller.captureChatListActionOwner(present::get)!!
+                    val committed = AtomicInteger()
+                    fixture.duringNative = { retire(scope, fixture, retirement, present) }
+                    fixture.state.setConversationMuted(
+                        ACTION_TARGET,
+                        muted,
+                        onCommitted = { committed.incrementAndGet() },
+                        isCurrent = { fixture.controller.chatListActionIsCurrent(owner) },
+                        completionIsCurrent = { fixture.controller.chatListActionSessionIsCurrent(owner) },
+                    )
+                    drainUntil(scope) { pendingMuteCommands(fixture).isEmpty() }
+                    val label = "$retirement mute:$muted"
+                    val sameSession = retirement == Retirement.PRESENTATION
+                    assertEquals(label, if (sameSession) 1 else 0, committed.get())
+                    assertEquals(label, sameSession, muteOverrides(fixture).isNotEmpty())
+                    if (sameSession) assertEquals(label, muted, fixture.state.isConversationMuted(ACTION_TARGET))
+                    assertEquals(label, muted, fixture.row.get().muted)
+                    assertEquals(label, listOf("mute:$muted"), fixture.calls.toList())
+                }
+            }
+        }
+    }
+
+    @Test fun queuedMuteCannotPassRetiredPresentationAdmissionAndBothPendingCountersClear() =
+        withFixture { scope, fixture ->
+            fixture.duringNative = {
+                fixture.duringNative = null
+                val present = AtomicBoolean(true)
+                val owner = fixture.controller.captureChatListActionOwner(present::get)!!
+                fixture.state.setConversationMuted(
+                    ACTION_TARGET,
+                    false,
+                    isCurrent = { fixture.controller.chatListActionIsCurrent(owner) },
+                    completionIsCurrent = { fixture.controller.chatListActionSessionIsCurrent(owner) },
+                )
+                // Run the AppState launch until the repository waits behind the held first command.
+                ShadowLooper.idleMainLooper()
+                present.set(false)
+            }
+            fixture.state.setConversationMuted(ACTION_TARGET, true)
+            drainUntil(scope) { pendingMuteCommands(fixture).isEmpty() }
+            assertEquals(listOf("mute:true"), fixture.calls.toList())
+            assertTrue(fixture.state.isConversationMuted(ACTION_TARGET))
+        }
+
+    /** A native command runs inside the binding while its presentation, account, runtime or binding retires. */
+    private fun checkNativeCompletions(retirement: Retirement) {
+        Command.entries.forEach { command ->
+            withFixture { scope, fixture ->
+                val present = AtomicBoolean(true)
+                val owner = fixture.controller.captureChatListActionOwner(present::get)!!
+                val item = scope.now { fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner) }!!
+                var before = Long.MAX_VALUE
+                fixture.duringNative = {
+                    retire(scope, fixture, retirement, present)
+                    ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+                    before = fixture.controller.forwardTargetsRevision
+                }
+                val result = scope.async(start = CoroutineStart.UNDISPATCHED) { command.commit(fixture, item, owner) }
+                val sameSession = retirement == Retirement.PRESENTATION
+                assertEquals("$command", sameSession, scope.complete(result))
+                ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+                assertEquals(
+                    "$command: only the original session may refresh",
+                    sameSession,
+                    fixture.controller.forwardTargetsRevision > before,
+                )
+                assertEquals(listOf(command.expectedCall), fixture.calls.toList())
+                assertFalse(
+                    "completion must not grow the retained window",
+                    fixture.controller.containsGroup(ACTION_TARGET),
+                )
+            }
+        }
+    }
+
+    private fun retire(
+        scope: TestScope,
+        fixture: OffWindowActionFixture,
+        retirement: Retirement,
+        present: AtomicBoolean,
+    ) {
+        when (retirement) {
+            Retirement.PRESENTATION -> present.set(false)
+            Retirement.ACCOUNT -> fixture.replaceAccount()
+            Retirement.RUNTIME -> fixture.replaceRuntimeGeneration()
+            Retirement.BINDING -> scope.now { fixture.controller.bind(null) }
+        }
+    }
+
+    /** Runs [block] against a fresh fixture whose IO turns run only on its own test scheduler, then drains it. */
+    private fun withFixture(block: (TestScope, OffWindowActionFixture) -> Unit) {
+        val scope = TestScope()
+        val fixture = OffWindowActionFixture(scope)
+        val job = fixture.state.mutationsScope.coroutineContext[Job]!!
+        try {
+            block(scope, fixture)
         } finally {
+            fixture.releaseArchive?.complete(Unit)
+            fixture.state.mutationsScope.cancel()
+            drainUntil(scope) { job.isCompleted }
+            drainOnRealTime(scope, job)
             fixture.controller.onCleared()
             scope.cancel()
         }
+        assertTrue("AppState mutation jobs must drain: ${job.children.toList()}", job.isCompleted)
     }
 
-    private fun awaitMuteCleanup(fixture: OffWindowActionFixture) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (pendingMuteCommands(fixture).isNotEmpty() && System.nanoTime() < deadline) {
-            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-            Thread.yield()
+    /** Advances the IO scheduler and Android Main together until [done], within a fixed virtual-time budget. */
+    private fun drainUntil(
+        scope: TestScope,
+        done: () -> Boolean,
+    ) {
+        repeat(DRAIN_TURNS) {
+            if (done()) return
+            scope.testScheduler.advanceTimeBy(DRAIN_STEP_MILLIS)
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper(DRAIN_STEP_MILLIS, TimeUnit.MILLISECONDS)
         }
-        assertTrue("all original-account pending commands must clean up", pendingMuteCommands(fixture).isEmpty())
+    }
+
+    /** Lets a cancelled child that finishes off the test scheduler (a real dispatcher thread) complete. */
+    private fun drainOnRealTime(
+        scope: TestScope,
+        job: Job,
+    ) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_DRAIN_BOUND_MILLIS)
+        while (!job.isCompleted && System.nanoTime() < deadline) {
+            runBlocking { withTimeoutOrNull(1L) { job.join() } }
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    /** Starts [block] on this scope and runs the IO turns it needs. */
+    private fun <T> TestScope.now(block: suspend () -> T): T =
+        complete(
+            async(start = CoroutineStart.UNDISPATCHED) { block() },
+        )
+
+    /** Runs the IO turns the command needs and returns its result. */
+    private fun <T> TestScope.complete(result: Deferred<T>): T {
+        drainUntil(this) { result.isCompleted }
+        assertTrue("the command must complete", result.isCompleted)
+        return result.getCompleted()
     }
 
     private fun pendingMuteCommands(fixture: OffWindowActionFixture) = fixture.state.chatMuteOwner.pendingKeys
 
     private fun muteOverrides(fixture: OffWindowActionFixture): Set<String> = fixture.state.chatMuteOwner.committedKeys
-
-    /** A real synchronous native command is held after its admission and before its authoritative return. */
-    private fun checkNativeCompletions(retirement: Retirement) =
-        runBlocking {
-            Command.entries.forEach { command ->
-                val scope = TestScope()
-                val fixture = OffWindowActionFixture(scope, Dispatchers.IO)
-                val release = CountDownLatch(1)
-                try {
-                    val present = AtomicBoolean(true)
-                    val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                    val item = fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner)!!
-                    fixture.nativeEntered = CountDownLatch(1)
-                    fixture.releaseNative = release
-                    val result = async(start = CoroutineStart.UNDISPATCHED) { command.commit(fixture, item, owner) }
-                    assertTrue(
-                        "the actual native command must start",
-                        fixture.nativeEntered!!.await(5, TimeUnit.SECONDS),
-                    )
-                    when (retirement) {
-                        Retirement.PRESENTATION -> present.set(false)
-                        Retirement.ACCOUNT -> fixture.replaceAccount()
-                        Retirement.RUNTIME -> fixture.replaceRuntimeGeneration()
-                        Retirement.BINDING -> fixture.controller.bind(null)
-                    }
-                    ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-                    val before = fixture.controller.forwardTargetsRevision
-                    release.countDown()
-                    val sameSession = retirement == Retirement.PRESENTATION
-                    assertEquals(sameSession, result.await())
-                    ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-                    assertEquals(
-                        "only the original session may refresh",
-                        sameSession,
-                        fixture.controller.forwardTargetsRevision > before,
-                    )
-                    assertEquals(listOf(command.expectedCall), fixture.calls.toList())
-                    assertFalse(
-                        "completion must not grow the retained window",
-                        fixture.controller.containsGroup(ACTION_TARGET),
-                    )
-                } finally {
-                    release.countDown()
-                    closeFixture(fixture, scope)
-                }
-            }
-        }
 
     private enum class Retirement { PRESENTATION, ACCOUNT, RUNTIME, BINDING }
 
@@ -311,5 +281,11 @@ class ChatListActionCompletionTest {
                 PIN -> fixture.controller.setPinned(item, true, owner)
                 UNPIN -> fixture.controller.setPinned(item, false, owner)
             }
+    }
+
+    private companion object {
+        const val DRAIN_TURNS = 250
+        const val DRAIN_STEP_MILLIS = 20L
+        const val REAL_DRAIN_BOUND_MILLIS = 5_000L
     }
 }

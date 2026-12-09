@@ -6,45 +6,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Visual regression coverage for attachments MarmotKit rejected while parsing a message. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h240dp-mdpi")
-class RejectedAttachmentPlaceholderScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Both explanations render in the light theme. */
-    @Test
-    fun rejectedAttachmentPlaceholdersLight() {
+@Config(qualifiers = "en-w360dp-h240dp-mdpi")
+class RejectedAttachmentPlaceholderScreenshotTest : ShotsComposeTest() {
+    @Test fun rejectedAttachmentPlaceholdersLight() {
         composeRule.setContent { WhiteNoiseTheme(darkTheme = false) { PlaceholderPair() } }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/rejected_attachment_placeholders_light.png")
     }
 
-    /** Both explanations render in the dark theme. */
-    @Test
-    fun rejectedAttachmentPlaceholdersDark() {
+    @Test fun rejectedAttachmentPlaceholdersDark() {
         composeRule.setContent { WhiteNoiseTheme(darkTheme = true) { PlaceholderPair() } }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/rejected_attachment_placeholders_dark.png")
     }
 
     /** Every structural rejection shares the malformed explanation; only unsupported formats differ. */
-    @Test
-    fun rejectionKindsMapToTwoExplanations() {
+    @Test fun rejectionKindsMapToTwoExplanations() {
         val malformed =
             listOf(
                 MediaAttachmentRejectionKindFfi.INVALID_STRUCTURE,
@@ -60,7 +46,6 @@ class RejectedAttachmentPlaceholderScreenshotTest {
     }
 }
 
-/** Renders one placeholder per explanation so a single baseline covers both strings. */
 @Composable
 private fun PlaceholderPair() {
     Surface {

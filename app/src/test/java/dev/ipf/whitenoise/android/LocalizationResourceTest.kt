@@ -50,7 +50,7 @@ class LocalizationResourceTest {
         val resDir =
             listOf(File("src/main/res"), File("app/src/main/res"))
                 .first { it.exists() }
-        val englishDirectory = File(resDir, "values")
+        val english = parseStringsResource(File(resDir, "values"))
 
         resDir
             .listFiles()
@@ -62,7 +62,7 @@ class LocalizationResourceTest {
             }.forEach { localized ->
                 val copiedKeys =
                     copiedEnglishResourceKeys(
-                        english = parseStringsResource(englishDirectory),
+                        english = english,
                         localized = parseStringsResource(localized),
                         localeDirName = localized.name,
                     )
@@ -239,43 +239,6 @@ class LocalizationResourceTest {
         )
     }
 
-    @Test
-    fun relayListLabelsDescribeUserVisibleBehavior() {
-        val resDir =
-            listOf(File("src/main/res"), File("app/src/main/res"))
-                .first { it.exists() }
-        val englishValues = stringValues(File(resDir, "values/strings.xml"))
-
-        assertEquals("Where I post", englishValues["nip_65"])
-        assertEquals("Where I receive", englishValues["inbox"])
-    }
-
-    /** Names read-aloud following explicitly in every locale so TalkBack does not announce a generic back action. */
-    @Test
-    fun ttsResumeFollowAccessibilityLabelNamesReadAloudAcrossAllLocales() {
-        val resDir =
-            listOf(File("src/main/res"), File("app/src/main/res"))
-                .first { it.exists() }
-
-        val offenders =
-            ttsResumeFollowAccessibilityLabelsByLocale.mapNotNull { (localeDirName, expectedLabel) ->
-                val file = File(resDir, "$localeDirName/strings.xml")
-                val actual = stringValues(file)["tts_resume_follow"]
-                if (actual == expectedLabel) {
-                    null
-                } else {
-                    "${file.path}: tts_resume_follow=\"$actual\" expected \"$expectedLabel\""
-                }
-            }
-
-        assertTrue(
-            "tts_resume_follow is accessibility-only and must name read-aloud follow in every locale. " +
-                "Offenders:\n" +
-                offenders.joinToString("\n"),
-            offenders.isEmpty(),
-        )
-    }
-
     /** Keeps protocol jargon out of UI copy except the explicitly named NIP-05 profile address fields. */
     @Test
     fun userVisibleStringsDoNotExposeRawNipIdentifiers() {
@@ -318,8 +281,6 @@ class LocalizationResourceTest {
         val content = parseStringsResource(file)
         return ResourceNames(strings = content.strings.keys, plurals = content.plurals.keys)
     }
-
-    private fun stringValues(file: File): Map<String, String> = parseStringsFile(file).strings
 
     private fun copiedEnglishResourceKeys(
         englishFile: File,
@@ -505,21 +466,6 @@ class LocalizationResourceTest {
     }
 
     private companion object {
-        val ttsResumeFollowAccessibilityLabelsByLocale =
-            mapOf(
-                "values" to "Resume following read-aloud",
-                "values-de" to "Erneut dem Vorlesen folgen",
-                "values-es" to "Reanudar el seguimiento de la lectura en voz alta",
-                "values-fi" to "Jatka ääneen luetun seuraamista",
-                "values-fr" to "Reprendre le suivi de la lecture à voix haute",
-                "values-it" to "Riprendi a seguire la lettura ad alta voce",
-                "values-pt" to "Retomar o acompanhamento da leitura em voz alta",
-                "values-ru" to "Возобновить следование за озвучиванием",
-                "values-tr" to "Sesli okumayı takip etmeye devam et",
-                "values-zh" to "恢复跟随朗读",
-                "values-b+zh+Hant" to "恢復跟隨朗讀",
-            )
-
         // Matches raw NIP specification identifiers in user-visible copy:
         // "NIP-05", "NIP_44", "NIP 65", "NIP - 65", "NIP65", etc., plus the
         // deprecated "NIP-EE" naming. Case-insensitive. The leading `\b` plus

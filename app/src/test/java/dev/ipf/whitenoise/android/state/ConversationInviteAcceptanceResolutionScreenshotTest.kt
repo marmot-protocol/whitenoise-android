@@ -88,30 +88,21 @@ class ConversationInviteAcceptanceResolutionScreenshotTest {
             runBlocking { assertFalse(controller.acceptInvite(notify = false)) }
             controller.markAuthoritativeTimelinePublishedForTest()
             showConversation(appState, controller, group)
-
             val error = context.getString(R.string.couldnt_check_invitation)
             val retry = context.getString(R.string.retry)
             composeRule.onNodeWithText(error).assertIsDisplayed()
-            val retryNode =
-                composeRule
-                    .onNodeWithText(retry)
-                    .assertIsDisplayed()
-                    .assertHasClickAction()
+            val retryNode = composeRule.onNodeWithText(retry).assertIsDisplayed().assertHasClickAction()
             val minimumTouchTargetPx = with(composeRule.density) { 48.dp.toPx() }
             assertTrue(
                 "Retry must retain at least a 48 dp touch target",
                 retryNode.fetchSemanticsNode().touchBoundsInRoot.height >= minimumTouchTargetPx,
             )
             assertRetryTextContrast(retry)
-            composeRule
-                .onRoot()
-                .captureRoboImage("src/test/snapshots/conversation_invite_authority_retry_light.png")
-
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_invite_authority_retry_light.png")
             rosterAvailable.set(true)
             composeRule.onNodeWithText(retry).performClick()
             awaitConversationCondition { !controller.inviteAcceptanceResolutionPending }
             composeRule.waitForIdle()
-
             assertEquals(1, acceptCalls.get())
             composeRule.onNodeWithText(error).assertDoesNotExist()
             composeRule.onNodeWithText(retry).assertDoesNotExist()

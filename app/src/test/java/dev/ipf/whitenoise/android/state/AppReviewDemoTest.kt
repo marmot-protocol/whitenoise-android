@@ -30,13 +30,11 @@ class AppReviewDemoTest {
             val store =
                 MemoryStore(checkpoint(groupId = group, demoRef = johnny.ref, demoId = johnny.id, completed = true))
             val demo = AppReviewDemo(FakeBackend(), store, this, StandardTestDispatcher(testScheduler))
-
             assertEquals(ReviewDemoStatus.Idle, demo.status)
             assertFalse(demo.hasSavedSetup)
             advanceUntilIdle()
             assertEquals(ReviewDemoStatus.Ready(original.ref, group), demo.status)
             assertTrue(demo.hasSavedSetup)
-
             demo.clearSavedSetup()
             advanceUntilIdle()
             assertFalse(demo.hasSavedSetup)
@@ -50,11 +48,9 @@ class AppReviewDemoTest {
             val store = MemoryStore()
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
             val openings = mutableListOf<Pair<String, String>>()
-
             demo.start { account, groupId -> openings += account to groupId }
             demo.start { account, groupId -> openings += account to groupId }
             advanceUntilIdle()
-
             assertEquals(ReviewDemoStatus.Ready(original.ref, group), demo.status)
             assertEquals(listOf(original.ref to group), openings)
             assertEquals(original.ref, backend.activeAccountRef)
@@ -92,10 +88,8 @@ class AppReviewDemoTest {
                 }
             val store = MemoryStore(checkpoint(demoRef = johnny.ref, demoId = johnny.id, groupId = group))
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertTrue(demo.status is ReviewDemoStatus.Ready)
             assertEquals(0, backend.accountCreates)
             assertEquals(0, backend.groupCreates)
@@ -112,20 +106,10 @@ class AppReviewDemoTest {
                     accountList += johnny
                     groupExists = true
                 }
-            val store =
-                MemoryStore(
-                    checkpoint(
-                        demoRef = johnny.ref,
-                        demoId = johnny.id,
-                        groupId = group,
-                        reactionAttempts = setOf("johnny_like"),
-                    ),
-                )
+            val store = MemoryStore(checkpoint(johnny.ref, johnny.id, group, setOf("johnny_like")))
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.SendingDemo, ReviewDemoProblem.ReactionUncertain),
                 demo.status,
@@ -140,10 +124,8 @@ class AppReviewDemoTest {
             val backend = FakeBackend().apply { accountList.clear() }
             val store = MemoryStore(checkpoint())
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.Preparing, ReviewDemoProblem.OriginalMissing),
                 demo.status,
@@ -158,10 +140,8 @@ class AppReviewDemoTest {
         runTest {
             val backend = FakeBackend().apply { crossDeliveryEnabled = false }
             val demo = AppReviewDemo(backend, MemoryStore(), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.AcceptingInvitation, ReviewDemoProblem.DeliveryTimedOut),
                 demo.status,
@@ -175,10 +155,8 @@ class AppReviewDemoTest {
         runTest {
             val backend = FakeBackend().apply { blockedDeliveryStep = "original_privacy" }
             val demo = AppReviewDemo(backend, MemoryStore(), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.AcceptingInvitation, ReviewDemoProblem.DeliveryTimedOut),
                 demo.status,
@@ -202,10 +180,8 @@ class AppReviewDemoTest {
                 }
             val store = MemoryStore()
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.CreatingAccount, ReviewDemoProblem.AmbiguousAccount),
                 demo.status,
@@ -217,7 +193,6 @@ class AppReviewDemoTest {
             assertTrue(backend.messages.isEmpty())
             assertEquals(original.ref, backend.activeAccountRef)
             assertEquals(null, store.checkpoint?.demoRef)
-
             // Retrying stays refused without another creation, until the saved setup is cleared.
             demo.start()
             advanceUntilIdle()
@@ -243,10 +218,8 @@ class AppReviewDemoTest {
                     resumedAccount = unfinished.copy(ref = "resumed-ref", id = unfinished.id.uppercase())
                 }
             val demo = AppReviewDemo(backend, MemoryStore(), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.CreatingAccount, ReviewDemoProblem.AmbiguousAccount),
                 demo.status,
@@ -261,10 +234,8 @@ class AppReviewDemoTest {
         runTest {
             val backend = FakeBackend().apply { accountList += johnny }
             val demo = AppReviewDemo(backend, MemoryStore(checkpoint()), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.CreatingAccount, ReviewDemoProblem.AmbiguousAccount),
                 demo.status,
@@ -284,7 +255,6 @@ class AppReviewDemoTest {
                 }
             val store = MemoryStore()
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
             assertEquals(1, backend.accountCreates)
@@ -292,7 +262,6 @@ class AppReviewDemoTest {
                 ReviewDemoStatus.Failed(ReviewDemoStage.CreatingAccount, ReviewDemoProblem.OperationFailed),
                 demo.status,
             )
-
             demo.start()
             advanceUntilIdle()
             assertEquals(1, backend.accountCreates)
@@ -304,10 +273,8 @@ class AppReviewDemoTest {
         runTest {
             val backend = FakeBackend().apply { loseGroupCreateReply = true }
             val demo = AppReviewDemo(backend, MemoryStore(), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertTrue(demo.status is ReviewDemoStatus.Ready)
             assertEquals(1, backend.groupCreates)
         }
@@ -318,7 +285,6 @@ class AppReviewDemoTest {
             val backend = FakeBackend().apply { loseProfileReply = true }
             val store = MemoryStore()
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
             assertEquals(
@@ -326,7 +292,6 @@ class AppReviewDemoTest {
                 demo.status,
             )
             assertEquals(1, backend.profilePublishes)
-
             demo.start()
             advanceUntilIdle()
             assertTrue(demo.status is ReviewDemoStatus.Ready)
@@ -339,12 +304,10 @@ class AppReviewDemoTest {
             val backend = FakeBackend().apply { loseFirstMessageReply = true }
             val store = MemoryStore()
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
             assertTrue(demo.status is ReviewDemoStatus.Failed)
             assertEquals(1, backend.messages.size)
-
             demo.start()
             advanceUntilIdle()
             assertTrue(demo.status is ReviewDemoStatus.Ready)
@@ -357,10 +320,8 @@ class AppReviewDemoTest {
         runTest {
             val backend = FakeBackend().apply { changeOwnerOnCreate = true }
             val demo = AppReviewDemo(backend, MemoryStore(), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.CreatingAccount, ReviewDemoProblem.OwnerChanged),
                 demo.status,
@@ -375,10 +336,8 @@ class AppReviewDemoTest {
             val backend = FakeBackend().apply { activeAccountRef = "other" }
             val store = MemoryStore(checkpoint(demoRef = johnny.ref, demoId = johnny.id))
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.Preparing, ReviewDemoProblem.OwnerChanged),
                 demo.status,
@@ -393,12 +352,10 @@ class AppReviewDemoTest {
             val backend = FakeBackend().apply { accountReady = false }
             val store = MemoryStore()
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             runCurrent()
             demo.cancel()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.CreatingAccount, ReviewDemoProblem.Interrupted),
                 demo.status,
@@ -413,10 +370,8 @@ class AppReviewDemoTest {
         runTest {
             val backend = FakeBackend().apply { failAfterFirstActivation = true }
             val demo = AppReviewDemo(backend, MemoryStore(), this, StandardTestDispatcher(testScheduler))
-
             demo.start()
             advanceUntilIdle()
-
             assertEquals(
                 ReviewDemoStatus.Failed(ReviewDemoStage.AcceptingInvitation, ReviewDemoProblem.OperationFailed),
                 demo.status,
@@ -432,10 +387,8 @@ class AppReviewDemoTest {
             val demo = AppReviewDemo(backend, store, this, StandardTestDispatcher(testScheduler))
             demo.start()
             advanceUntilIdle()
-
             demo.clearSavedSetup()
             advanceUntilIdle()
-
             assertFalse(store.hasRecord)
             assertEquals(ReviewDemoStatus.Idle, demo.status)
             assertEquals(2, backend.accountList.size)
@@ -455,11 +408,9 @@ class AppReviewDemoTest {
             }
 
         fun secureStore() = KeystoreSecureStore(context, "review-demo-test-secure", provider)
-
         val first = SecureReviewDemoStore(secureStore())
         val saved = checkpoint(demoRef = johnny.ref, demoId = johnny.id, groupId = group)
         first.save(saved)
-
         assertEquals(saved, SecureReviewDemoStore(secureStore()).load())
         val preferences = context.getSharedPreferences("review-demo-test-secure", Context.MODE_PRIVATE)
         val raw = preferences.all.values.joinToString()
@@ -493,7 +444,6 @@ class AppReviewDemoTest {
         val json = encrypted.readAll().getValue("review_demo_checkpoint_v1")
         encrypted.clearDurably()
         legacy.edit().putString("review_demo_checkpoint_v1", json).commit()
-
         val migrating = SecureReviewDemoStore(encrypted, legacy)
         assertEquals(saved, migrating.load())
         assertFalse(legacy.contains("review_demo_checkpoint_v1"))
@@ -656,10 +606,7 @@ class AppReviewDemoTest {
                 prior.copy(
                     reactions =
                         prior.reactions +
-                            ReviewDemoReaction(
-                                accountList.first { it.ref == ref }.id,
-                                emoji,
-                            ),
+                            ReviewDemoReaction(accountList.first { it.ref == ref }.id, emoji),
                 )
         }
 

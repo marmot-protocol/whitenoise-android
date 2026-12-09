@@ -24,13 +24,11 @@ class QuickAccountSwitchingNativeTest {
     /** A tap reaches the target's native local snapshot through the production activation owner. */
     @Test fun switchUsesNativeActivation() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context,
-                    accounts = listOf(A, B),
-                    emitStartupNotification = false,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context,
+                accounts = listOf(A, B),
+                emitStartupNotification = false,
+            ).use { fixture ->
                 fixture.bootstrap()
                 val app = fixture.appState
                 app.updateQuickAccountSwitching(true)
@@ -48,21 +46,17 @@ class QuickAccountSwitchingNativeTest {
                 assertTrue(withTimeout(5_000) { checkNotNull(activation).await() })
                 assertEquals(B.label, app.activeAccountRef)
                 assertEquals(nativeReads + 1, fixture.directChatListCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
     /** Rejected activation leaves the original identity active. */
     @Test fun rejectedNativeActivationKeepsOriginalAccount() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context,
-                    accounts = listOf(A, B),
-                    emitStartupNotification = false,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context,
+                accounts = listOf(A, B),
+                emitStartupNotification = false,
+            ).use { fixture ->
                 fixture.bootstrap()
                 val app = fixture.appState
                 app.updateQuickAccountSwitching(true)
@@ -72,21 +66,17 @@ class QuickAccountSwitchingNativeTest {
                 }
                 assertFalse(withTimeout(5_000) { checkNotNull(activation).await() })
                 assertEquals(A.label, app.activeAccountRef)
-            } finally {
-                fixture.close()
             }
         }
 
     /** The target is re-resolved at the tap, so an account removed since the last frame starts no activation. */
     @Test fun removedTargetIsRejectedBeforeNativeRequest() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context,
-                    accounts = listOf(A, B, C),
-                    emitStartupNotification = false,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context,
+                accounts = listOf(A, B, C),
+                emitStartupNotification = false,
+            ).use { fixture ->
                 fixture.bootstrap()
                 val app = fixture.appState
                 app.updateQuickAccountSwitching(true)
@@ -95,9 +85,7 @@ class QuickAccountSwitchingNativeTest {
                     .getDeclaredMethod("setAccounts", List::class.java)
                     .apply { isAccessible = true }
                     .invoke(app, listOf(A, C))
-
                 app.requestQuickAccountSwitchTo(B.label) { error("Removed target must reject") }
-
                 var activation: Deferred<Boolean>? = null
                 app.requestQuickAccountSwitchTo(C.label) { target ->
                     assertEquals(C.label, target)
@@ -105,8 +93,6 @@ class QuickAccountSwitchingNativeTest {
                 }
                 assertTrue(withTimeout(5_000) { checkNotNull(activation).await() })
                 assertEquals(C.label, app.activeAccountRef)
-            } finally {
-                fixture.close()
             }
         }
 

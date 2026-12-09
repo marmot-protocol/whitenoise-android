@@ -8,22 +8,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
@@ -31,28 +27,19 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaInventory
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures actual category and destination chrome without platform media IO or invented library content. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class SharedContentScreensScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Category rows light open their exact destination. */
-    @Test
-    fun categoryRowsLightOpenTheirExactDestination() {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class SharedContentScreensScreenshotTest : ShotsComposeTest() {
+    @Test fun categoryRowsLightOpenTheirExactDestination() {
         val opened = mutableListOf<SharedContentCategory>()
         val tile = sampleTile()
         val row = sampleRow()
@@ -73,8 +60,7 @@ class SharedContentScreensScreenshotTest {
     }
 
     /** A chat with nothing shared, loaded or indexed, shows no section at all. */
-    @Test
-    fun emptyChatOmitsSharedSection() {
+    @Test fun emptyChatOmitsSharedSection() {
         renderCategories(emptyTiles(), history = emptySet())
         composeRule.onNodeWithText("Shared in chat").assertDoesNotExist()
         SharedContentCategory.entries.forEach { category ->
@@ -83,8 +69,7 @@ class SharedContentScreensScreenshotTest {
     }
 
     /** Older attachments outside the loaded window still list their categories from MDK's index. */
-    @Test
-    fun indexedHistoryListsOnlyCategoriesItHolds() {
+    @Test fun indexedHistoryListsOnlyCategoriesItHolds() {
         renderCategories(emptyTiles(), history = setOf(AttachmentCategoryFfi.AUDIO))
         composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
         composeRule.onNodeWithTag("shared.category.Voice").assertIsDisplayed()
@@ -94,8 +79,7 @@ class SharedContentScreensScreenshotTest {
     }
 
     /** A picture-only chat lists only Photos and videos. */
-    @Test
-    fun pictureOnlyChatListsOnlyMediaRtlLargeFont() {
+    @Test fun pictureOnlyChatListsOnlyMediaRtlLargeFont() {
         val tile = sampleTile()
         renderCategories(
             emptyTiles().copy(visuals = listOf(tile), images = listOf(tile)),
@@ -112,8 +96,7 @@ class SharedContentScreensScreenshotTest {
     }
 
     /** Image/video chips appear only when the chat holds both kinds. */
-    @Test
-    fun visualFiltersNeedBothImagesAndVideos() {
+    @Test fun visualFiltersNeedBothImagesAndVideos() {
         val image = sampleTile()
         val video = image.copy(messageIdHex = "video", isVideo = true)
         assertFalse(emptyTiles().offersVisualFilters(setOf(AttachmentCategoryFfi.IMAGE)))
@@ -126,9 +109,7 @@ class SharedContentScreensScreenshotTest {
         }
     }
 
-    /** Media filters dark preserve selected category and dispatch changes. */
-    @Test
-    fun mediaFiltersDarkPreserveSelectedCategoryAndDispatchChanges() {
+    @Test fun mediaFiltersDarkPreserveSelectedCategoryAndDispatchChanges() {
         val filters = mutableListOf<SharedVisualFilter>()
         renderDestination(SharedContentCategory.Media, onFilter = { filters += it })
         composeRule.onNodeWithTag("shared.filter.Images").performClick().assertIsSelected()
@@ -138,24 +119,18 @@ class SharedContentScreensScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_media_empty_dark.png")
     }
 
-    /** Voice empty amoled keeps truthful loaded scope. */
-    @Test
-    fun voiceEmptyAmoledKeepsTruthfulLoadedScope() {
+    @Test fun voiceEmptyAmoledKeepsTruthfulLoadedScope() {
         renderDestination(SharedContentCategory.Voice, amoled = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_voice_empty_amoled.png")
     }
 
-    /** Documents empty rtl large font stays readable. */
-    @Test
-    fun documentsEmptyRtlLargeFontStaysReadable() {
+    @Test fun documentsEmptyRtlLargeFontStaysReadable() {
         renderDestination(SharedContentCategory.Documents, rtl = true, fontScale = 2f)
         composeRule.onNodeWithTag("shared.destination.Documents").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_documents_empty_rtl_200.png")
     }
 
-    /** Source actions in the real month list return each exact message. */
-    @Test
-    fun sourceActionsInTheRealMonthListReturnEachExactMessage() {
+    @Test fun sourceActionsInTheRealMonthListReturnEachExactMessage() {
         val jumped = mutableListOf<String>()
         val entries =
             listOf(
@@ -188,7 +163,6 @@ class SharedContentScreensScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_links_month_source_light.png")
     }
 
-    /** Renders destination. */
     private fun renderDestination(
         category: SharedContentCategory,
         amoled: Boolean = false,
@@ -198,33 +172,29 @@ class SharedContentScreensScreenshotTest {
         onFilter: (SharedVisualFilter) -> Unit = {},
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = true, amoled = amoled, fontScale = fontScale) {
-                    var filter by remember { mutableStateOf(SharedVisualFilter.All) }
-                    SharedContentScaffold(
-                        category = category,
-                        filter = filter,
-                        onFilter = {
-                            filter = it
-                            onFilter(it)
-                        },
-                        onBack = {},
-                        loading = false,
-                        showFilters = showFilters,
-                    ) {
-                        SharedContentEmptyState(
-                            stringResource(
-                                when (category) {
-                                    SharedContentCategory.Media -> R.string.shared_content_empty
-                                    SharedContentCategory.Links -> R.string.shared_media_empty_urls
-                                    SharedContentCategory.Documents -> R.string.shared_media_empty_files
-                                    SharedContentCategory.Voice -> R.string.shared_media_empty_voice
-                                },
-                            ),
-                        )
-                    }
+            ShotsTheme(darkTheme = true, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+                var filter by remember { mutableStateOf(SharedVisualFilter.All) }
+                SharedContentScaffold(
+                    category = category,
+                    filter = filter,
+                    onFilter = {
+                        filter = it
+                        onFilter(it)
+                    },
+                    onBack = {},
+                    loading = false,
+                    showFilters = showFilters,
+                ) {
+                    SharedContentEmptyState(
+                        stringResource(
+                            when (category) {
+                                SharedContentCategory.Media -> R.string.shared_content_empty
+                                SharedContentCategory.Links -> R.string.shared_media_empty_urls
+                                SharedContentCategory.Documents -> R.string.shared_media_empty_files
+                                SharedContentCategory.Voice -> R.string.shared_media_empty_voice
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -238,14 +208,10 @@ class SharedContentScreensScreenshotTest {
         onOpen: (SharedContentCategory) -> Unit = {},
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            SharedContentCategories(tiles, history, onOpen = onOpen)
-                        }
+            ShotsTheme(darkTheme = false, fontScale = fontScale, rtl = rtl) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        SharedContentCategories(tiles, history, onOpen = onOpen)
                     }
                 }
             }

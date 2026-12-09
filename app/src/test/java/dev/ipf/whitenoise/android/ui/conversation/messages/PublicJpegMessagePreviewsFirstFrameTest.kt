@@ -63,9 +63,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     fun cachedPreviewIsComposedWithoutWaitingForTheLoader() {
         val appState = previewState(consent = true)
         val url = cachePreview(appState)
-
         show(appState, url)
-
         composeRule.onNodeWithTag(PREVIEW_TAG).assertExists()
     }
 
@@ -73,9 +71,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     fun cachedPreviewStaysHiddenWithoutConsent() {
         val appState = previewState(consent = false)
         val url = cachePreview(appState)
-
         show(appState, url)
-
         composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
     }
 
@@ -83,9 +79,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     fun cachedPreviewStaysHiddenOffAnAllowedNetwork() {
         val appState = previewState(consent = true, network = false)
         val url = cachePreview(appState)
-
         show(appState, url)
-
         composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
     }
 
@@ -93,9 +87,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     fun cachedPreviewStaysHiddenForAnAccountThatIsNotActive() {
         val appState = previewState(consent = true, activeAccount = other)
         val url = cachePreview(appState)
-
         show(appState, url)
-
         composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
     }
 
@@ -146,7 +138,6 @@ class PublicJpegMessagePreviewsFirstFrameTest {
         return appState
     }
 
-    /** Decodes a real JPEG into the loader's memory cache under the account's owner key; returns its link. */
     private fun cachePreview(appState: WhiteNoiseAppState): String {
         val output = ByteArrayOutputStream()
         assertTrue(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, output))

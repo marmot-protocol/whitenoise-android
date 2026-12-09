@@ -25,7 +25,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -44,6 +44,8 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationAttachmentReaderFileBackedTest {
+    private var fileSeq = 0
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val uploadSources = uploadSourcesDirectory(context.cacheDir)
 
@@ -65,7 +67,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A document declared above the in-memory cap is staged to a private file instead of being refused. */
     @Test
     fun declaredLargeDocumentIsStagedToAFileWhenFileBackedSendsAreAllowed() =
-        runBlocking {
+        runTest {
             val bytes = ByteArray(4096) { (it % 251).toByte() }
             val uri = pick("report.pdf", "application/pdf", bytes, declaredSize = 40L * MIB)
 
@@ -93,7 +95,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** Without file-backed sends (replies and native draft staging) the same pick keeps today's refusal. */
     @Test
     fun declaredLargeDocumentIsStillRefusedWhenFileBackedSendsAreNotAllowed() =
-        runBlocking {
+        runTest {
             val uri = pick("report.pdf", "application/pdf", ByteArray(16), declaredSize = 40L * MIB)
 
             val outcome = reader().readPickedDocuments(listOf(uri))
@@ -107,7 +109,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A provider that hides its size is read in memory first and moved to a file once it overflows the cap. */
     @Test
     fun undeclaredDocumentThatOverflowsMemoryIsStagedToAFile() =
-        runBlocking {
+        runTest {
             val bytes = ByteArray(2048) { 7 }
             val uri = pick("notes.bin", "application/octet-stream", bytes, declaredSize = null)
 
@@ -118,10 +120,9 @@ class ConversationAttachmentReaderFileBackedTest {
             source.close()
         }
 
-    /** A document above the native per-file ceiling is refused without leaving a partial snapshot. */
     @Test
     fun documentAboveThePerFileCeilingIsRefusedWithoutAPartialSnapshot() =
-        runBlocking {
+        runTest {
             val uri = pick("huge.iso", "application/octet-stream", ByteArray(4096), declaredSize = null)
 
             val outcome =
@@ -135,7 +136,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A large video becomes a file-backed album item with its own name, type and poster metadata slot. */
     @Test
     fun largeVideoIsStagedToAFileForTheAlbum() =
-        runBlocking {
+        runTest {
             val uri = pick("clip.mp4", "video/mp4", minimalMp4(4096), declaredSize = 40L * MIB)
             val reader = reader()
 
@@ -154,7 +155,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** Once an album has spent its native ciphertext bound, the next large video overflows instead of joining. */
     @Test
     fun albumStopsAddingVideosOnceItsCiphertextBoundIsSpent() =
-        runBlocking {
+        runTest {
             val first = pick("first.mp4", "video/mp4", minimalMp4(1024), declaredSize = 1024)
             val second = pick("second.mp4", "video/mp4", minimalMp4(1024), declaredSize = 1024)
             val albumLimits = FileBackedSendLimits(perFileBytes = 1024, batchCiphertextBytes = 1536)
@@ -169,15 +170,12 @@ class ConversationAttachmentReaderFileBackedTest {
             assertTrue("the refused video leaves no snapshot", uploadSources.list().orEmpty().isEmpty())
         }
 
-    /**
-     * An image picked as a document decodes under the pick its caller names, as a resumed collection scopes its items,
-     * never under the bare URI a composer document with the same file would use.
-     */
+    /** An image picked as a document decodes under its caller's pick scope, never under the bare URI. */
     @Test
     fun anImageDocumentDecodesUnderTheCallersPick() {
         val uri = pick("photo.png", "image/png", PNG_SIGNATURE + ByteArray(64), declaredSize = null)
         val picks = java.util.Collections.synchronizedList(mutableListOf<String?>())
-        runBlocking {
+        runTest {
             reader(domain = { pick -> MediaTrustDomain.Unique.also { picks += pick } })
                 .readPickedDocuments(listOf(uri), pickKey = { "collection:operation:$it" })
         }
@@ -190,17 +188,14 @@ class ConversationAttachmentReaderFileBackedTest {
         val first = pick("first.mp4", "video/mp4", minimalMp4(1024), declaredSize = 1024)
         val second = pick("second.mp4", "video/mp4", minimalMp4(1024), declaredSize = 1024)
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { reader().readPickedImages(listOf(first, second), pick = "slot-a") }
+            runTest { reader().readPickedImages(listOf(first, second), pick = "slot-a") }
         }
     }
 
-    /**
-     * A video small enough for memory that follows a staged one still uploads from a file, so its two
-     * disk copies must fit beside the staged copy owed to the first, or it is left out for storage.
-     */
+    /** A small video after a staged one still needs room for two disk copies beside it, or is left out. */
     @Test
     fun anInMemoryVideoAfterAStagedOneIsLeftOutWhenItsCopiesDoNotFit() =
-        runBlocking {
+        runTest {
             val large = pick("large.mp4", "video/mp4", minimalMp4(4096), declaredSize = 4096)
             val small = pick("small.mp4", "video/mp4", minimalMp4(512), declaredSize = 512)
             val albumLimits = FileBackedSendLimits(perFileBytes = 8192, batchCiphertextBytes = 16_384)
@@ -217,13 +212,10 @@ class ConversationAttachmentReaderFileBackedTest {
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
         }
 
-    /**
-     * A large tagged video's snapshot loses its private metadata in place before it is handed on: the staged file is
-     * exactly the scrubbed clip, keeps the reserved size, and is read-only again (#3376).
-     */
+    /** A large tagged video is scrubbed in place: exact clip, reserved size, read-only again (#3376). */
     @Test
     fun largeVideoSnapshotIsScrubbedBeforeItIsHandedOn() =
-        runBlocking {
+        runTest {
             val tagged = videoFixture("mov-quicktime-keys.mov")
             val uri = pick("tagged.mov", "video/quicktime", tagged, declaredSize = 40L * MIB)
             val reader = reader()
@@ -239,13 +231,10 @@ class ConversationAttachmentReaderFileBackedTest {
             source.close()
         }
 
-    /**
-     * A large video whose metadata cannot be removed is refused with the distinct failure: its snapshot is deleted,
-     * nothing is reported to the send, and the budget keeps every byte it had (#3376).
-     */
+    /** An unscrubbable large video is refused: snapshot deleted, nothing reported, budget kept (#3376). */
     @Test
     fun largeVideoWhoseMetadataCannotBeRemovedLeavesNoSnapshotOrReservation() =
-        runBlocking {
+        runTest {
             val uri = pick("clip.avi", "video/x-msvideo", aviVideoBytes(4096), declaredSize = 40L * MIB)
             val reported = mutableListOf<StagedUploadSource>()
             val staging = FileBackedSendStaging(reported::add)
@@ -267,7 +256,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A large video picked through Files is scrubbed in its snapshot, and one that cannot be is refused (#3376). */
     @Test
     fun largeVideoDocumentIsScrubbedOrRefused() =
-        runBlocking {
+        runTest {
             val tagged = videoFixture("mkv-tagged.mkv")
             val good = pick("tagged.mkv", "video/x-matroska", tagged, declaredSize = 40L * MIB)
             val bad = pick("clip.avi", "video/avi", aviVideoBytes(2048), declaredSize = 40L * MIB)
@@ -284,7 +273,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A gallery pick goes out under a random neutral name, while the same file picked through Files keeps its own. */
     @Test
     fun galleryPicksAreRenamedAndFilesDocumentsKeepTheirNames() =
-        runBlocking {
+        runTest {
             val gif = twoFrameGif()
             val gallery = pick("PXL_20261205_143022123.gif", "image/gif", gif, declaredSize = null)
             val document = pick("PXL_20261205_150000000.gif", "image/gif", gif, declaredSize = null)
@@ -299,7 +288,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A HEIC or TIFF photo a provider reports as an opaque binary is decoded or refused, never sent raw. */
     @Test
     fun opaqueTypedHeicAndTiffDocumentsReachTheImageSanitizer() =
-        runBlocking {
+        runTest {
             val heic =
                 byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
                     "mif1heic".encodeToByteArray() + ByteArray(64)
@@ -320,7 +309,7 @@ class ConversationAttachmentReaderFileBackedTest {
     /** A failed inspection read never lets a later successful raw read upload an opaque HEIC unsanitized. */
     @Test
     fun uninspectableOpaqueDocumentIsRefusedNotUploadedRaw() =
-        runBlocking {
+        runTest {
             val heic =
                 byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
                     "mif1heic".encodeToByteArray() + ByteArray(64)
@@ -379,7 +368,7 @@ class ConversationAttachmentReaderFileBackedTest {
         bytes: ByteArray,
         declaredSize: Long?,
     ): Uri {
-        val file = File(context.cacheDir, "provider-${System.nanoTime()}-$name").apply { writeBytes(bytes) }
+        val file = File(context.cacheDir, "provider-${fileSeq++}-$name").apply { writeBytes(bytes) }
         ScriptedPickProvider.picks[name] = ScriptedPick(file, mediaType, declaredSize)
         return Uri.parse("content://$AUTHORITY/$name")
     }

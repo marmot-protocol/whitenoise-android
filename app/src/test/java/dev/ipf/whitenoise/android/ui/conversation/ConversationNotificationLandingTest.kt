@@ -61,11 +61,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/**
- * The production entry positioning, effect and owner on a real reversed list: a notified message is
- * measured by its physical edges against the transcript, never by a screenshot alone. Older and
- * tall targets retain their reading top; short newest and near-tail targets use the natural boundary.
- */
+/** Notification landings measured by physical edges: tall targets keep their reading top, short ones the boundary. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -90,7 +86,6 @@ class ConversationNotificationLandingTest {
         assertEquals(1, harness.dividerRetirements)
     }
 
-    /** With nothing sent after the backlog the divider is left alone. */
     @Test
     fun aLandingKeepsTheUnreadDividerWhenNothingWasSentAfterTheBacklog() {
         val harness = Harness(targetHeightDp = 80)
@@ -298,10 +293,7 @@ class ConversationNotificationLandingTest {
         harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
-    /**
-     * A request that a newer navigation replaced while the target loaded neither lands nor falls back to the unread
-     * entry, because either would write over that navigation. The transcript is revealed where it already is.
-     */
+    /** A request replaced by a newer navigation neither lands nor falls back; the transcript reveals in place. */
     @Test
     fun aSupersededRequestWritesNothingAndStillRevealsTheTranscript() {
         val harness = Harness(targetHeightDp = 80, requestIsCurrent = false)
@@ -349,11 +341,7 @@ class ConversationNotificationLandingTest {
         assertNull(harness.owner.readingStartGeometry())
     }
 
-    /**
-     * A wheel, key or accessibility scroll raises no drag. When it leaves the landed message partly visible and the
-     * message's media then grows, the reader keeps the position they scrolled to: the landing is retired, so
-     * neither the late-media settle nor the reanchor returns the list to the message's beginning.
-     */
+    /** A wheel, key or accessibility scroll raises no drag. */
     @Test
     fun aPartialNonDragScrollThenRowGrowthKeepsTheReadersPosition() {
         val harness = Harness(targetHeightDp = 300)
@@ -372,10 +360,7 @@ class ConversationNotificationLandingTest {
         assertNull(harness.owner.readingStartGeometry())
     }
 
-    /**
-     * A drag that takes the scroll during the landing's first layout wait ends the landing: it writes nothing more,
-     * neither retries nor falls back to the unread entry, and still reveals the transcript where the reader is.
-     */
+    /** A drag during the landing's first layout wait ends it without fallback and reveals where the reader is. */
     @Test
     fun aDragDuringTheLandingStopsItsWritesAndStillRevealsTheTranscript() {
         val harness = Harness(targetHeightDp = 80, dragDuringLandingLayout = true)
@@ -624,10 +609,7 @@ class ConversationNotificationLandingTest {
             return request
         }
 
-        /**
-         * Resolves the landing's row, and on the second resolution, right after the first write's layout wait,
-         * starts a drag the way a reader's finger would, which supersedes the landing command.
-         */
+        /** Resolves the landing row; on the second call starts a drag that supersedes the landing. */
         private fun resolveLandingRow(anchor: ConversationScrollAnchor): Int? {
             landingResolutions += 1
             if (dragDuringLandingLayout && landingResolutions == DRAG_ON_RESOLUTION) {
@@ -729,7 +711,6 @@ class ConversationNotificationLandingTest {
             repeat(SETTLE_PUMPS) {
                 composeRule.waitForIdle()
                 ShadowLooper.idleMainLooper()
-                Thread.sleep(POLL_MILLIS)
             }
             composeRule.waitForIdle()
         }

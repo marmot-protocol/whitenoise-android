@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
@@ -13,28 +12,21 @@ import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The real GIPHY card renders changing copied pixels and leaves a capacity-waiting card's still visible. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class InlineGiphyPlaybackScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class InlineGiphyPlaybackScreenshotTest : ShotsComposeV2Test() {
     private val transport = InlineAnimationTestTransport()
 
     /** Removes the explicit JVM IPC fixture after rendering. */
-    @After
-    fun cleanUp() {
+    @After fun cleanUp() {
         composeRule.runOnIdle { transport.animations.forEach { it.close() } }
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
     }

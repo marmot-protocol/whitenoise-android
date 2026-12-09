@@ -19,19 +19,9 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CompactConversationTopBarHeight
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
@@ -57,23 +47,19 @@ import org.robolectric.annotation.GraphicsMode
 class ConversationCompactHeightLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun imeCompressionSwitchesToCompactChromeAndKeepsTheComposerOperable() {
+    @Test fun imeCompressionSwitchesToCompactChromeAndKeepsTheComposerOperable() {
         val view = showConversation()
         val regularTopBarHeight = topBarHeight()
         assertTrue(
             "landscape without the IME keeps the regular top bar",
             regularTopBarHeight > with(composeRule.density) { CompactConversationTopBarHeight.toPx() } + 1f,
         )
-
         val composer = composeRule.onNode(hasSetTextAction())
         composer.performClick()
         composer.performTextInput("multiline draft line one\nline two")
         dispatchImeBottom(view, 200)
-
         val compactTopBarHeight = topBarHeight()
         assertEquals(
             "the IME-compressed viewport must shrink the top bar",
@@ -91,14 +77,8 @@ class ConversationCompactHeightLayoutTest {
             "the composer must sit fully inside the post-IME viewport",
             composer.fetchSemanticsNode().boundsInRoot.bottom <= postImeViewportBottom + 1f,
         )
-
         dispatchImeBottom(view, 0)
-        assertEquals(
-            "closing the IME restores the regular chrome",
-            regularTopBarHeight,
-            topBarHeight(),
-            1f,
-        )
+        assertEquals("closing the IME restores the regular chrome", regularTopBarHeight, topBarHeight(), 1f)
         composer.assertIsDisplayed()
     }
 
@@ -107,14 +87,12 @@ class ConversationCompactHeightLayoutTest {
      * still grow a wrapped draft's editor and keep the primary actions
      * reachable instead of clipping them out of the post-IME remainder.
      */
-    @Test
-    fun compactViewportStaysOperableAtLargeFontScale() {
+    @Test fun compactViewportStaysOperableAtLargeFontScale() {
         val view = showConversation(fontScale = 2f)
         val composer = composeRule.onNode(hasSetTextAction())
         composer.performClick()
         composer.performTextInput((0 until 30).joinToString(" ") { index -> "large_font_word_$index" })
         dispatchImeBottom(view, 200)
-
         composer.assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsDisplayed()
         val editorHeight = composer.fetchSemanticsNode().boundsInRoot.height
@@ -136,15 +114,13 @@ class ConversationCompactHeightLayoutTest {
         )
     }
 
-    @Test
-    fun compactViewportGrowsAndRendersALongWrappedDraft() {
+    @Test fun compactViewportGrowsAndRendersALongWrappedDraft() {
         val view = showConversation()
         val composer = composeRule.onNode(hasSetTextAction())
         composer.performClick()
         val longDraft = (0 until 60).joinToString(" ") { index -> "filler_word_" + "%02d".format(index) }
         composer.performTextInput(longDraft)
         dispatchImeBottom(view, 200)
-
         val editorHeight = composer.fetchSemanticsNode().boundsInRoot.height
         val oneLinePx = with(composeRule.density) { 24.dp.toPx() }
         assertTrue(
@@ -178,12 +154,7 @@ class ConversationCompactHeightLayoutTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 WhiteNoiseTheme {
-                    ConversationScreen(
-                        appState = appState,
-                        chat = chat,
-                        controller = controller,
-                        onBack = {},
-                    )
+                    ConversationScreen(appState = appState, chat = chat, controller = controller, onBack = {})
                 }
             }
         }
@@ -209,79 +180,20 @@ class ConversationCompactHeightLayoutTest {
 
     /** Builds an app state with one running local-signing account. */
     private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyCompactDraftPersistence()),
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
         )
 
     private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
+        UiOtherFixtures.groupRecord(GROUP_ID, "03".repeat(32)).copy(
             endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Compact group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
-
-    private class EmptyCompactDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

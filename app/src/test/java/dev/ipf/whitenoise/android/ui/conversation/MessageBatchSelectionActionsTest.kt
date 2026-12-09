@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -38,31 +37,12 @@ class MessageBatchSelectionActionsTest {
         assertFalse(availability.canCopy)
     }
 
-    /**
-     * Polls are excluded from multi-select rather than silently dropped from its Copy: the selection map takes only
-     * kind-9 chats, and a poll has no batch copy text. Single-message Copy owns poll copying.
-     */
+    /** Multi-select takes only kind-9 chats; single-message Copy owns poll copying. */
     @Test
     fun pollsAreExcludedFromMultiSelectCopy() {
         val noTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
         val poll =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = "poll",
-                direction = "received",
-                groupIdHex = "group",
-                sender = "alice",
-                plaintext = "[\"poll\",\"Lunch?\"]",
-                contentTokens = noTokens,
-                kind = 1068uL,
-                tags = emptyList(),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
-            )
+            ConversationCoreRecords.received("poll", "[\"poll\",\"Lunch?\"]", kind = 1068uL, contentTokens = noTokens)
 
         val selectable =
             isBatchSelectableMessage(

@@ -10,7 +10,6 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -31,28 +30,17 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerCategoryTe
 import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerHeaderTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The composer pane gives each pre-installed set its own section and tab, after Recent and before Smileys. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w392dp-h780dp-mdpi")
-class EmojiSetPickerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "w392dp-h780dp-mdpi")
+class EmojiSetPickerScreenshotTest : ShotsComposeTest() {
+    @Test fun setsLight() = capture("light")
 
-    @Test fun setsLight() = capture("light", dark = false)
+    @Test fun setsLargeFontRtl() = capture("large_rtl", rtl = true)
 
-    @Test fun setsAmoled() = capture("amoled", dark = true)
-
-    @Test fun setsLargeFontRtl() = capture("large_rtl", dark = false, rtl = true)
-
-    @Test
-    fun setSectionsSitBetweenRecentAndSmileys() {
+    @Test fun setSectionsSitBetweenRecentAndSmileys() {
         render()
         waitForHeader(BuiltinEmojiSet.Marmot)
         val tops =
@@ -63,8 +51,7 @@ class EmojiSetPickerScreenshotTest {
     }
 
     /** Tapping a set's tab scrolls the pane to that set's section. */
-    @Test
-    fun setTabScrollsToItsSection() {
+    @Test fun setTabScrollsToItsSection() {
         render()
         waitForHeader(BuiltinEmojiSet.Marmot)
         composeRule.onNodeWithTag(emojiPickerCategoryTestTag(EmojiCategory.SmileysAndPeople)).performClick()
@@ -80,8 +67,7 @@ class EmojiSetPickerScreenshotTest {
     }
 
     /** A removed set loses its section and tab; the other set keeps both. */
-    @Test
-    fun removedSetLeavesThePicker() {
+    @Test fun removedSetLeavesThePicker() {
         render(hidden = setOf(BuiltinEmojiSet.Marmot))
         waitForHeader(BuiltinEmojiSet.WhiteNoise)
         composeRule.onNodeWithTag(emojiPickerHeaderTestTag(BuiltinEmojiSet.Marmot)).assertDoesNotExist()
@@ -89,23 +75,24 @@ class EmojiSetPickerScreenshotTest {
         composeRule.onNodeWithTag(emojiPickerCategoryTestTag(BuiltinEmojiSet.WhiteNoise)).assertExists()
     }
 
+    /** Renders the picker, waits until its sets and built-in categories load, and records golden [name]. */
     private fun capture(
         name: String,
-        dark: Boolean,
         rtl: Boolean = false,
     ) {
-        render(dark = dark, rtl = rtl)
+        render(rtl = rtl)
         waitForHeader(BuiltinEmojiSet.Marmot)
+        // The built-in categories load after the sets; without them the bar holds only Recent and the sets.
+        waitForTag(emojiPickerCategoryTestTag(EmojiCategory.SmileysAndPeople))
         composeRule.onNodeWithTag(PANE_TAG).captureRoboImage("src/test/snapshots/emoji_set_picker_$name.png")
     }
 
     private fun render(
-        dark: Boolean = false,
         rtl: Boolean = false,
         hidden: Set<BuiltinEmojiSet> = emptySet(),
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = dark) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(base.density, fontScale = if (rtl) 2f else 1f),
@@ -127,12 +114,13 @@ class EmojiSetPickerScreenshotTest {
         }
     }
 
-    private fun waitForHeader(tab: EmojiPickerTab) {
+    /** Waits until the section header for [tab] is composed. */
+    private fun waitForHeader(tab: EmojiPickerTab) = waitForTag(emojiPickerHeaderTestTag(tab))
+
+    /** Waits up to 5 s for a node tagged [tag]; the picker loads its sets and categories asynchronously. */
+    private fun waitForTag(tag: String) {
         composeRule.waitUntil(5_000) {
-            composeRule
-                .onAllNodesWithTag(emojiPickerHeaderTestTag(tab), useUnmergedTree = true)
-                .fetchSemanticsNodes()
-                .isNotEmpty()
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

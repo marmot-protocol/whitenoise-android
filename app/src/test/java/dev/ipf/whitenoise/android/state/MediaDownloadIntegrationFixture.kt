@@ -139,7 +139,7 @@ internal class MediaDownloadIntegrationFixture(
     val state =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts = accounts,
             activeAccountRef = ACCOUNT,
@@ -260,10 +260,7 @@ internal class MediaDownloadIntegrationFixture(
                     } else {
                         AttachmentLocalBytesFfi(
                             true,
-                            bytes.copyOfRange(
-                                offset.toInt(),
-                                minOf(bytes.size, offset.toInt() + limit.toInt()),
-                            ),
+                            bytes.copyOfRange(offset.toInt(), minOf(bytes.size, offset.toInt() + limit.toInt())),
                         )
                     }
                 }
@@ -350,7 +347,6 @@ internal class MediaDownloadIntegrationFixture(
         /** Every local history read observes this fixture's immutable generation. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
-        /** The test version owns no native handle. */
         override fun close() = Unit
     }
 
@@ -388,10 +384,7 @@ internal class MediaDownloadIntegrationFixture(
         check(entered.trySend(call).isSuccess)
     }
 
-    /**
-     * Marks attachment [index] as already retained by MDK with [bytes], as a background automatic download leaves it,
-     * without recording a transfer call or touching the Android-side caches.
-     */
+    /** Marks attachment [index] as retained by MDK with [bytes] without recording a transfer or touching caches. */
     fun retainNatively(
         index: Int,
         bytes: ByteArray,
@@ -424,12 +417,7 @@ internal class MediaDownloadIntegrationFixture(
         return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)
     }
 
-    /**
-     * Emits an initial snapshot; later observation awaits native work without owning or cancelling it. Like a real
-     * native feed, one opened before admission stays open until a job exists, and one that has reported READY never
-     * emits again. A paused job is reported once per subscription, and so is its resume; then the feed waits for the
-     * job to end.
-     */
+    /** Emits an initial snapshot like a native feed: open until a job exists, silent after READY. */
     private fun subscription(key: String): AttachmentTransferSubscription {
         val initialSnapshot = AttachmentTransferSnapshotFfi(listOf(status(key)))
         return nativeStub(FixtureTransferFeed::class.java).also {
@@ -557,13 +545,7 @@ internal class MediaDownloadIntegrationFixture(
         root.deleteRecursively()
     }
 
-    /**
-     * Closes, then runs [main] until every cancelled acquisition has finished resuming on it.
-     *
-     * Cancelling a native call wakes its IO worker, which still dispatches the cancelled continuation
-     * back to Main. A test that installed [main] must call this before `Dispatchers.resetMain()`,
-     * otherwise that dispatch races the reset and fails whichever test is running.
-     */
+    /** Closes and drains cancelled acquisitions on [main]; call before `Dispatchers.resetMain()`. */
     fun closeAndDrain(main: TestDispatcher) {
         val job = checkNotNull(state.mutationsScope.coroutineContext[Job])
         close()
@@ -573,16 +555,6 @@ internal class MediaDownloadIntegrationFixture(
             main.scheduler.advanceUntilIdle()
             Thread.sleep(1)
         }
-    }
-
-    /** Keeps synthetic drafts in memory and never opens native storage. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     /** Marks the account list as successfully loaded, as an account read that returned no accounts does. */

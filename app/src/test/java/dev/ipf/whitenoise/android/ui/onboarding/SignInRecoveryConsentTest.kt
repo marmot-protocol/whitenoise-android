@@ -16,7 +16,7 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.RecoveryCall
 import dev.ipf.whitenoise.android.state.signInTestAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +40,6 @@ import org.robolectric.annotation.Config
 class SignInRecoveryConsentTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val nsec = "nsec1" + "q".repeat(58)
     private val otherNsec = "nsec1" + "p".repeat(58)
@@ -57,15 +56,10 @@ class SignInRecoveryConsentTest {
 
     private fun openSignIn(engine: RecordingIdentityLoginCalls) {
         val appState = signInTestAppState(app, engine)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                OnboardingScreen(appState = appState, hasActiveNetwork = { true })
-            }
-        }
+        composeRule.setUiOtherContent { OnboardingScreen(appState = appState, hasActiveNetwork = { true }) }
         composeRule.onNodeWithText(string(R.string.onboarding_login)).performClick()
     }
 
-    /** Sign in. */
     private fun signIn(key: String) {
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").performTextInput(key)
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
@@ -73,8 +67,7 @@ class SignInRecoveryConsentTest {
     }
 
     /** A preflight transport failure cannot fall through to monolithic login or consent-gated recovery. */
-    @Test
-    fun stagedSetupFailureNeverFallsBackToLegacyLoginOrRecovery() {
+    @Test fun stagedSetupFailureNeverFallsBackToLegacyLoginOrRecovery() {
         val engine =
             RecordingIdentityLoginCalls(
                 loginFails = { error("preflight must retain ownership") },
@@ -90,13 +83,10 @@ class SignInRecoveryConsentTest {
     }
 
     /** An ordinary sign-in only presents recovery consent; it never performs recovery before confirmation. */
-    @Test
-    fun theSignInAttemptItselfNeverRecovers() {
+    @Test fun theSignInAttemptItselfNeverRecovers() {
         val engine = recoveryRequiredEngine()
         openSignIn(engine)
-
         signIn(nsec)
-
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_title)).assertExists()
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_message)).assertExists()
         assertTrue(
@@ -108,15 +98,12 @@ class SignInRecoveryConsentTest {
     }
 
     /** Confirmation recovers the submitted key once, preserving the account and key-package relay split. */
-    @Test
-    fun confirmingRecoversTheSameKeyExactlyOnceWithTheAcknowledgement() {
+    @Test fun confirmingRecoversTheSameKeyExactlyOnceWithTheAcknowledgement() {
         val engine = recoveryRequiredEngine()
         openSignIn(engine)
         signIn(nsec)
-
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_confirm)).performClick()
         composeRule.waitForIdle()
-
         val ordinaryLogin = engine.logins.single()
         assertEquals(
             listOf(
@@ -133,8 +120,7 @@ class SignInRecoveryConsentTest {
         assertEquals(MarmotClient.bootstrapRelays, ordinaryLogin.keyPackageRelays)
     }
 
-    @Test
-    fun aSecondConfirmWhileTheFirstRecoveryIsStillRunningRecoversOnce() {
+    @Test fun aSecondConfirmWhileTheFirstRecoveryIsStillRunningRecoversOnce() {
         val inFlight = CompletableDeferred<Unit>()
         val engine =
             recoveryRequiredEngine {
@@ -143,14 +129,12 @@ class SignInRecoveryConsentTest {
             }
         openSignIn(engine)
         signIn(nsec)
-
         // Holding the clock keeps the dialog attached, so both confirms reach the
         // same composition — the window a user's second tap actually lands in.
         composeRule.mainClock.autoAdvance = false
         val confirm = composeRule.onNodeWithText(string(R.string.sign_in_recovery_confirm))
         confirm.performSemanticsAction(SemanticsActions.OnClick)
         confirm.performSemanticsAction(SemanticsActions.OnClick)
-
         assertEquals(0, engine.recoveries.size)
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.waitForIdle()
@@ -160,56 +144,43 @@ class SignInRecoveryConsentTest {
         composeRule.waitForIdle()
     }
 
-    @Test
-    fun decliningRecoversNothingAndSaysSo() {
+    @Test fun decliningRecoversNothingAndSaysSo() {
         val engine = recoveryRequiredEngine()
         openSignIn(engine)
         signIn(nsec)
-
         composeRule.onNodeWithText(string(R.string.cancel)).performClick()
         composeRule.waitForIdle()
-
         assertEquals("declining must reach no engine call", emptyList<RecoveryCall>(), engine.recoveries)
         composeRule.onNodeWithText(string(R.string.sign_in_error_setup_recovery_declined)).assertExists()
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_title)).assertDoesNotExist()
     }
 
-    @Test
-    fun anOrdinarySignInFailureNeverAsksForConsentOrRecovers() {
+    @Test fun anOrdinarySignInFailureNeverAsksForConsentOrRecovers() {
         val engine = RecordingIdentityLoginCalls(loginFails = { MarmotKitException.Runtime("no") })
         openSignIn(engine)
-
         signIn(nsec)
-
         assertEquals(emptyList<RecoveryCall>(), engine.recoveries)
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_title)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.identity_entry_error_import_failed)).assertExists()
     }
 
-    /** A failed recovery reports itself without re arming the consent prompt. */
-    @Test
-    fun aFailedRecoveryReportsItselfWithoutReArmingTheConsentPrompt() {
+    @Test fun aFailedRecoveryReportsItselfWithoutReArmingTheConsentPrompt() {
         val engine = recoveryRequiredEngine { MarmotKitException.AccountSetupRecoveryRequired() }
         openSignIn(engine)
         signIn(nsec)
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_confirm)).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText(string(R.string.sign_in_error_setup_recovery_failed)).assertExists()
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
         composeRule.waitForIdle()
-
         assertEquals("the second round must not re-prompt", 1, engine.recoveries.size)
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_title)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.sign_in_error_setup_recovery_failed)).assertExists()
     }
 
-    @Test
-    fun noPostRecoveryMessageClaimsTheAccountWasLeftUntouched() {
+    @Test fun noPostRecoveryMessageClaimsTheAccountWasLeftUntouched() {
         // "Nothing was changed" is provable from a plain sign-in only: after the
         // recovering login has run, the engine may already have applied part of it.
         val untouched = "Nothing was changed"
-
         assertTrue(string(R.string.sign_in_error_setup_unexpected_state).contains(untouched))
         listOf(
             R.string.sign_in_error_setup_recovery_unexpected_state,
@@ -219,35 +190,26 @@ class SignInRecoveryConsentTest {
         }
     }
 
-    @Test
-    fun aDifferentKeyStillGetsItsOwnConsentPrompt() {
+    @Test fun aDifferentKeyStillGetsItsOwnConsentPrompt() {
         val engine = recoveryRequiredEngine { MarmotKitException.AccountSetupRecoveryRequired() }
         openSignIn(engine)
         signIn(nsec)
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_confirm)).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithContentDescription(string(R.string.clear)).performClick()
         signIn(otherNsec)
-
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_title)).assertExists()
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_confirm)).performClick()
         composeRule.waitForIdle()
-
         assertEquals(listOf(nsec, otherNsec), engine.recoveries.map { it.nsec })
     }
 
-    @Test
-    fun editingTheFieldEndsTheAcknowledgementItBelongedTo() {
+    @Test fun editingTheFieldEndsTheAcknowledgementItBelongedTo() {
         val engine = recoveryRequiredEngine { MarmotKitException.AccountSetupRecoveryRequired() }
         openSignIn(engine)
         signIn(nsec)
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_confirm)).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithContentDescription(string(R.string.clear)).performClick()
         signIn(nsec)
-
         composeRule.onNodeWithText(string(R.string.sign_in_recovery_title)).assertExists()
     }
 }

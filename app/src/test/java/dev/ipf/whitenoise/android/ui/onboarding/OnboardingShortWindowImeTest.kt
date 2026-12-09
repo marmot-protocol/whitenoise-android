@@ -35,10 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A landscape phone with the keyboard open leaves the onboarding page about 100 dp under its top bar. The pinned
- * actions must give way there: the field being edited keeps a usable height and the actions scroll after it.
- */
+/** A landscape phone with the keyboard open leaves the onboarding page about 100 dp under its top bar. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w640dp-h360dp-land-mdpi")
 class OnboardingShortWindowImeTest {
@@ -114,7 +111,6 @@ class OnboardingShortWindowImeTest {
         val input = composeRule.onAllNodes(field).onFirst()
         input.performScrollTo().performClick().assertIsFocused()
         dispatchImeBottom(IME_HEIGHT_PX)
-
         val viewport = composeRule.onNode(hasScrollAction() and hasAnyDescendant(field)).fetchSemanticsNode()
         val keyboardTop = WINDOW_HEIGHT_PX - IME_HEIGHT_PX
         assertEquals("the fields reach down to the keyboard", keyboardTop, viewport.boundsInRoot.bottom, 1f)
@@ -125,7 +121,6 @@ class OnboardingShortWindowImeTest {
         input.assertIsDisplayed().assertIsFocused()
         val visible = input.fetchSemanticsNode().boundsInRoot.intersect(viewport.boundsInRoot)
         assertTrue("the focused field stays in view, got ${visible.height}", visible.height >= MIN_FIELD_HEIGHT_PX)
-
         assertFalse("the action gives way to the fields", isPinned(actionTag))
         action(actionTag).performScrollTo().assertIsDisplayed().performClick()
     }

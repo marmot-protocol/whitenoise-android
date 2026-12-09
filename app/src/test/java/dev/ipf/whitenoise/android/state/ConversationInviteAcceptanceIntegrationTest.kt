@@ -51,10 +51,7 @@ class ConversationInviteAcceptanceIntegrationTest {
         val source = source("ui/conversation/ConversationBottomBar.kt")
         assertTrue("Join entry must capture the rendered group", "renderedInviteGroupIdHex" in source)
         assertTrue("Join entry must capture the rendered Welcome", "renderedInviteWelcomeMessageIdHex" in source)
-        assertTrue(
-            "Join entry must pass the group fence",
-            "renderedGroupIdHex = renderedInviteGroupIdHex" in source,
-        )
+        assertTrue("Join entry must pass the group fence", "renderedGroupIdHex = renderedInviteGroupIdHex" in source)
         assertTrue(
             "Join entry must pass the Welcome fence",
             "renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex" in source,
@@ -77,14 +74,9 @@ class ConversationInviteAcceptanceIntegrationTest {
             val earlier = inviteGeneration(group(pending = true, welcome = OLD_WELCOME))
             controller.applyGroupStateForTest(group(pending = true, welcome = NEW_WELCOME))
             assertFalse(controller.declineInvite(earlier))
-
             assertFalse(
-                controller.acceptInvite(
-                    renderedGroupIdHex = GROUP_ID,
-                    renderedWelcomeMessageIdHex = OLD_WELCOME,
-                ),
+                controller.acceptInvite(renderedGroupIdHex = GROUP_ID, renderedWelcomeMessageIdHex = OLD_WELCOME),
             )
-
             assertEquals(0, nativeCalls)
             assertTrue(controller.group.pendingConfirmation)
             assertEquals(NEW_WELCOME, controller.group.viaWelcomeMessageIdHex)
@@ -108,16 +100,10 @@ class ConversationInviteAcceptanceIntegrationTest {
                 )
             val acceptance = async { controller.acceptInvite() }
             started.await()
-
             controller.applyGroupStateForTest(
-                group(
-                    pending = false,
-                    welcome = OLD_WELCOME,
-                    selfMembership = SelfMembershipFfi.REMOVED,
-                ),
+                group(pending = false, welcome = OLD_WELCOME, selfMembership = SelfMembershipFfi.REMOVED),
             )
             release.complete(Unit)
-
             assertFalse(acceptance.await())
             assertEquals(SelfMembershipFfi.REMOVED, controller.group.selfMembership)
             assertFalse(controller.group.pendingConfirmation)
@@ -148,10 +134,8 @@ class ConversationInviteAcceptanceIntegrationTest {
                 )
             val firstAcceptance = async { controller.acceptInvite(notify = false) }
             firstStarted.await()
-
             controller.applyGroupStateForTest(group(pending = true, welcome = NEW_WELCOME))
             releaseFirst.complete(Unit)
-
             assertFalse(firstAcceptance.await())
             assertTrue(controller.group.pendingConfirmation)
             assertEquals(NEW_WELCOME, controller.group.viaWelcomeMessageIdHex)
@@ -172,14 +156,8 @@ class ConversationInviteAcceptanceIntegrationTest {
     fun mismatchedSuccessfulReturnCannotReplaceTheAcceptedGeneration() =
         runTest {
             val appState = appState()
-            val controller =
-                controller(
-                    appState = appState,
-                    accept = { _, _ -> group(pending = false, welcome = NEW_WELCOME) },
-                )
-
+            val controller = controller(appState, { _, _ -> group(pending = false, welcome = NEW_WELCOME) })
             assertFalse(controller.acceptInvite())
-
             assertEquals(OLD_WELCOME, controller.group.viaWelcomeMessageIdHex)
             assertFalse(controller.group.pendingConfirmation)
             assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
@@ -202,9 +180,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                         memberRoster()
                     },
                 )
-
             assertFalse(controller.acceptInvite())
-
             assertFalse(controller.group.pendingConfirmation)
             assertTrue(controller.inviteAcceptanceResolutionPending)
             assertFalse(controller.isSelfMember)
@@ -212,10 +188,8 @@ class ConversationInviteAcceptanceIntegrationTest {
             assertEquals(GroupRosterLoadState.FAILED, controller.memberRosterState)
             assertNull(appState.transientNotice)
             assertNull(appState.toast)
-
             rosterAvailable = true
             controller.retryInviteAcceptanceAuthority()
-
             assertFalse(controller.inviteAcceptanceResolutionPending)
             assertEquals(GroupRosterLoadState.READY, controller.memberRosterState)
             assertTrue(controller.isSelfMember)
@@ -232,9 +206,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                     accept = { _, _ -> throw MarmotKitException.GroupInviteNotPending() },
                     roster = { _, _ -> memberRoster() },
                 )
-
             assertFalse(controller.acceptInvite())
-
             assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
             assertFalse(controller.group.pendingConfirmation)
             assertFalse(controller.inviteAcceptanceResolutionPending)
@@ -253,9 +225,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                     accept = { _, _ -> throw MarmotKitException.GroupInviteNotPending() },
                     roster = { _, _ -> removedRoster() },
                 )
-
             assertFalse(controller.acceptInvite())
-
             assertEquals(SelfMembershipFfi.REMOVED, controller.group.selfMembership)
             assertFalse(controller.group.pendingConfirmation)
             assertFalse(controller.inviteAcceptanceResolutionPending)
@@ -282,9 +252,7 @@ class ConversationInviteAcceptanceIntegrationTest {
             val acceptance = async { controller.acceptInvite() }
             started.await()
             assertFalse(controller.group.pendingConfirmation)
-
             acceptance.cancelAndJoin()
-
             assertEquals(originalGroup, controller.group)
             assertFalse(controller.inviteAcceptanceResolutionPending)
             assertNull(appState.transientNotice)
@@ -310,15 +278,9 @@ class ConversationInviteAcceptanceIntegrationTest {
             val acceptance = async { controller.acceptInvite() }
             started.await()
             controller.applyGroupStateForTest(
-                group(
-                    pending = false,
-                    welcome = OLD_WELCOME,
-                    selfMembership = SelfMembershipFfi.LEFT,
-                ),
+                group(pending = false, welcome = OLD_WELCOME, selfMembership = SelfMembershipFfi.LEFT),
             )
-
             acceptance.cancelAndJoin()
-
             assertEquals(SelfMembershipFfi.LEFT, controller.group.selfMembership)
             assertFalse(controller.group.pendingConfirmation)
             assertNull(appState.transientNotice)
@@ -345,10 +307,7 @@ class ConversationInviteAcceptanceIntegrationTest {
     @Test
     fun transientRetryCannotAcceptANewerWelcomeDuringBackoff() =
         runTest {
-            assertBusyRetryDoesNotCrossAuthoritativeUpdate(
-                owners,
-                group(pending = true, welcome = NEW_WELCOME),
-            )
+            assertBusyRetryDoesNotCrossAuthoritativeUpdate(owners, group(pending = true, welcome = NEW_WELCOME))
         }
 
     /** A transient retry cannot accept after authoritative removal lands during its backoff. */
@@ -357,11 +316,7 @@ class ConversationInviteAcceptanceIntegrationTest {
         runTest {
             assertBusyRetryDoesNotCrossAuthoritativeUpdate(
                 owners,
-                group(
-                    pending = false,
-                    welcome = OLD_WELCOME,
-                    selfMembership = SelfMembershipFfi.REMOVED,
-                ),
+                group(pending = false, welcome = OLD_WELCOME, selfMembership = SelfMembershipFfi.REMOVED),
             )
         }
 
@@ -409,9 +364,7 @@ class ConversationInviteAcceptanceIntegrationTest {
             runCurrent()
             val optimisticProjectedGroup = chatsController.items.single().group
             controller.onCleared()
-
             release.complete(Unit)
-
             assertFalse(acceptance.await())
             runCurrent()
             assertEquals(0, rosterReads)
@@ -453,9 +406,7 @@ class ConversationInviteAcceptanceIntegrationTest {
             runCurrent()
             val optimisticProjectedGroup = chatsController.items.single().group
             controller.closeLiveSubscriptionsForAccountTeardown(ACCOUNT)
-
             release.complete(Unit)
-
             assertFalse(acceptance.await())
             runCurrent()
             assertEquals(0, rosterReads)
@@ -481,11 +432,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                     ConversationController(
                         appState = appState(),
                         initialGroup =
-                            group(
-                                pending = false,
-                                welcome = OLD_WELCOME,
-                                selfMembership = SelfMembershipFfi.REMOVED,
-                            ),
+                            group(pending = false, welcome = OLD_WELCOME, selfMembership = SelfMembershipFfi.REMOVED),
                         initialMemberSnapshot = memberSnapshot(),
                         groupRosterReader = { _, _ ->
                             rosterReads += 1
@@ -499,18 +446,14 @@ class ConversationInviteAcceptanceIntegrationTest {
                 )
             val oldRefresh = async { controller.retryMembers() }
             firstReadStarted.await()
-
             controller.applyGroupStateForTest(group(pending = true, welcome = NEW_WELCOME))
             releaseFirstRead.complete(Unit)
             oldRefresh.await()
-
             assertTrue(controller.group.pendingConfirmation)
             assertEquals(NEW_WELCOME, controller.group.viaWelcomeMessageIdHex)
             assertFalse(controller.isSelfMember)
             assertTrue(controller.members.isEmpty())
-
             controller.retryMembers()
-
             assertEquals(2, rosterReads)
             assertTrue(controller.group.pendingConfirmation)
             assertTrue(controller.isSelfMember)
@@ -526,11 +469,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                     ConversationController(
                         appState = appState,
                         initialGroup =
-                            group(
-                                pending = true,
-                                welcome = OLD_WELCOME,
-                                selfMembership = SelfMembershipFfi.REMOVED,
-                            ),
+                            group(pending = true, welcome = OLD_WELCOME, selfMembership = SelfMembershipFfi.REMOVED),
                         initialMemberSnapshot = memberSnapshot(),
                         inviteAcceptor = { _, _ -> group(pending = false, welcome = NEW_WELCOME) },
                         groupRosterReader = { _, _ -> memberRoster() },
@@ -538,9 +477,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                 )
             assertFalse(controller.group.pendingConfirmation)
             assertEquals(SelfMembershipFfi.REMOVED, controller.group.selfMembership)
-
             controller.applyGroupStateForTest(group(pending = true, welcome = NEW_WELCOME))
-
             assertTrue(controller.group.pendingConfirmation)
             assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
             assertTrue(
@@ -585,9 +522,7 @@ class ConversationInviteAcceptanceIntegrationTest {
                         groupRosterReader = { _, _ -> memberRoster() },
                     ),
                 )
-
             assertTrue(controller.acceptInvite(notify = false))
-
             assertTrue(
                 chatsController.items
                     .single()

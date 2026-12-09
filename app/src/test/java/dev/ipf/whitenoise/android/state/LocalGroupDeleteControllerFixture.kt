@@ -72,11 +72,7 @@ internal data class LocalGroupDeleteFixture(
     val present: AtomicBoolean,
 )
 
-/**
- * Builds the fixture with one visible row for [LOCAL_DELETE_GROUP]. The native method named [failing] fails with a
- * closed transport until the test clears [LocalGroupDeleteFixture.failureMethod], and [onRowRead] runs on each
- * native row read. The controller joins [controllers] so the test can clear it afterwards.
- */
+/** One visible row for [LOCAL_DELETE_GROUP]; method [failing] fails until cleared; [onRowRead] runs per read. */
 internal fun TestScope.localGroupDeleteFixture(
     controllers: MutableList<ChatsController>,
     failing: String? = null,

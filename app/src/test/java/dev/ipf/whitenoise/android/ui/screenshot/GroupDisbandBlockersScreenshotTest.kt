@@ -3,35 +3,24 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.ui.group.GroupDisbandStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Covers the information about disbanding blockers visible to each role. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h200dp-mdpi")
-class GroupDisbandBlockersScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h200dp-mdpi")
+class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val compose = createComposeRule()
 
     /** Admins see the members' displayed names in place of raw account IDs. */
-    @Test
-    fun adminSeesBlockerNames() {
+    @Test fun adminSeesBlockerNames() {
         val firstId = "b".repeat(64)
         val secondId = "c".repeat(64)
         val names = mapOf(firstId to "Bob", secondId to "Carol")
@@ -77,8 +66,7 @@ class GroupDisbandBlockersScreenshotTest {
     }
 
     /** A stale admin snapshot cannot expose other blockers after the viewer loses the role. */
-    @Test
-    fun demotedAdminOnlySeesOwnBlocker() {
+    @Test fun demotedAdminOnlySeesOwnBlocker() {
         val management =
             groupConversationSnapshotFixture("Weekend hikers", admin = true).managementState.copy(
                 hasDisbandingBlockers = true,
@@ -106,14 +94,13 @@ class GroupDisbandBlockersScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = dark,
+                fontScale = if (rtl) 2f else 1f,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark) {
-                    Surface { Column { content() } }
-                }
+                Surface { Column { content() } }
             }
         }
     }

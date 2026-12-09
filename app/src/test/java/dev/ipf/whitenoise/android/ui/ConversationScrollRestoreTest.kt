@@ -12,32 +12,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Pins the conversation scroll-restore decision (issue #1107).
- *
- * Leaving a chat while reading history should persist a list index/offset for
- * the next open; leaving at/near the bottom should not, so the unread/newest
- * anchor still runs.
- */
+/** Pins the conversation scroll-restore decision (issue #1107). */
 class ConversationScrollRestoreTest {
-    @Test
-    fun scrollKeyCombinesAccountAndGroup() {
-        assertEquals(
-            "acct\u0000group",
-            conversationScrollKey("acct", "group"),
-        )
+    @Test fun scrollKeyCombinesAccountAndGroup() {
+        assertEquals("acct\u0000group", conversationScrollKey("acct", "group"))
     }
 
-    @Test
-    fun scrollKeyHandlesNullAccountRef() {
-        assertEquals(
-            "\u0000group",
-            conversationScrollKey(null, "group"),
-        )
+    @Test fun scrollKeyHandlesNullAccountRef() {
+        assertEquals("\u0000group", conversationScrollKey(null, "group"))
     }
 
-    @Test
-    fun nearBottomOnLeaveDoesNotPersistSnapshot() {
+    @Test fun nearBottomOnLeaveDoesNotPersistSnapshot() {
         assertNull(
             conversationScrollSnapshotOnLeave(
                 firstVisibleItemIndex = 12,
@@ -49,8 +34,7 @@ class ConversationScrollRestoreTest {
         )
     }
 
-    @Test
-    fun readingHistoryOnLeavePersistsAnchoredSnapshot() {
+    @Test fun readingHistoryOnLeavePersistsAnchoredSnapshot() {
         assertEquals(
             ConversationScrollSnapshot(
                 firstVisibleItemIndex = 5,
@@ -69,16 +53,14 @@ class ConversationScrollRestoreTest {
     }
 
     /** A history anchor at offset zero is saved without adding transient layout state. */
-    @Test
-    fun readingAnchorAtZeroOffsetPersistsWithoutSyntheticRoom() {
+    @Test fun readingAnchorAtZeroOffsetPersistsWithoutSyntheticRoom() {
         assertEquals(
             ConversationScrollSnapshot(0, 0, "msg:mention", "mention"),
             conversationScrollSnapshotOnLeave(0, 0, false, "msg:mention", "mention"),
         )
     }
 
-    @Test
-    fun ordinaryReopenRestoresSavedHistoryPosition() {
+    @Test fun ordinaryReopenRestoresSavedHistoryPosition() {
         assertTrue(
             shouldRestoreConversationScrollSnapshot(
                 focusMessageId = null,
@@ -89,8 +71,7 @@ class ConversationScrollRestoreTest {
         )
     }
 
-    @Test
-    fun unreadReopenIgnoresSavedHistoryPosition() {
+    @Test fun unreadReopenIgnoresSavedHistoryPosition() {
         assertFalse(
             shouldRestoreConversationScrollSnapshot(
                 focusMessageId = null,
@@ -101,8 +82,7 @@ class ConversationScrollRestoreTest {
         )
     }
 
-    @Test
-    fun notificationOpenIgnoresSavedHistoryPosition() {
+    @Test fun notificationOpenIgnoresSavedHistoryPosition() {
         assertFalse(
             shouldRestoreConversationScrollSnapshot(
                 focusMessageId = null,
@@ -113,18 +93,11 @@ class ConversationScrollRestoreTest {
         )
     }
 
-    @Test
-    fun restoreFromExpandedWindowPrefersStableAnchorOverSavedIndex() {
+    @Test fun restoreFromExpandedWindowPrefersStableAnchorOverSavedIndex() {
         val renderedItemIds =
-            (0 until 50)
-                .map { "msg:$it" }
-                .toMutableList()
-                .also { it[12] = "msg:reader" }
+            (0 until 50).map { "msg:$it" }.toMutableList().also { it[12] = "msg:reader" }
         val renderedMessageIds =
-            (0 until 50)
-                .map { "$it" }
-                .toMutableList()
-                .also { it[12] = "reader" }
+            (0 until 50).map { "$it" }.toMutableList().also { it[12] = "reader" }
         val snapshot =
             ConversationScrollSnapshot(
                 firstVisibleItemIndex = 125,
@@ -132,7 +105,6 @@ class ConversationScrollRestoreTest {
                 anchorItemId = "msg:reader",
                 anchorMessageIdHex = "reader",
             )
-
         // Reversed rows: the anchor is 12 messages from the oldest end of a
         // 50-row window, so it lands 37 rows above the newest message.
         assertEquals(
@@ -145,8 +117,7 @@ class ConversationScrollRestoreTest {
         )
     }
 
-    @Test
-    fun restoreCanResolveByMessageIdWhenRowKeyChanges() {
+    @Test fun restoreCanResolveByMessageIdWhenRowKeyChanges() {
         val snapshot =
             ConversationScrollSnapshot(
                 firstVisibleItemIndex = 125,
@@ -154,7 +125,6 @@ class ConversationScrollRestoreTest {
                 anchorItemId = "msg:reader",
                 anchorMessageIdHex = "reader",
             )
-
         assertEquals(
             0,
             conversationScrollRestoreListIndex(
@@ -165,8 +135,7 @@ class ConversationScrollRestoreTest {
         )
     }
 
-    @Test
-    fun restoreFallsBackToSavedIndexWhenAnchorIsUnavailable() {
+    @Test fun restoreFallsBackToSavedIndexWhenAnchorIsUnavailable() {
         val snapshot =
             ConversationScrollSnapshot(
                 firstVisibleItemIndex = 125,
@@ -174,19 +143,13 @@ class ConversationScrollRestoreTest {
                 anchorItemId = "msg:reader",
                 anchorMessageIdHex = "reader",
             )
-
         assertEquals(
             125,
-            conversationScrollRestoreListIndex(
-                snapshot = snapshot,
-                renderedItemIds = (0 until 50).map { "msg:$it" },
-            ),
+            conversationScrollRestoreListIndex(snapshot = snapshot, renderedItemIds = (0 until 50).map { "msg:$it" }),
         )
     }
 
-    /** A landing rests at the newest edge only at the native tail clamp with no newer pages left unloaded. */
-    @Test
-    fun landingRestsAtTheNewestEdgeOnlyAtTheNativeTailWithNoNewerPages() {
+    @Test fun landingRestsAtTheNewestEdgeOnlyAtTheNativeTailWithNoNewerPages() {
         assertTrue(conversationLandingAtNewestEdge(atNaturalTail = true, hasMoreAfter = false))
         assertFalse(conversationLandingAtNewestEdge(atNaturalTail = true, hasMoreAfter = true))
         assertFalse(conversationLandingAtNewestEdge(atNaturalTail = false, hasMoreAfter = false))

@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -35,7 +36,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Real attachment bubbles keep the safe poll quote in pending and delivered states. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,22 +45,11 @@ import java.util.TimeZone
 class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
-    private val originalTimeZone = TimeZone.getDefault()
+    @get:Rule val clock = ShotsClockRule()
 
-    /** Pins timestamp rendering and gives the real timeline dispatcher its authoritative membership. */
-    @Before
-    fun bindRoster() =
-        runTest {
-            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-            pollController.retryMembers()
-        }
+    @Before fun bindRoster() = runTest { pollController.retryMembers() }
 
-    /** No native stream or time-zone override survives a screenshot fixture. */
-    @After
-    fun clearController() {
-        pollController.onCleared()
-        TimeZone.setDefault(originalTimeZone)
-    }
+    @After fun clearController() = pollController.onCleared()
 
     /** Default presentation includes both pending and delivered media discussion. */
     @Test fun pollMediaReplyLight() = render(false)
@@ -74,7 +63,6 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
     /** Large RTL text and AMOLED keep the quote above the poll card without crowding its options. */
     @Test fun pollAsReplyAmoledRtlLarge() = renderPollReply(true)
 
-    /** Renders the shipping timeline rows with native reply metadata for the original poll. */
     private fun render(largeRtl: Boolean) {
         val poll = pollMessage(closed = true)
         retain(poll)
@@ -102,7 +90,6 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
             .captureRoboImage("src/test/snapshots/poll_media_replies_$name.png")
     }
 
-    /** Renders a sent poll that replies to a received message, with the reply metadata MDK projects. */
     private fun renderPollReply(largeRtl: Boolean) {
         val parent = fileTimelineMessage(60, "", caption = "Where should we eat?", attachments = emptyList())
         val source = pollMessage(mine = true)

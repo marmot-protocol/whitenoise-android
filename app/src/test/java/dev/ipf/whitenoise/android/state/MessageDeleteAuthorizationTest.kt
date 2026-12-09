@@ -49,10 +49,7 @@ class MessageDeleteAuthorizationTest {
                 expectForEveryone = false,
             ),
             Row(
-                // The admin-role-must-not-leak rule. A role held in another
-                // group can never reach this call (the controller passes its
-                // own conversation's role), and even a true admin flag on the
-                // DM's own two-member MLS group grants no moderation here.
+                // A DM admin flag or another group's role grants no moderation of a participant's message.
                 name = "direct + another participant's message + admin flag",
                 isDirectConversation = true,
                 mine = false,
@@ -104,10 +101,7 @@ class MessageDeleteAuthorizationTest {
                 expectForEveryone = false,
             ),
             Row(
-                // Membership unverified / publish path unavailable: local
-                // removal still works, but nothing may be published —
-                // including moderation, so a transiently misclassified roster
-                // can never leak a remote delete.
+                // Without a publish path, local removal works but nothing, moderation included, is published.
                 name = "group admin without a publish path deletes locally only",
                 isDirectConversation = false,
                 mine = false,
@@ -138,9 +132,7 @@ class MessageDeleteAuthorizationTest {
                     localDeleteSupported = row.localDeleteSupported,
                     remoteDeleteSupported = row.remoteDeleteSupported,
                     alreadyDeleted = row.alreadyDeleted,
-                    // The matrix is the product contract; moderation is passed
-                    // explicitly so the policy stays pinned independently of
-                    // the shipped runtime support flag.
+                    // Moderation is passed explicitly so the policy is pinned apart from the shipped support flag.
                     moderationDeleteSupported = true,
                 )
             assertEquals("${row.name}: canDeleteForMe", row.expectForMe, capability.canDeleteForMe)
@@ -154,20 +146,13 @@ class MessageDeleteAuthorizationTest {
             false,
             MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false).canDeleteAtAll,
         )
-        assertEquals(
-            true,
-            MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = false).canDeleteAtAll,
-        )
-        assertEquals(
-            true,
-            MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = true).canDeleteAtAll,
-        )
+        assertEquals(true, MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = false).canDeleteAtAll)
+        assertEquals(true, MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = true).canDeleteAtAll)
     }
 
     @Test
     fun moderationShipsOnAndOffersDeleteForEveryoneToGroupAdmins() {
-        // The runtime now delivers a group admin's delete of another member's
-        // message, so the shipped default offers the moderator branch.
+        // The runtime delivers admin deletes, so the shipped default offers the moderator branch.
         assertEquals(true, GROUP_MODERATION_DELETE_SUPPORTED)
         val capability =
             messageDeleteCapability(

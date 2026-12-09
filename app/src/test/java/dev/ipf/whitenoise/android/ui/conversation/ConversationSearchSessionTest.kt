@@ -16,12 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Closing in-chat search returns the reader to where search opened (#4224). The return can wait at a paging
- * boundary, and a second close of the same session (the toolbar and system Back together) must leave it running,
- * while a newer search session or a reader scroll still supersedes it. A page already in flight delays the return
- * rather than cancelling it, and a reader scroll stops it from paging any further.
- */
+/** Closing in-chat search returns the reader to where search opened (#4224). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationSearchSessionTest {
     /** A second close while the return waits for paging keeps it, and the original position is restored once. */
@@ -71,11 +66,7 @@ class ConversationSearchSessionTest {
             assertEquals(listOf(ScrollWrite(30, 0)), harness.writer.writes)
         }
 
-    /**
-     * A reader scroll while the return waits behind an in-flight page ends the return's navigation request, so it
-     * requests no page after that page ends. The scroll cancels target navigation exactly as the screen's
-     * `onReaderScrollStarted` does.
-     */
+    /** A reader scroll during the return's page wait ends the return, so no further page is requested. */
     @Test
     fun readerScrollWhileTheReturnWaitsRequestsNoPage() =
         runTest {
@@ -99,10 +90,7 @@ class ConversationSearchSessionTest {
             assertEquals(0, pages)
         }
 
-    /**
-     * A send while the return's page is still loading stops the return, so it neither restores the old position nor
-     * pages again once that page ends. The sent message stays where the send's reveal put it.
-     */
+    /** A send during the return's page load stops the return; the sent message stays where its reveal put it. */
     @Test
     fun sendWhileAReturnPageLoadsStopsTheReturn() =
         runTest {

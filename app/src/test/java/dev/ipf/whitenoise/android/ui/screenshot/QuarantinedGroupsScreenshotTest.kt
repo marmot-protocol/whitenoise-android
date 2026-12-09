@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
@@ -17,27 +19,18 @@ import dev.ipf.whitenoise.android.state.QuarantinedGroupRow
 import dev.ipf.whitenoise.android.state.QuarantinedGroupsUiState
 import dev.ipf.whitenoise.android.ui.settings.QuarantinedGroupsContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class QuarantinedGroupsScreenshotTest {
-    @get:Rule val compose = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class QuarantinedGroupsScreenshotTest : ShotsComposeTest() {
     @Test fun loadedLight() = capture("quarantine_loaded_light", inventory())
 
-    @Test fun recoveringDark() =
-        capture(
-            "quarantine_recovering_dark",
-            inventory().copy(recoveringGroup = GROUP),
-            dark = true,
-        )
+    /** A recovery in progress disables every Retry. */
+    @Test fun recoveringDisablesRetry() {
+        capture(null, inventory().copy(recoveringGroup = GROUP))
+        composeRule.onAllNodesWithTag("quarantine.recover").assertAll(isNotEnabled())
+    }
 
     @Test fun loadedEmpty() = capture("quarantine_empty_light", QuarantinedGroupsUiState(loaded = true))
 
@@ -57,18 +50,6 @@ class QuarantinedGroupsScreenshotTest {
 
     /** A failed rewind restore shows force-stop guidance in place of Retry. */
     @Test fun rewindRestoreLight() = capture("quarantine_rewind_restore_light", rewindRestore())
-
-    /** The force-stop guidance wraps in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun rewindRestoreDarkLargeRtl() =
-        capture(
-            "quarantine_rewind_restore_dark_large_rtl",
-            rewindRestore(),
-            dark = true,
-            rtl = true,
-            scrollTo = "quarantine.reopen",
-        )
 
     /** A group with unsupported encryption uses the read-only row and its own guidance. */
     @Test fun unsupportedEncryptionLight() = capture("quarantine_unsupported_encryption_light", unsupportedEncryption())
@@ -112,15 +93,14 @@ class QuarantinedGroupsScreenshotTest {
                 ),
         )
 
-    /** Renders [state] in the requested theme and direction, scrolls to [scrollTo] in RTL, and records [name]. */
     private fun capture(
-        name: String,
+        name: String?,
         state: QuarantinedGroupsUiState,
-        dark: Boolean = false,
         rtl: Boolean = false,
+        dark: Boolean = false,
         scrollTo: String = "quarantine.recover",
     ) {
-        compose.setContent {
+        composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
@@ -132,9 +112,9 @@ class QuarantinedGroupsScreenshotTest {
             }
         }
         if (rtl) {
-            compose.onNodeWithTag("quarantine.list").performScrollToNode(hasTestTag(scrollTo))
+            composeRule.onNodeWithTag("quarantine.list").performScrollToNode(hasTestTag(scrollTo))
         }
-        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private companion object {

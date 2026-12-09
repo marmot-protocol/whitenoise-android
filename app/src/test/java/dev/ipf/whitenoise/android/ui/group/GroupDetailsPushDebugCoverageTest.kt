@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.marmotkit.GroupPushTokenDebugEntryFfi
 import dev.ipf.marmotkit.LocalPushRegistrationDebugFfi
@@ -18,9 +17,7 @@ import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -38,11 +35,9 @@ class GroupDetailsPushDebugCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun developerModeLoadsGroupPushDiagnosticsThroughController() {
+    @Test fun developerModeLoadsGroupPushDiagnosticsThroughController() {
         val screen = groupDetailsSource()
         val controller = conversationControllerSource()
-
         assertTrue(
             "group details must load push diagnostics only from the developer-mode refresh path",
             "suspend fun refreshPushDebugInfo()" in screen &&
@@ -69,13 +64,11 @@ class GroupDetailsPushDebugCoverageTest {
         )
     }
 
-    @Test
-    fun pushDebugSectionRendersOnlyInsideDeveloperModeBlock() {
+    @Test fun pushDebugSectionRendersOnlyInsideDeveloperModeBlock() {
         val screen = groupDetailsSource()
         val developerPanelsBody = screen.functionBody("developerPanels")
         val developerGate = developerPanelsBody.indexOf("if (!appState.developerMode) return")
         val pushSection = developerPanelsBody.indexOf("PushDeliveryDebugSection(")
-
         assertTrue(
             "push delivery diagnostics must only render from inside developer mode",
             developerPanelsBody.removePrefix("{").trimStart().startsWith("if (!appState.developerMode) return") &&
@@ -85,18 +78,16 @@ class GroupDetailsPushDebugCoverageTest {
     }
 
     /** Token health, local registration and per-token state render with their values; a fingerprint copies whole. */
-    @Test
-    fun pushDebugSectionSurfacesTokenHealthAndCopyableIdentifiers() {
+    @Test fun pushDebugSectionSurfacesTokenHealthAndCopyableIdentifiers() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val fingerprints = listOf("ab12cd34ef56ab12cd34ef56ab12cd34", "99887766554433221100ffeeddccbbaa")
         val info = pushDebugInfo(fingerprints)
         val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(NoDrafts),
+            UiOtherFixtures.appState(
+                context,
+                "personal",
+                accounts = listOf(UiOtherFixtures.account("personal", "01".repeat(32))),
                 accountIdHexResolver = { "01".repeat(32) },
-                accounts = listOf(AccountSummaryFfi("personal", "01".repeat(32), true, false, false, true, false)),
-                activeAccountRef = "personal",
             )
         composeRule.setContent {
             WhiteNoiseTheme { PushDeliveryDebugSection(info = info, loading = false, appState = appState) }
@@ -105,7 +96,6 @@ class GroupDetailsPushDebugCoverageTest {
         val no = context.getString(R.string.no)
 
         fun values(label: Int) = valuesAfter(context.getString(label))
-
         assertEquals(listOf("7"), values(R.string.push_debug_stale_tokens))
         assertEquals(listOf("5"), values(R.string.push_debug_missing_relay_hints))
         assertEquals(listOf("1700000000123"), values(R.string.push_debug_last_token_list_update))
@@ -117,7 +107,6 @@ class GroupDetailsPushDebugCoverageTest {
         val shown = values(R.string.push_debug_token_fingerprint)
         assertEquals(fingerprints.map { IdentityFormatter.short(it) }, shown)
         assertNotEquals(fingerprints.first(), shown.first())
-
         composeRule.onNodeWithText(shown.first(), substring = true).performClick()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         assertEquals(
@@ -173,15 +162,6 @@ class GroupDetailsPushDebugCoverageTest {
         val values = texts.indices.filter { texts[it] == label }.mapNotNull { texts.getOrNull(it + 1) }
         assertTrue("no row labelled $label", values.isNotEmpty())
         return values
-    }
-
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private fun groupDetailsSource(): String {

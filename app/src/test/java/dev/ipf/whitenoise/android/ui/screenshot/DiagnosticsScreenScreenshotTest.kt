@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,23 +21,13 @@ import dev.ipf.whitenoise.android.ui.settings.DiagnosticLogEntry
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticsContent
 import dev.ipf.whitenoise.android.ui.settings.diagnosticsState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class DiagnosticsScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class DiagnosticsScreenScreenshotTest : ShotsComposeTest() {
     /** Pins the empty Events card and truthful Idle indicator in dark mode. */
-    @Test
-    fun diagnosticsScreenDefaultDark() {
+    @Test fun diagnosticsScreenDefaultDark() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -71,15 +60,13 @@ class DiagnosticsScreenScreenshotTest {
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(DIAGNOSTICS_CONTENT_TAG)
             .captureRoboImage("src/test/snapshots/diagnostics_screen_default_dark.png")
     }
 
     /** Pins the active performance session status without introducing live timers. */
-    @Test
-    fun diagnosticsScreenPerformanceActiveDark() {
+    @Test fun diagnosticsScreenPerformanceActiveDark() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -112,11 +99,9 @@ class DiagnosticsScreenScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag("diagnostics.actions").performClick()
         composeRule.onNodeWithTag("diagnostics.action.health").performClick()
         composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("diagnostics.health").assertIsDisplayed()
         composeRule.onNodeWithTag("diagnostics.actions.menu").assertDoesNotExist()
         composeRule
@@ -131,8 +116,7 @@ class DiagnosticsScreenScreenshotTest {
     }
 
     /** Renders the SDK event through the formatter while suppressing wall-clock-dependent relative time. */
-    @Test
-    fun diagnosticsScreenSupersededGroupChangeDark() {
+    @Test fun diagnosticsScreenSupersededGroupChangeDark() {
         val entry = supersededGroupChangeEntry()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
@@ -166,7 +150,6 @@ class DiagnosticsScreenScreenshotTest {
                 }
             }
         }
-
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("[alice] group event"))
         composeRule.onNodeWithText("[alice] group event").assertIsDisplayed()
         listOf("private-account", "private-group", "private-commit", "private-payload").forEach {

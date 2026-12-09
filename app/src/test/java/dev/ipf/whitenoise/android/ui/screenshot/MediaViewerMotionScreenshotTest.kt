@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,17 +32,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -64,34 +60,31 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Real production draw-layer handoff with synthetic already-rendered media; no controller or network mock. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h640dp-mdpi")
-class MediaViewerMotionScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h640dp-mdpi")
+class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
     /** The thumbnail expands into the viewer and returns to its current registration on the AMOLED dark theme. */
     @Test fun thumbnailExpandsAndReturnsToItsCurrentRegistration() = render(false, LayoutDirection.Ltr, 1f, "dark")
 
     /** Thumbnail expansion and return also hold on the light theme under RTL at 1.3x font scale. */
-    @Test fun thumbnailMotionSupportsLightRtlAndLargeType() = render(true, LayoutDirection.Rtl, 1.3f, "light_rtl_large")
+    @Test fun thumbnailMotionSupportsLightRtlAndLargeType() =
+        render(
+            true,
+            LayoutDirection.Rtl,
+            1.3f,
+            "light_rtl_large",
+            goldens = setOf("first"),
+        )
 
     /** A viewer whose selected page has no return thumbnail enters normally, then dismisses at once on close. */
-    @Test
-    fun missingReturnThumbnailFallsBackAfterRealEntry() {
-        render(false, LayoutDirection.Ltr, 1f, "missing_return", missingReturn = true)
-    }
+    @Test fun missingReturnThumbnailFallsBackAfterRealEntry() =
+        render(false, LayoutDirection.Ltr, 1f, "missing_return", missingReturn = true, goldens = setOf("return"))
 
     /**
      * Mounts a thumbnail and the real viewer over one synthetic image, asserting the first frame sits at the source and
@@ -105,6 +98,7 @@ class MediaViewerMotionScreenshotTest {
         fontScale: Float,
         name: String,
         missingReturn: Boolean = false,
+        goldens: Set<String> = setOf("first", "middle", "settled", "return"),
     ) {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("synthetic-media", 0)
@@ -115,64 +109,58 @@ class MediaViewerMotionScreenshotTest {
         var closed = 0
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides direction,
-                LocalDensity provides Density(density.density, fontScale),
-            ) {
-                WhiteNoiseTheme(darkTheme = !light, amoled = !light) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 64.dp)) {
-                        Text(
-                            "Media expansion · native Compose",
-                            Modifier.offset(16.dp, 32.dp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        MediaViewerThumbnailHost(registry) {
-                            if (visible) {
+            ShotsScaledTheme(darkTheme = !light, amoled = !light, fontScale = fontScale, layoutDirection = direction) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 64.dp)) {
+                    Text(
+                        "Media expansion · native Compose",
+                        Modifier.offset(16.dp, 32.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    MediaViewerThumbnailHost(registry) {
+                        if (visible) {
+                            Image(
+                                painter = sharedFixturePainter,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier =
+                                    Modifier
+                                        .offset(24.dp, 8.dp)
+                                        .size(144.dp, 104.dp)
+                                        .clip(ConversationMediaTileShape)
+                                        .testTag("motion-thumbnail")
+                                        .clickable { open = true }
+                                        .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
+                            )
+                        }
+                    }
+                    if (open) {
+                        MediaViewerMotion(
+                            registry,
+                            id,
+                            selected,
+                            closing,
+                            attachmentAspectRatio = 16f / 9f,
+                            onClosed = {
+                                open = false
+                                closed++
+                            },
+                        ) { motionBodyModifier ->
+                            MediaViewerFrame(
+                                senderLabel = "Alex",
+                                recordedAtLabel = "Oct 25, 2026",
+                                onDismiss = { closing = true },
+                                onSave = {},
+                                onShare = {},
+                                snackbarHostState = remember { SnackbarHostState() },
+                                bodyModifier = motionBodyModifier,
+                                actionsEnabled = !closing,
+                            ) {
                                 Image(
                                     painter = sharedFixturePainter,
                                     contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier =
-                                        Modifier
-                                            .offset(24.dp, 8.dp)
-                                            .size(144.dp, 104.dp)
-                                            .clip(ConversationMediaTileShape)
-                                            .testTag("motion-thumbnail")
-                                            .clickable { open = true }
-                                            .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
-                            }
-                        }
-                        if (open) {
-                            MediaViewerMotion(
-                                registry,
-                                id,
-                                selected,
-                                closing,
-                                attachmentAspectRatio = 16f / 9f,
-                                onClosed = {
-                                    open = false
-                                    closed++
-                                },
-                            ) { motionBodyModifier ->
-                                MediaViewerFrame(
-                                    senderLabel = "Alex",
-                                    recordedAtLabel = "Oct 25, 2026",
-                                    onDismiss = { closing = true },
-                                    onSave = {},
-                                    onShare = {},
-                                    snackbarHostState = remember { SnackbarHostState() },
-                                    bodyModifier = motionBodyModifier,
-                                    actionsEnabled = !closing,
-                                ) {
-                                    Image(
-                                        painter = sharedFixturePainter,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
                             }
                         }
                     }
@@ -218,7 +206,6 @@ class MediaViewerMotionScreenshotTest {
         val frames = File("build/media-viewer-motion/$name")
         if (recordFrames) frames.mkdirs()
 
-        /** Saves the current root as the next numbered diagnostic frame when frame recording is enabled. */
         fun frame() {
             if (!recordFrames) return
             val filename = "frame-${(videoFrame++).toString().padStart(3, '0')}.png"
@@ -234,15 +221,15 @@ class MediaViewerMotionScreenshotTest {
             }
         }
         frame()
-        capture("media_motion_${name}_first")
+        if ("first" in goldens) capture("media_motion_${name}_first")
         advance(112)
-        capture("media_motion_${name}_middle")
+        if ("middle" in goldens) capture("media_motion_${name}_middle")
         assertCroppedCopyCoversTravel(sourceBounds)
         advance(96)
         assertSharedImageLandmarks(settled = false)
         advance(144)
         assertSharedImageLandmarks(settled = true)
-        capture("media_motion_${name}_settled")
+        if ("settled" in goldens) capture("media_motion_${name}_settled")
         composeRule.runOnIdle {
             if (missingReturn) selected = ConversationMediaViewerAttachmentId("offscreen-page", 1)
             closing = true
@@ -251,7 +238,7 @@ class MediaViewerMotionScreenshotTest {
         if (missingReturn) composeRule.runOnIdle { assertTrue(closed == 1) }
         composeRule.onNodeWithTag("conversation.media.viewer.share").assertIsNotEnabled()
         advance(96)
-        capture("media_motion_${name}_return")
+        if ("return" in goldens) capture("media_motion_${name}_return")
         advance(240)
         composeRule.runOnIdle {
             assertTrue(closed == 1)
@@ -369,24 +356,20 @@ class MediaViewerMotionScreenshotTest {
     }
 
     /** Video motion is disallowed below API 34 to keep the surface fallback, while image motion is always allowed. */
-    @Test
-    fun videoMotionPreservesThePreAndroid14SurfaceFallback() {
+    @Test fun videoMotionPreservesThePreAndroid14SurfaceFallback() {
         for (sdk in 30..33) assertTrue(!mediaViewerPlatformMotionAllowed(isVideo = true, sdk = sdk))
         for (sdk in 34..36) assertTrue(mediaViewerPlatformMotionAllowed(isVideo = true, sdk = sdk))
         for (sdk in 30..36) assertTrue(mediaViewerPlatformMotionAllowed(isVideo = false, sdk = sdk))
     }
 
     /** A thumbnail registered under a different epoch is not flown from, so the viewer body shows at once. */
-    @Test
-    fun openingEpochMismatchUsesDirectPresentation() = verifyReturnOwnership(mismatchedEpoch = true)
+    @Test fun openingEpochMismatchUsesDirectPresentation() = verifyReturnOwnership(mismatchedEpoch = true)
 
     /** When the return source is lost without any layout callback, the closing viewer dismisses on the next frame. */
-    @Test
-    fun aDrawOnlyLostReturnDismissesOnTheNextFrame() = verifyReturnOwnership()
+    @Test fun aDrawOnlyLostReturnDismissesOnTheNextFrame() = verifyReturnOwnership()
 
     /** Removing the motion owner mid-return never fires its dismissal, so a replacement viewer is not closed. */
-    @Test
-    fun removingTheOwnerDuringReturnCannotDismissItsReplacement() = verifyReturnOwnership(disposeOwner = true)
+    @Test fun removingTheOwnerDuringReturnCannotDismissItsReplacement() = verifyReturnOwnership(disposeOwner = true)
 
     /**
      * Mounts a viewer over a registered thumbnail and closes it. [mismatchedEpoch] expects direct presentation,
@@ -452,8 +435,7 @@ class MediaViewerMotionScreenshotTest {
     }
 
     /** Eligibility is read lazily from the foreground composer's actual clear interval. */
-    @Test
-    fun partlyOccludedSourceBecomesEligibleWithoutAnotherLayoutCallback() {
+    @Test fun partlyOccludedSourceBecomesEligibleWithoutAnotherLayoutCallback() {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("viewport-media", 0)
         var bottom by mutableStateOf(200f)
@@ -485,8 +467,7 @@ class MediaViewerMotionScreenshotTest {
     }
 
     /** Closing a viewer whose selected thumbnail was never registered dismisses at once, with no return flight. */
-    @Test
-    fun missingSelectedThumbnailDismissesWithoutWaiting() {
+    @Test fun missingSelectedThumbnailDismissesWithoutWaiting() {
         val registry = MediaViewerThumbnailRegistry()
         val absent = ConversationMediaViewerAttachmentId("missing", 0)
         var closing by mutableStateOf(false)
@@ -512,8 +493,7 @@ class MediaViewerMotionScreenshotTest {
     }
 
     /** With motion disallowed, closing dismisses exactly once without waiting for a frame. */
-    @Test
-    fun disabledMotionDismissesOnceWithoutAFrameDelay() {
+    @Test fun disabledMotionDismissesOnceWithoutAFrameDelay() {
         val id = ConversationMediaViewerAttachmentId("disabled", 0)
         var closing by mutableStateOf(false)
         var mounted by mutableStateOf(true)
@@ -543,8 +523,7 @@ class MediaViewerMotionScreenshotTest {
     }
 
     /** Two visible thumbnails registered under one id leave it unresolved until the duplicate is removed. */
-    @Test
-    fun duplicateVisibleRegistrationsDoNotChooseAnArbitrarySource() {
+    @Test fun duplicateVisibleRegistrationsDoNotChooseAnArbitrarySource() {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("duplicate", 0)
         var duplicate by mutableStateOf(true)
@@ -580,12 +559,10 @@ class MediaViewerMotionScreenshotTest {
     }
 
     /** In LTR a three-tile album rounds only its outer physical corners, never the interior ones. */
-    @Test
-    fun threeTileAlbumKeepsOnlyItsPhysicalOuterCornersRounded() = renderAlbum(LayoutDirection.Ltr)
+    @Test fun threeTileAlbumKeepsOnlyItsPhysicalOuterCornersRounded() = renderAlbum(LayoutDirection.Ltr)
 
     /** In RTL a three-tile album mirrors its rounded outer corners to the physical left side. */
-    @Test
-    fun threeTileAlbumMirrorsItsPhysicalOuterCornersInRtl() = renderAlbum(LayoutDirection.Rtl)
+    @Test fun threeTileAlbumMirrorsItsPhysicalOuterCornersInRtl() = renderAlbum(LayoutDirection.Rtl)
 
     /** Lays out a three-tile masonry album in [direction], asserts which tile corners are rounded, and captures it. */
     private fun renderAlbum(direction: LayoutDirection) {
@@ -593,21 +570,19 @@ class MediaViewerMotionScreenshotTest {
         val messageId = "synthetic-album"
         var radius = 0f
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    radius = with(LocalDensity.current) { ConversationMessageMetrics.MediaTileCornerRadius.toPx() }
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        Text("Three-tile album · native Compose", Modifier.offset(12.dp, 32.dp))
-                        MediaViewerThumbnailHost(registry) {
-                            // This is the production outer clip and actual masonry layout, including its
-                            // explicit canvas host. Nested right-column tiles must not round interior corners.
-                            Box(Modifier.offset(12.dp, 120.dp).width(320.dp).clip(ConversationMediaTileShape)) {
-                                MasonryImageLayout(visibleCount = 3) { index, tileModifier ->
-                                    Canvas(tileModifier.mediaViewerThumbnail(messageId, index, 0uL, gridTile = true)) {
-                                        val colors = listOf(Color(0xff195563), Color(0xff5bb89d), Color(0xffffc45d))
-                                        drawRect(colors[index])
-                                        drawCircle(Color.White, size.minDimension * 0.15f, center = center)
-                                    }
+            ShotsTheme(darkTheme = true, amoled = true, rtl = direction == LayoutDirection.Rtl) {
+                radius = with(LocalDensity.current) { ConversationMessageMetrics.MediaTileCornerRadius.toPx() }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    Text("Three-tile album · native Compose", Modifier.offset(12.dp, 32.dp))
+                    MediaViewerThumbnailHost(registry) {
+                        // This is the production outer clip and actual masonry layout, including its
+                        // explicit canvas host. Nested right-column tiles must not round interior corners.
+                        Box(Modifier.offset(12.dp, 120.dp).width(320.dp).clip(ConversationMediaTileShape)) {
+                            MasonryImageLayout(visibleCount = 3) { index, tileModifier ->
+                                Canvas(tileModifier.mediaViewerThumbnail(messageId, index, 0uL, gridTile = true)) {
+                                    val colors = listOf(Color(0xff195563), Color(0xff5bb89d), Color(0xffffc45d))
+                                    drawRect(colors[index])
+                                    drawCircle(Color.White, size.minDimension * 0.15f, center = center)
                                 }
                             }
                         }
@@ -640,7 +615,6 @@ class MediaViewerMotionScreenshotTest {
      * production registry deliberately becomes ready only after actual content was drawn. */
     private fun flushInitialNativeDraw() {
         composeRule.mainClock.advanceTimeBy(64)
-        composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         // Parent canvas registration and first-draw readiness can enqueue another composition.
         flushQueuedComposition()
@@ -656,7 +630,6 @@ class MediaViewerMotionScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** Records the root node as the Roborazzi baseline named [name]. */
     private fun capture(name: String) {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }

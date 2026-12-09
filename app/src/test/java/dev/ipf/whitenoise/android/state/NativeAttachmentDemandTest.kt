@@ -44,10 +44,7 @@ class NativeAttachmentDemandTest {
             }
         }
 
-    /**
-     * A new deliberate request retains recovery for failed, cancelled, exhausted and storage-parked work. A parked body
-     * is readmitted only by download-again, so Retry must not take the explicit-request path that leaves it parked.
-     */
+    /** A deliberate request keeps recovery for terminal work; a parked body is readmitted only by download-again. */
     @Test
     fun terminalTransfersKeepDeliberateRetry() =
         runTest {

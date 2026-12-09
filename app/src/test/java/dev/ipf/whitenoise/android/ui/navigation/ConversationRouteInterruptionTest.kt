@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Render, input and composition lifetime checks using the production clock and slot owner. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationRouteInterruptionTest {
     @get:Rule val rule = createComposeRule()
 
@@ -218,9 +218,7 @@ class ConversationRouteInterruptionTest {
             route.value = destination
             Snapshot.sendApplyNotifications()
         }
-        repeat(4) {
-            if (committed != destination) rule.mainClock.advanceTimeByFrame()
-        }
+        repeat(4) { if (committed != destination) rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle { assertEquals("Target must commit before observations", destination, committed) }
     }
 

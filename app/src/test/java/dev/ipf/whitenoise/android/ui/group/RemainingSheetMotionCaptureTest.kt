@@ -17,13 +17,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.media.ImageSearchClient
 import dev.ipf.whitenoise.android.media.ImageSearchResult
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorContent
 import dev.ipf.whitenoise.android.ui.account.accountSelectorState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -37,7 +37,7 @@ import java.io.File
 /** Source-render capture only: no APK, hardware, route-origin or bitmap-continuity proof. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class RemainingSheetMotionCaptureTest {
     @get:Rule val rule = createComposeRule()
 
@@ -98,16 +98,7 @@ class RemainingSheetMotionCaptureTest {
         }
     }
 
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = "hex-$label",
-            localSigning = true,
-            signedOut = false,
-            running = true,
-            externalSigning = false,
-            unlinked = false,
-        )
+    private fun account(label: String) = UiOtherFixtures.account(label, "hex-$label")
 
     private fun chapter(
         name: String,
@@ -117,14 +108,12 @@ class RemainingSheetMotionCaptureTest {
         assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val shown = mutableStateOf(false)
         var dismissals = 0
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    if (shown.value) {
-                        content {
-                            dismissals++
-                            shown.value = false
-                        }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (shown.value) {
+                    content {
+                        dismissals++
+                        shown.value = false
                     }
                 }
             }

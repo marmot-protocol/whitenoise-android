@@ -18,7 +18,6 @@ class BatchDeleteControllerCoverageTest {
     @Test
     fun batchDeleteKeepsStructuredResultsForItsRetryState() {
         val conversation = source.conversationScreenSource().readText()
-
         assertTrue(
             "batch deletion must retain structured commit failures without emitting one snackbar per item",
             "controller.deleteMessageResult(record, presentFailure = false)" in conversation &&
@@ -38,7 +37,6 @@ class BatchDeleteControllerCoverageTest {
         val ownerKeys = "controller, chat.id, conversationAccountRef, appState.runtimeGeneration"
         val cancellationStart = conversation.indexOf("catch (cancellation: CancellationException)")
         val cancellationEnd = conversation.indexOf("finally", cancellationStart)
-
         assertTrue(
             "failed selections, retry state, and the submission guard must reset together when their owner changes",
             "val selectedMessages = presentationState.selectedMessages" in conversation &&

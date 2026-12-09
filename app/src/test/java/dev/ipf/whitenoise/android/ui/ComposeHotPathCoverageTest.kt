@@ -11,8 +11,7 @@ import java.io.File
 
 class ComposeHotPathCoverageTest {
     /** Reply preview projection and mention resolution stay remembered and avoid unguarded profile reads. */
-    @Test
-    fun composerReplyProjectionAndMentionResolverAreRemembered() {
+    @Test fun composerReplyProjectionAndMentionResolverAreRemembered() {
         val source = source("conversation/composer/ComposerBar.kt").motionOwnerSource()
         val replyMarker = "if (replyingTo != null) {"
         val replyStart = source.indexOf(replyMarker)
@@ -22,7 +21,6 @@ class ComposeHotPathCoverageTest {
         val mentionPickerStart = source.indexOf(mentionPickerMarker, replyBodyStart)
         require(mentionPickerStart >= 0) { "Mention picker marker missing" }
         val replyBlock = source.substring(replyBodyStart, mentionPickerStart)
-
         assertTrue(
             "reply mention resolver must be stable until profile presentation changes",
             Regex(
@@ -47,8 +45,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Styling and dictation snapshot the live field in the editor and the click handler, respectively. */
-    @Test
-    fun composerTextReadsStayInsideEditorOrDictationGesture() {
+    @Test fun composerTextReadsStayInsideEditorOrDictationGesture() {
         val composer = source("conversation/composer/ComposerBar.kt").readText()
         val recovery = source("conversation/composer/ConversationDictationComposerRecovery.kt").readText()
         val editor =
@@ -70,8 +67,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Keep live viewport observations in the action and motion scopes that need them. */
-    @Test
-    fun chatDragAndPlacementSamplesStayInTheirOwners() {
+    @Test fun chatDragAndPlacementSamplesStayInTheirOwners() {
         val chats = source("chats/ChatsScreen.kt").readText()
         val headMotion = source("chats/ChatListHeadReorderMotion.kt").readText()
         val placement = source("chats/ChatListRowMotionDuration.kt").readText()
@@ -89,15 +85,9 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** Emoji search runs outside composition and off the main thread. */
-    @Test
-    fun emojiSearchRunsOutsideCompositionAndOffTheMainThread() {
+    @Test fun emojiSearchRunsOutsideCompositionAndOffTheMainThread() {
         val source = source("conversation/composer/EmojiPickerContent.kt").motionOwnerSource()
-
-        assertTrue(
-            "emoji search must be produced asynchronously",
-            "LaunchedEffect(query, entries)" in source,
-        )
+        assertTrue("emoji search must be produced asynchronously", "LaunchedEffect(query, entries)" in source)
         assertTrue(
             "emoji filtering must run on the Default dispatcher",
             "withContext(Dispatchers.Default) { emojiSearchSections(EmojiData.search(entries, query)) }" in source,
@@ -113,12 +103,10 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Playback ticks stay row-scoped, while native confirmation preserves the optimistic row identity. */
-    @Test
-    fun conversationScreenDoesNotSubscribeToTtsPlaybackState() {
+    @Test fun conversationScreenDoesNotSubscribeToTtsPlaybackState() {
         val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
         val timelineRowSource = source("conversation/TimelineRow.kt").motionOwnerSource()
         val timelineRowTtsSource = source("conversation/TimelineRowTtsHighlight.kt").motionOwnerSource()
-
         assertFalse(
             "ConversationScreen must not collect TTS playback state",
             Regex("""ttsController\.state\s*\.?\s*collectAsState(WithLifecycle)?\s*\(""")
@@ -146,8 +134,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Cache revisions reach the selection and kept-card owners outside the screen scope. */
-    @Test
-    fun conversationPassesMediaCacheStateToScopedOwners() {
+    @Test fun conversationPassesMediaCacheStateToScopedOwners() {
         val conversation =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
                 .functionBody("ConversationScreen")
@@ -156,7 +143,6 @@ class ComposeHotPathCoverageTest {
                 .readText()
                 .substringAfter("fun ConversationSurfaceState.hasVisibleComposer(", "")
                 .substringBefore("\n/**")
-
         assertFalse(
             "ConversationScreen must only pass the cache state through",
             Regex("""\bmediaCacheRevision\s+by\b|\bmediaCacheRevisionState\s*\.\s*value\b""")
@@ -185,14 +171,11 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** Chat list scroll and row search work are isolated from screen composition. */
-    @Test
-    fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {
+    @Test fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {
         val source = source("chats/ChatsScreen.kt").motionOwnerSource()
         val searchProjectionRemember =
             "remember\\(\\s*scopedSourceList,\\s*normalizedSearchQuery,\\s*effectiveFolderChatIds,\\s*" +
                 "groupTitleCopy,\\s*profileRev,\\s*messageSearchConstraints,?\\s*\\)"
-
         assertTrue(
             "scroll index must be observed from snapshotFlow",
             "snapshotFlow { chatListState.firstVisibleItemIndex }" in source,
@@ -213,8 +196,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Draft and chat-list scroll reads stay out of ConversationScreen and ChatsScreen bodies. */
-    @Test
-    fun conversationDraftAndChatsScrollReadsStayOutOfScreenBodies() {
+    @Test fun conversationDraftAndChatsScrollReadsStayOutOfScreenBodies() {
         val conversationBody =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
                 .functionBody("ConversationScreen")
@@ -242,7 +224,6 @@ class ComposeHotPathCoverageTest {
             "Entry edit revision helper must avoid snapshot observation on the composer text state",
             "Snapshot.withoutReadObservation" in entryRevisionHelper,
         )
-
         val chatsBody =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt")
                 .functionBody("ChatsScreen")
@@ -276,9 +257,7 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** IME and header overlap threshold reads collapse through derivedStateOf. */
-    @Test
-    fun imeAndHeaderOverlapReadsCollapseThroughDerivedStateOf() {
+    @Test fun imeAndHeaderOverlapReadsCollapseThroughDerivedStateOf() {
         val appBody =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
                 .functionBody("WhiteNoiseApp")
@@ -296,7 +275,6 @@ class ComposeHotPathCoverageTest {
                 "rememberDictationImeVisible()" in providerLaunch &&
                 "derivedStateOf" in imeHelper,
         )
-
         val folderPillsBody =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPills.kt")
                 .functionBody("ChatFolderPills")
@@ -314,8 +292,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** The message-menu keyboard hand-back reaches ConversationScreen as a reader that only layout calls. */
-    @Test
-    fun menuImeHandBackIsReadInLayoutNotConversationComposition() {
+    @Test fun menuImeHandBackIsReadInLayoutNotConversationComposition() {
         val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
         val readers =
             listOf(
@@ -338,8 +315,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Opening or closing the message menu restarts the keyboard effects without recomposing ConversationScreen. */
-    @Test
-    fun menuOpenStateIsReadOutsideTheConversationRootScope() {
+    @Test fun menuOpenStateIsReadOutsideTheConversationRootScope() {
         val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
         // A value-returning composable has no restart scope, so its composition reads recompose its caller.
         val backdrop =
@@ -355,8 +331,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Mention names convert through a memo, read one account's revision and defer fetches. */
-    @Test
-    fun mentionResolutionStaysOffTheCompositionHotPath() {
+    @Test fun mentionResolutionStaysOffTheCompositionHotPath() {
         val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
         val mention = state.functionBody("mentionDisplayName")
         assertTrue(
@@ -381,16 +356,15 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Per-frame placement callbacks store coordinates only; bounds are computed when a gesture needs them. */
-    @Test
-    fun scrollPlacementCallbacksDoNotComputeOrWriteGeometryState() {
+    @Test fun scrollPlacementCallbacksDoNotComputeOrWriteGeometryState() {
         fun File.flat() = motionOwnerSource().replace(Regex("""\s+"""), " ")
         val chatRow = source("chats/ChatRow.kt").flat()
         val control = source("common/MeasuredControlClick.kt").flat()
         val swipe = source("conversation/messages/MessageReplySwipe.kt").flat()
         val bubble = source("conversation/messages/MessageBubble.kt").flat()
+        val focusSource = source("conversation/messages/FocusedMessageSource.kt").flat()
         val demo = source("settings/LearnMessageDemo.kt").flat()
         val settingsRoute = source("settings/SettingsPageMorphRegistration.kt").flat()
-
         // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
         val placementOnlyCallbacks =
             mapOf(
@@ -413,11 +387,7 @@ class ComposeHotPathCoverageTest {
                             "onPlaced { state.bubbleCoordinates = it } "
                     ),
                 "message action anchor" to
-                    (
-                        bubble to
-                            "val actionAnchorBoundsModifier = Modifier.onPlaced { coordinates -> " +
-                            "pressState.messageCoordinates[0] = coordinates } val "
-                    ),
+                    (focusSource to "val anchor = Modifier.onPlaced { press.messageCoordinates[0] = it } if"),
             )
         placementOnlyCallbacks.forEach { (site, contract) ->
             val (text, callback) = contract
@@ -443,8 +413,7 @@ class ComposeHotPathCoverageTest {
     }
 
     /** A Settings page draw and route start only peek their scroll-driven capture inputs: scrolls never re-record. */
-    @Test
-    fun settingsPageCaptureInputsArePeekedWithoutObservation() {
+    @Test fun settingsPageCaptureInputsArePeekedWithoutObservation() {
         val page = source("settings/SettingsPageMorph.kt").readText()
         val capture = source("settings/SettingsPageMorphCapture.kt").readText()
         listOf("draw", "begin").forEach { name ->

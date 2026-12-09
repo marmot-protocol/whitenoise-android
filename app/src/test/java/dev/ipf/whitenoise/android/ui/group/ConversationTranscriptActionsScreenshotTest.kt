@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -17,29 +16,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the same paired action leaf mounted by the developer section in real chat details. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h240dp-mdpi")
-class ConversationTranscriptActionsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h240dp-mdpi")
+class ConversationTranscriptActionsScreenshotTest : ShotsComposeTest() {
     /** The history scope is visible before either native export action. */
-    @Test
-    fun availableActionsLightShowScopeAndInvokeBothCallbacks() {
+    @Test fun availableActionsLightShowScopeAndInvokeBothCallbacks() {
         var shares = 0
         var saves = 0
         showActions(onShare = { shares++ }, onSave = { saves++ })
@@ -57,32 +47,25 @@ class ConversationTranscriptActionsScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_transcript_actions_available_light.png")
     }
 
-    /** Saving dark shows progress and disables both actions. */
-    @Test
-    fun savingDarkShowsProgressAndDisablesBothActions() {
+    @Test fun savingDarkShowsProgressAndDisablesBothActions() {
         showActions(dark = true, saveInFlight = true)
         composeRule.onNodeWithTag("chat_info.share_transcript").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onNodeWithTag("chat_info.save_transcript").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_transcript_actions_saving_dark.png")
     }
 
-    /** Pending share disables save until the native share result returns. */
-    @Test
-    fun pendingShareDisablesSaveUntilTheNativeShareResultReturns() {
+    @Test fun pendingShareDisablesSaveUntilTheNativeShareResultReturns() {
         showActions(sharePending = true)
         composeRule.onNodeWithTag("chat_info.share_transcript").assertIsEnabled()
         composeRule.onNodeWithTag("chat_info.save_transcript").assertIsNotEnabled()
     }
 
-    /** Missing account disables both destinations. */
-    @Test
-    fun missingAccountDisablesBothDestinations() {
+    @Test fun missingAccountDisablesBothDestinations() {
         showActions(accountAvailable = false)
         composeRule.onNodeWithTag("chat_info.share_transcript").assertIsNotEnabled()
         composeRule.onNodeWithTag("chat_info.save_transcript").assertIsNotEnabled()
     }
 
-    /** Shows actions. */
     private fun showActions(
         dark: Boolean = false,
         saveInFlight: Boolean = false,

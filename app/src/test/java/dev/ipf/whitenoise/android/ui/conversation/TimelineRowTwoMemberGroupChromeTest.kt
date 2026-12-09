@@ -22,7 +22,6 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
@@ -277,27 +276,20 @@ class TimelineRowTwoMemberGroupChromeTest {
     }
 
     /** Builds the received timeline message rendered by each chrome test. */
-    private fun timelineMessage(): TimelineMessage {
-        val record =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = MESSAGE_ID,
-                direction = "received",
-                groupIdHex = GROUP_ID,
-                sender = SENDER_ID,
-                plaintext = MESSAGE_TEXT,
-                contentTokens = document(MESSAGE_TEXT),
-                kind = 9uL,
-                tags = emptyList(),
-                sourceEpoch = 1uL,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
-            )
-        return TimelineMessage(id = "msg:$MESSAGE_ID", record = record, status = MessageStatus.Received)
-    }
+    private fun timelineMessage() =
+        TimelineMessage(
+            id = "msg:$MESSAGE_ID",
+            record =
+                ConversationCoreRecords.received(
+                    MESSAGE_ID,
+                    MESSAGE_TEXT,
+                    sender = SENDER_ID,
+                    groupIdHex = GROUP_ID,
+                    contentTokens = document(MESSAGE_TEXT),
+                    sourceEpoch = 1uL,
+                ),
+            status = MessageStatus.Received,
+        )
 
     private fun document(text: String) =
         MarkdownDocumentFfi(

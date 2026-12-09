@@ -8,8 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileEditSaveStateTest {
-    @Test
-    fun loadedDraftIsSaveableOnlyWhileNormalizedMetadataDiffers() {
+    @Test fun loadedDraftIsSaveableOnlyWhileNormalizedMetadataDiffers() {
         val state = ProfileEditSaveState()
         val loaded =
             profileEditMetadata(
@@ -20,19 +19,16 @@ class ProfileEditSaveStateTest {
                 nip05 = " alice@example.com ",
                 lud16 = " alice@getalby.com ",
             )
-
         state.beginLoad(ACCOUNT_A)
         assertFalse(state.canSave(ACCOUNT_A, loaded))
         assertTrue(state.completeLoad(ACCOUNT_A, loaded))
         assertFalse(state.canSave(ACCOUNT_A, loaded))
-
         val edited = loaded.copy(about = "Changed")
         assertTrue(state.canSave(ACCOUNT_A, edited))
         assertFalse(state.canSave(ACCOUNT_A, loaded))
     }
 
-    @Test
-    fun submittedMetadataNormalizesEveryPublishedFieldExactlyOnce() {
+    @Test fun submittedMetadataNormalizesEveryPublishedFieldExactlyOnce() {
         val metadata =
             profileEditMetadata(
                 displayName = " Alice ",
@@ -42,7 +38,6 @@ class ProfileEditSaveStateTest {
                 nip05 = " alice@example.com ",
                 lud16 = " alice@getalby.com ",
             )
-
         assertEquals("Alice", metadata.name)
         assertEquals("Alice", metadata.displayName)
         assertNull(metadata.about)
@@ -52,8 +47,7 @@ class ProfileEditSaveStateTest {
         assertEquals("alice@getalby.com", metadata.lud16)
     }
 
-    @Test
-    fun cachedProfileSeedsEveryEditableFieldIncludingImages() {
+    @Test fun cachedProfileSeedsEveryEditableFieldIncludingImages() {
         val draft =
             profileEditDraft(
                 UserProfileMetadataFfi(
@@ -66,7 +60,6 @@ class ProfileEditSaveStateTest {
                     lud16 = "alice@getalby.com",
                 ),
             )
-
         assertEquals("Cached Alice", draft.displayName)
         assertEquals("Cached about", draft.about)
         assertEquals("https://example.com/cached-picture.jpg", draft.picture)
@@ -75,13 +68,10 @@ class ProfileEditSaveStateTest {
         assertEquals("alice@getalby.com", draft.lud16)
     }
 
-    @Test
-    fun asyncRefreshUpdatesUntouchedFieldsButPreservesEveryUserEdit() {
+    @Test fun asyncRefreshUpdatesUntouchedFieldsButPreservesEveryUserEdit() {
         val cached = fullDraft("cached")
         val refreshed = fullDraft("refreshed")
-
         assertEquals(refreshed, cached.mergeUntouchedFields(cached, refreshed))
-
         val edited =
             ProfileEditDraft(
                 displayName = "edited name",
@@ -91,47 +81,38 @@ class ProfileEditSaveStateTest {
                 nip05 = "edited@example.com",
                 lud16 = "edited@getalby.com",
             )
-
         assertEquals(edited, edited.mergeUntouchedFields(cached, refreshed))
     }
 
-    @Test
-    fun onlySuccessfulSaveAdvancesBaselineToSubmittedSnapshot() {
+    @Test fun onlySuccessfulSaveAdvancesBaselineToSubmittedSnapshot() {
         val state = ProfileEditSaveState()
         val loaded = metadata(displayName = "Alice")
         val submitted = metadata(displayName = "Bob")
         state.beginLoad(ACCOUNT_A)
         state.completeLoad(ACCOUNT_A, loaded)
-
         assertFalse(state.completeSave(ACCOUNT_A, submitted, succeeded = false))
         assertTrue(state.canSave(ACCOUNT_A, submitted))
-
         assertTrue(state.completeSave(ACCOUNT_A, submitted, succeeded = true))
         assertFalse(state.canSave(ACCOUNT_A, submitted))
     }
 
-    @Test
-    fun successfulSaveKeepsEditsMadeInFlightDirty() {
+    @Test fun successfulSaveKeepsEditsMadeInFlightDirty() {
         val state = ProfileEditSaveState()
         val loaded = metadata(displayName = "Alice")
         val submitted = metadata(displayName = "Bob")
         val editedWhileSaving = metadata(displayName = "Carol")
         state.beginLoad(ACCOUNT_A)
         state.completeLoad(ACCOUNT_A, loaded)
-
         assertTrue(state.completeSave(ACCOUNT_A, submitted, succeeded = true))
-
         assertTrue(state.canSave(ACCOUNT_A, editedWhileSaving))
     }
 
-    @Test
-    fun staleLoadAndSaveCompletionsCannotClaimNewAccountBaseline() {
+    @Test fun staleLoadAndSaveCompletionsCannotClaimNewAccountBaseline() {
         val state = ProfileEditSaveState()
         val accountAProfile = metadata(displayName = "Alice")
         val accountBProfile = metadata(displayName = "Bob")
         state.beginLoad(ACCOUNT_A)
         state.beginLoad(ACCOUNT_B)
-
         assertFalse(state.completeLoad(ACCOUNT_A, accountAProfile))
         assertFalse(state.profileLoaded)
         assertTrue(state.completeLoad(ACCOUNT_B, accountBProfile))

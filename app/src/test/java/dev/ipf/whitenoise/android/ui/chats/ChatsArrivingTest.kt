@@ -13,30 +13,26 @@ class ChatsArrivingTest {
     private val imported = ChatHistoryImportStateFfi.Imported(HistoryImportSourceFfi("slot", "Mac"), 1uL)
 
     /** Joining chats is reported first, even while some chats' history is still arriving. */
-    @Test
-    fun joiningChatsComesBeforeHistory() {
+    @Test fun joiningChatsComesBeforeHistory() {
         val arriving = chatsArriving(joining, listOf(ChatHistoryImportStateFfi.Receiving(retrying = false)))
         assertEquals(ChatsArriving.Joining(joining), arriving)
     }
 
     /** A link still awaiting MDK's first count says chats are on their way, ahead of history and behind a count. */
-    @Test
-    fun aJustLinkedDeviceSaysChatsAreComing() {
+    @Test fun aJustLinkedDeviceSaysChatsAreComing() {
         val receiving = listOf(ChatHistoryImportStateFfi.Receiving(retrying = false))
         assertEquals(ChatsArriving.Linked, chatsArriving(null, receiving, awaiting = true))
         assertEquals(ChatsArriving.Joining(joining), chatsArriving(joining, receiving, awaiting = true))
     }
 
     /** Once every chat has joined, a chat still receiving its history keeps the notice up. */
-    @Test
-    fun historyStillReceivingKeepsTheNotice() {
+    @Test fun historyStillReceivingKeepsTheNotice() {
         val imports = listOf(imported, ChatHistoryImportStateFfi.Receiving(retrying = false))
         assertEquals(ChatsArriving.History(ChatHistoryTransfer.Receiving), chatsArriving(null, imports))
     }
 
     /** MDK's retry shows only when no other chat is still receiving. */
-    @Test
-    fun aRetryShowsOnlyWhenNothingElseIsReceiving() {
+    @Test fun aRetryShowsOnlyWhenNothingElseIsReceiving() {
         val retrying = ChatHistoryImportStateFfi.Receiving(retrying = true)
         assertEquals(ChatsArriving.History(ChatHistoryTransfer.Retrying), chatsArriving(null, listOf(retrying)))
         assertEquals(
@@ -46,8 +42,7 @@ class ChatsArrivingTest {
     }
 
     /** Settled imports and no link progress leave nothing to say. */
-    @Test
-    fun settledImportsShowNothing() {
+    @Test fun settledImportsShowNothing() {
         assertNull(chatsArriving(null, listOf(imported)))
         assertNull(chatsArriving(null, emptyList()))
     }

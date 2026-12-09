@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleBodyFooterAndRetry
 import dev.ipf.whitenoise.android.ui.markdownInlinesToAnnotatedString
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -61,12 +62,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 
-/**
- * Invariant gate for #3317: an event a card represents has one visible rich representation. Every reference that
- * only repeats it leaves the message prose, the card offers Copy reference with the complete value, and everything
- * else the author wrote stays: prose, meaningful link labels, web links, profile mentions and references past the
- * card cap.
- */
+/** Invariant gate for #3317: an event a card represents has one visible rich representation. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class NostrReferencePresentationCoverageTest {
@@ -253,10 +249,7 @@ class NostrReferencePresentationCoverageTest {
         resolver.close()
     }
 
-    /**
-     * The bubble keys its hide set to its references and hands the cards the same references, and no other surface
-     * hides any. An edited message and a short card list fail no assertion in the behavior test, so this reads them.
-     */
+    /** The bubble keys its hide set to its references and hands cards the same ones; nothing else hides any. */
     @Test
     fun theBubbleKeysItsHideSetAndNoOtherSurfaceHidesReferences() {
         val bubble = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
@@ -356,22 +349,12 @@ class NostrReferencePresentationCoverageTest {
     private fun bubbleRecord(
         plaintext: String,
         tokens: MarkdownDocumentFfi,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = "05".repeat(32),
-        direction = "received",
-        groupIdHex = "02".repeat(16),
+    ) = ConversationCoreRecords.received(
+        "05".repeat(32),
+        plaintext,
         sender = "06".repeat(32),
-        plaintext = plaintext,
+        groupIdHex = "02".repeat(16),
         contentTokens = tokens,
-        kind = 9uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 
     /** Every Kotlin main source file. */

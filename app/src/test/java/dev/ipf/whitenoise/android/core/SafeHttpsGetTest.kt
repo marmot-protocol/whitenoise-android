@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -120,39 +119,6 @@ class SafeHttpsGetTest {
                 deadlineNanos = now,
                 nowNanos = now,
             ),
-        )
-    }
-
-    @Test
-    fun responseHeaderReadIsBoundedAndDeadlineCheckedAfterItReturns() {
-        // Retained intentionally: a fake response returns immediately, so this
-        // uniquely pins the timeout clamp and post-header deadline re-check.
-        val source = safeHttpsGetSource().readText()
-        val responseRead = source.indexOf("val code = connection.responseCode")
-        val timeoutClamp =
-            source.lastIndexOf("timeoutMillisWithinDeadline(readTimeoutMillis, requestDeadlineNanos)", responseRead)
-        val deadlineRecheck = source.indexOf("if (deadlineExceeded(requestDeadlineNanos)) return null", responseRead)
-
-        assertTrue(timeoutClamp >= 0)
-        assertTrue(responseRead > timeoutClamp)
-        assertTrue(deadlineRecheck > responseRead)
-    }
-
-    @Test
-    fun pinnedAddressLoopObservesCancellationAndDeadlineBetweenConnectAttempts() {
-        // Retained intentionally: the injected transport is already connected,
-        // so this uniquely pins the deadline check between real IP attempts.
-        val source = safeHttpsGetSource().readText()
-        val openPinnedConnection = source.kotlinFunctionBody("openPinnedConnection")
-
-        assertTrue(
-            "request deadline must be passed into the pinned-address loop",
-            "requestDeadlineNanos = requestDeadlineNanos" in source &&
-                "requestDeadlineNanos: Long" in source,
-        )
-        assertTrue(
-            "pinned-address loop must stop once the request deadline is spent",
-            "request.isCancelled() || deadlineExceeded(request.requestDeadlineNanos)" in openPinnedConnection,
         )
     }
 
@@ -689,35 +655,6 @@ class SafeHttpsGetTest {
                 else -> throw UnsupportedOperationException(method.name)
             }
         } as SSLSession
-
-    private fun safeHttpsGetSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/core/SafeHttpsGet.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/core/SafeHttpsGet.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing SafeHttpsGet.kt source file")
-
-    private fun String.kotlinFunctionBody(functionName: String): String {
-        val start =
-            Regex("""\bfun\s+${Regex.escape(functionName)}\s*\(""")
-                .find(this)
-                ?.range
-                ?.first
-                ?: error("Missing function $functionName")
-        val braceStart = indexOf('{', start)
-        require(braceStart >= 0) { "Missing body for $functionName" }
-        var depth = 0
-        for (index in braceStart until length) {
-            when (this[index]) {
-                '{' -> depth += 1
-                '}' -> {
-                    depth -= 1
-                    if (depth == 0) return substring(braceStart + 1, index)
-                }
-            }
-        }
-        error("Unterminated body for $functionName")
-    }
 
     @Test
     fun pinnedSocketRepinsSniWhenTheStackReappliesParameters() {

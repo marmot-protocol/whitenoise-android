@@ -28,6 +28,7 @@ import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
@@ -99,22 +100,19 @@ class ForwardMessagePickerInteractionTest {
                 profiles = mutableMapOf(peerId to profile("Person 1")),
                 accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX)),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface {
-                    ForwardMessagePickerContent(
-                        appState = appState,
-                        messageCount = 2,
-                        attachmentCount = 1,
-                        originGroupIdHex = "ff".repeat(32),
-                        sourceAccountRef = ACCOUNT_REF,
-                        onDismiss = {},
-                        onForward = { _, _ -> true },
-                    )
-                }
+        composeRule.setThemed(darkTheme = true) {
+            Surface {
+                ForwardMessagePickerContent(
+                    appState = appState,
+                    messageCount = 2,
+                    attachmentCount = 1,
+                    originGroupIdHex = "ff".repeat(32),
+                    sourceAccountRef = ACCOUNT_REF,
+                    onDismiss = {},
+                    onForward = { _, _ -> true },
+                )
             }
         }
-
         val row = composeRule.onNodeWithText("Person 1")
         repeat(10) { tap ->
             row.performClick()
@@ -128,23 +126,20 @@ class ForwardMessagePickerInteractionTest {
         row.assertIsSelected()
     }
 
-    /** The bar's Close leaves the picker even while search is open; only system Back closes the search first. */
     @Test
     fun barCloseDismissesThePickerEvenWithSearchOpen() {
         val state = appStateWithDirectChats("20".repeat(32) to "40".repeat(32))
         var dismissed = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ForwardMessagePickerContent(
-                    appState = state,
-                    messageCount = 1,
-                    attachmentCount = 0,
-                    originGroupIdHex = "ff".repeat(32),
-                    sourceAccountRef = ACCOUNT_REF,
-                    onDismiss = { dismissed++ },
-                    onForward = { _, _ -> true },
-                )
-            }
+        composeRule.setThemed {
+            ForwardMessagePickerContent(
+                appState = state,
+                messageCount = 1,
+                attachmentCount = 0,
+                originGroupIdHex = "ff".repeat(32),
+                sourceAccountRef = ACCOUNT_REF,
+                onDismiss = { dismissed++ },
+                onForward = { _, _ -> true },
+            )
         }
         composeRule.onNodeWithContentDescription("Search chats").performClick()
         composeRule.onNodeWithTag("forward.searchField").assertExists()
@@ -209,15 +204,13 @@ class ForwardMessagePickerInteractionTest {
     fun scopedBulkSelectionIsDisabledUntilCompleteAndPreservesOutsideSelections() {
         val selected = androidx.compose.runtime.mutableStateOf(listOf("outside"))
         val complete = androidx.compose.runtime.mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ForwardVisibleSelectionAction(
-                    selected = selected.value,
-                    visibleIds = listOf("a", "b"),
-                    complete = complete.value,
-                    onSelectionChange = { selected.value = it },
-                )
-            }
+        composeRule.setThemed {
+            ForwardVisibleSelectionAction(
+                selected = selected.value,
+                visibleIds = listOf("a", "b"),
+                complete = complete.value,
+                onSelectionChange = { selected.value = it },
+            )
         }
         composeRule.onNodeWithTag("forward.selectAll").assertIsNotEnabled()
         composeRule.runOnIdle { complete.value = true }
@@ -229,16 +222,8 @@ class ForwardMessagePickerInteractionTest {
 
     @Test
     fun pinnedBoundaryUsesTheFilteredListAndDisappearsForANonblankQuery() {
-        val state =
-            emptyAppState(
-                profiles =
-                    mutableMapOf(
-                        PEER_A to profile("Person A"),
-                        PEER_B to profile("Person B"),
-                    ),
-            )
-        val controller =
-            ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
+        val state = emptyAppState(profiles = mutableMapOf(PEER_A to profile("Person A"), PEER_B to profile("Person B")))
+        val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
         controller.applyLocalDirectChat(GROUP_A, ACCOUNT_HEX, PEER_A)
         controller.applyLocalDirectChat(GROUP_B, ACCOUNT_HEX, PEER_B)
         controller.applyChatListRow(
@@ -246,18 +231,16 @@ class ForwardMessagePickerInteractionTest {
                 .copy(pinned = true),
         )
         state.attachChatsController(controller)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ForwardMessagePickerContent(
-                    appState = state,
-                    messageCount = 1,
-                    attachmentCount = 0,
-                    originGroupIdHex = "ff".repeat(32),
-                    sourceAccountRef = ACCOUNT_REF,
-                    onDismiss = {},
-                    onForward = { _, _ -> true },
-                )
-            }
+        composeRule.setThemed {
+            ForwardMessagePickerContent(
+                appState = state,
+                messageCount = 1,
+                attachmentCount = 0,
+                originGroupIdHex = "ff".repeat(32),
+                sourceAccountRef = ACCOUNT_REF,
+                onDismiss = {},
+                onForward = { _, _ -> true },
+            )
         }
         composeRule.onNodeWithTag("chat-list-pinned-boundary-divider").assertExists()
         composeRule.onNodeWithContentDescription("Search chats").performClick()

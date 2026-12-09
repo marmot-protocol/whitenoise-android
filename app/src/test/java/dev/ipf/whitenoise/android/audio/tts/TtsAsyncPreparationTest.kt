@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import android.speech.tts.TextToSpeech
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
@@ -261,7 +262,7 @@ class TtsAsyncPreparationTest {
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
             runCurrent()
-            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            hold.started.awaitSignal()
             assertNotSame("language change on the caller", caller, harness.engine.languageThreads.last())
             val stopper = Executors.newSingleThreadExecutor()
             try {
@@ -288,7 +289,7 @@ class TtsAsyncPreparationTest {
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
             runCurrent()
-            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            hold.started.awaitSignal()
             assertEquals(1, harness.noisyRoutes.listeners)
             harness.noisyRoutes.disconnect()
             assertEquals(harness.focus.acquires, harness.focus.releases)
@@ -309,7 +310,7 @@ class TtsAsyncPreparationTest {
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
             runCurrent()
-            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            hold.started.awaitSignal()
             harness.controller.stop()
             hold.release.countDown()
 
@@ -334,7 +335,7 @@ class TtsAsyncPreparationTest {
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
             runCurrent()
-            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            hold.started.awaitSignal()
             assertTrue("a placeholder keeps Stop available", harness.controller.state.value is TtsState.Preparing)
             val calls = harness.engine.calls.drop(callsBefore)
             assertTrue("the start stopped the playing message", "stop" in calls)
@@ -360,7 +361,7 @@ class TtsAsyncPreparationTest {
             val hold = harness.engine.holdNextSilenceWait()
             val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
             runCurrent()
-            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            hold.started.awaitSignal()
 
             start.cancel()
             hold.release.countDown()

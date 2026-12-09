@@ -30,7 +30,6 @@ internal fun ComposeContentTestRule.submitMediaViewerDialogFrame() {
     waitForIdle()
 }
 
-/** Mirrors the renderer taking this frame's commit callbacks in a native dialog test. */
 @Suppress("UNCHECKED_CAST")
 private fun captureDialogCommits(observer: ViewTreeObserver): List<Runnable> {
     val method = ViewTreeObserver::class.java.getDeclaredMethod("captureFrameCommitCallbacks")

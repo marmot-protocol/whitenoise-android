@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
@@ -22,19 +24,21 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 private typealias SweepOverride = PerformDisappearingMessageSweep
-private typealias AccountOverride = HasRetentionSweepAccount
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class DisappearingMessageSweepWorkerTest {
     private lateinit var application: WhiteNoiseApplication
     private lateinit var appContext: Context
@@ -49,7 +53,7 @@ class DisappearingMessageSweepWorkerTest {
             Configuration
                 .Builder()
                 .setExecutor(SynchronousExecutor())
-                .setWorkerFactory(sweepWorkerFactory(sweepOverride = {}, accountOverride = { false }))
+                .setWorkerFactory(sweepWorkerFactory(sweepOverride = {}, inventory = { emptyList() }))
                 .build(),
         )
     }
@@ -59,7 +63,6 @@ class DisappearingMessageSweepWorkerTest {
      * inventory keeps persisted work, a background unlink cancels it, a failed read keeps it cancelled, and sign-in
      * re-arms it.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun backgroundUnlinkCancelsPersistedWorkAndSignInRearmsIt() =
         runTest {
@@ -74,50 +77,55 @@ class DisappearingMessageSweepWorkerTest {
             val previous = activeWork().single()
             val state = unreadInventoryAppState()
             backgroundScope.launch {
-                DisappearingMessageSweepWorker.observeAccountInventory(
-                    appContext,
-                    state.authoritativeAccounts,
-                )
+                DisappearingMessageSweepWorker.observeAccountInventory(appContext, state.authoritativeAccounts)
             }
             runCurrent()
             assertEquals(previous.id, activeWork().single().id)
-
             // MarmotKit persists signed-out and unlinked together before publishing the inventory.
             val unlinked = account(signedOut = true).copy(unlinked = true)
             state.publishRefreshedAccountList(kotlin.Result.success(listOf(unlinked)))
             runCurrent()
             assertEquals(emptyList<WorkInfo>(), activeWork())
             assertEquals(WorkInfo.State.CANCELLED, manager.getWorkInfoById(previous.id).get()?.state)
-
             state.publishRefreshedAccountList(kotlin.Result.failure(IllegalStateException("account read unavailable")))
             runCurrent()
             assertEquals(emptyList<WorkInfo>(), activeWork())
-
             state.publishRefreshedAccountList(kotlin.Result.success(listOf(account())))
             runCurrent()
             assertNotEquals(previous.id, activeWork().single().id)
         }
 
+    /** Applies low-battery deferral to the persisted job while keeping its scheduled identity. */
+    @Test
+    fun existingSweepGetsTheBatteryConstraint() {
+        val manager = WorkManager.getInstance(appContext)
+        val previous = PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(1, TimeUnit.HOURS).build()
+        manager
+            .enqueueUniquePeriodicWork("disappearing_message_sweep", ExistingPeriodicWorkPolicy.KEEP, previous)
+            .result
+            .get()
+
+        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
+
+        val updated = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
+        assertEquals(previous.id, updated.id)
+        assertTrue(updated.constraints.requiresBatteryNotLow())
+    }
+
     /** A failed read after a signed-in inventory is unknown, so it must not cancel the armed job. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedAccountReadKeepsTheArmedJob() =
         runTest {
             val manager = WorkManager.getInstance(appContext)
             val state = unreadInventoryAppState()
             backgroundScope.launch {
-                DisappearingMessageSweepWorker.observeAccountInventory(
-                    appContext,
-                    state.authoritativeAccounts,
-                )
+                DisappearingMessageSweepWorker.observeAccountInventory(appContext, state.authoritativeAccounts)
             }
             state.publishRefreshedAccountList(kotlin.Result.success(listOf(account())))
             runCurrent()
             val armed = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
-
             state.publishRefreshedAccountList(kotlin.Result.failure(IllegalStateException("account read unavailable")))
             runCurrent()
-
             val current = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
             assertEquals(armed.id, current.id)
             assertEquals(WorkInfo.State.ENQUEUED, current.state)
@@ -128,7 +136,6 @@ class DisappearingMessageSweepWorkerTest {
     fun doWorkSucceedsWhenSweepCompletes() =
         runTest {
             val worker = buildWorkerWithSweepOverride(sweepOverride = { })
-
             assertEquals(Result.success(), worker.doWork())
         }
 
@@ -137,12 +144,7 @@ class DisappearingMessageSweepWorkerTest {
     fun emptyColdProcessSkipsRuntimeAndSweep() =
         runTest {
             var sweepCalls = 0
-            val worker =
-                buildWorkerWithSweepOverride(
-                    sweepOverride = { sweepCalls++ },
-                    accountOverride = { hasSignedInAccount(emptyList()) },
-                )
-
+            val worker = buildWorkerWithSweepOverride({ sweepCalls++ }, { emptyList() })
             assertNull(application.initializedAppState())
             assertEquals(Result.success(), worker.doWork())
             assertEquals(0, sweepCalls)
@@ -157,16 +159,10 @@ class DisappearingMessageSweepWorkerTest {
             val worker =
                 buildWorkerWithSweepOverride(
                     sweepOverride = { sweepCalls++ },
-                    accountOverride = {
-                        hasSignedInAccount(
-                            listOf(
-                                account(signedOut = true),
-                                account(label = "read-only", localSigning = false),
-                            ),
-                        )
+                    inventory = {
+                        listOf(account(signedOut = true), account(label = "read-only", localSigning = false))
                     },
                 )
-
             assertEquals(Result.success(), worker.doWork())
             assertEquals(0, sweepCalls)
         }
@@ -182,13 +178,12 @@ class DisappearingMessageSweepWorkerTest {
                         assertEquals(listOf("inventory"), calls)
                         calls += "sweep"
                     },
-                    accountOverride = {
+                    inventory = {
                         assertNull(application.initializedAppState())
                         calls += "inventory"
-                        hasSignedInAccount(listOf(account(localSigning = false, externalSigning = true)))
+                        listOf(account(localSigning = false, externalSigning = true))
                     },
                 )
-
             assertNull(application.initializedAppState())
             assertEquals(Result.success(), worker.doWork())
             assertEquals(listOf("inventory", "sweep"), calls)
@@ -200,11 +195,7 @@ class DisappearingMessageSweepWorkerTest {
         runTest {
             var sweepCalls = 0
             val worker =
-                buildWorkerWithSweepOverride(
-                    sweepOverride = { sweepCalls++ },
-                    accountOverride = { throw IOException("account store unavailable") },
-                )
-
+                buildWorkerWithSweepOverride({ sweepCalls++ }, { throw IOException("account store unavailable") })
             assertEquals(Result.retry(), worker.doWork())
             assertEquals(0, sweepCalls)
         }
@@ -219,7 +210,6 @@ class DisappearingMessageSweepWorkerTest {
                         throw IOException("offline")
                     },
                 )
-
             assertEquals(Result.retry(), worker.doWork())
         }
 
@@ -233,7 +223,6 @@ class DisappearingMessageSweepWorkerTest {
                         throw CancellationException("cancelled")
                     },
                 )
-
             try {
                 worker.doWork()
                 error("expected cancellation")
@@ -251,7 +240,6 @@ class DisappearingMessageSweepWorkerTest {
                 TestListenableWorkerBuilder
                     .from<DisappearingMessageSweepWorker>(wrapped, DisappearingMessageSweepWorker::class.java)
                     .build()
-
             assertEquals(Result.success(), worker.doWork())
         }
 
@@ -272,30 +260,29 @@ class DisappearingMessageSweepWorkerTest {
         externalSigning: Boolean = false,
         signedOut: Boolean = false,
     ): AccountSummaryFfi =
-        AccountSummaryFfi(
+        StateRecords.accountSummary(
             label = label,
             accountIdHex = "hex-$label",
             localSigning = localSigning,
             externalSigning = externalSigning,
             signedOut = signedOut,
             running = !signedOut,
-            unlinked = false,
         )
 
     /** Injects account and sweep seams while preserving the worker's real WorkManager entry point. */
     private fun buildWorkerWithSweepOverride(
         sweepOverride: SweepOverride,
-        accountOverride: AccountOverride = { true },
+        inventory: () -> List<AccountSummaryFfi> = { listOf(account()) },
     ): DisappearingMessageSweepWorker =
         TestListenableWorkerBuilder
             .from<DisappearingMessageSweepWorker>(appContext, DisappearingMessageSweepWorker::class.java)
-            .setWorkerFactory(sweepWorkerFactory(sweepOverride, accountOverride))
+            .setWorkerFactory(sweepWorkerFactory(sweepOverride, inventory))
             .build()
 
     /** Restricts test overrides to this worker so other WorkManager workers keep their factory. */
     private fun sweepWorkerFactory(
         sweepOverride: SweepOverride,
-        accountOverride: AccountOverride,
+        inventory: () -> List<AccountSummaryFfi>,
     ): WorkerFactory =
         object : WorkerFactory() {
             /** Builds only the requested sweep worker with its injected preflight and sweep seams. */
@@ -305,7 +292,11 @@ class DisappearingMessageSweepWorkerTest {
                 workerParameters: WorkerParameters,
             ): ListenableWorker? {
                 if (workerClassName != DisappearingMessageSweepWorker::class.java.name) return null
-                return DisappearingMessageSweepWorker(appContext, workerParameters, sweepOverride, accountOverride)
+                val runtime =
+                    BackgroundAccountWorkerRuntime(existingRuntime = { null }, openRuntime = {
+                        borrowedRuntimeFixture(inventory)
+                    })
+                return DisappearingMessageSweepWorker(appContext, workerParameters, sweepOverride, runtime)
             }
         }
 

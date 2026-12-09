@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -36,6 +35,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,30 +46,19 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class VoiceRecordingLimitScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class VoiceRecordingLimitScreenshotTest : ShotsComposeTest() {
     /** Captures the ordinary held-recording pill and checks that its entire bright outline survives. */
-    @Test
-    fun heldAmoledOutline() = runTest { verifyHeldOutline(largeRtl = false) }
+    @Test fun heldAmoledOutline() = runTest { verifyHeldOutline(largeRtl = false) }
 
     /** Exercises the held-recording outline with narrow RTL layout and enlarged text. */
-    @Test
-    fun heldNarrowLargeAmoledRtlOutline() = runTest { verifyHeldOutline(largeRtl = true) }
+    @Test fun heldNarrowLargeAmoledRtlOutline() = runTest { verifyHeldOutline(largeRtl = true) }
 
     /** Keeps the pointer hold active through recording-strip recomposition before finalizing its take. */
     private fun TestScope.verifyHeldOutline(largeRtl: Boolean) {
@@ -107,7 +96,6 @@ class VoiceRecordingLimitScreenshotTest {
         // Sample the enclosing pill, not the separate rounded recording strip.
         // A one-pixel curved stroke is antialiased (243/255 at the side midpoint).
 
-        /** Recognizes the bright composer stroke in antialiased edge samples. */
         fun Color.isOutline() = red > 0.9f && green > 0.9f && blue > 0.9f
         assertTrue(
             "Top outline must remain visible",
@@ -128,8 +116,7 @@ class VoiceRecordingLimitScreenshotTest {
     }
 
     /** Captures the thirty-second warning in light mode and verifies explicit Stop offers one take. */
-    @Test
-    fun countdownLight() =
+    @Test fun countdownLight() =
         runTest {
             withRecording {
                 render(controller)
@@ -155,8 +142,7 @@ class VoiceRecordingLimitScreenshotTest {
         }
 
     /** Captures the ten-second warning in narrow RTL AMOLED and verifies Cancel offers no take. */
-    @Test
-    fun countdownNarrowLargeAmoledRtl() =
+    @Test fun countdownNarrowLargeAmoledRtl() =
         runTest {
             withRecording {
                 render(controller, dark = true, largeRtl = true)
@@ -182,8 +168,7 @@ class VoiceRecordingLimitScreenshotTest {
         }
 
     /** Pause releases screen-wake ownership and delivers one take without the ordinary stop tail. */
-    @Test
-    fun foregroundRecordingKeepsScreenOnAndPausePreservesReviewWithoutATail() =
+    @Test fun foregroundRecordingKeepsScreenOnAndPausePreservesReviewWithoutATail() =
         runTest {
             withRecording {
                 val owner =
@@ -192,7 +177,8 @@ class VoiceRecordingLimitScreenshotTest {
                         override val lifecycle: Lifecycle get() = registry
                     }
                 lateinit var view: View
-                composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+                // Set on the test thread: before setContent, Compose idling would wait out its root timeout.
+                owner.registry.currentState = Lifecycle.State.RESUMED
                 composeRule.setContent {
                     CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                         val currentView = LocalView.current
@@ -236,7 +222,6 @@ class VoiceRecordingLimitScreenshotTest {
             .assertIsDisplayed()
     }
 
-    /** Renders the recording composer under the requested theme, text scale and layout direction. */
     private fun render(
         controller: VoiceRecordingController,
         dark: Boolean = false,

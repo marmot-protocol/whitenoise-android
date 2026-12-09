@@ -15,8 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -27,13 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Where the real screen puts the update row, driven by the update state it actually reads.
- *
- * `settingsHomeState` is pure and covered by [SettingsHomeStateTest], and the screenshots render a
- * fixture that supplies the placement itself. Neither reaches the call site, so a wiring that asked
- * the wrong question — a dismissal flag, say, rather than availability — would pass both.
- */
+/** Where the real screen puts the update row, driven by the update state it actually reads. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class SettingsUpdatePlacementTest {
@@ -56,8 +51,7 @@ class SettingsUpdatePlacementTest {
     }
 
     /** With a newer release recorded, the row leads: it sits above the preferences group. */
-    @Test
-    fun anAvailableUpdateLeadsTheRealSettingsScreen() {
+    @Test fun anAvailableUpdateLeadsTheRealSettingsScreen() {
         assumeTrue("a store-managed build shows no update section at all", BuildConfig.SELF_UPDATE_ENABLED)
         storeLatestVersion("2999.1.1")
         mountSettings()
@@ -74,36 +68,27 @@ class SettingsUpdatePlacementTest {
      * the preferences group out of the semantics tree — the comparison would be between one node and one
      * that no longer exists.
      */
-    @Test
-    fun withNothingNewerTheRowLeavesTheFirstScreenful() {
+    @Test fun withNothingNewerTheRowLeavesTheFirstScreenful() {
         assumeTrue("a store-managed build shows no update section at all", BuildConfig.SELF_UPDATE_ENABLED)
         mountSettings()
         composeRule.onNodeWithTag("settings.section.AppPreferences").assertExists()
         val account = composeRule.onNodeWithTag("settings.section.AppPreferences").fetchSemanticsNode().boundsInRoot
         val lower = composeRule.onNodeWithTag("settings.app_updates").fetchSemanticsNode().boundsInRoot
         assertTrue("the row must sit below the preferences group: $lower vs $account", lower.top > account.top)
-
-        composeRule
-            .onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("settings.app_updates"))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings.app_updates"))
         composeRule.onNodeWithTag("settings.app_updates").assertExists()
     }
 
     /** A store-managed build owns its own updates, so neither placement is drawn at all. */
-    @Test
-    fun aStoreManagedBuildDrawsNoUpdateSection() {
+    @Test fun aStoreManagedBuildDrawsNoUpdateSection() {
         assumeTrue("this case is about builds that do not self-update", !BuildConfig.SELF_UPDATE_ENABLED)
         storeLatestVersion("2999.1.1")
         mountSettings()
         composeRule.onNodeWithTag("settings.app_updates").assertDoesNotExist()
     }
 
-    /**
-     * A dismissed update still leads. Dismissal belongs to the banner — it decides whether to interrupt
-     * — and Settings is the place a reader goes to find what the banner stopped mentioning.
-     */
-    @Test
-    fun aDismissedUpdateStillLeadsTheScreen() {
+    /** A dismissed update still leads. */
+    @Test fun aDismissedUpdateStillLeadsTheScreen() {
         assumeTrue("a store-managed build shows no update section at all", BuildConfig.SELF_UPDATE_ENABLED)
         storeLatestVersion("2999.1.1")
         updatePreferences().edit().putString("dismissed_version", "2999.1.1").commit()
@@ -113,12 +98,8 @@ class SettingsUpdatePlacementTest {
         assertTrue("a dismissed update must still be offered here: $update vs $account", update.top < account.top)
     }
 
-    /**
-     * A failed check is not an update. It keeps the lower placement and stays tappable there, rather
-     * than promoting an error into the space reserved for something a reader can install.
-     */
-    @Test
-    fun aFailedCheckDoesNotPromoteTheRow() {
+    /** A failed check is not an update. */
+    @Test fun aFailedCheckDoesNotPromoteTheRow() {
         assumeTrue("a store-managed build shows no update section at all", BuildConfig.SELF_UPDATE_ENABLED)
         updatePreferences()
             .edit()
@@ -139,31 +120,27 @@ class SettingsUpdatePlacementTest {
     private fun updatePreferences() = context.getSharedPreferences("darkmatter_app_updates", Context.MODE_PRIVATE)
 
     private fun mountSettings() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                var stack by remember { mutableStateOf(settingsChain(null)) }
-                var homeViewport by remember { mutableStateOf(SettingsHomeViewport.Top) }
-                SettingsScreen(
-                    appState = appState(),
-                    onBackToChats = {},
-                    onOpenDiagnostics = {},
-                    onOpenSupportChat = {},
-                    stack = stack,
-                    onStackChange = { stack = it },
-                    homeViewport = homeViewport,
-                    onHomeViewportChange = { homeViewport = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            var stack by remember { mutableStateOf(settingsChain(null)) }
+            var homeViewport by remember { mutableStateOf(SettingsHomeViewport.Top) }
+            SettingsScreen(
+                appState = appState(),
+                onBackToChats = {},
+                onOpenDiagnostics = {},
+                onOpenSupportChat = {},
+                stack = stack,
+                onStackChange = { stack = it },
+                homeViewport = homeViewport,
+                onHomeViewportChange = { homeViewport = it },
+            )
         }
         composeRule.waitForIdle()
     }
 
     private fun appState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
+        UiOtherFixtures.appState(
+            context,
+            "no-such-account",
             draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "no-such-account",
         )
 }

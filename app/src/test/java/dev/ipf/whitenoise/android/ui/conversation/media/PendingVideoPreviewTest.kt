@@ -22,7 +22,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,11 +60,9 @@ class PendingVideoPreviewTest {
         assertFalse(document().isPendingVideo)
     }
 
-    /** A sending video keeps a video bubble with its status overlay, never a file pill. */
     @Test
     fun pendingSingleVideoKeepsAVideoBubbleWithItsStatus() {
         render(listOf(video()))
-
         composeRule.onNodeWithTag(PENDING_VIDEO_FALLBACK_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.media_uploading)).assertExists()
         composeRule.onNodeWithText(VIDEO_NAME).assertExists()
@@ -72,51 +70,37 @@ class PendingVideoPreviewTest {
         composeRule.onNodeWithText(context.getString(R.string.media_upload_failed)).assertDoesNotExist()
     }
 
-    /** A failed video offers retry over the same video treatment rather than collapsing to a pill. */
     @Test
     fun failedSingleVideoOffersRetryOverTheVideoTreatment() {
         var retried = 0
         render(listOf(video()), failed = true, onRetry = { retried++ })
-
         composeRule.onNodeWithTag(PENDING_VIDEO_FALLBACK_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.media_upload_failed)).assertExists()
         composeRule.onNodeWithContentDescription(context.getString(R.string.retry)).performClick()
         assertEquals(1, retried)
     }
 
-    /** A video-only album gives every tile the video badge, in album geometry. */
     @Test
     fun videoOnlyAlbumBadgesEveryTile() {
         render(listOf(video("one.mp4"), video("two.mp4"), video("three.mp4")))
-
         composeRule.onAllNodesWithTag(PENDING_VIDEO_BADGE_TAG, useUnmergedTree = true).assertCountEquals(3)
     }
 
-    /** A mixed album badges only its videos, and keeps every visual tile in one bubble. */
     @Test
     fun mixedImageAndVideoAlbumBadgesOnlyItsVideos() {
         render(listOf(image("photo.jpg"), video("clip.mp4")))
-
         composeRule.onAllNodesWithTag(PENDING_VIDEO_BADGE_TAG, useUnmergedTree = true).assertCountEquals(1)
     }
 
-    /**
-     * The overflow chip still reads "+N" on the last visible tile when that tile is a video whose
-     * poster hasn't decoded (or never will) -- a video must not permanently hide the count the way
-     * [PendingVideoFallback] alone would if it kept rendering underneath it.
-     */
     @Test
     fun overflowChipStillShowsOnAnUndecodedVideoTile() {
         render((1..6).map { video("clip-$it.mp4") })
-
         composeRule.onNodeWithText("+1").assertExists()
     }
 
-    /** A document sent beside visual media stays a file pill under the visual bubble. */
     @Test
     fun documentsBesideVisualMediaStayFilePills() {
         render(listOf(video(), document()))
-
         composeRule.onNodeWithTag(PENDING_VIDEO_FALLBACK_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText(DOCUMENT_NAME).assertExists()
     }
@@ -125,7 +109,6 @@ class PendingVideoPreviewTest {
     @Test
     fun documentOnlySendKeepsItsFilePillAlone() {
         render(listOf(document()))
-
         composeRule.onNodeWithText(DOCUMENT_NAME).assertExists()
         composeRule.onNodeWithTag(PENDING_VIDEO_FALLBACK_TAG, useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag(PENDING_VIDEO_BADGE_TAG, useUnmergedTree = true).assertDoesNotExist()
@@ -139,42 +122,32 @@ class PendingVideoPreviewTest {
         assertNull(pendingVideoPosterFrame(byteArrayOf(1, 2, 3, 4), extractPoster = true).bitmap)
     }
 
-    /** One frame pinning the staged-composer card and the optimistic bubble side by side. */
     @Test
     fun stagedCompositionAndOptimisticBubbleShareTheirVideoTreatment() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxWidth().testTag(TRANSITION_TAG)) {
-                        ComposerAttachmentShelfCard(
-                            label = VIDEO_NAME,
-                            kind = ComposerAttachmentCardKind.Visual,
-                            video = true,
-                            bitmap = null,
-                            onPreview = {},
-                            onRemove = {},
-                        )
-                        MediaPendingPlaceholder(
-                            pendingAttachments = listOf(video()),
-                            failed = false,
-                            showStatus = true,
-                        )
-                    }
+        composeRule.setThemed(darkTheme = false) {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxWidth().testTag(TRANSITION_TAG)) {
+                    ComposerAttachmentShelfCard(
+                        label = VIDEO_NAME,
+                        kind = ComposerAttachmentCardKind.Visual,
+                        video = true,
+                        bitmap = null,
+                        onPreview = {},
+                        onRemove = {},
+                    )
+                    MediaPendingPlaceholder(pendingAttachments = listOf(video()), failed = false, showStatus = true)
                 }
             }
         }
         composeRule.waitForIdle()
-
         composeRule
             .onNodeWithTag(TRANSITION_TAG)
             .captureRoboImage("src/test/snapshots/conversation_pending_video_transition_light.png")
     }
 
-    /** A long video name ends in an ellipsis on its one line instead of being cut mid-letter. */
     @Test
     fun longPendingVideoNameEndsInAnEllipsis() {
         render(listOf(video(LONG_VIDEO_NAME)))
-
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule
             .onNodeWithText(LONG_VIDEO_NAME, useUnmergedTree = true)
@@ -191,16 +164,14 @@ class PendingVideoPreviewTest {
         failed: Boolean = false,
         onRetry: (() -> Unit)? = null,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaPendingPlaceholder(
-                    pendingAttachments = attachments,
-                    failed = failed,
-                    onRetry = onRetry,
-                    showStatus = true,
-                    status = if (failed) MessageStatus.Failed else MessageStatus.Pending,
-                )
-            }
+        composeRule.setThemed {
+            MediaPendingPlaceholder(
+                pendingAttachments = attachments,
+                failed = failed,
+                onRetry = onRetry,
+                showStatus = true,
+                status = if (failed) MessageStatus.Failed else MessageStatus.Pending,
+            )
         }
         composeRule.waitForIdle()
     }

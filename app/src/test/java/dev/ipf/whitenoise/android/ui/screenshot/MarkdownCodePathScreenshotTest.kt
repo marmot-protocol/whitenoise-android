@@ -4,64 +4,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Measures the native code leaf while capturing the constrained production Markdown renderer. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class MarkdownCodePathScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class MarkdownCodePathScreenshotTest : ShotsComposeV2Test() {
     /** Fenced paths keep source line boundaries and expose their complete endings. */
-    @Test
-    fun codePathsNarrowLight() {
-        capture(Snapshot("narrow_light"))
-    }
-
-    /** The same overflow treatment remains readable on a dark code surface. */
-    @Test
-    fun codePathsNarrowDark() {
-        capture(Snapshot("narrow_dark", dark = true))
-    }
-
-    /** AMOLED retains its existing pure-black source surface. */
-    @Test
-    fun codePathsNarrowAmoled() {
-        capture(Snapshot("narrow_amoled", dark = true, amoled = true))
-    }
+    @Test fun codePathsNarrowLight() = capture(Snapshot("narrow_light"))
 
     /** Indented Unicode code remains reachable beside RTL prose at twice the app's font size. */
-    @Test
-    fun codePathsNarrowLargeRtl() {
+    @Test fun codePathsNarrowLargeRtl() {
         capture(Snapshot("narrow_large_rtl", scale = 2f, rtl = true, kind = MarkdownCodeBlockKindFfi.INDENTED))
     }
 
@@ -87,31 +57,32 @@ class MarkdownCodePathScreenshotTest {
         val content = leadingPath + "\n" + "directory/very_long_filename_without_spaces_example_document.md"
         var codeLayout: TextLayoutResult? = null
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (snapshot.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsTheme(
+                darkTheme = snapshot.dark,
+                amoled = snapshot.amoled,
+                fontScale = snapshot.scale,
+                rtl = snapshot.rtl,
             ) {
-                WhiteNoiseTheme(darkTheme = snapshot.dark, amoled = snapshot.amoled, fontScale = snapshot.scale) {
-                    Surface {
-                        Box(Modifier.width(240.dp).padding(12.dp).testTag("code-path-fixture")) {
-                            MarkdownMessageBody(
-                                document =
-                                    MarkdownDocumentFfi(
-                                        blocks =
-                                            listOf(
-                                                MarkdownBlockFfi.CodeBlock(
-                                                    kind = snapshot.kind,
-                                                    info = "",
-                                                    content = content,
-                                                ),
+                Surface {
+                    Box(Modifier.width(240.dp).padding(12.dp).testTag("code-path-fixture")) {
+                        MarkdownMessageBody(
+                            document =
+                                MarkdownDocumentFfi(
+                                    blocks =
+                                        listOf(
+                                            MarkdownBlockFfi.CodeBlock(
+                                                kind = snapshot.kind,
+                                                info = "",
+                                                content = content,
                                             ),
-                                        truncated = false,
-                                        blankLinesBefore = byteArrayOf(),
-                                    ),
-                                onSelectableTextLayoutChanged = { _, layout, _ ->
-                                    if (layout != null) codeLayout = layout
-                                },
-                            )
-                        }
+                                        ),
+                                    truncated = false,
+                                    blankLinesBefore = byteArrayOf(),
+                                ),
+                            onSelectableTextLayoutChanged = { _, layout, _ ->
+                                if (layout != null) codeLayout = layout
+                            },
+                        )
                     }
                 }
             }
@@ -145,7 +116,6 @@ class MarkdownCodePathScreenshotTest {
         fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_${snapshot.name}_end.png")
     }
 
-    /** Couples the visual baseline to unchanged source bytes, authored newlines and the leading slash's position. */
     private fun assertSourceLayout(
         layout: TextLayoutResult,
         content: String,

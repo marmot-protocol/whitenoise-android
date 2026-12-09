@@ -10,8 +10,8 @@ import dev.ipf.whitenoise.android.ui.chats.abandonmentDepartureCallbacks
 import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -55,10 +55,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertGlobalNotice(fixture, R.string.toast_chat_deleted_local)
         }
 
-    /**
-     * A second confirm that arrives while the first forget is still running, such as a double tap, submits nothing:
-     * the conversation's one mutation slot answers it false, so MDK forgets the reviewed chat exactly once.
-     */
+    /** A double-tap confirm during a running forget submits nothing, so MDK forgets the chat once. */
     @Test
     fun duplicateConfirmsWhileTheForgetRunsSubmitItOnce() =
         runLocalGroupDeleteTest(controllers) {
@@ -120,64 +117,47 @@ class LocalGroupDeleteAbandonmentTest {
             assertEquals(AppText.Resource(R.string.toast_chat_deleted_local), fixture.state.transientNotice?.title)
         }
 
-    /**
-     * A failed forget restores the row with abandonment wording, and the notice's own Retry forgets exactly once
-     * and confirms the abandonment, never a local delete.
-     */
+    /** A failed forget restores the row; its notice's Retry forgets once and confirms abandonment. */
     @Test
     fun chatListAbandonmentFailureRestoresTheRowAndItsRetryForgetsOnceInAbandonmentWording() =
-        runTest {
-            // The notice's Retry launches on the app's mutation scope, which the test dispatcher then drives.
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("forgetGroupLocal")
-                assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = true))
-                testScheduler.advanceTimeBy(ROW_PROJECTION_SETTLE_MS)
-                testScheduler.runCurrent()
-                flushLocalDeleteChatRows()
-                assertTrue("a failed forget restores the row", fixture.controller.items.any { it.id == GROUP })
-                val failure = requireNotNull(fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_delete_chat), failure.title)
-                assertEquals(AppText.Resource(R.string.local_delete_retry_detail), failure.detail)
-                fixture.failureMethod.set(null)
-                val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
-                retry(fixture, failure)
-                assertEquals(forgetsBefore + 1, fixture.calls.count { it == "forgetGroupLocal" })
-                assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
-                assertEquals(null, fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_chat_deleted_local), fixture.state.transientNotice?.title)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("forgetGroupLocal")
+            assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = true))
+            testScheduler.advanceTimeBy(ROW_PROJECTION_SETTLE_MS)
+            testScheduler.runCurrent()
+            flushLocalDeleteChatRows()
+            assertTrue("a failed forget restores the row", fixture.controller.items.any { it.id == GROUP })
+            val failure = requireNotNull(fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_delete_chat), failure.title)
+            assertEquals(AppText.Resource(R.string.local_delete_retry_detail), failure.detail)
+            fixture.failureMethod.set(null)
+            val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
+            retry(fixture, failure)
+            assertEquals(forgetsBefore + 1, fixture.calls.count { it == "forgetGroupLocal" })
+            assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
+            assertEquals(null, fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_chat_deleted_local), fixture.state.transientNotice?.title)
         }
 
     /** A group's failed reset keeps the reset wording through its notice, and its retry resets the group once. */
     @Test
     fun chatListGroupResetFailureAndRetryKeepTheResetWording() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("forgetGroupLocal")
-                assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = false))
-                val failure = requireNotNull(fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_reset_group), failure.title)
-                assertEquals(AppText.Resource(R.string.local_reset_retry_detail), failure.detail)
-                fixture.failureMethod.set(null)
-                val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
-                retry(fixture, failure)
-                val forgets = fixture.calls.count { it == "forgetGroupLocal" }
-                assertEquals("the retry resets the group once", forgetsBefore + 1, forgets)
-                assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
-                assertEquals(AppText.Resource(R.string.toast_group_reset_done), fixture.state.transientNotice?.title)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("forgetGroupLocal")
+            assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = false))
+            val failure = requireNotNull(fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_reset_group), failure.title)
+            assertEquals(AppText.Resource(R.string.local_reset_retry_detail), failure.detail)
+            fixture.failureMethod.set(null)
+            val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
+            retry(fixture, failure)
+            val forgets = fixture.calls.count { it == "forgetGroupLocal" }
+            assertEquals("the retry resets the group once", forgetsBefore + 1, forgets)
+            assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
+            assertEquals(AppText.Resource(R.string.toast_group_reset_done), fixture.state.transientNotice?.title)
         }
 
-    /**
-     * The chat-list bulk action's step abandons a reviewed chat through the same forget, with no handover to prepare
-     * and no departure. The batch dialog reports the outcome, so the step posts no per-chat success notice.
-     */
+    /** The bulk step abandons through the same forget with no handover or departure and posts no notice. */
     @Test
     fun bulkAbandonmentStepForgetsTheReviewedChatWithoutAnyDeparture() =
         runLocalGroupDeleteTest(controllers) {
@@ -192,10 +172,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertEquals("the batch dialog reports the outcome", null, fixture.state.transientNotice)
         }
 
-    /**
-     * Bulk Leave and delete on a direct chat still receiving, shaped as MDK presents it (a member row whose
-     * `canDeleteLocal` is false), forgets it so the next message cannot bring it back. A history-only delete would.
-     */
+    /** Bulk Leave and delete forgets a still-receiving direct chat so the next message cannot restore it. */
     @Test
     fun bulkLeaveAndDeleteOfAReceivingDirectChatForgetsIt() =
         runLocalGroupDeleteTest(controllers) {
@@ -217,10 +194,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertTrue(fixture.calls.none { it in DEPARTURE_MUTATIONS || it == "deleteGroupLocal" })
         }
 
-    /**
-     * A failed bulk step reports unfinished to the batch, which shows the reset wording and owns the one Retry, so the
-     * step posts no notice of its own whose Retry would bypass the batch's busy set. The row is restored.
-     */
+    /** A failed bulk step reports to the batch, which owns the one Retry; the row is restored. */
     @Test
     fun failedBulkAbandonmentStepLeavesReportingToTheBatch() =
         runTest {
@@ -256,11 +230,14 @@ class LocalGroupDeleteAbandonmentTest {
         failure: ToastMessage,
     ) {
         val notice = requireNotNull(failure.localDeleteNotice) { "the failure keeps a scoped retry" }
+        val mutations = fixture.state.mutationsScope.coroutineContext.job
+        // The failed attempt's cleanup replay waits out real backoff on IO; only the Retry's own work is joined.
+        val earlier = mutations.children.toSet()
         requireNotNull(notice.retry).invoke(notice.groupIds)
-        fixture.state.mutationsScope.coroutineContext[Job]
-            ?.children
-            ?.toList()
-            ?.forEach { it.join() }
+        mutations.children
+            .filterNot { it in earlier }
+            .toList()
+            .forEach { it.join() }
     }
 
     /** A Group Details controller for the fixture row, presented as a direct chat when [isDm]. */

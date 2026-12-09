@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,11 +45,6 @@ class MediaViewerContentBoundsCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /**
-     * Decoded images fill their fitted source rectangle with fractional source size intact, and the video surface fits.
-     * Every pending-frame branch (cached thumbnail, thumbhash, oversized image) fits. `ImageViewerAspectTest` owns the
-     * fit geometry, and `MediaViewerVideoControlsScreenshotTest` the surface's controls replacing the native ones.
-     */
     @Test
     fun everyViewerSurfaceFitsTheWholeFrame() {
         val viewer = source("MediaViewer.kt")
@@ -71,7 +66,6 @@ class MediaViewerContentBoundsCoverageTest {
         val pendingScales = scales(source("MediaViewerPendingFrame.kt"))
         assertTrue("pending frames must draw", pendingScales.isNotEmpty())
         assertEquals("pending thumbnails must fit", setOf("Fit"), pendingScales.toSet())
-
         val controls = source("VideoViewerControls.kt")
         val factory = controls.functionBody("viewerPlayerView")
         assertEquals(listOf("RESIZE_MODE_FIT"), Regex("""RESIZE_MODE_\w+""").findAll(factory).map { it.value }.toList())
@@ -85,7 +79,6 @@ class MediaViewerContentBoundsCoverageTest {
         )
     }
 
-    /** A current video page shows and hides its controls with the chrome through one visibility state. */
     @Test
     fun videoPagesShareVisibilityWithTheChrome() {
         val viewer = source("MediaViewer.kt").functionBody("FullScreenMediaViewer")
@@ -99,22 +92,18 @@ class MediaViewerContentBoundsCoverageTest {
         )
     }
 
-    /** The body fills the safe area with the chrome shown or hidden, in either orientation, with or without cutouts. */
     @Test
     fun bodyFillsTheSafeAreaWhetherOrNotTheChromeShows() {
         var width by mutableStateOf(360.dp)
         var height by mutableStateOf(780.dp)
         var insets by mutableStateOf(Insets(0.dp, 42.dp, 0.dp, 28.dp))
         var chromeVisible by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, fontScale = 1.6f) {
-                // Unbounded and top-start, so a landscape frame keeps its full width and root-relative origin.
-                Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(width, height)) {
-                    Frame(insets.toWindowInsets(), chromeVisible)
-                }
+        composeRule.setThemed(darkTheme = true, fontScale = 1.6f) {
+            // Unbounded and top-start, so a landscape frame keeps its full width and root-relative origin.
+            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(width, height)) {
+                Frame(insets.toWindowInsets(), chromeVisible)
             }
         }
-
         listOf(
             Triple(360.dp, 780.dp, Insets(0.dp, 42.dp, 0.dp, 28.dp)),
             Triple(780.dp, 360.dp, Insets(56.dp, 18.dp, 28.dp, 22.dp)),
@@ -140,7 +129,6 @@ class MediaViewerContentBoundsCoverageTest {
         }
     }
 
-    /** An active shell transport consumes the status-bar inset once, so neither chrome nor media loses it twice. */
     @Test
     fun consumedTransportInsetIsNotSubtractedTwice() {
         var chromeVisible by mutableStateOf(true)
@@ -152,7 +140,6 @@ class MediaViewerContentBoundsCoverageTest {
                 }
             }
         }
-
         val safeArea = Rect(0f, TRANSPORT_HEIGHT.value, 360f, 780f - 48f)
         assertEquals(TRANSPORT_HEIGHT.value, bounds(MEDIA_VIEWER_TOP_CHROME_TAG).top)
         assertEquals(safeArea, bounds(MEDIA_VIEWER_CONTENT_TAG))
@@ -161,7 +148,6 @@ class MediaViewerContentBoundsCoverageTest {
         assertEquals(safeArea, bounds(MEDIA_VIEWER_CONTENT_TAG))
     }
 
-    /** Renders the production frame with a body that fills whatever slot it is given. */
     @Composable
     private fun Frame(
         insets: WindowInsets,
@@ -180,7 +166,6 @@ class MediaViewerContentBoundsCoverageTest {
         ) {}
     }
 
-    /** Asserts the bars reach past the system bars, with their controls inside the [safeArea]. */
     private fun assertChromePadsTheSystemBars(safeArea: Rect) {
         val top = bounds(MEDIA_VIEWER_TOP_CHROME_TAG)
         val bottom = bounds(MEDIA_VIEWER_BOTTOM_CHROME_TAG)
@@ -193,17 +178,14 @@ class MediaViewerContentBoundsCoverageTest {
         )
     }
 
-    /** Root-relative bounds of the tagged node, in dp at this mdpi fixture. */
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    /** Every `ContentScale.*` choice in [text]. */
     private fun scales(text: String): List<String> =
         Regex("""ContentScale\.(\w+)""")
             .findAll(text)
             .map { it.groupValues[1] }
             .toList()
 
-    /** Reads a production media-viewer source from either the repository or app-module working directory. */
     private fun source(name: String): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/$name"),
@@ -217,7 +199,6 @@ class MediaViewerContentBoundsCoverageTest {
         val right: Dp,
         val bottom: Dp,
     ) {
-        /** The same insets as Compose window insets. */
         fun toWindowInsets() = WindowInsets(left, top, right, bottom)
 
         /** The rectangle these insets leave free in a frame of the given size. */

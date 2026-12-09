@@ -9,52 +9,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Visual contract for interactive account switches that publish local rows before presentation hydration. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class AccountSwitchRowsOnlyFirstFrameScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun rowsOnlySnapshotShowsDeterministicFallbacks() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class AccountSwitchRowsOnlyFirstFrameScreenshotTest : ShotsComposeV2Test() {
+    @Test fun rowsOnlySnapshotShowsDeterministicFallbacks() {
         render(rowsOnlyItems(), SCREENSHOT_TAG_ROWS_ONLY)
-
         composeRule.onAllNodesWithText("Unknown").assertCountEquals(2)
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG_ROWS_ONLY)
             .captureRoboImage("src/test/snapshots/account_switch_rows_only_first_frame_light.png")
     }
 
-    @Test
-    fun hydratedSnapshotShowsResolvedDmAndGroupTitles() =
+    @Test fun hydratedSnapshotShowsResolvedDmAndGroupTitles() =
         runTest {
             val appState = appState()
             appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
@@ -127,7 +109,7 @@ class AccountSwitchRowsOnlyFirstFrameScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(activeAccount()),
             activeAccountRef = ACCOUNT_REF,
@@ -137,17 +119,7 @@ class AccountSwitchRowsOnlyFirstFrameScreenshotTest {
         )
     }
 
-    /** Builds the running local-signing active account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)
 
     private fun peerProfile() =
         UserProfileMetadataFfi(
@@ -160,53 +132,13 @@ class AccountSwitchRowsOnlyFirstFrameScreenshotTest {
         )
 
     private fun unnamedGroup(groupId: String) =
-        AppGroupRecordFfi(
+        ShotsFixtures.group(
             groupIdHex = groupId,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = false,
             name = "",
-            description = "",
             admins = emptyList(),
-            relays = emptyList(),
             nostrGroupIdHex = groupId,
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = emptyList(),
-                    defaultBlobEndpoints = emptyList(),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
+            encryptedMedia = ShotsFixtures.encryptedMedia(null),
         )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val SCREENSHOT_TAG_ROWS_ONLY = "account-switch-rows-only-first-frame"

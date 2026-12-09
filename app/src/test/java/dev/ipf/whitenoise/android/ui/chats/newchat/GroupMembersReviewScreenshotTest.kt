@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,13 +22,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.advanceLocalDeleteTestRuntime
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -149,8 +148,7 @@ class GroupMembersReviewScreenshotTest {
     @Test fun destinationAndPublicIdentityLargeRtl() = capture("large_rtl", rtl = true)
 
     /** Keeps confirmation and dismissal inert while an invitation is in progress. */
-    @Test
-    fun busyConfirmationCannotSubmitOrDismiss() {
+    @Test fun busyConfirmationCannotSubmitOrDismiss() {
         var submits = 0
         var dismisses = 0
         val state =
@@ -178,8 +176,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** A callback retained by the old dialog cannot submit after the same account gets a new runtime. */
-    @Test
-    fun retainedReviewCallbackRejectsRuntimeReplacement() {
+    @Test fun retainedReviewCallbackRejectsRuntimeReplacement() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
@@ -211,14 +208,10 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Even a retained semantics callback can claim its review only once. */
-    @Test
-    fun retainedCallbackCannotRepeatCompletedSubmission() {
-        retainedCallbackIsInvalidated(submitFirst = true)
-    }
+    @Test fun retainedCallbackCannotRepeatCompletedSubmission() = retainedCallbackIsInvalidated(submitFirst = true)
 
     /** Dismissal and an identical reopening never revive the old presentation. */
-    @Test
-    fun retainedCallbackCannotSubmitIdenticallyReopenedReview() {
+    @Test fun retainedCallbackCannotSubmitIdenticallyReopenedReview() {
         retainedCallbackIsInvalidated(submitFirst = false)
     }
 
@@ -268,8 +261,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** An unavailable formatter never leaks raw keys or operational group identifiers; the actor stays an avatar. */
-    @Test
-    fun unavailableFormatterHidesRawKeysAndShowsActorAvatar() {
+    @Test fun unavailableFormatterHidesRawKeysAndShowsActorAvatar() {
         val actor = "a".repeat(64)
         val member = "b".repeat(64)
         val state = emptyAppState(accounts = listOf(testAccount("Owner", actor)), activeAccountRef = "Owner")
@@ -297,8 +289,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** An opaque runtime reference never becomes a public key; its local account label stays explicit. */
-    @Test
-    fun opaqueActorReferenceUsesExplicitLocalLabel() {
+    @Test fun opaqueActorReferenceUsesExplicitLocalLabel() {
         val state =
             emptyAppState(
                 accounts = listOf(testAccount("Owner", "private-runtime-reference")),
@@ -313,8 +304,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Revoking admin rights explicitly keeps membership and identifies the account performing it. */
-    @Test
-    fun revokeReviewExplainsMembershipAndActorDark() {
+    @Test fun revokeReviewExplainsMembershipAndActorDark() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
@@ -350,8 +340,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Same-named destinations remain separate rows while their operational IDs stay hidden. */
-    @Test
-    fun duplicateGroupNamesKeepSeparateRowsWithoutIdentifiers() {
+    @Test fun duplicateGroupNamesKeepSeparateRowsWithoutIdentifiers() {
         val state = emptyAppState().withGroupReviewActorNpub()
         rule.setContent {
             WhiteNoiseTheme {
@@ -377,8 +366,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Duplicate public names remain distinguishable and copy the complete canonical npub. */
-    @Test
-    fun sameNamedPeopleKeepSeparateCopyableNpubs() {
+    @Test fun sameNamedPeopleKeepSeparateCopyableNpubs() {
         val state = emptyAppState().withGroupReviewActorNpub()
         rule.setContent {
             WhiteNoiseTheme {
@@ -432,8 +420,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Keeps review actions and the final member reachable when the list overflows. */
-    @Test
-    fun overflowingReviewKeepsActionsAndLastMemberReachable() {
+    @Test fun overflowingReviewKeepsActionsAndLastMemberReachable() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
@@ -472,8 +459,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** A dozen destinations scroll in the body, so huge text never pushes the actions off screen. */
-    @Test
-    fun manyDestinationsKeepActionsAndLastGroupReachable() {
+    @Test fun manyDestinationsKeepActionsAndLastGroupReachable() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
@@ -508,8 +494,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Retains selection on cancellation and closes review when its destination changes. */
-    @Test
-    fun cancellingPreservesSelectionAndChangingGroupClosesReview() {
+    @Test fun cancellingPreservesSelectionAndChangingGroupClosesReview() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
@@ -557,13 +542,11 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Changing one member's role never transfers that privilege to another person after removal. */
-    @Test
-    fun removingMemberDoesNotMoveTheirAdminRoleToAnotherPerson() {
+    @Test fun removingMemberDoesNotMoveTheirAdminRoleToAnotherPerson() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
 
-        /** Creates a stable public member identity for the role-menu ownership check. */
         fun member(
             hex: String,
             name: String,
@@ -600,8 +583,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** Unrelated work can disable confirmation without trapping the user or showing false progress. */
-    @Test
-    fun unrelatedWorkStillAllowsCancellingRoleReview() {
+    @Test fun unrelatedWorkStillAllowsCancellingRoleReview() {
         var dismisses = 0
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
@@ -638,8 +620,7 @@ class GroupMembersReviewScreenshotTest {
     }
 
     /** An unresolved public name shows exactly one shortened npub, below its destinations. */
-    @Test
-    fun unnamedMemberHasOneAbbreviatedIdentity() {
+    @Test fun unnamedMemberHasOneAbbreviatedIdentity() {
         val state =
             emptyAppState(accounts = listOf(testAccount("Owner", "a".repeat(64))), activeAccountRef = "Owner")
                 .withGroupReviewActorNpub()
@@ -705,22 +686,18 @@ class GroupMembersReviewScreenshotTest {
                 )
             }
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(fontScale = 1.5f) {
-                    GroupMembersReviewDialog(
-                        appState = state,
-                        groups = listOf(MemberReviewGroup("garden", "Garden club")),
-                        members = members,
-                        busy = false,
-                        onDismiss = {},
-                        onConfirm = {},
-                        confirmLabel = "Add members",
-                        initialAdminIds = setOf(members.first().accountIdHex),
-                        onInitialAdminChange = { _, _ -> },
-                    )
-                }
+            ShotsTheme(fontScale = 1.5f, rtl = rtl) {
+                GroupMembersReviewDialog(
+                    appState = state,
+                    groups = listOf(MemberReviewGroup("garden", "Garden club")),
+                    members = members,
+                    busy = false,
+                    onDismiss = {},
+                    onConfirm = {},
+                    confirmLabel = "Add members",
+                    initialAdminIds = setOf(members.first().accountIdHex),
+                    onInitialAdminChange = { _, _ -> },
+                )
             }
         }
         rule.onAllNodesWithText("Add members").assertCountEquals(2)
@@ -740,7 +717,6 @@ class GroupMembersReviewScreenshotTest {
         rule.waitForIdle()
     }
 
-    /** Renders the production member-review dialog in the requested visual variant. */
     private fun capture(
         name: String,
         dark: Boolean = false,

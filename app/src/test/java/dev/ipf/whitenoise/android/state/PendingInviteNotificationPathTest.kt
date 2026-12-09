@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
@@ -21,10 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * A group the account has not accepted rings only as the invitation: MDK still emits its messages and admin changes,
- * and Android withholds them through the production notification path until the invitation is accepted.
- */
+/** A group not yet accepted rings only as the invitation; its messages and admin changes are withheld. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PendingInviteNotificationPathTest {
@@ -49,7 +45,6 @@ class PendingInviteNotificationPathTest {
     fun aMessageInAnUnacceptedInviteStaysSilent() =
         runWith(rowPending = true, groupPending = true) { fixture ->
             fixture.appState.processNotificationUpdateForTest(fixture.update)
-
             assertEquals(0, manager.activeNotifications.size)
             assertTrue(fixture.notificationGroupDetailsCalls.get() > 0)
         }
@@ -64,9 +59,7 @@ class PendingInviteNotificationPathTest {
                     trigger = NotificationTriggerFfi.MADE_ADMIN,
                     messageIdHex = null,
                 )
-
             fixture.appState.processNotificationUpdateForTest(adminChange)
-
             assertEquals(0, manager.activeNotifications.size)
         }
 
@@ -80,9 +73,7 @@ class PendingInviteNotificationPathTest {
                     trigger = NotificationTriggerFfi.GROUP_INVITE,
                     messageIdHex = null,
                 )
-
             fixture.appState.processNotificationUpdateForTest(invite)
-
             assertTrue("the invitation did not post", awaitAnyCard())
         }
 
@@ -91,7 +82,6 @@ class PendingInviteNotificationPathTest {
     fun theFirstMessageAfterAcceptStillRings() =
         runWith(rowPending = true, groupPending = false) { fixture ->
             fixture.appState.processNotificationUpdateForTest(fixture.update)
-
             assertTrue("the first message after accepting was dropped", awaitAnyCard())
         }
 
@@ -105,9 +95,7 @@ class PendingInviteNotificationPathTest {
                     trigger = NotificationTriggerFfi.MADE_ADMIN,
                     messageIdHex = null,
                 )
-
             fixture.appState.processNotificationUpdateForTest(adminChange)
-
             assertEquals(0, manager.activeNotifications.size)
         }
 
@@ -116,14 +104,10 @@ class PendingInviteNotificationPathTest {
     fun anUnconfirmableInviteStillRingsAMessage() =
         runWith(rowPending = true, groupPending = true, groupReadFails = true) { fixture ->
             fixture.appState.processNotificationUpdateForTest(fixture.update)
-
             assertTrue("a message was dropped on an unreadable group record", awaitAnyCard())
         }
 
-    /**
-     * Runs [block] against a bootstrapped fixture whose chat row and group record report the given pending states, or
-     * whose group record read fails when [groupReadFails].
-     */
+    /** Runs [block] on a fixture whose row and group record report pending states or fail the group read. */
     private fun runWith(
         rowPending: Boolean,
         groupPending: Boolean,
@@ -172,15 +156,5 @@ class PendingInviteNotificationPathTest {
         return details.copy(group = details.group.copy(groupIdHex = groupIdHex, pendingConfirmation = pending))
     }
 
-    /** One local signing account. */
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = label,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account(label: String) = stateBAccount(label, label)
 }

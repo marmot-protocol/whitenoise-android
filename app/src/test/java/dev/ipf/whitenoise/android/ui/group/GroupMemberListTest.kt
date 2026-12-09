@@ -2,14 +2,13 @@ package dev.ipf.whitenoise.android.ui.group
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The copied member list CSV: a fixed header, then one npub,name,display_name,admin row per member. */
 class GroupMemberListTest {
-    @Test
-    fun headerThenOneRowPerMember() {
+    @Test fun headerThenOneRowPerMember() {
         val csv =
             groupMemberListCsv(
                 listOf(
@@ -19,7 +18,6 @@ class GroupMemberListTest {
                     GroupMemberListEntry("npub1dave", name = null, displayName = " ", admin = false),
                 ),
             )
-
         assertEquals(
             "npub,name,display_name,admin\n" +
                 "npub1alice,alice,Alice Liddell,true\n" +
@@ -30,28 +28,21 @@ class GroupMemberListTest {
         )
     }
 
-    @Test
-    fun emptyGroupIsOnlyTheHeader() {
+    @Test fun emptyGroupIsOnlyTheHeader() {
         assertEquals("npub,name,display_name,admin\n", groupMemberListCsv(emptyList()))
     }
 
-    @Test
-    fun commasAndQuotesAreQuoted() {
+    @Test fun commasAndQuotesAreQuoted() {
         val csv =
             groupMemberListCsv(
                 listOf(
                     GroupMemberListEntry("npub1x", name = "Smith, Jo", displayName = "Jo \"JJ\" Smith", admin = false),
                 ),
             )
-
-        assertEquals(
-            "npub,name,display_name,admin\nnpub1x,\"Smith, Jo\",\"Jo \"\"JJ\"\" Smith\",false\n",
-            csv,
-        )
+        assertEquals("npub,name,display_name,admin\nnpub1x,\"Smith, Jo\",\"Jo \"\"JJ\"\" Smith\",false\n", csv)
     }
 
-    @Test
-    fun spreadsheetFormulasAreNeutralized() {
+    @Test fun spreadsheetFormulasAreNeutralized() {
         val csv =
             groupMemberListCsv(
                 listOf(
@@ -59,7 +50,6 @@ class GroupMemberListTest {
                     GroupMemberListEntry("npub1b", name = "-dash", displayName = "\u202E@at", admin = false),
                 ),
             )
-
         assertEquals(
             "npub,name,display_name,admin\n" +
                 "npub1a,\"'=HYPERLINK(\"\"x\"\")\",'+1,false\n" +
@@ -68,8 +58,7 @@ class GroupMemberListTest {
         )
     }
 
-    @Test
-    fun namesStayOnOneLineWithoutDirectionOverrides() {
+    @Test fun namesStayOnOneLineWithoutDirectionOverrides() {
         val csv =
             groupMemberListCsv(
                 listOf(
@@ -79,7 +68,6 @@ class GroupMemberListTest {
                     GroupMemberListEntry("npub1w", name = "\u061C", displayName = "a\r\nb", admin = false),
                 ),
             )
-
         assertEquals(
             "npub,name,display_name,admin\n" +
                 "npub1x,,two lines and tabs,false\n" +
@@ -90,32 +78,28 @@ class GroupMemberListTest {
         )
     }
 
-    @Test
-    fun readsKindZeroNamesOncePerDistinctMember() {
-        val loaded = mutableListOf<String>()
-        val profiles =
-            mapOf(
-                "aa" to profile(name = " alice ", displayName = "Alice"),
-                "bb" to profile(name = null, displayName = "Bob"),
-            )
-        val members = listOf(member("aa"), member("bb"), member("AA"), member("cc"))
-
-        val csv =
-            runBlocking {
+    @Test fun readsKindZeroNamesOncePerDistinctMember() =
+        runTest {
+            val loaded = mutableListOf<String>()
+            val profiles =
+                mapOf(
+                    "aa" to profile(name = " alice ", displayName = "Alice"),
+                    "bb" to profile(name = null, displayName = "Bob"),
+                )
+            val members = listOf(member("aa"), member("bb"), member("AA"), member("cc"))
+            val csv =
                 groupMemberListCsv(
                     members = members,
                     loadProfile = { id -> profiles[id].also { loaded += id } },
                     npubOf = { id -> "npub1$id" },
                     isAdmin = { member -> member.memberIdHex == "bb" },
                 )
-            }
-
-        assertEquals(
-            "npub,name,display_name,admin\nnpub1aa,alice,Alice,false\nnpub1bb,,Bob,true\nnpub1cc,,,false\n",
-            csv,
-        )
-        assertEquals(listOf("aa", "bb", "cc"), loaded)
-    }
+            assertEquals(
+                "npub,name,display_name,admin\nnpub1aa,alice,Alice,false\nnpub1bb,,Bob,true\nnpub1cc,,,false\n",
+                csv,
+            )
+            assertEquals(listOf("aa", "bb", "cc"), loaded)
+        }
 
     private fun member(id: String) = AppGroupMemberRecordFfi(memberIdHex = id, account = id, local = false)
 

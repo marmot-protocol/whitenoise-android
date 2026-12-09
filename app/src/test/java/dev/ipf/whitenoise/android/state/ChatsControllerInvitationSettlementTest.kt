@@ -89,7 +89,6 @@ class ChatsControllerInvitationSettlementTest {
             chats.settleInvitationFromMdk(row, read)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("no read before the group snapshot", 0, reads)
-
             chats.groupRecordsLoaded = true
             chats.settleInvitationFromMdk(row, read)
             chats.settleInvitationFromMdk(row, read)
@@ -124,7 +123,6 @@ class ChatsControllerInvitationSettlementTest {
             chats.settleInvitationFromMdk(row.copy(unreadCount = 1uL), read)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(1, reads)
-
             val replacement = row.copy(pendingConfirmation = true)
             chats.chatRowsByGroup[data.GROUP_ID] = replacement
             chats.foldGroupRecordForTest(fresh)

@@ -50,24 +50,18 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class StorageBlockedAttachmentScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
-    /** Light theme at the default font scale. */
-    @Test
-    fun storageBlockedLight() = capture("light")
+    @Test fun storageBlockedLight() = capture("light")
 
     /** Dark theme keeps the error role on the file card and the scrim on tiles. */
-    @Test
-    fun storageBlockedDark() = capture("dark", dark = true)
+    @Test fun storageBlockedDark() = capture("dark", dark = true)
 
     /** Large type stays inside the existing chrome on a narrow RTL surface. */
-    @Test
-    fun storageBlockedLargeRtl() = capture("large-rtl", rtl = true, fontScale = 1.6f)
+    @Test fun storageBlockedLargeRtl() = capture("large-rtl", rtl = true, fontScale = 1.6f)
 
     /** The same large RTL layout in dark mode. */
-    @Test
-    fun storageBlockedDarkLargeRtl() = capture("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
+    @Test fun storageBlockedDarkLargeRtl() = capture("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
 
     /** Renders every surface, checks what a reader sees and hears, then records the baseline. */
     private fun capture(
@@ -91,7 +85,6 @@ class StorageBlockedAttachmentScreenshotTest : MessageBubbleFileAttachmentFixtur
         composeRule.onRoot().captureRoboImage("src/test/snapshots/storage-blocked-attachment-$name.png")
     }
 
-    /** One column: the file card, a captioned photo tile beside a grid tile, and the voice row. */
     @Composable
     private fun Gallery() {
         Column(

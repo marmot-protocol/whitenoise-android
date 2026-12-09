@@ -7,10 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The cheap check that decides whether a message may render an event card, and so whether a page is held for its
- * cards (#2238), matches the forms the reference extractor turns into cards and nothing broader.
- */
+/** The card trigger check (#2238) matches exactly the forms the reference extractor turns into cards. */
 class NostrEventCardTriggerTest {
     private val note = noteBech32("a".repeat(64))
 
@@ -31,10 +28,7 @@ class NostrEventCardTriggerTest {
         ).forEach { text -> assertTrue("must match: $text", mayNameNostrEventCard(text)) }
     }
 
-    /**
-     * A link destination with Markdown backslash escapes renders a card, since MDK unescapes it before reading the
-     * NIP-19 segment, so the check matches it as MDK reads it.
-     */
+    /** A link destination with Markdown escapes triggers a card, as MDK unescapes it first. */
     @Test
     fun escapedLinkDestinationsMatch() {
         listOf(
@@ -63,10 +57,7 @@ class NostrEventCardTriggerTest {
         ).forEach { text -> assertFalse("must not match: $text", mayNameNostrEventCard(text)) }
     }
 
-    /**
-     * Repeated schemes in one unbroken run are searched once, not once per scheme: a run of 16,384 `https://` before
-     * an invalid segment rescanned its rest from every scheme, about a billion character steps, and stalled the page.
-     */
+    /** Repeated schemes in one run are scanned once, not once per scheme, so long runs cannot stall a page. */
     @Test(timeout = 5_000)
     fun repeatedSchemesBeforeAnInvalidSegmentStayLinear() {
         val schemes = "https://".repeat(16_384)

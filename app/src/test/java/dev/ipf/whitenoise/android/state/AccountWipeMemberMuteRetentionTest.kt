@@ -66,7 +66,7 @@ import kotlin.coroutines.resumeWithException
  * mute, including ones for accounts the wipe never touched.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountWipeMemberMuteRetentionTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private var listAccountsFailure: Throwable? = null
@@ -97,7 +97,6 @@ class AccountWipeMemberMuteRetentionTest {
                 (arguments!!.last() as Continuation<Any?>).resumeWithException(failure)
                 return COROUTINE_SUSPENDED
             }
-
             when (method.name) {
                 "signOutAndWipe" ->
                     WipeOutcomeFfi(
@@ -169,9 +168,7 @@ class AccountWipeMemberMuteRetentionTest {
                 File(shared, sharedPlaintextPrefix(context, WIPED_ACCOUNT) + "wipe.pdf").apply { writeText("test") }
             val preserved =
                 File(shared, sharedPlaintextPrefix(context, SURVIVING_ACCOUNT) + "keep.pdf").apply { writeText("test") }
-
             val result = checkNotNull(appState().signOutAndWipeActiveAccount())
-
             assertTrue(result.native.localCleanup.completed)
             assertFalse(removed.exists())
             assertTrue(preserved.exists())
@@ -185,11 +182,9 @@ class AccountWipeMemberMuteRetentionTest {
             val retained = saveVoiceDraft(SURVIVING_ACCOUNT)
             val state = appState()
             localCleanupCompleted = false
-
             assertFalse(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
             assertTrue(removed.isFile)
             assertTrue(retained.isFile)
-
             localCleanupCompleted = true
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
             assertFalse(removed.exists())
@@ -210,9 +205,7 @@ class AccountWipeMemberMuteRetentionTest {
         runBlocking {
             remainingAccounts = listOf(localAccount("retained", signedOut = true))
             val state = appState()
-
             state.signOutAndWipeActiveAccount()
-
             org.junit.Assert.assertNull(state.activeAccountRef)
             org.junit.Assert.assertEquals(AppPhase.Onboarding, state.phase)
             org.junit.Assert.assertFalse(
@@ -233,16 +226,12 @@ class AccountWipeMemberMuteRetentionTest {
                     localAccount(SURVIVING_ACCOUNT),
                 )
             val state = appState()
-
             state.signOutAndWipeActiveAccount()
-
             org.junit.Assert.assertEquals(SURVIVING_ACCOUNT, state.activeAccountRef)
             org.junit.Assert.assertEquals(AppPhase.Ready, state.phase)
             org.junit.Assert.assertEquals(
                 SURVIVING_ACCOUNT,
-                context
-                    .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-                    .getString("active_account", null),
+                context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE).getString("active_account", null),
             )
             org.junit.Assert.assertEquals(0, signInCalls)
         }
@@ -267,9 +256,7 @@ class AccountWipeMemberMuteRetentionTest {
             val appState = appState()
             appState.memberMutePreferences.setMuted(WIPED_ACCOUNT, GROUP, MEMBER, muted = true)
             appState.memberMutePreferences.setMuted(SURVIVING_ACCOUNT, GROUP, MEMBER, muted = true)
-
             appState.signOutAndWipeActiveAccount()
-
             assertTrue(
                 "the surviving account's mute must remain after a clean wipe",
                 appState.memberMutePreferences.isMuted(SURVIVING_ACCOUNT, GROUP, MEMBER),
@@ -343,9 +330,7 @@ class AccountWipeMemberMuteRetentionTest {
                 )
             appState.profileNotificationOverrides.set(SURVIVING_ACCOUNT, author, profileChoice)
             listAccountsFailure = RuntimeException("account refresh unavailable")
-
             appState.signOutAndWipeActiveAccount()
-
             assertTrue(
                 "a transient refresh failure must not wipe an unrelated account's mute",
                 appState.memberMutePreferences.isMuted(SURVIVING_ACCOUNT, GROUP, MEMBER),
@@ -442,7 +427,6 @@ class AccountWipeMemberMuteRetentionTest {
                 wiped = false
                 val state = appState(active = SURVIVING_ACCOUNT)
                 state.presentText(other)
-
                 assertTrue(state.removeUnlinkedAccount(WIPED_ACCOUNT))
                 assertEquals(other, state.toast)
             }
@@ -455,9 +439,7 @@ class AccountWipeMemberMuteRetentionTest {
             savedUnlinked = true
             val removed = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
             val kept = publishConversationShortcut(context, SURVIVING_ACCOUNT, GROUP)
-
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
-
             val left = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }
             assertFalse("the unlinked account's shortcut must go", removed in left)
             assertTrue("the other account's shortcut must stay", kept in left)
@@ -493,12 +475,10 @@ class AccountWipeMemberMuteRetentionTest {
                     while (read == null && state.toast?.unlinkedAccount != WIPED_ACCOUNT) delay(HANDLER_POLL_MS)
                 }
                 delay(HANDLER_POLL_MS)
-
                 withTimeout(PAUSED_READ_TIMEOUT_MS) { handler.cancelAndJoin() }
                 read?.listing?.complete(unlinkedListing())
                 release.complete(Unit)
                 holder.join()
-
                 awaitUnlinkCleanup(context, shortcut, card)
             }
         }
@@ -513,10 +493,8 @@ class AccountWipeMemberMuteRetentionTest {
             val state = appState(active = SURVIVING_ACCOUNT)
             val listener = Job()
             val scope = CoroutineScope(listener)
-
             state.presentEventNotices(MarmotEventFfi.DeviceUnlinked("id", WIPED_ACCOUNT), marmot, scope, scope)
             listener.cancel()
-
             awaitUnlinkCleanup(context, shortcut, card)
         }
 
@@ -526,9 +504,7 @@ class AccountWipeMemberMuteRetentionTest {
         runBlocking {
             savedUnlinked = false
             val kept = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
-
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
-
             assertTrue(kept in ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id })
         }
 
@@ -552,9 +528,7 @@ class AccountWipeMemberMuteRetentionTest {
             // A message card on the shared channel names its account and another group only in its tag.
             val messageKeys = listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).map { conversationDismissalKey(it, "cc33dd44") }
             messageKeys.forEach { manager.notify(it.tag, it.id, card(context, parent)) }
-
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
-
             val left = manager.activeNotifications.map { it.tag to it.id }.toSet()
             assertEquals(setOf("invite-42" to 42, messageKeys[1].tag to messageKeys[1].id), left)
         }
@@ -574,11 +548,9 @@ class AccountWipeMemberMuteRetentionTest {
                 val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
                 withTimeout(PAUSED_READ_TIMEOUT_MS) { read.reached.await() }
                 val listedBefore = unlinkedListing()
-
                 assertTrue(withTimeout(PAUSED_READ_TIMEOUT_MS) { state.removeUnlinkedAccount(WIPED_ACCOUNT) })
                 read.listing.complete(if (readPredatesRemoval) listedBefore else remainingAccounts)
                 withTimeout(PAUSED_READ_TIMEOUT_MS) { handler.join() }
-
                 assertNull(state.toast)
                 assertTrue(state.accounts.none { it.label == WIPED_ACCOUNT })
             }
@@ -595,7 +567,6 @@ class AccountWipeMemberMuteRetentionTest {
             val state = appState(active = SURVIVING_ACCOUNT)
             val handlers = Job()
             val scope = CoroutineScope(handlers)
-
             state.presentEventNotices(MarmotEventFfi.DeviceUnlinked("id", WIPED_ACCOUNT), marmot, scope, scope)
             assertTrue(state.removeUnlinkedAccount(WIPED_ACCOUNT))
             withTimeout(PAUSED_READ_TIMEOUT_MS) {
@@ -604,7 +575,6 @@ class AccountWipeMemberMuteRetentionTest {
                     delay(HANDLER_POLL_MS)
                 }
             }
-
             assertNull(state.toast)
             assertEquals(SURVIVING_ACCOUNT, state.activeAccountRef)
         }
@@ -621,7 +591,6 @@ class AccountWipeMemberMuteRetentionTest {
             val read = HeldAccountRead().also { heldAccountRead = it }
             val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
             withTimeout(PAUSED_READ_TIMEOUT_MS) { read.reached.await() }
-
             assertTrue(withTimeout(PAUSED_READ_TIMEOUT_MS) { state.removeUnlinkedAccount(WIPED_ACCOUNT) })
             savedUnlinked = false
             wiped = false
@@ -629,7 +598,6 @@ class AccountWipeMemberMuteRetentionTest {
             assertTrue(state.accounts.any { it.label == WIPED_ACCOUNT && !it.unlinked })
             read.listing.complete(unlinkedListing())
             withTimeout(PAUSED_READ_TIMEOUT_MS) { handler.join() }
-
             assertNull(state.toast)
             assertEquals(SURVIVING_ACCOUNT, state.activeAccountRef)
         }
@@ -647,44 +615,14 @@ class AccountWipeMemberMuteRetentionTest {
             val read = HeldAccountRead().also { heldAccountRead = it }
             val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
             withTimeout(PAUSED_READ_TIMEOUT_MS) { read.reached.await() }
-
             state.accountSession.copyLifetimes.copyRemoved(WIPED_ACCOUNT) {}
             val pendingSwitch = state.accountSession.handoff.beginRequest(SURVIVING_ACCOUNT)
             read.listing.complete(unlinkedListing())
             withTimeout(PAUSED_READ_TIMEOUT_MS) { handler.join() }
-
             assertTrue(state.accountSession.handoff.isCurrent(pendingSwitch))
             assertNull(state.toast)
             assertEquals(WIPED_ACCOUNT, state.activeAccountRef)
         }
-
-    /**
-     * Sign out and wipe in Settings retires the unlinked notice as well. Both removal routes do it in a finally
-     * after their wipe attempt, so cleanup that throws once the removal is published cannot leave the notice up.
-     */
-    @Test
-    fun bothRemovalRoutesRetireTheUnlinkedNoticeEvenWhenTheWipeThrows() {
-        val settings =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt")
-                .functionBody("launchAccountWipe")
-        val removal =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/UnlinkedAccountRemoval.kt")
-                .functionBody("removeUnlinkedAccountForOutcome")
-        val routes =
-            listOf(
-                Triple(settings, "signOutAndWipeActiveAccount()", "retireDeviceUnlinkedNotice(requested)"),
-                Triple(removal, "signOutAndWipeActiveAccountLocked(", "retireDeviceUnlinkedNotice(label)"),
-            )
-
-        for ((body, attempt, retire) in routes) {
-            val attempted = body.indexOf(attempt)
-            val guarded = body.indexOf("} finally {", attempted)
-            assertTrue(attempted >= 0 && guarded > attempted)
-            // Neither finally body nests a block, so its first closing brace ends it.
-            val finallyBody = body.substring(guarded + "} finally {".length).substringBefore("}")
-            assertTrue(retire in finallyBody)
-        }
-    }
 
     /** An inactive wipe reports retained ownerless files, evicts unused playback and keeps a live player readable. */
     @Test
@@ -752,6 +690,33 @@ class AccountWipeMemberMuteRetentionTest {
         const val MEMBER = "11aa22bb"
         const val PAUSED_READ_TIMEOUT_MS = 10_000L
         const val HANDLER_POLL_MS = 10L
+    }
+
+    /**
+     * Sign out and wipe in Settings retires the unlinked notice as well. Both removal routes do it in a finally
+     * after their wipe attempt, so cleanup that throws once the removal is published cannot leave the notice up.
+     */
+    @Test
+    fun bothRemovalRoutesRetireTheUnlinkedNoticeEvenWhenTheWipeThrows() {
+        val settings =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt")
+                .functionBody("launchAccountWipe")
+        val removal =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/UnlinkedAccountRemoval.kt")
+                .functionBody("removeUnlinkedAccountForOutcome")
+        val routes =
+            listOf(
+                Triple(settings, "signOutAndWipeActiveAccount()", "retireDeviceUnlinkedNotice(requested)"),
+                Triple(removal, "signOutAndWipeActiveAccountLocked(", "retireDeviceUnlinkedNotice(label)"),
+            )
+        for ((body, attempt, retire) in routes) {
+            val attempted = body.indexOf(attempt)
+            val guarded = body.indexOf("} finally {", attempted)
+            assertTrue(attempted >= 0 && guarded > attempted)
+            // Neither finally body nests a block, so its first closing brace ends it.
+            val finallyBody = body.substring(guarded + "} finally {".length).substringBefore("}")
+            assertTrue(retire in finallyBody)
+        }
     }
 }
 
@@ -846,7 +811,7 @@ private class HeldAccountRead {
 private fun localAccount(
     label: String,
     signedOut: Boolean = false,
-) = AccountSummaryFfi(
+) = StateRecords.accountSummary(
     label = label,
     accountIdHex =
         label
@@ -854,9 +819,6 @@ private fun localAccount(
             .toUInt()
             .toString(16)
             .padStart(8, '0'),
-    localSigning = true,
-    externalSigning = false,
     signedOut = signedOut,
     running = !signedOut,
-    unlinked = false,
 )

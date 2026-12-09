@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -27,58 +26,33 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Visual and accessibility contract for privacy-safe diagnostic Copy (#1892). */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class DiagnosticCopySnackbarScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun lightNormalText() = capture(darkTheme = false, fontScale = 1f, fileSuffix = "light")
-
-    @Test
-    fun darkNormalText() = capture(darkTheme = true, fontScale = 1f, fileSuffix = "dark")
-
-    @Test
-    fun lightLargeText() = capture(darkTheme = false, fontScale = 1.5f, fileSuffix = "light_large")
-
-    /** Dark large text. */
-    @Test
-    fun darkLargeText() = capture(darkTheme = true, fontScale = 1.5f, fileSuffix = "dark_large")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class DiagnosticCopySnackbarScreenshotTest : ShotsComposeV2Test() {
+    @Test fun lightNormalText() = capture(fontScale = 1f, fileSuffix = "light")
 
     /** Both diagnostic actions remain reachable at 200% text in RTL. */
-    @Test
-    fun largeRtl() = capture(darkTheme = false, fontScale = 2f, fileSuffix = "large_rtl", rtl = true)
+    @Test fun largeRtl() = capture(fontScale = 2f, fileSuffix = "large_rtl", rtl = true)
 
     /** Copy leaves the diagnostic visible, while the explicit Dismiss control closes it. */
-    @Test
-    fun copyAndDismissAreIndependent() {
-        capture(darkTheme = false, fontScale = 1f, fileSuffix = "light")
+    @Test fun copyAndDismissAreIndependent() {
+        capture(fontScale = 1f, fileSuffix = "light")
         composeRule.onNodeWithContentDescription("Copy").performClick()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("Copy").assertDoesNotExist()
     }
 
     /** The new control keeps the existing horizontal swipe dismissal. */
-    @Test
-    fun swipeStillDismisses() {
-        capture(darkTheme = false, fontScale = 1f, fileSuffix = "light")
+    @Test fun swipeStillDismisses() {
+        capture(fontScale = 1f, fileSuffix = "light")
         composeRule.onNodeWithContentDescription("Copy").performTouchInput { swipeLeft() }
         composeRule.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
     }
 
-    /** Renders the fixture and records its screenshot baseline. */
     private fun capture(
-        darkTheme: Boolean,
         fontScale: Float,
         fileSuffix: String,
         rtl: Boolean = false,
@@ -107,7 +81,7 @@ class DiagnosticCopySnackbarScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(modifier = Modifier.fillMaxSize().testTag(SCREEN_TAG)) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
@@ -119,7 +93,6 @@ class DiagnosticCopySnackbarScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
         composeRule

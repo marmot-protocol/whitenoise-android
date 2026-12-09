@@ -35,32 +35,26 @@ class MessageReplySwipeGlyphTest {
         composeRule.onNodeWithTag(glyphTag(), useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** A held drag reveals the arrow on a square touch target of at least 48.dp. */
     @Test
     fun aHeldDragRevealsTheGlyph() {
         renderBubble()
         dragAndHold(DRAG_PX)
-
         val glyph = composeRule.onNodeWithTag(glyphTag(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the glyph must keep a 48.dp touch target", glyph.width >= TOUCH_TARGET_PX)
         assertEquals("the touch target stays square", glyph.width, glyph.height, CENTRE_TOLERANCE_PX)
-
         composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { cancel() }
     }
 
-    /** The arrow sits at the bubble's leading edge and shares its vertical centre. */
     @Test
     fun theGlyphAnchorsToTheBubbleLeadingEdge() {
         renderBubble()
         dragAndHold(DRAG_PX)
-
         val glyph = composeRule.onNodeWithTag(glyphTag(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val bubble =
             composeRule
                 .onNodeWithTag(messageBubbleColumnTestTag(SWIPE_TEST_MESSAGE_ID), useUnmergedTree = true)
                 .fetchSemanticsNode()
                 .boundsInRoot
-
         assertEquals("glyph shares the bubble's vertical centre", bubble.center.y, glyph.center.y, CENTRE_TOLERANCE_PX)
         // The prototype starts the glyph's box at the bubble's leading edge and then slides it
         // forward by the travel allowance as the drag progresses; it never crosses the bubble.
@@ -69,7 +63,6 @@ class MessageReplySwipeGlyphTest {
             "glyph sits at the bubble's leading edge, glyph=$glyph bubble=$bubble",
             glyph.left >= bubble.left - travel && glyph.left <= bubble.left + travel,
         )
-
         composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { cancel() }
     }
 
@@ -79,13 +72,10 @@ class MessageReplySwipeGlyphTest {
         renderBubble()
         val bubbleText = composeRule.onNode(hasText(SWIPE_TEST_MESSAGE_BODY, substring = true), useUnmergedTree = true)
         val restingLeft = bubbleText.fetchSemanticsNode().boundsInRoot.left
-
         dragAndHold(DRAG_PX)
         composeRule.onNodeWithTag(glyphTag(), useUnmergedTree = true).assertExists()
-
         composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { up() }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(glyphTag(), useUnmergedTree = true).assertDoesNotExist()
         assertTrue(
             "the bubble must spring back to rest",
@@ -93,26 +83,21 @@ class MessageReplySwipeGlyphTest {
         )
     }
 
-    /** An overdrag is rubber-banded: the bubble never travels the full finger distance. */
     @Test
     fun anOverdragTravelsLessThanTheFinger() {
         renderBubble()
         val bubbleText = composeRule.onNode(hasText(SWIPE_TEST_MESSAGE_BODY, substring = true), useUnmergedTree = true)
         val restingLeft = bubbleText.fetchSemanticsNode().boundsInRoot.left
-
         dragAndHold(OVERDRAG_PX)
         val travelled = bubbleText.fetchSemanticsNode().boundsInRoot.left - restingLeft
-
         assertTrue("an overdrag still moves the bubble", travelled > THRESHOLD_PX)
         assertTrue("an overdrag must be resisted", travelled < OVERDRAG_PX)
         assertTrue("resistance must not exceed the ceiling", travelled < MAXIMUM_PX)
-
         composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { cancel() }
     }
 
     private fun glyphTag(): String = messageReplySwipeGlyphTestTag(SWIPE_TEST_MESSAGE_ID)
 
-    /** Presses on the row and holds a forward drag of [distance] pixels. */
     private fun dragAndHold(distance: Float) {
         composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput {
             down(centerLeft)
@@ -121,7 +106,6 @@ class MessageReplySwipeGlyphTest {
         composeRule.waitForIdle()
     }
 
-    /** Composes one real controller-backed incoming bubble inside the gesture host. */
     private fun renderBubble() {
         val surface = swipeTestSurface(context, reacted = false, mine = false, media = false)
         composeRule.setContent { SwipeTestBubbleHost(surface = surface) }

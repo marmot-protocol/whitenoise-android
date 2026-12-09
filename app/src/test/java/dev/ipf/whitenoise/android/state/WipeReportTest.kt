@@ -33,13 +33,7 @@ class WipeReportTest {
 
     @Test
     fun mapsStagesOneToOneInEngineExecutionOrder() {
-        val report =
-            wipeReport(
-                outcome(
-                    groupsLeft = 3u,
-                    keyPackagesDeleted = 2u,
-                ),
-            )
+        val report = wipeReport(outcome(groupsLeft = 3u, keyPackagesDeleted = 2u))
         assertEquals(
             listOf(WipeStage.LeavingGroups, WipeStage.DeletingKeyPackages, WipeStage.WipingLocalData),
             report.stages.map { it.stage },
@@ -117,7 +111,6 @@ class WipeReportTest {
                     localReason = "password=hunter2",
                 ),
             )
-
         assertEquals(
             "failed [redacted]",
             report.stages[0]
@@ -190,9 +183,7 @@ class SignOutCompletionTest {
 
     @Test
     fun engineCallFailureStillSignsOutLocallyButFlagsIncompleteRelayCleanup() {
-        // #349: an FFI failure (relay unreachable, runtime error) must not
-        // abort the local sign-out. The mapping accurately reports that the
-        // best-effort relay cleanup did not fully finish.
+        // #349: an FFI failure must not abort local sign-out; the report says cleanup was incomplete.
         assertEquals(SignOutCompletion.RelayCleanupIncomplete, signOutCompletion(null))
     }
 
@@ -209,7 +200,6 @@ class SignOutCompletionTest {
     @Test
     fun unfinishedLocalTeardownAfterConfirmedSignOutReportsSignedOut() {
         val outcome = signOutOutcomeFfi(localCompleted = false)
-
         assertEquals(SignOutCompletion.SignedOutLocalCleanupIncomplete, signOutCompletion(outcome))
     }
 }

@@ -21,7 +21,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderSort
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,7 +36,6 @@ import org.robolectric.annotation.Config
 class ChatFolderEditContentTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
     /** Core configuration is visible before secondary display preferences. */
@@ -83,31 +82,26 @@ class ChatFolderEditContentTest {
         assertEquals(false, includeAll)
     }
 
-    /** Save is disabled while the name is blank. */
-    @Test
-    fun saveDisabledWhenNameBlank() {
+    @Test fun saveDisabledWhenNameBlank() {
         render(state = editState(name = "   "))
         composeRule.onNodeWithText(app.getString(R.string.save)).assertIsNotEnabled()
     }
 
     /** The screen title reads New folder exactly once; there is no separate details heading. */
-    @Test
-    fun editorUsesTheScreenTitleOnly() {
+    @Test fun editorUsesTheScreenTitleOnly() {
         render(state = editState(name = "Work"))
         composeRule.onAllNodesWithText(app.getString(R.string.folder_new_title)).assertCountEquals(1)
         composeRule.onAllNodesWithText(app.getString(R.string.details)).assertCountEquals(0)
     }
 
     /** Save is enabled once the name has text. */
-    @Test
-    fun saveEnabledWhenNameNonBlank() {
+    @Test fun saveEnabledWhenNameNonBlank() {
         render(state = editState(name = "Work"))
         composeRule.onNodeWithText(app.getString(R.string.save)).assertIsEnabled()
     }
 
     /** Category labels expose checked state through their single switch target. */
-    @Test
-    fun switchRowsExposeLabelsAndCheckedState() {
+    @Test fun switchRowsExposeLabelsAndCheckedState() {
         render(state = editState(name = "Work", unreadOnly = true, groupsOnly = true))
         val categories =
             listOf(
@@ -128,21 +122,17 @@ class ChatFolderEditContentTest {
     }
 
     /** Included chats shows its count and opens the chat picker. */
-    @Test
-    fun manualChatsRowOpensPicker() {
+    @Test fun manualChatsRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", manualChatCount = 3), onOpenManualChats = { opened = true })
         composeRule
-            .onAllNodes(
-                hasText(app.getString(R.string.folder_included_chats)) and hasText("3") and hasClickAction(),
-            )[0]
+            .onAllNodes(hasText(app.getString(R.string.folder_included_chats)) and hasText("3") and hasClickAction())[0]
             .performClick()
         assertEquals(true, opened)
     }
 
     /** People shows its count and opens the people picker. */
-    @Test
-    fun peopleRowOpensPicker() {
+    @Test fun peopleRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", peopleCount = 2), onOpenPeople = { opened = true })
         composeRule
@@ -152,8 +142,7 @@ class ChatFolderEditContentTest {
     }
 
     /** Preview shows how many chats the draft matches and opens the preview list. */
-    @Test
-    fun previewRowShowsCountAndOpens() {
+    @Test fun previewRowShowsCountAndOpens() {
         var opened = false
         render(state = editState(name = "Work", previewCount = 4), onOpenPreview = { opened = true })
         val count = app.resources.getQuantityString(R.plurals.chat_folder_chat_count, 4, 4)
@@ -165,20 +154,17 @@ class ChatFolderEditContentTest {
     }
 
     /** An error message renders beneath the fields in the error colour. */
-    @Test
-    fun errorTextIsShownWhenPresent() {
+    @Test fun errorTextIsShownWhenPresent() {
         render(state = editState(name = "Work", error = app.getString(R.string.folder_save_failed)))
         composeRule.onNodeWithText(app.getString(R.string.folder_save_failed)).assertExists()
     }
 
-    @Test
-    fun deleteActionIsHiddenForNewFolders() {
+    @Test fun deleteActionIsHiddenForNewFolders() {
         render(state = editState(name = "New", isNew = true))
         composeRule.onNodeWithTag("folder.delete").assertDoesNotExist()
     }
 
-    @Test
-    fun deleteActionIsAvailableForExistingFolders() {
+    @Test fun deleteActionIsAvailableForExistingFolders() {
         var deleteRequested = false
         render(state = editState(name = "Work", isNew = false), onDelete = { deleteRequested = true })
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.delete"))
@@ -186,8 +172,7 @@ class ChatFolderEditContentTest {
         assertEquals(true, deleteRequested)
     }
 
-    @Test
-    fun deleteFailureShowsErrorAndKeepsRetryAvailable() {
+    @Test fun deleteFailureShowsErrorAndKeepsRetryAvailable() {
         var retryRequested = false
         render(
             state = editState(name = "Work", isNew = false, error = app.getString(R.string.folder_delete_failed)),
@@ -199,7 +184,6 @@ class ChatFolderEditContentTest {
         assertEquals(true, retryRequested)
     }
 
-    /** Edit state. */
     private fun editState(
         name: String,
         description: String = "",
@@ -241,28 +225,26 @@ class ChatFolderEditContentTest {
         onSort: (ChatFolderSort) -> Unit = {},
         onIncludeAll: (Boolean) -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatFolderEditContent(
-                        state = state,
-                        onUnreadOnlyChange = {},
-                        onIncludeMutedChange = {},
-                        onGroupsOnlyChange = {},
-                        onArchivedOnlyChange = {},
-                        onUnreadMentionsOnlyChange = {},
-                        onDirectChatsOnlyChange = {},
-                        onPinnedOnlyChange = {},
-                        onOpenManualChats = onOpenManualChats,
-                        onOpenPeople = onOpenPeople,
-                        onOpenPreview = onOpenPreview,
-                        onSave = onSave,
-                        onDelete = onDelete,
-                        onBack = onBack,
-                        onSortChange = onSort,
-                        onIncludeAllChange = onIncludeAll,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFolderEditContent(
+                    state = state,
+                    onUnreadOnlyChange = {},
+                    onIncludeMutedChange = {},
+                    onGroupsOnlyChange = {},
+                    onArchivedOnlyChange = {},
+                    onUnreadMentionsOnlyChange = {},
+                    onDirectChatsOnlyChange = {},
+                    onPinnedOnlyChange = {},
+                    onOpenManualChats = onOpenManualChats,
+                    onOpenPeople = onOpenPeople,
+                    onOpenPreview = onOpenPreview,
+                    onSave = onSave,
+                    onDelete = onDelete,
+                    onBack = onBack,
+                    onSortChange = onSort,
+                    onIncludeAllChange = onIncludeAll,
+                )
             }
         }
     }

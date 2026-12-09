@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -54,7 +53,6 @@ class MutedMentionNotificationPathTest {
                     0,
                     manager.activeNotifications.count { it.tag == ordinaryKey.tag || it.tag == mentionKey.tag },
                 )
-
                 val mention =
                     ordinary.copy(
                         notificationKey = "message:account-b:mention",
@@ -106,14 +104,5 @@ class MutedMentionNotificationPathTest {
     )
 
     /** Builds one local account summary without activating the second account in the UI. */
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = label,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account(label: String) = stateBAccount(label, label)
 }

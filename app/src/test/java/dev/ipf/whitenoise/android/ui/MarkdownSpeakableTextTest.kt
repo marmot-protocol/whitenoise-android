@@ -19,18 +19,14 @@ import org.junit.Test
 
 @Suppress("LargeClass") // Speakable projection regressions share one Markdown AST fixture harness.
 class MarkdownSpeakableTextTest {
-    @Test
-    fun formattingSyntaxIsRemovedWhileBlockBoundariesStaySpeakable() {
+    @Test fun formattingSyntaxIsRemovedWhileBlockBoundariesStaySpeakable() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
                 blocks =
                     listOf(
-                        MarkdownBlockFfi.Heading(
-                            level = 1u,
-                            inlines = listOf(MarkdownInlineFfi.Text("Status")),
-                        ),
+                        MarkdownBlockFfi.Heading(level = 1u, inlines = listOf(MarkdownInlineFfi.Text("Status"))),
                         MarkdownBlockFfi.Paragraph(
                             inlines =
                                 listOf(
@@ -42,15 +38,10 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
-        assertEquals(
-            "Status. This is important and urgent.",
-            markdownDocumentToSpeakableText(document),
-        )
+        assertEquals("Status. This is important and urgent.", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun linksSpeakNaturalLabelsAndImagesSpeakAltTextWithoutAnyUrl() {
+    @Test fun linksSpeakNaturalLabelsAndImagesSpeakAltTextWithoutAnyUrl() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -104,15 +95,10 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
-        assertEquals(
-            "before documentation after a cat.",
-            markdownDocumentToSpeakableText(document),
-        )
+        assertEquals("before documentation after a cat.", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun emailAutolinksSpeakTheAddressVisibleInTheBubble() {
+    @Test fun emailAutolinksSpeakTheAddressVisibleInTheBubble() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -131,12 +117,10 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
         assertEquals("Email me at bob@example.com.", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun urlShapedLinkLabelsContributeNoSpeech() {
+    @Test fun urlShapedLinkLabelsContributeNoSpeech() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -168,12 +152,10 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
         assertEquals("Node.js Vue.js.", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun literalTrailingCodePunctuationRemainsSpeakable() {
+    @Test fun literalTrailingCodePunctuationRemainsSpeakable() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -187,14 +169,11 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
         assertEquals("return value;", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun quotesListsCodeMathAndTablesKeepVisibleContentWithoutMarkers() {
+    @Test fun quotesListsCodeMathAndTablesKeepVisibleContentWithoutMarkers() {
         fun paragraph(text: String) = MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))
-
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -245,7 +224,6 @@ class MarkdownSpeakableTextTest {
                         MarkdownBlockFfi.MathBlock("x * y"),
                     ),
             )
-
         assertEquals(
             "quoted. first item. second item. val marker = \"* #\" println(marker). h1. h2. c1. c2. x * y.",
             markdownDocumentToSpeakableText(document),
@@ -269,57 +247,28 @@ class MarkdownSpeakableTextTest {
                                 listOf(
                                     MarkdownListItemFfi(
                                         blocks =
-                                            listOf(
-                                                MarkdownBlockFfi.Paragraph(
-                                                    listOf(MarkdownInlineFfi.Text("item")),
-                                                ),
-                                            ),
+                                            listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("item")))),
                                         checked = null,
                                         blankLinesBefore = byteArrayOf(),
                                     ),
                                 ),
                         ),
-                        MarkdownBlockFfi.CodeBlock(
-                            kind = MarkdownCodeBlockKindFfi.FENCED,
-                            info = "",
-                            content = "code",
-                        ),
+                        MarkdownBlockFfi.CodeBlock(kind = MarkdownCodeBlockKindFfi.FENCED, info = "", content = "code"),
                         MarkdownBlockFfi.Table(
                             alignments = listOf(MarkdownAlignmentFfi.NONE),
                             header = listOf(MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("head")))),
-                            rows =
-                                listOf(
-                                    listOf(
-                                        MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("cell"))),
-                                    ),
-                                ),
+                            rows = listOf(listOf(MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("cell"))))),
                         ),
                         MarkdownBlockFfi.Paragraph(
                             listOf(
-                                MarkdownInlineFfi.NostrMention(
-                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, alice),
-                                ),
+                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, alice)),
                             ),
                         ),
                     ),
             )
-
-        val projection =
-            markdownDocumentToSpeakableProjection(
-                document = document,
-                mentionDisplayName = { "Alice" },
-            )
-        val repeated =
-            markdownDocumentToSpeakableProjection(
-                document = document,
-                mentionDisplayName = { "Alice" },
-            )
-        val renamed =
-            markdownDocumentToSpeakableProjection(
-                document = document,
-                mentionDisplayName = { "Alicia" },
-            )
-
+        val projection = markdownDocumentToSpeakableProjection(document = document, mentionDisplayName = { "Alice" })
+        val repeated = markdownDocumentToSpeakableProjection(document = document, mentionDisplayName = { "Alice" })
+        val renamed = markdownDocumentToSpeakableProjection(document = document, mentionDisplayName = { "Alicia" })
         assertEquals("item. code. head. cell. @Alice.", projection.text)
         assertEquals(
             listOf(
@@ -337,8 +286,7 @@ class MarkdownSpeakableTextTest {
     }
 
     /** Speech uses the visible member/external username and omits unresolved identities rather than spelling keys. */
-    @Test
-    fun namedMentionsAreSpokenAndUnresolvedKeysAreOmitted() {
+    @Test fun namedMentionsAreSpokenAndUnresolvedKeysAreOmitted() {
         val alice = "npub1" + "q".repeat(58)
         val bob = "npub1" + "p".repeat(58)
         val unknownMember = "npub1" + "z".repeat(58)
@@ -371,7 +319,6 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
         // A resolved mention is spoken by name. An unresolved key has no
         // readable form, so speech omits it exactly as it omits a bare URL;
         // the bubble still shows the shortened bech32, which is selectable.
@@ -390,8 +337,7 @@ class MarkdownSpeakableTextTest {
         )
     }
 
-    @Test
-    fun singleWordLinesSpeakAndAnUnknownMentionKeepsItsLine() {
+    @Test fun singleWordLinesSpeakAndAnUnknownMentionKeepsItsLine() {
         val unknown = "npub1" + "w".repeat(58)
         val lines =
             MarkdownDocumentFfi(
@@ -411,11 +357,7 @@ class MarkdownSpeakableTextTest {
                     ),
             )
         // A line carrying one word is still a sentence and must be spoken.
-        assertEquals(
-            "First line here. Ok. Last line here.",
-            markdownDocumentToSpeakableText(lines),
-        )
-
+        assertEquals("First line here. Ok. Last line here.", markdownDocumentToSpeakableText(lines))
         val mentionOnly =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -437,15 +379,11 @@ class MarkdownSpeakableTextTest {
         assertEquals("", markdownDocumentToSpeakableText(mentionOnly))
         assertEquals(
             "@Someone.",
-            markdownDocumentToSpeakableText(
-                document = mentionOnly,
-                mentionDisplayName = { "Someone" },
-            ),
+            markdownDocumentToSpeakableText(document = mentionOnly, mentionDisplayName = { "Someone" }),
         )
     }
 
-    @Test
-    fun bareUrlsAreOmittedAndLineBreaksRemainSentenceBoundaries() {
+    @Test fun bareUrlsAreOmittedAndLineBreaksRemainSentenceBoundaries() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -463,11 +401,7 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
-        assertEquals(
-            "Details. Keep # and * literal.",
-            markdownDocumentToSpeakableText(document),
-        )
+        assertEquals("Details. Keep # and * literal.", markdownDocumentToSpeakableText(document))
         assertEquals(
             "Details. Keep # and * literal.",
             legacyTextToSpeakableText(
@@ -476,8 +410,7 @@ class MarkdownSpeakableTextTest {
         )
     }
 
-    @Test
-    fun softBreaksRemainAnAudiblePause() {
+    @Test fun softBreaksRemainAnAudiblePause() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -493,12 +426,10 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
         assertEquals("hello. world.", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun balancedUrlParenthesesAreOmittedWithoutLeakingPathText() {
+    @Test fun balancedUrlParenthesesAreOmittedWithoutLeakingPathText() {
         assertEquals(
             "See now.",
             legacyTextToSpeakableText("See https://example.com/path_(detail) now"),
@@ -509,16 +440,11 @@ class MarkdownSpeakableTextTest {
         )
     }
 
-    @Test
-    fun malformedBreadthStopsAtTheGlobalNodeBudget() {
+    @Test fun malformedBreadthStopsAtTheGlobalNodeBudget() {
         val npub = "npub1" + "q".repeat(58)
         val mentionParagraph =
             MarkdownBlockFfi.Paragraph(
-                listOf(
-                    MarkdownInlineFfi.NostrMention(
-                        MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                    ),
-                ),
+                listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
             )
         val breadth = 600
         val repeatedItem =
@@ -541,7 +467,6 @@ class MarkdownSpeakableTextTest {
                     ),
             )
         var resolverCalls = 0
-
         markdownDocumentToSpeakableText(
             document = document,
             mentionDisplayName = {
@@ -549,16 +474,12 @@ class MarkdownSpeakableTextTest {
                 null
             },
         )
-
         assertTrue(resolverCalls <= MARKDOWN_SPEAKABLE_MAX_NODES)
     }
 
-    @Test
-    fun traversalDoesNotReadSiblingsAfterCharacterBudgetIsExhausted() {
+    @Test fun traversalDoesNotReadSiblingsAfterCharacterBudgetIsExhausted() {
         val oversized =
-            MarkdownBlockFfi.Paragraph(
-                listOf(MarkdownInlineFfi.Text("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH))),
-            )
+            MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH))))
         val blocks =
             object : AbstractList<MarkdownBlockFfi>() {
                 override val size = MARKDOWN_MAX_CONTAINER_SIBLINGS + 1
@@ -568,25 +489,13 @@ class MarkdownSpeakableTextTest {
                     error("read a sibling after the traversal budget")
                 }
             }
-        val document =
-            MarkdownDocumentFfi(
-                truncated = true,
-                blankLinesBefore = byteArrayOf(),
-                blocks = blocks,
-            )
-
-        assertEquals(
-            "a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH),
-            markdownDocumentToSpeakableText(document),
-        )
+        val document = MarkdownDocumentFfi(truncated = true, blankLinesBefore = byteArrayOf(), blocks = blocks)
+        assertEquals("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH), markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun tableTraversalDoesNotReadRowsAfterHeaderExhaustsCharacterBudget() {
+    @Test fun tableTraversalDoesNotReadRowsAfterHeaderExhaustsCharacterBudget() {
         val oversizedHeader =
-            MarkdownTableCellFfi(
-                listOf(MarkdownInlineFfi.Text("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH))),
-            )
+            MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH))))
         val rows =
             object : AbstractList<List<MarkdownTableCellFfi>>() {
                 override val size = 1
@@ -608,133 +517,90 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
-        assertEquals(
-            "a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH),
-            markdownDocumentToSpeakableText(document),
-        )
+        assertEquals("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH), markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun singleEmojiIsNotFollowedBySyntheticPunctuation() {
+    @Test fun singleEmojiIsNotFollowedBySyntheticPunctuation() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text("😀")),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("😀")))),
             )
-
         assertEquals("😀", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun emojiSequencesAreNotFollowedBySyntheticPunctuation() {
+    @Test fun emojiSequencesAreNotFollowedBySyntheticPunctuation() {
         listOf("❤️", "👍🏽", "👨‍👩‍👧", "1️⃣").forEach { emoji ->
             assertEquals(emoji, legacyTextToSpeakableText(emoji))
         }
     }
 
-    @Test
-    fun textEndingInEmojiIsNotFollowedBySyntheticPunctuation() {
+    @Test fun textEndingInEmojiIsNotFollowedBySyntheticPunctuation() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text("Great job 😀")),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Great job 😀")))),
             )
-
         assertEquals("Great job 😀", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun authoredPunctuationAfterEmojiIsPreserved() {
+    @Test fun authoredPunctuationAfterEmojiIsPreserved() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text("Nice 😀!")),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Nice 😀!")))),
             )
-
         assertEquals("Nice 😀!", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun multiBlockEmojiContentKeepsBlockSeparationWithoutSyntheticSuffixes() {
+    @Test fun multiBlockEmojiContentKeepsBlockSeparationWithoutSyntheticSuffixes() {
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
                 blocks =
                     listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text("😀")),
-                        ),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text("👋")),
-                        ),
+                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("😀"))),
+                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("👋"))),
                     ),
             )
-
         assertEquals("😀 👋", markdownDocumentToSpeakableText(document))
     }
 
-    @Test
-    fun nonEmojiSymbolTerminalKeepsSyntheticPunctuationInBothProjections() {
+    @Test fun nonEmojiSymbolTerminalKeepsSyntheticPunctuationInBothProjections() {
         val symbolFinal = "Value ⌈"
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text(symbolFinal)),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(symbolFinal)))),
             )
-
         assertEquals("Value ⌈.", markdownDocumentToSpeakableText(document))
         assertEquals("Value ⌈.", legacyTextToSpeakableText(symbolFinal))
     }
 
-    @Test
-    fun plainCopyrightKeepsSyntheticPunctuationInBothProjections() {
+    @Test fun plainCopyrightKeepsSyntheticPunctuationInBothProjections() {
         val text = "Value \u00A9"
         assertEquals("Value \u00A9.", legacyTextToSpeakableText(text))
         assertFalse(text.endsWithSpeakableEmojiSequence())
     }
 
-    @Test
-    fun copyrightWithEmojiPresentationOmitsSyntheticPunctuation() {
+    @Test fun copyrightWithEmojiPresentationOmitsSyntheticPunctuation() {
         val text = "Value \u00A9\uFE0F"
         assertEquals(text, legacyTextToSpeakableText(text))
         assertTrue(text.endsWithSpeakableEmojiSequence())
     }
 
-    @Test
-    fun textVariationSelectorDoesNotMakeEmojiTerminal() {
+    @Test fun textVariationSelectorDoesNotMakeEmojiTerminal() {
         val text = "Value \u00A9\uFE0E"
         assertEquals("Value \u00A9\uFE0E.", legacyTextToSpeakableText(text))
         assertFalse(text.endsWithSpeakableEmojiSequence())
     }
 
-    @Test
-    fun invalidTagSequencesDoNotPassTheEmojiSequencePredicate() {
+    @Test fun invalidTagSequencesDoNotPassTheEmojiSequencePredicate() {
         val blackFlag = speakableCodePointString(0x1F3F4)
         val grinningFace = speakableCodePointString(0x1F600)
         val blackFlagCancelOnly = blackFlag + speakableCodePointString(0xE007F)
@@ -742,13 +608,11 @@ class MarkdownSpeakableTextTest {
             grinningFace +
                 speakableCodePointString(0xE0067) +
                 speakableCodePointString(0xE007F)
-
         assertFalse(blackFlagCancelOnly.endsWithSpeakableEmojiSequence())
         assertFalse(wrongBaseTagSequence.endsWithSpeakableEmojiSequence())
     }
 
-    @Test
-    fun doubleSkinToneModifierKeepsSyntheticPunctuation() {
+    @Test fun doubleSkinToneModifierKeepsSyntheticPunctuation() {
         val text =
             speakableCodePointString(0x1F44D) +
                 speakableCodePointString(0x1F3FB) +
@@ -757,8 +621,7 @@ class MarkdownSpeakableTextTest {
         assertFalse(text.endsWithSpeakableEmojiSequence())
     }
 
-    @Test
-    fun oddRegionalIndicatorRunKeepsSyntheticPunctuation() {
+    @Test fun oddRegionalIndicatorRunKeepsSyntheticPunctuation() {
         val threeRegionalIndicators =
             speakableCodePointString(0x1F1E6) +
                 speakableCodePointString(0x1F1E7) +
@@ -768,47 +631,32 @@ class MarkdownSpeakableTextTest {
         assertFalse(text.endsWithSpeakableEmojiSequence())
     }
 
-    @Test
-    fun plainBlackFlagOmitsSyntheticPunctuationInBothProjections() {
+    @Test fun plainBlackFlagOmitsSyntheticPunctuationInBothProjections() {
         val blackFlag = speakableCodePointString(0x1F3F4)
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text(blackFlag)),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(blackFlag)))),
             )
-
         assertTrue(blackFlag.endsWithSpeakableEmojiSequence())
         assertEquals(blackFlag, markdownDocumentToSpeakableText(document))
         assertEquals(blackFlag, legacyTextToSpeakableText(blackFlag))
     }
 
-    @Test
-    fun trailingWhitespaceAfterEmojiIsTrimmedWithoutSyntheticPunctuationInBothProjections() {
+    @Test fun trailingWhitespaceAfterEmojiIsTrimmedWithoutSyntheticPunctuationInBothProjections() {
         val emojiWithWhitespace = "Great job 😀   "
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text(emojiWithWhitespace)),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(emojiWithWhitespace)))),
             )
-
         assertEquals("Great job 😀", markdownDocumentToSpeakableText(document))
         assertEquals("Great job 😀", legacyTextToSpeakableText(emojiWithWhitespace))
     }
 
-    @Test
-    fun subdivisionTagFlagTerminalOmitsSyntheticPunctuationInBothProjections() {
+    @Test fun subdivisionTagFlagTerminalOmitsSyntheticPunctuationInBothProjections() {
         val scotlandFlag =
             speakableCodePointString(0x1F3F4) +
                 speakableCodePointString(0xE0073) +
@@ -820,15 +668,9 @@ class MarkdownSpeakableTextTest {
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text(scotlandFlag)),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(scotlandFlag)))),
             )
         val speakableFlag = speakableCodePointString(0x1F3F4)
-
         assertTrue(scotlandFlag.endsWithSpeakableEmojiSequence())
         assertEquals(speakableFlag, markdownDocumentToSpeakableText(document))
         assertEquals(speakableFlag, legacyTextToSpeakableText(scotlandFlag))
@@ -836,34 +678,21 @@ class MarkdownSpeakableTextTest {
 
     private fun speakableCodePointString(codePoint: Int): String = String(Character.toChars(codePoint))
 
-    @Test
-    fun legacyPlainFallbackMatchesMarkdownProjectionForEmojiFinalText() {
+    @Test fun legacyPlainFallbackMatchesMarkdownProjectionForEmojiFinalText() {
         val emojiFinal = "Great job 😀"
         val document =
             MarkdownDocumentFfi(
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text(emojiFinal)),
-                        ),
-                    ),
+                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(emojiFinal)))),
             )
-
-        assertEquals(
-            markdownDocumentToSpeakableText(document),
-            legacyTextToSpeakableText(emojiFinal),
-        )
+        assertEquals(markdownDocumentToSpeakableText(document), legacyTextToSpeakableText(emojiFinal))
         assertEquals("Great job 😀", legacyTextToSpeakableText(emojiFinal))
     }
 
-    @Test
-    fun malformedDepthAndLargeLeafStayBoundedWithoutSplittingSurrogates() {
+    @Test fun malformedDepthAndLargeLeafStayBoundedWithoutSplittingSurrogates() {
         var inline: MarkdownInlineFfi = MarkdownInlineFfi.Text("should not escape depth limit")
-        repeat(MARKDOWN_MAX_INLINE_DEPTH + 1) {
-            inline = MarkdownInlineFfi.Strong(listOf(inline))
-        }
+        repeat(MARKDOWN_MAX_INLINE_DEPTH + 1) { inline = MarkdownInlineFfi.Strong(listOf(inline)) }
         val deeplyNested =
             MarkdownDocumentFfi(
                 truncated = true,
@@ -881,15 +710,13 @@ class MarkdownSpeakableTextTest {
                         ),
                     ),
             )
-
         assertEquals("", markdownDocumentToSpeakableText(deeplyNested))
         val projected = markdownDocumentToSpeakableText(oversized)
         assertTrue(projected.length <= MARKDOWN_SPEAKABLE_MAX_LENGTH)
         assertTrue(projected.lastOrNull()?.isHighSurrogate() != true)
     }
 
-    @Test
-    fun incompleteArrowAndDashCodeBlocksKeepCodeNarration() {
+    @Test fun incompleteArrowAndDashCodeBlocksKeepCodeNarration() {
         listOf("value -> next\nplain prose", "---").forEach { content ->
             val projection =
                 markdownDocumentToSpeakableProjection(
@@ -906,7 +733,6 @@ class MarkdownSpeakableTextTest {
                             ),
                     ),
                 )
-
             assertEquals(
                 dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole.CodeBlock,
                 projection

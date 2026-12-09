@@ -5,7 +5,6 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.CountingVoiceTextToSpeech
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineCatalog
@@ -78,20 +77,15 @@ class TtsLanguageWithoutVoiceTest {
         handle?.release()
     }
 
-    /**
-     * Repeated starts in the device language ask no consent and never set the language, so the adapter never retires
-     * the connection: once queued work runs, the same connection is still attached.
-     */
+    /** Device-language starts ask no consent and never set the language, so the connection stays attached. */
     @Test
     fun deviceLanguageStartsAreRefusedBeforeConsentAndBinding() {
         assertTrue("the engine itself still needs consent", appState.ttsEngineNeedsAcknowledgment())
-
         repeat(2) {
             assertTrue(confirmWithoutWaiting(deviceLocale))
             assertFalse(startMessageSpeech(deviceLocale))
             assertFalse(appState.speakAloud(listOf(entry()), deviceLocale))
         }
-
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("no language change reached the engine", 1L, playback.languageStarted.count)
         assertSame(playback, appState.readAloud.attachedTtsHandle?.textToSpeech)
@@ -115,7 +109,6 @@ class TtsLanguageWithoutVoiceTest {
             }
         }
         actions.release()
-
         assertEquals("This engine has no voice for English", appState.toast?.title?.resolve(context))
         assertTrue(playback.spokenIds.isEmpty())
     }
@@ -125,13 +118,11 @@ class TtsLanguageWithoutVoiceTest {
     fun otherLanguagesStillAskForConsent() =
         runBlocking {
             assertFalse(startMessageSpeech(deviceLocale))
-
             val answer =
                 async(start = CoroutineStart.UNDISPATCHED) { appState.confirmTtsPlaybackTrust(Locale.FRENCH) { true } }
             val question = appState.ttsPlaybackTrust.pending
             assertNotNull(question)
             question?.respond(false)
-
             assertFalse(answer.await())
             assertFalse(startMessageSpeech(Locale.FRENCH))
             assertNotEquals(
@@ -141,10 +132,7 @@ class TtsLanguageWithoutVoiceTest {
             assertNull(appState.readAloud.ttsRefusedLanguageWithoutVoice)
         }
 
-    /**
-     * Asks consent for [locale] and returns its answer, failing at once if a prompt opened instead, so a regression
-     * fails rather than waiting for an answer that never comes.
-     */
+    /** Asks consent for [locale], failing at once if a prompt opened instead. */
     private fun confirmWithoutWaiting(locale: Locale): Boolean =
         runBlocking {
             val answer =
@@ -161,44 +149,21 @@ class TtsLanguageWithoutVoiceTest {
             appState.speakAloudAutoRead("group-1", listOf(entry()), locale, backgroundPreparation = true)
         }
 
-    /** One short message to read. */
     private fun entry() = TtsSpeakableEntry("sender", "Sender", "Hello there.", messageIdHex = "m1")
 
-    /** An editor for the named app preferences. */
     private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
 
     /** Builds a single-account app state backed by this test's private preferences. */
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "account-a",
-                        accountIdHex = "id-a",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount("account-a", "id-a")),
             activeAccountRef = "account-a",
             preferences = preferences,
         )
-
-    private object DiscardedDrafts : DraftPersistence {
-        /** Fixture drafts are never retained outside the test's transient AppState. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Deliberately persists nothing, keeping draft ownership outside this fixture. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     /** One installed, non-local engine that Android reports as connected. */
     private object VendorCatalog : TtsEngineCatalog {

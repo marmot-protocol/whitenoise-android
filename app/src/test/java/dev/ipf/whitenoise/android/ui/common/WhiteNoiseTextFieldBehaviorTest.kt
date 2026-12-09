@@ -23,7 +23,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,19 +40,15 @@ class WhiteNoiseTextFieldBehaviorTest {
     val composeRule = createComposeRule()
 
     /** User edits reach the caller's state and still obey its input transformation. */
-    @Test
-    fun callerStateAndInputLimitArePreserved() {
+    @Test fun callerStateAndInputLimitArePreserved() {
         val state = TextFieldState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTextField(
-                    state = state,
-                    modifier = Modifier.testTag(FIELD),
-                    inputTransformation = InputTransformation.maxLength(5),
-                )
-            }
+        composeRule.setUiOtherContent {
+            WhiteNoiseTextField(
+                state = state,
+                modifier = Modifier.testTag(FIELD),
+                inputTransformation = InputTransformation.maxLength(5),
+            )
         }
-
         val field = composeRule.onNodeWithTag(FIELD)
         field.assertHeightIsAtLeast(56.dp)
         field.performTextInput("hello")
@@ -61,18 +57,14 @@ class WhiteNoiseTextFieldBehaviorTest {
     }
 
     /** Read-only values remain readable while exposing no text mutation action. */
-    @Test
-    fun readOnlyFieldRetainsTextWithoutEditingAction() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTextField(
-                    state = TextFieldState("Read-only account value"),
-                    modifier = Modifier.testTag(FIELD),
-                    readOnly = true,
-                )
-            }
+    @Test fun readOnlyFieldRetainsTextWithoutEditingAction() {
+        composeRule.setUiOtherContent {
+            WhiteNoiseTextField(
+                state = TextFieldState("Read-only account value"),
+                modifier = Modifier.testTag(FIELD),
+                readOnly = true,
+            )
         }
-
         composeRule
             .onNodeWithTag(FIELD)
             .assertTextContains("Read-only account value")
@@ -80,18 +72,14 @@ class WhiteNoiseTextFieldBehaviorTest {
     }
 
     /** Disabled forms announce the disabled state and cannot offer an editing action. */
-    @Test
-    fun disabledFieldIsNotEditable() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTextField(
-                    state = TextFieldState("Pending save"),
-                    modifier = Modifier.testTag(FIELD),
-                    enabled = false,
-                )
-            }
+    @Test fun disabledFieldIsNotEditable() {
+        composeRule.setUiOtherContent {
+            WhiteNoiseTextField(
+                state = TextFieldState("Pending save"),
+                modifier = Modifier.testTag(FIELD),
+                enabled = false,
+            )
         }
-
         composeRule
             .onNodeWithTag(FIELD)
             .assertIsNotEnabled()
@@ -99,47 +87,37 @@ class WhiteNoiseTextFieldBehaviorTest {
     }
 
     /** Correcting validation removes the prior localized error from accessibility semantics. */
-    @Test
-    fun errorAnnouncementTracksCallerValidation() {
+    @Test fun errorAnnouncementTracksCallerValidation() {
         val error = mutableStateOf<String?>("Enter a secure relay address")
         val state = TextFieldState("http://relay.example")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTextField(
-                    state = state,
-                    modifier = Modifier.testTag(FIELD),
-                    label = { Text("Relay") },
-                    errorMessage = error.value,
-                )
-            }
+        composeRule.setUiOtherContent {
+            WhiteNoiseTextField(
+                state = state,
+                modifier = Modifier.testTag(FIELD),
+                label = { Text("Relay") },
+                errorMessage = error.value,
+            )
         }
-
         composeRule.onNodeWithTag(FIELD).assert(
             SemanticsMatcher.expectValue(SemanticsProperties.Error, "Enter a secure relay address"),
         )
         composeRule.runOnIdle { error.value = null }
-        composeRule
-            .onNodeWithTag(FIELD)
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithTag(FIELD).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
     }
 
     /** A single IME submission invokes the consumer's action exactly once without editing text. */
-    @Test
-    fun imeActionRemainsCallerOwned() {
+    @Test fun imeActionRemainsCallerOwned() {
         var submissions = 0
         val state = TextFieldState("Alice")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTextField(
-                    state = state,
-                    modifier = Modifier.testTag(FIELD),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    onKeyboardAction = { submissions++ },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                )
-            }
+        composeRule.setUiOtherContent {
+            WhiteNoiseTextField(
+                state = state,
+                modifier = Modifier.testTag(FIELD),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onKeyboardAction = { submissions++ },
+                lineLimits = TextFieldLineLimits.SingleLine,
+            )
         }
-
         composeRule.onNodeWithTag(FIELD).performImeAction()
         composeRule.runOnIdle {
             assertEquals(1, submissions)

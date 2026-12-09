@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.qr
 
+import android.util.Size
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraInfo
@@ -17,6 +18,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Real camera-control interfaces expose deterministic hardware responses, without any camera or provider emulator. */
 @RunWith(RobolectricTestRunner::class)
@@ -138,7 +140,6 @@ class QrScannerTorchTest {
 
     /** Implement only the CameraX interfaces invoked by this owner; no app state is fabricated. */
     private companion object {
-        /** Proxy. */
         inline fun <reified T> proxy(crossinline result: (String, Array<out Any?>?) -> Any?): T =
             Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { instance, method, args ->
                 when (method.name) {
@@ -155,7 +156,6 @@ class QrScannerTorchTest {
         private var done = false
         private var failure: Throwable? = null
 
-        /** Adds listener. */
         override fun addListener(
             listener: Runnable,
             executor: Executor,
@@ -174,10 +174,8 @@ class QrScannerTorchTest {
         /** Fake operation: cancels. */
         override fun cancel(mayInterruptIfRunning: Boolean) = false
 
-        /** Is cancelled. */
         override fun isCancelled() = false
 
-        /** Is done. */
         override fun isDone() = done
 
         /** Fake preferences: reads one key. */
@@ -192,5 +190,18 @@ class QrScannerTorchTest {
             timeout: Long,
             unit: TimeUnit,
         ): Void? = get()
+    }
+
+    @Test fun analysisFiltersOversizedFramesWhilePreservingCameraOrder() {
+        val direct = Executor { it.run() }
+        val analysis = createQrAnalysis(direct, direct, AtomicBoolean(false)) { }
+        val sizes = listOf(Size(4096, 2160), Size(2048, 2048), Size(1920, 1080), Size(640, 480), Size(Int.MAX_VALUE, 2))
+        val expected = sizes.subList(1, 4)
+        val filter = requireNotNull(requireNotNull(analysis.resolutionSelector).resolutionFilter)
+        for (rotation in listOf(0, 90, 180, 270)) {
+            assertEquals(expected, filter.filter(sizes, rotation))
+        }
+        assertEquals(emptyList<Size>(), filter.filter(listOf(sizes.first()), 0))
+        analysis.clearAnalyzer()
     }
 }

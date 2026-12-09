@@ -14,15 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
@@ -39,22 +35,12 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionSummaryAttachment
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageSelfMentionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun selfMentionPlainAndMediaAcrossThemes() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageSelfMentionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun selfMentionPlainAndMediaAcrossThemes() {
         composeRule.setContent {
             Column(modifier = Modifier.width(360.dp).testTag(ROOT_TAG)) {
                 MentionThemePanel(label = "Light", darkTheme = false, amoled = false)
@@ -68,35 +54,31 @@ class MessageSelfMentionScreenshotTest {
                 )
             }
         }
-
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/message_self_mention_theme_matrix.png")
     }
 
-    @Test
-    fun selfMentionAmoledLargeFontNarrowRtl() {
+    /** AMOLED at 1.6x font, right to left in a narrow column, with a reply, reactions and a captioned photo. */
+    @Test fun selfMentionAmoledLargeFontNarrowRtl() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1.6f) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(color = Color.Black) {
-                        Column(
-                            modifier = Modifier.width(300.dp).padding(12.dp).testTag(ROOT_TAG),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            RichMentionBubble()
-                            MentionMediaBubble(
-                                customArgb = CUSTOM_AMOLED_ARGB,
-                                modifier = Modifier.fillMaxWidth(),
-                                mediaLabel = "صورة المجموعة",
-                                caption = "ذكرك @You في وصف طويل يلتف إلى عدة أسطر",
-                            )
-                        }
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 1.6f, rtl = true) {
+                Surface(color = Color.Black) {
+                    Column(
+                        modifier = Modifier.width(300.dp).padding(12.dp).testTag(ROOT_TAG),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RichMentionBubble()
+                        MentionMediaBubble(
+                            customArgb = CUSTOM_AMOLED_ARGB,
+                            modifier = Modifier.fillMaxWidth(),
+                            mediaLabel = "صورة المجموعة",
+                            caption = "ذكرك @You في وصف طويل يلتف إلى عدة أسطر",
+                        )
                     }
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/message_self_mention_amoled_large_font_rtl.png")

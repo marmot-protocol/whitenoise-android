@@ -57,12 +57,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.startCoroutine
 
-/**
- * #2149: a cold start's first chat-list frame draws the peer's stored avatar, not generated initials. The
- * restored snapshot decodes MDK's stored bytes for the first visible rows before it publishes, so the
- * controller's first-frame seed finds pixels; a slow read gives up within the budget instead of holding
- * the frame.
- */
+/** #2149: the cold-start first frame decodes stored avatars for visible rows within the budget. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
@@ -97,17 +92,10 @@ class FirstFrameDurableAvatarsTest {
                 presented(row("pinned", activity = 0uL).copy(pinned = true), asset("pinned")),
                 presented(row("none", activity = 7uL), null),
             )
-
-        assertEquals(
-            listOf("pinned", "recent", "old"),
-            firstFrameDurableAvatarAssets(rows).map(AvatarAssetFfi::target),
-        )
+        assertEquals(listOf("pinned", "recent", "old"), firstFrameDurableAvatarAssets(rows).map(AvatarAssetFfi::target))
     }
 
-    /**
-     * The chat at manual pin position 0 sorts first even though 25 other pinned chats have newer activity, so
-     * it must be decoded. A pending invitation follows the whole pinned block, here past the 24-row window.
-     */
+    /** The manual pin at position 0 sorts first and is decoded; a pending invite follows the whole pinned block. */
     @Test
     fun firstManualPinIsDecodedAndAnInviteFollowsThePinnedBlock() {
         val pinnedByActivity =
@@ -117,9 +105,7 @@ class FirstFrameDurableAvatarsTest {
         val firstPin = pinnedRow(FIRST_PIN, 0u, activity = 1uL)
         val pending = row(PENDING, activity = 2uL).copy(pendingConfirmation = true)
         val rows = (pinnedByActivity + firstPin + pending).map { presented(it, asset(it.groupIdHex)) }
-
         val selected = firstFrameDurableAvatarAssets(rows).map(AvatarAssetFfi::target)
-
         assertEquals(FIRST_FRAME_DURABLE_AVATAR_ROWS, selected.size)
         assertEquals(listOf(FIRST_PIN, "pinned-1"), selected.take(2))
         assertTrue("the invite sorts after every pin", PENDING !in selected)
@@ -134,11 +120,9 @@ class FirstFrameDurableAvatarsTest {
             }
         val drafted = row(DRAFTED, activity = 1uL)
         val rows = (newer + drafted).map { presented(it, asset(it.groupIdHex)) }
-
         val withoutDraft = firstFrameDurableAvatarAssets(rows).map(AvatarAssetFfi::target)
         val withDraft =
             firstFrameDurableAvatarAssets(rows) { id -> 10_000uL.takeIf { id == DRAFTED } }.map(AvatarAssetFfi::target)
-
         assertTrue("an old chat without a draft stays outside the window", DRAFTED !in withoutDraft)
         assertEquals(DRAFTED, withDraft.first())
         assertEquals(FIRST_FRAME_DURABLE_AVATAR_ROWS, withDraft.size)
@@ -149,7 +133,6 @@ class FirstFrameDurableAvatarsTest {
     fun firstFrameAssetsAreBoundedToTheSeededRows() {
         val rows =
             (0 until FIRST_FRAME_DURABLE_AVATAR_ROWS + 5).map { presented(row("g$it", it.toULong()), asset("g$it")) }
-
         assertEquals(FIRST_FRAME_DURABLE_AVATAR_ROWS, firstFrameDurableAvatarAssets(rows).size)
     }
 
@@ -159,13 +142,11 @@ class FirstFrameDurableAvatarsTest {
         val storedBytes = payload()
         val fixture = NativeAvatars { listOf(storedBytes) }
         val stored = presented(row(GROUP), asset(GROUP), peerPresentation())
-
         withAvatarClock { scheduler ->
             val handoff = fixture.state.prewarmFirstFrameDurableAvatars(ACCOUNT, listOf(stored))
             assertEquals(0L, scheduler.currentTime)
             assertEquals(listOf(asset(GROUP).cacheKey(ACCOUNT)), handoff.map(FirstFrameDurableAvatar::key))
         }
-
         assertEquals(1, fixture.reads.get())
         assertEquals("a restored frame never starts acquisition", 0, fixture.requests.get())
         assertNotNull(AvatarImageLoader.cachedImage(checkNotNull(asset(GROUP).cacheKey(ACCOUNT))))
@@ -175,10 +156,7 @@ class FirstFrameDurableAvatarsTest {
         assertNull(item.memberSnapshot)
     }
 
-    /**
-     * #3535: a restored direct row whose peer has a private picture prepares that picture with the public one, from
-     * the local file only, so the row's first frame can draw it instead of the public picture it replaces.
-     */
+    /** #3535: a restored direct row prepares the peer's private picture from the local file for its first frame. */
     @Test
     fun restoredDirectRowPreparesThePeersPrivatePicture() {
         val fixture = NativeAvatars { listOf(payload()) }
@@ -187,12 +165,10 @@ class FirstFrameDurableAvatarsTest {
         val picture = checkNotNull(store.reference(ACCOUNT, PEER))
         AvatarImageLoader.clear()
         val restored = presented(row(GROUP), asset(GROUP))
-
         withAvatarClock {
             val handoff = fixture.state.prewarmFirstFrameDurableAvatars(ACCOUNT, listOf(restored))
             assertEquals(setOf(asset(GROUP).cacheKey(ACCOUNT), picture.cacheKey), handoff.map { it.key }.toSet())
         }
-
         val image = checkNotNull(AvatarImageLoader.cachedImage(picture.cacheKey))
         assertEquals(Color.RED, image.asAndroidBitmap().getPixel(0, 0))
         assertEquals("a restored frame never starts acquisition", 0, fixture.requests.get())
@@ -211,7 +187,6 @@ class FirstFrameDurableAvatarsTest {
                 )
             }
         val rows = listOf(GROUP, otherGroup, staleGroup).map { presented(row(it), asset(it)) }
-
         withAvatarClock {
             val handoff = fixture.state.prewarmFirstFrameDurableAvatars(ACCOUNT, rows)
             assertEquals(
@@ -219,7 +194,6 @@ class FirstFrameDurableAvatarsTest {
                 handoff.map { it.key }.toSet(),
             )
         }
-
         assertEquals(1, fixture.reads.get())
         assertEquals(0, fixture.requests.get())
     }
@@ -236,7 +210,6 @@ class FirstFrameDurableAvatarsTest {
                 emptyList()
             }
         val stored = presented(row(GROUP), asset(GROUP), peerPresentation())
-
         withAvatarClock { scheduler ->
             val prewarm =
                 async(UnconfinedTestDispatcher(scheduler)) {
@@ -259,10 +232,7 @@ class FirstFrameDurableAvatarsTest {
         assertNull(firstFrame(fixture.state, stored).items.single().firstFrameAvatar)
     }
 
-    /**
-     * A prewarm decode still queued when the budget ends, with no row mounted to ask for it again, is skipped
-     * instead of reading bytes and starting a worker after the user has moved on (#3819).
-     */
+    /** A prewarm decode still queued when the budget ends is skipped (#3819). */
     @Test
     fun aPrewarmDecodeStillQueuedAfterTheBudgetIsSkipped() =
         runBlocking<Unit> {
@@ -271,13 +241,11 @@ class FirstFrameDurableAvatarsTest {
             val key = checkNotNull(asset(GROUP).cacheKey(ACCOUNT))
             val release = CompletableDeferred<Unit>()
             val blockers = fillStoredLane(release)
-
             fixture.state.prewarmFirstFrameDurableAvatars(ACCOUNT, listOf(stored))
             assertTrue("the prewarm decode is still queued after the budget", AvatarImageLoader.isInFlightForTest(key))
             release.complete(Unit)
             blockers.awaitAll()
             withTimeout(SETTLE_TIMEOUT_MS) { while (AvatarImageLoader.isInFlightForTest(key)) delay(1) }
-
             assertEquals("a skipped decode reads no bytes", 0, fixture.reads.get())
             assertNull(AvatarImageLoader.cachedImage(key))
         }
@@ -307,7 +275,6 @@ class FirstFrameDurableAvatarsTest {
         withDecoderWorkers(ready = false) {
             val fixture = NativeAvatars { awaitCancellation() }
             val stored = presented(row(GROUP), asset(GROUP), peerPresentation())
-
             val handoff =
                 withAvatarClock { scheduler ->
                     val result =
@@ -319,7 +286,6 @@ class FirstFrameDurableAvatarsTest {
                     assertEquals(0L, scheduler.currentTime)
                     result
                 }
-
             assertEquals("no stored bytes are read for a cold worker", 0, fixture.reads.get())
             assertTrue(handoff.isEmpty())
         }
@@ -331,7 +297,6 @@ class FirstFrameDurableAvatarsTest {
             val storedBytes = payload()
             val fixture = NativeAvatars { listOf(storedBytes) }
             val stored = presented(row(GROUP), asset(GROUP), peerPresentation())
-
             val handoff =
                 withAvatarClock { scheduler ->
                     val result =
@@ -343,7 +308,6 @@ class FirstFrameDurableAvatarsTest {
                     assertEquals(0L, scheduler.currentTime)
                     result
                 }
-
             assertEquals(1, fixture.reads.get())
             assertEquals("a quick switch never starts acquisition", 0, fixture.requests.get())
             assertNotNull(AvatarImageLoader.cachedImage(checkNotNull(asset(GROUP).cacheKey(ACCOUNT))))
@@ -361,7 +325,6 @@ class FirstFrameDurableAvatarsTest {
             assertEquals(0L, scheduler.currentTime)
             assertEquals(listOf(asset(GROUP).cacheKey(ACCOUNT)), handoff.map(FirstFrameDurableAvatar::key))
         }
-
         withDecoderWorkers(ready = false) {
             val handoff =
                 withAvatarClock { scheduler ->
@@ -374,7 +337,6 @@ class FirstFrameDurableAvatarsTest {
                     assertEquals(0L, scheduler.currentTime)
                     result
                 }
-
             assertEquals("the cached pixels need no second read", 1, fixture.reads.get())
             assertEquals(listOf(asset(GROUP).cacheKey(ACCOUNT)), handoff.map(FirstFrameDurableAvatar::key))
         }
@@ -388,7 +350,6 @@ class FirstFrameDurableAvatarsTest {
         val avatars = withAvatarClock { fixture.state.prewarmFirstFrameDurableAvatars(ACCOUNT, listOf(stored)) }
         val key = avatars.single().key
         assertNotNull(AvatarImageLoader.cachedImage(key))
-
         fixture.state.displayAvatars.retirePending(ACCOUNT)
         AvatarImageLoader.clearStoredAvatars()
         AccountSwitchLocalSnapshot(
@@ -400,7 +361,6 @@ class FirstFrameDurableAvatarsTest {
             profiles = emptyList(),
             firstFrameAvatars = avatars,
         ).installFirstFrameDurableAvatars()
-
         assertNull(AvatarImageLoader.cachedImage(key))
     }
 
@@ -487,22 +447,12 @@ class FirstFrameDurableAvatarsTest {
         val state =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext(),
-                draftStore = DraftStore(NoDrafts),
+                draftStore = DraftStore(StateBNoDrafts),
                 accountIdHexResolver = { ACCOUNT_HEX },
                 accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_HEX, true, false, false, true, false)),
                 activeAccountRef = ACCOUNT,
                 initialMarmotRuntime = AppMarmotRuntime("first-frame-avatar-test", native),
             )
-    }
-
-    /** Drafts are irrelevant to row presentation. */
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {
@@ -516,7 +466,6 @@ class FirstFrameDurableAvatarsTest {
         const val PENDING = "pending-invitation"
         const val DRAFTED = "drafted"
 
-        /** An unnamed direct row as MDK stores it. */
         fun row(
             group: String,
             activity: ULong = 2uL,
@@ -543,7 +492,6 @@ class FirstFrameDurableAvatarsTest {
             availability: AvatarAvailabilityFfi = AvatarAvailabilityFfi.READY,
         ) = AvatarAssetFfi(target, "stored-$target", availability, AvatarAcquisitionStateFfi.IDLE, 1uL, 1_024uL)
 
-        /** The stored bytes MDK returns for the [GROUP] asset. */
         fun payload() =
             AvatarBytesFfi(
                 "stored-$GROUP",
@@ -575,7 +523,6 @@ class FirstFrameDurableAvatarsTest {
             presentation: ConversationPresentationFfi = peerPresentation(),
         ) = PresentedChatRowFfi(null, emptyChatRowPreview(), noChatRowActions(), row, presentation, asset)
 
-        /** A small opaque PNG. */
         fun png(): ByteArray {
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.rgb(0x1E, 0x88, 0xE5))

@@ -38,7 +38,6 @@ class MediaViewerFitGeometryTest {
         assertThumbnailCoversTravel(Size(144f, 104f), Rect(24f, 150f, 168f, 254f), .5f)
     }
 
-    /** Asserts the cover-scaled [thumbnail] fills the clip, with one axis exact, at sampled travel progress. */
     private fun assertThumbnailCoversTravel(
         thumbnail: Size,
         source: Rect,

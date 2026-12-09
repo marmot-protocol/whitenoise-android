@@ -163,23 +163,4 @@ class WorkManagerStartupInitializationTest {
                     .size,
             )
         }
-
-    private fun String.functionBody(name: String): String {
-        val signatureStart = indexOf("fun $name(")
-        require(signatureStart >= 0) { "Missing function $name" }
-        val bodyStart = indexOf('{', signatureStart)
-        require(bodyStart >= 0) { "Missing body for $name" }
-
-        var depth = 0
-        for (index in bodyStart until length) {
-            when (this[index]) {
-                '{' -> depth += 1
-                '}' -> {
-                    depth -= 1
-                    if (depth == 0) return substring(bodyStart + 1, index)
-                }
-            }
-        }
-        error("Unbalanced body for $name")
-    }
 }

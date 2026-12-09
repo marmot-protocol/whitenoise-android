@@ -4,36 +4,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.OnboardingCheckOutcomeFfi
 import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingFindingContextFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Same-endpoint observations retain separate provenance and never imply successful publication. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class AccountSetupFindingScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class AccountSetupFindingScreenshotTest : ShotsComposeV2Test() {
     /** A successful inspection remains distinct from unknown lookup and publication outcomes. */
     @Test fun contextualFindingsLight() = capture("light")
 
@@ -75,17 +64,13 @@ class AccountSetupFindingScreenshotTest {
                 ),
             )
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    Surface {
-                        Column(
-                            Modifier.padding(Dimens.spaceMd),
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
-                        ) {
-                            findings.forEach { SetupFindingContent(it) }
-                        }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = rtl) {
+                Surface {
+                    Column(
+                        Modifier.padding(Dimens.spaceMd),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+                    ) {
+                        findings.forEach { SetupFindingContent(it) }
                     }
                 }
             }

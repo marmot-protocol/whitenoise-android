@@ -77,6 +77,24 @@ class ConversationCollapseForegroundRestoreTest {
             assertEquals(ConversationScrollMode.ReadingHistory("body", 0), coordinator.mode)
         }
 
+    private class RecordingWriter : ConversationScrollWriter {
+        val writes = mutableListOf<Pair<Int, Int>>()
+        override var firstVisibleItemIndex = 0
+
+        override suspend fun scrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) {
+            writes += index to scrollOffset
+            firstVisibleItemIndex = index
+        }
+
+        override suspend fun animateScrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) = scrollToItem(index, scrollOffset)
+    }
+
     @Test
     fun shippedCollapseCallbackCancelsBeforeCapturingOrSettlingItsViewport() {
         val source =
@@ -100,23 +118,5 @@ class ConversationCollapseForegroundRestoreTest {
         assertTrue("Collapse must retire its retained foreground token first", cancellation >= 0)
         assertTrue(capturedIntent > cancellation)
         assertTrue(settlement > capturedIntent)
-    }
-
-    private class RecordingWriter : ConversationScrollWriter {
-        val writes = mutableListOf<Pair<Int, Int>>()
-        override var firstVisibleItemIndex = 0
-
-        override suspend fun scrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) {
-            writes += index to scrollOffset
-            firstVisibleItemIndex = index
-        }
-
-        override suspend fun animateScrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) = scrollToItem(index, scrollOffset)
     }
 }

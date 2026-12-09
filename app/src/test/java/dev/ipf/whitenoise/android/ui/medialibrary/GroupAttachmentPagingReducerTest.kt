@@ -12,8 +12,7 @@ import org.junit.Test
 /** Consumer tests exercise the authoritative native contract; native eligibility remains MDK's responsibility. */
 class GroupAttachmentPagingReducerTest {
     /** A 350-message corpus has no recent attachments and includes albums on both sides of the chat cap. */
-    @Test
-    fun completeSparseHistoryPreservesNativeOrderAndAlbumIndexes() =
+    @Test fun completeSparseHistoryPreservesNativeOrderAndAlbumIndexes() =
         runTest {
             val rows = (349 downTo 0).filter { it < 300 && it % 7 == 0 }.flatMap { listOf(historyEntry(it), historyEntry(it, 4u)) }
             val source = GroupAttachmentFixture(rows)
@@ -37,8 +36,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** Month headers must not regroup interleaved canonical rows by their display timestamps. */
-    @Test
-    fun displayMonthsNeverReorderCanonicalRows() {
+    @Test fun displayMonthsNeverReorderCanonicalRows() {
         val rows = listOf(historyEntry(3), historyEntry(2).copy(timelineAt = 1_600_000_000u), historyEntry(1))
         val tiles = attachmentLibraryTiles(rows, null)
         assertEquals(rows.map { it.messageIdHex }, tiles.visualSections.flatMap { it.items }.map { it.messageIdHex })
@@ -52,8 +50,7 @@ class GroupAttachmentPagingReducerTest {
     }
 
     /** Empty filtered pages still expose a continuation without silently scanning the whole library. */
-    @Test
-    fun sparseCategoryDoesNotImplyEndOrDrainUnboundedHistory() =
+    @Test fun sparseCategoryDoesNotImplyEndOrDrainUnboundedHistory() =
         runTest {
             val rows = (40 downTo 0).map { historyEntry(it, category = if (it == 0) AttachmentCategoryFfi.VIDEO else AttachmentCategoryFfi.FILE) }
             val source = GroupAttachmentFixture(rows)
@@ -68,8 +65,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** Failed continuation retains the same cursor, and retry neither skips nor duplicates a slot. */
-    @Test
-    fun continuationFailureRetriesSameCursor() =
+    @Test fun continuationFailureRetriesSameCursor() =
         runTest {
             val source = GroupAttachmentFixture((30 downTo 0).map { historyEntry(it) })
             val pager = GroupAttachmentPager(source)
@@ -85,8 +81,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** Additions above a passed boundary appear while the previously loaded tail remains reachable. */
-    @Test
-    fun additionsRefreshLoadedRangeWithoutLosingOlderRows() =
+    @Test fun additionsRefreshLoadedRangeWithoutLosingOlderRows() =
         runTest {
             val source = GroupAttachmentFixture((40 downTo 0).map { historyEntry(it) })
             val pager = GroupAttachmentPager(source)
@@ -113,8 +108,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** Deletion/invalidation clears old rows before the replacement read, including the former tail. */
-    @Test
-    fun destructiveRefreshRemovesLoadedRowsWithoutDrainingHistory() =
+    @Test fun destructiveRefreshRemovesLoadedRowsWithoutDrainingHistory() =
         runTest {
             val source = GroupAttachmentFixture((300 downTo 0).map { historyEntry(it) })
             val pager = GroupAttachmentPager(source)
@@ -132,8 +126,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** A tail removed after an additions probe restores a bounded range, including after a failed head read. */
-    @Test
-    fun deletionBetweenAdditionsProbeAndHeadReadKeepsRestorationBounded() =
+    @Test fun deletionBetweenAdditionsProbeAndHeadReadKeepsRestorationBounded() =
         runTest {
             for (retry in listOf("none", "loadMore", "refresh")) {
                 val source = GroupAttachmentFixture((300 downTo 0).map { historyEntry(it) })
@@ -168,8 +161,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** A deletion racing continuation must replace, rather than append to, the obsolete collection. */
-    @Test
-    fun typedStaleCursorRestartsAtHead() =
+    @Test fun typedStaleCursorRestartsAtHead() =
         runTest {
             val source = GroupAttachmentFixture((30 downTo 0).map { historyEntry(it) })
             val pager = GroupAttachmentPager(source)
@@ -182,8 +174,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** The initial baseline survives later pages and still detects additions after exhaustion. */
-    @Test
-    fun laterPageVersionDoesNotHideAnAddition() =
+    @Test fun laterPageVersionDoesNotHideAnAddition() =
         runTest {
             val source = GroupAttachmentFixture((20 downTo 0).map { historyEntry(it) })
             val pager = GroupAttachmentPager(source)
@@ -198,8 +189,7 @@ class GroupAttachmentPagingReducerTest {
         }
 
     /** Empty history remains refreshable and a failed exhausted-version probe can be retried. */
-    @Test
-    fun emptyAndExhaustedRefreshRetry() =
+    @Test fun emptyAndExhaustedRefreshRetry() =
         runTest {
             val source = GroupAttachmentFixture(emptyList())
             val pager = GroupAttachmentPager(source)

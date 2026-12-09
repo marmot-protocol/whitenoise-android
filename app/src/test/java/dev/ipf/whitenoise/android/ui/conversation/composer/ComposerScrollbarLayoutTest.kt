@@ -9,10 +9,7 @@ private const val THUMB_WIDTH_PX = 3f
 private const val EDGE_INSET_PX = 2f
 private const val OUTER_GUTTER_PX = 14f
 
-/**
- * The expanded editor fills its row, so its overflow thumb is painted in the inset beside the editor.
- * Painting it inside the editor put it over a long line's last glyphs, caret and selection handles.
- */
+/** The expanded editor fills its row, so its overflow thumb is painted in the inset beside the editor. */
 class ComposerScrollbarLayoutTest {
     /** With an inset to paint in, the thumb clears the editor's trailing edge entirely. */
     @Test

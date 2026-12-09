@@ -49,7 +49,6 @@ import org.robolectric.annotation.GraphicsMode
 class MarkdownCodePathLayoutCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var selection: ReaderTextSelectionController
     private var layout: TextLayoutResult? = null
     private var coordinates: LayoutCoordinates? = null
@@ -57,18 +56,15 @@ class MarkdownCodePathLayoutCoverageTest {
     private var speechCoordinates: LayoutCoordinates? = null
 
     /** Referenced event content uses the shared code treatment rather than an independent wrapping path. */
-    @Test
-    fun referencedEventReaderKeepsTheCompletePathOnOneSourceLine() {
+    @Test fun referencedEventReaderKeepsTheCompletePathOnOneSourceLine() {
         val path = "directory/very_long_filename_without_spaces_example_document.md"
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.width(240.dp)) {
-                    NostrEventReaderBlock(
-                        block = MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", path),
-                        mentionDisplayName = { null },
-                        onNostrProfileTap = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Box(Modifier.width(240.dp)) {
+                NostrEventReaderBlock(
+                    block = MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", path),
+                    mentionDisplayName = { null },
+                    onNostrProfileTap = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -89,23 +85,20 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** The shared renderer owns source reset even when its caller keeps the surrounding composition alive. */
-    @Test
-    fun changingMarkdownSourceResetsTheLeafWithoutReplacingItsCaller() {
+    @Test fun changingMarkdownSourceResetsTheLeafWithoutReplacingItsCaller() {
         val original = "/" + "directory/".repeat(40) + "old.md"
         val replacement = "/" + "different/".repeat(40) + "new.md"
         var source by mutableStateOf(original)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MarkdownMessageBody(
-                    document =
-                        MarkdownDocumentFfi(
-                            listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", source)),
-                            false,
-                            byteArrayOf(),
-                        ),
-                    modifier = Modifier.width(240.dp),
-                )
-            }
+        composeRule.setUiOtherContent {
+            MarkdownMessageBody(
+                document =
+                    MarkdownDocumentFfi(
+                        listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", source)),
+                        false,
+                        byteArrayOf(),
+                    ),
+                modifier = Modifier.width(240.dp),
+            )
         }
         composeRule.waitForIdle()
         scrollToEnd(original)
@@ -118,8 +111,7 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** Indented native source retains Unicode characters, indentation and explicit newlines at system 200%. */
-    @Test
-    fun indentedUnicodePathsKeepTheirSourceLinesBesideRtlProse() {
+    @Test fun indentedUnicodePathsKeepTheirSourceLinesBesideRtlProse() {
         val content = "  directory/\uD83D\uDE00_项目_ملف.md\n/very_long_filename_without_spaces_example_document.md"
         render(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.INDENTED, "", content), scale = 2f)
         assertEquals(content, requireNotNull(layout).layoutInput.text.text)
@@ -130,8 +122,7 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** An oversized component remains one source line within a finite, scrollable viewport. */
-    @Test
-    fun oversizedFencedComponentStaysReachableWithoutWideningTheViewport() {
+    @Test fun oversizedFencedComponentStaysReachableWithoutWideningTheViewport() {
         val content = "/" + "long_filename_".repeat(700) + ".md"
         render(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", content))
         assertEquals(content, requireNotNull(layout).layoutInput.text.text)
@@ -141,8 +132,7 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** Horizontal placement changes must update both native-selection hits and spoken-word geometry. */
-    @Test
-    fun scrolledCodeUsesTheSameAuthoredOffsetForSelectionAndSpeech() {
+    @Test fun scrolledCodeUsesTheSameAuthoredOffsetForSelectionAndSpeech() {
         val content = "directory/" + "long_filename_".repeat(20) + "ending.md"
         render(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", content))
         scrollToEnd(content)
@@ -161,8 +151,7 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** A press in the left gutter selects the visible edge word, never an earlier clipped source column. */
-    @Test
-    fun scrolledCodeGutterSelectionClampsToTheVisibleLeaf() {
+    @Test fun scrolledCodeGutterSelectionClampsToTheVisibleLeaf() {
         val content = "hidden ".repeat(40) + "visible ending words"
         render(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", content))
         scrollToEnd(content)
@@ -184,8 +173,7 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** Source treatment must not turn ordinary prose or inline code into horizontally scrolling blocks. */
-    @Test
-    fun proseAndInlineCodeRetainTheirExistingSoftWrapping() {
+    @Test fun proseAndInlineCodeRetainTheirExistingSoftWrapping() {
         val code = "directory/very_long_filename_without_spaces_example_document.md"
         val content = "Prose $code"
         render(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Prose "), MarkdownInlineFfi.Code(code))))
@@ -196,8 +184,7 @@ class MarkdownCodePathLayoutCoverageTest {
     }
 
     /** The shared math treatment keeps the established sanitization and parser-newline contract. */
-    @Test
-    fun mathRetainsSanitizedTextAndExplicitLineBoundaries() {
+    @Test fun mathRetainsSanitizedTextAndExplicitLineBoundaries() {
         render(MarkdownBlockFfi.MathBlock("a\u202E + b\nc/d\n"))
         assertEquals("a + b\nc/d", requireNotNull(layout).layoutInput.text.text)
         assertEquals(2, requireNotNull(layout).lineCount)

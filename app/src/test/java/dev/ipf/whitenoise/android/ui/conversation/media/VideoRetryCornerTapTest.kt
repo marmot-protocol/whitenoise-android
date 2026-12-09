@@ -8,7 +8,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,32 +28,27 @@ class VideoRetryCornerTapTest {
     private val retryLabel =
         ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.video_failed)
 
-    /** A tap 20 dp diagonally from the centre of the viewer's 48 dp Retry button reaches it. */
     @Test
     fun viewerRetryTakesACornerTap() {
         var retries = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                VideoViewerUnavailable(
-                    cacheInvalidating = false,
-                    playbackInvalidated = true,
-                    loadFailed = false,
-                    onPlaybackRetry = { retries++ },
-                    onLoadRetry = {},
-                )
-            }
+        composeRule.setThemed {
+            VideoViewerUnavailable(
+                cacheInvalidating = false,
+                playbackInvalidated = true,
+                loadFailed = false,
+                onPlaybackRetry = { retries++ },
+                onLoadRetry = {},
+            )
         }
         tapCorner(insetDp = 4f)
         assertEquals(1, retries)
     }
 
-    /** Taps [insetDp] in from the top-left corner of the retry control, which lies outside its inscribed circle. */
     private fun tapCorner(insetDp: Float) {
         val inset = cornerInset(insetDp)
         composeRule.onNodeWithContentDescription(retryLabel).performTouchInput { click(Offset(inset, inset)) }
         composeRule.waitForIdle()
     }
 
-    /** [insetDp] in pixels at the test's density. */
     private fun cornerInset(insetDp: Float): Float = with(composeRule.density) { insetDp.dp.toPx() }
 }

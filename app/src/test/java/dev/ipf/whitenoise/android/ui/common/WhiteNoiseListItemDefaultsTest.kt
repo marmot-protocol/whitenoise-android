@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,14 +28,9 @@ class WhiteNoiseListItemDefaultsTest {
     /** Selection, press, focus, hover and drag cannot morph resting row boundaries. */
     @Test fun allInteractionStatesKeepRestingShape() {
         var rows = emptyList<ListItemShapes>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                rows = listOf(
-                    WhiteNoiseListItemDefaults.shapes(),
-                    WhiteNoiseListItemDefaults.segmentedShapes(0, 1),
-                ) +
-                    (0..2).map { WhiteNoiseListItemDefaults.segmentedShapes(it, 3) }
-            }
+        composeRule.setUiOtherContent {
+            rows = listOf(WhiteNoiseListItemDefaults.shapes(), WhiteNoiseListItemDefaults.segmentedShapes(0, 1)) +
+                (0..2).map { WhiteNoiseListItemDefaults.segmentedShapes(it, 3) }
         }
         composeRule.runOnIdle { rows.forEach(::assertStableShape) }
     }
@@ -43,11 +38,9 @@ class WhiteNoiseListItemDefaultsTest {
     /** Connected groups have no interior rounding and a singleton closes every outside corner. */
     @Test fun amoledGroupsKeepSquareSeamsAndRoundSingletonCorners() {
         var rows = emptyList<ListItemShapes>()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                rows = (0..2).map { WhiteNoiseListItemDefaults.segmentedShapes(it, 3) } +
-                    WhiteNoiseListItemDefaults.segmentedShapes(0, 1)
-            }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            rows = (0..2).map { WhiteNoiseListItemDefaults.segmentedShapes(it, 3) } +
+                WhiteNoiseListItemDefaults.segmentedShapes(0, 1)
         }
         composeRule.runOnIdle {
             rows.forEach(::assertStableShape)

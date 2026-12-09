@@ -29,6 +29,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,16 +44,12 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Actual presentation controls and saved form state, independent of native mutation success. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewGroupPresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val person =
-        GroupCreationPerson(
-            RecipientSearch.Candidate("b".repeat(64), "Ada", "npub1ada"),
-            "npub1…ada",
-            null,
-        )
+        GroupCreationPerson(RecipientSearch.Candidate("b".repeat(64), "Ada", "npub1ada"), "npub1…ada", null)
 
     /** The explicit solo action remains reachable with no selected or discovered people. */
     @Test fun emptyPickerOffersSoloCreate() {
@@ -167,12 +164,10 @@ class NewGroupPresentationTest {
                 .fetchSemanticsNode()
                 .size.height
         assertEquals(nameHeight.toDouble(), emptyHeight.toDouble(), 2.0)
-
         val longText = "A place to plan weekend trips and share photos. ".repeat(3).trimEnd()
         description.performTextInput(longText)
         description.assertTextContains(longText)
         assertTrue(description.fetchSemanticsNode().size.height > emptyHeight)
-
         val fiveLines = "One\nTwo\nThree\nFour\nFive"
         description.performTextReplacement(fiveLines)
         val fiveLineHeight = description.fetchSemanticsNode().size.height
@@ -180,11 +175,9 @@ class NewGroupPresentationTest {
         description.performTextReplacement(sixLines)
         val sixLineHeight = description.fetchSemanticsNode().size.height
         assertTrue(sixLineHeight > fiveLineHeight)
-
         description.performTextReplacement("$sixLines\nSeven")
         description.assertTextContains("$sixLines\nSeven")
         assertEquals(sixLineHeight, description.fetchSemanticsNode().size.height)
-
         description.performTextReplacement("")
         assertEquals(emptyHeight, description.fetchSemanticsNode().size.height)
     }
@@ -212,9 +205,7 @@ class NewGroupPresentationTest {
         setup(draft, presentation().copy(members = listOf(person)))
         val photo = composeRule.onNodeWithTag("group_setup.photoAction")
         photo.assertDoesNotExist()
-
         composeRule.runOnIdle { draft.imageNeedsReselection = true }
-
         photo.assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.group_photo_reselect)).assertIsDisplayed()
         val member = composeRule.onNodeWithText("Ada").assertIsDisplayed()
@@ -235,26 +226,24 @@ class NewGroupPresentationTest {
     /** Targeted recovery names the captured public identity and keeps independent retry/edit actions. */
     @Test fun recipientFailureOffersRemovalRetryAndEdit() {
         val actions = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewGroupSetupContent(
-                    NewGroupDraft(TextFieldState("Plans")),
-                    presentation().copy(
-                        members = listOf(person),
-                        error = "Missing messaging setup",
-                        recoveryRecipient = "Ada · npub1…ada",
-                        hasUnacceptedFailure = true,
-                    ),
-                    NewGroupSetupActions(
-                        { actions += "edit" },
-                        { actions += "retry" },
-                        {},
-                        {},
-                        {},
-                        { actions += "remove" },
-                    ),
-                )
-            }
+        composeRule.setUiOtherContent {
+            NewGroupSetupContent(
+                NewGroupDraft(TextFieldState("Plans")),
+                presentation().copy(
+                    members = listOf(person),
+                    error = "Missing messaging setup",
+                    recoveryRecipient = "Ada · npub1…ada",
+                    hasUnacceptedFailure = true,
+                ),
+                NewGroupSetupActions(
+                    { actions += "edit" },
+                    { actions += "retry" },
+                    {},
+                    {},
+                    {},
+                    { actions += "remove" },
+                ),
+            )
         }
         composeRule.onNodeWithText("Ada · npub1…ada").assertIsDisplayed()
         composeRule.onNodeWithTag("group_setup.removeFailedRecipient").performClick()
@@ -284,9 +273,7 @@ class NewGroupPresentationTest {
         lateinit var current: NewGroupDraft
         restoration.setContent {
             current = rememberNewGroupDraft()
-            WhiteNoiseTheme {
-                NewGroupSetupContent(current, presentation(), NewGroupSetupActions({}, {}, {}, {}, {}))
-            }
+            WhiteNoiseTheme { NewGroupSetupContent(current, presentation(), NewGroupSetupActions({}, {}, {}, {}, {})) }
         }
         composeRule.runOnIdle {
             current.name.edit {
@@ -320,9 +307,7 @@ class NewGroupPresentationTest {
         val restoration = StateRestorationTester(composeRule)
         lateinit var current: NewGroupDraft
         val accountDefault = mutableLongStateOf(604_800L)
-        restoration.setContent {
-            current = rememberNewGroupDraft(initialRetentionSeconds = accountDefault.longValue)
-        }
+        restoration.setContent { current = rememberNewGroupDraft(initialRetentionSeconds = accountDefault.longValue) }
         composeRule.runOnIdle {
             assertEquals(604_800L, current.retentionSecs)
             current.retentionSecs = 3_600L
@@ -339,10 +324,8 @@ class NewGroupPresentationTest {
     fun largeFontShortViewportKeepsCreateAndFieldsReachable() {
         val draft = NewGroupDraft()
         var timerClicks = 0
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                NewGroupSetupContent(draft, presentation(), NewGroupSetupActions({}, {}, {}, { timerClicks++ }, {}))
-            }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            NewGroupSetupContent(draft, presentation(), NewGroupSetupActions({}, {}, {}, { timerClicks++ }, {}))
         }
         val button = composeRule.onNodeWithTag("group_setup.create")
         button.assertIsDisplayed()
@@ -366,19 +349,17 @@ class NewGroupPresentationTest {
     @Test fun photoMenuDispatchesEachNativeEntry() {
         val actions = mutableListOf<String>()
         val expanded = mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewGroupPhotoMenu(
-                    expanded.value,
-                    true,
-                    { expanded.value = false },
-                    { actions += "photos" },
-                    { actions += "files" },
-                    { actions += "web" },
-                    { actions += "emoji" },
-                    { actions += "remove" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            NewGroupPhotoMenu(
+                expanded.value,
+                true,
+                { expanded.value = false },
+                { actions += "photos" },
+                { actions += "files" },
+                { actions += "web" },
+                { actions += "emoji" },
+                { actions += "remove" },
+            )
         }
         listOf(
             R.string.choose_photos to "photos",
@@ -408,23 +389,21 @@ class NewGroupPresentationTest {
         addressFailed: Boolean = false,
         profileOrigin: (Rect?) -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewGroupRecipientContent(
-                    TextFieldState(),
-                    people,
-                    selected,
-                    false,
-                    false,
-                    incomplete,
-                    NewGroupRecipientActions({}, confirm, {}, {}, retry, toggle, { candidate, origin ->
-                        profile(candidate)
-                        profileOrigin(origin)
-                    }),
-                    isValidNpub = { true },
-                    addressLookupFailed = addressFailed,
-                )
-            }
+        composeRule.setUiOtherContent {
+            NewGroupRecipientContent(
+                TextFieldState(),
+                people,
+                selected,
+                false,
+                false,
+                incomplete,
+                NewGroupRecipientActions({}, confirm, {}, {}, retry, toggle, { candidate, origin ->
+                    profile(candidate)
+                    profileOrigin(origin)
+                }),
+                isValidNpub = { true },
+                addressLookupFailed = addressFailed,
+            )
         }
     }
 

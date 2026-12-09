@@ -1,13 +1,9 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
@@ -22,21 +18,14 @@ import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic baselines for the materially different imported-account setup states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class AccountSetupContentScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
     /** AMOLED overview shows the native cause and one primary recovery action. */
     @Test fun relayRecoveryOverviewAmoled() =
         capture(
@@ -160,7 +149,6 @@ class AccountSetupContentScreenshotTest {
     /** Captures the busy preflight state with the current decision and checklist visible. */
     @Test fun progress() = capture("progress", AccountSetupState(snapshot = setupSnapshot(), busy = true))
 
-    /** Missing profile metadata offers a concise edit-or-skip decision. */
     @Test fun profileInput() = capture("profile", AccountSetupState(snapshot = setupSnapshot()))
 
     /** Missing on the checked sources now stops for consent instead of silently publishing defaults. */
@@ -289,8 +277,7 @@ class AccountSetupContentScreenshotTest {
             theme = SetupScreenshotTheme.DARK,
         )
 
-    @Test
-    fun relayProposalRtlLarge() {
+    @Test fun relayProposalRtlLarge() {
         capture("relay_proposal_rtl_large", relayProposalState(), rtl = true, fontScale = 2f)
     }
 
@@ -379,7 +366,6 @@ class AccountSetupContentScreenshotTest {
         capture("approved_repair_retry", AccountSetupState(snapshot = snapshot))
     }
 
-    /** Captures pending cancellation separately from approved-repair recovery. */
     @Test fun cancellationRetry() {
         val snapshot =
             setupSnapshot(OnboardingStepFfi.INBOX_RELAYS, listOf(OnboardingActionFfi.CANCEL_ONBOARDING))
@@ -634,7 +620,6 @@ class AccountSetupContentScreenshotTest {
         )
     }
 
-    /** Freezes animation time and records the supplied state with explicit theme, direction, and density. */
     private fun capture(
         name: String,
         state: AccountSetupState,
@@ -645,16 +630,13 @@ class AccountSetupContentScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsTheme(
+                darkTheme = theme != SetupScreenshotTheme.LIGHT,
+                amoled = theme == SetupScreenshotTheme.AMOLED,
+                fontScale = fontScale,
+                rtl = rtl,
             ) {
-                WhiteNoiseTheme(
-                    darkTheme = theme != SetupScreenshotTheme.LIGHT,
-                    amoled = theme == SetupScreenshotTheme.AMOLED,
-                    fontScale = fontScale,
-                ) {
-                    AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
-                }
+                AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
             }
         }
         composeRule.mainClock.autoAdvance = true
@@ -670,7 +652,6 @@ class AccountSetupContentScreenshotTest {
     }
 }
 
-/** Selects the app palette independently of viewport direction and font scale. */
 private enum class SetupScreenshotTheme {
     LIGHT,
     DARK,

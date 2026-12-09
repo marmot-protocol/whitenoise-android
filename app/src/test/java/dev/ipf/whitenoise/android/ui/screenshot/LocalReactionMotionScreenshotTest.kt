@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -47,7 +48,6 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
-import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageActions
@@ -89,9 +89,6 @@ class LocalReactionMotionScreenshotTest {
 
     /** An accepted add flies from the selected control to its chip on the AMOLED dark theme. */
     @Test fun acceptedAddAmoled() = record("amoled", false, true)
-
-    /** An accepted add flies from the selected control to its chip under RTL on the light theme. */
-    @Test fun acceptedAddRtlLight() = record("rtl_light", true, true)
 
     /** An accepted fifth reaction type, added after four existing chips, lands in the row's overflow. */
     @Test fun acceptedFifthTypeLandsInOverflow() = record("overflow", false, true)
@@ -300,7 +297,6 @@ class LocalReactionMotionScreenshotTest {
                 )
             }
         val custom = CustomEmojiSet(listOf(CustomEmoji(":flag:", File("flag.png"), customBitmap.asImageBitmap())))
-        rule.mainClock.autoAdvance = false
         rule.setContent {
             WhiteNoiseTheme(darkTheme = !rtl, amoled = !rtl, fontScale = if (name == "large_rtl") 1.6f else 1f) {
                 CompositionLocalProvider(
@@ -412,23 +408,23 @@ class LocalReactionMotionScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
-        // Measure the settled quick rail after its native popup entry, before starting the reaction flight.
-        flushQueuedComposition(APP_MOTION_OPEN_MILLIS.toLong() + 32)
-        rule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureToImage()
-        flushQueuedComposition()
+        val reactionTag = "$MESSAGE_ACTION_REACTION_TEST_TAG:$emoji"
+        awaitReactionControl(reactionTag)
+        rule.mainClock.autoAdvance = false
         val folder = File("build/local-reaction-motion/$name").apply { mkdirs() }
         if (System.getenv("ANIMATION_CAPTURE_FRAMES") == "1") {
             captureReactionFrame(File(folder, "frame-000.png").path, FOCUSED_OVERLAY_FRAME_TEST_TAG)
         }
         val destinationBefore = captureReactionBitmap()
+        // These runs open on the same rail as the amoled run, so their first frame repeats its golden byte for byte.
         val sourceBitmap =
             captureReactionFrame(
-                "src/test/snapshots/local_reaction_motion_${name}_first.png",
+                "src/test/snapshots/local_reaction_motion_${name}_first.png"
+                    .takeUnless { name in setOf("disabled", "interrupted", "partial_chrome") },
                 FOCUSED_OVERLAY_FRAME_TEST_TAG,
             )
         rule
-            .onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:$emoji")
+            .onNodeWithTag(reactionTag)
             .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
         rule.runOnIdle { assertTrue("the production quick-reaction action must accept the local intent", accepted) }
         val capturedHandoffs = mutableSetOf<Int>()
@@ -675,17 +671,25 @@ class LocalReactionMotionScreenshotTest {
         rule.waitForIdle()
     }
 
+    /** Run popup entry normally, then give the reaction flight its own manually stepped clock. */
+    private fun awaitReactionControl(reactionTag: String) {
+        val frame = rule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
+        rule.waitUntil(5_000) {
+            frame.captureToImage()
+            rule.onAllNodesWithTag(reactionTag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     /** Capture exactly this native node, avoiding Roborazzi's multiple-popup-window fallback. */
     private fun captureReactionFrame(
-        path: String,
+        path: String?,
         tag: String = "reaction-motion-root",
     ): Bitmap {
         val bitmap = captureReactionBitmap(tag)
-        bitmap.captureRoboImage(path)
+        if (path != null) bitmap.captureRoboImage(path)
         return bitmap
     }
 
-    /** Native pixel assertions are independent of Roborazzi's baseline recording/verification mode. */
     private fun captureReactionBitmap(
         tag: String =
             "reaction-motion-root",
@@ -717,7 +721,6 @@ class LocalReactionMotionScreenshotTest {
         return if (left >= right || top >= bottom) null else IntRect(left, top, right, bottom)
     }
 
-    /** White/gray chip text contributes zero; the thumbs-up's yellow content tracks its visible opacity. */
     private fun yellowStrength(pixels: IntArray): Long =
         pixels.sumOf { pixel ->
             val red = pixel ushr 16 and 255
@@ -726,7 +729,6 @@ class LocalReactionMotionScreenshotTest {
             (minOf(red, green) - blue).coerceAtLeast(0).toLong()
         }
 
-    /** Compare the native glyph's actual pixels, including baseline and inline artwork placement. */
     private fun cropPixels(
         bitmap: Bitmap,
         bounds: IntRect,

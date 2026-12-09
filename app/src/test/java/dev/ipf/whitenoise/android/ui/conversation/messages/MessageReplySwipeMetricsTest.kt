@@ -28,7 +28,6 @@ class MessageReplySwipeMetricsTest {
         assertEquals(0f, resistedReplySwipeDistance(-120f, threshold, maximum), TOLERANCE)
     }
 
-    /** Past the threshold the overdrag is compressed by the prototype's formula. */
     @Test
     fun overdragIsCompressedTowardTheMaximum() {
         // 64 + 32 * 64 / (64 + 64) = 80
@@ -45,7 +44,6 @@ class MessageReplySwipeMetricsTest {
         assertTrue("a huge drag should sit close to the maximum", huge > maximum - 1f)
     }
 
-    /** A degenerate threshold cannot divide by zero; it pins straight to the maximum. */
     @Test
     fun degenerateThresholdsPinToTheMaximum() {
         assertEquals(maximum, resistedReplySwipeDistance(10f, 0f, maximum), TOLERANCE)
@@ -70,7 +68,6 @@ class MessageReplySwipeMetricsTest {
         assertEquals(1f, replySwipeIconAlpha(1f), TOLERANCE)
     }
 
-    /** The glyph grows linearly to its ready scale across a full reveal. */
     @Test
     fun theGlyphGrowsToItsReadyScale() {
         assertEquals(1f, replySwipeIconScale(0f), TOLERANCE)

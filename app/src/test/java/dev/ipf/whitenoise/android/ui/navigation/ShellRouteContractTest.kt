@@ -44,12 +44,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Route behaviour the production shell must keep while its route state moves behind a single owner. Each test drives
- * the real [MainShell] and asserts an outcome, never source text.
- */
+/** Route behaviour the production shell must keep while its route state moves behind a single owner. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellRouteContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -57,18 +54,14 @@ class ShellRouteContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** A switch to another account closes the open conversation and leaves no open context behind. */
-    @Test
-    fun anOrdinaryAccountSwitchClosesTheOpenConversation() {
+    @Test fun anOrdinaryAccountSwitchClosesTheOpenConversation() {
         withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             openTarget(fixture, holder)
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }
             awaitCondition { holder.selectedChat.value == null }
-
             assertEquals(ConversationOpenContext(), holder.selectedChatOpenContext.value)
             assertEquals(MainSection.Chats.name, holder.sectionState.sectionName)
             assertNull(holder.sectionState.settingsDetailName)
@@ -79,16 +72,13 @@ class ShellRouteContractTest {
      * A signed-out moment, as a wipe passes through, closes the open conversation at once, and the same account
      * coming back does not reopen it.
      */
-    @Test
-    fun aSignedOutMomentClosesTheConversationForGood() {
+    @Test fun aSignedOutMomentClosesTheConversationForGood() {
         withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             openTarget(fixture, holder)
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(null) }
             awaitCondition { holder.selectedChat.value == null }
             assertEquals(ConversationOpenContext(), holder.selectedChatOpenContext.value)
             assertEquals(emptyList<ConversationController>(), fixture.appState.attachedConversationControllers())
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(ConversationTimelineTestIds.ACCOUNT_REF) }
             settle()
             assertNull(holder.selectedChat.value)
@@ -97,19 +87,14 @@ class ShellRouteContractTest {
     }
 
     /** An open Settings screen returns to Chats in the signed-out moment and stays there on the next account. */
-    @Test
-    fun aSignedOutMomentLeavesSettingsForChatsOnTheNextAccount() {
+    @Test fun aSignedOutMomentLeavesSettingsForChatsOnTheNextAccount() {
         withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
-            composeRule.runOnIdle {
-                holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance)
-            }
+            composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance) }
             settle()
             assertEquals(SettingsDetail.Appearance.name, holder.sectionState.settingsDetailName)
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(null) }
             awaitCondition { holder.sectionState.sectionName == MainSection.Chats.name }
             assertNull(holder.sectionState.settingsDetailName)
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }
             settle()
             assertEquals(MainSection.Chats.name, holder.sectionState.sectionName)
@@ -118,18 +103,15 @@ class ShellRouteContractTest {
     }
 
     /** Folding and unfolding keeps the one attached conversation controller, not a rebuilt copy. */
-    @Test
-    fun crossingTheExpandedWidthKeepsTheSameConversationController() {
+    @Test fun crossingTheExpandedWidthKeepsTheSameConversationController() {
         val width = mutableStateOf(EXPANDED_WIDTH)
         withMountedShell(width) { fixture, holder ->
             openTarget(fixture, holder)
             val opened = fixture.appState.attachedConversationControllers().single()
-
             width.value = COMPACT_WIDTH
             settle()
             assertSame(opened, fixture.appState.attachedConversationControllers().single())
             composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertDoesNotExist()
-
             width.value = EXPANDED_WIDTH
             settle()
             assertSame(opened, fixture.appState.attachedConversationControllers().single())
@@ -143,8 +125,7 @@ class ShellRouteContractTest {
      * page is still loading (#4688). The tapped chat is the selection at once, the previous conversation's message is
      * gone, and the composer stays usable. The tapped chat's message appears once its page answers.
      */
-    @Test
-    fun besideTheListTheTappedChatReplacesTheOpenConversationBeforeItsPageLoads() {
+    @Test fun besideTheListTheTappedChatReplacesTheOpenConversationBeforeItsPageLoads() {
         val secondOpenReached = CompletableDeferred<Unit>()
         val secondOpenMayAnswer = CompletableDeferred<Unit>()
         val nextGroup = ReturnFixture(distinctGroupsPerRow = true).rows.first().groupIdHex
@@ -167,18 +148,15 @@ class ShellRouteContractTest {
             withMountedShell(mutableStateOf(EXPANDED_WIDTH), fixture) { _, holder ->
                 openTarget(fixture, holder)
                 awaitCondition { composed(OPEN_CHAT_MESSAGE) == 1 }
-
                 tapRowAndAssertImmediateSelection(nextGroup, holder)
                 awaitCondition { secondOpenReached.isCompleted }
                 settle()
-
                 // The page is still held, yet the tapped chat already owns the pane.
                 assertEquals(0, composed(OPEN_CHAT_MESSAGE))
                 assertEquals(0, composed(TAPPED_CHAT_MESSAGE))
                 composeRule.onNodeWithTag(CONVERSATION_PANE_PLACEHOLDER_TAG).assertDoesNotExist()
                 composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG, true).assertCountEquals(0)
                 conversationComposer().assertIsDisplayed()
-
                 secondOpenMayAnswer.complete(Unit)
                 awaitCondition { composed(TAPPED_CHAT_MESSAGE) == 1 }
                 settle()
@@ -192,8 +170,7 @@ class ShellRouteContractTest {
     }
 
     /** In a compact window the first tap selects the route while its first page is still blocked. */
-    @Test
-    fun compactListTapOpensTheConversationBeforeItsPageLoads() {
+    @Test fun compactListTapOpensTheConversationBeforeItsPageLoads() {
         val pageReadStarted = CompletableDeferred<Unit>()
         val pageMayAnswer = CompletableDeferred<Unit>()
         val text = "first page from compact list tap"
@@ -210,11 +187,9 @@ class ShellRouteContractTest {
                 tapRowAndAssertImmediateSelection(fixture.target.groupIdHex, holder)
                 awaitCondition { pageReadStarted.isCompleted }
                 settle()
-
                 assertEquals(0, composed(text))
                 composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG, true).assertCountEquals(0)
                 conversationComposer().assertIsDisplayed().performTextInput("draft typed before history")
-
                 pageMayAnswer.complete(Unit)
                 awaitCondition { composed(text) == 1 }
                 conversationComposer().assertTextContains("draft typed before history")
@@ -225,8 +200,7 @@ class ShellRouteContractTest {
     }
 
     /** Selecting a result for the visible chat keeps its controller and read ownership through the tap. */
-    @Test
-    fun searchingFromTheListForTheOpenChatKeepsReadOwnership() {
+    @Test fun searchingFromTheListForTheOpenChatKeepsReadOwnership() {
         withSameChatSearch { fixture, holder ->
             val controller = fixture.appState.attachedConversationControllers().single()
             val tap = requireNotNull(searchResult(fixture).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -247,8 +221,7 @@ class ShellRouteContractTest {
     }
 
     /** A result for the chat on the right returns from a chat-details subpage to its transcript. */
-    @Test
-    fun searchingFromTheListForTheOpenChatClosesItsDetails() {
+    @Test fun searchingFromTheListForTheOpenChatClosesItsDetails() {
         withSameChatSearch { fixture, holder ->
             val heading = hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
             composeRule.onNode(heading and !hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))).performClick()
@@ -257,9 +230,7 @@ class ShellRouteContractTest {
             awaitCondition { holder.shellNavigator.stack.last() is ShellRoute.ChatDetailsScreen }
             settle()
             conversationComposer().assertDoesNotExist()
-
             searchResult(fixture).performClick()
-
             awaitCondition { composed(SEARCH_MESSAGE) == 1 }
             assertEquals(SEARCH_MESSAGE_ID, holder.selectedChatOpenContext.value.focusMessageId)
             assertTrue(holder.shellNavigator.stack.last() is ShellRoute.Conversation)
@@ -351,7 +322,6 @@ class ShellRouteContractTest {
         val EXPANDED_WIDTH = 661.dp
         val COMPACT_WIDTH = 660.dp
         const val OTHER_ACCOUNT_REF = "other-contract-account"
-
         const val OPEN_CHAT_MESSAGE = "open chat only message"
         const val TAPPED_CHAT_MESSAGE = "tapped chat only message"
         const val SEARCH_MESSAGE = "find this message"

@@ -380,7 +380,6 @@ internal abstract class DictationNavigationScenarioFixture : DictationNavigation
         val chats = origin.copy(selectedChatId = null, selectedGroupIdHex = null)
         val other = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
         composeRule.runOnIdle { fixture.route = chats }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(chats, fixture.committedRoute)
             assertEquals(ComposerFabEndpoint.NewMessage, requireNotNull(fixture.handoff).destination)
@@ -630,9 +629,7 @@ internal abstract class DictationNavigationScenarioFixture : DictationNavigation
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         if (returning) {
             composeRule.mainClock.autoAdvance = true
-            composeRule.waitForIdle()
             composeRule.runOnIdle { fixture.route = origin }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         }
         assertSingleActionSet()

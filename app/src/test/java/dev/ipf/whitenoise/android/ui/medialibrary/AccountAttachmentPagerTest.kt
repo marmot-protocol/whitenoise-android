@@ -16,16 +16,13 @@ class AccountAttachmentPagerTest {
     private val everything: (AccountAttachmentEntryFfi) -> Boolean = { true }
 
     /** Paging keeps native order across chats, and the same message ID in two chats stays two items. */
-    @Test
-    fun pagesNativeOrderAcrossChatsWithoutDuplicates() =
+    @Test fun pagesNativeOrderAcrossChatsWithoutDuplicates() =
         runTest {
             val rows = (299 downTo 0).map { accountEntry(it, group = if (it % 2 == 0) "aa" else "bb") } + accountEntry(5, group = "aa")
             val source = AccountAttachmentFixture(rows.distinctBy { it.slotKey() }, size = 40)
             val pager = AccountAttachmentPager(source, everything)
-
             pager.refresh()
             while (pager.state.hasMore) pager.loadMore()
-
             assertEquals(source.rows.map { it.slotKey() }, pager.state.entries.map { it.slotKey() })
             pager.close()
             assertTrue(source.cursors.all { it.closes == 1 })
@@ -33,20 +30,16 @@ class AccountAttachmentPagerTest {
         }
 
     /** A selective filter reads at most the batch's page budget and keeps the continuation, never draining. */
-    @Test
-    fun selectiveFilterReadsABoundedBatchAndKeepsTheContinuation() =
+    @Test fun selectiveFilterReadsABoundedBatchAndKeepsTheContinuation() =
         runTest {
             val rows = (999 downTo 0).map { accountEntry(it, category = if (it == 0) AttachmentCategoryFfi.VIDEO else AttachmentCategoryFfi.FILE) }
             val source = AccountAttachmentFixture(rows)
             val pager = AccountAttachmentPager(source, { it.entry.category == AttachmentCategoryFfi.VIDEO })
-
             pager.refresh()
-
             assertEquals(ACCOUNT_ATTACHMENT_BATCH_PAGES, source.calls)
             assertTrue(pager.state.entries.isEmpty())
             assertTrue(pager.state.hasMore)
             assertFalse(pager.state.loading)
-
             pager.loadMore()
             assertEquals(2 * ACCOUNT_ATTACHMENT_BATCH_PAGES, source.calls)
             while (pager.state.hasMore) pager.loadMore()
@@ -55,22 +48,18 @@ class AccountAttachmentPagerTest {
         }
 
     /** A broad view stops after the first page once it admitted enough rows. */
-    @Test
-    fun broadViewStopsAtTheFirstSufficientPage() =
+    @Test fun broadViewStopsAtTheFirstSufficientPage() =
         runTest {
             val source = AccountAttachmentFixture((499 downTo 0).map { accountEntry(it) })
             val pager = AccountAttachmentPager(source, everything)
-
             pager.refresh()
-
             assertEquals(1, source.calls)
             assertEquals(100, pager.state.entries.size)
             pager.close()
         }
 
     /** Additions reread from the head as far as the old tail, with the new row first and no duplicates. */
-    @Test
-    fun additionsReloadFromTheHeadThroughThePreviousTail() =
+    @Test fun additionsReloadFromTheHeadThroughThePreviousTail() =
         runTest {
             val source = AccountAttachmentFixture((249 downTo 0).map { accountEntry(it) })
             val pager = AccountAttachmentPager(source, everything)
@@ -80,11 +69,9 @@ class AccountAttachmentPagerTest {
                 pager.state.entries
                     .last()
                     .slotKey()
-
             source.rows = listOf(accountEntry(1_000)) + source.rows
             source.additions++
             pager.refresh()
-
             assertEquals(
                 "message-1000",
                 pager.state.entries
@@ -102,34 +89,28 @@ class AccountAttachmentPagerTest {
         }
 
     /** A destructive change discards every loaded row, so a removed attachment cannot linger. */
-    @Test
-    fun restartRequiredDiscardsRemovedRows() =
+    @Test fun restartRequiredDiscardsRemovedRows() =
         runTest {
             val source = AccountAttachmentFixture((9 downTo 0).map { accountEntry(it) })
             val pager = AccountAttachmentPager(source, everything)
             pager.refresh()
-
             source.rows = source.rows.filterNot { it.entry.messageIdHex == "message-4" }
             source.removals++
             pager.refresh()
-
             assertFalse(pager.state.entries.any { it.entry.messageIdHex == "message-4" })
             assertEquals(9, pager.state.entries.size)
             pager.close()
         }
 
     /** A cursor invalidated mid-crawl restarts from the head instead of appending old pages. */
-    @Test
-    fun staleCursorRestartsFromTheHead() =
+    @Test fun staleCursorRestartsFromTheHead() =
         runTest {
             val source = AccountAttachmentFixture((249 downTo 0).map { accountEntry(it) })
             val pager = AccountAttachmentPager(source, everything)
             pager.refresh()
-
             source.rows = source.rows.drop(1)
             source.removals++
             pager.loadMore()
-
             assertEquals(
                 "message-248",
                 pager.state.entries
@@ -146,18 +127,15 @@ class AccountAttachmentPagerTest {
         }
 
     /** A failed continuation keeps its rows and cursor; retrying neither skips nor repeats a slot. */
-    @Test
-    fun failedContinuationRetriesTheSameCursor() =
+    @Test fun failedContinuationRetriesTheSameCursor() =
         runTest {
             val source = AccountAttachmentFixture((249 downTo 0).map { accountEntry(it) })
             val pager = AccountAttachmentPager(source, everything)
             pager.refresh()
-
             source.failNext = true
             pager.loadMore()
             assertEquals(AccountAttachmentFailure.READ, pager.state.failure)
             assertEquals(100, pager.state.entries.size)
-
             pager.loadMore()
             assertNull(pager.state.failure)
             assertEquals((249 downTo 50).map { "message-$it" }, pager.state.entries.map { it.entry.messageIdHex })
@@ -165,26 +143,21 @@ class AccountAttachmentPagerTest {
         }
 
     /** MDK refusing the filters is reported apart from a read failure, since retrying cannot help. */
-    @Test
-    fun invalidQueryIsReportedSeparately() =
+    @Test fun invalidQueryIsReportedSeparately() =
         runTest {
             val source = AccountAttachmentFixture(listOf(accountEntry(1))).apply { invalidQuery = true }
             val pager = AccountAttachmentPager(source, everything)
-
             pager.refresh()
-
             assertEquals(AccountAttachmentFailure.QUERY, pager.state.failure)
             assertTrue(pager.state.entries.isEmpty())
             pager.close()
         }
 
     /** The earliest retention deadline of any loaded page is the one the screen schedules. */
-    @Test
-    fun keepsTheEarliestExpiry() =
+    @Test fun keepsTheEarliestExpiry() =
         runTest {
             val source = AccountAttachmentFixture((249 downTo 0).map { accountEntry(it) }).apply { expiries = listOf(900u, 500u, null) }
             val pager = AccountAttachmentPager(source, everything)
-
             pager.refresh()
             assertEquals(900uL, pager.state.nextExpiry)
             pager.loadMore()
@@ -195,17 +168,14 @@ class AccountAttachmentPagerTest {
         }
 
     /** A returning session rereads as far as the last one had loaded, holding its rows back until it gets there. */
-    @Test
-    fun resumeRereadsThePreviousExtentBeforeSettling() =
+    @Test fun resumeRereadsThePreviousExtentBeforeSettling() =
         runTest {
             val source = AccountAttachmentFixture((499 downTo 0).map { accountEntry(it) }, size = 40)
             val pager = AccountAttachmentPager(source, everything, resumeCount = 150)
             val resumingDuringReads = mutableListOf<Boolean>()
             source.beforePage = { resumingDuringReads += pager.state.resuming }
             assertTrue(pager.state.resuming)
-
             pager.refresh()
-
             assertEquals(listOf(true, true, true, true), resumingDuringReads)
             assertFalse(pager.state.resuming)
             assertEquals((499 downTo 340).map { "message-$it" }, pager.state.entries.map { it.entry.messageIdHex })
@@ -214,14 +184,11 @@ class AccountAttachmentPagerTest {
         }
 
     /** A resume past the end of a shrunken history stops at the end instead of waiting. */
-    @Test
-    fun resumeStopsWhereTheHistoryEnds() =
+    @Test fun resumeStopsWhereTheHistoryEnds() =
         runTest {
             val source = AccountAttachmentFixture((59 downTo 0).map { accountEntry(it) }, size = 40)
             val pager = AccountAttachmentPager(source, everything, resumeCount = 150)
-
             pager.refresh()
-
             assertFalse(pager.state.resuming)
             assertFalse(pager.state.hasMore)
             assertEquals(60, pager.state.entries.size)
@@ -229,18 +196,15 @@ class AccountAttachmentPagerTest {
         }
 
     /** A failed resume shows the rows it read, and Retry carries on to the previous extent. */
-    @Test
-    fun failedResumeShowsItsRowsAndRetryContinues() =
+    @Test fun failedResumeShowsItsRowsAndRetryContinues() =
         runTest {
             val source = AccountAttachmentFixture((499 downTo 0).map { accountEntry(it) }, size = 40)
             val pager = AccountAttachmentPager(source, everything, resumeCount = 150)
             source.beforePage = { call -> if (call == 2) source.failNext = true }
-
             pager.refresh()
             assertEquals(AccountAttachmentFailure.READ, pager.state.failure)
             assertFalse(pager.state.resuming)
             assertEquals(80, pager.state.entries.size)
-
             pager.loadMore()
             assertNull(pager.state.failure)
             assertEquals((499 downTo 340).map { "message-$it" }, pager.state.entries.map { it.entry.messageIdHex })
@@ -248,8 +212,7 @@ class AccountAttachmentPagerTest {
         }
 
     /** A change reread keeps the previous rows on screen until it completes, then shows the new head. */
-    @Test
-    fun changeRereadKeepsThePreviousRowsUntilItCompletes() =
+    @Test fun changeRereadKeepsThePreviousRowsUntilItCompletes() =
         runTest {
             val source = AccountAttachmentFixture((249 downTo 0).map { accountEntry(it) }, size = 40)
             val pager = AccountAttachmentPager(source, everything)
@@ -261,9 +224,7 @@ class AccountAttachmentPagerTest {
             source.additions++
             val shownDuringReads = mutableListOf<Int>()
             source.beforePage = { shownDuringReads += pager.state.entries.size }
-
             pager.refresh()
-
             assertTrue("the screen never saw a shorter list", shownDuringReads.all { it == 80 })
             assertEquals(
                 "message-500",
@@ -276,8 +237,7 @@ class AccountAttachmentPagerTest {
         }
 
     /** A failed change reread shows what it read, never the rows it was holding back. */
-    @Test
-    fun failedChangeRereadDropsTheHeldRows() =
+    @Test fun failedChangeRereadDropsTheHeldRows() =
         runTest {
             val source = AccountAttachmentFixture((249 downTo 0).map { accountEntry(it) }, size = 40)
             val pager = AccountAttachmentPager(source, everything)
@@ -287,21 +247,17 @@ class AccountAttachmentPagerTest {
             source.removals++
             var reads = 0
             source.beforePage = { if (reads++ == 1) source.failNext = true }
-
             pager.refresh()
-
             assertEquals(AccountAttachmentFailure.READ, pager.state.failure)
             assertTrue("message-249" !in pager.state.entries.map { it.entry.messageIdHex })
             pager.close()
         }
 
     /** Consecutive batches that admit nothing are counted, and one admitting a row resets the count. */
-    @Test
-    fun countsConsecutiveEmptyBatches() =
+    @Test fun countsConsecutiveEmptyBatches() =
         runTest {
             val rows = (999 downTo 0).map { accountEntry(it, category = if (it == 0) AttachmentCategoryFfi.VIDEO else AttachmentCategoryFfi.FILE) }
             val pager = AccountAttachmentPager(AccountAttachmentFixture(rows), { it.entry.category == AttachmentCategoryFfi.VIDEO })
-
             pager.refresh()
             assertEquals(1, pager.state.emptyBatches)
             pager.loadMore()
@@ -312,18 +268,15 @@ class AccountAttachmentPagerTest {
         }
 
     /** A closed or superseded owner ignores late reads and keeps no rows. */
-    @Test
-    fun closedOwnerIgnoresLaterReads() =
+    @Test fun closedOwnerIgnoresLaterReads() =
         runTest {
             var current = true
             val source = AccountAttachmentFixture((9 downTo 0).map { accountEntry(it) })
             val pager = AccountAttachmentPager(source, everything) { current }
             pager.refresh()
-
             current = false
             pager.loadMore()
             pager.close()
-
             assertTrue(pager.state.entries.isEmpty())
             assertEquals(1, source.calls)
         }

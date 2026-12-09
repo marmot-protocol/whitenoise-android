@@ -7,18 +7,12 @@ import dev.ipf.whitenoise.android.propertyInitializerCall
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Issue #3780: chat-list changes that arrived while the app was in the background
- * are a resume baseline. The production list must feed that baseline to every
- * motion input gate so the first resumed frame accepts row taps.
- * Behaviour is exercised by [ChatListResumeBaselineTest].
- */
+/** Issue #3780: chat-list changes that arrived while the app was in the background are a resume baseline. */
 class ChatListResumeInputCoverageTest {
     private val chatsDir = "src/main/java/dev/ipf/whitenoise/android/ui/chats"
     private val screen = appModuleSource("$chatsDir/ChatsScreen.kt").functionBody("ChatsScreen")
 
-    @Test
-    fun chatsScreenFeedsTheResumeBaselineToEveryMotionGate() {
+    @Test fun chatsScreenFeedsTheResumeBaselineToEveryMotionGate() {
         assertTrue(
             "ChatsScreen must derive one resume baseline per composition",
             "val resumeBaseline = rememberChatListResumeBaseline()" in screen,
@@ -52,13 +46,8 @@ class ChatListResumeInputCoverageTest {
         )
     }
 
-    /**
-     * A resume is recognised by its epoch even when the conflated head collector skipped the baseline frame. The other
-     * motion-owner rules (zero-duration placement, snapped rows and fades, the head gate, the pre-layout head snap and
-     * the skipped animated correction) are owned by [ChatListResumeBaselineTest].
-     */
-    @Test
-    fun headCollectorRecognisesAResumeByItsEpoch() {
+    /** A resume is recognised by its epoch even when the conflated head collector skipped the baseline frame. */
+    @Test fun headCollectorRecognisesAResumeByItsEpoch() {
         val headEffect =
             appModuleSource("$chatsDir/ChatListHeadReorderMotion.kt").functionBody("ChatListActiveHeadScrollEffect")
         assertTrue(

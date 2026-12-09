@@ -33,12 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Motion contract for a new newest row while the reader follows the tail: the
- * rows above slide up to their new slots and the new row rises from beneath its
- * own, together, instead of landing in one frame or popping in and then sliding.
- * Layout snaps; what the reader sees is the laid-out top plus the drawn shift.
- */
+/** A new tail row rises from beneath its slot together with the rows above sliding up, never popping in. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
@@ -177,10 +172,7 @@ class ConversationTailEntranceTest {
         assertEquals("the shift returns to zero", 0f, harness.entrance.shiftPx, 0f)
     }
 
-    /**
-     * Advances through the entrance and checks both rows rise monotonically, as one, through
-     * in-between positions. The fifth frame, well inside the 180ms, is recorded as the baseline.
-     */
+    /** Advances through the entrance and checks both rows rise monotonically, as one, through in-between positions. */
     private fun assertRowsEaseUpTogether(startTop: Float) {
         var lastAboveTop = seenTop("m3")
         var lastEnteringTop = seenTop("m4")
@@ -261,7 +253,6 @@ class ConversationTailEntranceTest {
         }
     }
 
-    /** Releasing the send claim settles the coordinated paint, without replay or neighbour overlap. */
     @Test
     fun retiredSendClaimSettlesItsNeighboursWithoutPaintOverlap() {
         val harness = TailHarness()
@@ -362,10 +353,7 @@ class ConversationTailEntranceTest {
         composeRule.mainClock.advanceTimeByFrame()
     }
 
-    /**
-     * Disabling motion mid-entrance settles it at once, a new owner with motion back on never resumes it, and rows
-     * kept across the owner change still move with that owner's next entrance.
-     */
+    /** Disabling motion settles the entrance; a new owner never resumes it but drives its own next entrance. */
     @Test fun liveMotionDisableSettlesAndOwnerReplacementDropsOldEntrance() {
         val harness = TailHarness()
         setTailContent(harness)

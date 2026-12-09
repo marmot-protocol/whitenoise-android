@@ -110,7 +110,6 @@ class ConversationNearBottomTest {
                 renderedTimelineSize = timelineSize,
                 trailingRowCount = 0,
             )
-
         Box {
             TimelineHarness(
                 listState = listState,
@@ -122,9 +121,7 @@ class ConversationNearBottomTest {
                 ConversationJumpToNewestButton(
                     unreadIncomingCount = 0,
                     onClick = {
-                        scope.launch {
-                            coordinator.jumpToNewest(tailTimelineIndex)
-                        }
+                        scope.launch { coordinator.jumpToNewest(tailTimelineIndex) }
                     },
                     modifier = Modifier.align(Alignment.BottomEnd),
                 )
@@ -132,12 +129,10 @@ class ConversationNearBottomTest {
         }
     }
 
-    @Test
-    fun nearBottomTracksTimelineHydrationWhenScrolledUp() {
+    @Test fun nearBottomTracksTimelineHydrationWhenScrolledUp() {
         val listState = LazyListState()
         val timelineSize = mutableStateOf(0)
         val nearBottomHolder = arrayOf<Boolean?>(null)
-
         composeRule.setContent {
             nearBottomHolder[0] =
                 rememberConversationNearBottom(
@@ -145,42 +140,26 @@ class ConversationNearBottomTest {
                     renderedTimelineSize = timelineSize.value,
                     trailingRowCount = 0,
                 )
-            TimelineHarness(
-                listState = listState,
-                timelineSize = 50,
-                modifier = Modifier.height(100.dp),
-            )
+            TimelineHarness(listState = listState, timelineSize = 50, modifier = Modifier.height(100.dp))
         }
-
         composeRule.waitForIdle()
         composeRule.runOnUiThread { timelineSize.value = 50 }
         composeRule.waitForIdle()
         scrollTo(listState, 20)
-
         composeRule.runOnUiThread {
-            assertFalse(
-                "Jump FAB should show when scrolled up after timeline hydration",
-                nearBottomHolder[0]!!,
-            )
+            assertFalse("Jump FAB should show when scrolled up after timeline hydration", nearBottomHolder[0]!!)
         }
     }
 
-    @Test
-    fun shortTailRemainsNearBottomWhileItIsStillVisible() {
+    @Test fun shortTailRemainsNearBottomWhileItIsStillVisible() {
         val listState = LazyListState()
         val timelineSize = 3
         val tailListIndex =
             requireNotNull(conversationTimelineTailListIndex(timelineSize, trailingRowCount = 0))
-
         composeRule.setContent {
-            TimelineHarness(
-                listState = listState,
-                timelineSize = timelineSize,
-                modifier = Modifier.height(100.dp),
-            )
+            TimelineHarness(listState = listState, timelineSize = timelineSize, modifier = Modifier.height(100.dp))
         }
         composeRule.waitForIdle()
-
         val rowSize =
             listState.layoutInfo.visibleItemsInfo
                 .single { it.index == tailListIndex }
@@ -189,12 +168,10 @@ class ConversationNearBottomTest {
         // oversized-row no-flicker zone, so only its short height keeps it
         // near-bottom.
         scrollTo(listState, tailListIndex, rowSize * 3 / 5)
-
         val layoutInfo = listState.layoutInfo
         val viewportHeight = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
         val newestVisible = layoutInfo.visibleItemsInfo.first()
         val tailDistanceFromViewport = layoutInfo.viewportStartOffset - newestVisible.offset
-
         assertEquals(tailListIndex, newestVisible.index)
         assertTrue(newestVisible.size < viewportHeight)
         assertTrue(tailDistanceFromViewport > viewportHeight / 4)
@@ -205,19 +182,14 @@ class ConversationNearBottomTest {
         )
     }
 
-    @Test
-    fun tallTailShowsJumpButtonBeforeItsBodyLeavesTheViewport() {
+    @Test fun tallTailShowsJumpButtonBeforeItsBodyLeavesTheViewport() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val jumpToNewestLabel = context.getString(R.string.jump_to_newest)
         val listState = LazyListState()
         val timelineSize = 1
         val tailTimelineIndex = requireNotNull(conversationTimelineTailListIndex(timelineSize, 0))
         val coordinatorHolder = arrayOf<ConversationScrollCoordinator?>(null)
-
-        composeRule.setContent {
-            TallTailHarness(listState, timelineSize, coordinatorHolder)
-        }
-
+        composeRule.setContent { TallTailHarness(listState, timelineSize, coordinatorHolder) }
         composeRule.waitForIdle()
         composeRule.runOnUiThread {
             runBlocking {
@@ -225,14 +197,10 @@ class ConversationNearBottomTest {
                     targetMessageId = null,
                     reason = ConversationScrollReason.JumpToNewest,
                     resultingMode = ConversationScrollMode.FollowingTail,
-                ) {
-                    scrollToTail(tailTimelineIndex)
-                }
+                ) { scrollToTail(tailTimelineIndex) }
             }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).assertDoesNotExist()
-
         val viewportHeight =
             listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
         // Reversed: the offset scrolled past the origin is the distance the
@@ -243,12 +211,10 @@ class ConversationNearBottomTest {
         val nearTail = listState.layoutInfo.visibleItemsInfo.first()
         val nearTailDistanceFromViewport =
             listState.layoutInfo.viewportStartOffset - nearTail.offset
-
         assertEquals(tailTimelineIndex, nearTail.index)
         assertTrue(nearTailDistanceFromViewport in 1 until viewportHeight / 4)
         composeRule.onNodeWithTag(TAIL_ROW_TAG).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).assertDoesNotExist()
-
         val farTailOffset = viewportHeight / 2 + beforePadding
         scrollTo(listState, tailTimelineIndex, farTailOffset)
         val lastVisible = listState.layoutInfo.visibleItemsInfo.first()
@@ -258,23 +224,16 @@ class ConversationNearBottomTest {
         assertTrue(tailDistanceFromViewport > viewportHeight / 4)
         composeRule.onNodeWithTag(TAIL_ROW_TAG).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).assertIsDisplayed()
-
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(TAIL_ROW_TAG).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).assertDoesNotExist()
         composeRule.runOnIdle {
-            assertFalse(
-                "Jump to newest must reach the physical end of the list",
-                listState.canScrollBackward,
-            )
+            assertFalse("Jump to newest must reach the physical end of the list", listState.canScrollBackward)
             assertTrue(coordinatorHolder[0]!!.isFollowingTail)
         }
     }
 
-    @Test
-    fun jumpToNewestWithUnreadAndOffscreenReadAnchorReachesTailInOneTap() {
+    @Test fun jumpToNewestWithUnreadAndOffscreenReadAnchorReachesTailInOneTap() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val jumpToNewestLabel = context.getString(R.string.jump_to_newest)
         val listState = LazyListState()
@@ -282,7 +241,6 @@ class ConversationNearBottomTest {
         val tailTimelineIndex =
             requireNotNull(conversationTimelineTailListIndex(timelineSize, trailingRowCount = 0))
         val coordinatorHolder = arrayOf<ConversationScrollCoordinator?>(null)
-
         composeRule.setContent {
             val coordinator =
                 remember(listState) {
@@ -299,53 +257,37 @@ class ConversationNearBottomTest {
                     renderedTimelineSize = timelineSize,
                     trailingRowCount = 0,
                 )
-
             Box {
-                TimelineHarness(
-                    listState = listState,
-                    timelineSize = timelineSize,
-                    modifier = Modifier.height(100.dp),
-                )
+                TimelineHarness(listState = listState, timelineSize = timelineSize, modifier = Modifier.height(100.dp))
                 if (!nearBottom) {
                     ConversationJumpToNewestButton(
                         unreadIncomingCount = 3,
                         onClick = {
-                            scope.launch {
-                                coordinator.jumpToNewest(tailTimelineIndex)
-                            }
+                            scope.launch { coordinator.jumpToNewest(tailTimelineIndex) }
                         },
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
                 }
             }
         }
-
         composeRule.waitForIdle()
         // A reversed transcript opens against the composer, so scroll into
         // history before the jump affordance has anything to return from.
         scrollTo(listState, 30)
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("3").assertIsDisplayed()
         composeRule.onNodeWithTag(TAIL_ROW_TAG).assertDoesNotExist()
-
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).performClick()
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(TAIL_ROW_TAG).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(jumpToNewestLabel, substring = true).assertDoesNotExist()
-        composeRule.runOnIdle {
-            assertTrue(coordinatorHolder[0]!!.isFollowingTail)
-        }
+        composeRule.runOnIdle { assertTrue(coordinatorHolder[0]!!.isFollowingTail) }
     }
 
-    @Test
-    fun pausingInsideATallTailPreservesTheOffsetOnResumeWithTheKeyboardClosed() {
+    @Test fun pausingInsideATallTailPreservesTheOffsetOnResumeWithTheKeyboardClosed() {
         assertTallTailResumePreservesOffset(resumeViewportHeight = TALL_TAIL_VIEWPORT)
     }
 
-    @Test
-    fun pausingInsideATallTailPreservesTheOffsetOnResumeWithTheKeyboardOpen() {
+    @Test fun pausingInsideATallTailPreservesTheOffsetOnResumeWithTheKeyboardOpen() {
         assertTallTailResumePreservesOffset(resumeViewportHeight = 60.dp)
     }
 
@@ -363,7 +305,6 @@ class ConversationNearBottomTest {
         val itemIds = (0 until timelineSize).map { "item-$it" }
         val messageIds = (0 until timelineSize).map { "message-$it" }
         val viewportHeight = mutableStateOf(TALL_TAIL_VIEWPORT)
-
         composeRule.setContent {
             TimelineHarness(
                 listState = listState,
@@ -374,17 +315,12 @@ class ConversationNearBottomTest {
         }
         composeRule.waitForIdle()
         scrollTo(listState, tailListIndex, PAUSED_OFFSET_IN_TALL_TAIL)
-
         val nearBottom = isNearBottom(listState, timelineSize, trailingRowCount = 0)
         assertTrue(
             "Unread pixels must remain below the viewport for this to be a history read",
             listState.canScrollForward,
         )
-        assertFalse(
-            "A reader partway through a tall newest message is not at the tail",
-            nearBottom,
-        )
-
+        assertFalse("A reader partway through a tall newest message is not at the tail", nearBottom)
         val anchor =
             conversationScrollAnchor(
                 listState = listState,
@@ -396,7 +332,6 @@ class ConversationNearBottomTest {
             ConversationScrollCoordinator(writer = LazyListConversationScrollWriter(listState))
         coordinator.onUserGestureSettled(anchor, nearBottom)
         assertFalse("Gesture settlement must not claim tail-follow intent", coordinator.isFollowingTail)
-
         val snapshot = coordinator.bookmark(anchor)
         val pausedGeometry = ConversationForegroundGeometry(listState.layoutInfo.viewportSize.height, 0, 96)
         val foregroundToken =
@@ -405,10 +340,7 @@ class ConversationNearBottomTest {
                     scrollBookmark = snapshot,
                     geometry = pausedGeometry,
                     timelineStructure =
-                        ConversationTimelineStructure(
-                            rowKeys = itemIds.zip(messageIds),
-                            olderHeaderCount = 1,
-                        ),
+                        ConversationTimelineStructure(rowKeys = itemIds.zip(messageIds), olderHeaderCount = 1),
                 ),
             )
         // Models a new message landing while backgrounded plus the resume relayout.
@@ -416,7 +348,6 @@ class ConversationNearBottomTest {
         composeRule.runOnUiThread { viewportHeight.value = resumeViewportHeight }
         composeRule.waitForIdle()
         restoreOnResume(coordinator, foregroundToken, listState, itemIds, messageIds)
-
         assertEquals("message-${timelineSize - 1}", snapshot.anchor.messageId)
         assertEquals(tailListIndex, listState.firstVisibleItemIndex)
         assertEquals(
@@ -428,15 +359,10 @@ class ConversationNearBottomTest {
         assertFalse(coordinator.isFollowingTail)
     }
 
-    @Test
-    fun readingHistoryViewportRestoreKeepsTheSameListAnchorAndPixelOffset() {
+    @Test fun readingHistoryViewportRestoreKeepsTheSameListAnchorAndPixelOffset() {
         val listState = LazyListState()
         composeRule.setContent {
-            TimelineHarness(
-                listState = listState,
-                timelineSize = 50,
-                modifier = Modifier.height(100.dp),
-            )
+            TimelineHarness(listState = listState, timelineSize = 50, modifier = Modifier.height(100.dp))
         }
         composeRule.waitForIdle()
         scrollTo(listState, 20, 17)
@@ -460,7 +386,6 @@ class ConversationNearBottomTest {
                     timelineStructure = structure,
                 ),
             )
-
         composeRule.runOnUiThread {
             runBlocking {
                 coordinator.completeForegroundRestore(
@@ -473,21 +398,15 @@ class ConversationNearBottomTest {
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(indexBefore, listState.firstVisibleItemIndex)
         assertEquals(offsetBefore, listState.firstVisibleItemScrollOffset)
         assertFalse(coordinator.isFollowingTail)
     }
 
-    @Test
-    fun repeatedUnchangedForegroundHandoffsPerformZeroLazyListWritesOrDrift() {
+    @Test fun repeatedUnchangedForegroundHandoffsPerformZeroLazyListWritesOrDrift() {
         val listState = LazyListState()
         composeRule.setContent {
-            TimelineHarness(
-                listState = listState,
-                timelineSize = 50,
-                modifier = Modifier.height(100.dp),
-            )
+            TimelineHarness(listState = listState, timelineSize = 50, modifier = Modifier.height(100.dp))
         }
         composeRule.waitForIdle()
         scrollTo(listState, 20, 17)
@@ -506,7 +425,6 @@ class ConversationNearBottomTest {
                 rowKeys = (0 until 50).map { index -> "item-$index" to "message-$index" },
                 olderHeaderCount = 1,
             )
-
         repeat(20) {
             composeRule.runOnUiThread {
                 runBlocking {
@@ -530,21 +448,15 @@ class ConversationNearBottomTest {
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(0, writer.writeCount)
         assertEquals(indexBefore, listState.firstVisibleItemIndex)
         assertEquals(offsetBefore, listState.firstVisibleItemScrollOffset)
     }
 
-    @Test
-    fun followingTailViewportRestoreReanchorsAfterViewportMovement() {
+    @Test fun followingTailViewportRestoreReanchorsAfterViewportMovement() {
         val listState = LazyListState()
         composeRule.setContent {
-            TimelineHarness(
-                listState = listState,
-                timelineSize = 50,
-                modifier = Modifier.height(100.dp),
-            )
+            TimelineHarness(listState = listState, timelineSize = 50, modifier = Modifier.height(100.dp))
         }
         composeRule.waitForIdle()
         val tail = REVERSED_TAIL_INDEX
@@ -555,15 +467,11 @@ class ConversationNearBottomTest {
         val token =
             coordinator.beginForegroundRestore(
                 ConversationForegroundSnapshot(
-                    scrollBookmark =
-                        coordinator.bookmark(
-                            ConversationScrollAnchor(tail, 0, "msg:last", "last"),
-                        ),
+                    scrollBookmark = coordinator.bookmark(ConversationScrollAnchor(tail, 0, "msg:last", "last")),
                     geometry = pausedGeometry,
                     timelineStructure = structure,
                 ),
             )
-
         // Models a transient viewport relayout before the IME settles.
         scrollTo(listState, 20)
         composeRule.runOnUiThread {
@@ -578,13 +486,11 @@ class ConversationNearBottomTest {
             }
         }
         composeRule.waitForIdle()
-
         assertTrue(isNearBottom(listState, timelineSize = 50, trailingRowCount = 0))
         assertTrue(coordinator.isFollowingTail)
     }
 
-    @Test
-    fun newMessageDoesNotMoveAHistoryReader() {
+    @Test fun newMessageDoesNotMoveAHistoryReader() {
         val listState = LazyListState()
         val timelineSize = mutableStateOf(50)
         composeRule.setContent {
@@ -603,7 +509,6 @@ class ConversationNearBottomTest {
                 writer = LazyListConversationScrollWriter(listState),
                 initialMode = ConversationScrollMode.ReadingHistory("reader", offsetBefore),
             )
-
         composeRule.runOnUiThread { timelineSize.value = 51 }
         composeRule.waitForIdle()
         var followed = true
@@ -618,29 +523,22 @@ class ConversationNearBottomTest {
             }
         }
         composeRule.waitForIdle()
-
         assertFalse(followed)
         assertEquals(indexBefore, listState.firstVisibleItemIndex)
         assertEquals(offsetBefore, listState.firstVisibleItemScrollOffset)
     }
 
-    @Test
-    fun reversedViewportAnchorsTheNewestVisibleTimelineRow() {
+    @Test fun reversedViewportAnchorsTheNewestVisibleTimelineRow() {
         val listState = LazyListState()
         val itemIds = (0 until 50).map { "item-$it" }
         val messageIds = (0 until 50).map { "message-$it" }
         composeRule.setContent {
-            TimelineHarness(
-                listState = listState,
-                timelineSize = 50,
-                modifier = Modifier.height(100.dp),
-            )
+            TimelineHarness(listState = listState, timelineSize = 50, modifier = Modifier.height(100.dp))
         }
         composeRule.waitForIdle()
         scrollTo(listState, 1)
         // Reversed: the lowest visible index is the newest row on screen.
         val newestVisibleRow = listState.layoutInfo.visibleItemsInfo.first()
-
         val anchor =
             conversationScrollAnchor(
                 listState = listState,
@@ -648,7 +546,6 @@ class ConversationNearBottomTest {
                 renderedMessageIds = messageIds,
                 trailingRowCount = 0,
             )
-
         assertEquals(1, listState.firstVisibleItemIndex)
         assertEquals(newestVisibleRow.index, anchor.listIndex)
         assertEquals(-newestVisibleRow.offset, anchor.pixelOffset)
@@ -676,10 +573,7 @@ class ConversationNearBottomTest {
                             bottomChromeHeightPx = 96,
                         ),
                     resumedTimelineStructure =
-                        ConversationTimelineStructure(
-                            rowKeys = itemIds.zip(messageIds),
-                            olderHeaderCount = 1,
-                        ),
+                        ConversationTimelineStructure(rowKeys = itemIds.zip(messageIds), olderHeaderCount = 1),
                     resumedScrollAnchor =
                         conversationScrollAnchor(
                             listState = listState,
@@ -705,9 +599,7 @@ class ConversationNearBottomTest {
         index: Int,
         offset: Int = 0,
     ) {
-        composeRule.runOnUiThread {
-            runBlocking { listState.scrollToItem(index, offset) }
-        }
+        composeRule.runOnUiThread { runBlocking { listState.scrollToItem(index, offset) } }
         composeRule.waitForIdle()
     }
 

@@ -22,11 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The chat-list preview flattener: one inline run per document, blocks joined
- * by single spaces, links inert. Mirrors MarkdownInlineTextTest's conventions
- * for the bubble-side mapping.
- */
+/** The chat-list preview flattener: one inline run per document, blocks joined by single spaces, links inert. */
 class MarkdownPreviewTextTest {
     private val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace)
 
@@ -48,11 +44,7 @@ class MarkdownPreviewTextTest {
 
     private fun paragraphWithMention(bech32: String) =
         MarkdownBlockFfi.Paragraph(
-            listOf(
-                MarkdownInlineFfi.NostrMention(
-                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32),
-                ),
-            ),
+            listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32))),
         )
 
     private fun listItem(blocks: List<MarkdownBlockFfi>) =
@@ -66,21 +58,15 @@ class MarkdownPreviewTextTest {
 
     private fun tableCellWithMention(bech32: String) =
         MarkdownTableCellFfi(
-            listOf(
-                MarkdownInlineFfi.NostrMention(
-                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32),
-                ),
-            ),
+            listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32))),
         )
 
-    @Test
-    fun emptyDocumentFlattensToEmptyString() {
+    @Test fun emptyDocumentFlattensToEmptyString() {
         val annotated = build(emptyList())
         assertEquals("", annotated.text)
     }
 
-    @Test
-    fun deeplyNestedEmptyInlinesDoNotOverflowTheStack() {
+    @Test fun deeplyNestedEmptyInlinesDoNotOverflowTheStack() {
         // #156 (inline arm): nested emphasis with no leaf text never spends the
         // length budget, so the inline depth cap is the only bound. Far past the
         // cap; must return, not StackOverflowError.
@@ -91,8 +77,7 @@ class MarkdownPreviewTextTest {
         assertEquals("", annotated.text)
     }
 
-    @Test
-    fun deeplyNestedEmptyQuotesDoNotOverflowTheStack() {
+    @Test fun deeplyNestedEmptyQuotesDoNotOverflowTheStack() {
         // #156: a peer-crafted message of thousands of nested, empty block
         // quotes never spends the length budget, so the structural depth cap
         // is the only thing bounding the recursion. Far deeper than the cap;
@@ -105,8 +90,7 @@ class MarkdownPreviewTextTest {
         assertEquals("", annotated.text)
     }
 
-    @Test
-    fun blocksJoinWithASingleSpace() {
+    @Test fun blocksJoinWithASingleSpace() {
         val annotated =
             build(
                 listOf(
@@ -118,8 +102,7 @@ class MarkdownPreviewTextTest {
         assertEquals("Title first second", annotated.text)
     }
 
-    @Test
-    fun previewStripsUnsafeBidiAndInvisibleControls() {
+    @Test fun previewStripsUnsafeBidiAndInvisibleControls() {
         val annotated =
             build(
                 listOf(
@@ -137,25 +120,15 @@ class MarkdownPreviewTextTest {
                     ),
                 ),
             )
-
         assertEquals("paycod.exe sha-256 https://example.com/gpj.exe", annotated.text)
     }
 
-    @Test
-    fun thematicBreakContributesNothing() {
-        val annotated =
-            build(
-                listOf(
-                    paragraph("above"),
-                    MarkdownBlockFfi.ThematicBreak,
-                    paragraph("below"),
-                ),
-            )
+    @Test fun thematicBreakContributesNothing() {
+        val annotated = build(listOf(paragraph("above"), MarkdownBlockFfi.ThematicBreak, paragraph("below")))
         assertEquals("above below", annotated.text)
     }
 
-    @Test
-    fun inlineStylesSurviveFlattening() {
+    @Test fun inlineStylesSurviveFlattening() {
         val annotated =
             build(
                 listOf(
@@ -187,8 +160,7 @@ class MarkdownPreviewTextTest {
         assertEquals(19, code.end)
     }
 
-    @Test
-    fun lineBreaksFlattenToSpaces() {
+    @Test fun lineBreaksFlattenToSpaces() {
         val annotated =
             build(
                 listOf(
@@ -206,8 +178,7 @@ class MarkdownPreviewTextTest {
         assertEquals("one two three", annotated.text)
     }
 
-    @Test
-    fun codeBlockContentIsCodeStyledOnOneLine() {
+    @Test fun codeBlockContentIsCodeStyledOnOneLine() {
         val annotated =
             build(
                 listOf(
@@ -226,8 +197,7 @@ class MarkdownPreviewTextTest {
         assertEquals(annotated.length, code.end)
     }
 
-    @Test
-    fun linksRenderAsPlainUnannotatedText() {
+    @Test fun linksRenderAsPlainUnannotatedText() {
         val annotated =
             build(
                 listOf(
@@ -255,8 +225,7 @@ class MarkdownPreviewTextTest {
         assertTrue(annotated.spanStyles.isEmpty())
     }
 
-    @Test
-    fun imageRendersItsAltTextPlain() {
+    @Test fun imageRendersItsAltTextPlain() {
         val annotated =
             build(
                 listOf(
@@ -277,8 +246,7 @@ class MarkdownPreviewTextTest {
         assertTrue(annotated.spanStyles.isEmpty())
     }
 
-    @Test
-    fun quoteListAndTableContentsFlattenInOrder() {
+    @Test fun quoteListAndTableContentsFlattenInOrder() {
         val annotated =
             build(
                 listOf(
@@ -320,8 +288,7 @@ class MarkdownPreviewTextTest {
         assertEquals("quoted alpha beta h1 h2 c1 c2", annotated.text)
     }
 
-    @Test
-    fun mentionsInPreviewsShowNamesOrShortenedBech32ButStayInert() {
+    @Test fun mentionsInPreviewsShowNamesOrShortenedBech32ButStayInert() {
         val knownNpub = "npub1" + "q".repeat(58)
         val unknownNpub = "npub1" + "z".repeat(58)
         val nevent = "nevent1" + "q".repeat(60)
@@ -358,8 +325,7 @@ class MarkdownPreviewTextTest {
         assertTrue(annotated.getLinkAnnotations(0, annotated.length).isEmpty())
     }
 
-    @Test
-    fun documentMentionCollectorFindsNestedMentionsOnly() {
+    @Test fun documentMentionCollectorFindsNestedMentionsOnly() {
         val npub = "npub1" + "q".repeat(58)
         val note = "note1" + "q".repeat(58)
         val document =
@@ -389,18 +355,15 @@ class MarkdownPreviewTextTest {
                     ),
                 blankLinesBefore = ByteArray(0),
             )
-
         assertEquals(setOf(npub), markdownDocumentMentionBech32s(document))
     }
 
     /** The production document collector cannot hydrate semantic mentions beyond its visible inline budget. */
-    @Test
-    fun nestedDocumentMentionCollectorStopsAtInlineBreadthCap() {
+    @Test fun nestedDocumentMentionCollectorStopsAtInlineBreadthCap() {
         val npub = "npub1" + "q".repeat(58)
         val inlines =
             List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownInlineFfi.Text("") } +
                 MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))
-
         assertEquals(
             emptySet<String>(),
             markdownDocumentMentionBech32s(
@@ -409,12 +372,9 @@ class MarkdownPreviewTextTest {
         )
     }
 
-    @Test
-    fun siblingRenderListIsCappedAndReportsElision() {
+    @Test fun siblingRenderListIsCappedAndReportsElision() {
         val blocks = List(MARKDOWN_MAX_CONTAINER_SIBLINGS + 2) { paragraph("block-$it") }
-
         val visible = markdownVisibleSiblings(blocks)
-
         assertEquals(MARKDOWN_MAX_CONTAINER_SIBLINGS, visible.size)
         assertEquals(paragraph("block-0"), visible.first())
         assertEquals(paragraph("block-${MARKDOWN_MAX_CONTAINER_SIBLINGS - 1}"), visible.last())
@@ -422,8 +382,7 @@ class MarkdownPreviewTextTest {
         assertFalse(markdownSiblingsElided(blocks.take(MARKDOWN_MAX_CONTAINER_SIBLINGS)))
     }
 
-    @Test
-    fun topLevelMentionCollectorStopsAtBreadthCap() {
+    @Test fun topLevelMentionCollectorStopsAtBreadthCap() {
         val npub = "npub1" + "q".repeat(58)
         val document =
             MarkdownDocumentFfi(
@@ -433,12 +392,10 @@ class MarkdownPreviewTextTest {
                         paragraphWithMention(npub),
                 blankLinesBefore = ByteArray(0),
             )
-
         assertEquals(emptySet<String>(), markdownDocumentMentionBech32s(document))
     }
 
-    @Test
-    fun nestedMentionCollectorStopsAtContainerBreadthCap() {
+    @Test fun nestedMentionCollectorStopsAtContainerBreadthCap() {
         val npub = "npub1" + "q".repeat(58)
         val document =
             MarkdownDocumentFfi(
@@ -467,12 +424,10 @@ class MarkdownPreviewTextTest {
                     ),
                 blankLinesBefore = ByteArray(0),
             )
-
         assertEquals(emptySet<String>(), markdownDocumentMentionBech32s(document))
     }
 
-    @Test
-    fun tableWindowCapsColumnsAndTotalArea() {
+    @Test fun tableWindowCapsColumnsAndTotalArea() {
         val table =
             markdownVisibleTable(
                 header = List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { "header-$it" },
@@ -481,7 +436,6 @@ class MarkdownPreviewTextTest {
                         List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { column -> "$row-$column" }
                     },
             )
-
         val visibleCellCount = table.header.cells.size + table.rows.sumOf { it.cells.size }
         assertEquals(MARKDOWN_MAX_TABLE_COLUMNS, table.header.cells.size)
         assertTrue(table.header.cellsElided)
@@ -490,8 +444,7 @@ class MarkdownPreviewTextTest {
         assertTrue(table.rowsElided)
     }
 
-    @Test
-    fun tableMentionCollectorStopsAtSharedAreaCap() {
+    @Test fun tableMentionCollectorStopsAtSharedAreaCap() {
         val npub = "npub1" + "z".repeat(58)
         val document =
             MarkdownDocumentFfi(
@@ -509,24 +462,20 @@ class MarkdownPreviewTextTest {
                     ),
                 blankLinesBefore = ByteArray(0),
             )
-
         assertEquals(emptySet<String>(), markdownDocumentMentionBech32s(document))
     }
 
-    @Test
-    fun previewStopsAtTopLevelBreadthCapWhenBlocksDoNotSpendLength() {
+    @Test fun previewStopsAtTopLevelBreadthCapWhenBlocksDoNotSpendLength() {
         val annotated =
             build(
                 blocks =
                     List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownBlockFfi.ThematicBreak } +
                         paragraph("never reached"),
             )
-
         assertEquals("", annotated.text)
     }
 
-    @Test
-    fun previewInlineWalkStopsAtBreadthCapEvenWhenSiblingsAreEmpty() {
+    @Test fun previewInlineWalkStopsAtBreadthCapEvenWhenSiblingsAreEmpty() {
         val annotated =
             build(
                 blocks =
@@ -537,12 +486,10 @@ class MarkdownPreviewTextTest {
                         ),
                     ),
             )
-
         assertEquals("", annotated.text)
     }
 
-    @Test
-    fun previewStopsAtNestedBreadthCapWhenBlocksDoNotSpendLength() {
+    @Test fun previewStopsAtNestedBreadthCapWhenBlocksDoNotSpendLength() {
         val annotated =
             build(
                 blocks =
@@ -554,42 +501,32 @@ class MarkdownPreviewTextTest {
                         ),
                     ),
             )
-
         assertEquals("", annotated.text)
     }
 
-    @Test
-    fun outputIsCappedAtMaxLength() {
+    @Test fun outputIsCappedAtMaxLength() {
         val annotated = build(listOf(paragraph("x".repeat(500))), maxLength = 200)
         assertEquals(200, annotated.length)
     }
 
-    @Test
-    fun capBacksOffInsteadOfSplittingSupplementaryPlaneCharacter() {
+    @Test fun capBacksOffInsteadOfSplittingSupplementaryPlaneCharacter() {
         val annotated = build(listOf(paragraph("x".repeat(199) + "😀tail")), maxLength = 200)
-
         assertEquals(199, annotated.length)
         assertEquals("x".repeat(199), annotated.text)
     }
 
-    @Test
-    fun capDoesNotLeaveSeparatorWhenNextBlockStartsWithUnsplittableCharacter() {
+    @Test fun capDoesNotLeaveSeparatorWhenNextBlockStartsWithUnsplittableCharacter() {
         val annotated = build(listOf(paragraph("x".repeat(198)), paragraph("😀tail")), maxLength = 200)
-
         assertEquals(198, annotated.length)
         assertEquals("x".repeat(198), annotated.text)
     }
 
-    @Test
-    fun capAppliesWithinASingleOversizedBlock() {
+    @Test fun capAppliesWithinASingleOversizedBlock() {
         val annotated =
             build(
                 listOf(
                     MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.Text("a".repeat(150)),
-                            MarkdownInlineFfi.Text("b".repeat(150)),
-                        ),
+                        listOf(MarkdownInlineFfi.Text("a".repeat(150)), MarkdownInlineFfi.Text("b".repeat(150))),
                     ),
                 ),
                 maxLength = 200,
@@ -598,8 +535,7 @@ class MarkdownPreviewTextTest {
         assertEquals("a".repeat(150) + "b".repeat(50), annotated.text)
     }
 
-    @Test
-    fun giantCodeBlockCapsAtMaxLength() {
+    @Test fun giantCodeBlockCapsAtMaxLength() {
         val annotated =
             build(
                 listOf(
@@ -620,13 +556,8 @@ class MarkdownPreviewTextTest {
         )
     }
 
-    @Test
-    fun capStopsWalkingLaterBlocks() {
-        val annotated =
-            build(
-                listOf(paragraph("a".repeat(250)), paragraph("never seen")),
-                maxLength = 200,
-            )
+    @Test fun capStopsWalkingLaterBlocks() {
+        val annotated = build(listOf(paragraph("a".repeat(250)), paragraph("never seen")), maxLength = 200)
         assertEquals(200, annotated.length)
         assertTrue(annotated.text.all { it == 'a' })
     }

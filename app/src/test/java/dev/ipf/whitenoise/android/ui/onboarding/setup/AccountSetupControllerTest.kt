@@ -16,8 +16,7 @@ import org.junit.Test
 /** Exercises decisions and lifecycle through the same client boundary used by the native adapter. */
 class AccountSetupControllerTest {
     /** Ensures failure before the first accepted snapshot still releases the acquired subscription. */
-    @Test
-    fun initialSnapshotFailureStillClosesTheNativeSubscription() =
+    @Test fun initialSnapshotFailureStillClosesTheNativeSubscription() =
         runTest {
             val client = FakeSetupClient().apply { failInitialSnapshot = true }
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -29,8 +28,7 @@ class AccountSetupControllerTest {
         }
 
     /** Preserves a missing display name when only the About field was edited. */
-    @Test
-    fun editingAboutDoesNotPromoteAFallbackNameToDisplayName() =
+    @Test fun editingAboutDoesNotPromoteAFallbackNameToDisplayName() =
         runTest {
             val client =
                 FakeSetupClient().apply {
@@ -55,8 +53,7 @@ class AccountSetupControllerTest {
         }
 
     /** Checks subscription ordering and prevents activation while a profile decision is pending. */
-    @Test
-    fun subscribesBeforePreflightAndDoesNotActivateForAProfileDecision() =
+    @Test fun subscribesBeforePreflightAndDoesNotActivateForAProfileDecision() =
         runTest {
             val client = FakeSetupClient()
             var activated = false
@@ -86,8 +83,7 @@ class AccountSetupControllerTest {
         }
 
     /** Exercises single-flight submission while a decision is still awaiting its native result. */
-    @Test
-    fun repeatedTapsPublishOnlyOneDecisionWithTheDisplayedRevision() =
+    @Test fun repeatedTapsPublishOnlyOneDecisionWithTheDisplayedRevision() =
         runTest {
             val client = FakeSetupClient()
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -107,8 +103,7 @@ class AccountSetupControllerTest {
         }
 
     /** Rejects an approval when the authoritative checkpoint has advanced beyond the displayed proposal. */
-    @Test
-    fun newerStoredRevisionRequiresFreshReviewWithoutPublishing() =
+    @Test fun newerStoredRevisionRequiresFreshReviewWithoutPublishing() =
         runTest {
             val client = FakeSetupClient()
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -128,8 +123,7 @@ class AccountSetupControllerTest {
         }
 
     /** Prevents UI requests from invoking native actions that the current checkpoint does not offer. */
-    @Test
-    fun actionsAbsentFromTheSnapshotNeverReachTheEngine() =
+    @Test fun actionsAbsentFromTheSnapshotNeverReachTheEngine() =
         runTest {
             val client = FakeSetupClient(setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY)))
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -142,8 +136,7 @@ class AccountSetupControllerTest {
         }
 
     /** Revalidates readiness before activation even when the update stream ended normally. */
-    @Test
-    fun readyThenTerminatedStreamStillAllowsOpenChatsAfterFreshRead() =
+    @Test fun readyThenTerminatedStreamStillAllowsOpenChatsAfterFreshRead() =
         runTest {
             val client = FakeSetupClient(setupSnapshot(ready = true))
             var activations = 0
@@ -175,8 +168,7 @@ class AccountSetupControllerTest {
      * A normally declined activation, such as a transient recovery read failure, keeps Open Chats
      * retryable on the same controller, and only the successful retry suppresses later attempts (#3697).
      */
-    @Test
-    fun declinedActivationStaysRetryableUntilOneSucceeds() =
+    @Test fun declinedActivationStaysRetryableUntilOneSucceeds() =
         runTest {
             val client = FakeSetupClient(setupSnapshot(ready = true))
             val outcomes = ArrayDeque(listOf(false, true))
@@ -199,15 +191,13 @@ class AccountSetupControllerTest {
                 controller.openChats()
                 runCurrent()
             }
-
             assertEquals("one declined attempt, then exactly one successful retry", 2, attempts)
             assertTrue(outcomes.isEmpty())
             controller.close()
         }
 
     /** Stops activation when the fresh authoritative snapshot no longer certifies readiness. */
-    @Test
-    fun readThatRevokesReadinessPreventsActivation() =
+    @Test fun readThatRevokesReadinessPreventsActivation() =
         runTest {
             val client = FakeSetupClient(setupSnapshot(ready = true))
             var activated = false
@@ -237,8 +227,7 @@ class AccountSetupControllerTest {
         }
 
     /** Rejects updates belonging to another account or an older checkpoint revision. */
-    @Test
-    fun foreignAccountAndOldRevisionUpdatesAreDiscarded() =
+    @Test fun foreignAccountAndOldRevisionUpdatesAreDiscarded() =
         runTest {
             val client = FakeSetupClient()
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -260,8 +249,7 @@ class AccountSetupControllerTest {
         }
 
     /** Fences commands and activation callbacks after the runtime owner is replaced. */
-    @Test
-    fun invalidatedRuntimeCannotActivate() =
+    @Test fun invalidatedRuntimeCannotActivate() =
         runTest {
             val client = FakeSetupClient(setupSnapshot(ready = true))
             var current = true
@@ -289,20 +277,12 @@ class AccountSetupControllerTest {
         }
 
     /** Isolates runtime invalidation from busy, stale-revision, and unavailable-action guards. */
-    @Test
-    fun invalidatedIdleRuntimeCannotSubmit() =
+    @Test fun invalidatedIdleRuntimeCannotSubmit() =
         runTest {
             val client = FakeSetupClient()
             var current = true
             val controller =
-                AccountSetupController(
-                    SETUP_TEST_ACCOUNT,
-                    client,
-                    backgroundScope,
-                    { current },
-                    { true },
-                    {},
-                )
+                AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { current }, { true }, {})
             controller.reconnect()
             runCurrent()
             val request = SetupRequest(3uL, OnboardingStepFfi.PROFILE, OnboardingActionFfi.CONTINUE_WITHOUT)
@@ -330,8 +310,7 @@ class AccountSetupControllerTest {
         }
 
     /** Retains metadata outside the edited fields and preserves the draft when proposal creation fails. */
-    @Test
-    fun profileProposalPreservesUntouchedMetadataAndFailedDraft() =
+    @Test fun profileProposalPreservesUntouchedMetadataAndFailedDraft() =
         runTest {
             val client = FakeSetupClient()
             client.metadata =
@@ -371,16 +350,10 @@ class AccountSetupControllerTest {
         }
 
     /** Retries the saved native operation without creating or approving another repair. */
-    @Test
-    fun repairRetryUsesTheSavedStepWithoutReproposingOrApproving() =
+    @Test fun repairRetryUsesTheSavedStepWithoutReproposingOrApproving() =
         runTest {
             val client =
-                FakeSetupClient(
-                    setupSnapshot(
-                        OnboardingStepFfi.INBOX_RELAYS,
-                        listOf(OnboardingActionFfi.RETRY),
-                    ),
-                )
+                FakeSetupClient(setupSnapshot(OnboardingStepFfi.INBOX_RELAYS, listOf(OnboardingActionFfi.RETRY)))
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
             controller.reconnect()
             runCurrent()
@@ -391,8 +364,7 @@ class AccountSetupControllerTest {
         }
 
     /** Keeps failed cancellation recoverable and emits a single exit after successful retry. */
-    @Test
-    fun cancellationFailureKeepsTheRouteAndSuccessfulRetryExitsOnce() =
+    @Test fun cancellationFailureKeepsTheRouteAndSuccessfulRetryExitsOnce() =
         runTest {
             val client =
                 FakeSetupClient(
@@ -403,14 +375,7 @@ class AccountSetupControllerTest {
                 )
             var exits = 0
             val controller =
-                AccountSetupController(
-                    SETUP_TEST_ACCOUNT,
-                    client,
-                    backgroundScope,
-                    { true },
-                    { true },
-                    { exits++ },
-                )
+                AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, { exits++ })
             controller.reconnect()
             runCurrent()
             assertEquals(

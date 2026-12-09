@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_T
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_DETAILS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.reactions.REACTION_PILL_TEST_TAG
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,7 +38,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Baselines of actual timeline poll chrome, its passive action preview and reply composer. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,22 +47,11 @@ import java.util.TimeZone
 class PollMessageScreenshotTest : PollMessageTestFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
-    private val originalTimeZone = TimeZone.getDefault()
+    @get:Rule val clock = ShotsClockRule()
 
-    /** Message details include the zone ID, so pin the exact same ID as the committed baselines. */
-    @Before fun bindRoster() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-        runTest { pollController.retryMembers() }
-    }
+    @Before fun bindRoster() = runTest { pollController.retryMembers() }
 
-    /** Restore process-level clock state even when controller cleanup fails. */
-    @After fun clearController() {
-        try {
-            pollController.onCleared()
-        } finally {
-            TimeZone.setDefault(originalTimeZone)
-        }
-    }
+    @After fun clearController() = pollController.onCleared()
 
     @Test fun pollReactionsLight() = render("light", PollScreenshotConfiguration(sent = true))
 

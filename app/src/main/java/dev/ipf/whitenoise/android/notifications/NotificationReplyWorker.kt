@@ -394,10 +394,10 @@ class NotificationReplyWorker(
                 repeat(REPLY_DISMISS_RETRIES) {
                     if (!resolved) {
                         resolved = presenter.markDirectReplyHandled(action.notificationTag, action.notificationId, reply)
-                        if (!resolved) delay(REPLY_DISMISS_RETRY_DELAY_MS)
+                        if (!resolved) delay(NotificationReplyDismissTiming.retryDelayMillis)
                     }
                 }
-                if (resolved) delay(REPLY_DISMISS_SETTLE_MS)
+                if (resolved) delay(NotificationReplyDismissTiming.settleMillis)
             } finally {
                 // The replied card was deliberately re-posted above to clear the
                 // direct-reply lifetime extension. Cancel it only when its stamped

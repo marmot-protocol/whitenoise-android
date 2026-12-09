@@ -7,8 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MissingRelayListKindLabelTest {
-    @Test
-    fun missingRelayListKindsUseUserFacingLabels() {
+    @Test fun missingRelayListKindsUseUserFacingLabels() {
         assertEquals(R.string.nip_65, MissingRelayListKindFfi.NIP65.labelRes)
         assertEquals(R.string.inbox, MissingRelayListKindFfi.INBOX.labelRes)
     }
