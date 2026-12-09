@@ -85,6 +85,18 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
             pending = true,
         )
 
+    /** AMOLED, right to left, with the original text shown after translation: reactions stay aligned. */
+    @Test fun reactionAlignmentWithOriginalShownAmoledRtl() =
+        captureGallery(
+            name = "message_reaction_alignment_original_amoled_rtl",
+            dark = true,
+            fontScale = 1f,
+            layoutDirection = LayoutDirection.Rtl,
+            translated = true,
+            amoled = true,
+            showTranslation = false,
+        )
+
     /** Seed real pending/completed sessions and assert the expected controls before capturing alignment. */
     private fun captureGallery(
         name: String,

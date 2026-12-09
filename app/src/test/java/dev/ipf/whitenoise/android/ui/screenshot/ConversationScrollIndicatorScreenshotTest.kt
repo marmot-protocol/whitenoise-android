@@ -53,6 +53,9 @@ class ConversationScrollIndicatorScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun newestLight() = capture("conversation_scroll_newest_light", 0f, Environment())
 
+    /** Scroll position mid-conversation in dark theme. */
+    @Test fun middleDark() = capture("conversation_scroll_middle_dark", 300f, Environment(dark = true))
+
     @Test fun oldestAmoled() {
         capture("conversation_scroll_oldest_amoled", 3000f, Environment(dark = true, amoled = true))
     }

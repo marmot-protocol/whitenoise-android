@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -134,6 +135,66 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    /** The accessible resize action expands a long dark composer to full screen at large font in RTL. */
+    @Test fun composerBarFullScreenLargeRtl() {
+        renderLongComposer(darkTheme = true, largeRtl = true)
+        val action =
+            composeRule
+                .onNodeWithContentDescription(app.getString(R.string.composer_resize))
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .single()
+        composeRule.runOnUiThread { check(action.action()) }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(LONG_TAG)
+            .captureRoboImage("src/test/snapshots/composer_bar_full_screen_large_rtl.png")
+    }
+
+    /** Captures the app-owned listening controls in the compact large-font composer. */
+    @Test fun composerDictationListeningCompactLargeFont() {
+        render(
+            false,
+            draft = "Draft message text",
+            width = 320,
+            fontScale = 1.6f,
+            dictationPreview = DictationPreview.Listening,
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/composer_dictation_listening_compact_large_font.png")
+    }
+
+    /** Captures explicit Paste processing in the compact large-font RTL composer. */
+    @Test fun composerDictationProcessingCompactLargeFontRtl() {
+        render(
+            true,
+            draft = "Draft message text",
+            width = 320,
+            fontScale = 1.6f,
+            rtl = true,
+            dictationPreview = DictationPreview.Processing,
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/composer_dictation_processing_compact_large_font_rtl.png")
+    }
+
+    /** Captures idle dictation availability alongside an active reply preview. */
+    @Test fun composerDictationIdleWithReplyCompactLargeFont() {
+        render(
+            false,
+            draft = "Reply draft",
+            width = 320,
+            fontScale = 1.6f,
+            dictationPreview = DictationPreview.Idle,
+            showReply = true,
+        )
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/composer_dictation_idle_reply_compact_large_font.png")
     }
 
     @Test fun composerDictationAvailabilityKeepsEmojiStableCompactLight() {

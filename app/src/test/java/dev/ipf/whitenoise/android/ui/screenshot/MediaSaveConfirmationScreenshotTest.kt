@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.ShellTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
+import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.conversation.DaySeparator
@@ -88,6 +89,20 @@ class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag(CONVERSATION_TAG)
             .captureRoboImage("src/test/snapshots/media_save_confirmation_conversation_amoled_ime.png")
     }
+
+    /** The loading screen shares the conversation transient-notice frame. */
+    @Test fun conversationTransientLoading() =
+        captureConversationState(
+            state = ConversationFixtureState.Loading,
+            fileName = "conversation_transient_loading.png",
+        )
+
+    /** The empty conversation state shares the conversation transient-notice frame. */
+    @Test fun conversationTransientEmpty() =
+        captureConversationState(
+            state = ConversationFixtureState.Empty,
+            fileName = "conversation_transient_empty.png",
+        )
 
     @Test fun conversationTransientControllerError() =
         captureConversationState(
@@ -193,12 +208,19 @@ class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
 }
 
 private enum class ConversationFixtureState {
+    Loading,
+    Empty,
     ControllerError,
 }
 
 @Composable
 private fun ConversationFixtureContent(state: ConversationFixtureState) {
     when (state) {
+        ConversationFixtureState.Loading -> LoadingScreen()
+        ConversationFixtureState.Empty ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No messages yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         ConversationFixtureState.ControllerError ->
             ConversationFixtureError("Couldn't refresh this conversation")
     }
