@@ -28,8 +28,9 @@ internal object AgentSenderRegistry {
         }
     }
 
-    fun isAgent(update: NotificationUpdateFfi): Boolean = synchronized(this) {
-        key(update.accountRef, update.groupIdHex, update.sender.accountIdHex) in agents
+    fun isAgent(update: NotificationUpdateFfi): Boolean {
+        val key = key(update.accountRef, update.groupIdHex, update.sender.accountIdHex)
+        return synchronized(this) { key in agents }
     }
 
     fun clearForTest() = synchronized(this) { agents.clear() }
