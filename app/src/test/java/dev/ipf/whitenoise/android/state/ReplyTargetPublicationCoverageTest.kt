@@ -80,6 +80,7 @@ class ReplyTargetPublicationCoverageTest {
                 "prepareQueuedMediaReply",
                 "publishComposerTextOnce",
                 "publishDurableComposerText",
+                "publishTaggedComposerText",
                 "publishTextWithRetry",
                 "replyToMessage",
                 "replyToMessageWithClientToken",
@@ -88,6 +89,7 @@ class ReplyTargetPublicationCoverageTest {
                 "sendTaggedSticker",
                 "sendTextWithCustomEmoji",
                 "stageMediaReply",
+                "submitTaggedMedia",
                 "submitTaggedSticker",
             )
 
@@ -98,6 +100,7 @@ class ReplyTargetPublicationCoverageTest {
                 "prepareQueuedMediaReply <- state/ConversationController.kt#queueAttachments",
                 "publishComposerTextOnce <- state/ConversationControllerSend.kt#publishTextWithRetry",
                 "publishDurableComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
+                "publishTaggedComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTextWithRetry <- state/ConversationController.kt#retryFailedSend",
                 "publishTextWithRetry <- state/ConversationController.kt#send",
                 "replyToMessage <- state/DraftSend.kt#sendComposerText",
@@ -105,8 +108,9 @@ class ReplyTargetPublicationCoverageTest {
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
                 "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
-                "sendTextWithCustomEmoji <- state/ConversationControllerSend.kt#publishComposerTextOnce",
+                "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
+                "submitTaggedMedia <- state/CustomEmojiSending.kt#sendTextWithCustomEmoji",
                 "submitTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
             )
         val CALL = Regex("""(?<!\w)(${REPLY_CALLS.joinToString("|")})\s*\(""")

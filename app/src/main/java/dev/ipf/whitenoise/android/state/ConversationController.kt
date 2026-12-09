@@ -1589,8 +1589,6 @@ class ConversationController(
         val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
         val outboundVisibleAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.OUTBOUND_MESSAGE_VISIBLE)
 
-        // WNPerf assigns an opaque process-local operation id only while the
-        // user has explicitly enabled the bounded diagnostic session.
         val trace = beginComposerTextSendTrace()
         // Each first send mints its client token here; a manual retry reuses the failed row's token.
         val tempId = UUID.randomUUID().toString()

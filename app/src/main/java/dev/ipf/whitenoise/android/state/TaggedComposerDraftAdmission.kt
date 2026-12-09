@@ -37,7 +37,17 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
             checkNotNull(saved?.takeIf { it.content.trim() == source }) { "Tagged composer save changed" }
         val transformed = text.takeUnless { it == source }
         recoverTaggedDraftSave(account, group, matchingSave, replyTarget, transformed) ?: run {
-            if (token != null) recordTaggedDraftSave(account, group, matchingSave, token, replyTarget, text)
+            if (token != null) {
+                val caption =
+                    CollectionSentCaption(
+                        token,
+                        matchingSave.createdAtMs,
+                        matchingSave.updatedAtMs,
+                        replyTarget,
+                        taggedCaptionDigest(token, text),
+                    )
+                recordTaggedDraftSave(account, group, caption)
+            }
             null
         }
     }
@@ -90,24 +100,14 @@ private suspend fun WhiteNoiseAppState.recoverTaggedDraftSave(
 private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
     account: String,
     group: String,
-    draft: SelectedMessageDraftContentFfi,
-    token: String,
-    replyTarget: String?,
-    text: String,
+    caption: CollectionSentCaption,
 ) {
     val registry = attachmentCollections
+    val token = caption.clientToken
     val admission = registry.admissions.begin(account, group)
     val epoch = mediaUploadSessionEpoch()
     val now = registry.now()
     val chunk = CollectionChunk(token, 0, emptyList(), false, token, CollectionChunkState.UPLOADING)
-    val caption =
-        CollectionSentCaption(
-            token,
-            draft.createdAtMs,
-            draft.updatedAtMs,
-            replyTarget,
-            taggedCaptionDigest(token, text),
-        )
     val record =
         AttachmentCollectionOperation(
             "$TAGGED_DRAFT_ID_PREFIX$token",

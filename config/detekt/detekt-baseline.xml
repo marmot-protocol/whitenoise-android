@@ -27,7 +27,7 @@
     <ID>CyclomaticComplexMethod:ComposerPills.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ComposerPill</ID>
     <ID>CyclomaticComplexMethod:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
     <ID>CyclomaticComplexMethod:ConversationController.kt:ConversationController$internal suspend fun CoroutineScope.runTimelineSubscriptionPipeline</ID>
-    <ID>CyclomaticComplexMethod:ConversationController.kt:ConversationController$suspend fun send</ID>
+    <ID>CyclomaticComplexMethod:ConversationController.kt:ConversationController$internal suspend fun send</ID>
     <ID>CyclomaticComplexMethod:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>CyclomaticComplexMethod:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
     <ID>CyclomaticComplexMethod:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
@@ -230,7 +230,7 @@
     <ID>LongMethod:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
     <ID>LongMethod:ContactPreviewScreen.kt:@Composable internal fun ContactPreviewScreen</ID>
     <ID>LongMethod:ConversationController.kt:ConversationController$internal suspend fun CoroutineScope.runTimelineSubscriptionPipeline</ID>
-    <ID>LongMethod:ConversationController.kt:ConversationController$suspend fun send</ID>
+    <ID>LongMethod:ConversationController.kt:ConversationController$internal suspend fun send</ID>
     <ID>LongMethod:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>LongMethod:ConversationControllerProjection.kt:internal fun ConversationController.publishTimelineFromIndexesInternal</ID>
     <ID>LongMethod:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
@@ -916,7 +916,7 @@
     <ID>ReturnCount:ContactNotesPreferences.kt:ContactNotesPreferences$fun writeNotes: Boolean</ID>
     <ID>ReturnCount:ContactShare.kt:internal fun parseSharedContactFromText: SharedContact?</ID>
     <ID>ReturnCount:ConversationController.kt:ConversationController$fun replyPreview: TimelineReplyDisplay?</ID>
-    <ID>ReturnCount:ConversationController.kt:ConversationController$suspend fun send</ID>
+    <ID>ReturnCount:ConversationController.kt:ConversationController$internal suspend fun send</ID>
     <ID>ReturnCount:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>ReturnCount:ConversationControllerPendingEdit.kt:suspend fun ConversationController.editMessage</ID>
     <ID>ReturnCount:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
