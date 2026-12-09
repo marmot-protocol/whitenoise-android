@@ -4,14 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "Unavailable draft PDF inspection feedback",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt",
-        "anchor": "R.string.media_attachment_unavailable",
-        "test_ids": [
-          "MED-064"
-        ]
-      },
-      {
         "surface": "Private share send lease storage failure feedback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt",
         "anchor": "R.string.share_import_storage",

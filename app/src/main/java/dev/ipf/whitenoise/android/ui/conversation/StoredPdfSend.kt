@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftFileCopy
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.StoredComposerPdf
@@ -18,8 +20,14 @@ import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import java.io.File
 import java.nio.file.Files
 
+/** Routes a blocked stored-PDF inspection through the conversation's existing attachment notice. */
+internal fun ConversationMediaSender.createStoredPdfChoices(): ComposerPdfMetadataChoices =
+    ComposerPdfMetadataChoices(storedPdfSource()) {
+        appState.present(R.string.media_attachment_unavailable)
+    }
+
 /** Reads the selected native document for the shelf under the same account and chat as send preparation. */
-internal fun ConversationMediaSender.storedPdfSource(): StoredComposerPdf =
+private fun ConversationMediaSender.storedPdfSource(): StoredComposerPdf =
     StoredComposerPdf { document, use ->
         val account = controller.boundAccountRef
         if (account == null) {

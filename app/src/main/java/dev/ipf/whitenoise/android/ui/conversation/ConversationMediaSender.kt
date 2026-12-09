@@ -73,10 +73,7 @@ internal class ConversationMediaSender(
         )
 
     /** The composer's PDFs that keep their metadata and which of them the person chose to send as they are. */
-    internal val pdfChoices =
-        ComposerPdfMetadataChoices(storedPdfSource()) {
-            appState.present(R.string.media_attachment_unavailable)
-        }
+    internal val pdfChoices = createStoredPdfChoices()
     internal val collectionResumePdfChoices = ComposerPdfMetadataChoices()
 
     init {
