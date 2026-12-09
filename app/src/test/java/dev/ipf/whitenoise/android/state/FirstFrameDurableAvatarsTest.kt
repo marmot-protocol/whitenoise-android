@@ -290,7 +290,11 @@ class FirstFrameDurableAvatarsTest {
         val blockers =
             (1..2).map { index ->
                 async(Dispatchers.IO) {
-                    AvatarImageLoader.loadStored("marmot-avatar:owner:blocker-$index@1", lifetime) {
+                    AvatarImageLoader.loadStored(
+                        "marmot-avatar:owner:blocker-$index@1",
+                        lifetime,
+                        MediaTrustDomain.PublicProfiles("owner"),
+                    ) {
                         if (started.incrementAndGet() == 2) bothBlocking.complete(Unit)
                         release.await()
                         null

@@ -55,7 +55,7 @@ internal class AvatarFetchGate(
             AvatarFetchLane.PREWARM_ADMITTED -> block()
         }
 
-    /** A second single-use decode waits outside the shared permits for the decoder's serialized worker lane. */
+    /** Single-use requests serialize their read and decode. Waiting requests hold no shared stored permit. */
     private suspend fun <T> withStoredPermit(
         domain: MediaTrustDomain,
         block: suspend () -> T,
