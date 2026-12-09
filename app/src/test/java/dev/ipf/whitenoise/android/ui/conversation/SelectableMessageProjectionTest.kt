@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -197,6 +198,58 @@ class SelectableMessageProjectionTest {
         assertEquals(BatchDeleteOperationKind.HideLocally, operations.getValue(UNEDITED))
     }
 
+    /**
+     * A projector pass after one row changes re-projects that row and reuses every other row's entry, and the result
+     * equals a full projection of the same timeline.
+     */
+    @Test
+    fun projectorReprojectsOnlyChangedRows() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val projector = SelectableMessageProjector(eligibilityNowSeconds = 0uL)
+            val first = projector.project(controller.timeline, controller)
+            val changed =
+                controller.timeline.map { item ->
+                    if (item.record.messageIdHex == UNEDITED) {
+                        item.copy(record = item.record.copy(plaintext = EDITED))
+                    } else {
+                        item
+                    }
+                }
+            val second = projector.project(changed, controller)
+
+            assertSame(first.getValue(VALID), second.getValue(VALID))
+            assertEquals(EDITED, second.getValue(UNEDITED).action.copyableText)
+            assertEquals(projectSelectableMessages(changed, controller, eligibilityNowSeconds = 0uL), second)
+        }
+    }
+
+    /**
+     * An edit changes a row's entry without a new row instance, so only a new projector, which the screen makes when
+     * `editsByTarget` changes (pinned by `FreshSweepCoverageTest`), re-projects it.
+     */
+    @Test
+    fun aSharedInputChangeNeedsANewProjector() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val timeline = controller.timeline
+            val projector = SelectableMessageProjector(eligibilityNowSeconds = 0uL)
+            projector.project(timeline, controller)
+            controller.editsByTarget = mapOf(VALID to EditState(latestText = EDITED, count = 1, versions = emptyList()))
+
+            val reused = projector.project(timeline, controller)
+            val renewed = SelectableMessageProjector(eligibilityNowSeconds = 0uL).project(timeline, controller)
+
+            assertEquals("the old projector reuses the row's entry", TEXT, reused.getValue(VALID).action.copyableText)
+            assertEquals(EDITED, renewed.getValue(VALID).action.copyableText)
+            assertEquals(projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL), renewed)
+        }
+    }
+
     /** The text forward payload a message in the fixture group carries. */
     private fun textPayload(
         messageId: String,
@@ -212,7 +265,18 @@ class SelectableMessageProjectionTest {
         vararg records: TimelineMessageRecordFfi,
         edits: Map<String, EditState> = emptyMap(),
         group: AppGroupRecordFfi = conversationTimelineTestGroup(),
-    ): Map<String, BatchMessageSelection> {
+    ): Map<String, BatchMessageSelection> =
+        withController(*records, edits = edits, group = group) { controller ->
+            projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+        }
+
+    /** Opens a controller on [records] with [edits] applied, runs [block] once it has rendered them, then closes it. */
+    private fun <T> withController(
+        vararg records: TimelineMessageRecordFfi,
+        edits: Map<String, EditState> = emptyMap(),
+        group: AppGroupRecordFfi = conversationTimelineTestGroup(),
+        block: (ConversationController) -> T,
+    ): T {
         val scripted =
             ScriptedConversationLiveSubscriptions(
                 timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(*records))),
@@ -229,7 +293,7 @@ class SelectableMessageProjectionTest {
         return try {
             awaitConversationCondition { controller.timeline.size == records.size && controller.canSendMessages }
             if (edits.isNotEmpty()) controller.editsByTarget = edits
-            projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+            block(controller)
         } finally {
             controller.onCleared()
             awaitOpenedTimelineSubscriptionsClosed(scripted)

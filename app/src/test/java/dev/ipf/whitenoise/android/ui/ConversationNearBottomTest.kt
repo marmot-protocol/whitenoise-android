@@ -41,7 +41,7 @@ import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineListIndex
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineTailListIndex
 import dev.ipf.whitenoise.android.ui.conversation.isNearBottom
 import dev.ipf.whitenoise.android.ui.conversation.jumpToNewest
-import dev.ipf.whitenoise.android.ui.conversation.rememberConversationNearBottom
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationNearBottomState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -105,11 +105,11 @@ class ConversationNearBottomTest {
         val scope = rememberCoroutineScope()
         coordinatorHolder[0] = coordinator
         val nearBottom =
-            rememberConversationNearBottom(
+            rememberConversationNearBottomState(
                 listState = listState,
                 renderedTimelineSize = timelineSize,
                 trailingRowCount = 0,
-            )
+            ).value
         Box {
             TimelineHarness(
                 listState = listState,
@@ -135,11 +135,11 @@ class ConversationNearBottomTest {
         val nearBottomHolder = arrayOf<Boolean?>(null)
         composeRule.setContent {
             nearBottomHolder[0] =
-                rememberConversationNearBottom(
+                rememberConversationNearBottomState(
                     listState = listState,
                     renderedTimelineSize = timelineSize.value,
                     trailingRowCount = 0,
-                )
+                ).value
             TimelineHarness(listState = listState, timelineSize = 50, modifier = Modifier.height(100.dp))
         }
         composeRule.waitForIdle()
@@ -252,11 +252,11 @@ class ConversationNearBottomTest {
             val scope = rememberCoroutineScope()
             coordinatorHolder[0] = coordinator
             val nearBottom =
-                rememberConversationNearBottom(
+                rememberConversationNearBottomState(
                     listState = listState,
                     renderedTimelineSize = timelineSize,
                     trailingRowCount = 0,
-                )
+                ).value
             Box {
                 TimelineHarness(listState = listState, timelineSize = timelineSize, modifier = Modifier.height(100.dp))
                 if (!nearBottom) {

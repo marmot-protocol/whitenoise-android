@@ -42,17 +42,20 @@ class ConversationEmojiSourcesTest {
                     storedNeighbour(stored, query)
                 }
                 val definitions: EmojiSourceDefinitions = HashMap()
+                // One memo across passes, as the picker keeps it.
+                val texts = ReceivedCodeTexts()
                 controller.timeline = listOf(row(builtin), row(custom))
-                val rows = controller.emojiSourceRows()
+                val rows = controller.emojiSourceRows(texts)
                 val sources = controller.conversationEmojiSources(rows, definitions)
                 assertEquals(listOf(CUSTOM_ID), rows.map { it.messageIdHex })
                 assertEquals(setOf(":party:"), sources.keys)
                 assertEquals(1, reads)
                 controller.timeline = listOf(row(builtin), row(custom).copy(status = MessageStatus.Sent))
-                controller.conversationEmojiSources(controller.emojiSourceRows(), definitions)
+                controller.conversationEmojiSources(controller.emojiSourceRows(texts), definitions)
                 assertEquals(1, reads)
                 controller.timeline = listOf(row(builtin))
-                assertTrue(controller.conversationEmojiSources(controller.emojiSourceRows(), definitions).isEmpty())
+                val remaining = controller.conversationEmojiSources(controller.emojiSourceRows(texts), definitions)
+                assertTrue(remaining.isEmpty())
                 assertTrue(definitions.isEmpty())
             }
         }

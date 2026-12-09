@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -264,7 +265,7 @@ internal class ContactPictureStore(
             MessageDigest
                 .getInstance("SHA-256")
                 .digest(value.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+                .toHex()
 
         /** Teardown reports a surviving picture record instead of aborting the remaining sign-out steps. */
         internal fun logSurvivingRecords() {

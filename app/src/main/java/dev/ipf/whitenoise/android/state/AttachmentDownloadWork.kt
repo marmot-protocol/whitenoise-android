@@ -7,6 +7,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -121,7 +122,7 @@ internal fun attachmentIdentityDigest(value: String): String =
     MessageDigest
         .getInstance("SHA-256")
         .digest(value.toByteArray())
-        .joinToString("") { byte -> "%02x".format(byte.toInt() and BYTE_MASK) }
+        .toHex()
 
 /** Returns the WorkManager tag used to pause one account's automatic backlog. */
 internal fun attachmentAutomaticAccountTag(accountRef: String): String {
@@ -213,5 +214,3 @@ internal typealias PerformDurableAttachmentDownload = suspend (
     AttachmentTransferRequest,
     AttachmentDownloadPriority,
 ) -> Boolean
-
-private const val BYTE_MASK = 0xFF

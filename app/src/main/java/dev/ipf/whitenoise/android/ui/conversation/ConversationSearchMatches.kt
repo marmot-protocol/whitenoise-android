@@ -198,7 +198,7 @@ private fun rememberEffectiveSearchMatches(
                     )
             }
         }
-    val effectiveSearchMatchIds = effectiveSearchMatches.map { it.messageIdHex }
+    val effectiveSearchMatchIds = remember(effectiveSearchMatches) { effectiveSearchMatches.map { it.messageIdHex } }
     // The active match ordinal, re-anchored to the pinned message id so it
     // tracks that message as the set grows. -1 when there are no matches.
     val searchActiveIndex = MessageSearch.resolveCursor(effectiveSearchMatchIds, navigationState.searchPinnedMatchId)
@@ -211,10 +211,13 @@ private fun rememberEffectiveSearchMatches(
             if (navigationState.searchPinnedMatchId != resolvedId) navigationState.searchPinnedMatchId = resolvedId
         }
     }
-    return ConversationSearchMatches(
-        matches = effectiveSearchMatches,
-        matchIds = effectiveSearchMatchIds,
-        activeIndex = searchActiveIndex,
-        scanStatus = searchScanStatus,
-    )
+    // One instance per result, so the bottom bar's search holder compares equal across unrelated timeline updates.
+    return remember(effectiveSearchMatches, effectiveSearchMatchIds, searchActiveIndex, searchScanStatus) {
+        ConversationSearchMatches(
+            matches = effectiveSearchMatches,
+            matchIds = effectiveSearchMatchIds,
+            activeIndex = searchActiveIndex,
+            scanStatus = searchScanStatus,
+        )
+    }
 }

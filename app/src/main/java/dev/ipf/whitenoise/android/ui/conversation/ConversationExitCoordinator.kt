@@ -10,6 +10,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
+import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.ui.common.activity
 
 /**
@@ -112,6 +114,28 @@ internal fun rememberConversationExitHandler(
                 clearComposerFocus = { focusManager.clearFocus(force = true) },
                 navigate = { currentRouteToChatList.value() },
             )
+        }
+    }
+}
+
+/**
+ * Leaves the conversation through [exitRoute] after cancelling a pending foreground restore and settling the staged
+ * attachments of the latest composition. The screen builds [staged] anew each pass; reading it through a state keeps
+ * one exit per route, so the bars that take it skip when an incoming message recomposes the screen.
+ */
+@Composable
+internal fun rememberConversationExit(
+    scrollCoordinator: ConversationScrollCoordinator,
+    staged: ConversationStagedAttachments,
+    exitRoute: () -> Unit,
+): () -> Unit {
+    val currentStaged = rememberUpdatedState(staged)
+    return remember(scrollCoordinator, exitRoute) {
+        {
+            scrollCoordinator.cancelForegroundRestoreForUserIntent()
+            WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.NavigationRequested)
+            currentStaged.value.onExit()
+            exitRoute()
         }
     }
 }

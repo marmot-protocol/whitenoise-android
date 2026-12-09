@@ -48,7 +48,7 @@ import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineListIndex
 import dev.ipf.whitenoise.android.ui.conversation.isConversationItemTopAligned
 import dev.ipf.whitenoise.android.ui.conversation.jumpToUnreadOrNewest
 import dev.ipf.whitenoise.android.ui.conversation.readingStartLayout
-import dev.ipf.whitenoise.android.ui.conversation.rememberConversationNearBottom
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationNearBottomState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -240,11 +240,11 @@ class ConversationUnreadJumpScreenshotTest : ShotsComposeV2Test() {
                             )
                         }
                     val nearBottom =
-                        rememberConversationNearBottom(
+                        rememberConversationNearBottomState(
                             listState = listState,
                             renderedTimelineSize = messages.size,
                             trailingRowCount = trailingRowCount,
-                        )
+                        ).value
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = listState,

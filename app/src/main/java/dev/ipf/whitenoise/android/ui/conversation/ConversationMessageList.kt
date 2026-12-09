@@ -30,7 +30,10 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -74,7 +77,7 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val renderedTimelineNewestFirst = rows.renderedTimelineNewestFirst
+    val renderedTimelineNewestFirst = list.renderedTimelineNewestFirst
     val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)
     val selectionMode = rows.selectionMode
     val textSelectionMessageId by rows.textSelectionMessageIdState
@@ -221,7 +224,7 @@ internal fun ConversationMessageList(
                 key = { _, item -> item.presentationId },
                 contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
             ) { index, item ->
-                ConversationTimelineItem(index, item, appState, controller, rows)
+                ConversationTimelineListRow(index, item, list, appState, controller)
             }
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
@@ -295,10 +298,32 @@ internal fun ConversationMessageList(
     }
 }
 
+/** Hands a row only what it shows, so an arrival recomposes the new row and its neighbour (#4944). */
+@Composable
+@Suppress("FunctionNaming")
+private fun ConversationTimelineListRow(
+    index: Int,
+    item: TimelineMessage,
+    list: ConversationMessageListInputs,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+) {
+    val newestFirst = list.renderedTimelineNewestFirst
+    ConversationTimelineItem(
+        item = item,
+        // The next row in the newest-first list is the older neighbor.
+        older = newestFirst.getOrNull(index + 1),
+        newer = newestFirst.getOrNull(index - 1),
+        selectable = item.record.messageIdHex in list.selectableMessages,
+        appState = appState,
+        controller = controller,
+        rows = list.rows,
+    )
+}
+
 /** The resume, retry, mention and newest jump controls stacked over the bottom of the message list. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
-@NonRestartableComposable
 private fun BoxScope.ConversationJumpControls(
     transcript: ConversationTranscriptInputs,
     overlayPadding: Dp,
@@ -310,7 +335,7 @@ private fun BoxScope.ConversationJumpControls(
     val renderedTimeline = list.renderedTimeline
     val unreadMentionCount by list.unreadMentionCountState
     val unreadMentionJump = list.unreadMentionJump
-    val nearBottom = list.nearBottom
+    val nearBottom by list.nearBottomState
     val viewportRestorationOwner = list.viewportRestorationOwner
     val unreadIncomingCount by list.unreadIncomingCountState
     var unreadJumpState by list.unreadJump

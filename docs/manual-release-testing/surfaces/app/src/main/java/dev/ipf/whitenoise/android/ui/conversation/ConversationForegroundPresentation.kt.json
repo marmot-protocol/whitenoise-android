@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "surface": "ConversationWindowVisibleEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
+        "anchor": "fun ConversationWindowVisibleEffect(",
+        "test_ids": [
+          "CON-001"
+        ]
       }
     ],
     "source_coverage": [

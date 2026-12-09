@@ -2,8 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.PendingAttachment
@@ -224,27 +224,25 @@ internal fun isConversationItemTopAligned(
 }
 
 /**
- * Scroll-backed near-bottom flag for the conversation timeline. Keyed on the
- * rendered timeline size so async hydration cannot capture an initial zero in
- * the derived-state closure (issue #1253).
+ * Scroll-backed near-bottom flag for the conversation timeline, as state, so the screen can hand it to the controls
+ * that show it without reading it: a scroll across the newest edge then recomposes those controls, not the whole
+ * conversation. Keyed on the rendered timeline size so async hydration cannot capture an initial zero in the
+ * derived-state closure (issue #1253).
  */
 @Composable
-internal fun rememberConversationNearBottom(
+internal fun rememberConversationNearBottomState(
     listState: LazyListState,
     renderedTimelineSize: Int,
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
-): Boolean {
-    val nearBottom by
-        remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport) {
-            derivedStateOf {
-                isNearBottom(
-                    listState,
-                    renderedTimelineSize,
-                    trailingRowCount,
-                    timelineViewport,
-                )
-            }
+): State<Boolean> =
+    remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport) {
+        derivedStateOf {
+            isNearBottom(
+                listState,
+                renderedTimelineSize,
+                trailingRowCount,
+                timelineViewport,
+            )
         }
-    return nearBottom
-}
+    }

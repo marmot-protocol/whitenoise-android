@@ -49,6 +49,7 @@ class GodComposableDecompositionCoverageTest {
                 "ConversationTranscriptContent",
                 "ConversationTranscriptBody",
                 "ConversationMessageList",
+                "ConversationTimelineListRow",
                 "ConversationTimelineItem",
                 "TimelineRow",
             )

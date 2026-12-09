@@ -58,6 +58,9 @@ internal data class ConversationTranscriptInputs(
 internal data class ConversationMessageListInputs(
     val listState: LazyListState,
     val renderedTimeline: List<TimelineMessage>,
+    // Read by the list, which hands each row only its neighbours and selectability (#4944).
+    val renderedTimelineNewestFirst: List<TimelineMessage>,
+    val selectableMessages: Map<String, BatchMessageSelection>,
     val scrollIndicatorKeys: List<String>,
     val trailingRowCount: Int,
     val indicatorItemCount: Int,
@@ -69,7 +72,8 @@ internal data class ConversationMessageListInputs(
     val stickyDayLabelState: State<String>,
     val unreadMentionCountState: State<Int>,
     val unreadMentionJump: ConversationUnreadMentionJump,
-    val nearBottom: Boolean,
+    // Read only by the jump controls, so crossing the newest edge leaves the list and its rows alone.
+    val nearBottomState: State<Boolean>,
     val viewportRestorationOwner: ConversationViewportRestorationOwner,
     val unreadIncomingCountState: State<Int>,
     val unreadJump: MutableState<ConversationUnreadJumpState>,
@@ -88,7 +92,6 @@ internal data class ConversationMessageListInputs(
 internal data class ConversationTimelineRowInputs(
     val navigationState: ConversationNavigationState,
     val timelineViewport: ConversationTimelineViewport,
-    val renderedTimelineNewestFirst: List<TimelineMessage>,
     val mediaViewerSessionState: ConversationMediaViewerSessionState,
     val sendMotionRuntime: Int,
     val tailEntrance: ConversationTailEntrance,
@@ -105,7 +108,6 @@ internal data class ConversationTimelineRowInputs(
     val textSelectionBubbleBoundsState: MutableState<Rect?>,
     val openActionMenuIdState: MutableState<String?>,
     val readAloudFollow: ConversationReadAloudFollow,
-    val selectableMessages: Map<String, BatchMessageSelection>,
     val batchDeleteStates: ConversationBatchDeleteStates,
     val selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     val currentSelectableMessagesState: State<Map<String, BatchMessageSelection>>,

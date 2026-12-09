@@ -1094,9 +1094,9 @@ class ConversationController(
     val avatarUrl: String?
         get() = group.avatarUrl ?: avatarAccount?.let { appState.contactAvatarSource(it, boundAccountRef) }
 
-    // Deduped case-insensitively, mirroring the projector's classification —
-    // a hex-casing-drifted duplicate must not inflate the visible headcount.
-    val memberCount: Int get() = GroupProjector.uniqueMemberCount(members)
+    // Deduped case-insensitively like the projector, so hex-casing drift cannot inflate the headcount. Every
+    // visible bubble asks for its DM chrome, so the roster is deduped once per change rather than once per read.
+    val memberCount: Int by derivedStateOf { GroupProjector.uniqueMemberCount(members) }
     val isDm: Boolean
         get() =
             GroupProjector.isDm(latestConversationKind, memberCount, group.name) ||
@@ -2774,7 +2774,7 @@ class ConversationController(
         val appliedRecords = ArrayList<TimelineMessageRecordFfi>(prepared.rows.size)
         prepared.rows.forEach { row ->
             val record = row.record
-            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - record.messageIdHex
+            retirePendingTimelineRemoval(record.messageIdHex)
             appliedRecords.add(record)
             val reconcilesOptimistic =
                 row.reconcilesOptimistic || (reconcileNewExtendedRecords && record.messageIdHex !in timelineRecords)

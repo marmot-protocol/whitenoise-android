@@ -34,6 +34,534 @@
         "test_ids": [
           "MSG-047"
         ]
+      },
+      {
+        "surface": "copy-bundle:delivery_not_confirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.delivery_not_confirmed",
+        "test_ids": [
+          "MSG-008"
+        ]
+      },
+      {
+        "surface": "copy-bundle:generic_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.generic_message",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_added",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_added",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_added_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_added_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_added_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_added_you",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_added_you_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_added_you_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_removed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_removed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_removed_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_removed_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_removed_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_removed_you",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_admin_removed_you_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_admin_removed_you_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_avatar_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_avatar_changed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_avatar_changed_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_avatar_changed_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_disappearing_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_disappearing_off",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_disappearing_off_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_disappearing_off_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_disappearing_off_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_disappearing_off_you",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_disappearing_set",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_disappearing_set",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_disappearing_set_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_disappearing_set_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_disappearing_set_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_disappearing_set_you",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_fallback",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_added",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_added",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_added_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_added_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_added_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_added_you",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_added_you_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_added_you_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_left",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_removed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_removed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_removed_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_removed_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_removed_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_removed_you",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_member_removed_you_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_member_removed_you_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_named",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_named_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_named_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_renamed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_renamed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_renamed_diff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_renamed_diff",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_renamed_diff_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_renamed_diff_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_renamed_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_renamed_passive",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_someone",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_someone",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_admin_added",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_admin_added",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_admin_removed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_admin_removed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_avatar_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_avatar_changed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_member_added",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_member_added",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_member_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_member_left",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_member_removed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_member_removed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_named",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_renamed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_renamed",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_system_you_renamed_diff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_system_you_renamed_diff",
+        "test_ids": [
+          "GRP-023"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_title_invite_from",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_title_invite_from",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:group_title_people_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_title_people_count",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:just_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.just_you",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:media_album",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.media_album",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:media_attachment",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.media_attachment",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:media_counted_format",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.media_counted_format",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:message_deleted_preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.message_deleted_preview",
+        "test_ids": [
+          "MSG-008"
+        ]
+      },
+      {
+        "surface": "copy-bundle:message_invalidated_preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.message_invalidated_preview",
+        "test_ids": [
+          "MSG-017"
+        ]
+      },
+      {
+        "surface": "copy-bundle:message_noncanonical_history_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.message_noncanonical_history_warning",
+        "test_ids": [
+          "MSG-017"
+        ]
+      },
+      {
+        "surface": "copy-bundle:message_partial_visibility_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.message_partial_visibility_warning",
+        "test_ids": [
+          "MSG-017"
+        ]
+      },
+      {
+        "surface": "copy-bundle:message_reacted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.message_reacted",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:message_reaction_fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.message_reaction_fallback",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:relative_time_future",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.relative_time_future",
+        "test_ids": [
+          "CHL-047"
+        ]
+      },
+      {
+        "surface": "copy-bundle:relative_time_now",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.relative_time_now",
+        "test_ids": [
+          "CHL-047"
+        ]
+      },
+      {
+        "surface": "copy-bundle:relative_time_yesterday",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.relative_time_yesterday",
+        "test_ids": [
+          "CHL-047"
+        ]
+      },
+      {
+        "surface": "copy-bundle:reply_media_document",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.reply_media_document",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:reply_media_photo",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.reply_media_photo",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:reply_media_video",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.reply_media_video",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:reply_media_voice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.reply_media_voice",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "copy-bundle:toast_couldnt_add_member_duplicate_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.toast_couldnt_add_member_duplicate_detail",
+        "test_ids": [
+          "PRO-005"
+        ]
+      },
+      {
+        "surface": "copy-bundle:toast_group_roster_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.toast_group_roster_changed",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "copy-bundle:unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.unknown",
+        "test_ids": [
+          "CHL-002"
+        ]
       }
     ],
     "settings_controls": [

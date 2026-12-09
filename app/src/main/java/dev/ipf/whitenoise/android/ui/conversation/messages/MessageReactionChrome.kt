@@ -116,12 +116,17 @@ internal fun ColumnScope.MessageReactionSummary(
     val defaultVisibilityState = remember { MutableTransitionState(targetVisible) }
     val resolvedVisibilityState = visibilityState ?: defaultVisibilityState
     resolvedVisibilityState.targetState = targetVisible
-    val transition = rememberTransition(resolvedVisibilityState, label = "messageReactionHost")
     var lastTallies by remember { mutableStateOf(tallies) }
     if (targetVisible) {
         SideEffect { lastTallies = tallies }
     }
     val displayTallies = if (targetVisible) tallies else lastTallies
+    if (!targetVisible && resolvedVisibilityState.isIdle && localMotion?.effect?.origin == null) {
+        // Most bubbles have no reactions: the settled hidden host skips the transition; a first reaction starts it.
+        Box(reactionHostModifier(mine, reactionChipPadding, Modifier, 0f).messageRowChrome(rowOwnsSemantics))
+        return
+    }
+    val transition = rememberTransition(resolvedVisibilityState, label = "messageReactionHost")
     val hostAlpha by
         transition.animateFloat(
             transitionSpec = { tween(durationMillis = REACTION_HOST_FADE_DURATION_MILLIS) },
@@ -140,17 +145,7 @@ internal fun ColumnScope.MessageReactionSummary(
     val hostAnimating = transition.currentState != transition.targetState || transition.isRunning
     val flying = localMotion?.effect?.origin != null
     val hostGraphicsModifier =
-        if (hostAnimating) {
-            Modifier.graphicsLayer {
-                alpha = hostAlpha
-                // A flying emoji targets measured text; scaling its ancestor would move that
-                // endpoint while the separate draw layer travels toward it.
-                scaleX = if (flying) 1f else hostScale
-                scaleY = if (flying) 1f else hostScale
-            }
-        } else {
-            Modifier
-        }
+        if (hostAnimating) reactionHostGraphics(flying, { hostAlpha }, { hostScale }) else Modifier
     // The attached pill starts 8.5dp above this host. Keep its destination whole during
     // handoff; ordinary enter/exit transitions retain their existing clipping and size motion.
     val hostClipModifier = if (hostAnimating && !flying) Modifier.clipToBounds() else Modifier
@@ -179,6 +174,20 @@ internal fun ColumnScope.MessageReactionSummary(
         }
     }
 }
+
+/** Fades and scales the pills while the host animates, reading both values at draw time. */
+private fun reactionHostGraphics(
+    flying: Boolean,
+    alpha: () -> Float,
+    scale: () -> Float,
+): Modifier =
+    Modifier.graphicsLayer {
+        this.alpha = alpha()
+        // A flying emoji targets measured text; scaling its ancestor would move that
+        // endpoint while the separate draw layer travels toward it.
+        scaleX = if (flying) 1f else scale()
+        scaleY = if (flying) 1f else scale()
+    }
 
 /** Edge inset of the reaction row for the bubble direction. */
 private fun reactionChipPadding(mine: Boolean): PaddingValues =

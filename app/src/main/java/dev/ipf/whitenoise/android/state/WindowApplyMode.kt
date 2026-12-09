@@ -229,6 +229,13 @@ internal fun prepareWindowApply(
     )
 }
 
+/** A page that holds [messageId] again retires its pending removal, without copying the set for every other row. */
+internal fun ConversationController.retirePendingTimelineRemoval(messageId: String) {
+    if (messageId in pendingTimelineRemovedMessageIds) {
+        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
+    }
+}
+
 /**
  * Re-stamps the display order of rows this page kept.
  *

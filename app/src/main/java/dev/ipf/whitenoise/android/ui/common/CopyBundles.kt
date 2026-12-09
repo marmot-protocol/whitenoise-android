@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
@@ -12,125 +14,169 @@ import dev.ipf.whitenoise.android.core.GroupSystemCopy
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.core.RelativeTimeCopy
 import dev.ipf.whitenoise.android.state.ConversationControllerCopy
 import java.time.Instant
 import java.time.ZoneId
 
-@Composable
-internal fun rememberGroupTitleCopy(): GroupTitleCopy =
-    GroupTitleCopy(
-        inviteFromFormat = stringResource(R.string.group_title_invite_from),
-        groupOfPeopleFormat = stringResource(R.string.group_title_people_count),
-        unknownTitle = stringResource(R.string.unknown),
-        soleMemberTitle = stringResource(R.string.just_you),
-        unnamedGroupTitle = stringResource(R.string.unnamed_group),
-        unavailableConversationTitle = stringResource(R.string.conversation_unavailable),
+/**
+ * Every row of a transcript or chat list asks for the same localized copy. Building a bundle reads dozens of strings,
+ * so each one is built once per resources and configuration and shared until either changes.
+ */
+private class ConfigurationCopy<T : Any>(
+    private val build: (Resources, Configuration) -> T,
+) {
+    private class Entry<T>(
+        val resources: Resources,
+        val configuration: Configuration,
+        val value: T,
     )
+
+    @Volatile
+    private var entry: Entry<T>? = null
+
+    /** Returns the cached value while [resources] is the same object and [configuration] equals the cached copy. */
+    fun get(
+        resources: Resources,
+        configuration: Configuration,
+    ): T {
+        entry?.let { if (it.resources === resources && it.configuration == configuration) return it.value }
+        // A copy, so a configuration object updated in place later cannot make a stale bundle look current.
+        return build(resources, configuration).also { entry = Entry(resources, Configuration(configuration), it) }
+    }
+}
+
+/** Reading both locals keeps the caller subscribed to configuration changes, as a stringResource read would. */
+@Composable
+@ReadOnlyComposable
+private fun <T : Any> currentCopy(copy: ConfigurationCopy<T>): T {
+    val resources = LocalResources.current
+    return copy.get(resources, LocalConfiguration.current)
+}
+
+private val groupTitleCopy =
+    ConfigurationCopy { resources, _ ->
+        GroupTitleCopy(
+            inviteFromFormat = resources.getString(R.string.group_title_invite_from),
+            groupOfPeopleFormat = resources.getString(R.string.group_title_people_count),
+            unknownTitle = resources.getString(R.string.unknown),
+            soleMemberTitle = resources.getString(R.string.just_you),
+            unnamedGroupTitle = resources.getString(R.string.unnamed_group),
+            unavailableConversationTitle = resources.getString(R.string.conversation_unavailable),
+        )
+    }
+
+@Composable
+internal fun rememberGroupTitleCopy(): GroupTitleCopy = currentCopy(groupTitleCopy)
+
+private val messageTextCopy =
+    ConfigurationCopy { resources, configuration ->
+        MessageTextCopy(
+            reactedFormat = resources.getString(R.string.message_reacted),
+            reactionFallback = resources.getString(R.string.message_reaction_fallback),
+            deleted = resources.getString(R.string.message_deleted_preview),
+            invalidated = resources.getString(R.string.message_invalidated_preview),
+            partialVisibility = resources.getString(R.string.message_partial_visibility_warning),
+            nonCanonicalHistory = resources.getString(R.string.message_noncanonical_history_warning),
+            deliveryNotConfirmed = resources.getString(R.string.delivery_not_confirmed),
+            mediaAttachment = resources.getString(R.string.media_attachment),
+            mediaPhoto = resources.getString(R.string.reply_media_photo),
+            mediaVideo = resources.getString(R.string.reply_media_video),
+            mediaVoice = resources.getString(R.string.reply_media_voice),
+            mediaDocument = resources.getString(R.string.reply_media_document),
+            mediaAlbum = resources.getString(R.string.media_album),
+            mediaCountedFormat = resources.getString(R.string.media_counted_format),
+            message = resources.getString(R.string.generic_message),
+            poll = resources.getString(R.string.poll_preview),
+            pollCopyHeadingFormat = resources.getString(R.string.poll_copy_heading),
+            sticker = resources.getString(R.string.sticker),
+            giphyMedia = resources.getString(R.string.giphy_media_preview),
+            groupSystem = groupSystemCopy.get(resources, configuration),
+        )
+    }
 
 /** Resolves localized message labels once for both conversation and chat-list projections. */
 @Composable
-internal fun rememberMessageTextCopy(): MessageTextCopy =
-    MessageTextCopy(
-        reactedFormat = stringResource(R.string.message_reacted),
-        reactionFallback = stringResource(R.string.message_reaction_fallback),
-        deleted = stringResource(R.string.message_deleted_preview),
-        invalidated = stringResource(R.string.message_invalidated_preview),
-        partialVisibility = stringResource(R.string.message_partial_visibility_warning),
-        nonCanonicalHistory = stringResource(R.string.message_noncanonical_history_warning),
-        deliveryNotConfirmed = stringResource(R.string.delivery_not_confirmed),
-        mediaAttachment = stringResource(R.string.media_attachment),
-        mediaPhoto = stringResource(R.string.reply_media_photo),
-        mediaVideo = stringResource(R.string.reply_media_video),
-        mediaVoice = stringResource(R.string.reply_media_voice),
-        mediaDocument = stringResource(R.string.reply_media_document),
-        mediaAlbum = stringResource(R.string.media_album),
-        mediaCountedFormat = stringResource(R.string.media_counted_format),
-        message = stringResource(R.string.generic_message),
-        poll = stringResource(R.string.poll_preview),
-        pollCopyHeadingFormat = stringResource(R.string.poll_copy_heading),
-        sticker = stringResource(R.string.sticker),
-        giphyMedia = stringResource(R.string.giphy_media_preview),
-        groupSystem = rememberGroupSystemCopy(),
-    )
+internal fun rememberMessageTextCopy(): MessageTextCopy = currentCopy(messageTextCopy)
+
+private val groupSystemCopy =
+    ConfigurationCopy { resources, _ ->
+        GroupSystemCopy(
+            memberAddedFormat = resources.getString(R.string.group_system_member_added),
+            memberAddedPassiveFormat = resources.getString(R.string.group_system_member_added_passive),
+            memberRemovedFormat = resources.getString(R.string.group_system_member_removed),
+            memberRemovedPassiveFormat = resources.getString(R.string.group_system_member_removed_passive),
+            memberLeftFormat = resources.getString(R.string.group_system_member_left),
+            adminAddedFormat = resources.getString(R.string.group_system_admin_added),
+            adminAddedPassiveFormat = resources.getString(R.string.group_system_admin_added_passive),
+            adminRemovedFormat = resources.getString(R.string.group_system_admin_removed),
+            adminRemovedPassiveFormat = resources.getString(R.string.group_system_admin_removed_passive),
+            renamedFormat = resources.getString(R.string.group_system_renamed),
+            renamedPassiveFormat = resources.getString(R.string.group_system_renamed_passive),
+            renamedDiffFormat = resources.getString(R.string.group_system_renamed_diff),
+            renamedDiffPassiveFormat = resources.getString(R.string.group_system_renamed_diff_passive),
+            namedFormat = resources.getString(R.string.group_system_named),
+            namedPassiveFormat = resources.getString(R.string.group_system_named_passive),
+            avatarChangedFormat = resources.getString(R.string.group_system_avatar_changed),
+            avatarChangedPassive = resources.getString(R.string.group_system_avatar_changed_passive),
+            youMemberAddedFormat = resources.getString(R.string.group_system_you_member_added),
+            memberAddedYouFormat = resources.getString(R.string.group_system_member_added_you),
+            memberAddedYouPassive = resources.getString(R.string.group_system_member_added_you_passive),
+            youMemberRemovedFormat = resources.getString(R.string.group_system_you_member_removed),
+            memberRemovedYouFormat = resources.getString(R.string.group_system_member_removed_you),
+            memberRemovedYouPassive = resources.getString(R.string.group_system_member_removed_you_passive),
+            youMemberLeft = resources.getString(R.string.group_system_you_member_left),
+            youAdminAddedFormat = resources.getString(R.string.group_system_you_admin_added),
+            adminAddedYouFormat = resources.getString(R.string.group_system_admin_added_you),
+            adminAddedYouPassive = resources.getString(R.string.group_system_admin_added_you_passive),
+            youAdminRemovedFormat = resources.getString(R.string.group_system_you_admin_removed),
+            adminRemovedYouFormat = resources.getString(R.string.group_system_admin_removed_you),
+            adminRemovedYouPassive = resources.getString(R.string.group_system_admin_removed_you_passive),
+            youRenamedFormat = resources.getString(R.string.group_system_you_renamed),
+            youRenamedDiffFormat = resources.getString(R.string.group_system_you_renamed_diff),
+            youNamedFormat = resources.getString(R.string.group_system_you_named),
+            youAvatarChanged = resources.getString(R.string.group_system_you_avatar_changed),
+            disappearingSetFormat = resources.getString(R.string.group_system_disappearing_set),
+            disappearingSetYouFormat = resources.getString(R.string.group_system_disappearing_set_you),
+            disappearingSetPassiveFormat = resources.getString(R.string.group_system_disappearing_set_passive),
+            disappearingOffFormat = resources.getString(R.string.group_system_disappearing_off),
+            disappearingOffYou = resources.getString(R.string.group_system_disappearing_off_you),
+            disappearingOffPassive = resources.getString(R.string.group_system_disappearing_off_passive),
+            someone = resources.getString(R.string.group_system_someone),
+            fallback = resources.getString(R.string.group_system_fallback),
+        )
+    }
 
 @Composable
-internal fun rememberGroupSystemCopy(): GroupSystemCopy =
-    GroupSystemCopy(
-        memberAddedFormat = stringResource(R.string.group_system_member_added),
-        memberAddedPassiveFormat = stringResource(R.string.group_system_member_added_passive),
-        memberRemovedFormat = stringResource(R.string.group_system_member_removed),
-        memberRemovedPassiveFormat = stringResource(R.string.group_system_member_removed_passive),
-        memberLeftFormat = stringResource(R.string.group_system_member_left),
-        adminAddedFormat = stringResource(R.string.group_system_admin_added),
-        adminAddedPassiveFormat = stringResource(R.string.group_system_admin_added_passive),
-        adminRemovedFormat = stringResource(R.string.group_system_admin_removed),
-        adminRemovedPassiveFormat = stringResource(R.string.group_system_admin_removed_passive),
-        renamedFormat = stringResource(R.string.group_system_renamed),
-        renamedPassiveFormat = stringResource(R.string.group_system_renamed_passive),
-        renamedDiffFormat = stringResource(R.string.group_system_renamed_diff),
-        renamedDiffPassiveFormat = stringResource(R.string.group_system_renamed_diff_passive),
-        namedFormat = stringResource(R.string.group_system_named),
-        namedPassiveFormat = stringResource(R.string.group_system_named_passive),
-        avatarChangedFormat = stringResource(R.string.group_system_avatar_changed),
-        avatarChangedPassive = stringResource(R.string.group_system_avatar_changed_passive),
-        youMemberAddedFormat = stringResource(R.string.group_system_you_member_added),
-        memberAddedYouFormat = stringResource(R.string.group_system_member_added_you),
-        memberAddedYouPassive = stringResource(R.string.group_system_member_added_you_passive),
-        youMemberRemovedFormat = stringResource(R.string.group_system_you_member_removed),
-        memberRemovedYouFormat = stringResource(R.string.group_system_member_removed_you),
-        memberRemovedYouPassive = stringResource(R.string.group_system_member_removed_you_passive),
-        youMemberLeft = stringResource(R.string.group_system_you_member_left),
-        youAdminAddedFormat = stringResource(R.string.group_system_you_admin_added),
-        adminAddedYouFormat = stringResource(R.string.group_system_admin_added_you),
-        adminAddedYouPassive = stringResource(R.string.group_system_admin_added_you_passive),
-        youAdminRemovedFormat = stringResource(R.string.group_system_you_admin_removed),
-        adminRemovedYouFormat = stringResource(R.string.group_system_admin_removed_you),
-        adminRemovedYouPassive = stringResource(R.string.group_system_admin_removed_you_passive),
-        youRenamedFormat = stringResource(R.string.group_system_you_renamed),
-        youRenamedDiffFormat = stringResource(R.string.group_system_you_renamed_diff),
-        youNamedFormat = stringResource(R.string.group_system_you_named),
-        youAvatarChanged = stringResource(R.string.group_system_you_avatar_changed),
-        disappearingSetFormat = stringResource(R.string.group_system_disappearing_set),
-        disappearingSetYouFormat = stringResource(R.string.group_system_disappearing_set_you),
-        disappearingSetPassiveFormat = stringResource(R.string.group_system_disappearing_set_passive),
-        disappearingOffFormat = stringResource(R.string.group_system_disappearing_off),
-        disappearingOffYou = stringResource(R.string.group_system_disappearing_off_you),
-        disappearingOffPassive = stringResource(R.string.group_system_disappearing_off_passive),
-        someone = stringResource(R.string.group_system_someone),
-        fallback = stringResource(R.string.group_system_fallback),
-    )
+internal fun rememberGroupSystemCopy(): GroupSystemCopy = currentCopy(groupSystemCopy)
+
+private val conversationControllerCopy =
+    ConfigurationCopy { resources, _ ->
+        ConversationControllerCopy(
+            couldntAddMemberDuplicateFormat = resources.getString(R.string.toast_couldnt_add_member_duplicate_detail),
+            groupRosterChanged = resources.getString(R.string.toast_group_roster_changed),
+        )
+    }
 
 /** Resolves the localized copy the conversation controller formats into its own messages. */
 @Composable
-internal fun rememberConversationControllerCopy(): ConversationControllerCopy =
-    ConversationControllerCopy(
-        couldntAddMemberDuplicateFormat = stringResource(R.string.toast_couldnt_add_member_duplicate_detail),
-        groupRosterChanged = stringResource(R.string.toast_group_roster_changed),
-    )
+internal fun rememberConversationControllerCopy(): ConversationControllerCopy = currentCopy(conversationControllerCopy)
 
-@Composable
-private fun rememberRelativeTimeCopy(): dev.ipf.whitenoise.android.core.RelativeTimeCopy {
-    val future = stringResource(R.string.relative_time_future)
-    val now = stringResource(R.string.relative_time_now)
-    val yesterday = stringResource(R.string.relative_time_yesterday)
-    // Resolve the sub-day unit strings through getQuantityString so inflected
-    // locales render the correct grammatical form for the count. Past 24h,
-    // IdentityFormatter switches to localized day/date labels with no time.
-    val resources = LocalContext.current.resources
-    return remember(future, now, yesterday, resources) {
-        dev.ipf.whitenoise.android.core.RelativeTimeCopy(
-            future = future,
-            now = now,
-            yesterday = yesterday,
-            minutes = { count ->
-                resources.getQuantityString(R.plurals.relative_time_minutes, count, count)
-            },
-            hours = { count ->
-                resources.getQuantityString(R.plurals.relative_time_hours, count, count)
-            },
+// Sub-day units resolve through getQuantityString so inflected locales render the correct grammatical form for the
+// count. Past 24h, IdentityFormatter switches to localized day/date labels with no time.
+private val relativeTimeCopy =
+    ConfigurationCopy { resources, _ ->
+        RelativeTimeCopy(
+            future = resources.getString(R.string.relative_time_future),
+            now = resources.getString(R.string.relative_time_now),
+            yesterday = resources.getString(R.string.relative_time_yesterday),
+            minutes = { count -> resources.getQuantityString(R.plurals.relative_time_minutes, count, count) },
+            hours = { count -> resources.getQuantityString(R.plurals.relative_time_hours, count, count) },
         )
     }
-}
+
+@Composable
+private fun rememberRelativeTimeCopy(): RelativeTimeCopy = currentCopy(relativeTimeCopy)
 
 /**
  * The user's date/time display choices (#3602) resolved against Android's 12/24-hour switch and

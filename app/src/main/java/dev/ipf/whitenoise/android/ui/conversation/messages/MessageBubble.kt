@@ -6,7 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.MaterialTheme
@@ -850,25 +849,12 @@ internal fun MessageBubble(
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
-            .swipeRow(replySwipe),
-    ) {
+    val rowWidth = remember { MessageBubbleRowWidth() }
+    // A separate content lambda keeps the row body out of MessageBubble's own method; an inline Box body would
+    // exceed the JVM method size limit.
+    val rowContent: @Composable BoxScope.() -> Unit = {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
-        val bubbleColumnMaxWidth =
-            messageBubbleColumnMaxWidth(
-                containerWidth = maxWidth,
-                selectionGutterWidth = selectionGutterWidth,
-                senderAvatarSlotWidth = senderAvatarSlotWidth,
-            )
-        val bubbleColumnMinWidth =
-            messageBubbleColumnMinWidth(
-                hasGeneralFileCard = hasGeneralFileCard,
-                maxWidth = bubbleColumnMaxWidth,
-            )
         val longPressBlockedBySelection = selectionMode && !rangeDragActive
         val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
 
@@ -1298,8 +1284,12 @@ internal fun MessageBubble(
                 // row alignment and width strategy are unaffected mid-drag.
                 modifier =
                     Modifier
-                        .widthIn(min = bubbleColumnMinWidth, max = bubbleColumnMaxWidth)
-                        .testTag(messageBubbleColumnTestTag(record.messageIdHex))
+                        .messageBubbleColumnWidth(
+                            rowWidth,
+                            selectionGutterWidth,
+                            senderAvatarSlotWidth,
+                            hasGeneralFileCard,
+                        ).testTag(messageBubbleColumnTestTag(record.messageIdHex))
                         .then(
                             if (bubbleColumnAlignsByBottom) {
                                 Modifier.alignBy(MessageBubbleBottomAlignmentLine)
@@ -2377,6 +2367,14 @@ internal fun MessageBubble(
             )
         }
     }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
+            .swipeRow(replySwipe)
+            .publishMessageBubbleRowWidth(rowWidth),
+        content = rowContent,
+    )
 }
 
 // A body longer than this many rendered lines collapses to a Read More that

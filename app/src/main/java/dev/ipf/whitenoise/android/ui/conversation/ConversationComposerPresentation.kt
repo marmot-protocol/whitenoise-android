@@ -134,12 +134,15 @@ internal fun rememberConversationComposerPresentation(
             blocked = dmBlocked.value,
         )
 
-    return ConversationComposerPresentation(composerGate, blockedDmUnblockInFlight) {
-        val account = conversationAccountRef
-        val peer = dmPeerAccount
-        val canUnblock = !blockedDmUnblockInFlight.value && composerGate == ComposerGate.BLOCKED
-        if (account != null && peer != null && canUnblock) {
-            appState.unblockBlockedDm(controller, account, peer, dmBlocked, blockedDmUnblockInFlight)
+    // One instance per gate and owner keeps the composer input that carries it equal across incoming messages.
+    return remember(composerGate, dmBlocked, blockedDmUnblockInFlight, conversationAccountRef, dmPeerAccount) {
+        ConversationComposerPresentation(composerGate, blockedDmUnblockInFlight) {
+            val account = conversationAccountRef
+            val peer = dmPeerAccount
+            val canUnblock = !blockedDmUnblockInFlight.value && composerGate == ComposerGate.BLOCKED
+            if (account != null && peer != null && canUnblock) {
+                appState.unblockBlockedDm(controller, account, peer, dmBlocked, blockedDmUnblockInFlight)
+            }
         }
     }
 }

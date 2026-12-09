@@ -57,7 +57,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -69,7 +68,6 @@ import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
-import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
@@ -78,8 +76,6 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
-import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
-import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.sendSticker
@@ -498,12 +494,16 @@ internal fun ConversationScreen(
     val transcriptVisibilityCommitted by
         remember(controller, notificationOpenRequestId, listState, firstFrameSeed.anchorTailImmediately) {
             derivedStateOf {
+                // The list's layout changes every scroll frame but decides nothing once the seeded tail commits, so
+                // it is read, and observed, only while it still can change the answer (#4944).
+                val tailPending =
+                    initialTimelineAnchored && firstFrameSeed.anchorTailImmediately && !seededTailAlignmentCommitted
                 conversationTranscriptVisibilityCommitted(
                     initialTimelineAnchored = initialTimelineAnchored,
                     anchorTailImmediately = firstFrameSeed.anchorTailImmediately,
                     seededTailAlignmentCommitted = seededTailAlignmentCommitted,
-                    viewportMeasured = timelineViewport.readingLayoutInfo().viewportSize.height > 0,
-                    canScrollTowardNewest = listState.canScrollBackward,
+                    viewportMeasured = tailPending && timelineViewport.readingLayoutInfo().viewportSize.height > 0,
+                    canScrollTowardNewest = tailPending && listState.canScrollBackward,
                 )
             }
         }
@@ -562,33 +562,13 @@ internal fun ConversationScreen(
         // A message's Report action can offer the White Noise team only once MDK has confirmed this build reaches it.
         LaunchedEffect(appState.runtimeGeneration) { appState.loadTeamReporting() }
 
-        // Timeline publication can precede route settlement and the first visible
-        // Compose frame. Record visibility only after the transcript can be shown.
-        LaunchedEffect(
-            controller,
-            controller.hasPublishedAuthoritativeTimeline,
-            transcriptReadyToReveal,
-            routeTransitionInProgress,
-            transcriptRoutedAway,
-            renderedTimeline.lastOrNull()?.presentationId,
-            controller.inboundVisibleHostGeneration,
-        ) {
-            if (
-                !conversationWindowCanReportVisible(
-                    timelinePublished = controller.hasPublishedAuthoritativeTimeline,
-                    transcriptReadyToReveal = transcriptReadyToReveal,
-                    routeTransitionInProgress = routeTransitionInProgress,
-                    showingDetails = transcriptRoutedAway,
-                )
-            ) {
-                return@LaunchedEffect
-            }
-            // Compose frame-clock callbacks run before traversal. Waiting twice guarantees the
-            // timeline state observed above has completed one layout/draw pass.
-            repeat(2) { withFrameNanos { } }
-            controller.markWindowVisibleForPresentationTiming()
-            controller.markInboundMessageVisibleForHostPerformance()
-        }
+        ConversationWindowVisibleEffect(
+            controller = controller,
+            transcriptReadyToReveal = transcriptReadyToReveal,
+            routeTransitionInProgress = routeTransitionInProgress,
+            transcriptRoutedAway = transcriptRoutedAway,
+            newestPresentationId = renderedTimeline.lastOrNull()?.presentationId,
+        )
 
         // First-frame completion waits for the initial anchor and a trustworthy
         // transcript presentation. A notification-routed semantic group without an
@@ -683,27 +663,24 @@ internal fun ConversationScreen(
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    val selectableMessageProjections =
+    // A new projector, so a full re-projection, whenever an input every row reads changes; an arrival projects one row.
+    // The account is fixed per controller, and another controller's rows are other instances, so never reused.
+    val selectableMessageProjector =
         remember(
-            renderedTimeline,
             controller.deletedMessageIds,
             controller.editsByTarget,
-            conversationSelfAccountIdHex,
-            // Moderation capability rides on these; re-snapshot when they move
-            // so a promotion/demotion or roster verification is reflected.
+            controller.isDirectConversation,
             controller.isSelfAdmin,
             controller.canSendMessages,
             controller.group.pendingConfirmation,
             eligibilityNowSeconds,
-        ) {
-            projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)
+        ) { SelectableMessageProjector(eligibilityNowSeconds) }
+    // Display names are deliberately NOT resolved here: profileRevisionForCompose bumps on any profile resolution
+    // anywhere, so per-entry names would re-run whole-timeline passes. Names resolve only for the selected few, below.
+    val selectableMessages =
+        remember(renderedTimeline, selectableMessageProjector) {
+            selectableMessageProjector.project(renderedTimeline, controller)
         }
-    // Display names are deliberately NOT resolved here: this map spans the
-    // whole loaded timeline and profileRevisionForCompose bumps on any profile
-    // resolution anywhere, so an eager per-entry displayName() re-ran an O(n)
-    // pass (plus the downstream invalid-ids pass and reconcile effect) on
-    // every bump. Names are only shown for the selected few — resolved below.
-    val selectableMessages = selectableMessageProjections
     val orderedTimelineIds = remember(renderedTimeline) { renderedTimeline.map { it.presentationId } }
     val timelineSelectionById =
         remember(renderedTimeline, selectableMessages) {
@@ -873,8 +850,9 @@ internal fun ConversationScreen(
             appState = appState,
         )
     val renderedSize = renderedTimeline.size
-    val nearBottom =
-        rememberConversationNearBottom(
+    // Held, not read: the unread tracking and the jump control read it, so crossing the newest edge recomposes them.
+    val nearBottomState =
+        rememberConversationNearBottomState(
             listState = listState,
             timelineViewport = timelineViewport,
             renderedTimelineSize = renderedSize,
@@ -997,7 +975,7 @@ internal fun ConversationScreen(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
-        nearBottom = nearBottom,
+        nearBottomState = nearBottomState,
         projectionUnread = projectionUnread,
         readAnchor = readAnchor,
         badge = unreadBadge,
@@ -1204,14 +1182,7 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation = {
-        scrollCoordinator.cancelForegroundRestoreForUserIntent()
-        dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
-            dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
-        )
-        staged.onExit()
-        exitConversationRoute()
-    }
+    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
     // Read the latest projections without changing every visible row callback when the timeline changes.
     val currentSelectableMessagesState = rememberUpdatedState(selectableMessages)
@@ -1574,36 +1545,10 @@ internal fun ConversationScreen(
     }
     initialBackfillEffect()
 
-    // Day label for the topmost visible message, surfaced by the sticky ribbon
-    // overlay while scrolling. Hoisted into derivedStateOf and held as a State
-    // (not read here) so the scroll-backed firstVisibleItemIndex read happens
-    // inside the small ribbon child — not in the LazyColumn-hosting Box scope,
-    // which would otherwise recompose the timeline container on every scroll
-    // frame. Mirrors the nearBottom / currentHighestVisibleTimelineIndex
-    // derived-state pattern above (#375).
+    // Held as a State and read only inside the small ribbon child, so scrolling never recomposes the
+    // LazyColumn-hosting scope (#375).
     val stickyDayLabelState =
-        remember(renderedTimeline, transcriptLocale, trailingRowCount) {
-            derivedStateOf {
-                // Reversed list: the oldest row on screen is the highest visible
-                // index, which is what the ribbon labels.
-                val oldestVisibleListIndex =
-                    listState.layoutInfo.visibleItemsInfo
-                        .lastOrNull()
-                        ?.index ?: return@derivedStateOf ""
-                val i =
-                    conversationTimelineIndexForListIndex(
-                        listIndex = oldestVisibleListIndex,
-                        timelineSize = renderedTimeline.size,
-                        trailingRowCount = trailingRowCount,
-                    ).coerceIn(0, (renderedTimeline.size - 1).coerceAtLeast(0))
-                renderedTimeline
-                    .getOrNull(i)
-                    ?.record
-                    ?.recordedAt
-                    ?.let { messageDayLabel(it, transcriptLocale, DateTimeFormatState.dateFormat) }
-                    .orEmpty()
-            }
-        }
+        rememberStickyDayLabelState(listState, renderedTimeline, transcriptLocale, trailingRowCount)
 
     val searchMatches =
         rememberConversationSearchMatches(
@@ -2584,7 +2529,6 @@ internal fun ConversationScreen(
         ConversationTimelineRowInputs(
             navigationState = navigationState,
             timelineViewport = timelineViewport,
-            renderedTimelineNewestFirst = renderedTimelineNewestFirst,
             mediaViewerSessionState = mediaViewerSessionState,
             sendMotionRuntime = sendMotionRuntime,
             tailEntrance = tailEntrance,
@@ -2601,7 +2545,6 @@ internal fun ConversationScreen(
             textSelectionBubbleBoundsState = textSelectionBubbleBoundsState,
             openActionMenuIdState = openActionMenuIdState,
             readAloudFollow = readAloudFollow,
-            selectableMessages = selectableMessages,
             batchDeleteStates = batchDeleteStates,
             selectedMessages = selectedMessages,
             currentSelectableMessagesState = currentSelectableMessagesState,
@@ -2648,6 +2591,8 @@ internal fun ConversationScreen(
                 ConversationMessageListInputs(
                     listState = listState,
                     renderedTimeline = renderedTimeline,
+                    renderedTimelineNewestFirst = renderedTimelineNewestFirst,
+                    selectableMessages = selectableMessages,
                     scrollIndicatorKeys = scrollIndicatorKeys,
                     trailingRowCount = trailingRowCount,
                     indicatorItemCount = indicatorItemCount,
@@ -2659,7 +2604,7 @@ internal fun ConversationScreen(
                     stickyDayLabelState = stickyDayLabelState,
                     unreadMentionCountState = unreadMentions.count,
                     unreadMentionJump = unreadMentionJump,
-                    nearBottom = nearBottom,
+                    nearBottomState = nearBottomState,
                     viewportRestorationOwner = viewportRestorationOwner,
                     unreadIncomingCountState = unreadIncomingCountState,
                     unreadJump = unreadJump,

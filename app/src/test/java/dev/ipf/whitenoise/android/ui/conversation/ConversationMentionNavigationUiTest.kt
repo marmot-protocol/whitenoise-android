@@ -476,10 +476,10 @@ class ConversationMentionNavigationUiTest {
                         }
                     }
                     val nearBottom =
-                        rememberConversationNearBottom(
+                        rememberConversationNearBottomState(
                             listState,
                             maxOf(targetIndex, initialIndex) + 13 + state.incomingCount,
-                        )
+                        ).value
                     Box(modifier = Modifier.fillMaxWidth().height(viewportHeight.dp)) {
                         LazyColumn(
                             state = listState,

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +17,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -101,7 +107,7 @@ class ConversationTailEntranceTest {
         assertEquals("the row above is still seen where it was", startTop, seenTop("m3"), 1f)
         assertEquals("the new row is seen just beneath its slot", listBottom, seenTop("m4"), 1f)
 
-        assertRowsEaseUpTogether(startTop)
+        assertRowsEaseUpTogether(harness, startTop)
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
@@ -172,8 +178,14 @@ class ConversationTailEntranceTest {
         assertEquals("the shift returns to zero", 0f, harness.entrance.shiftPx, 0f)
     }
 
-    /** Advances through the entrance and checks both rows rise monotonically, as one, through in-between positions. */
-    private fun assertRowsEaseUpTogether(startTop: Float) {
+    /**
+     * Advances through the entrance and checks both rows rise monotonically, as one, through
+     * in-between positions. The fifth frame, well inside the 180ms, is recorded as the baseline.
+     */
+    private fun assertRowsEaseUpTogether(
+        harness: TailHarness,
+        startTop: Float,
+    ) {
         var lastAboveTop = seenTop("m3")
         var lastEnteringTop = seenTop("m4")
         var sawIntermediate = false
@@ -183,6 +195,8 @@ class ConversationTailEntranceTest {
                 composeRule
                     .onNodeWithTag(LIST_TAG)
                     .captureRoboImage("src/test/snapshots/conversation_tail_entrance_mid_motion.png")
+                assertEnteringRowPaintedAt(seenTop("m4"))
+                assertTapLandsOnPaintedRow(harness)
             }
             val aboveTop = seenTop("m3")
             val enteringTop = seenTop("m4")
@@ -196,6 +210,34 @@ class ConversationTailEntranceTest {
         assertTrue("the rows must pass through in-between positions", sawIntermediate)
     }
 
+    /** The entering row's paint starts at [top]: the pixel above it belongs to the row before, the one below to it. */
+    private fun assertEnteringRowPaintedAt(top: Float) {
+        val list = composeRule.onNodeWithTag(LIST_TAG)
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val pixels = list.captureToImage().asAndroidBitmap()
+        val y = (top - listTop).toInt()
+        assertTrue("the entering row is partly in view mid-motion", y in 2 until pixels.height - 2)
+        // The right edge stays clear of the row's label.
+        val x = pixels.width - 4
+        assertEquals("the entering row's paint begins at its seen top", ENTERING.toArgb(), pixels.getPixel(x, y + 2))
+        assertEquals("the row above ends at the same line", RESTING.toArgb(), pixels.getPixel(x, y - 2))
+    }
+
+    /** A tap on the bottom edge of the row above the entering one, where it is painted mid-slide, opens that row. */
+    private fun assertTapLandsOnPaintedRow(harness: TailHarness) {
+        val list = composeRule.onNodeWithTag(LIST_TAG)
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val y = seenTop("m3") + rowHeightPx - 2f - listTop
+        harness.tapped = null
+        // Down and up in the same instant: the hit test alone decides, before the row slides on beneath the finger.
+        list.performTouchInput {
+            down(Offset(centerX, y))
+            up()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("a tap lands on the row painted under it", "m3", harness.tapped)
+    }
+
     /** Mutable inputs of the reversed-list harness, driven from the test thread. */
     private class TailHarness {
         var motionEnabled by mutableStateOf(true)
@@ -204,6 +246,7 @@ class ConversationTailEntranceTest {
         var claimedId by mutableStateOf<String?>(null)
         var latestId by mutableStateOf("m3")
         var followedId by mutableStateOf<String?>("m3")
+        var tapped: String? = null
         lateinit var listState: LazyListState
         lateinit var entrance: ConversationTailEntrance
     }
@@ -243,7 +286,8 @@ class ConversationTailEntranceTest {
                             .conversationTailEntranceMotion(harness.entrance, id, claim)
                             .fillMaxWidth()
                             .height(ROW_HEIGHT)
-                            .background(if (id == "m4") Color(0xFF2E7D32) else Color(0xFF37474F))
+                            .background(if (id == "m4") ENTERING else RESTING)
+                            .clickable { harness.tapped = id }
                             .testTag(id),
                     ) {
                         Text(id, color = Color.White)
@@ -434,7 +478,7 @@ class ConversationTailEntranceTest {
             initialTimelineAnchored = anchored,
         )
 
-    /** Where the reader sees the row: its laid-out position plus the drawn shift, even when clipped. */
+    /** Where the reader sees the row, even when clipped: the entrance moves the row's layer, so this is its paint. */
     private fun seenTop(tag: String): Float =
         composeRule
             .onNodeWithTag(tag)
@@ -446,6 +490,8 @@ class ConversationTailEntranceTest {
 
     private companion object {
         const val LIST_TAG = "tail-entrance-list"
+        val ENTERING = Color(0xFF2E7D32)
+        val RESTING = Color(0xFF37474F)
         const val CAPTURED_FRAME = 4
         val LIST_HEIGHT = 300.dp
         val ROW_HEIGHT = 72.dp
