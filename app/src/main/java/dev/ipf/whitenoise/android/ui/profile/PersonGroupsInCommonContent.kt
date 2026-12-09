@@ -36,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
@@ -61,6 +63,13 @@ internal data class PersonSharedGroupRow(
     val title: String,
     val chat: ChatListItem? = null,
 )
+
+/** [this] shared groups as rows that carry their chat list item, titled the way the chat list titles them. */
+internal fun List<ChatListItem>.toSharedGroupRows(
+    appState: WhiteNoiseAppState,
+    copy: GroupTitleCopy,
+): List<PersonSharedGroupRow> =
+    map { PersonSharedGroupRow(it.group.groupIdHex, chatListItemDisplayTitle(it, appState, copy), it) }
 
 /** Existing Groups in Common destination, preserving unresolved roster evidence and the existing add-group callback. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")

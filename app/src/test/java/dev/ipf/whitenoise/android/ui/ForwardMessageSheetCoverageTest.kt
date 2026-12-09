@@ -127,7 +127,8 @@ class ForwardMessageSheetCoverageTest {
     fun groupsInCommonDrawsTheChatListRow() {
         val content = sourceFile("ui/profile/PersonGroupsInCommonContent.kt").readText()
         assertTrue("ChatRow(" in content.functionBody("SharedGroupChatRow"))
-        assertTrue("chat = it," in sourceFile("ui/profile/ProfileSheet.kt").readText())
+        assertTrue("PersonSharedGroupRow(it.group.groupIdHex," in content && ", it) }" in content)
+        assertTrue("toSharedGroupRows(appState" in sourceFile("ui/profile/ProfileSheet.kt").readText())
         assertTrue(
             "appState = appState" in
                 sourceFile("ui/profile/PersonGroupsMembershipContent.kt").readText()
