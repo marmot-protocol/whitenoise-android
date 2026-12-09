@@ -150,7 +150,8 @@ enum class NotificationChannelSpec(
          * The channel a chat's own per-chat switches govern. An agent's message counts as the chat's Direct or Group
          * message here, so turning those off in a chat also silences its agent.
          */
-        fun chatSettingFor(update: NotificationUpdateFfi): NotificationChannelSpec = forUpdate(update, agentAware = false)
+        fun chatSettingFor(update: NotificationUpdateFfi): NotificationChannelSpec =
+            forUpdate(update, agentAware = false)
 
         private fun forUpdate(
             update: NotificationUpdateFfi,
