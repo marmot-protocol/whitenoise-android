@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
@@ -401,22 +402,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
                                 optimisticKey,
                             )
                     recordOptimisticSendAcceptance(optimisticKey, summary)
-                    sendTrace(
-                        trace,
-                        PerformancePhase.FFI_RETURN,
-                        durationMs = ffiStartMs?.let { traceNowMs() - it } ?: 0L,
-                        layer = PerformanceLayer.FFI,
-                        attempt = attempt,
-                        count = summary.messageIds.size,
-                    )
-                    if (summary.acceptDisposition == SendAcceptDispositionFfi.PUBLISHED) {
-                        sendTrace(
-                            trace,
-                            PerformancePhase.TRANSPORT_COMPLETE,
-                            layer = PerformanceLayer.TRANSPORT,
-                            count = summary.messageIds.size,
-                        )
-                    }
+                    traceComposerAcceptance(trace, ffiStartMs, attempt, summary)
                     summary
                 } catch (throwable: Throwable) {
                     // Presentation may still be parsing when this child
@@ -436,6 +422,31 @@ internal suspend fun ConversationController.publishTextWithRetry(
             }
         }
     }
+
+/** Records admission timing and records transport completion when MarmotKit already published the send. */
+private fun ConversationController.traceComposerAcceptance(
+    trace: PerformanceTrace?,
+    startedAtMs: Long?,
+    attempt: Int,
+    summary: SendSummaryFfi,
+) {
+    sendTrace(
+        trace,
+        PerformancePhase.FFI_RETURN,
+        durationMs = startedAtMs?.let { traceNowMs() - it } ?: 0L,
+        layer = PerformanceLayer.FFI,
+        attempt = attempt,
+        count = summary.messageIds.size,
+    )
+    if (summary.acceptDisposition == SendAcceptDispositionFfi.PUBLISHED) {
+        sendTrace(
+            trace,
+            PerformancePhase.TRANSPORT_COMPLETE,
+            layer = PerformanceLayer.TRANSPORT,
+            count = summary.messageIds.size,
+        )
+    }
+}
 
 /**
  * Trace a transient send retry with the current relay-health snapshot.

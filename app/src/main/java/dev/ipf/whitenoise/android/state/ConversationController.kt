@@ -1575,7 +1575,7 @@ class ConversationController(
         onTerminalFailure: () -> Unit = {},
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
-        draftCapture: DraftSendClearToken? = null,
+        draft: DraftSendClearToken? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()
@@ -1620,7 +1620,7 @@ class ConversationController(
                     val admission =
                         async(start = CoroutineStart.UNDISPATCHED) {
                             runCatchingCancellable {
-                                publishTextWithRetry(replyTarget, account, trimmed, trace, tempId, row.key, draftCapture)
+                                publishTextWithRetry(replyTarget, account, trimmed, trace, tempId, row.key, draft)
                                     .also { completeDurableAcceptance(row.key) }
                             }
                         }

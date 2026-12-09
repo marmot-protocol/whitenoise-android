@@ -75,19 +75,19 @@ private suspend fun WhiteNoiseAppState.recoverTaggedDraftSave(
     val registry = attachmentCollections
     val restored = withContext(Dispatchers.IO) { registry.journaledFor(account, group) }
     val live = registry.operations.value.values
-    for (operation in (restored + live).sortedByDescending { it.createdAtMs }) {
-        val receipt = operation.sentCaption ?: continue
-        if (operation.accountRef != account || operation.groupIdHex != group ||
-            !operation.id.startsWith(TAGGED_DRAFT_ID_PREFIX) ||
-            receipt.draftCreatedAtMs != draft.createdAtMs || receipt.draftUpdatedAtMs != draft.updatedAtMs
-        ) {
-            continue
-        }
-        // An ordinary reply selection is in memory. A reopened composer may offer only its saved text.
-        if (replyTarget != null && replyTarget != receipt.replyTarget) continue
-        val differentContent =
-            transformed != null && receipt.taggedContentDigest != taggedCaptionDigest(receipt.clientToken, transformed)
-        if (differentContent) continue
+    val receipts =
+        (restored + live)
+            .sortedByDescending { it.createdAtMs }
+            .asSequence()
+            .filter { it.accountRef == account && it.groupIdHex == group && it.id.startsWith(TAGGED_DRAFT_ID_PREFIX) }
+            .mapNotNull { it.sentCaption }
+            .filter { it.draftCreatedAtMs == draft.createdAtMs && it.draftUpdatedAtMs == draft.updatedAtMs }
+            // An ordinary reply selection is in memory. A reopened composer may offer only its saved text.
+            .filter { replyTarget == null || replyTarget == it.replyTarget }
+            .filter {
+                transformed == null || it.taggedContentDigest == taggedCaptionDigest(it.clientToken, transformed)
+            }
+    for (receipt in receipts) {
         // A terminal receipt owns no message. The adapter still refuses retry of that same token.
         val status = marmotIo { localSendStatus(account, group, receipt.clientToken) }
         val recovered = status.acceptedLocalSendSummary()
