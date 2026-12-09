@@ -2240,7 +2240,7 @@
     <string name="group_recovery_automatic_failed">Não foi possível restaurar a sincronização do grupo.</string>
     <string name="group_recovery_pending_reinvites">Alguns convites estão sendo repetidos automaticamente.</string>
     <string name="group_recovery_failed_reinvites">Não foi possível restaurar alguns convites. Volte a convidar essas pessoas nos Detalhes do grupo.</string>
-    <string name="group_recovery_review_invitation_from">Revisar convite de %1$s · época %2$s</string>
+    <string name="group_recovery_review_invitation_from">Revisar oferta de recuperação de %1$s · época %2$s</string>
     <string name="group_recovery_check_failed">Não foi possível verificar a recuperação do grupo. Tente novamente.</string>
     <string name="group_convergence_parked">Esta conversa parou de sincronizar. As mensagens que você enviar vão aguardar até ela se atualizar.</string>
     <string name="group_sync_delayed">Esta conversa está atrasada. Novas mensagens podem demorar a chegar.</string>
@@ -2253,14 +2253,14 @@
     <string name="group_history_before_rejoin">Você entrou novamente nesta conversa. Mensagens de antes do seu retorno podem estar faltando.</string>
     <string name="account_history_may_be_incomplete">Algumas mensagens desta conta podem estar faltando. O White Noise não conseguiu confirmar que todas as mensagens chegaram.</string>
     <string name="history_notice_dismiss_failed">Não foi possível dispensar o aviso do histórico. Tente novamente.</string>
-    <string name="group_rejoin_title">Voltar a entrar no grupo?</string>
+    <string name="group_rejoin_title">Recuperar o grupo?</string>
     <string name="group_rejoin_invited_by">Convite de %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Voltar a entrar substitui os dados de criptografia deste dispositivo para o grupo. Seu histórico de mensagens é mantido.</string>
+    <string name="group_rejoin_replaces_state">Esta é uma oferta de recuperação para uma cópia deste grupo que já está neste dispositivo, não um convite comum. Aceitá-la substitui os dados de criptografia deste dispositivo para o grupo. Seu histórico de mensagens atual permanece neste dispositivo.</string>
     <string name="group_rejoin_trust_warning">Volte a entrar apenas se confiar neste convite. Uma versão mais recente do grupo, por si só, não o torna fiável.</string>
-    <string name="group_rejoin_confirm">Voltar a entrar no grupo</string>
+    <string name="group_rejoin_confirm">Recuperar grupo</string>
     <string name="group_rejoin_decline">Recusar convite</string>
     <string name="group_rejoin_success">Voltou a entrar no grupo.</string>
-    <string name="group_rejoin_failed">Não foi possível aplicar este convite</string>
+    <string name="group_rejoin_failed">Não foi possível aplicar esta oferta de recuperação. A cópia do grupo e o histórico existentes foram mantidos como estavam. Se a oferta ainda estiver listada, tente de novo ou peça uma nova a quem convidou você.</string>
     <string name="usage_diagnostics_title">Compartilhar uso e telemetria</string>
     <string name="usage_diagnostics_subtitle">Compartilha uso de recursos e desempenho de todos os perfis aqui.</string>
     <string name="usage_diagnostics_prompt_title">Ajude a melhorar o White Noise</string>

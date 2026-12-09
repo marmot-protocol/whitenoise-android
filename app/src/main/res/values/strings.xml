@@ -1316,7 +1316,7 @@
     <string name="group_recovery_automatic_failed">Unable to restore group synchronization.</string>
     <string name="group_recovery_pending_reinvites">Some invitations are being retried automatically.</string>
     <string name="group_recovery_failed_reinvites">Some invitations could not be restored. Invite those people again from Group Details.</string>
-    <string name="group_recovery_review_invitation_from">Review invitation from %1$s · epoch %2$s</string>
+    <string name="group_recovery_review_invitation_from">Review recovery offer from %1$s · epoch %2$s</string>
     <string name="group_recovery_check_failed">Couldn’t check group recovery. Try again.</string>
     <string name="group_convergence_parked">This chat stopped syncing. Messages you send will wait until it catches up.</string>
     <string name="group_sync_delayed">This chat is behind. New messages may be delayed.</string>
@@ -1337,14 +1337,14 @@
     <string name="diagnostics_invitation_review">Review &amp; share</string>
     <string name="diagnostics_invitation_decline">No thanks</string>
     <string name="history_notice_dismiss_failed">Couldn\'t dismiss the history notice. Try again.</string>
-    <string name="group_rejoin_title">Rejoin group?</string>
+    <string name="group_rejoin_title">Recover this group?</string>
     <string name="group_rejoin_invited_by">Invited by %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Rejoining replaces this device’s encryption data for the group. Your message history stays.</string>
+    <string name="group_rejoin_replaces_state">This is a recovery offer for a copy of this group already on this device, not a routine invitation. Accepting replaces this device’s encryption data for the group. Your existing message history stays on this device.</string>
     <string name="group_rejoin_trust_warning">Only rejoin if you trust this invitation. A newer group version alone does not make it trustworthy.</string>
-    <string name="group_rejoin_confirm">Rejoin group</string>
+    <string name="group_rejoin_confirm">Recover group</string>
     <string name="group_rejoin_decline">Decline invitation</string>
     <string name="group_rejoin_success">Group rejoined.</string>
-    <string name="group_rejoin_failed">Couldn’t apply this invitation</string>
+    <string name="group_rejoin_failed">Couldn’t apply this recovery offer. Your existing group copy and history were left as they are. If the offer is still listed, try again or ask the inviter for a new one.</string>
     <string name="one_member">1 member</string>
     <plurals name="members_count">
         <item quantity="one">%1$d member</item>

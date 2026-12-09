@@ -2185,7 +2185,7 @@
     <string name="group_recovery_automatic_failed">无法恢复群组同步。</string>
     <string name="group_recovery_pending_reinvites">正在自动重试部分邀请。</string>
     <string name="group_recovery_failed_reinvites">部分邀请无法恢复。请从“群组详情”重新邀请这些成员。</string>
-    <string name="group_recovery_review_invitation_from">查看 %1$s 的邀请 · 轮次 %2$s</string>
+    <string name="group_recovery_review_invitation_from">查看 %1$s 的恢复提议 · 轮次 %2$s</string>
     <string name="group_recovery_check_failed">无法检查群组恢复状态，请重试。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你发送的消息会等到它跟上进度后再发出。</string>
     <string name="group_sync_delayed">此聊天进度落后。新消息可能会延迟。</string>
@@ -2198,14 +2198,14 @@
     <string name="group_history_before_rejoin">你已重新加入此聊天。重新加入之前的消息可能缺失。</string>
     <string name="account_history_may_be_incomplete">此账户可能缺少部分消息。White Noise 无法确认所有消息都已送达。</string>
     <string name="history_notice_dismiss_failed">无法忽略历史记录提示，请重试。</string>
-    <string name="group_rejoin_title">重新加入群组？</string>
+    <string name="group_rejoin_title">恢复此群组？</string>
     <string name="group_rejoin_invited_by">邀请者：%1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">重新加入会替换此设备上该群组的加密数据。你的消息记录会保留。</string>
+    <string name="group_rejoin_replaces_state">这是针对此设备上已有的群组副本的恢复提议，不是普通邀请。接受后会替换此设备上该群组的加密数据。你现有的消息记录会保留在此设备上。</string>
     <string name="group_rejoin_trust_warning">仅在你信任此邀请时重新加入。仅凭群组版本较新并不能证明邀请可信。</string>
-    <string name="group_rejoin_confirm">重新加入群组</string>
+    <string name="group_rejoin_confirm">恢复群组</string>
     <string name="group_rejoin_decline">拒绝邀请</string>
     <string name="group_rejoin_success">已重新加入群组。</string>
-    <string name="group_rejoin_failed">无法应用此邀请</string>
+    <string name="group_rejoin_failed">无法应用此恢复提议。你现有的群组副本和消息记录保持不变。如果该提议仍在列表中，请重试，或请邀请人重新发送。</string>
     <string name="usage_diagnostics_title">分享使用情况和遥测数据</string>
     <string name="usage_diagnostics_subtitle">分享此处所有个人资料的功能使用和性能数据。</string>
     <string name="usage_diagnostics_prompt_title">帮助改进 White Noise</string>

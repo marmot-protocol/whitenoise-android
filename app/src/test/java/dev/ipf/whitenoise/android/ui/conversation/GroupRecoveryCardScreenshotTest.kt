@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -64,7 +67,7 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("group-recovery-card").captureRoboImage(
             "src/test/snapshots/group_recovery_card_light.png",
         )
-        composeRule.onNodeWithText("Review invitation from Marmot Friend · epoch 9").performClick()
+        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick()
         composeRule
             .onNodeWithText(
                 "Only rejoin if you trust this invitation. " +
@@ -75,6 +78,76 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
             "src/test/snapshots/group_recovery_confirmation_light.png",
         )
     }
+
+    /** The confirmation says this recovers a group copy already on the device, unlike routine joining. */
+    @Test fun invitationReviewExplainsRecoveryDiffersFromJoining() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                GroupRecoveryCard(
+                    status = statusWith(offer("welcome", 9u)),
+                    busy = false,
+                    inviterName = { "Marmot Friend" },
+                    inviterIdentity = { "npub1trustedinviter" },
+                    onConfirm = {},
+                    onDecline = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick()
+        composeRule.onNodeWithText("Recover this group?").assertExists()
+        composeRule
+            .onNodeWithText(
+                "This is a recovery offer for a copy of this group already on this device, not a routine " +
+                    "invitation. Accepting replaces this device’s encryption data for the group. " +
+                    "Your existing message history stays on this device.",
+            ).assertExists()
+        composeRule.onNodeWithText("Invited by Marmot Friend\nnpub1trustedinviter").assertExists()
+        composeRule.onNodeWithText("Recover group").assertExists()
+    }
+
+    /** An offer the engine retires disappears from the card and from an open review dialog. */
+    @Test fun aRetiredOfferLeavesTheCardAndTheOpenDialog() {
+        var status by mutableStateOf(statusWith(offer("old", 9u), offer("valid", 12u)))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                GroupRecoveryCard(
+                    status = status,
+                    busy = false,
+                    inviterName = { "Marmot Friend" },
+                    inviterIdentity = { "npub1trustedinviter" },
+                    onConfirm = {},
+                    onDecline = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick()
+        composeRule.onNodeWithText("Recover this group?").assertExists()
+        composeRule.runOnIdle { status = statusWith(offer("valid", 12u)) }
+        composeRule.onNodeWithText("Recover this group?").assertDoesNotExist()
+        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").assertDoesNotExist()
+        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 12").assertExists()
+        composeRule.runOnIdle { status = statusWith() }
+        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 12").assertDoesNotExist()
+    }
+
+    private fun offer(
+        welcome: String,
+        epoch: ULong,
+    ) = GroupRejoinInvitationFfi(
+        welcomeIdHex = welcome,
+        welcomerAccountIdHex = "welcomer",
+        epoch = epoch,
+        localStateToken = "token-$welcome",
+    )
+
+    private fun statusWith(vararg offers: GroupRejoinInvitationFfi) =
+        GroupRecoveryStatusFfi(
+            groupIdHex = "group",
+            automaticRecoveryFailed = false,
+            pendingReinvites = 0u,
+            failedReinvites = 0u,
+            rejoinInvitations = offers.toList(),
+        )
 
     /** Captures the non-blocking retry state for an advisory recovery read failure. */
     @Test fun failedStatusReadOffersRetryWithoutHidingTheConversation() {
