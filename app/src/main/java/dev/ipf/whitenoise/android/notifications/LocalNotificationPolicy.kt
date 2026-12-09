@@ -68,7 +68,7 @@ object LocalNotificationPolicy {
         conversationNotifyMode: (accountRef: String, groupIdHex: String) -> ChatNotifyMode,
         categoryEnabled: (String, String, NotificationChannelSpec) -> Boolean?,
     ): Boolean {
-        val enabled = categoryEnabled(update.accountRef, update.groupIdHex, NotificationChannelSpec.forUpdate(update))
+        val enabled = categoryEnabled(update.accountRef, update.groupIdHex, NotificationChannelSpec.chatSettingFor(update))
         if (engineMuted) {
             return enabled != false &&
                 update.trigger == NotificationTriggerFfi.NEW_MESSAGE &&

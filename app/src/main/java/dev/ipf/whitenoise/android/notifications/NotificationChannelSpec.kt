@@ -144,7 +144,18 @@ enum class NotificationChannelSpec(
          *  - NEW_MESSAGE, DM                    -> direct messages
          *  - NEW_MESSAGE, group                 -> group messages
          */
-        fun forUpdate(update: NotificationUpdateFfi): NotificationChannelSpec =
+        fun forUpdate(update: NotificationUpdateFfi): NotificationChannelSpec = forUpdate(update, agentAware = true)
+
+        /**
+         * The channel a chat's own per-chat switches govern. An agent's message counts as the chat's Direct or Group
+         * message here, so turning those off in a chat also silences its agent.
+         */
+        fun chatSettingFor(update: NotificationUpdateFfi): NotificationChannelSpec = forUpdate(update, agentAware = false)
+
+        private fun forUpdate(
+            update: NotificationUpdateFfi,
+            agentAware: Boolean,
+        ): NotificationChannelSpec =
             when (update.trigger) {
                 NotificationTriggerFfi.GROUP_INVITE -> INVITES
                 NotificationTriggerFfi.REMOVED_FROM_GROUP,
@@ -162,7 +173,7 @@ enum class NotificationChannelSpec(
                         // mention is the highest-signal message, on its own channel.
                         update.isMention -> MENTIONS
                         // The host remembers agent senders on intake; a mention still alerts as a mention.
-                        AgentSenderRegistry.isAgent(update) -> AGENT_REPLIES
+                        agentAware && AgentSenderRegistry.isAgent(update) -> AGENT_REPLIES
                         update.isDm -> DIRECT_MESSAGES
                         else -> GROUP_MESSAGES
                     }

@@ -38,6 +38,31 @@ class LocalNotificationPolicyTest {
     }
 
     @Test
+    fun anAgentMessageIsGovernedByTheChatsOwnGroupSwitch() {
+        val agentHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        AgentSenderRegistry.remember("account", "group", agentHex)
+        try {
+            var checked: NotificationChannelSpec? = null
+            val posted =
+                LocalNotificationPolicy.shouldPost(
+                    update = update("group", senderIdHex = agentHex),
+                    appInForeground = false,
+                    activeConversationGroupIdHex = null,
+                    activeConversationAccountRef = null,
+                    appLockScreenVisible = false,
+                    categoryEnabled = { _, _, channel ->
+                        checked = channel
+                        false
+                    },
+                )
+            assertFalse(posted)
+            assertTrue(checked == NotificationChannelSpec.GROUP_MESSAGES)
+        } finally {
+            AgentSenderRegistry.clearForTest()
+        }
+    }
+
+    @Test
     fun categoryFilterReceivesTheClassifiedReactionAndCannotHideMembershipRemoval() {
         var classified: NotificationChannelSpec? = null
 
