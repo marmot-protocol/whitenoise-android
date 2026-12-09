@@ -34,7 +34,7 @@ internal class AgentSenderClassifier(
         sender: String,
         probe: suspend () -> Boolean?,
     ): Boolean {
-        val key = "$account|$group|${sender.lowercase()}"
+        val key = keyOf(account, group, sender)
         val now = nowMillis()
         val known =
             synchronized(this) {
@@ -44,8 +44,20 @@ internal class AgentSenderClassifier(
                     else -> null
                 }
             }
-        if (known != null) return known
-        val found = probe() ?: return false
+        val found = known ?: probe()?.also { record(account, group, sender, it, now) }
+        return found ?: false
+    }
+
+    private fun keyOf(account: String, group: String, sender: String) = "$account|$group|${sender.lowercase()}"
+
+    private fun record(
+        account: String,
+        group: String,
+        sender: String,
+        found: Boolean,
+        now: Long,
+    ) {
+        val key = keyOf(account, group, sender)
         synchronized(this) {
             if (found) {
                 agents += key
@@ -57,7 +69,6 @@ internal class AgentSenderClassifier(
             while (agents.size > MAX_REMEMBERED_SENDERS) agents.remove(agents.first())
             while (checkedAt.size > MAX_REMEMBERED_SENDERS) checkedAt.remove(checkedAt.keys.first())
         }
-        return found
     }
 }
 
