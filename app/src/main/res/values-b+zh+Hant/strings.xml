@@ -795,6 +795,9 @@
     <string name="notification_channel_mentions_default_description">聊天中提及的預設 Android 提醒方式</string>
     <string name="notification_channel_reactions_default">回應 · 所有聊天的預設設定</string>
     <string name="notification_channel_reactions_default_description">聊天中回應的預設 Android 提醒方式</string>
+    <string name="notification_channel_agent_replies">代理回覆</string>
+    <string name="notification_channel_agent_replies_default">代理回覆 · 所有聊天的預設設定</string>
+    <string name="notification_channel_agent_replies_default_description">聊天中 AI 代理回覆的預設 Android 提醒方式</string>
     <string name="notification_channel_invites_default">邀請 · 所有聊天的預設設定</string>
     <string name="notification_channel_invites_default_description">群組邀請和歡迎的預設 Android 提醒方式</string>
     <string name="notification_channel_group_membership">群組成員變更</string>

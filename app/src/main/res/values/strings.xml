@@ -1144,6 +1144,9 @@
     <string name="notification_channel_reactions">Reactions</string>
     <string name="notification_channel_reactions_default">Reactions · Default for all chats</string>
     <string name="notification_channel_reactions_default_description">Default Android alert behavior for reactions in chats</string>
+    <string name="notification_channel_agent_replies">Agent replies</string>
+    <string name="notification_channel_agent_replies_default">Agent replies · Default for all chats</string>
+    <string name="notification_channel_agent_replies_default_description">Default Android alert behavior for replies from AI agents in chats</string>
     <string name="notification_channel_invites">Invites</string>
     <string name="notification_channel_invites_default">Invites · Default for all chats</string>
     <string name="notification_channel_invites_default_description">Default Android alert behavior for group invites and welcomes</string>

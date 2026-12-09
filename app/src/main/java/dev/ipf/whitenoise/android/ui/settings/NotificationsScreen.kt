@@ -475,6 +475,7 @@ private fun notificationChannelTitle(channel: NotificationChannelSpec): String =
             NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
+            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
             NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
             NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates

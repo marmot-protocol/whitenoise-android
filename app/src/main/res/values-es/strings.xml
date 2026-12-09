@@ -814,6 +814,9 @@
     <string name="notification_channel_mentions_default_description">Comportamiento predeterminado de alertas de Android para menciones en chats</string>
     <string name="notification_channel_reactions_default">Reacciones · Predeterminado para todos los chats</string>
     <string name="notification_channel_reactions_default_description">Comportamiento predeterminado de alertas de Android para reacciones en chats</string>
+    <string name="notification_channel_agent_replies">Respuestas de agentes</string>
+    <string name="notification_channel_agent_replies_default">Respuestas de agentes · Predeterminado para todos los chats</string>
+    <string name="notification_channel_agent_replies_default_description">Comportamiento predeterminado de alertas de Android para respuestas de agentes de IA en chats</string>
     <string name="notification_channel_invites_default">Invitaciones · Predeterminado para todos los chats</string>
     <string name="notification_channel_invites_default_description">Comportamiento predeterminado de alertas de Android para invitaciones y bienvenidas de grupo</string>
     <string name="notification_channel_group_membership">Cambios en la membresía de grupos</string>

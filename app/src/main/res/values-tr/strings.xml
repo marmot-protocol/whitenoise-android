@@ -812,6 +812,9 @@
     <string name="notification_channel_mentions_default_description">Sohbetlerdeki bahsetmeler için varsayılan Android uyarı davranışı</string>
     <string name="notification_channel_reactions_default">Tepkiler · Tüm sohbetler için varsayılan</string>
     <string name="notification_channel_reactions_default_description">Sohbetlerdeki tepkiler için varsayılan Android uyarı davranışı</string>
+    <string name="notification_channel_agent_replies">Ajan yanıtları</string>
+    <string name="notification_channel_agent_replies_default">Ajan yanıtları · Tüm sohbetler için varsayılan</string>
+    <string name="notification_channel_agent_replies_default_description">Sohbetlerdeki yapay zeka ajanı yanıtları için varsayılan Android uyarı davranışı</string>
     <string name="notification_channel_invites_default">Davetler · Tüm sohbetler için varsayılan</string>
     <string name="notification_channel_invites_default_description">Grup davetleri ve karşılamalar için varsayılan Android uyarı davranışı</string>
     <string name="notification_channel_group_membership">Grup üyeliği değişiklikleri</string>

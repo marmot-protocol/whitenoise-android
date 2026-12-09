@@ -814,6 +814,9 @@
     <string name="notification_channel_mentions_default_description">Comportamento padrão de alertas do Android para menções em conversas</string>
     <string name="notification_channel_reactions_default">Reações · Padrão para todas as conversas</string>
     <string name="notification_channel_reactions_default_description">Comportamento padrão de alertas do Android para reações em conversas</string>
+    <string name="notification_channel_agent_replies">Respostas de agentes</string>
+    <string name="notification_channel_agent_replies_default">Respostas de agentes · Padrão para todas as conversas</string>
+    <string name="notification_channel_agent_replies_default_description">Comportamento padrão de alertas do Android para respostas de agentes de IA em conversas</string>
     <string name="notification_channel_invites_default">Convites · Padrão para todas as conversas</string>
     <string name="notification_channel_invites_default_description">Comportamento padrão de alertas do Android para convites e boas-vindas de grupo</string>
     <string name="notification_channel_group_membership">Alterações de participação em grupos</string>

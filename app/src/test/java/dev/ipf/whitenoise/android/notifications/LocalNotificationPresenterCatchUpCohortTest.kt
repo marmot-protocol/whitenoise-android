@@ -90,6 +90,29 @@ class LocalNotificationPresenterCatchUpCohortTest {
             )
         }
 
+    /** A quiet agent reply makes no sound, so it must not use the ring a person's message right after it needs. */
+    @Test
+    fun quietAgentReplyLeavesTheRingForTheNextHumanMessage() =
+        runBlocking {
+            val agentHex = "03".repeat(32)
+            AgentSenderRegistry.remember("account-a", "group-a", agentHex)
+            try {
+                val base = alertBudgetUpdate("agent", now)
+                val agent = base.copy(sender = base.sender.copy(accountIdHex = agentHex))
+                assertTrue(presenter.show(agent, shortNpub = { it }))
+                now += 2_000
+                assertTrue(presenter.show(alertBudgetUpdate("human", now, groupIdHex = "group-b"), shortNpub = { it }))
+
+                assertEquals(
+                    "the agent card is quiet and the person's message still rings",
+                    listOf(true, false),
+                    posted.map { it.third.isOnlyAlertOnce() },
+                )
+            } finally {
+                AgentSenderRegistry.clearForTest()
+            }
+        }
+
     /** A silent cohort card carries the same history growth and actions an alerting card would. */
     @Test
     fun silentCatchUpCardKeepsHistoryAndActions() =

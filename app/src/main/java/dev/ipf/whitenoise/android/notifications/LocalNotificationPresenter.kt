@@ -364,7 +364,7 @@ class LocalNotificationPresenter(
         // silent, and handed back below if this card is never written. Enrichment rewrites arrive with
         // silentUpdate already set and never touch the budget.
         val alertReservation =
-            if (silentUpdate) {
+            if (silentUpdate || decision.cannotAlert) {
                 null
             } else {
                 alertBudget.reserve(
@@ -377,7 +377,7 @@ class LocalNotificationPresenter(
                 )
             }
         val heldAlert = alertReservation?.takeIf { it.decision == NotificationAlertDecision.Alert }
-        val silentPost = silentUpdate || alertReservation?.decision?.silent == true
+        val silentPost = silentUpdate || decision.cannotAlert || alertReservation?.decision?.silent == true
         if (alertReservation != null && alertReservation.decision.silent) {
             notificationDebug {
                 "silent first post key=${update.notificationKey.take(16)} reason=${alertReservation.decision}"

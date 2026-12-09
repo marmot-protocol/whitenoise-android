@@ -73,6 +73,30 @@
           "SET-077",
           "SET-078"
         ]
+      },
+      {
+        "surface": "Agent replies: R.string.notification_channel_agent_replies",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationChannels.kt",
+        "anchor": "R.string.notification_channel_agent_replies",
+        "test_ids": [
+          "NTF-067"
+        ]
+      },
+      {
+        "surface": "Agent replies: R.string.notification_channel_agent_replies_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationChannels.kt",
+        "anchor": "R.string.notification_channel_agent_replies_default",
+        "test_ids": [
+          "NTF-067"
+        ]
+      },
+      {
+        "surface": "Agent replies: R.string.notification_channel_agent_replies_default_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationChannels.kt",
+        "anchor": "R.string.notification_channel_agent_replies_default_description",
+        "test_ids": [
+          "NTF-067"
+        ]
       }
     ]
   },
