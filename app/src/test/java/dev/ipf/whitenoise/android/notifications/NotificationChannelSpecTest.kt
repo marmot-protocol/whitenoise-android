@@ -218,7 +218,6 @@ class NotificationChannelSpecTest {
         isDm: Boolean = false,
         reactionEmoji: String? = null,
         isMention: Boolean = false,
-        
     ) = NotificationUpdateFfi(
         isMention = isMention,
         notificationKey = "key",
