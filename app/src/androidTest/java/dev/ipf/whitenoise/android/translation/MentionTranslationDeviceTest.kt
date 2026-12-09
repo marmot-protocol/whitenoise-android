@@ -1,0 +1,79 @@
+package dev.ipf.whitenoise.android.translation
+
+import android.os.Bundle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Sends real mention-bearing text through the installed Offline Translator (EN to ES and DE must be
+ * downloaded) and requires every protected span to come back byte for byte. Raw engine output is
+ * reported through instrumentation status so a placeholder the engine rewrites is visible.
+ */
+@RunWith(AndroidJUnit4::class)
+class MentionTranslationDeviceTest {
+    private val npub = "npub1" + "qyxz8vrw9kefm4h3tc2s0pa6jdgnl5u7e".padEnd(58, 'q').take(58)
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private class Recording(
+        private val inner: TranslationEngine,
+        val calls: MutableList<Pair<String, String>>,
+    ) : TranslationEngine by inner {
+        override suspend fun translate(
+            text: String,
+            source: String,
+            target: String,
+        ): String = inner.translate(text, source, target).also { calls += text to it }
+    }
+
+    private fun report(
+        key: String,
+        value: String,
+    ) = InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("mention.$key", value) })
+
+    private fun run(
+        text: String,
+        target: String,
+    ): String {
+        val calls = mutableListOf<Pair<String, String>>()
+        val out =
+            runBlocking {
+                translateWithPrivacyGate(Recording(OfflineTranslatorClient(context), calls), text, "en", target)
+            }
+        calls.forEachIndexed { i, (sent, got) -> report("$target.${text.hashCode()}.call$i", "sent=[$sent] got=[$got]") }
+        report("$target.${text.hashCode()}.final", out)
+        return out
+    }
+
+    @Test
+    fun mentionsLinksCodeAndShortcodesSurviveRealTranslation() {
+        val cases =
+            listOf(
+                "Hello @$npub, how are you today?",
+                "Thanks nostr:$npub for the help yesterday, see https://example.com/a?b=1 for details.",
+                "Please ask @$npub and @$npub about `git status` before lunch :party_blob: ok?",
+            )
+        for (target in listOf("es", "de")) {
+            for (text in cases) {
+                val out = run(text, target)
+                val protectedSpans = Regex("(?:@|nostr:)$npub|https://example\\.com/a\\?b=1|`git status`|:party_blob:").findAll(text).map { it.value }.toList()
+                var cursor = 0
+                for (span in protectedSpans) {
+                    val at = out.indexOf(span, cursor)
+                    assertTrue("$target: '$span' lost or reordered in '$out'", at >= 0)
+                    cursor = at + span.length
+                }
+                assertTrue("$target: nothing was translated: '$out'", out != text)
+            }
+        }
+    }
+
+    @Test
+    fun aMentionAloneNeedsNoEngine() {
+        assertEquals("@$npub", run("@$npub", "es"))
+    }
+}
