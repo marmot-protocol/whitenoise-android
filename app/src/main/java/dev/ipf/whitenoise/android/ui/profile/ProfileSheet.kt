@@ -393,6 +393,7 @@ internal fun ProfileSheet(
                 PersonSharedGroupRow(
                     it.group.groupIdHex,
                     chatListItemDisplayTitle(it, appState, groupTitleCopy),
+                    chat = it,
                 )
             }
         }

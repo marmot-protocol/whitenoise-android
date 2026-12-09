@@ -20,6 +20,22 @@
         "test_ids": [
           "ACC-008"
         ]
+      },
+      {
+        "surface": "SharedGroupChatRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
+        "anchor": "fun SharedGroupChatRow(",
+        "test_ids": [
+          "ACC-008"
+        ]
+      },
+      {
+        "surface": "SharedGroupRemoveMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
+        "anchor": "fun SharedGroupRemoveMenu(",
+        "test_ids": [
+          "PRO-013"
+        ]
       }
     ],
     "settings_controls": [

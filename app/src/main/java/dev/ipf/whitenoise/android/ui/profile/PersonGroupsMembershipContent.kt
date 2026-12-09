@@ -126,6 +126,7 @@ internal fun PersonGroupsMembershipContent(
         },
         avatar = avatar,
         groupAnimation = groupAnimation,
+        appState = appState,
         removeLabel = { labelTemplate.format(personName, it.title) },
         onRemove = { id ->
             if (state.owner.canAct() && !state.busy) {

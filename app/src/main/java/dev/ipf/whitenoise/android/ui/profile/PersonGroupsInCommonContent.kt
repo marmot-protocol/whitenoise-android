@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +36,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -47,10 +52,14 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Native shared-group projection; no count or avatar is inferred from a prototype fixture. */
+/**
+ * Native shared-group projection; no count or avatar is inferred from a prototype fixture. [chat] is the group's chat
+ * list row, which Groups in common draws exactly as Home does when it is known.
+ */
 internal data class PersonSharedGroupRow(
     val id: String,
     val title: String,
+    val chat: ChatListItem? = null,
 )
 
 /** Existing Groups in Common destination, preserving unresolved roster evidence and the existing add-group callback. */
@@ -69,7 +78,18 @@ internal fun PersonGroupsInCommonContent(
     canRemove: (String) -> Boolean = { false },
     busy: Boolean = false,
     groupAnimation: @Composable (String) -> GroupAvatarAnimation? = { null },
+    appState: WhiteNoiseAppState? = null,
 ) {
+    val menu: (@Composable (PersonSharedGroupRow) -> Unit)? =
+        if (onRemove != null && removeLabel != null) {
+            { group -> if (canRemove(group.id)) SharedGroupRemoveMenu(group, removeLabel(group), busy, onRemove) }
+        } else {
+            null
+        }
+    // Shared groups read like the chat list (picture, title, last message, timestamp, unread) so similar
+    // groups stay distinguishable; a row without its chat keeps the settings link.
+    val chatRows = if (appState == null) emptyList() else rows.filter { it.chat != null }
+    val linkRows = rows - chatRows.toSet()
     SettingsScaffold(
         title = stringResource(R.string.person_groups_in_common),
         onBack = onBack,
@@ -89,71 +109,47 @@ internal fun PersonGroupsInCommonContent(
             Modifier.fillMaxSize().testTag("groups_in_common.list"),
             contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Section),
         ) {
-            item("groups") {
-                SettingsGroup {
-                    if (rows.isEmpty() && !unresolved) {
-                        row("empty") { context ->
-                            SettingsGroupPanel(context) {
-                                Text(
-                                    stringResource(R.string.person_no_groups_in_common),
-                                    Modifier.padding(16.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (linkRows.isNotEmpty() || (rows.isEmpty() && !unresolved)) {
+                item("groups") {
+                    SettingsGroup {
+                        if (rows.isEmpty() && !unresolved) {
+                            row("empty") { context ->
+                                SettingsGroupPanel(context) {
+                                    Text(
+                                        stringResource(R.string.person_no_groups_in_common),
+                                        Modifier.padding(16.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        linkRows.forEach { group ->
+                            row(group.id) { context ->
+                                SettingsLink(
+                                    context,
+                                    group.title,
+                                    onClick = { onOpen(group.id) },
+                                    modifier = Modifier.testTag("groups_in_common.group.${group.id}"),
+                                    leading = {
+                                        Avatar(
+                                            group.title,
+                                            group.id,
+                                            48.dp,
+                                            picture = avatar(group.id),
+                                            groupAnimation = groupAnimation(group.id),
+                                        )
+                                    },
+                                    trailing =
+                                        menu?.takeIf { canRemove(group.id) }?.let { { it(group) } },
                                 )
                             }
                         }
                     }
-                    rows.forEach { group ->
-                        row(group.id) { context ->
-                            SettingsLink(
-                                context,
-                                group.title,
-                                onClick = { onOpen(group.id) },
-                                modifier = Modifier.testTag("groups_in_common.group.${group.id}"),
-                                leading = {
-                                    Avatar(
-                                        group.title,
-                                        group.id,
-                                        48.dp,
-                                        picture = avatar(group.id),
-                                        groupAnimation = groupAnimation(group.id),
-                                    )
-                                },
-                                trailing =
-                                    if (canRemove(group.id) && onRemove != null && removeLabel != null) {
-                                        {
-                                            var expanded by remember(group.id) { mutableStateOf(false) }
-                                            Box {
-                                                IconButton(
-                                                    onClick = { expanded = true },
-                                                    enabled = !busy,
-                                                    modifier = Modifier.testTag("groups_in_common.menu.${group.id}"),
-                                                ) {
-                                                    Icon(
-                                                        painterResource(R.drawable.ic_more_vert),
-                                                        contentDescription = emojiPlainText(removeLabel(group)),
-                                                    )
-                                                }
-                                                WhiteNoiseDropdownMenu(
-                                                    expanded = expanded,
-                                                    onDismissRequest = { expanded = false },
-                                                    items =
-                                                        listOf(
-                                                            WhiteNoiseMenuItem(
-                                                                label = removeLabel(group),
-                                                                onClick = { onRemove(group.id) },
-                                                                destructive = true,
-                                                                emojiLabel = true,
-                                                            ),
-                                                        ),
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        null
-                                    },
-                            )
-                        }
-                    }
+                }
+            }
+            if (appState != null) {
+                items(chatRows, key = { "chat:${it.id}" }) { group ->
+                    SharedGroupChatRow(appState, group, checkNotNull(group.chat), onOpen, menu)
                 }
             }
             if (unresolved) {
@@ -215,5 +211,64 @@ internal fun PersonSharedGroupAvatars(
                 }
             }
         }
+    }
+}
+
+/** One shared group drawn as the chat list's own row; the remove menu, when allowed, sits at its trailing edge. */
+@Suppress("FunctionNaming")
+@Composable
+private fun SharedGroupChatRow(
+    appState: WhiteNoiseAppState,
+    group: PersonSharedGroupRow,
+    chat: ChatListItem,
+    onOpen: (String) -> Unit,
+    menu: (@Composable (PersonSharedGroupRow) -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ChatRow(
+            item = chat,
+            appState = appState,
+            titleOverride = group.title,
+            isMuted = chat.engineMuted(),
+            onClick = { onOpen(group.id) },
+            onOpenProfile = { onOpen(group.id) },
+            modifier = Modifier.weight(1f),
+            rowTestTag = "groups_in_common.group.${group.id}",
+        )
+        menu?.invoke(group)
+    }
+}
+
+/** Overflow menu offering the single destructive membership action for [group]. */
+@Suppress("FunctionNaming")
+@Composable
+private fun SharedGroupRemoveMenu(
+    group: PersonSharedGroupRow,
+    label: String,
+    busy: Boolean,
+    onRemove: (String) -> Unit,
+) {
+    var expanded by remember(group.id) { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = !busy,
+            modifier = Modifier.testTag("groups_in_common.menu.${group.id}"),
+        ) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = emojiPlainText(label))
+        }
+        WhiteNoiseDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            items =
+                listOf(
+                    WhiteNoiseMenuItem(
+                        label = label,
+                        onClick = { onRemove(group.id) },
+                        destructive = true,
+                        emojiLabel = true,
+                    ),
+                ),
+        )
     }
 }
