@@ -37,7 +37,9 @@ internal class TranslationPreferences(
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             // The composer's outgoing language and the provider notice never change incoming translations, so
             // saving them must not clear the renditions already shown in the chat.
-            if (key != PROVIDER_NOTICE_VERSION && key?.endsWith(OUTGOING_SUFFIX) != true) revision.value += 1
+            if (key != PROVIDER_NOTICE_VERSION && key != DISCOVERY_OFFER_ANSWERED && key?.endsWith(OUTGOING_SUFFIX) != true) {
+                revision.value += 1
+            }
         }
 
     init {
@@ -178,6 +180,20 @@ internal class TranslationPreferences(
         preferences.edit().putInt(PROVIDER_NOTICE_VERSION, CURRENT_PRIVACY_NOTICE).apply()
     }
 
+    /**
+     * Whether to offer automatic translation: nobody has chosen the global switch and the offer was never answered.
+     * The offer never enables translation by itself.
+     */
+    fun discoveryOfferPending(): Boolean =
+        !preferences.contains("global") && !runCatching { preferences.getBoolean(DISCOVERY_OFFER_ANSWERED, false) }.getOrDefault(true)
+
+    /** Records the answer so the offer never repeats; [enable] turns automatic translation on and accepts the provider notice. */
+    fun answerDiscoveryOffer(enable: Boolean) {
+        val edit = preferences.edit().putBoolean(DISCOVERY_OFFER_ANSWERED, true)
+        if (enable) edit.putBoolean("global", true).putInt(PROVIDER_NOTICE_VERSION, CURRENT_PRIVACY_NOTICE)
+        edit.apply()
+    }
+
     /** The raw saved code, `""` for a value of the wrong type, or null when nothing is saved. */
     private fun savedTarget(key: String): String? = runCatching { preferences.getString(key, null) }.getOrElse { "" }
 
@@ -196,6 +212,7 @@ internal class TranslationPreferences(
         // The stored name predates the message menu sharing this notice; renaming it would ask everyone again.
         const val PROVIDER_NOTICE_VERSION = "composer_privacy_notice_version"
         const val OUTGOING_SUFFIX = ":outgoing"
+        const val DISCOVERY_OFFER_ANSWERED = "discovery_offer_answered"
     }
 }
 

@@ -41,4 +41,6 @@
     <string name="dictation_finishing_microphone">Mikrofon kapatılıyor…</string>
     <string name="dictation_audio_state_unavailable">Saklanan ses kontrol edilemedi. Saklayıp yeniden deneyin.</string>
     <string name="dictation_original_conversation">Dikteyi ilk konuşmada tamamlayın.</string>
+    <string name="dictation_provider_missing">Bu cihazda dikte etmek için Offline Speech to Text’i yükleyin.</string>
+    <string name="dictation_provider_setup_needed">Kurulumu tamamlamak için Offline Speech to Text’i bir kez açın, sonra tekrar deneyin.</string>
 </resources>

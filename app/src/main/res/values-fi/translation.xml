@@ -28,4 +28,11 @@
     <string name="translation_composer_missing_engine">Käännössovellus puuttuu.</string>
     <string name="translation_composer_detection_failed">Kieltä ei voitu tunnistaa. Kirjoita vähän lisää.</string>
     <string name="translation_search_languages">Hae kieliä</string>
+    <string name="translation_offer_title">Käännetäänkö viestit automaattisesti?</string>
+    <string name="translation_offer_message">Offline Translator on asennettu. White Noise voi kääntää saapuvat viestit tällä laitteella.</string>
+    <string name="translation_offer_enable">Ota käyttöön</string>
+    <string name="translation_offer_dismiss">Ei nyt</string>
+    <string name="translation_connection_failed">Offline Translatoriin ei saatu yhteyttä. Avaa se kerran ja yritä uudelleen.</string>
+    <string name="translation_service_stopped">Offline Translator pysähtyi tai kesti liian kauan. Yritä uudelleen.</string>
+    <string name="translation_incompatible_engine">Tätä Offline Translatorin versiota ei tueta. Päivitä se ja yritä uudelleen.</string>
 </resources>

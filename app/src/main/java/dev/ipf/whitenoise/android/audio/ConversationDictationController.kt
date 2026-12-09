@@ -642,10 +642,9 @@ internal class ConversationDictationController internal constructor(
             return true
         }
         val usesOfflineSpeechToText = platform.isVerifiedOfflineSpeechProvider()
-        val disclosureAcceptedForProvider =
-            if (usesOfflineSpeechToText) offlineDisclosureAccepted() else disclosureAccepted()
-        if (!disclosureAcceptedForProvider) {
-            state = ConversationDictationState.DisclosureRequired(sessionId, target, usesOfflineSpeechToText)
+        // Verified Offline Speech to Text recognizes on this device, so there is nothing to disclose.
+        if (!usesOfflineSpeechToText && !disclosureAccepted()) {
+            state = ConversationDictationState.DisclosureRequired(sessionId, target, offline = false)
             return true
         }
         startTarget(sessionId, target)

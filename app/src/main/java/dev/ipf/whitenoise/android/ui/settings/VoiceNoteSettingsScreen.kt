@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 
 @Composable
 @Suppress("FunctionNaming")
@@ -42,7 +43,7 @@ internal fun VoiceNoteSettingsScreen(
                             subtitle = stringResource(R.string.dictation_transcribe_voice_messages_subtitle),
                             explanation =
                                 stringResource(R.string.explanation_appearance_dictation_transcribe_voice_messages),
-                            checked = dictation.transcribeVoiceMessages,
+                            checked = dictation.transcribeVoiceMessages ?: rememberOfflineSpeechReady(),
                             onCheckedChange = appState.conversationDictationPreferences::setTranscribeVoiceMessages,
                             leading = { SettingsLeadingIcon(R.drawable.ic_mic) },
                         )

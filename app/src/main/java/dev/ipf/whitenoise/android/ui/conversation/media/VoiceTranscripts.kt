@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.endsVoiceTranscription
+import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -210,7 +211,7 @@ internal fun rememberVoiceTranscription(
 ): VoiceTranscriptionScope {
     val preferences by appState.conversationDictationPreferences.state.collectAsState()
     val account = controller.boundAccountRef.orEmpty()
-    val automatic = preferences.transcribeVoiceMessages
+    val automatic = preferences.transcribeVoiceMessages ?: rememberOfflineSpeechReady()
     val group = controller.group.groupIdHex
     val transcripts = appState.receivedVoiceTranscripts
     val generation = transcripts.generation

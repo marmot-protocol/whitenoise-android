@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
 import kotlinx.coroutines.CompletableDeferred
 
@@ -52,8 +53,14 @@ internal class TtsPlaybackTrustConsent(
 
     /** Android does not attest the playback publisher. Approval is limited to this connection and account. */
     private fun needsAcknowledgment(handle: TtsEngineHandle): Boolean =
-        approvedHandle !== handle ||
-            approvedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
+        !handle.isCurrentVerifiedLocal() && (
+            approvedHandle !== handle ||
+                approvedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
+        )
+
+    /** A connection attributed to a signer-verified on-device engine keeps text on the device, so it needs no consent. */
+    private fun TtsEngineHandle.isCurrentVerifiedLocal(): Boolean =
+        trust == EngineTrust.Local && connectedPackageVerified && providerRouteIsCurrent()
 
     /** A replacement connection cannot inherit consent from an inferred package. */
     fun onHandleReplaced() {

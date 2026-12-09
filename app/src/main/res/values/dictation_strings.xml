@@ -29,4 +29,6 @@
     <string name="dictation_finishing_microphone">Finishing microphone…</string>
     <string name="dictation_audio_state_unavailable">Could not check the retained audio. Keep it and try again.</string>
     <string name="dictation_original_conversation">Finish dictation in the original conversation.</string>
+    <string name="dictation_provider_missing">Install Offline Speech to Text to dictate on this device.</string>
+    <string name="dictation_provider_setup_needed">Open Offline Speech to Text once to finish setup, then try again.</string>
 </resources>

@@ -46,16 +46,20 @@ class ConversationDictationPreferencesTest {
         assertTrue(ConversationDictationPreferences(context, preferences()).current().pauseOtherAudio)
     }
 
-    /** Automatic voice-message transcription is opt-in, persists, and a malformed value stays off. */
+    /** Voice-message transcription starts unset so verified offline speech can supply the default, and a choice persists. */
     @Test
-    fun transcribeVoiceMessagesIsOptInAndPersists() {
+    fun transcribeVoiceMessagesStartsUnsetAndAnExplicitChoicePersists() {
         val original = ConversationDictationPreferences(context, preferences())
-        assertFalse(original.current().transcribeVoiceMessages)
+        assertNull(original.current().transcribeVoiceMessages)
+        original.setPauseOtherAudio(false)
+        assertNull(ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
+        original.setTranscribeVoiceMessages(false)
+        assertEquals(false, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
         original.setTranscribeVoiceMessages(true)
-        assertTrue(ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
+        assertEquals(true, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
 
         preferences().edit().putString("transcribeVoiceMessages", "invalid").commit()
-        assertFalse(ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
+        assertEquals(false, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
     }
 
     /** Verifies only supported endpointing values persist and send mode requires explicit selection. */

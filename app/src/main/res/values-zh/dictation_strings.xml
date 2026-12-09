@@ -40,4 +40,6 @@
     <string name="dictation_finishing_microphone">正在关闭麦克风…</string>
     <string name="dictation_audio_state_unavailable">无法检查保留的音频。请保留并重试。</string>
     <string name="dictation_original_conversation">请在原会话中完成听写。</string>
+    <string name="dictation_provider_missing">安装 Offline Speech to Text，即可在此设备上听写。</string>
+    <string name="dictation_provider_setup_needed">请先打开一次 Offline Speech to Text 完成设置，然后重试。</string>
 </resources>

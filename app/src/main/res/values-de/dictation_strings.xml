@@ -19,4 +19,6 @@
     <string name="dictation_finishing_microphone">Mikrofon wird geschlossen…</string>
     <string name="dictation_audio_state_unavailable">Das gespeicherte Audio konnte nicht geprüft werden. Behalte es und versuche es erneut.</string>
     <string name="dictation_original_conversation">Beende das Diktat im ursprünglichen Gespräch.</string>
+    <string name="dictation_provider_missing">Installiere Offline Speech to Text, um auf diesem Gerät zu diktieren.</string>
+    <string name="dictation_provider_setup_needed">Öffne Offline Speech to Text einmal, um die Einrichtung abzuschließen, und versuche es dann erneut.</string>
 </resources>

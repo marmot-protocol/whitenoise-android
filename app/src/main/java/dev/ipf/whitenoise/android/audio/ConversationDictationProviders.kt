@@ -107,13 +107,22 @@ internal fun conversationDictationProviders(surfaces: List<ConversationDictation
             ConversationDictationProvider(pkg, entries.first().appName, choices)
         }.sortedBy { it.appName.lowercase() }
 
+/** The verified on-device engine White Noise uses when nobody has chosen another provider. */
+internal val ConversationDictationProviderChoice.isDefaultOfflineProvider: Boolean
+    get() = verifiedOffline && service == offlineSpeechRecognitionService
+
+/**
+ * An explicit White Noise choice wins, then verified Offline Speech to Text, then Android's selected service, then a
+ * sole provider. Android's system default is not a White Noise choice, so it never outranks the offline engine.
+ */
 internal fun resolveConversationDictationProvider(
     androidSelected: ComponentName?,
     saved: ConversationDictationProviderChoice?,
     choices: List<ConversationDictationProviderChoice>,
 ): ConversationDictationProviderChoice? =
-    choices.firstOrNull { androidSelected != null && it.service == androidSelected }
-        ?: saved?.let { stored -> choices.firstOrNull(stored::sameInstallation) }
+    saved?.let { stored -> choices.firstOrNull(stored::sameInstallation) }
+        ?: choices.firstOrNull { it.isDefaultOfflineProvider }
+        ?: choices.firstOrNull { androidSelected != null && it.service == androidSelected }
         ?: choices.singleOrNull()
 
 /** Short-lived discovery snapshot, with explicit enabled/exported/permission and version checks. */

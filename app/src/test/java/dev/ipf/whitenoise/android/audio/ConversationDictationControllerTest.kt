@@ -2712,9 +2712,8 @@ class ConversationDictationControllerTest {
     }
 
     @Test
-    fun acceptingOfflineDisclosureDoesNotApproveAnUnverifiedProvider() {
+    fun verifiedOfflineProviderNeedsNoDisclosureButAnUnverifiedOneDoes() {
         val platform = FakePlatform(providerPackage = OFFLINE_SPEECH_TO_TEXT_PACKAGE, verifiedOffline = true)
-        var offlineAccepted = false
         var externalAccepted = false
         val controller =
             ConversationDictationController(
@@ -2723,15 +2722,10 @@ class ConversationDictationControllerTest {
                 writeDraft = { _, _, _, _ -> 0L },
                 disclosureAccepted = { externalAccepted },
                 markDisclosureAccepted = { externalAccepted = true },
-                offlineDisclosureAccepted = { offlineAccepted },
-                markOfflineDisclosureAccepted = { offlineAccepted = true },
             )
 
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
-        assertTrue((controller.state as ConversationDictationState.DisclosureRequired).usesOfflineSpeechToText)
-        controller.acceptDisclosure()
-        assertTrue(offlineAccepted)
-        assertFalse(externalAccepted)
+        assertFalse(controller.state is ConversationDictationState.DisclosureRequired)
 
         controller.cancel()
         platform.verifiedOffline = false

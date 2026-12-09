@@ -177,8 +177,14 @@ internal class AndroidConversationDictationPlatform(
         if (stale) dictationPreferences.setProviderSelection(null)
         val androidSelected = selectedRecognitionService()
         sessionProvider =
-            if (stale && choices.none { androidSelected != null && it.service == androidSelected }) {
-                null
+            if (stale) {
+                // A removed explicit choice never falls back to an arbitrary provider; only the default
+                // offline engine or Android's own selection can replace it.
+                resolveConversationDictationProvider(
+                    androidSelected,
+                    null,
+                    choices.filter { it.isDefaultOfflineProvider || (androidSelected != null && it.service == androidSelected) },
+                )
             } else {
                 resolveConversationDictationProvider(androidSelected, saved, choices)
             }

@@ -42,3 +42,7 @@ internal fun PackageManager.verifiedOfflineSpeechProvider(): SpeechProviderInsta
     speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)?.takeIf { it.signer == OFFLINE_SPEECH_TO_TEXT_SIGNER }
 
 internal fun PackageManager.hasVerifiedOfflineSpeechProvider(): Boolean = verifiedOfflineSpeechProvider() != null
+
+/** Verified Offline Speech to Text new enough to transcribe received audio files. */
+internal fun PackageManager.offlineSpeechReadyForAttachments(): Boolean =
+    (verifiedOfflineSpeechProvider()?.versionCode ?: 0L) >= MIN_FILE_AUDIO_VERSION

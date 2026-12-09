@@ -27,4 +27,11 @@
     <string name="translation_composer_missing_engine">Çeviri uygulaması yüklü değil.</string>
     <string name="translation_composer_detection_failed">Dil algılanamadı. Biraz daha yazın.</string>
     <string name="translation_search_languages">Dil ara</string>
+    <string name="translation_offer_title">Mesajlar otomatik çevrilsin mi?</string>
+    <string name="translation_offer_message">Offline Translator yüklü. White Noise gelen mesajları bu cihazda çevirebilir.</string>
+    <string name="translation_offer_enable">Aç</string>
+    <string name="translation_offer_dismiss">Şimdi değil</string>
+    <string name="translation_connection_failed">Offline Translator’a ulaşılamadı. Bir kez açıp tekrar deneyin.</string>
+    <string name="translation_service_stopped">Offline Translator durdu veya çok uzun sürdü. Tekrar deneyin.</string>
+    <string name="translation_incompatible_engine">Bu Offline Translator sürümü desteklenmiyor. Güncelleyip tekrar deneyin.</string>
 </resources>
