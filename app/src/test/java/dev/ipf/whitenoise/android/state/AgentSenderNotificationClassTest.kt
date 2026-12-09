@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AgentSenderNotificationClassTest {
     private var now = 0L
-    private val classifier = AgentSenderClassifier { now }
+    private val classifier = AgentSenderClassifier(nowMillis = { now })
 
     private fun check(
         sender: String = "agent",
