@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
+import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.EmojiUploadCache
 import dev.ipf.whitenoise.android.state.LocalEmojiArtwork
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -19,6 +20,7 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.captureDraftForSend
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.recoverOrRecordTaggedComposerDraft
+import dev.ipf.whitenoise.android.state.recoverTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.state.sendTextWithCustomEmoji
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +114,10 @@ class TaggedEmojiRestartDeviceTest {
                     state.setDraft(sender.label, group, TextFieldValue(case.caption))
                     state.composerDraftExpansionBridge.flushText(sender.label, group)
                     state.hideDraftForSend(sender.label, group)
-                    assertNull(state.recoverOrRecordTaggedComposerDraft(sender.label, group, case.caption, token))
+                    val replyTarget = parent.takeIf { case == EmojiSendCase.REPLY }
+                    val recorded =
+                        state.recoverOrRecordTaggedComposerDraft(sender.label, group, case.caption, token, replyTarget)
+                    assertNull(recorded)
                     val records = state.attachmentCollections.operations.value.values
                     assertTrue(records.any { it.sentCaption?.clientToken == token })
                 }
@@ -154,11 +159,27 @@ class TaggedEmojiRestartDeviceTest {
                         val state = harness.state
                         state.loadDraft(sender.label, group)
                         state.awaitDraft(sender.label, group, case.caption)
-                        state.hideDraftForSend(sender.label, group)
-                        state.recoverOrRecordTaggedComposerDraft(sender.label, group, case.caption, retryToken)
+                        val capture = state.hideDraftForSend(sender.label, group)
+                        if (case == EmojiSendCase.REPLY) {
+                            state.checkDifferentReplyTarget(sender.label, group, case.caption, expectedId)
+                        }
+                        val beforeArtwork =
+                            harness.controller.recoverTaggedComposerDraft(sender.label, case.caption, null)
+                        assertEquals(listOf(expectedId), beforeArtwork?.messageIds)
+                        val result =
+                            state.recoverOrRecordTaggedComposerDraft(
+                                sender.label,
+                                group,
+                                case.caption,
+                                retryToken,
+                                replyTarget = null,
+                            )
+                        state.composerDraftExpansionBridge.restoreAfterTerminalFailure(capture)
+                        result
                     }
                 assertEquals("Retry should reuse the recorded admission", listOf(expectedId), recovered?.messageIds)
                 assertNull(marmot.localSendStatus(sender.label, group, retryToken))
+                retryThroughComposer(harness, case.caption)
                 val received = awaitHistory(marmot, receiver, group, expectedId)
                 val receivedIds = received.filter { it.plaintext == case.caption }.map { it.messageIdHex }
                 assertEquals(listOf(expectedId), receivedIds)
@@ -171,6 +192,33 @@ class TaggedEmojiRestartDeviceTest {
                 harness.close()
             }
         }
+    }
+
+    /** Exercises the reopened composer with its normal fresh token and no custom emoji installed locally. */
+    private suspend fun retryThroughComposer(
+        harness: SenderHarness,
+        caption: String,
+    ) = withContext(Dispatchers.Main.immediate) {
+        val controller = harness.controller
+        withTimeout(15_000L) {
+            while (!controller.hasPublishedAuthoritativeTimeline || !controller.canSendMessages) delay(25L)
+        }
+        assertTrue(harness.state.sendConversationText(controller, caption))
+    }
+
+    /** A new selection is its own send intent even when the saved caption still matches. */
+    private suspend fun WhiteNoiseAppState.checkDifferentReplyTarget(
+        account: String,
+        group: String,
+        caption: String,
+        differentTarget: String,
+    ) {
+        val token = UUID.randomUUID().toString()
+        assertNull(recoverOrRecordTaggedComposerDraft(account, group, caption, token, differentTarget))
+        val records = attachmentCollections.operations.value.values
+        val pending = records.single { it.sentCaption?.clientToken == token }
+        assertEquals(differentTarget, pending.sentCaption?.replyTarget)
+        attachmentCollections.discard(pending.id)
     }
 
     /** Waits for the composer to receive the persisted native draft before retrying the send. */
@@ -186,9 +234,10 @@ class TaggedEmojiRestartDeviceTest {
     private fun WhiteNoiseAppState.hideDraftForSend(
         account: String,
         group: String,
-    ) {
+    ): DraftSendClearToken {
         val capture = requireNotNull(captureDraftForSend(account, group))
         assertTrue(composerDraftExpansionBridge.hideForPendingSend(capture))
+        return capture
     }
 
     /** Submits the real tagged-media adapter once, without running the UI's post-admission draft cleanup. */

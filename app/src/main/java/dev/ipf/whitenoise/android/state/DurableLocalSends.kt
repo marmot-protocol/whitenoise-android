@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
-import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
@@ -10,8 +9,6 @@ import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.MediaUploadSubmissionFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 
 /** Runs local text admission off the UI thread, probing existing ownership only for retained tokens. */
@@ -31,29 +28,6 @@ internal suspend fun ConversationController.publishDurableComposerText(
             token,
             probeExistingAdmission,
         )
-    }
-
-/** Adapts local ownership to the existing pending UI without claiming relay delivery. */
-internal fun pendingLocalSend(messageIds: List<String> = emptyList()): SendSummaryFfi =
-    SendSummaryFfi(0u, messageIds, SendAcceptDispositionFfi.ACCEPTED_PENDING, SendMaintenanceDispositionFfi.READY)
-
-/** Whether MDK refused this token permanently, including a send fenced by new membership. */
-internal val LocalSendStatusFfi?.isTerminalLocalSendFailure: Boolean
-    get() = this == LocalSendStatusFfi.Rejected || this == LocalSendStatusFfi.RefusedNewMembers
-
-/** Queries native ownership before a retry; no Android send ledger is introduced. */
-internal fun MarmotInterface.recoveredLocalSend(
-    account: String,
-    group: String,
-    token: String,
-): SendSummaryFfi? =
-    when (val status = localSendStatus(account, group, token)) {
-        is LocalSendStatusFfi.Completed -> status.summary
-        is LocalSendStatusFfi.Queued -> pendingLocalSend(listOf(status.messageIdHex))
-        is LocalSendStatusFfi.EngineOwned -> pendingLocalSend(listOf(status.messageIdHex))
-        LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers ->
-            error("local submission rejected; a new deliberate submission is required")
-        null -> null
     }
 
 /** Captures a status-probe failure without intercepting VM errors or replacing the admission failure. */

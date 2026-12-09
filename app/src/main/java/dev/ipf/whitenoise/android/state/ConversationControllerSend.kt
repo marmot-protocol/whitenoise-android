@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
@@ -324,39 +323,6 @@ private suspend fun ConversationController.publishComposerTextOnce(
     }
 }
 
-/** Recovers an already accepted composer draft before uploading and preserves its receipt until draft cleanup. */
-@Suppress("LongParameterList") // Mirrors the composer send's account, reply, token and cancellation boundary.
-private suspend fun ConversationController.publishTaggedComposerText(
-    account: String,
-    replyTarget: String?,
-    text: String,
-    token: String,
-    retrying: Boolean,
-    artwork: List<LocalEmojiArtwork>,
-    ensureCurrent: suspend () -> Unit,
-    publishLock: EmojiPublishLock,
-): SendSummaryFfi {
-    val groupId = group.groupIdHex
-    val recovered = appState.recoverOrRecordTaggedComposerDraft(account, groupId, text, token)
-    ensureCurrent()
-    if (recovered != null) return publishLock { recovered }
-    return appState
-        .marmotIo(MarmotTraceSection.TEXT_SEND) {
-            sendTextWithCustomEmoji(
-                account,
-                groupId,
-                text,
-                artwork,
-                appState.emojiUploads,
-                token,
-                ensureCurrent = ensureCurrent,
-                publishLock = publishLock,
-                replyTarget = replyTarget,
-                probeExistingAdmission = retrying,
-            )
-        }.also { appState.completeTaggedComposerDraft(token) }
-}
-
 /**
  * Admits one logical text/reply token to native durable ownership. Proven
  * pre-admission connectivity failures reuse the token; interrupted admission
@@ -387,7 +353,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
         ) { attempt ->
             // A cancel wakes the retry wait, so check it before a lookup that may fail again and retry forever.
             requireOptimisticSendNotCancelled(optimisticKey)
-            val emojiArtwork = untilSendCancelled(optimisticKey) { artwork.resolve() }
+            val input = untilSendCancelled(optimisticKey) { composerInput(account, trimmed, replyTarget, artwork) }
             // Serialize only this commit-producing FFI attempt. Releasing the
             // commit lock before retry backoff keeps reactions and other
             // mutations usable; the outer text-order lock keeps later text
@@ -396,7 +362,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
             updatePendingSendStage(clientToken, PerformanceSendStage.WAITING_COMMIT_LOCK, attempt)
             // An emoji send uploads outside the commit lock and locks only its publish, so a cancel
             // taking the same lock never waits for a slow upload.
-            commitLockUnless(emojiArtwork.isNotEmpty() && textPublisher == null, account) {
+            commitLockUnless(input.artwork.isNotEmpty() && textPublisher == null, account) {
                 requireOptimisticSendNotCancelled(optimisticKey)
                 val lockHeldAtMs = trace?.let { traceNowMs() }
                 sendTrace(
@@ -417,14 +383,14 @@ internal suspend fun ConversationController.publishTextWithRetry(
                 )
                 try {
                     val summary =
-                        textPublisher?.invoke(replyTarget, account, group.groupIdHex, trimmed)
+                        input.recovered ?: textPublisher?.invoke(replyTarget, account, group.groupIdHex, trimmed)
                             ?: publishComposerTextOnce(
                                 account,
                                 replyTarget,
                                 trimmed,
                                 clientToken,
                                 retrying || attempt > 1,
-                                emojiArtwork,
+                                input.artwork,
                                 optimisticKey,
                             )
                     recordOptimisticSendAcceptance(optimisticKey, summary)

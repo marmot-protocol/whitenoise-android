@@ -251,11 +251,17 @@ private fun encodeSentCaption(caption: CollectionSentCaption): JSONObject =
         .put("token", caption.clientToken)
         .put("draftCreated", caption.draftCreatedAtMs)
         .put("draftUpdated", caption.draftUpdatedAtMs)
+        .put("replyTarget", caption.replyTarget)
 
 /** Reads a caption record, or null from a record written before captions were journaled. */
 private fun decodeSentCaption(json: JSONObject?): CollectionSentCaption? =
     json?.let {
-        CollectionSentCaption(it.getString("token"), it.getLong("draftCreated"), it.getLong("draftUpdated"))
+        CollectionSentCaption(
+            it.getString("token"),
+            it.getLong("draftCreated"),
+            it.getLong("draftUpdated"),
+            it.optString("replyTarget").takeIf(String::isNotEmpty),
+        )
     }
 
 /** Reads a record written by [encodeCollectionOperation]; a restored operation always starts paused. */

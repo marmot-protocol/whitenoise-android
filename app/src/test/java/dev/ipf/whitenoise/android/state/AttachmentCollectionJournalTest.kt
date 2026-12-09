@@ -60,13 +60,13 @@ class AttachmentCollectionJournalTest {
         assertFalse("captions or names never reach the journal", text.contains("caption\":\""))
     }
 
-    /** A caption's token and draft save times survive the journal, and its text never reaches the record. */
+    /** The caption token, draft save times and reply target survive the journal without storing the text. */
     @Test
     fun sentCaptionRoundTripsWithoutItsText() {
         val journal = journal()
         val base = operation()
         val token = "token-0"
-        val caption = CollectionSentCaption(token, draftCreatedAtMs = 7L, draftUpdatedAtMs = 9L)
+        val caption = CollectionSentCaption(token, draftCreatedAtMs = 7L, draftUpdatedAtMs = 9L, replyTarget = "parent")
         val written = base.withChunkToken(base.chunks[0].id, token, now).copy(sentCaption = caption)
         assertTrue(journal.write(written))
         assertEquals(caption, journal.read("account", "group").single().sentCaption)
