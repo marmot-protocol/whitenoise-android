@@ -16,6 +16,11 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class MentionTranslationDeviceTest {
+    private companion object {
+        // A custom status code, so the runner never mistakes a report for a test result (0 is success).
+        const val REPORT_STATUS = 7
+    }
+
     private val npub = "npub1" + "qyxz8vrw9kefm4h3tc2s0pa6jdgnl5u7e".padEnd(58, 'q').take(58)
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -33,7 +38,7 @@ class MentionTranslationDeviceTest {
     private fun report(
         key: String,
         value: String,
-    ) = InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("mention.$key", value) })
+    ) = InstrumentationRegistry.getInstrumentation().sendStatus(REPORT_STATUS, Bundle().apply { putString("mention.$key", value) })
 
     private fun run(
         text: String,
