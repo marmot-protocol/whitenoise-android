@@ -23,8 +23,8 @@ private const val AHEAD_PER_BEHIND = 2
 // Room left for rows the viewport shows while the window moves.
 private const val RESIDENT_ROW_MARGIN = 8
 
-// Rows past the viewport, in residency order, that may decode MDK's bytes. Each new group picture starts its own
-// sandboxed decoder, so farther rows take only pixels already in memory or on disk.
+// Rows past the viewport, in residency order and counting rows without a picture, that may decode MDK's bytes. Each
+// new group picture starts its own sandboxed decoder, so farther rows take only pixels already in memory or on disk.
 private const val DECODE_ROWS_BEYOND_VIEWPORT = 12
 
 /** The rows in display order and the viewport over them, as the residency worker sees it. */
@@ -137,7 +137,7 @@ private class ResidencyPlan<T>(
     private var keys = emptyArray<String?>()
     private var ordered: ChatRowAvatarWindow<T>? = null
     private var candidates = emptyList<Int>()
-    private var decodeRows = 0
+    private var decodable = emptySet<Int>()
 
     fun update(
         window: ChatRowAvatarWindow<T>,
@@ -153,8 +153,10 @@ private class ResidencyPlan<T>(
             generation++
         }
         if (ordered !== window) {
-            candidates = residentCandidates(window, keys, edgePx)
-            decodeRows = window.last - window.first + 1 + DECODE_ROWS_BEYOND_VIEWPORT
+            val order = residencyOrder(window.first, window.last, window.rows.size, window.forward)
+            candidates = residentCandidates(order, keys, edgePx)
+            // Distance counts every row, so one picture far down a sparse list does not decode on open.
+            decodable = order.take(window.last - window.first + 1 + DECODE_ROWS_BEYOND_VIEWPORT).toHashSet()
             // Refresh recency farthest first, so the tier evicts rows outside this window before rows inside it.
             ChatRowAvatarPixels.touch(candidates.asReversed().mapNotNull { keys[it] })
             ordered = window
@@ -163,13 +165,13 @@ private class ResidencyPlan<T>(
 
     /**
      * Starts the nearest candidates that are not held, failed, waiting for the viewport or already being filled, while
-     * slots are free. Only the first [decodeRows] candidates may decode.
+     * slots are free. Only rows within [DECODE_ROWS_BEYOND_VIEWPORT] rows of the viewport may decode.
      */
     fun startFills(launchFill: (index: Int, key: String, started: FillStart) -> Unit) {
-        for ((position, index) in candidates.withIndex()) {
+        for (index in candidates) {
             if (inFlight.size >= CHAT_ROW_PARALLEL_FILLS) return
             val key = checkNotNull(keys[index])
-            val mayDecode = position < decodeRows
+            val mayDecode = index in decodable
             val waiting = key in failed || key in inFlight || (!mayDecode && key in deferred)
             if (!waiting && !ChatRowAvatarPixels.contains(key, edgePx)) {
                 inFlight += key
@@ -181,7 +183,8 @@ private class ResidencyPlan<T>(
     /**
      * A row is skipped as failed only when its fill found nothing under the current rows, recovery revision and
      * clear epoch; a failure that started before a recovery, a rows change or a clear is retried. A row left waiting
-     * for its decode is retried once it is among the rows that may decode.
+     * for its decode is retried once it is among the rows that may decode; once filled, it is no longer waiting, so if
+     * the tier later evicts it, a far fill reads the display copy its decode wrote.
      */
     fun record(result: FillResult) {
         val start = result.start
@@ -190,7 +193,7 @@ private class ResidencyPlan<T>(
         when (result.outcome) {
             RowFill.MISSING -> failed += start.key
             RowFill.DEFERRED -> deferred += start.key
-            RowFill.FILLED -> Unit
+            RowFill.FILLED -> deferred -= start.key
         }
     }
 }
@@ -202,13 +205,13 @@ private fun ChatListItem.residentAvatarKey(accountRef: String): String? {
 
 /** Rows with a drawable stored picture, nearest to the viewport first, limited to what the tier holds. */
 private fun residentCandidates(
-    window: ChatRowAvatarWindow<*>,
+    order: List<Int>,
     keys: Array<String?>,
     edgePx: Int,
 ): List<Int> {
     val limit = (ChatRowAvatarPixels.capacity(edgePx) - RESIDENT_ROW_MARGIN).coerceAtLeast(1)
     val seen = HashSet<String>()
-    return residencyOrder(window.first, window.last, window.rows.size, window.forward)
+    return order
         .asSequence()
         .filter { index -> keys[index]?.let(seen::add) == true }
         .take(limit)

@@ -14,14 +14,32 @@ import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 
-/** Identifies one rendered derivative of the current account and selected source. */
+/**
+ * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a person's
+ * picture: only its stored bytes can animate it, so its copy is written and read only when its pixels are known to be
+ * still. It is not part of the entry's identity on disk.
+ */
 internal data class DisplayAvatarKey(
     val accountRef: String,
     val groupIdHex: String,
     val target: String,
     val reference: String,
     val revision: ULong,
+    val stillOnly: Boolean = false,
 ) {
+    /** Whether this key may store or show [pixels]: a person's copy only when its pixels are known still. */
+    fun admits(pixels: DisplayAvatarPixels): Boolean = !stillOnly || pixels.animated == false
+
+    /**
+     * [pixels] read from disk, or null, recycling them, when this key may not show them. Another surface may have
+     * written an animated copy of the same picture under the plain key.
+     */
+    fun admit(pixels: DisplayAvatarPixels): DisplayAvatarPixels? =
+        pixels.takeIf(::admits) ?: run {
+            pixels.bitmap.recycle()
+            null
+        }
+
     fun canonical(): ByteArray =
         encodeFields {
             writeInt(DISPLAY_AVATAR_KEY_VERSION)
@@ -112,7 +130,7 @@ internal class PersistentDisplayAvatars(
                 if (!isCurrent(key.accountRef, generation)) return@synchronized null
                 open(entry(key, canonical), ENTRY_MAGIC, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
             } ?: return null
-        val pixels = DisplayAvatarCodec.decode(encoded)
+        val pixels = DisplayAvatarCodec.decode(encoded)?.let { key.admit(it) }
         return if (isCurrent(key.accountRef, generation)) {
             pixels
         } else {
@@ -126,6 +144,7 @@ internal class PersistentDisplayAvatars(
         pixels: DisplayAvatarPixels,
         generation: DisplayAvatarGeneration,
     ) {
+        if (!key.admits(pixels)) return
         val encoded = DisplayAvatarCodec.encode(pixels) ?: return
         val canonical = key.canonical()
         synchronized(lock) {
@@ -210,7 +229,7 @@ internal class PersistentDisplayAvatars(
                         }
                         val bytes = ByteArray(size).also(input::readFully)
                         selected[sha256(canonical).toHex()]?.let { key ->
-                            DisplayAvatarCodec.decode(bytes)?.let { put(key, it) }
+                            DisplayAvatarCodec.decode(bytes)?.let(key::admit)?.let { put(key, it) }
                         }
                     }
                     if (input.read() != -1) throw IOException("Invalid trailing bytes in display avatar pack")

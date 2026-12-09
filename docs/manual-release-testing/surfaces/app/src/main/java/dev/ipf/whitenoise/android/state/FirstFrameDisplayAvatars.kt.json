@@ -26,6 +26,14 @@
         "test_ids": [
           "CHL-017"
         ]
+      },
+      {
+        "surface": "A direct chat keeps a display copy of the other person's picture only while it is still",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/FirstFrameDisplayAvatars.kt",
+        "anchor": "internal fun ChatListItem.displayAvatarKey(",
+        "test_ids": [
+          "CHL-048"
+        ]
       }
     ]
   },
