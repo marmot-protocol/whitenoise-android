@@ -70,6 +70,22 @@ internal class ConversationTailEntrance internal constructor(
         }
     }
 
+    /**
+     * The entrance that has coincided with a send flight. Rows keep moving their layer for the rest of it, so a
+     * flight retiring mid-entrance does not snap their reported positions to the final slots while they still slide.
+     */
+    private var flightTrackedItemId: String? by mutableStateOf(null)
+
+    /** Whether rows must move their layer, and with it their reported positions, for this entrance. */
+    internal val tracksFlight: Boolean
+        get() = flightTrackedItemId.let { it != null && it == enteringItemId }
+
+    /** Records that a send flight is active during the current entrance. */
+    internal fun noteFlight() {
+        val entering = enteringItemId ?: return
+        if (flightTrackedItemId != entering) flightTrackedItemId = entering
+    }
+
     /** Ends a settled entrance outside composition and drops its send claim, so neighbours keep final slots. */
     internal fun release(itemId: String) {
         if (enteringItemId != itemId) return
@@ -217,7 +233,11 @@ internal fun TailEntranceSendClaim(
 ) {
     val claimed = claimedPresentationId()
     val entering = entrance.enteringItemId
-    SideEffect { if (entering == entrance.enteringItemId) entrance.claimPresentation(claimed) }
+    SideEffect {
+        if (entering != entrance.enteringItemId) return@SideEffect
+        entrance.claimPresentation(claimed)
+        if (claimed != null) entrance.noteFlight()
+    }
 }
 
 /** Plain bookkeeping, so holding and releasing an entrance never invalidates the composition that owns it. */
@@ -240,8 +260,9 @@ private val NoClaimedPresentation: () -> String? = { null }
  * Without a send flight the shift is a draw translation over the row's own cached layer, not a layer translation:
  * moving a layer makes Compose recompute the window bounds of every node inside the row on each frame of the motion,
  * which on device was about a quarter of an arrival's main-thread work. Layout, hit testing and reported positions
- * stay in the row's slot, which is where the row lands 180ms later. While a send flight is active the layer moves
- * instead, because the flight lands its copy on the destination's reported window position and must follow the row.
+ * stay in the row's slot, which is where the row lands 180ms later. While a send flight is active, and for the rest of
+ * any entrance it overlapped, the layer moves instead: the flight lands its copy on the destination's reported window
+ * position and must follow the row, and neighbours keep sliding in reported positions after the flight retires.
  */
 internal fun Modifier.conversationTailEntranceMotion(
     entrance: ConversationTailEntrance,
@@ -308,7 +329,7 @@ private class ConversationTailEntranceNode(
         val placeable = measurable.measure(constraints)
         if (entrance.enteringItemId == itemId) entrance.onEnteringRowMeasured(itemId, placeable.height)
         return layout(placeable.width, placeable.height) {
-            if (claimedPresentationId() == null) {
+            if (!tracksFlight()) {
                 placeable.placeRelativeWithLayer(0, 0)
             } else {
                 placeable.placeRelativeWithLayer(0, 0, layerBlock = flightShiftLayer)
@@ -318,7 +339,7 @@ private class ConversationTailEntranceNode(
 
     /** Draws the row at the entrance shift; the state read here redraws, and never relayouts, as the shift eases. */
     override fun ContentDrawScope.draw() {
-        val shift = if (claimedPresentationId() == null) shift() else 0f
+        val shift = if (tracksFlight()) 0f else shift()
         if (shift == 0f) {
             drawContent()
         } else {
@@ -327,6 +348,8 @@ private class ConversationTailEntranceNode(
     }
 
     private fun shift() = tailEntranceDrawShift(entrance, itemId, claimedPresentationId())
+
+    private fun tracksFlight() = claimedPresentationId() != null || entrance.tracksFlight
 
     private fun newFlightShiftLayer(): GraphicsLayerScope.() -> Unit = { translationY = shift() }
 }

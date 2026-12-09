@@ -69,7 +69,6 @@ import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
-import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
@@ -78,8 +77,6 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
-import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
-import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.sendSticker
@@ -566,33 +563,13 @@ internal fun ConversationScreen(
         // A message's Report action can offer the White Noise team only once MDK has confirmed this build reaches it.
         LaunchedEffect(appState.runtimeGeneration) { appState.loadTeamReporting() }
 
-        // Timeline publication can precede route settlement and the first visible
-        // Compose frame. Record visibility only after the transcript can be shown.
-        LaunchedEffect(
-            controller,
-            controller.hasPublishedAuthoritativeTimeline,
-            transcriptReadyToReveal,
-            routeTransitionInProgress,
-            transcriptRoutedAway,
-            renderedTimeline.lastOrNull()?.presentationId,
-            controller.inboundVisibleHostGeneration,
-        ) {
-            if (
-                !conversationWindowCanReportVisible(
-                    timelinePublished = controller.hasPublishedAuthoritativeTimeline,
-                    transcriptReadyToReveal = transcriptReadyToReveal,
-                    routeTransitionInProgress = routeTransitionInProgress,
-                    showingDetails = transcriptRoutedAway,
-                )
-            ) {
-                return@LaunchedEffect
-            }
-            // Compose frame-clock callbacks run before traversal. Waiting twice guarantees the
-            // timeline state observed above has completed one layout/draw pass.
-            repeat(2) { withFrameNanos { } }
-            controller.markWindowVisibleForPresentationTiming()
-            controller.markInboundMessageVisibleForHostPerformance()
-        }
+        ConversationWindowVisibleEffect(
+            controller = controller,
+            transcriptReadyToReveal = transcriptReadyToReveal,
+            routeTransitionInProgress = routeTransitionInProgress,
+            transcriptRoutedAway = transcriptRoutedAway,
+            newestPresentationId = renderedTimeline.lastOrNull()?.presentationId,
+        )
 
         // First-frame completion waits for the initial anchor and a trustworthy
         // transcript presentation. A notification-routed semantic group without an

@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -171,12 +172,20 @@ internal class ConversationTimelineViewport(
             )
     }
 
-    /** Intersects actual paint bounds with the current measured clear interval. */
+    /**
+     * Intersects actual paint bounds with the current measured clear interval. Native scroll publishes new layout
+     * info every frame, but the band only moves when the viewport or its padding does, so readers are woken only
+     * by a real change.
+     */
     val readingBoundsInWindow: Rect?
-        get() =
+        get() = readingBounds.value
+
+    private val readingBounds =
+        derivedStateOf {
             paintBoundsInWindow?.let { bounds ->
                 bounds.copy(bottom = (bounds.top + readingHeightPx()).coerceAtMost(bounds.bottom))
             }
+        }
 
     /** The transcript's edge mask, published by the modifier that paints it over these paint bounds. */
     val edgeFade = TranscriptEdgeFadeGeometry()
@@ -357,16 +366,18 @@ private class TimelineReadingExposureNode(
     /** A reused row starts unplaced and exposed, as a freshly composed one did. */
     override fun onReset() {
         row.placed = false
-        hiddenSemantics?.let(::undelegate)
-        hiddenSemantics = null
+        hiddenSemantics?.hidden = false
     }
 
-    /** Records the row's window span after each placement, which native scroll changes every frame. */
+    /**
+     * Records the row's window span after each placement, which native scroll changes every frame. The band is
+     * already observed, so this reads it without registering the read again for every row on every frame.
+     */
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         row.top = coordinates.positionInWindow().y
         row.bottom = row.top + coordinates.size.height
         row.placed = true
-        refresh()
+        if (isAttached) expose(Snapshot.withoutReadObservation { viewport.readingBoundsInWindow })
     }
 
     /** The band moved, so the row's exposure may have changed without the row moving. */
@@ -376,28 +387,41 @@ private class TimelineReadingExposureNode(
         if (!isAttached) return
         var band: Rect? = null
         observeReads { band = viewport.readingBoundsInWindow }
+        expose(band)
+    }
+
+    /** Undelegating does not refresh semantics, so the hiding node stays once added and only flips its flag. */
+    private fun expose(band: Rect?) {
         val hidden = row.hiddenBy(band)
         val current = hiddenSemantics
-        if (hidden && current == null) {
+        if (current != null) {
+            current.hidden = hidden
+        } else if (hidden) {
             hiddenSemantics = delegate(HiddenRowSemanticsNode())
-        } else if (!hidden && current != null) {
-            undelegate(current)
-            hiddenSemantics = null
         }
     }
 }
 
-/** What `clearAndSetSemantics { hideFromAccessibility() }` adds: the row and its content leave accessibility. */
+/** While [hidden], adds what `clearAndSetSemantics { hideFromAccessibility() }` does: the row leaves accessibility. */
 private class HiddenRowSemanticsNode :
     Modifier.Node(),
     SemanticsModifierNode {
-    override val shouldClearDescendantSemantics: Boolean
-        get() = true
+    var hidden = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (isAttached) invalidateSemantics()
+        }
 
-    /** Delegating to an attached node does not invalidate semantics by itself; removing it does. */
+    override val shouldClearDescendantSemantics: Boolean
+        get() = hidden
+
+    /** Delegating does not invalidate semantics, so the node refreshes them when it joins the row. */
     override fun onAttach() = invalidateSemantics()
 
-    override fun SemanticsPropertyReceiver.applySemantics() = hideFromAccessibility()
+    override fun SemanticsPropertyReceiver.applySemantics() {
+        if (hidden) hideFromAccessibility()
+    }
 }
 
 /** A row's latest vertical span in window coordinates. */

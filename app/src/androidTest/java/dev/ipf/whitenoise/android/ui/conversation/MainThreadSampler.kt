@@ -18,6 +18,7 @@ internal class MainThreadSampler(
     private val chains = HashMap<String, Int>()
     private val recomposed = HashMap<String, Int>()
     private val derivedReaders = HashMap<String, Int>()
+    private val screenLines = HashMap<String, Int>()
     private var samples = 0
 
     @Volatile private var running = true
@@ -61,6 +62,10 @@ internal class MainThreadSampler(
             val reader = (derived + 1 until stack.size).firstOrNull { stack[it].className.startsWith(APP) }
             derivedReaders.bump(reader?.let { stack[it].key() } ?: stack.getOrNull(derived + 1)?.key().orEmpty())
         }
+        // The screen body is one large function; its innermost frame names the call that spent the time.
+        stack
+            .firstOrNull { it.className.endsWith(SCREEN_FILE) && it.methodName == SCREEN_BODY }
+            ?.let { screenLines.bump("${SCREEN_BODY}:${it.lineNumber}") }
         stack
             .filter { it.className.startsWith(APP) }
             .map { "${it.className.removePrefix(APP)}.${it.methodName}" }
@@ -86,6 +91,7 @@ internal class MainThreadSampler(
             "chains=" + chains.top(top),
             "recomposed=" + recomposed.top(top + 15),
             "derived_readers=" + derivedReaders.top(top),
+            "screen_lines=" + screenLines.top(top),
         )
 
     private fun StackTraceElement.key() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
@@ -102,3 +108,5 @@ internal class MainThreadSampler(
 
 private const val CHAIN = 5
 private const val APP = "dev.ipf.whitenoise.android."
+private const val SCREEN_FILE = ".ui.conversation.ConversationScreenKt"
+private const val SCREEN_BODY = "ConversationScreen"

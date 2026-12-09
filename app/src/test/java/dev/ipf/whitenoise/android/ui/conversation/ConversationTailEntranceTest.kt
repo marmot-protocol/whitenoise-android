@@ -469,8 +469,9 @@ class ConversationTailEntranceTest {
 
     /**
      * Where the reader sees the row, even when clipped: its reported position plus any shift applied only at draw
-     * time. During a send flight the shift moves the layer, so the reported position already carries it. The
-     * mid-motion pixel check and screenshot hold the drawing to the same position.
+     * time. During a send flight, and for the rest of an entrance it overlapped, the shift moves the layer, so the
+     * reported position already carries it. The mid-motion pixel check and screenshot hold the drawing to the same
+     * position.
      */
     private fun seenTop(tag: String): Float {
         val reported =
@@ -479,7 +480,8 @@ class ConversationTailEntranceTest {
                 .fetchSemanticsNode()
                 .positionInRoot.y
         val claim = shown.claimedId
-        return if (claim == null) reported + tailEntranceDrawShift(shown.entrance, tag, claim) else reported
+        val layered = claim != null || shown.entrance.tracksFlight
+        return if (layered) reported else reported + tailEntranceDrawShift(shown.entrance, tag, claim)
     }
 
     private val rowHeightPx: Float
