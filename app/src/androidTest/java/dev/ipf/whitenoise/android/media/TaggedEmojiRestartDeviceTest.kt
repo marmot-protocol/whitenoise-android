@@ -102,7 +102,8 @@ class TaggedEmojiRestartDeviceTest {
                 .put("receiver", receiver.label)
         for (case in EmojiSendCase.entries) {
             val group =
-                marmot.createGroup(sender.label, "Emoji restart fixture", listOf(receiver.accountIdHex), null)
+                marmot
+                    .createGroup(sender.label, "Emoji restart fixture", listOf(receiver.accountIdHex), null)
                     .requireCreatedGroupId()
             ControlledAttachmentProbe.awaitReceivedGroup(marmot, receiver.label, group)
             val parent = marmot.sendText(receiver.label, group, "Reply target").messageIds.single()
