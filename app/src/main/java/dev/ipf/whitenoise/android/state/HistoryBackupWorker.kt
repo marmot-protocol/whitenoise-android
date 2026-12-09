@@ -40,8 +40,8 @@ class HistoryBackupWorker(
         val app = applicationContext as? WhiteNoiseApplication ?: return Result.success()
         val settled =
             runCatchingCancellable {
-                withContext(Dispatchers.Main.immediate) {
-                    !hasSignedInAccount(app) || app.appState.runDueHistoryBackups(PASS_BUDGET_MILLIS)
+                app.backgroundAccountWorkerRuntime.visit(skipped = true) {
+                    withContext(Dispatchers.Main.immediate) { app.appState.runDueHistoryBackups(PASS_BUDGET_MILLIS) }
                 }
             }.onFailure { Log.w(TAG, "backup_visit_failed ${it.javaClass.simpleName}") }.getOrDefault(false)
         return if (settled) Result.success() else Result.retry()

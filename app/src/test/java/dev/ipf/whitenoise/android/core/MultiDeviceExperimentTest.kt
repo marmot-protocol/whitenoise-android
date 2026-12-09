@@ -50,16 +50,16 @@ class MultiDeviceExperimentTest {
         assertEquals(listOf("MarmotClient.kt"), callers)
     }
 
-    /** The foreground runtime and the cold worker preflight are the two openers, and both use the client wrapper. */
+    /** The foreground runtime and cold worker preflight share one native client factory. */
     @Test
-    fun theForegroundRuntimeAndTheWorkerPreflightOpenThroughTheClientWrapper() {
+    fun theForegroundRuntimeAndTheWorkerPreflightShareOneClientFactory() {
         val callers =
             mainSources()
                 .filter { it.name != "MarmotClient.kt" && Regex("""\bMarmotClient\(""").containsMatchIn(it.readText()) }
                 .map(File::getName)
                 .sorted()
 
-        assertEquals(listOf("AppState.kt", "DisappearingMessageSweepWorker.kt"), callers)
+        assertEquals(listOf("AppState.kt"), callers)
     }
 
     /** Every Kotlin file compiled into the app's main source set. */
