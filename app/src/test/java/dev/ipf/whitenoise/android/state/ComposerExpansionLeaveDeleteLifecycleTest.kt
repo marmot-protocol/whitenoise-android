@@ -67,7 +67,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             }
         }
 
-    /** Runs Main work queued on the blocking loop, then idles the Robolectric looper for [millis]. */
+    /** Runs due Main loop work, then idles the looper; a 16 ms chat-list publication queued earlier runs first. */
     private suspend fun settleMain(millis: Long = 20L) {
         delay(millis)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
@@ -416,7 +416,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             retainExpansion(fixture.appState, GROUP_ID)
             fixture.withChats { controller ->
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertEquals(2, fixture.calls.delete.get())
                 assertEquals(2, fixture.calls.chatListRow.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
@@ -447,7 +447,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             retainExpansion(fixture.appState, GROUP_ID)
             fixture.withChats { controller ->
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertEquals(1, fixture.calls.delete.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
                 assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
@@ -505,7 +505,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave", "delete"), fixture.calls.order)
-                assertEquals(1, fixture.calls.leave.get())
+                settleMain() // The failed delete restored the hidden row and queued its publication.
                 assertTrue(controller.items.single().removedFromGroup(ACCOUNT_ID))
             }
         }
@@ -559,7 +559,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                 assertEquals(listOf("forget"), fixture.calls.order)
                 assertEquals(0, fixture.calls.leave.get())
                 assertEquals(0, fixture.calls.delete.get())
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertTrue(controller.items.isEmpty())
             }
         }
