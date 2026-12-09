@@ -3,6 +3,7 @@
 
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -227,7 +231,15 @@ private fun SharedGroupChatRow(
     onOpen: (String) -> Unit,
     menu: (@Composable (PersonSharedGroupRow) -> Unit)?,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // The row and its overflow share one surface, so the menu sits inside the row instead of beside it.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(WhiteNoiseListItemDefaults.shapes().shape)
+            .background(MaterialTheme.colorScheme.surface),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         ChatRow(
             item = chat,
             appState = appState,
@@ -235,7 +247,7 @@ private fun SharedGroupChatRow(
             isMuted = chat.engineMuted(),
             onClick = { onOpen(group.id) },
             onOpenProfile = { onOpen(group.id) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).withoutChatRowInset(),
             rowTestTag = "groups_in_common.group.${group.id}",
         )
         menu?.invoke(group)
@@ -291,3 +303,12 @@ private fun LazyListScope.sharedGroupLinks(
         }
     }
 }
+
+/** Cancels [ChatRow]'s own 8 dp side inset, which the enclosing shared surface already provides. */
+private fun Modifier.withoutChatRowInset(): Modifier =
+    layout { measurable, constraints ->
+        val inset = 8.dp.roundToPx()
+        val sides = 2 * inset
+        val placeable = measurable.measure(constraints.copy(constraints.minWidth + sides, constraints.maxWidth + sides))
+        layout(placeable.width - sides, placeable.height) { placeable.place(-inset, 0) }
+    }
