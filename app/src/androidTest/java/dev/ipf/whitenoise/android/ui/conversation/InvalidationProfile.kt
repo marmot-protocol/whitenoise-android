@@ -41,9 +41,11 @@ internal class InvalidationProfile(
                     causedEnters += scope to (pendingCauses.remove(scope) ?: emptyList())
                     if (scope in scopeNames) return
                 }
-                // The innermost app frame is the composable whose restart group just opened.
-                val owner = Thread.currentThread().stackTrace.firstOrNull(::isAppFrame)
-                synchronized(lock) { scopeNames[scope] = owner?.short() ?: "?" }
+                // The innermost app frame is the composable whose restart group just opened. A library composable
+                // recomposing on its own has no app frame, so it is named by its innermost library frame instead.
+                val stack = Thread.currentThread().stackTrace
+                val owner = stack.firstOrNull(::isAppFrame)?.short() ?: stack.firstOrNull(::isLibraryFrame)?.library()
+                synchronized(lock) { scopeNames[scope] = owner ?: "?" }
             }
 
             override fun onReadInScope(
@@ -57,14 +59,15 @@ internal class InvalidationProfile(
                     }
                 if (!unnamed) return
                 // Two app frames, since the innermost is often just the getter of a state-backed property.
+                val stack = Thread.currentThread().stackTrace
                 val reader =
-                    Thread
-                        .currentThread()
-                        .stackTrace
+                    stack
                         .filter(::isAppFrame)
                         .take(2)
                         .joinToString(" < ") { it.short() }
-                synchronized(lock) { stateNames[value] = "read@$reader" }
+                        .ifEmpty { stack.firstOrNull(::isLibraryFrame)?.library().orEmpty() }
+                // A skipped scope re-reads its tracked states from the runtime alone; wait for a read from real code.
+                synchronized(lock) { stateNames[value] = if (reader.isEmpty()) null else "read@$reader" }
             }
 
             override fun onScopeExit(scope: RecomposeScope) = Unit
@@ -138,7 +141,7 @@ internal class InvalidationProfile(
      * The [top] scope and state pairs by invalidation count, the composables that ran most often, and what was
      * pending each time a scope ran. A conditional derived invalidation whose value held never runs its scope.
      */
-    fun summary(top: Int = 40): List<String> =
+    fun summary(top: Int = 80): List<String> =
         synchronized(lock) {
             val rows =
                 counts.entries.sortedByDescending { it.value }.take(top).joinToString(" | ") { (key, count) ->
@@ -169,6 +172,8 @@ internal class InvalidationProfile(
 
     private fun StackTraceElement.short() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
 
+    private fun StackTraceElement.library() = "lib:${className.substringAfterLast('.')}.$methodName:$lineNumber"
+
     private fun Any.kind(): String =
         when (this) {
             is State<*> -> "${javaClass.simpleName}<${runCatching { value?.javaClass?.simpleName }.getOrNull()}>"
@@ -178,6 +183,14 @@ internal class InvalidationProfile(
 
 /** An app frame outside this profiler, which sits on every stack it captures. */
 private fun isAppFrame(frame: StackTraceElement) = frame.className.startsWith(APP) && !frame.className.contains("InvalidationProfile")
+
+/** A frame of library UI code, outside the runtime that drives every recomposition and the platform beneath it. */
+private fun isLibraryFrame(frame: StackTraceElement) =
+    frame.className.startsWith("androidx.") &&
+        !frame.className.startsWith("androidx.compose.runtime.") &&
+        !frame.className.startsWith("androidx.collection.") &&
+        !frame.className.startsWith("androidx.compose.ui.platform.AndroidUi") &&
+        !frame.className.contains("InvalidationProfile")
 
 private val EXPLICIT = Any()
 private const val APP_PACKAGE = "dev.ipf.whitenoise.android."
