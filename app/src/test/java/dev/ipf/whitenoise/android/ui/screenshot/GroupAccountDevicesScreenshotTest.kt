@@ -14,10 +14,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.AccountDevicesBlockFfi
+import dev.ipf.marmotkit.AccountDevicesBlockerFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.group.AccountDeviceBlockerLine
+import dev.ipf.whitenoise.android.ui.group.AccountDevicesWaitingNames
 import dev.ipf.whitenoise.android.ui.group.ChatInfoMemberCard
 import dev.ipf.whitenoise.android.ui.group.ChatInfoRowChevron
 import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
@@ -74,6 +76,26 @@ class GroupAccountDevicesScreenshotTest {
             }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_own_blocker_amoled_rtl.png")
+    }
+
+    /** An admin's status names whom it waits on after MDK's reason, wrapping in large RTL text on light surfaces. */
+    @Test
+    @Config(qualifiers = "en-rUS-ldrtl-w320dp-h600dp-mdpi")
+    fun waitingForLightRtlLargeFont() {
+        val names = mapOf("b1" to "Bob Smith", "c2" to "Carol Jones", "d3" to "Dave", "e4" to "Erin")
+        val waiting = AccountDevicesWaitingNames(true, "aa", { names.getValue(it) }, {})
+        show(dark = false, amoled = false, rtl = true) {
+            SettingsGroup {
+                val readiness =
+                    AccountDevicesReadinessFfi(
+                        AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                        null,
+                        names.keys.map { AccountDevicesBlockerFfi(it, AccountDevicesBlockFfi.NEEDS_UPDATE) },
+                    )
+                groupAccountDevicesRows(readiness, waiting, enabled = true) {}
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_waiting_for_light_rtl.png")
     }
 
     /** A member's name, role and readiness reason stay readable at large text in the roster's row. */
