@@ -17,7 +17,7 @@ date). No real document or person is involved. The fixtures cover what the scrub
 
 Usage: scripts/generate_pdf_metadata_fixtures.py
 Needs Ghostscript (gs), and Python with pikepdf and Pillow. Tool versions change the bytes, so the tests assert the
-private values and structure rather than fixed digests. The script writes Base64 text to the JVM test resources and copies the two rendering fixtures to Android test assets.
+private values and structure rather than fixed digests. The script writes Base64 text to the JVM test resources and copies the rendering and incremental fixtures to Android test assets.
 """
 
 import base64
@@ -165,7 +165,7 @@ def main():
             data = (work / f"{name}.pdf").read_bytes()
             encoded = base64.encodebytes(data)
             (OUT / f"{name}.pdf.b64").write_bytes(encoded)
-            if name in ("ghostscript", "form-photo"):
+            if name in ("ghostscript", "form-photo", "incremental"):
                 (ANDROID_OUT / f"{name}.pdf.b64").write_bytes(encoded)
             print(f"{name}.pdf: {len(data)} bytes")
 
