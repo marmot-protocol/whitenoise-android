@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -26,8 +27,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.state.ChatStorageEntry
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
 import dev.ipf.whitenoise.android.state.StorageUsage
@@ -39,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.common.ExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
+import dev.ipf.whitenoise.android.ui.profile.sharedGroupChat
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -342,6 +346,39 @@ class ManageStorageSemanticsTest {
         list = list.copy(selected = emptySet())
         composeRule.onAllNodesWithText("Remove 1 attachment?").assertCountEquals(0)
         composeRule.onAllNodesWithText("Remove 0 attachments?").assertCountEquals(0)
+    }
+
+    /**
+     * A listed chat draws the chat list row, last message included, with its size; tapping the row, its picture or
+     * its size opens that chat's attachments. A chat no longer listed keeps the neutral row with its count.
+     */
+    @Test fun listedChatUsesChatListRowAndOpensItsAttachments() {
+        val listed = "c".repeat(64)
+        val unlisted = "d".repeat(64)
+        val chat = sharedGroupChat(listed, "Design team", "Final logo files are in the folder")
+        val opened = mutableListOf<String>()
+        val state =
+            ManageStorageUiState(
+                chats = listOf(ChatStorageEntry(listed, 1_120_000_000, 88), ChatStorageEntry(unlisted, 2_000_000, 3)),
+                chatsComplete = true,
+            )
+        val appState = appState()
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalStorageChatItems provides { if (it == listed) chat else null }) {
+                val actions = ManageStorageActions({}, {}, { opened += it }, {})
+                ManageStorageContent(appState, state, onBack = {}, actions = actions)
+            }
+        }
+        composeRule.onNodeWithTag("storage.list").performScrollToNode(hasTestTag("storage.chats"))
+        composeRule.onNodeWithText("Final logo files are in the folder", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText(formatFileSize(context, 1_120_000_000)).assertExists().performClick()
+        val rows = composeRule.onAllNodesWithTag("storage.chat")
+        rows.assertCountEquals(2)
+        rows[0].performClick()
+        assertEquals(listOf(listed, listed), opened)
+        composeRule.onNodeWithText("3 attachments", substring = true).assertExists()
+        rows[1].performClick()
+        assertEquals(listOf(listed, listed, unlisted), opened)
     }
 
     /** A failed page offers Try again, which resumes the list. */

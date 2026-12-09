@@ -2,21 +2,27 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatStorageEntry
@@ -25,12 +31,11 @@ import dev.ipf.whitenoise.android.state.StorageAction
 import dev.ipf.whitenoise.android.state.StorageMigration
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.isPeerSourced
-import dev.ipf.whitenoise.android.ui.common.GroupAvatar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
+import dev.ipf.whitenoise.android.ui.chats.ChatRow
+import dev.ipf.whitenoise.android.ui.chats.ChatRowWithTrailing
+import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-
-private val StorageChatAvatarSize = WhiteNoiseSizes.AvatarCompact
 
 /** The usage panel, a running migration's notice, and a retry row when figures could not be read. */
 internal fun LazyListScope.storageUsageItems(
@@ -220,7 +225,16 @@ internal fun LazyListScope.storageChatItems(
     }
 }
 
-/** One chat: its picture, title, attachment count and size. A chat no longer listed keeps a neutral title. */
+/**
+ * From this body text height, 1.5 times its default 16 sp after the system and in-app text sizes, a listed chat's size
+ * moves under the row so the title keeps its width.
+ */
+private val StackedSizeTextHeight = 24.dp
+
+/**
+ * One chat with its size. A listed chat is the chat list's own row, so its picture, last message, time and unread
+ * count tell similar chats apart; a chat no longer listed keeps a neutral title and its attachment count.
+ */
 @Composable
 private fun StorageChatRow(
     appState: WhiteNoiseAppState,
@@ -229,45 +243,78 @@ private fun StorageChatRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val item = storageChatItem(appState, entry.groupIdHex)
+    val item = LocalStorageChatItems.current(entry.groupIdHex) ?: storageChatItem(appState, entry.groupIdHex)
     val title = storageChatTitle(appState, entry.groupIdHex)
-    val count = entry.attachmentCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    SettingsLink(
-        context = context,
-        title = title,
-        subtitle = pluralStringResource(R.plurals.storage_attachment_count, count, entry.attachmentCount),
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag("storage.chat"),
-        explanation = stringResource(R.string.explanation_privacy_storage_chat),
-        leading =
-            item?.let {
-                {
-                    GroupAvatar(
-                        appState = appState,
-                        group = it.group,
-                        title = title,
-                        seed = it.selectedAvatarSeed ?: it.group.groupIdHex,
-                        size = StorageChatAvatarSize,
-                        durableAvatar = it.selectedAvatarAsset,
-                        durableAvatarIsPersonPicture = it.selectedPresentation?.avatarSource?.isPeerSourced() == true,
-                    )
-                }
-            },
+    val explanation = stringResource(R.string.explanation_privacy_storage_chat)
+    if (item == null) {
+        val count = entry.attachmentCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        SettingsLink(
+            context = context,
+            title = title,
+            subtitle = pluralStringResource(R.plurals.storage_attachment_count, count, entry.attachmentCount),
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag("storage.chat"),
+            explanation = explanation,
+            leading = null,
+            trailing = { StorageChatSize(entry.bytes) },
+        )
+        return
+    }
+    ChatRowWithTrailing(
+        modifier = Modifier.settingsRowBorder(context).explainOnLongPress(Explanation(title, explanation), enabled),
+        shape = context.shapes.shape,
+        containerColor = context.containerColor,
+        stacked = storageTextHeight() >= StackedSizeTextHeight,
         trailing = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-            ) {
-                Text(
-                    storageBytes(entry.bytes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
-            }
+            StorageChatSize(
+                entry.bytes,
+                Modifier
+                    .clickable(enabled = enabled, onClick = onClick)
+                    .minimumInteractiveComponentSize()
+                    .padding(start = WhiteNoiseSpacing.Related, end = WhiteNoiseSpacing.CompactScreenMargin),
+            )
         },
-    )
+    ) { rowModifier ->
+        ChatRow(
+            item = item,
+            appState = appState,
+            titleOverride = LocalStorageChatTitles.current(entry.groupIdHex),
+            isMuted = item.engineMuted(),
+            interactionsEnabled = enabled,
+            onClick = onClick,
+            onOpenProfile = { onClick() },
+            modifier = rowModifier,
+            rowTestTag = "storage.chat",
+        )
+    }
+}
+
+/** The body text height after the system and in-app text sizes. */
+@Composable
+private fun storageTextHeight(): Dp {
+    val size = MaterialTheme.typography.bodyLarge.fontSize
+    return with(LocalDensity.current) { size.toDp() }
+}
+
+/** The chat's attachment size and the chevron that opens its attachments. */
+@Composable
+private fun StorageChatSize(
+    bytes: Long,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        Text(
+            storageBytes(bytes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
+    }
 }
 
 /** The chat-list row for [groupIdHex] in the active account, including archived chats. */
@@ -278,6 +325,9 @@ internal fun storageChatItem(
     val matches: (ChatListItem) -> Boolean = { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
     return appState.chatListItems.firstOrNull(matches) ?: appState.archivedChatListItems.firstOrNull(matches)
 }
+
+/** Fixed chat rows for previews and screenshot tests, which have no chat list, null defers to the chat list. */
+internal val LocalStorageChatItems = staticCompositionLocalOf<(String) -> ChatListItem?> { { null } }
 
 /** Fixed chat titles for previews and screenshot tests, which have no chat list, null defers to the chat list. */
 internal val LocalStorageChatTitles = staticCompositionLocalOf<(String) -> String?> { { null } }

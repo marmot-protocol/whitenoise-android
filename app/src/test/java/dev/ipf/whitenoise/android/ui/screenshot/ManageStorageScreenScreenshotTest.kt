@@ -25,6 +25,8 @@ import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.profile.sharedGroupChat
+import dev.ipf.whitenoise.android.ui.settings.LocalStorageChatItems
 import dev.ipf.whitenoise.android.ui.settings.LocalStorageChatTitles
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageActions
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageContent
@@ -39,10 +41,15 @@ import org.robolectric.annotation.Config
 class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Light theme with figures, Keep media and chats. */
+    /** Light theme with figures, Keep media and chats: two listed chats draw the chat list row, one is unlisted. */
     @Test
     @Config(qualifiers = "w360dp-h1500dp-mdpi")
     fun overviewLight() = overview("manage_storage_light", Populated, darkTheme = false)
+
+    /** AMOLED: the chat rows keep the card's fill and outline. */
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-mdpi")
+    fun overviewAmoled() = overview("manage_storage_amoled", Populated, darkTheme = true, amoled = true)
 
     /** RTL at 200 %: the legend and chat sizes wrap and mirror. */
     @Test
@@ -171,6 +178,7 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalStorageChatTitles provides { ChatTitles[it] },
+                LocalStorageChatItems provides { ListedChats[it] },
             ) {
                 WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) { content() }
             }
@@ -199,6 +207,13 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         val FAMILY = "f2".repeat(32)
         val ANA = "a3".repeat(32)
         val ChatTitles = mapOf(DESIGN to "Design team", FAMILY to "Family", ANA to "Ana")
+
+        /** Chat list rows for the design and family chats; Ana's chat is no longer listed. */
+        val ListedChats =
+            mapOf(
+                DESIGN to sharedGroupChat(DESIGN, "Design team", "Final logo files are in the folder", unread = true),
+                FAMILY to sharedGroupChat(FAMILY, "Family", "See you on Sunday"),
+            )
 
         val Populated =
             ManageStorageUiState(
