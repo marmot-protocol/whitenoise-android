@@ -2186,7 +2186,7 @@
     <string name="group_recovery_automatic_failed">無法復原群組同步。</string>
     <string name="group_recovery_pending_reinvites">正在自動重試部分邀請。</string>
     <string name="group_recovery_failed_reinvites">部分邀請無法復原。請從「群組詳細資料」重新邀請這些成員。</string>
-    <string name="group_recovery_review_invitation_from">檢視 %1$s 的復原提議 · 時期 %2$s</string>
+    <string name="group_recovery_review_invitation_from">來自 %1$s 的復原提議</string>
     <string name="group_recovery_check_failed">無法檢查群組復原狀態，請再試一次。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你傳送的訊息會等到它跟上進度後再送出。</string>
     <string name="group_sync_delayed">此聊天進度落後。新訊息可能會延遲。</string>
@@ -2200,13 +2200,13 @@
     <string name="account_history_may_be_incomplete">此帳戶可能缺少部分訊息。White Noise 無法確認所有訊息都已送達。</string>
     <string name="history_notice_dismiss_failed">無法忽略歷史記錄提示，請再試一次。</string>
     <string name="group_rejoin_title">復原此群組？</string>
-    <string name="group_rejoin_invited_by">邀請者：%1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">這是針對此裝置上已有的群組副本的復原提議，不是一般邀請。接受後會取代此裝置上該群組的加密資料。你現有的訊息記錄會保留在此裝置上。</string>
-    <string name="group_rejoin_trust_warning">只有在你信任此邀請時才重新加入。僅憑群組版本較新並不能證明邀請可信。</string>
-    <string name="group_rejoin_confirm">復原群組</string>
+    <string name="group_rejoin_invited_by">來自 %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">在此裝置上復原此群組。你的訊息會保留。</string>
+    <string name="group_rejoin_trust_warning">僅在你信任對方時接受。</string>
+    <string name="group_rejoin_confirm">復原</string>
     <string name="group_rejoin_decline">拒絕邀請</string>
     <string name="group_rejoin_success">已重新加入群組。</string>
-    <string name="group_rejoin_failed">無法套用此復原提議。你現有的群組副本和訊息記錄保持不變。若該提議仍在清單中，請重試，或請邀請者重新發送。</string>
+    <string name="group_rejoin_failed">無法復原群組。未做任何變更。請重試。</string>
     <string name="usage_diagnostics_title">分享使用情況和遙測資料</string>
     <string name="usage_diagnostics_subtitle">分享此處所有個人檔案的功能使用和效能資料。</string>
     <string name="usage_diagnostics_prompt_title">協助改進 White Noise</string>

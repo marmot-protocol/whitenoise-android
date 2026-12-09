@@ -67,13 +67,12 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("group-recovery-card").captureRoboImage(
             "src/test/snapshots/group_recovery_card_light.png",
         )
-        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick()
+        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
         composeRule
             .onNodeWithText(
-                "Only rejoin if you trust this invitation. " +
-                    "A newer group version alone does not make it trustworthy.",
+                "Only accept if you trust them.",
             ).assertExists()
-        composeRule.onNodeWithText("Invited by Marmot Friend\nnpub1trustedinviter").assertExists()
+        composeRule.onNodeWithText("From Marmot Friend\nnpub1trustedinviter").assertExists()
         composeRule.onRoot().captureRoboImage(
             "src/test/snapshots/group_recovery_confirmation_light.png",
         )
@@ -84,7 +83,7 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupRecoveryCard(
-                    status = statusWith(offer("welcome", 9u)),
+                    status = statusWith(offer("welcome", "welcomer")),
                     busy = false,
                     inviterName = { "Marmot Friend" },
                     inviterIdentity = { "npub1trustedinviter" },
@@ -93,50 +92,48 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
                 )
             }
         }
-        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick()
-        composeRule.onNodeWithText("Recover this group?").assertExists()
+        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
+        composeRule.onNodeWithText("Restore this group?").assertExists()
         composeRule
             .onNodeWithText(
-                "This is a recovery offer for a copy of this group already on this device, not a routine " +
-                    "invitation. Accepting replaces this device’s encryption data for the group. " +
-                    "Your existing message history stays on this device.",
+                "Restores this group on this device. Your messages stay.",
             ).assertExists()
-        composeRule.onNodeWithText("Invited by Marmot Friend\nnpub1trustedinviter").assertExists()
-        composeRule.onNodeWithText("Recover group").assertExists()
+        composeRule.onNodeWithText("From Marmot Friend\nnpub1trustedinviter").assertExists()
+        composeRule.onNodeWithText("Restore").assertExists()
     }
 
     /** An offer the engine retires disappears from the card and from an open review dialog. */
     @Test fun aRetiredOfferLeavesTheCardAndTheOpenDialog() {
-        var status by mutableStateOf(statusWith(offer("old", 9u), offer("valid", 12u)))
+        var status by mutableStateOf(statusWith(offer("old", "ann"), offer("valid", "bob")))
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupRecoveryCard(
                     status = status,
                     busy = false,
-                    inviterName = { "Marmot Friend" },
-                    inviterIdentity = { "npub1trustedinviter" },
+                    inviterName = { it.replaceFirstChar(Char::uppercase) },
+                    inviterIdentity = { "npub1$it" },
                     onConfirm = {},
                     onDecline = {},
                 )
             }
         }
-        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick()
-        composeRule.onNodeWithText("Recover this group?").assertExists()
-        composeRule.runOnIdle { status = statusWith(offer("valid", 12u)) }
-        composeRule.onNodeWithText("Recover this group?").assertDoesNotExist()
-        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").assertDoesNotExist()
-        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 12").assertExists()
+        composeRule.onNodeWithText("Restore offer from Ann").performClick()
+        composeRule.onNodeWithText("Restore this group?").assertExists()
+        composeRule.runOnIdle { status = statusWith(offer("valid", "bob")) }
+        composeRule.onNodeWithText("Restore this group?").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore offer from Ann").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore offer from Bob").assertExists()
         composeRule.runOnIdle { status = statusWith() }
-        composeRule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 12").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore offer from Bob").assertDoesNotExist()
     }
 
     private fun offer(
         welcome: String,
-        epoch: ULong,
+        welcomer: String,
     ) = GroupRejoinInvitationFfi(
         welcomeIdHex = welcome,
-        welcomerAccountIdHex = "welcomer",
-        epoch = epoch,
+        welcomerAccountIdHex = welcomer,
+        epoch = 9u,
         localStateToken = "token-$welcome",
     )
 

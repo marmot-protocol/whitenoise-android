@@ -2254,7 +2254,7 @@
     <string name="group_recovery_automatic_failed">Die Gruppensynchronisierung konnte nicht wiederhergestellt werden.</string>
     <string name="group_recovery_pending_reinvites">Einige Einladungen werden automatisch erneut versucht.</string>
     <string name="group_recovery_failed_reinvites">Einige Einladungen konnten nicht wiederhergestellt werden. Lade diese Personen in den Gruppendetails erneut ein.</string>
-    <string name="group_recovery_review_invitation_from">Wiederherstellungsangebot von %1$s prüfen · Epoche %2$s</string>
+    <string name="group_recovery_review_invitation_from">Wiederherstellungsangebot von %1$s</string>
     <string name="group_recovery_check_failed">Die Gruppenwiederherstellung konnte nicht geprüft werden. Versuche es erneut.</string>
     <string name="group_convergence_parked">Dieser Chat wird nicht mehr synchronisiert. Nachrichten, die du sendest, warten, bis er aufgeholt hat.</string>
     <string name="group_sync_delayed">Dieser Chat hängt hinterher. Neue Nachrichten kommen möglicherweise verzögert an.</string>
@@ -2268,13 +2268,13 @@
     <string name="account_history_may_be_incomplete">Möglicherweise fehlen in diesem Konto einige Nachrichten. White Noise konnte nicht bestätigen, dass alle Nachrichten angekommen sind.</string>
     <string name="history_notice_dismiss_failed">Der Hinweis zum Nachrichtenverlauf konnte nicht geschlossen werden. Versuche es erneut.</string>
     <string name="group_rejoin_title">Gruppe wiederherstellen?</string>
-    <string name="group_rejoin_invited_by">Eingeladen von %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Dies ist ein Wiederherstellungsangebot für eine Kopie dieser Gruppe, die bereits auf diesem Gerät ist, keine normale Einladung. Beim Annehmen werden die Verschlüsselungsdaten dieses Geräts für die Gruppe ersetzt. Dein bisheriger Nachrichtenverlauf bleibt auf diesem Gerät.</string>
-    <string name="group_rejoin_trust_warning">Tritt nur erneut bei, wenn du dieser Einladung vertraust. Eine neuere Gruppenversion allein macht sie nicht vertrauenswürdig.</string>
-    <string name="group_rejoin_confirm">Gruppe wiederherstellen</string>
+    <string name="group_rejoin_invited_by">Von %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Stellt diese Gruppe auf diesem Gerät wieder her. Deine Nachrichten bleiben erhalten.</string>
+    <string name="group_rejoin_trust_warning">Nimm nur an, wenn du der Person vertraust.</string>
+    <string name="group_rejoin_confirm">Wiederherstellen</string>
     <string name="group_rejoin_decline">Einladung ablehnen</string>
     <string name="group_rejoin_success">Gruppe erneut beigetreten.</string>
-    <string name="group_rejoin_failed">Dieses Wiederherstellungsangebot konnte nicht angewendet werden. Deine vorhandene Gruppenkopie und der Verlauf blieben unverändert. Ist das Angebot noch aufgeführt, versuche es erneut oder bitte die einladende Person um ein neues.</string>
+    <string name="group_rejoin_failed">Die Gruppe konnte nicht wiederhergestellt werden. Es wurde nichts geändert. Versuche es erneut.</string>
     <string name="usage_diagnostics_title">Nutzungs- und Telemetriedaten teilen</string>
     <string name="usage_diagnostics_subtitle">Teilt Funktionsnutzung und Leistung für alle Profile hier.</string>
     <string name="usage_diagnostics_prompt_title">Hilf, White Noise zu verbessern</string>

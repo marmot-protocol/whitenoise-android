@@ -203,11 +203,11 @@ class TerminalPopupMotionTest {
         rule.onNodeWithText("Destination ready").assertExists()
     }
 
-    @Test fun rejoinConfirmWaitsForExit() = rejoin("Recover group", "rejoin-confirm")
+    @Test fun rejoinConfirmWaitsForExit() = rejoin("Restore", "rejoin-confirm")
 
     @Test fun rejoinDeclineWaitsForExit() = rejoin("Decline invitation", "rejoin-decline")
 
-    @Test fun rejoinBusyDuringExitCancelsDecision() = rejoin("Recover group", "rejoin-busy", true)
+    @Test fun rejoinBusyDuringExitCancelsDecision() = rejoin("Restore", "rejoin-busy", true)
 
     private fun rejoin(
         label: String,
@@ -229,7 +229,7 @@ class TerminalPopupMotionTest {
         }
         exercise(
             name,
-            { rule.onNodeWithText("Review recovery offer from Marmot Friend · epoch 9").performClick() },
+            { rule.onNodeWithText("Restore offer from Marmot Friend").performClick() },
             { rule.onNodeWithText(label).performClick() },
             if (cancelForBusy) {
                 { busy.value = true }

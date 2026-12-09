@@ -160,7 +160,6 @@ internal fun GroupRecoveryCard(
                     stringResource(
                         R.string.group_recovery_review_invitation_from,
                         inviterName(invitation.welcomerAccountIdHex),
-                        invitation.epoch.toString(),
                     ),
                 )
             }
@@ -306,7 +305,11 @@ private fun GroupRejoinInvitationDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EmojiLabel(stringResource(R.string.group_rejoin_invited_by, inviterName, inviterIdentity))
                     Text(stringResource(R.string.group_rejoin_replaces_state))
-                    Text(stringResource(R.string.group_rejoin_trust_warning))
+                    Text(
+                        stringResource(R.string.group_rejoin_trust_warning),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
