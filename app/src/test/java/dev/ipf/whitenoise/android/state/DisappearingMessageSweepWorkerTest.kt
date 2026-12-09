@@ -31,7 +31,6 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 private typealias SweepOverride = PerformDisappearingMessageSweep
-private typealias AccountInventory = () -> List<AccountSummaryFfi>
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
@@ -280,7 +279,7 @@ class DisappearingMessageSweepWorkerTest {
     /** Injects account and sweep seams while preserving the worker's real WorkManager entry point. */
     private fun buildWorkerWithSweepOverride(
         sweepOverride: SweepOverride,
-        inventory: AccountInventory = { listOf(account()) },
+        inventory: () -> List<AccountSummaryFfi> = { listOf(account()) },
     ): DisappearingMessageSweepWorker =
         TestListenableWorkerBuilder
             .from<DisappearingMessageSweepWorker>(appContext, DisappearingMessageSweepWorker::class.java)
@@ -290,7 +289,7 @@ class DisappearingMessageSweepWorkerTest {
     /** Restricts test overrides to this worker so other WorkManager workers keep their factory. */
     private fun sweepWorkerFactory(
         sweepOverride: SweepOverride,
-        inventory: AccountInventory,
+        inventory: () -> List<AccountSummaryFfi>,
     ): WorkerFactory =
         object : WorkerFactory() {
             /** Builds only the requested sweep worker with its injected preflight and sweep seams. */
