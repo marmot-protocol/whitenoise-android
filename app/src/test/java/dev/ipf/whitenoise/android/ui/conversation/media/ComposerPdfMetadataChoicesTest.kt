@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.net.Uri
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataField
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
@@ -139,6 +141,30 @@ class ComposerPdfMetadataChoicesTest {
 
         assertEquals(1, cancelled)
         assertNull(choices.decision)
+    }
+
+    /** A dialog opened for picker bytes cannot authorize a native body that arrived at the same URI. */
+    @Test
+    fun chooserConsentDoesNotFollowTheUriToADifferentDraftBody() {
+        val attachment =
+            MessageDraftAttachmentFfi(
+                id = "new",
+                fileName = "signed.pdf",
+                mediaType = "application/pdf",
+                plaintext = ByteArray(0),
+                dim = null,
+                thumbhash = null,
+                durationSeconds = null,
+                waveformSamples = emptyList(),
+            )
+        val prepared = DraftPreparedPhoto(attachment, "new-digest", storedBytes = 4096L)
+        var consent = emptySet<Uri>()
+        choices.confirmThen(listOf(signed), { error("cancelled") }) { consent = it }
+        choices.confirm()
+
+        assertEquals(setOf(signed), consent)
+        assertTrue(choices.consentMatchesPreparedDocuments(consent, emptyMap()))
+        assertFalse(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to prepared)))
     }
 
     @Test

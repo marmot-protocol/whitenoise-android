@@ -216,8 +216,10 @@ internal class ConversationStagedAttachments(
         onCaptionSettled: () -> Unit = {},
     ) {
         val documents = pendingDocumentUris
-        owner.mediaSender.pdfChoices.confirmThen(documents, { onResult(false) }) { consent ->
-            if (pendingDocumentUris != documents) {
+        val choices = owner.mediaSender.pdfChoices
+        choices.confirmThen(documents, { onResult(false) }) { consent ->
+            val consentIsCurrent = choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
+            if (pendingDocumentUris != documents || !consentIsCurrent) {
                 onResult(false)
             } else {
                 sendWithCaption(caption, onResult, onCaptionSettled, consent)

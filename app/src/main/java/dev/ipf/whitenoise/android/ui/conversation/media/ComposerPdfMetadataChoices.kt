@@ -6,13 +6,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
+import java.io.File
+
+/** Lends a private copy of a selected native PDF for one inspection or thumbnail operation. */
+internal fun interface StoredComposerPdf {
+    suspend fun withFile(document: DraftPreparedPhoto, use: suspend (File) -> Unit)
+}
 
 /** What the composer learned about one staged PDF: its [name] and what its prepared bytes say about metadata. */
 internal data class ComposerPdfState(
     val name: String,
     val metadata: PdfMetadataResult,
+    val preparedDocument: DraftPreparedPhoto? = null,
 )
 
 /** A send waiting for the person to choose whether PDFs that keep their metadata go as they are. */
@@ -38,7 +46,9 @@ private class ComposerPdfPendingSend(
  * toggle remains on the shelf. A confirmation for an uncleanable PDF is handed directly to one send.
  */
 @Stable
-internal class ComposerPdfMetadataChoices {
+internal class ComposerPdfMetadataChoices(
+    internal val storedPdf: StoredComposerPdf = StoredComposerPdf { _, _ -> },
+) {
     private val states = mutableStateMapOf<Uri, ComposerPdfState>()
     private val reading = mutableStateMapOf<Uri, Unit>()
     private var keepMetadata by mutableStateOf(emptySet<Uri>())
@@ -80,6 +90,12 @@ internal class ComposerPdfMetadataChoices {
     }
 
     fun keepsOriginal(uri: Uri): Boolean = uri in keepMetadata
+
+    /** Rejects a Keep or Send as is decision if the shelf now holds a different prepared attachment at the URI. */
+    fun consentMatchesPreparedDocuments(
+        consent: Set<Uri>,
+        prepared: Map<Uri, DraftPreparedPhoto>,
+    ): Boolean = consent.all { uri -> states[uri]?.let { it.preparedDocument === prepared[uri] } == true }
 
     fun toggleKeepMetadata(uri: Uri) {
         if (states[uri]?.metadata !is PdfMetadataResult.Removable || uri in reading) return

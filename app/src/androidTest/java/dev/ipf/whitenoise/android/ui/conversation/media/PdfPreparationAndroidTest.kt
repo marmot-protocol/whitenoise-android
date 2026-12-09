@@ -9,16 +9,35 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.Marmot
+import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotOptions
+import dev.ipf.marmotkit.RelayPolicyFfi
+import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.ui.conversation.ContextDraftPresentation
 import dev.ipf.whitenoise.android.ui.conversation.ConversationAttachmentReader
+import dev.ipf.whitenoise.android.ui.conversation.DraftAttachmentTarget
+import dev.ipf.whitenoise.android.ui.conversation.DraftRestoreAttempt
+import dev.ipf.whitenoise.android.ui.conversation.stageGenericAttachment
+import dev.ipf.whitenoise.android.ui.conversation.stagedDocumentAttachmentId
+import dev.ipf.whitenoise.android.ui.conversation.withStoredComposerPdf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.file.Files
 import java.util.Base64
 
 private data class PdfFixture(
@@ -38,6 +58,133 @@ private data class PdfFixture(
 @RunWith(AndroidJUnit4::class)
 @PullRequestDeviceSmoke
 class PdfPreparationAndroidTest {
+    /** A file-backed PDF with metadata survives a reopened native draft after its source has been deleted. */
+    @Test
+    fun fileBackedPdfRestoresFromNativeStorageWithoutItsSource() =
+        runBlocking {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            MarmotAndroid.initialize(context)
+            val root = Files.createTempDirectory(context.cacheDir.toPath(), "pdf-draft-").toFile()
+            val shares = PrivateShareFiles(context)
+            val fixture = stageFixture(shares, instrumentation.context.assets, "incremental")
+            try {
+                LoopbackNostrRelay().use { relay ->
+                    withTimeout(25_000) {
+                        val target =
+                            withPdfDraftNative(root, relay.url) { native ->
+                                stageNativePdfDraft(context, native, relay.url, fixture)
+                            }
+                        assertTrue(shares.delete(fixture.uri))
+                        withPdfDraftNative(root, relay.url) { native ->
+                            verifyRestoredPdfDraft(context, native, target, fixture.original)
+                        }
+                    }
+                }
+            } finally {
+                shares.delete(fixture.uri)
+                root.deleteRecursively()
+            }
+        }
+
+    /** Stages the existing fixture through the Files preparation and native draft write used by the composer. */
+    private suspend fun stageNativePdfDraft(
+        context: Context,
+        native: Marmot,
+        relay: String,
+        fixture: PdfFixture,
+    ): DraftAttachmentTarget {
+        val account = native.createIdentity(listOf(relay), listOf(relay)).label
+        val group = native.createGroup(account, "PDF draft fixture", emptyList(), null).requireCreatedGroupId()
+        val id = stagedDocumentAttachmentId(account, group, fixture.uri.toString())
+        val target = DraftAttachmentTarget(account, group, id)
+        val state = withContext(Dispatchers.Main.immediate) { preparationState(context) }
+        try {
+            val pending =
+                ConversationAttachmentReader(state, context)
+                    .readPickedDocuments(
+                        listOf(fixture.uri),
+                        bytesBudget = 1L,
+                        allowFileBacked = true,
+                        keepPdfMetadata = setOf(fixture.uri),
+                    ).attachments
+                    .single()
+            val source = checkNotNull(pending.sourceFile)
+            val drafts = pdfDraftRepository(context, native)
+            val prepared = checkNotNull(stageGenericAttachment(drafts, target, pending))
+            assertFalse("the temporary staging copy must be released", source.file.exists())
+            assertEquals(fixture.original.size.toLong(), prepared.storedBytes)
+
+            val replacement = ByteArray(fixture.original.size)
+            fixture.source.writeBytes(replacement)
+            val pickerBytes = checkNotNull(context.contentResolver.openInputStream(fixture.uri)).use { it.readBytes() }
+            assertArrayEquals(replacement, pickerBytes)
+
+            val snapshots = StoredComposerPdf { document, use ->
+                native.withStoredComposerPdf(context.cacheDir, account, group, document, use)
+            }
+            val metadata = inspectComposerPdf(context, fixture.uri, "incremental.pdf", prepared, snapshots)
+            assertTrue(metadata is PdfMetadataResult.Removable)
+        } finally {
+            state.mutationsScope.cancel()
+        }
+        return target
+    }
+
+    /** Restores through the production cache and provider, then compares the restored bytes to the original. */
+    private suspend fun verifyRestoredPdfDraft(
+        context: Context,
+        native: Marmot,
+        target: DraftAttachmentTarget,
+        original: ByteArray,
+    ) {
+        val drafts = pdfDraftRepository(context, native)
+        val read = drafts.files.revisioned(target.accountRef, target.groupIdHex).getOrThrow()
+        val presentation = ContextDraftPresentation(context)
+        val attempt = DraftRestoreAttempt(presentation, drafts, target.accountRef, read)
+        try {
+            val restored = attempt.materializeAll(read.draft?.mediaAttachments.orEmpty(), emptyList())
+            val (attachment, uri) = restored.added.single()
+            assertEquals(target.attachmentId, attachment.id)
+            val bytes = checkNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
+            assertArrayEquals(original, bytes)
+        } finally {
+            attempt.releaseUnadopted()
+        }
+    }
+
+    /** Opens the isolated draft account database and closes it before another client reopens it. */
+    private suspend fun <T> withPdfDraftNative(
+        root: File,
+        relay: String,
+        use: suspend (Marmot) -> T,
+    ): T {
+        val native =
+            Marmot.newWithConfiguration(
+                root.absolutePath,
+                listOf(relay),
+                MarmotOptions(
+                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+                    deployment = marmotDeploymentWhiteNoise(),
+                ),
+            )
+        try {
+            native.start()
+            return use(native)
+        } finally {
+            withContext(NonCancellable) { native.shutdownAndClose() }
+        }
+    }
+
+    /** A new Android draft repository backed by the isolated test client. */
+    private fun pdfDraftRepository(
+        context: Context,
+        native: Marmot,
+    ): MessageDraftRepository {
+        val gateway = MarmotMessageDraftGateway { native }
+        return MessageDraftRepository(gateway, EditorSessionStore.create(context))
+    }
+
     /** Cleaned and retained originals both remain usable; a small budget also exercises private file staging. */
     @Test
     fun realDocumentsPreservePageRenderingAndOriginalBytesAcrossPreparationPaths() =
