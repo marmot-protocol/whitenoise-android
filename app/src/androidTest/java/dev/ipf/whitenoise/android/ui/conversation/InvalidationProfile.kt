@@ -26,7 +26,9 @@ internal class InvalidationProfile(
     private val counts = HashMap<Pair<Any, Any>, Int>()
     private val stateNames = IdentityHashMap<Any, String>()
     private val scopeNames = IdentityHashMap<Any, String>()
-    private val pendingScopes = IdentityHashMap<Any, Boolean>()
+    private val pendingCauses = IdentityHashMap<Any, MutableList<Any>>()
+    private val enters = IdentityHashMap<Any, Int>()
+    private val causedEnters = ArrayList<Pair<Any, List<Any>>>()
     private val handles = ArrayList<CompositionObserverHandle>()
 
     private val observer =
@@ -35,7 +37,9 @@ internal class InvalidationProfile(
 
             override fun onScopeEnter(scope: RecomposeScope) {
                 synchronized(lock) {
-                    if (pendingScopes.remove(scope) == null) return
+                    enters[scope] = (enters[scope] ?: 0) + 1
+                    causedEnters += scope to (pendingCauses.remove(scope) ?: emptyList())
+                    if (scope in scopeNames) return
                 }
                 // The innermost app frame is the composable whose restart group just opened.
                 val owner = Thread.currentThread().stackTrace.firstOrNull(::isAppFrame)
@@ -73,7 +77,7 @@ internal class InvalidationProfile(
             ) {
                 val state = value ?: EXPLICIT
                 synchronized(lock) {
-                    if (scope !in scopeNames) pendingScopes[scope] = true
+                    pendingCauses.getOrPut(scope, ::ArrayList) += state
                     if (state !in stateNames) stateNames[state] = null
                     val key = scope to state
                     counts[key] = (counts[key] ?: 0) + 1
@@ -130,15 +134,38 @@ internal class InvalidationProfile(
         synchronized(lock) { handles.forEach { it.dispose() } }
     }
 
-    /** The [top] scope and state pairs by invalidation count. */
+    /**
+     * The [top] scope and state pairs by invalidation count, the composables that ran most often, and what was
+     * pending each time a scope ran. A conditional derived invalidation whose value held never runs its scope.
+     */
     fun summary(top: Int = 40): List<String> =
         synchronized(lock) {
             val rows =
                 counts.entries.sortedByDescending { it.value }.take(top).joinToString(" | ") { (key, count) ->
                     "$count ${scopeNames[key.first] ?: "?"} <= ${stateNames[key.second] ?: "?"} ${key.second.kind()}"
                 }
-            listOf("invalidations=${counts.values.sum()}", "pairs=$rows")
+            val entered =
+                enters.entries
+                    .groupingBy { scopeNames[it.key] ?: "?" }
+                    .fold(0) { total, entry -> total + entry.value }
+            val causes =
+                causedEnters
+                    .groupingBy { (scope, states) ->
+                        val pending = states.map { "${stateNames[it] ?: "?"} ${it.kind()}" }.distinct().sorted()
+                        "${scopeNames[scope] ?: "?"} <= ${pending.ifEmpty { listOf("first or parent") }}"
+                    }.eachCount()
+            listOf(
+                "invalidations=${counts.values.sum()}",
+                "pairs=$rows",
+                "entered=" + entered.top(top),
+                "causes=" + causes.top(top),
+            )
         }
+
+    private fun Map<String, Int>.top(top: Int): String {
+        val sorted = entries.sortedByDescending { it.value }
+        return sorted.take(top).joinToString(" | ") { "${it.value} ${it.key}" }
+    }
 
     private fun StackTraceElement.short() = "${className.removePrefix(APP)}.$methodName:$lineNumber"
 
