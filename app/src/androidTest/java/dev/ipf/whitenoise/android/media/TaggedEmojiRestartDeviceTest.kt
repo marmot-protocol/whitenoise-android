@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.recoverOrRecordTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.recoverTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.state.sendTextWithCustomEmoji
+import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -111,7 +112,7 @@ class TaggedEmojiRestartDeviceTest {
                 val token = UUID.randomUUID().toString()
                 withContext(Dispatchers.Main.immediate) {
                     val state = harness.state
-                    state.setDraft(sender.label, group, TextFieldValue(case.caption))
+                    state.setDraft(sender.label, group, TextFieldValue(case.draft))
                     state.composerDraftExpansionBridge.flushText(sender.label, group)
                     state.hideDraftForSend(sender.label, group)
                     val replyTarget = parent.takeIf { case == EmojiSendCase.REPLY }
@@ -158,7 +159,8 @@ class TaggedEmojiRestartDeviceTest {
                     withContext(Dispatchers.Main.immediate) {
                         val state = harness.state
                         state.loadDraft(sender.label, group)
-                        state.awaitDraft(sender.label, group, case.caption)
+                        state.awaitDraft(sender.label, group, case.draft)
+                        state.restoreCollectionOperations(sender.label, group, readable = { false })
                         val capture = state.hideDraftForSend(sender.label, group)
                         if (case == EmojiSendCase.REPLY) {
                             state.checkDifferentReplyTarget(sender.label, group, case.caption, expectedId)
@@ -179,7 +181,8 @@ class TaggedEmojiRestartDeviceTest {
                     }
                 assertEquals("Retry should reuse the recorded admission", listOf(expectedId), recovered?.messageIds)
                 assertNull(marmot.localSendStatus(sender.label, group, retryToken))
-                retryThroughComposer(harness, case.caption)
+                val freshToken = retryThroughComposer(harness, case.caption)
+                assertNull(marmot.localSendStatus(sender.label, group, freshToken))
                 val received = awaitHistory(marmot, receiver, group, expectedId)
                 val receivedIds = received.filter { it.plaintext == case.caption }.map { it.messageIdHex }
                 assertEquals(listOf(expectedId), receivedIds)
@@ -198,13 +201,20 @@ class TaggedEmojiRestartDeviceTest {
     private suspend fun retryThroughComposer(
         harness: SenderHarness,
         caption: String,
-    ) = withContext(Dispatchers.Main.immediate) {
-        val controller = harness.controller
-        withTimeout(15_000L) {
-            while (!controller.hasPublishedAuthoritativeTimeline || !controller.canSendMessages) delay(25L)
+    ): String =
+        withContext(Dispatchers.Main.immediate) {
+            val controller = harness.controller
+            controller.retryMembers()
+            controller.start()
+            withTimeout(15_000L) {
+                while (!controller.hasPublishedAuthoritativeTimeline || !controller.canSendMessages) delay(25L)
+            }
+            var key: String? = null
+            assertTrue(harness.state.sendConversationText(controller, caption, onPresentationAccepted = { key = it }))
+            val optimisticKey = requireNotNull(key)
+            check(optimisticKey.startsWith("msg:"))
+            optimisticKey.removePrefix("msg:")
         }
-        assertTrue(harness.state.sendConversationText(controller, caption))
-    }
 
     /** A new selection is its own send intent even when the saved caption still matches. */
     private suspend fun WhiteNoiseAppState.checkDifferentReplyTarget(
@@ -278,10 +288,11 @@ class TaggedEmojiRestartDeviceTest {
         }
 
     private enum class EmojiSendCase(
+        val draft: String,
         val caption: String,
     ) {
-        MESSAGE("A message :fixture:"),
-        REPLY("A reply :fixture:"),
+        MESSAGE("Original message :fixture:", "A message :fixture:"),
+        REPLY("A reply :fixture:", "A reply :fixture:"),
     }
 
     private companion object {

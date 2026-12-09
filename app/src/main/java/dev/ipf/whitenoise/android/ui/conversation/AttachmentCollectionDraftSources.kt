@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.captureDraftSource
 import dev.ipf.whitenoise.android.state.consumeCollectionDraftFiles
+import dev.ipf.whitenoise.android.state.deferRestoredTaggedCaptionCleanup
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
@@ -35,7 +36,8 @@ import java.io.IOException
  */
 internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId: String) {
     val registry = attachmentCollections
-    if (registry.operations.value[operationId]?.needsStoredDraftCleanup != true) return
+    val operation = registry.operations.value[operationId]
+    if (operation == null || !operation.needsStoredDraftCleanup || deferRestoredTaggedCaptionCleanup(operation)) return
     val recorded = registry.updateDurably(operationId) { it } ?: return
     val accepted = recorded.pendingDraftFiles
     val caption = recorded.pendingSentCaption

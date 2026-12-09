@@ -252,6 +252,7 @@ private fun encodeSentCaption(caption: CollectionSentCaption): JSONObject =
         .put("draftCreated", caption.draftCreatedAtMs)
         .put("draftUpdated", caption.draftUpdatedAtMs)
         .put("replyTarget", caption.replyTarget)
+        .put("taggedContentDigest", caption.taggedContentDigest)
 
 /** Reads a caption record, or null from a record written before captions were journaled. */
 private fun decodeSentCaption(json: JSONObject?): CollectionSentCaption? =
@@ -261,6 +262,7 @@ private fun decodeSentCaption(json: JSONObject?): CollectionSentCaption? =
             it.getLong("draftCreated"),
             it.getLong("draftUpdated"),
             it.optString("replyTarget").takeIf(String::isNotEmpty),
+            it.optString("taggedContentDigest").takeIf(String::isNotEmpty),
         )
     }
 

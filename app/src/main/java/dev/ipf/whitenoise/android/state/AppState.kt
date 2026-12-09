@@ -1917,20 +1917,15 @@ class WhiteNoiseAppState private constructor(
         accountRef ?: return
         mutationsScope.launch {
             notificationReplyDraftHandoff.retryPending(accountRef, groupIdHex)
-            val generation = draftWriter.generation(accountRef, groupIdHex)
-            draftWriter
-                .loadIfCurrent(accountRef, groupIdHex, generation)
-                ?.onSuccess { draft ->
+            withStoredDraftAdmission(accountRef, groupIdHex) {
+                val generation = draftWriter.generation(accountRef, groupIdHex)
+                draftWriter.loadIfCurrent(accountRef, groupIdHex, generation)?.onSuccess { draft ->
                     draftWriter.runHydrationIfCurrent(accountRef, groupIdHex, generation) {
-                        draftStore.replaceFromAuthoritative(
-                            accountRef,
-                            groupIdHex,
-                            draft?.content,
-                            draft?.updatedAtMs,
-                        )
+                        draftStore.replaceFromAuthoritative(accountRef, groupIdHex, draft?.content, draft?.updatedAtMs)
                         draftHydrationRevision += 1
                     }
                 }?.onFailure { appStateDebug(it) { "draft load failed group=${groupIdHex.take(8)}" } }
+            }
         }
     }
 

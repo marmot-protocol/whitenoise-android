@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.core.Nip30Emoji
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.ui.conversation.finishCollectionDraftCleanup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,16 +25,19 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
     replyTarget: String?,
 ): SendSummaryFfi? {
     val bridge = composerDraftExpansionBridge
-    val generation = bridge.sentPresentation.pendingGenerationFor(account, group, text) ?: return null
+    val pending = bridge.sentPresentation.pendingCaptionFor(account, group) ?: return null
+    val source = pending.text.trim()
     bridge.flushText(account, group)
     return withStoredDraftAdmission(account, group) {
         val saved = marmotIo { selectedMessageDraft(account, group).draft }
-        val current = messageDraftRepository.coordinated.isTextCurrent(account, group, generation)
+        val current = messageDraftRepository.coordinated.isTextCurrent(account, group, pending.generation)
         if (!current) return@withStoredDraftAdmission null
         // Recovery may have cleared the selected save after the editor captured it for this tap.
-        val matchingSave = checkNotNull(saved?.takeIf { it.content.trim() == text }) { "Tagged composer save changed" }
-        recoverTaggedDraftSave(account, group, matchingSave, replyTarget) ?: run {
-            if (token != null) recordTaggedDraftSave(account, group, matchingSave, token, replyTarget)
+        val matchingSave =
+            checkNotNull(saved?.takeIf { it.content.trim() == source }) { "Tagged composer save changed" }
+        val transformed = text.takeUnless { it == source }
+        recoverTaggedDraftSave(account, group, matchingSave, replyTarget, transformed) ?: run {
+            if (token != null) recordTaggedDraftSave(account, group, matchingSave, token, replyTarget, text)
             null
         }
     }
@@ -44,7 +49,8 @@ internal suspend fun ConversationController.recoverTaggedComposerDraft(
     text: String,
     replyTarget: String?,
 ): SendSummaryFfi? {
-    if (textPublisher != null || customEmojiSender != null || Nip30Emoji.shortcodesIn(text).isEmpty()) return null
+    val canRecover = textPublisher == null && customEmojiSender == null && Nip30Emoji.shortcodesIn(text).isNotEmpty()
+    if (!canRecover) return null
     return appState.recoverOrRecordTaggedComposerDraft(
         account,
         group.groupIdHex,
@@ -60,6 +66,7 @@ private suspend fun WhiteNoiseAppState.recoverTaggedDraftSave(
     group: String,
     draft: SelectedMessageDraftContentFfi,
     replyTarget: String?,
+    transformed: String?,
 ): SendSummaryFfi? {
     val registry = attachmentCollections
     val restored = withContext(Dispatchers.IO) { registry.journaledFor(account, group) }
@@ -74,6 +81,9 @@ private suspend fun WhiteNoiseAppState.recoverTaggedDraftSave(
         }
         // An ordinary reply selection is in memory. A reopened composer may offer only its saved text.
         if (replyTarget != null && replyTarget != receipt.replyTarget) continue
+        val differentContent =
+            transformed != null && receipt.taggedContentDigest != taggedCaptionDigest(receipt.clientToken, transformed)
+        if (differentContent) continue
         // A terminal receipt owns no message. The adapter still refuses retry of that same token.
         val status = marmotIo { localSendStatus(account, group, receipt.clientToken) }
         val recovered = status.acceptedLocalSendSummary()
@@ -89,12 +99,21 @@ private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
     draft: SelectedMessageDraftContentFfi,
     token: String,
     replyTarget: String?,
+    text: String,
 ) {
     val registry = attachmentCollections
     val admission = registry.admissions.begin(account, group)
     val epoch = mediaUploadSessionEpoch()
     val now = registry.now()
     val chunk = CollectionChunk(token, 0, emptyList(), false, token, CollectionChunkState.UPLOADING)
+    val caption =
+        CollectionSentCaption(
+            token,
+            draft.createdAtMs,
+            draft.updatedAtMs,
+            replyTarget,
+            taggedCaptionDigest(token, text),
+        )
     val record =
         AttachmentCollectionOperation(
             "$TAGGED_DRAFT_ID_PREFIX$token",
@@ -105,7 +124,7 @@ private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
             now,
             now,
             cleanupOnly = true,
-            sentCaption = CollectionSentCaption(token, draft.createdAtMs, draft.updatedAtMs, replyTarget),
+            sentCaption = caption,
         )
     try {
         val recorded =
@@ -118,6 +137,21 @@ private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
     } finally {
         registry.admissions.release(admission)
     }
+}
+
+/** Compares transformed send intent without persisting any of the outgoing text. */
+private fun taggedCaptionDigest(
+    token: String,
+    text: String,
+): String = sha256("$token\u0000$text".encodeToByteArray()).toHex()
+
+/** A restored tagged caption displayed by the editor must remain probeable until its Send tap settles. */
+internal fun WhiteNoiseAppState.deferRestoredTaggedCaptionCleanup(operation: AttachmentCollectionOperation): Boolean {
+    if (!operation.paused || !operation.id.startsWith(TAGGED_DRAFT_ID_PREFIX)) return false
+    val account = operation.accountRef
+    val group = operation.groupIdHex
+    return draftSnapshotFor(account, group) != null ||
+        composerDraftExpansionBridge.sentPresentation.pendingCaptionFor(account, group) != null
 }
 
 /** Reuses the existing exact-save cleanup; the journal stays recoverable if cleanup is interrupted. */
