@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +109,16 @@ class ComposerAgentCommandsTest {
         assertEquals(emptySet<ComposerShortcut>(), composerAgentCommandShortcuts(listOf(claude), editing = true))
     }
 
+    /** An unpinned Commands action is reachable from the Plus menu; a pinned one is not repeated there. */
+    @Test
+    fun plusMenuOffersCommandsOnlyWhileUnpinned() {
+        val menu = ComposerMenuTextShortcuts(onCommands = {})
+        assertTrue(ComposerShortcut.Commands in composerMenuTextShortcuts)
+        assertNotNull(menu.onlyHidden(setOf(ComposerShortcut.Commands)).onCommands)
+        assertNull(menu.onlyHidden(emptySet()).onCommands)
+    }
+
+    /** The shortcut is off by default and survives saved settings and their migration. */
     @Test
     fun shortcutIsOffByDefaultAndSurvivesSavedSettings() {
         assertFalse(ComposerShortcut.Commands in ComposerToolbarSettings().shortcuts)

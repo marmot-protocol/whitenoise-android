@@ -812,6 +812,9 @@
     <string name="notification_channel_mentions_default_description">Standardmäßiges Android-Benachrichtigungsverhalten für Erwähnungen in Chats</string>
     <string name="notification_channel_reactions_default">Reaktionen · Standard für alle Chats</string>
     <string name="notification_channel_reactions_default_description">Standardmäßiges Android-Benachrichtigungsverhalten für Reaktionen in Chats</string>
+    <string name="notification_channel_agent_replies">Agent-Antworten</string>
+    <string name="notification_channel_agent_replies_default">Agent-Antworten · Standard für alle Chats</string>
+    <string name="notification_channel_agent_replies_default_description">Standardmäßiges Android-Benachrichtigungsverhalten für Antworten von KI-Agenten in Chats</string>
     <string name="notification_channel_invites_default">Einladungen · Standard für alle Chats</string>
     <string name="notification_channel_invites_default_description">Standardmäßiges Android-Benachrichtigungsverhalten für Gruppeneinladungen und Willkommensnachrichten</string>
     <string name="notification_channel_group_membership">Änderungen der Gruppenmitgliedschaft</string>

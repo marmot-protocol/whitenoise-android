@@ -108,6 +108,43 @@ class NotificationChannelSpecTest {
     }
 
     @Test
+    fun agentMessagesRouteToTheQuietAgentRepliesChannelInDirectAndGroupChats() {
+        listOf(true, false).forEach { isDm ->
+            assertEquals(
+                NotificationChannelSpec.AGENT_REPLIES,
+                NotificationChannelSpec.forUpdate(
+                    update(NotificationTriggerFfi.NEW_MESSAGE, isDm = isDm, trafficClass = NotificationTrafficClassFfi.AGENT_ACTIVITY),
+                ),
+            )
+        }
+        assertEquals(ChannelImportance.LOW, NotificationChannelSpec.AGENT_REPLIES.importance)
+    }
+
+    @Test
+    fun mentionsAndReactionsKeepTheirChannelsWhenAnAgentSendsThem() {
+        assertEquals(
+            NotificationChannelSpec.MENTIONS,
+            NotificationChannelSpec.forUpdate(
+                update(
+                    NotificationTriggerFfi.NEW_MESSAGE,
+                    isMention = true,
+                    trafficClass = NotificationTrafficClassFfi.AGENT_ACTIVITY,
+                ),
+            ),
+        )
+        assertEquals(
+            NotificationChannelSpec.REACTIONS,
+            NotificationChannelSpec.forUpdate(
+                update(
+                    NotificationTriggerFfi.NEW_MESSAGE,
+                    reactionEmoji = "👍",
+                    trafficClass = NotificationTrafficClassFfi.AGENT_ACTIVITY,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun inviteRoutesToTheInvitesChannel() {
         assertEquals(
             NotificationChannelSpec.INVITES,
@@ -139,6 +176,7 @@ class NotificationChannelSpecTest {
         assertEquals("invites_v2", NotificationChannelSpec.INVITES.id)
         assertEquals("group_membership_v1", NotificationChannelSpec.GROUP_MEMBERSHIP.id)
         assertEquals("app_updates_v1", NotificationChannelSpec.APP_UPDATES.id)
+        assertEquals("agent_replies_v1", NotificationChannelSpec.AGENT_REPLIES.id)
     }
 
     @Test
@@ -164,12 +202,13 @@ class NotificationChannelSpecTest {
         isDm: Boolean = false,
         reactionEmoji: String? = null,
         isMention: Boolean = false,
+        trafficClass: NotificationTrafficClassFfi = NotificationTrafficClassFfi.STANDARD,
     ) = NotificationUpdateFfi(
         isMention = isMention,
         notificationKey = "key",
         conversationKey = "conversation",
         trigger = trigger,
-        trafficClass = NotificationTrafficClassFfi.STANDARD,
+        trafficClass = trafficClass,
         accountRef = "account",
         accountIdHex = "account",
         groupIdHex = "group",

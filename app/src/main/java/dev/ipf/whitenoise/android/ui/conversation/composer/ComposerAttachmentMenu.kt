@@ -105,10 +105,18 @@ internal class ComposerAttachmentMenuPositionProvider(
 
 /** Text actions the Plus menu offers whenever they are not pinned to the toolbar. */
 internal val composerMenuTextShortcuts =
-    setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.Dictation, ComposerShortcut.Translate)
+    setOf(
+        ComposerShortcut.Commands,
+        ComposerShortcut.Emoji,
+        ComposerShortcut.Paste,
+        ComposerShortcut.Dictation,
+        ComposerShortcut.Translate,
+    )
 
 /** Callbacks for unpinned text actions; Paste reports false when the system denies clipboard access. */
 internal data class ComposerMenuTextShortcuts(
+    /** Agent slash commands; offered only in a chat where an agent lists some. */
+    val onCommands: (() -> Unit)? = null,
     val onEmoji: (() -> Unit)? = null,
     val onPaste: (() -> Boolean)? = null,
     val onDictation: (() -> Unit)? = null,
@@ -119,6 +127,7 @@ internal data class ComposerMenuTextShortcuts(
     /** Drops actions already pinned to the toolbar or unavailable in this composer. */
     fun onlyHidden(hidden: Set<ComposerShortcut>): ComposerMenuTextShortcuts =
         ComposerMenuTextShortcuts(
+            onCommands = onCommands?.takeIf { ComposerShortcut.Commands in hidden },
             onEmoji = onEmoji?.takeIf { ComposerShortcut.Emoji in hidden },
             onPaste = onPaste?.takeIf { ComposerShortcut.Paste in hidden },
             onDictation = onDictation?.takeIf { ComposerShortcut.Dictation in hidden },
@@ -242,6 +251,9 @@ private fun composerMenuTextItems(
     val textToolbar = LocalTextToolbar.current
     val dictationOrigin = rememberMenuDictationOrigin()
     return listOfNotNull(
+        textShortcuts.onCommands?.let {
+            composerMenuShortcutItem(ComposerShortcut.Commands, explain(ComposerShortcut.Commands), onClick = it)
+        },
         textShortcuts.onEmoji?.let {
             composerMenuShortcutItem(ComposerShortcut.Emoji, explain(ComposerShortcut.Emoji), onClick = it)
         },

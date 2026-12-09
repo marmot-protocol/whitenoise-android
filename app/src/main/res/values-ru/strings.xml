@@ -854,6 +854,9 @@
     <string name="notification_channel_mentions_default_description">Стандартные уведомления Android для упоминаний в чатах</string>
     <string name="notification_channel_reactions_default">Реакции · По умолчанию для всех чатов</string>
     <string name="notification_channel_reactions_default_description">Стандартные уведомления Android для реакций в чатах</string>
+    <string name="notification_channel_agent_replies">Ответы агентов</string>
+    <string name="notification_channel_agent_replies_default">Ответы агентов · По умолчанию для всех чатов</string>
+    <string name="notification_channel_agent_replies_default_description">Стандартные уведомления Android для ответов ИИ-агентов в чатах</string>
     <string name="notification_channel_invites_default">Приглашения · По умолчанию для всех чатов</string>
     <string name="notification_channel_invites_default_description">Стандартные уведомления Android для приглашений и приветствий в группах</string>
     <string name="notification_channel_group_membership">Изменения членства в группах</string>

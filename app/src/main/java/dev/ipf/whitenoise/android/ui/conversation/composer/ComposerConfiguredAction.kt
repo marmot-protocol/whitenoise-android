@@ -228,6 +228,7 @@ private fun ComposerOptionalShortcutAction(
 /**
  * Plus-menu text actions follow the toolbar's rule and guards: Emoji edits the draft, so it stays while a dictation
  * runs, Dictate stays while it can queue another recording, and Translate is left out until the transaction ends.
+ * Commands runs the toolbar's own guarded action, so it is offered exactly where an agent lists commands.
  */
 private fun ComposerToolbarBindings.menuTextShortcuts(
     onEmoji: () -> Unit,
@@ -235,6 +236,7 @@ private fun ComposerToolbarBindings.menuTextShortcuts(
     onDictation: (() -> Unit)?,
     pasteAccepted: () -> Boolean,
 ) = ComposerMenuTextShortcuts(
+    onCommands = attachmentActions[ComposerShortcut.Commands],
     onEmoji = { if (canEditDraft()) onEmoji() },
     onPaste = onPaste,
     onDictation =

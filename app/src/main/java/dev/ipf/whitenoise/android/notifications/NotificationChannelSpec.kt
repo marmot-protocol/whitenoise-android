@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 
@@ -71,6 +72,17 @@ enum class NotificationChannelSpec(
         launcherBadgeByDefault = false,
     ),
 
+    /**
+     * Replies from an AI agent: quiet by default so routine results do not sound like a person's message. One global
+     * channel, so the OS settings page is the single place to make agent answers louder or silent.
+     */
+    AGENT_REPLIES(
+        "agent_replies_v1",
+        ChannelImportance.LOW,
+        ConversationChannelPolicy.GLOBAL_ONLY,
+        launcherBadgeByDefault = false,
+    ),
+
     /** Welcomes and group-join events. High importance so an invite heads-up. */
     INVITES(
         "invites_v2",
@@ -129,6 +141,7 @@ enum class NotificationChannelSpec(
          *  - GROUP_INVITE                       -> invites
          *  - membership/admin state change      -> group membership
          *  - NEW_MESSAGE with a reaction emoji  -> reactions
+         *  - NEW_MESSAGE from an agent          -> agent replies, unless it mentions the local user
          *  - NEW_MESSAGE, DM                    -> direct messages
          *  - NEW_MESSAGE, group                 -> group messages
          */
@@ -149,6 +162,8 @@ enum class NotificationChannelSpec(
                         // Mentions take precedence over the DM/group split: a
                         // mention is the highest-signal message, on its own channel.
                         update.isMention -> MENTIONS
+                        // The host marks agent senders on intake; a mention still alerts as a mention.
+                        update.trafficClass == NotificationTrafficClassFfi.AGENT_ACTIVITY -> AGENT_REPLIES
                         update.isDm -> DIRECT_MESSAGES
                         else -> GROUP_MESSAGES
                     }
