@@ -307,7 +307,7 @@ class CustomEmojiSendTest {
                     TOKEN,
                     probeExistingAdmission = true,
                 )
-            assertEquals(pendingLocalSend(), result)
+            assertEquals(pendingLocalSend(listOf("event")), result)
             assertEquals(listOf("localSendStatus"), calls)
         }
 

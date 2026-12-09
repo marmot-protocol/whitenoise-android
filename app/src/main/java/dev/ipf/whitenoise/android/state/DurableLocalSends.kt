@@ -49,7 +49,8 @@ internal fun MarmotInterface.recoveredLocalSend(
 ): SendSummaryFfi? =
     when (val status = localSendStatus(account, group, token)) {
         is LocalSendStatusFfi.Completed -> status.summary
-        is LocalSendStatusFfi.Queued, is LocalSendStatusFfi.EngineOwned -> pendingLocalSend()
+        is LocalSendStatusFfi.Queued -> pendingLocalSend(listOf(status.messageIdHex))
+        is LocalSendStatusFfi.EngineOwned -> pendingLocalSend(listOf(status.messageIdHex))
         LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers ->
             error("local submission rejected; a new deliberate submission is required")
         null -> null

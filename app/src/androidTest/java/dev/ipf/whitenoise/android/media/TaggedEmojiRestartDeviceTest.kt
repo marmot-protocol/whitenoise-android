@@ -1,11 +1,11 @@
 package dev.ipf.whitenoise.android.media
 
+import android.content.Context
 import android.os.Process
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotOptions
@@ -14,20 +14,29 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.EmojiUploadCache
 import dev.ipf.whitenoise.android.state.LocalEmojiArtwork
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.captureDraftForSend
 import dev.ipf.whitenoise.android.state.page
+import dev.ipf.whitenoise.android.state.recoverOrRecordTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.state.sendTextWithCustomEmoji
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.Base64
+import java.util.UUID
 
 /** Proves that the production tagged-media adapter recovers both kinds of emoji send across app processes. */
 @RunWith(AndroidJUnit4::class)
@@ -62,9 +71,9 @@ class TaggedEmojiRestartDeviceTest {
                 withTimeout(90_000L) {
                     marmot.start()
                     if (phase == "prepare") {
-                        receipt.writeText(prepare(marmot, relays, blobPort).toString())
+                        receipt.writeText(prepare(context, root, marmot, relays, blobPort).toString())
                     } else {
-                        retry(marmot, JSONObject(receipt.readText()))
+                        retry(context, root, marmot, blobPort, JSONObject(receipt.readText()))
                     }
                 }
             } finally {
@@ -73,75 +82,133 @@ class TaggedEmojiRestartDeviceTest {
             }
         }
 
-    /** Publishes a plain emoji message and a reply, and saves only the fixture's retry inputs and accepted IDs. */
+    /** Leaves an accepted send and its persisted composer save behind for each case. */
     private suspend fun prepare(
+        context: Context,
+        root: File,
         marmot: Marmot,
         relays: List<String>,
         blobPort: Int,
     ): JSONObject {
         val sender = marmot.createIdentity(relays, relays)
         val receiver = marmot.createIdentity(relays, relays)
-        val account = sender.label
-        val members = listOf(receiver.accountIdHex)
-        val group = marmot.createGroup(account, "Emoji restart fixture", members, null).requireCreatedGroupId()
-        ControlledAttachmentProbe.awaitReceivedGroup(marmot, receiver.label, group)
-        val endpoint = AppBlobEndpointFfi("blossom-v1", "http://127.0.0.1:$blobPort")
-        marmot.replaceEncryptedMediaBlobEndpoints(account, group, listOf(endpoint))
-        val parent = marmot.sendText(receiver.label, group, "Reply target").messageIds.single()
-        awaitHistory(marmot, account, group, parent)
         val receipt =
             JSONObject()
                 .put("pid", Process.myPid())
-                .put("sender", account)
+                .put("sender", sender.label)
                 .put("receiver", receiver.label)
-                .put("group", group)
-                .put("parent", parent)
         for (case in EmojiSendCase.entries) {
-            val sent = send(marmot, receipt, case, retry = false)
-            receipt.put(case.name, sent.single())
+            val group =
+                marmot.createGroup(sender.label, "Emoji restart fixture", listOf(receiver.accountIdHex), null)
+                    .requireCreatedGroupId()
+            ControlledAttachmentProbe.awaitReceivedGroup(marmot, receiver.label, group)
+            val parent = marmot.sendText(receiver.label, group, "Reply target").messageIds.single()
+            awaitHistory(marmot, sender.label, group, parent)
+            val harness = openSenderHarness(context, root, marmot, sender, group, blobPort, holdHostCopy = false)
+            try {
+                val token = UUID.randomUUID().toString()
+                withContext(Dispatchers.Main.immediate) {
+                    val state = harness.state
+                    state.setDraft(sender.label, group, TextFieldValue(case.caption))
+                    state.composerDraftExpansionBridge.flushText(sender.label, group)
+                    state.hideDraftForSend(sender.label, group)
+                    assertNull(state.recoverOrRecordTaggedComposerDraft(sender.label, group, case.caption, token))
+                    val records = state.attachmentCollections.operations.value.values
+                    assertTrue(records.any { it.sentCaption?.clientToken == token })
+                }
+                val sent = send(marmot, sender.label, group, case, token, parent)
+                // Simulate the process stopping before Android can clear the accepted composer save.
+                val saved =
+                    JSONObject()
+                        .put("group", group)
+                        .put("parent", parent)
+                        .put("id", sent.single())
+                receipt.put(case.name, saved)
+            } finally {
+                harness.close()
+            }
         }
         return receipt
     }
 
-    /** Proves a different process recovered both original messages and a single receiver row for each send. */
-    private suspend fun retry(marmot: Marmot, receipt: JSONObject) {
+    /** Retries each persisted draft with a fresh caller token in a different Android process. */
+    private suspend fun retry(
+        context: Context,
+        root: File,
+        marmot: Marmot,
+        blobPort: Int,
+        receipt: JSONObject,
+    ) {
         assertNotEquals("The fixture must restart the Android process", receipt.getInt("pid"), Process.myPid())
-        val group = receipt.getString("group")
-        val sender = receipt.getString("sender")
+        val sender = marmot.listAccounts().single { it.label == receipt.getString("sender") }
         val receiver = receipt.getString("receiver")
         for (case in EmojiSendCase.entries) {
-            val expectedId = receipt.getString(case.name)
-            withTimeout(30_000L) {
-                while (marmot.localSendStatus(sender, group, case.token) !is LocalSendStatusFfi.Completed) delay(100L)
+            val saved = receipt.getJSONObject(case.name)
+            val group = saved.getString("group")
+            val expectedId = saved.getString("id")
+            val harness = openSenderHarness(context, root, marmot, sender, group, blobPort, holdHostCopy = false)
+            try {
+                val retryToken = UUID.randomUUID().toString()
+                val recovered =
+                    withContext(Dispatchers.Main.immediate) {
+                        val state = harness.state
+                        state.loadDraft(sender.label, group)
+                        state.awaitDraft(sender.label, group, case.caption)
+                        state.hideDraftForSend(sender.label, group)
+                        state.recoverOrRecordTaggedComposerDraft(sender.label, group, case.caption, retryToken)
+                    }
+                assertEquals("Retry should reuse the recorded admission", listOf(expectedId), recovered?.messageIds)
+                assertNull(marmot.localSendStatus(sender.label, group, retryToken))
+                val received = awaitHistory(marmot, receiver, group, expectedId)
+                val receivedIds = received.filter { it.plaintext == case.caption }.map { it.messageIdHex }
+                assertEquals(listOf(expectedId), receivedIds)
+                val tags = received.single { it.messageIdHex == expectedId }.tags.map { it.values }
+                val parent = saved.getString("parent")
+                assertEquals(case == EmojiSendCase.REPLY, listOf("e", parent) in tags)
+                assertEquals(case == EmojiSendCase.REPLY, listOf("q", parent) in tags)
+                assertEquals(1, tags.count { it.firstOrNull() == "emoji" && it.getOrNull(1) == "fixture" })
+            } finally {
+                harness.close()
             }
-            assertEquals(listOf(expectedId), send(marmot, receipt, case, retry = true))
-            val received = awaitHistory(marmot, receiver, group, expectedId)
-            assertEquals(listOf(expectedId), received.filter { it.plaintext == case.caption }.map { it.messageIdHex })
-            val tags = received.single { it.messageIdHex == expectedId }.tags.map { it.values }
-            val parent = receipt.getString("parent")
-            assertEquals(case == EmojiSendCase.REPLY, listOf("e", parent) in tags)
-            assertEquals(case == EmojiSendCase.REPLY, listOf("q", parent) in tags)
-            assertEquals(1, tags.count { it.firstOrNull() == "emoji" && it.getOrNull(1) == "fixture" })
         }
     }
 
-    /** Uses the same tagged-media admission and status recovery as the production composer. */
+    /** Waits for the composer to receive the persisted native draft before retrying the send. */
+    private suspend fun WhiteNoiseAppState.awaitDraft(
+        account: String,
+        group: String,
+        caption: String,
+    ) = withTimeout(10_000L) {
+        while (draftSnapshotFor(account, group)?.textFieldValue?.text != caption) delay(25L)
+    }
+
+    /** Captures the same pending draft presentation as a Send tap. */
+    private fun WhiteNoiseAppState.hideDraftForSend(
+        account: String,
+        group: String,
+    ) {
+        val capture = requireNotNull(captureDraftForSend(account, group))
+        assertTrue(composerDraftExpansionBridge.hideForPendingSend(capture))
+    }
+
+    /** Submits the real tagged-media adapter once, without running the UI's post-admission draft cleanup. */
     private suspend fun send(
         marmot: Marmot,
-        receipt: JSONObject,
+        account: String,
+        group: String,
         case: EmojiSendCase,
-        retry: Boolean,
+        token: String,
+        parent: String,
     ): List<String> =
         marmot
             .sendTextWithCustomEmoji(
-                receipt.getString("sender"),
-                receipt.getString("group"),
+                account,
+                group,
                 case.caption,
                 listOf(LocalEmojiArtwork(":fixture:", "emoji.png", "image/png", EMOJI_PNG)),
                 EmojiUploadCache(),
-                clientToken = case.token,
-                replyTarget = receipt.getString("parent").takeIf { case == EmojiSendCase.REPLY },
-                probeExistingAdmission = retry,
+                clientToken = token,
+                replyTarget = parent.takeIf { case == EmojiSendCase.REPLY },
             ).messageIds
 
     /** Waits for relay delivery to become observable in the recipient's own native history. */
@@ -162,11 +229,10 @@ class TaggedEmojiRestartDeviceTest {
         }
 
     private enum class EmojiSendCase(
-        val token: String,
         val caption: String,
     ) {
-        MESSAGE("fixture-emoji-message", "A message :fixture:"),
-        REPLY("fixture-emoji-reply", "A reply :fixture:"),
+        MESSAGE("A message :fixture:"),
+        REPLY("A reply :fixture:"),
     }
 
     private companion object {

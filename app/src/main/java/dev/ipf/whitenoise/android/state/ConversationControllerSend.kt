@@ -308,24 +308,53 @@ private suspend fun ConversationController.publishComposerTextOnce(
                 injected(account, text, emojiArtwork, ensureCurrent, lock)
             }
             else ->
-                appState.marmotIo(MarmotTraceSection.TEXT_SEND) {
-                    sendTextWithCustomEmoji(
-                        account,
-                        group.groupIdHex,
-                        text,
-                        emojiArtwork,
-                        appState.emojiUploads,
-                        clientToken = clientToken,
-                        ensureCurrent = ensureCurrent,
-                        publishLock = commitPublishLock(account, optimisticKey, controllerContext, uploadJob),
-                        replyTarget = replyTarget,
-                        probeExistingAdmission = probeExistingAdmission,
-                    )
-                }
+                publishTaggedComposerText(
+                    account,
+                    replyTarget,
+                    text,
+                    clientToken,
+                    probeExistingAdmission,
+                    emojiArtwork,
+                    ensureCurrent,
+                    commitPublishLock(account, optimisticKey, controllerContext, uploadJob),
+                )
         }
     } finally {
         appState.untrackInFlightMediaUpload(account, group.groupIdHex, optimisticKey, uploadJob)
     }
+}
+
+/** Recovers an already accepted composer draft before uploading and preserves its receipt until draft cleanup. */
+@Suppress("LongParameterList") // Mirrors the composer send's account, reply, token and cancellation boundary.
+private suspend fun ConversationController.publishTaggedComposerText(
+    account: String,
+    replyTarget: String?,
+    text: String,
+    token: String,
+    retrying: Boolean,
+    artwork: List<LocalEmojiArtwork>,
+    ensureCurrent: suspend () -> Unit,
+    publishLock: EmojiPublishLock,
+): SendSummaryFfi {
+    val groupId = group.groupIdHex
+    val recovered = appState.recoverOrRecordTaggedComposerDraft(account, groupId, text, token)
+    ensureCurrent()
+    if (recovered != null) return publishLock { recovered }
+    return appState
+        .marmotIo(MarmotTraceSection.TEXT_SEND) {
+            sendTextWithCustomEmoji(
+                account,
+                groupId,
+                text,
+                artwork,
+                appState.emojiUploads,
+                token,
+                ensureCurrent = ensureCurrent,
+                publishLock = publishLock,
+                replyTarget = replyTarget,
+                probeExistingAdmission = retrying,
+            )
+        }.also { appState.completeTaggedComposerDraft(token) }
 }
 
 /**

@@ -49,6 +49,16 @@ internal class SentComposerDraftPresentation {
             fence.sentText?.takeIf { it.isNotBlank() }?.let { AcceptedComposerCaption(fence.generation, it) }
         }
 
+    /** The exact editor generation handed to a send, while that text still owns its pending presentation. */
+    fun pendingGenerationFor(
+        accountRef: String,
+        groupIdHex: String,
+        text: String,
+    ): MessageDraftGeneration? =
+        generations[accountRef to groupIdHex]
+            ?.takeIf { !it.accepted && it.sentText?.trim() == text }
+            ?.generation
+
     fun onDraftChanged(
         accountRef: String,
         groupIdHex: String,
