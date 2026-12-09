@@ -38,7 +38,7 @@ internal class InvalidationProfile(
                     if (pendingScopes.remove(scope) == null) return
                 }
                 // The innermost app frame is the composable whose restart group just opened.
-                val owner = Thread.currentThread().stackTrace.firstOrNull { it.className.startsWith(APP) }
+                val owner = Thread.currentThread().stackTrace.firstOrNull(::isAppFrame)
                 synchronized(lock) { scopeNames[scope] = owner?.short() ?: "?" }
             }
 
@@ -52,8 +52,15 @@ internal class InvalidationProfile(
                         (value in stateNames && stateNames[value] == null).also { if (it) stateNames[value] = "read@?" }
                     }
                 if (!unnamed) return
-                val reader = Thread.currentThread().stackTrace.firstOrNull { it.className.startsWith(APP) }
-                synchronized(lock) { stateNames[value] = "read@" + (reader?.short() ?: "?") }
+                // Two app frames, since the innermost is often just the getter of a state-backed property.
+                val reader =
+                    Thread
+                        .currentThread()
+                        .stackTrace
+                        .filter(::isAppFrame)
+                        .take(2)
+                        .joinToString(" < ") { it.short() }
+                synchronized(lock) { stateNames[value] = "read@$reader" }
             }
 
             override fun onScopeExit(scope: RecomposeScope) = Unit
@@ -141,6 +148,9 @@ internal class InvalidationProfile(
             else -> javaClass.simpleName
         }
 }
+
+/** An app frame outside this profiler, which sits on every stack it captures. */
+private fun isAppFrame(frame: StackTraceElement) = frame.className.startsWith(APP) && !frame.className.contains("InvalidationProfile")
 
 private val EXPLICIT = Any()
 private const val APP_PACKAGE = "dev.ipf.whitenoise.android."
