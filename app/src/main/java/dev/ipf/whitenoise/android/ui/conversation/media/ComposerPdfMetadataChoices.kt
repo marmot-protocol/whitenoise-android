@@ -56,10 +56,12 @@ private class ComposerPdfPendingSend(
  * The composer's staged PDFs whose metadata cannot be removed, and the person's choice to send them as they are
  * (#3377). The shelf reads each prepared PDF whether or not its card is on screen. Only the explicit per-file
  * toggle remains on the shelf. A confirmation for an uncleanable PDF is handed directly to one send.
+ * [onInspectionUnavailable] reports that a send was blocked because a staged attachment could not be inspected.
  */
 @Stable
 internal class ComposerPdfMetadataChoices(
     internal val storedPdf: StoredComposerPdf = StoredComposerPdf { _, _ -> StoredPdfRead.Unavailable },
+    private val onInspectionUnavailable: () -> Unit = {},
 ) {
     private val states = mutableStateMapOf<Uri, ComposerPdfState>()
     private val reading = mutableStateMapOf<Uri, Unit>()
@@ -142,6 +144,7 @@ internal class ComposerPdfMetadataChoices(
             uris.any { states.getValue(it).metadata == null } -> {
                 inspectionRetry++
                 onCancel()
+                onInspectionUnavailable()
             }
             refused.isEmpty() -> send(selected)
             else ->

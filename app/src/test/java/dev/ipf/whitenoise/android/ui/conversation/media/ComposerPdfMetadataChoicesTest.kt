@@ -174,22 +174,27 @@ class ComposerPdfMetadataChoicesTest {
         assertFalse(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to resized)))
     }
 
-    /** An unreadable draft cannot send until its PDF inspection can be retried. */
+    /** An unreadable draft reports the blocked send and can be retried after inspection succeeds. */
     @Test
-    fun aSendWithUnavailableInspectionRequestsAnotherRead() {
-        choices.record(cleaned, ComposerPdfState("invoice.pdf", null))
+    fun aSendWithUnavailableInspectionReportsTheFailureAndRequestsAnotherRead() {
+        var unavailableNotices = 0
+        val pending = ComposerPdfMetadataChoices(onInspectionUnavailable = { unavailableNotices++ })
         var cancelled = 0
         var sent = 0
 
-        choices.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        pending.reading(cleaned)
+        pending.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        pending.record(cleaned, ComposerPdfState("invoice.pdf", null))
         assertEquals(1, cancelled)
         assertEquals(0, sent)
-        assertEquals(1, choices.inspectionRetry)
+        assertEquals(1, unavailableNotices)
+        assertEquals(1, pending.inspectionRetry)
 
-        choices.record(cleaned, ComposerPdfState("invoice.pdf", PdfMetadataResult.Clean))
-        choices.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        pending.record(cleaned, ComposerPdfState("invoice.pdf", PdfMetadataResult.Clean))
+        pending.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
         assertEquals(1, cancelled)
         assertEquals(1, sent)
+        assertEquals(1, unavailableNotices)
     }
 
     @Test
