@@ -148,7 +148,7 @@ internal data class HostPerformanceRuntimeOwner(
     val generation: Int,
 )
 
-private fun openMarmotRuntime(context: Context) = MarmotClient(context).let { AppMarmotRuntime(it.rootPath, it.marmot) }
+internal fun openMarmotRuntime(context: Context) = MarmotClient(context).run { AppMarmotRuntime(rootPath, marmot) }
 
 // NotificationManager cancellation must not run on main or wait behind the
 // long-lived listener and other blocking work on Dispatchers.IO. One ordered,
@@ -232,7 +232,7 @@ class WhiteNoiseAppState private constructor(
             profileRefreshRequest = null,
             identityLoginCalls = null,
             marmotAccessObserver = null,
-            marmotRuntimeFactory = ::openMarmotRuntime,
+            marmotRuntimeFactory = ::openBootstrapMarmotRuntime,
             initialMarmotRuntime = null,
             notificationSubscriber = ::subscribeToNotifications,
             notificationDispatcher = MarmotDispatchers.notification,
