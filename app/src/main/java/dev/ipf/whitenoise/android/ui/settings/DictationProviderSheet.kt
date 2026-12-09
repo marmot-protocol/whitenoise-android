@@ -157,7 +157,7 @@ internal fun DictationProviderSheet(
                                 title = engine,
                                 subtitle = capability,
                                 accessibilityLabel = "${provider.appName}, $engine, $capability",
-                                selected = selected?.sameInstallation(choice) == true,
+                                selected = selected?.sameComponent(choice) == true,
                                 onClick = { terminal.close(choice, onSelect) },
                                 modifier =
                                     Modifier

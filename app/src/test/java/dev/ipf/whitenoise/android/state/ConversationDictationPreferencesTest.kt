@@ -121,6 +121,31 @@ class ConversationDictationPreferencesTest {
         assertNull(ConversationDictationPreferences(context, preferences()).current().providerSelection)
     }
 
+    /** A version bump or a changed auxiliary surface keeps the saved choice; a removed provider clears it. */
+    @Test
+    fun reconcileKeepsSavedProviderAcrossUpdatesAndClearsRemovedOnes() {
+        val service = ComponentName("org.speech", "org.speech.Service")
+        val saved =
+            dev.ipf.whitenoise.android.audio.ConversationDictationProviderChoice(
+                packageName = "org.speech",
+                versionCode = 1,
+                appName = "Speech",
+                engineName = "Engine",
+                service = service,
+                activity = ComponentName("org.speech", "org.speech.Window"),
+            )
+        val preferences = ConversationDictationPreferences(context, preferences())
+        preferences.setProviderSelection(saved)
+        val updated = saved.copy(versionCode = 2, activity = null, keyboard = ComponentName("org.speech", "org.speech.Ime"))
+
+        assertEquals(updated, reconcileSavedDictationProvider(preferences, listOf(updated)))
+        assertEquals(updated, preferences.current().providerSelection)
+
+        val other = updated.copy(packageName = "org.other", service = ComponentName("org.other", "org.other.Service"))
+        assertNull(reconcileSavedDictationProvider(preferences, listOf(other)))
+        assertNull(preferences.current().providerSelection)
+    }
+
     /** Returns the isolated backing store used by this preference contract test. */
     private fun preferences() = context.getSharedPreferences("dictation-test", Context.MODE_PRIVATE)
 }

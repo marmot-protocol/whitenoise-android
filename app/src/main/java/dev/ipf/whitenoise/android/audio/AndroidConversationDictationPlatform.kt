@@ -20,6 +20,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
+import dev.ipf.whitenoise.android.state.reconcileSavedDictationProvider
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -174,12 +175,8 @@ internal class AndroidConversationDictationPlatform(
         val choices = discoverConversationDictationProviders(context).flatMap { it.choices }
         val storedSelection = dictationPreferences.current().providerSelection
         // An update changes only the version, so the same component keeps the person's choice.
-        val saved = storedSelection?.let { stored -> choices.firstOrNull(stored::sameComponent) }
-        if (saved != null && storedSelection != null && !saved.sameInstallation(storedSelection)) {
-            dictationPreferences.setProviderSelection(saved)
-        }
+        val saved = reconcileSavedDictationProvider(dictationPreferences, choices)
         val stale = storedSelection != null && saved == null
-        if (stale) dictationPreferences.setProviderSelection(null)
         val androidSelected = selectedRecognitionService()
         sessionProvider =
             if (stale) {
