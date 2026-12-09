@@ -57,7 +57,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -1547,36 +1546,10 @@ internal fun ConversationScreen(
     }
     initialBackfillEffect()
 
-    // Day label for the topmost visible message, surfaced by the sticky ribbon
-    // overlay while scrolling. Hoisted into derivedStateOf and held as a State
-    // (not read here) so the scroll-backed firstVisibleItemIndex read happens
-    // inside the small ribbon child — not in the LazyColumn-hosting Box scope,
-    // which would otherwise recompose the timeline container on every scroll
-    // frame. Mirrors the nearBottom / currentHighestVisibleTimelineIndex
-    // derived-state pattern above (#375).
+    // Held as a State and read only inside the small ribbon child, so scrolling never recomposes the
+    // LazyColumn-hosting scope (#375).
     val stickyDayLabelState =
-        remember(renderedTimeline, transcriptLocale, trailingRowCount) {
-            derivedStateOf {
-                // Reversed list: the oldest row on screen is the highest visible
-                // index, which is what the ribbon labels.
-                val oldestVisibleListIndex =
-                    listState.layoutInfo.visibleItemsInfo
-                        .lastOrNull()
-                        ?.index ?: return@derivedStateOf ""
-                val i =
-                    conversationTimelineIndexForListIndex(
-                        listIndex = oldestVisibleListIndex,
-                        timelineSize = renderedTimeline.size,
-                        trailingRowCount = trailingRowCount,
-                    ).coerceIn(0, (renderedTimeline.size - 1).coerceAtLeast(0))
-                renderedTimeline
-                    .getOrNull(i)
-                    ?.record
-                    ?.recordedAt
-                    ?.let { messageDayLabel(it, transcriptLocale, DateTimeFormatState.dateFormat) }
-                    .orEmpty()
-            }
-        }
+        rememberStickyDayLabelState(listState, renderedTimeline, transcriptLocale, trailingRowCount)
 
     val searchMatches =
         rememberConversationSearchMatches(

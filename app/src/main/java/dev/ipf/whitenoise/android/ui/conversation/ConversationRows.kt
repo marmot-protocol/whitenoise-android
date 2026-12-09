@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateFormatPreference
+import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.chatHistoryTransfer
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
@@ -286,6 +288,40 @@ internal fun BoxScope.StickyDayRibbon(
         )
     }
 }
+
+/**
+ * The sticky ribbon's label: the day of the oldest row on screen. Native scroll publishes new layout info every
+ * frame, so the row's timestamp is derived first and the label is formatted only when that row changes.
+ */
+@Composable
+internal fun rememberStickyDayLabelState(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    renderedTimeline: List<TimelineMessage>,
+    transcriptLocale: Locale,
+    trailingRowCount: Int,
+): State<String> =
+    remember(listState, renderedTimeline, transcriptLocale, trailingRowCount) {
+        val oldestVisibleRecordedAt =
+            derivedStateOf {
+                // Reversed list: the oldest row on screen is the highest visible index.
+                val oldestVisibleListIndex =
+                    listState.layoutInfo.visibleItemsInfo
+                        .lastOrNull()
+                        ?.index ?: return@derivedStateOf null
+                val i =
+                    conversationTimelineIndexForListIndex(
+                        listIndex = oldestVisibleListIndex,
+                        timelineSize = renderedTimeline.size,
+                        trailingRowCount = trailingRowCount,
+                    ).coerceIn(0, (renderedTimeline.size - 1).coerceAtLeast(0))
+                renderedTimeline.getOrNull(i)?.record?.recordedAt
+            }
+        derivedStateOf {
+            oldestVisibleRecordedAt.value
+                ?.let { messageDayLabel(it, transcriptLocale, DateTimeFormatState.dateFormat) }
+                .orEmpty()
+        }
+    }
 
 /** The scrolling date overlay keeps its native visibility owner and the prototype's translucent circular pill. */
 @Composable
