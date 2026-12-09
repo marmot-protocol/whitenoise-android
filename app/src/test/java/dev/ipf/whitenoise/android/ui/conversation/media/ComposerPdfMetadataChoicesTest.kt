@@ -165,6 +165,31 @@ class ComposerPdfMetadataChoicesTest {
         assertEquals(setOf(signed), consent)
         assertTrue(choices.consentMatchesPreparedDocuments(consent, emptyMap()))
         assertFalse(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to prepared)))
+
+        val inspected = checkNotNull(choices.state(signed))
+        choices.record(signed, inspected.copy(preparedDocument = prepared))
+        val restored = prepared.copy(restoredFromNative = true)
+        assertTrue(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to restored)))
+        val resized = restored.copy(storedBytes = 4097L)
+        assertFalse(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to resized)))
+    }
+
+    /** An unreadable draft cannot send until its PDF inspection can be retried. */
+    @Test
+    fun aSendWithUnavailableInspectionRequestsAnotherRead() {
+        choices.record(cleaned, ComposerPdfState("invoice.pdf", null))
+        var cancelled = 0
+        var sent = 0
+
+        choices.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        assertEquals(1, cancelled)
+        assertEquals(0, sent)
+        assertEquals(1, choices.inspectionRetry)
+
+        choices.record(cleaned, ComposerPdfState("invoice.pdf", PdfMetadataResult.Clean))
+        choices.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        assertEquals(1, cancelled)
+        assertEquals(1, sent)
     }
 
     @Test

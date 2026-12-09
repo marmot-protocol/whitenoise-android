@@ -41,6 +41,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -125,6 +126,8 @@ class PdfPreparationAndroidTest {
             }
             val metadata = inspectComposerPdf(context, fixture.uri, "incremental.pdf", prepared, snapshots)
             assertTrue(metadata is PdfMetadataResult.Removable)
+            val stale = prepared.copy(storedBytes = prepared.storedBytes + 1)
+            assertNull(inspectComposerPdf(context, fixture.uri, "incremental.pdf", stale, snapshots))
         } finally {
             state.mutationsScope.cancel()
         }

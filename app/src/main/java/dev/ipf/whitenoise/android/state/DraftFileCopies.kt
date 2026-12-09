@@ -92,9 +92,12 @@ internal class DraftFileCopy(
     private var revision: MessageDraftRevisionFfi? = null
 
     /** Sniffs the native body under the selected revision, independent of MIME and name. */
-    suspend fun isPdf(): Boolean {
-        revision = heldRevision() ?: return false
-        return readChunk(0L)?.let { looksLikePdf(ArrayPdfBytes(it)) } == true
+    suspend fun isPdf(): Boolean = pdfHeader() == true
+
+    /** Whether the native header identifies a PDF, or null if the selected file cannot be read. */
+    suspend fun pdfHeader(): Boolean? {
+        revision = heldRevision() ?: return null
+        return readChunk(0L)?.let { looksLikePdf(ArrayPdfBytes(it)) }
     }
 
     /** Writes the whole file to [target] through a partial file; reports whether [target] now holds all of it. */
