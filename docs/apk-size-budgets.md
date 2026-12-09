@@ -1,0 +1,93 @@
+# APK size budgets
+
+The signed staging and production **arm64-v8a direct APKs** have separate file-size
+budgets in [`config/apk-size-budgets.json`](../config/apk-size-budgets.json). These
+protect the bytes uploaded and distributed, including ZIP alignment and signing
+overhead. They do not measure installed size, Play AABs/splits, other ABIs, preview
+APKs or benchmark fixtures.
+
+The budget checker rejects a missing, unreadable, symlinked or invalid APK. A file
+exactly at its limit passes; a file one byte larger fails. A passing budget check
+does not replace the existing signer, application identity, runtime, ABI,
+packaging or release-bundle verification.
+
+## Measured bases and allowance
+
+| Build | Measured APK bytes | Growth allowance | Budget bytes | Budget |
+| --- | ---: | ---: | ---: | ---: |
+| Staging | 64,365,733 | 10% | 71,303,168 | 68 MiB |
+| Production | 109,961,996 | 10% | 121,634,816 | 116 MiB |
+
+Each limit is the baseline plus 10%, rounded **up** to a whole MiB (1,048,576
+bytes). The allowance permits modest dependency and code growth while making a
+larger increase a review decision. It is a growth policy, not a measured platform
+or service maximum. The checker validates the arithmetic in the configuration.
+
+The bases come from successful signed builds and their component reports:
+
+- **Staging:** [run 48078603001, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/48078603001),
+  December 8, 2026, source `a8b907620db15aa5cb151fea3ea4c572f67a7888`.
+  Report artifact `apk-size-staging-2033-a8b907620db15aa5cb151fea3ea4c572f67a7888`,
+  ID `16176871988`, `staging.json` field `apk_bytes`.
+  MarmotKit `0.22.0-rc.1`; its archive digest is recorded in the budget configuration.
+- **Production:** [run 47810178956, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956),
+  December 7, 2026, source `9540ef6c2db8d19c6fee1cded4c44b9bae7be830`.
+  Report artifact `apk-size-production-9540ef6c2db8d19c6fee1cded4c44b9bae7be830-47810178956-1`,
+  ID `16058082409`, `production.json` field `apk_bytes`.
+  The signed production APK was built, verified and uploaded in
+  [bundle artifact `16058630208`](https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956/artifacts/16058630208).
+  MarmotKit `0.22.0`; its archive digest is recorded in the budget configuration.
+  This is build evidence, not a claim that the release was publicly distributed
+  or a measurement of current `develop`. Check the next signed production
+  candidate against the budget before qualifying it for distribution.
+
+These APKs have different sources and native dependencies. Their sizes establish
+independent baselines; comparing them does not demonstrate a size reduction.
+Report bytes are the APK size, not the size of the Actions artifact ZIP.
+
+## Where enforcement happens
+
+- Staging's `verify-staging-apk-transport.sh` runs the budget check before checking
+  its package and compressed native-library layout. The staging workflow requires
+  this verification before uploading the signed APK or creating a staging tag.
+  The measured 68 MiB budget replaces the old flat 100 MiB ceiling. The true
+  Marmot media transport limit remains unknown; a budget pass does not prove
+  successful media publication.
+- `prepare-production-release.sh` checks the unique signed arm64 APK before
+  collecting the production bundle. The production workflow requires this script
+  to succeed before uploading the bundle or handing it to distribution jobs.
+  Existing immutable bundles are not re-budgeted during later promotion.
+
+The component reports remain observational and help diagnose growth. They run
+and are retained even after a budget rejection, using the original signed build
+output. Their failure does not bypass the separate mandatory budget check.
+Exceeding a budget fails preparation. Release entry points always load the
+checked-in policy; there is no automatic budget increase.
+
+## Inspect a candidate or propose a new baseline
+
+From the repository root, inspect an already-built APK without installing it:
+
+```bash
+python3 .github/scripts/check-apk-size-budget.py /path/to/candidate.apk --flavor staging
+python3 .github/scripts/apk-size-report.py /path/to/candidate.apk --flavor staging
+```
+
+Use `--flavor production` for the production arm64 APK. When a candidate exceeds
+its budget, compare its component report with the baseline and investigate the
+increase first. A justified budget update records the exact signed candidate,
+source SHA, successful build run and attempt, measured byte count and native
+artifact identity/digest in the configuration, with the component report as
+review evidence. Keep the allowance explicit and recalculate the limit. Do not
+label a new staging budget as a confirmed transport limit.
+
+The SDK-free fixture checks are:
+
+```bash
+python3 .github/scripts/test-apk-size-budget.py
+bash .github/scripts/test-staging-apk-transport.sh
+python3 .github/scripts/test-apk-size-report.py
+```
+
+They run in Android CI's release-tooling step and before the signed staging
+build. Signed release builds and the existing runtime checks remain CI evidence.
