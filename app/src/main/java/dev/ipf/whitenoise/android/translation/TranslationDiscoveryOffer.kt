@@ -49,21 +49,33 @@ internal fun TranslationDiscoveryOffer(
         offer = found && preferences.discoveryOfferPending()
     }
     if (offer) {
-        ConfirmDialog(
-            title = stringResource(R.string.translation_offer_title),
-            message =
-                stringResource(R.string.translation_offer_message) + "\n\n" +
-                    stringResource(R.string.translation_privacy_warning),
-            confirmLabel = stringResource(R.string.translation_offer_enable),
-            dismissLabel = stringResource(R.string.translation_offer_dismiss),
-            onConfirm = {
+        TranslationDiscoveryOfferDialog(
+            onEnable = {
                 preferences.answerDiscoveryOffer(enable = true)
                 offer = false
             },
-            onDismiss = {
+            onDecline = {
                 preferences.answerDiscoveryOffer(enable = false)
                 offer = false
             },
         )
     }
+}
+
+/** The one-time question, with the provider's logging notice inside it. */
+@Composable
+internal fun TranslationDiscoveryOfferDialog(
+    onEnable: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    ConfirmDialog(
+        title = stringResource(R.string.translation_offer_title),
+        message =
+            stringResource(R.string.translation_offer_message) + "\n\n" +
+                stringResource(R.string.translation_privacy_warning),
+        confirmLabel = stringResource(R.string.translation_offer_enable),
+        dismissLabel = stringResource(R.string.translation_offer_dismiss),
+        onConfirm = onEnable,
+        onDismiss = onDecline,
+    )
 }

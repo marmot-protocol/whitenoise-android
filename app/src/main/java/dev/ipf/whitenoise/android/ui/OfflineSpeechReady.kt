@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -11,6 +12,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.audio.offlineSpeechReadyForAttachments
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Whether verified Offline Speech to Text can transcribe audio files, refreshed whenever the screen resumes. */
 @Composable
@@ -23,7 +26,8 @@ internal fun rememberOfflineSpeechReady(): Boolean {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return remember(context, refresh) {
-        offlineSpeechReadyForAttachments(context)
-    }
+    // Package discovery loads other apps' labels, so it runs off the main thread; not ready until it answers.
+    return produceState(initialValue = false, context, refresh) {
+        value = withContext(Dispatchers.IO) { offlineSpeechReadyForAttachments(context) }
+    }.value
 }

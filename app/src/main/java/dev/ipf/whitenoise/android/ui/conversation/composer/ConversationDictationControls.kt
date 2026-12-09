@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
+import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
@@ -452,11 +453,16 @@ private fun dictationStatusLabel(
 @Suppress("CyclomaticComplexMethod") // Exhaustive enum-to-resource mapping is intentionally flat.
 internal fun dictationFailureLabel(reason: ConversationDictationFailure): String {
     val context = LocalContext.current
-    // An unusable provider has one of two fixes: install the offline engine, or finish its setup.
-    val providerMissing =
-        context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE) == null
+    // OSTT advice applies only when OSTT is the provider in use; another chosen provider gets generic copy.
+    val chosenPackage = ConversationDictationPreferences(context).current().providerSelection?.packageName
     val providerUnavailable =
-        if (providerMissing) R.string.dictation_provider_missing else R.string.dictation_provider_setup_needed
+        when {
+            chosenPackage != null && chosenPackage != OFFLINE_SPEECH_TO_TEXT_PACKAGE ->
+                R.string.dictation_provider_unavailable
+            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE) == null ->
+                R.string.dictation_provider_missing
+            else -> R.string.dictation_provider_setup_needed
+        }
     return stringResource(
         when (reason) {
             ConversationDictationFailure.ProviderUnavailable -> providerUnavailable

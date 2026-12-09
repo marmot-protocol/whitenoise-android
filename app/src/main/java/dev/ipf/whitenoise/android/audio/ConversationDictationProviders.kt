@@ -47,6 +47,13 @@ internal data class ConversationDictationProviderChoice(
                 else -> ConversationDictationProviderCapability.Unknown
             }
 
+    /** The same provider component, ignoring its version: an ordinary app update keeps a saved choice. */
+    fun sameComponent(other: ConversationDictationProviderChoice): Boolean =
+        packageName == other.packageName &&
+            service == other.service &&
+            activity == other.activity &&
+            keyboard == other.keyboard
+
     fun sameInstallation(other: ConversationDictationProviderChoice): Boolean =
         packageName == other.packageName &&
             versionCode == other.versionCode &&

@@ -172,8 +172,13 @@ internal class AndroidConversationDictationPlatform(
 
     override fun prepareProviderSelection(): Boolean {
         val choices = discoverConversationDictationProviders(context).flatMap { it.choices }
-        val saved = dictationPreferences.current().providerSelection
-        val stale = saved != null && choices.none(saved::sameInstallation)
+        val storedSelection = dictationPreferences.current().providerSelection
+        // An update changes only the version, so the same component keeps the person's choice.
+        val saved = storedSelection?.let { stored -> choices.firstOrNull(stored::sameComponent) }
+        if (saved != null && storedSelection != null && !saved.sameInstallation(storedSelection)) {
+            dictationPreferences.setProviderSelection(saved)
+        }
+        val stale = storedSelection != null && saved == null
         if (stale) dictationPreferences.setProviderSelection(null)
         val androidSelected = selectedRecognitionService()
         sessionProvider =
