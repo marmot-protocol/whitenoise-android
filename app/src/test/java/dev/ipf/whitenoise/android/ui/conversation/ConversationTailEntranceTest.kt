@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -109,7 +112,7 @@ class ConversationTailEntranceTest {
         assertEquals("the row above is still seen where it was", startTop, seenTop("m3"), 1f)
         assertEquals("the new row is seen just beneath its slot", listBottom, seenTop("m4"), 1f)
 
-        assertRowsEaseUpTogether(startTop)
+        assertRowsEaseUpTogether(harness, startTop)
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
@@ -184,7 +187,10 @@ class ConversationTailEntranceTest {
      * Advances through the entrance and checks both rows rise monotonically, as one, through
      * in-between positions. The fifth frame, well inside the 180ms, is recorded as the baseline.
      */
-    private fun assertRowsEaseUpTogether(startTop: Float) {
+    private fun assertRowsEaseUpTogether(
+        harness: TailHarness,
+        startTop: Float,
+    ) {
         var lastAboveTop = seenTop("m3")
         var lastEnteringTop = seenTop("m4")
         var sawIntermediate = false
@@ -195,6 +201,7 @@ class ConversationTailEntranceTest {
                     .onNodeWithTag(LIST_TAG)
                     .captureRoboImage("src/test/snapshots/conversation_tail_entrance_mid_motion.png")
                 assertEnteringRowPaintedAt(seenTop("m4"))
+                assertTapLandsOnPaintedRow(harness)
             }
             val aboveTop = seenTop("m3")
             val enteringTop = seenTop("m4")
@@ -221,6 +228,21 @@ class ConversationTailEntranceTest {
         assertEquals("the row above ends at the same line", RESTING.toArgb(), pixels.getPixel(x, y - 2))
     }
 
+    /** A tap on the bottom edge of the row above the entering one, where it is painted mid-slide, opens that row. */
+    private fun assertTapLandsOnPaintedRow(harness: TailHarness) {
+        val list = composeRule.onNodeWithTag(LIST_TAG)
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val y = seenTop("m3") + rowHeightPx - 2f - listTop
+        harness.tapped = null
+        // Down and up in the same instant: the hit test alone decides, before the row slides on beneath the finger.
+        list.performTouchInput {
+            down(Offset(centerX, y))
+            up()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("a tap lands on the row painted under it", "m3", harness.tapped)
+    }
+
     /** Mutable inputs of the reversed-list harness, driven from the test thread. */
     private class TailHarness {
         var motionEnabled by mutableStateOf(true)
@@ -229,6 +251,7 @@ class ConversationTailEntranceTest {
         var claimedId by mutableStateOf<String?>(null)
         var latestId by mutableStateOf("m3")
         var followedId by mutableStateOf<String?>("m3")
+        var tapped: String? = null
         lateinit var listState: LazyListState
         lateinit var entrance: ConversationTailEntrance
     }
@@ -238,7 +261,6 @@ class ConversationTailEntranceTest {
         harness: TailHarness,
         composerPadding: Dp = 0.dp,
     ) {
-        shown = harness
         composeRule.setContent {
             harness.listState = rememberLazyListState()
             harness.entrance =
@@ -270,6 +292,7 @@ class ConversationTailEntranceTest {
                             .fillMaxWidth()
                             .height(ROW_HEIGHT)
                             .background(if (id == "m4") ENTERING else RESTING)
+                            .clickable { harness.tapped = id }
                             .testTag(id),
                     ) {
                         Text(id, color = Color.White)
@@ -464,25 +487,12 @@ class ConversationTailEntranceTest {
             initialTimelineAnchored = anchored,
         )
 
-    /** The harness [setTailContent] composed, whose entrance and claim decide each row's drawn shift. */
-    private lateinit var shown: TailHarness
-
-    /**
-     * Where the reader sees the row, even when clipped: its reported position plus any shift applied only at draw
-     * time. During a send flight, and for the rest of an entrance it overlapped, the shift moves the layer, so the
-     * reported position already carries it. The mid-motion pixel check and screenshot hold the drawing to the same
-     * position.
-     */
-    private fun seenTop(tag: String): Float {
-        val reported =
-            composeRule
-                .onNodeWithTag(tag)
-                .fetchSemanticsNode()
-                .positionInRoot.y
-        val claim = shown.claimedId
-        val layered = claim != null || shown.entrance.tracksFlight
-        return if (layered) reported else reported + tailEntranceDrawShift(shown.entrance, tag, claim)
-    }
+    /** Where the reader sees the row, even when clipped: the entrance moves the row's layer, so this is its paint. */
+    private fun seenTop(tag: String): Float =
+        composeRule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .positionInRoot.y
 
     private val rowHeightPx: Float
         get() = with(composeRule.density) { ROW_HEIGHT.toPx() }

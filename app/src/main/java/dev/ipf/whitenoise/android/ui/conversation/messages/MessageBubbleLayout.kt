@@ -170,8 +170,11 @@ internal class MessageBubbleColumnWidthNode(
         height: Int,
     ): Int {
         val target = target()
-        val intrinsic = measurable.minIntrinsicWidth(height)
-        return if (target.hasFixedWidth) target.maxWidth else target.constrainWidth(intrinsic)
+        return if (target.hasFixedWidth) {
+            target.maxWidth
+        } else {
+            target.constrainWidth(measurable.minIntrinsicWidth(height))
+        }
     }
 
     /** A fixed target width wins; otherwise the content's intrinsic width clamped to the target bounds. */
@@ -180,8 +183,11 @@ internal class MessageBubbleColumnWidthNode(
         height: Int,
     ): Int {
         val target = target()
-        val intrinsic = measurable.maxIntrinsicWidth(height)
-        return if (target.hasFixedWidth) target.maxWidth else target.constrainWidth(intrinsic)
+        return if (target.hasFixedWidth) {
+            target.maxWidth
+        } else {
+            target.constrainWidth(measurable.maxIntrinsicWidth(height))
+        }
     }
 
     /** A fixed target height wins; otherwise the content's intrinsic height clamped to the target bounds. */

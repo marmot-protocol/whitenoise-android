@@ -15,15 +15,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -68,22 +64,6 @@ internal class ConversationTailEntrance internal constructor(
         if (motionEnabled && presentationId != null && presentationId == enteringItemId) {
             claimedEnteringItemId = presentationId
         }
-    }
-
-    /**
-     * The entrance that has coincided with a send flight. Rows keep moving their layer for the rest of it, so a
-     * flight retiring mid-entrance does not snap their reported positions to the final slots while they still slide.
-     */
-    private var flightTrackedItemId: String? by mutableStateOf(null)
-
-    /** Whether rows must move their layer, and with it their reported positions, for this entrance. */
-    internal val tracksFlight: Boolean
-        get() = flightTrackedItemId.let { it != null && it == enteringItemId }
-
-    /** Records that a send flight is active during the current entrance. */
-    internal fun noteFlight() {
-        val entering = enteringItemId ?: return
-        if (flightTrackedItemId != entering) flightTrackedItemId = entering
     }
 
     /** Ends a settled entrance outside composition and drops its send claim, so neighbours keep final slots. */
@@ -233,11 +213,7 @@ internal fun TailEntranceSendClaim(
 ) {
     val claimed = claimedPresentationId()
     val entering = entrance.enteringItemId
-    SideEffect {
-        if (entering != entrance.enteringItemId) return@SideEffect
-        entrance.claimPresentation(claimed)
-        if (claimed != null) entrance.noteFlight()
-    }
+    SideEffect { if (entering == entrance.enteringItemId) entrance.claimPresentation(claimed) }
 }
 
 /** Plain bookkeeping, so holding and releasing an entrance never invalidates the composition that owns it. */
@@ -254,15 +230,8 @@ private val NoClaimedPresentation: () -> String? = { null }
  *
  * The element compares equal for the same entrance, row and claim source, so recomposing the transcript does not
  * re-run unchanged rows. Entrance state is read only while measuring and drawing, never during composition, so an
- * entrance starting or settling invalidates layout and drawing instead of recomposing every visible row. Callers pass
+ * entrance starting or settling invalidates layout and layers instead of recomposing every visible row. Callers pass
  * a remembered [claimedPresentationId] for the same reason.
- *
- * Without a send flight the shift is a draw translation over the row's own cached layer, not a layer translation:
- * moving a layer makes Compose recompute the window bounds of every node inside the row on each frame of the motion,
- * which on device was about a quarter of an arrival's main-thread work. Layout, hit testing and reported positions
- * stay in the row's slot, which is where the row lands 180ms later. While a send flight is active, and for the rest of
- * any entrance it overlapped, the layer moves instead: the flight lands its copy on the destination's reported window
- * position and must follow the row, and neighbours keep sliding in reported positions after the flight retires.
  */
 internal fun Modifier.conversationTailEntranceMotion(
     entrance: ConversationTailEntrance,
@@ -275,10 +244,10 @@ private data class ConversationTailEntranceElement(
     val itemId: String,
     val claimedPresentationId: () -> String?,
 ) : ModifierNodeElement<ConversationTailEntranceNode>() {
-    /** Attaches one row's entrance motion. */
+    /** Attaches one row's entrance layer. */
     override fun create() = ConversationTailEntranceNode(entrance, itemId, claimedPresentationId)
 
-    /** Retargets a reused row's measure and drawing, so it starts and follows the current entrance. */
+    /** Retargets a reused row's measure and layer, so it starts and follows the current entrance. */
     override fun update(node: ConversationTailEntranceNode) = node.retarget(entrance, itemId, claimedPresentationId)
 
     /** Names the row and entrance when inspecting the transcript. */
@@ -294,15 +263,13 @@ private class ConversationTailEntranceNode(
     private var itemId: String,
     private var claimedPresentationId: () -> String?,
 ) : Modifier.Node(),
-    LayoutModifierNode,
-    DrawModifierNode {
-    /**
-     * Moves the layer, and with it the reported positions, while a send flight tracks the rows. A layer re-runs only
-     * for a new block instance, so [retarget] replaces it to stop observing the previous entrance.
-     */
-    private var flightShiftLayer = newFlightShiftLayer()
+    LayoutModifierNode {
+    private var shiftLayer = shiftLayer(entrance, itemId, claimedPresentationId)
 
-    /** Points this node at new inputs and re-reads the entrance they name. */
+    /**
+     * Points this node at new inputs. The layer block is rebuilt because a layer re-runs only for a new block
+     * instance, and the old one would keep observing the previous entrance's shift.
+     */
     fun retarget(
         entrance: ConversationTailEntrance,
         itemId: String,
@@ -311,16 +278,13 @@ private class ConversationTailEntranceNode(
         this.entrance = entrance
         this.itemId = itemId
         this.claimedPresentationId = claimedPresentationId
-        flightShiftLayer = newFlightShiftLayer()
+        shiftLayer = shiftLayer(entrance, itemId, claimedPresentationId)
         invalidateMeasurement()
-        invalidateDraw()
     }
 
     /**
      * Measured, not size-changed: the entering row's first measure is the frame that moves everything, and a second
-     * pass is harmless once it has started. Reading the entering id here remeasures rows when it changes. Outside a
-     * send flight the row's content sits in a layer with no parameters, so the shift redraws only this translation
-     * and reuses the content. Placement reads the flight, so a flight starting or ending switches the mechanism.
+     * pass is harmless once it has started. Reading the entering id here remeasures rows when it changes.
      */
     override fun MeasureScope.measure(
         measurable: Measurable,
@@ -329,44 +293,28 @@ private class ConversationTailEntranceNode(
         val placeable = measurable.measure(constraints)
         if (entrance.enteringItemId == itemId) entrance.onEnteringRowMeasured(itemId, placeable.height)
         return layout(placeable.width, placeable.height) {
-            if (!tracksFlight()) {
-                placeable.placeRelativeWithLayer(0, 0)
-            } else {
-                placeable.placeRelativeWithLayer(0, 0, layerBlock = flightShiftLayer)
-            }
+            placeable.placeRelativeWithLayer(0, 0, layerBlock = shiftLayer)
         }
     }
-
-    /** Draws the row at the entrance shift; the state read here redraws, and never relayouts, as the shift eases. */
-    override fun ContentDrawScope.draw() {
-        val shift = if (tracksFlight()) 0f else shift()
-        if (shift == 0f) {
-            drawContent()
-        } else {
-            translate(top = shift) { this@draw.drawContent() }
-        }
-    }
-
-    private fun shift() = tailEntranceDrawShift(entrance, itemId, claimedPresentationId())
-
-    private fun tracksFlight() = claimedPresentationId() != null || entrance.tracksFlight
-
-    private fun newFlightShiftLayer(): GraphicsLayerScope.() -> Unit = { translationY = shift() }
 }
 
-/**
- * How far below its slot [itemId] is drawn: the entrance shift, or zero while its send flight claims it or once that
- * claim has retired, so neighbours share the claimed row's final slots.
- */
-internal fun tailEntranceDrawShift(
+/** Draws one row at the entrance shift, or in its own slot while its send flight claims or has just released it. */
+private fun shiftLayer(
     entrance: ConversationTailEntrance,
     itemId: String,
-    currentClaim: String?,
-): Float {
-    val entering = entrance.enteringItemId
-    // Once visible accepted ink retires, its neighbours must share its final slots too.
-    val claimedEntrance = entering != null && entrance.claimedEnteringItemId == entering
-    val retiredClaim = claimedEntrance && currentClaim != entering
-    val activeEnteringClaim = itemId == entering && claimedEntrance && currentClaim == entering
-    return if (retiredClaim || activeEnteringClaim) 0f else entrance.shiftPx
-}
+    claimedPresentationId: () -> String?,
+): GraphicsLayerScope.() -> Unit =
+    {
+        val currentClaim = claimedPresentationId()
+        val entering = entrance.enteringItemId
+        // Once visible accepted ink retires, its neighbours must share its final slots too.
+        val claimedEntrance = entering != null && entrance.claimedEnteringItemId == entering
+        val retiredClaim = claimedEntrance && currentClaim != entering
+        val activeEnteringClaim = itemId == entering && claimedEntrance && currentClaim == entering
+        translationY =
+            if (retiredClaim || activeEnteringClaim) {
+                0f
+            } else {
+                entrance.shiftPx
+            }
+    }
