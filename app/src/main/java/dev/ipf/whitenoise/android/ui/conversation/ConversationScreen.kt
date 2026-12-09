@@ -396,10 +396,6 @@ internal fun ConversationScreen(
             translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
-    dev.ipf.whitenoise.android.translation.TranslationDiscoveryOffer(
-        translationPreferences,
-        routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
-    )
     val freezeRoutePresentation =
         conversationRoutePresentationShouldFreeze(
             routeTransitionInProgress = routeTransitionInProgress,

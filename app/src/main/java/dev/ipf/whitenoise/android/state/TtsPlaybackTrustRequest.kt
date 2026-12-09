@@ -52,15 +52,16 @@ internal class TtsPlaybackTrustConsent(
     fun needsAcknowledgment(): Boolean = attachedHandle()?.let(::needsAcknowledgment) == true
 
     /** Android does not attest the playback publisher. Approval is limited to this connection and account. */
-    private fun needsAcknowledgment(handle: TtsEngineHandle): Boolean =
-        !handle.isCurrentVerifiedLocal() && (
-            approvedHandle !== handle ||
-                approvedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
-        )
+    private fun needsAcknowledgment(handle: TtsEngineHandle): Boolean {
+        if (handle.isCurrentVerifiedLocal()) return false
+        return approvedHandle !== handle ||
+            approvedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
+    }
 
     /** A connection to a signer-verified on-device engine keeps text on the device, so it needs no consent. */
-    private fun TtsEngineHandle.isCurrentVerifiedLocal(): Boolean =
-        trust == EngineTrust.Local && connectedPackageVerified && providerRouteIsCurrent()
+    private fun TtsEngineHandle.isCurrentVerifiedLocal(): Boolean {
+        return trust == EngineTrust.Local && connectedPackageVerified && providerRouteIsCurrent()
+    }
 
     /** A replacement connection cannot inherit consent from an inferred package. */
     fun onHandleReplaced() {

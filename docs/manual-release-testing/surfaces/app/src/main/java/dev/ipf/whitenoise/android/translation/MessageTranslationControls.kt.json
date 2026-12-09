@@ -188,6 +188,30 @@
           "SET-033",
           "MED-038"
         ]
+      },
+      {
+        "surface": "R.string.translation_connection_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
+        "anchor": "R.string.translation_connection_failed",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "R.string.translation_incompatible_engine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
+        "anchor": "R.string.translation_incompatible_engine",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "R.string.translation_service_stopped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
+        "anchor": "R.string.translation_service_stopped",
+        "test_ids": [
+          "SET-033"
+        ]
       }
     ],
     "source_coverage": [

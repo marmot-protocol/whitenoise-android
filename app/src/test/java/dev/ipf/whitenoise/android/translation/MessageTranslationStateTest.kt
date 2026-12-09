@@ -494,6 +494,10 @@ class MessageTranslationStateTest {
                 TranslationFailure.ENGINE_UPDATE_REQUIRED to R.string.translation_engine_update_required,
                 TranslationFailure.MISSING_ENGINE to R.string.translation_missing_engine,
                 TranslationFailure.SOURCE_MODEL to R.string.translation_source_model_missing,
+                TranslationFailure.INCOMPATIBLE_ENGINE to R.string.translation_incompatible_engine,
+                TranslationFailure.CONNECTION to R.string.translation_connection_failed,
+                TranslationFailure.SERVICE_DIED to R.string.translation_service_stopped,
+                TranslationFailure.TIMEOUT to R.string.translation_service_stopped,
             )
         for ((failure, notice) in specific) assertEquals("$failure", notice, recoveryNotice(failure))
         for (failure in TranslationFailure.entries - specific.keys + null) {

@@ -135,7 +135,7 @@ class ConversationDictationServiceResolutionTest {
     }
 
     @Test
-    fun androidSelectionTakesPriorityOverSavedWhiteNoiseSelection() {
+    fun savedWhiteNoiseSelectionTakesPriorityOverAndroidSelection() {
         val first = installService(packageName = "org.first")
         val second = installService(packageName = "org.second")
         ConversationDictationPreferences(context).setRecognitionServiceOverride(second.componentName)
@@ -145,7 +145,7 @@ class ConversationDictationServiceResolutionTest {
             first.componentName.flattenToString(),
         )
         assertTrue(platform.recognitionConfigured())
-        assertEquals("org.first", platform.speechProviderPackage())
+        assertEquals("org.second", platform.speechProviderPackage())
     }
 
     @Test

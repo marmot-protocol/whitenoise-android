@@ -44,5 +44,7 @@ internal fun PackageManager.verifiedOfflineSpeechProvider(): SpeechProviderInsta
 internal fun PackageManager.hasVerifiedOfflineSpeechProvider(): Boolean = verifiedOfflineSpeechProvider() != null
 
 /** Verified Offline Speech to Text new enough to transcribe received audio files. */
-internal fun PackageManager.offlineSpeechReadyForAttachments(): Boolean =
-    (verifiedOfflineSpeechProvider()?.versionCode ?: 0L) >= MIN_FILE_AUDIO_VERSION
+internal fun PackageManager.offlineSpeechReadyForAttachments(): Boolean {
+    val version = verifiedOfflineSpeechProvider()?.versionCode ?: 0L
+    return version >= MIN_FILE_AUDIO_VERSION
+}
