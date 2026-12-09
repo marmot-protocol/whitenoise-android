@@ -48,20 +48,22 @@ class BackgroundAccountWorkerRuntimeTest {
             val firstEntered = CompletableDeferred<Unit>()
             val secondEntered = CompletableDeferred<Unit>()
             val allowBootstrap = CompletableDeferred<Unit>()
-            val first = launch {
-                fixture.worker.visit(skipped = Unit) {
-                    firstEntered.complete(Unit)
-                    CompletableDeferred<Unit>().await()
+            val first =
+                launch {
+                    fixture.worker.visit(skipped = Unit) {
+                        firstEntered.complete(Unit)
+                        CompletableDeferred<Unit>().await()
+                    }
                 }
-            }
             firstEntered.await()
-            val second = async {
-                fixture.worker.visit<AppMarmotRuntime?>(skipped = null) {
-                    secondEntered.complete(Unit)
-                    allowBootstrap.await()
-                    MarmotClientRootGate.withLease { fixture.worker.takeForBootstrap() }
+            val second =
+                async {
+                    fixture.worker.visit<AppMarmotRuntime?>(skipped = null) {
+                        secondEntered.complete(Unit)
+                        allowBootstrap.await()
+                        MarmotClientRootGate.withLease { fixture.worker.takeForBootstrap() }
+                    }
                 }
-            }
             secondEntered.await()
 
             first.cancelAndJoin()
@@ -77,12 +79,13 @@ class BackgroundAccountWorkerRuntimeTest {
         runTest {
             val fixture = ClientFixture()
             val entered = CompletableDeferred<Unit>()
-            val worker = launch {
-                fixture.worker.visit(skipped = Unit) {
-                    entered.complete(Unit)
-                    CompletableDeferred<Unit>().await()
+            val worker =
+                launch {
+                    fixture.worker.visit(skipped = Unit) {
+                        entered.complete(Unit)
+                        CompletableDeferred<Unit>().await()
+                    }
                 }
-            }
             entered.await()
 
             worker.cancelAndJoin()

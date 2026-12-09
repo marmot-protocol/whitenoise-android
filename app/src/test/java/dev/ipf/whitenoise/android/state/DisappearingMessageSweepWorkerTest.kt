@@ -299,9 +299,10 @@ class DisappearingMessageSweepWorkerTest {
                 workerParameters: WorkerParameters,
             ): ListenableWorker? {
                 if (workerClassName != DisappearingMessageSweepWorker::class.java.name) return null
-                val runtime = BackgroundAccountWorkerRuntime(existingRuntime = { null }, openRuntime = {
-                    borrowedRuntimeFixture(inventory)
-                })
+                val runtime =
+                    BackgroundAccountWorkerRuntime(existingRuntime = { null }, openRuntime = {
+                        borrowedRuntimeFixture(inventory)
+                    })
                 return DisappearingMessageSweepWorker(appContext, workerParameters, sweepOverride, runtime)
             }
         }

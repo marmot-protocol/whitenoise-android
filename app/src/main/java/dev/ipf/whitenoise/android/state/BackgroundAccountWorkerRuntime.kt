@@ -39,18 +39,19 @@ internal class BackgroundAccountWorkerRuntime(
     ): T {
         var borrowed: Offer? = null
         try {
-            val eligible = withContext(Dispatchers.IO) {
-                MarmotClientRootGate.withLease {
-                    val live = existingRuntime()
-                    if (live != null) {
-                        hasSignedInAccount(live.listAccounts())
-                    } else {
-                        borrowed = offered ?: openIfEligible()?.also { offered = it }
-                        borrowed?.let { it.visits += 1 }
-                        borrowed != null
+            val eligible =
+                withContext(Dispatchers.IO) {
+                    MarmotClientRootGate.withLease {
+                        val live = existingRuntime()
+                        if (live != null) {
+                            hasSignedInAccount(live.listAccounts())
+                        } else {
+                            borrowed = offered ?: openIfEligible()?.also { offered = it }
+                            borrowed?.let { it.visits += 1 }
+                            borrowed != null
+                        }
                     }
                 }
-            }
             return if (eligible) work() else skipped
         } finally {
             // Cancellation at the return from IO can suppress the eligibility result, but the borrowed offer is owned.
