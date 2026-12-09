@@ -44,7 +44,7 @@ class InboundShareDraftFormattingTest {
             val state =
                 WhiteNoiseAppState(
                     context = ApplicationProvider.getApplicationContext(),
-                    draftStore = DraftStore(FormattingDraftPersistence()),
+                    draftStore = DraftStore(StateBNoDrafts),
                     accountIdHexResolver = { account.accountIdHex },
                     accounts = listOf(account),
                     activeAccountRef = account.label,
@@ -73,23 +73,10 @@ class InboundShareDraftFormattingTest {
         }
 }
 
-/** The composer owns its in-memory projection; this fixture does not touch Android preference or encrypted files. */
-private class FormattingDraftPersistence : DraftPersistence {
-    /** Starts with no composer content. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Leaves native persistence observation to FormattingDraftGateway. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 /** Records the exact content passed through the native draft boundary; it performs no merge or normalization. */
 private class FormattingDraftGateway : MessageDraftGateway {
     var current: MessageDraftFfi? = null
 
-    /** Returns the last native draft snapshot. */
     override fun read(
         accountRef: String,
         groupIdHex: String,

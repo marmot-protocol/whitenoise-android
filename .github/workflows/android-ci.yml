@@ -420,7 +420,7 @@ jobs:
           bash .github/scripts/test-prefetch-robolectric-android-all.sh
 
       - name: Test Android CI aggregate gate
-        run: python3 -m unittest scripts/test_android_ci_gate.py scripts/test_ci_reuse.py scripts/test_unit_test_diagnostics.py scripts/test_verify_compose_release_apk.py scripts/test_kover_class_outputs.py
+        run: python3 -m unittest scripts/test_android_ci_gate.py scripts/test_ci_reuse.py scripts/test_unit_test_diagnostics.py scripts/test_verify_compose_release_apk.py scripts/test_kover_class_outputs.py scripts/test_update_unit_test_shard_weights.py
 
       - name: Check committed screenshot golden owners
         run: |

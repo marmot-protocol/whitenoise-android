@@ -75,10 +75,7 @@ class ConversationTopBarSemanticsTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /**
-     * The full title is one accessible 48dp heading action that reads the chat name, offers Details as its
-     * click label and preserves its performance selector.
-     */
+    /** The title is one 48dp heading action that reads the chat name and labels its click Details. */
     @Test
     fun performanceSelectorIsClickableWithoutReplacingAccessibilityDescription() {
         val appState = appState()
@@ -191,7 +188,6 @@ class ConversationTopBarSemanticsTest {
         tooltip.captureRoboImage("src/test/snapshots/conversation_timer_tooltip_light.png")
     }
 
-    /** Makes the end of an oversized timer explanation reachable by scrolling. */
     @Test
     @Config(qualifiers = "en-w360dp-h120dp-mdpi")
     fun oversizedTimerExplanationScrollsToItsEnd() {
@@ -263,7 +259,6 @@ class ConversationTopBarSemanticsTest {
     @Config(qualifiers = PHONE)
     fun headerWithOneShortcutLight() = shortcutHeader("one_light", listOf(HeaderShortcut.Search))
 
-    /** One shortcut in dark theme. */
     @Test
     @Config(qualifiers = PHONE)
     fun headerWithOneShortcutDark() = shortcutHeader("one_dark", listOf(HeaderShortcut.Search), dark = true)
@@ -273,7 +268,6 @@ class ConversationTopBarSemanticsTest {
     @Config(qualifiers = PHONE)
     fun headerWithTwoShortcutsLight() = shortcutHeader("two_light", BOTH_SHORTCUTS)
 
-    /** Two shortcuts in dark theme. */
     @Test
     @Config(qualifiers = PHONE)
     fun headerWithTwoShortcutsDark() = shortcutHeader("two_dark", BOTH_SHORTCUTS, dark = true)

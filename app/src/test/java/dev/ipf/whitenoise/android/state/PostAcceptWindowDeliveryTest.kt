@@ -53,14 +53,12 @@ class PostAcceptWindowDeliveryTest {
         try {
             awaitOpened(controller, handle)
             holdReplacementInPreparation(handle, preparation)
-
             val accepted = main.async { controller.acceptInvite(notify = false) }
             awaitConversationCondition { accepted.isCompleted }
             assertTrue("Join must succeed", accepted.getCompletedValue())
             // The reload re-applies the installed window, so it reaches preparation itself instead of a native read.
             settles { preparation.heldCount >= 2 }
             preparation.release()
-
             assertFirstMessageShownOnce(controller)
         } finally {
             preparation.release()
@@ -84,7 +82,6 @@ class PostAcceptWindowDeliveryTest {
             settles { reload.isCompleted || preparation.heldCount >= 2 }
             preparation.release()
             awaitConversationCondition { reload.isCompleted }
-
             assertTrue("the reload must not depend on a native read", reload.getCompletedValue().isSuccess)
             assertFirstMessageShownOnce(controller)
         } finally {
@@ -184,7 +181,6 @@ class PostAcceptWindowDeliveryTest {
             holding = true
         }
 
-        /** Runs the parked preparations and stops parking. */
         fun release() {
             holding = false
             while (true) {
@@ -201,10 +197,7 @@ class PostAcceptWindowDeliveryTest {
         }
     }
 
-    /**
-     * A window seam that opens empty and installs each replacement before streaming it, the order MDK's window
-     * handle keeps: the newest replacement is already installed when the pump receives its page.
-     */
+    /** A window seam that installs each replacement before streaming it, as MDK's handle does. */
     private class GrowingWindowHandle : ConversationTimelineSubscriptionHandle {
         private val replacements = Channel<TimelinePageFfi>(Channel.UNLIMITED)
         private var sequence = 1uL

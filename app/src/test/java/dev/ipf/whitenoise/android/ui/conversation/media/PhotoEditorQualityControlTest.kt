@@ -22,7 +22,7 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditorSourceInfo
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,7 +46,6 @@ class PhotoEditorQualityControlTest {
     private lateinit var bitmap: Bitmap
     private lateinit var holder: PhotoEditorStateHolder
 
-    /** Builds one editor session over a small in-memory photo. */
     @Before
     fun setUp() {
         // Keep the 32-source-pixel crop minimum below these pointer-test crop dimensions.
@@ -59,7 +58,6 @@ class PhotoEditorQualityControlTest {
             )
     }
 
-    /** Releases the preview bitmap between cases. */
     @After
     fun tearDown() {
         bitmap.recycle()
@@ -70,7 +68,6 @@ class PhotoEditorQualityControlTest {
     fun qualityButtonOpensEveryLevelAndCarriesTheChoiceIntoSave() {
         var saved: Pair<PhotoEditRecipe, MediaQuality>? = null
         render(onSave = { recipe, quality -> saved = recipe to quality })
-
         composeRule
             .onNodeWithTag("photo.editor.quality")
             .assertIsDisplayed()
@@ -91,28 +88,22 @@ class PhotoEditorQualityControlTest {
                 composeRule.onAllNodesWithText(string(level)).fetchSemanticsNodes().isNotEmpty(),
             )
         }
-
         composeRule.onNodeWithText(string(R.string.photo_editor_quality_high)).performClick()
         composeRule.waitForIdle()
         assertEquals(MediaQuality.High, holder.state.quality)
-
         composeRule.onNodeWithContentDescription(string(R.string.save)).performClick()
         assertEquals(MediaQuality.High, saved?.second)
     }
 
-    /** The High-encoding note stays visible only while Original quality applies to an edited recipe. */
     @Test
     fun originalQualityNoteFollowsRecipeEditsNotQualityChanges() {
         val note = string(R.string.photo_editor_original_edited)
         render()
-
         composeRule.runOnIdle { holder.selectQuality(MediaQuality.Original) }
         assertTrue(holder.hasUnsavedChanges)
         composeRule.onNodeWithText(note).assertDoesNotExist()
-
         composeRule.runOnIdle { holder.rotateClockwise() }
         composeRule.onNodeWithText(note).assertIsDisplayed()
-
         composeRule.runOnIdle { holder.undo() }
         composeRule.onNodeWithText(note).assertDoesNotExist()
     }
@@ -187,34 +178,30 @@ class PhotoEditorQualityControlTest {
         }
     }
 
-    /** The coordinate dialog is reachable from the controls panel for the active tool. */
     @Test
     fun coordinateDialogIsReachableForTheActiveTool() {
         render()
-
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_adjust_crop)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_left)).assertIsDisplayed()
         composeRule.onNodeWithTag("photo.editor.coordinates.apply").assertIsDisplayed()
     }
 
     private fun render(onSave: (PhotoEditRecipe, MediaQuality) -> Unit = { _, _ -> }) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                PhotoEditorScreen(
-                    previewBitmap = bitmap,
-                    sourceInfo =
-                        PhotoEditorSourceInfo(
-                            encodedSize = EditorPixelSize(640, 480),
-                            orientedSize = EditorPixelSize(640, 480),
-                            exifOrientation = 1,
-                            mediaType = "image/png",
-                            mayHaveAlpha = true,
-                        ),
-                    stateHolder = holder,
-                    onCancel = {},
-                    onSave = onSave,
-                )
-            }
+        composeRule.setThemed {
+            PhotoEditorScreen(
+                previewBitmap = bitmap,
+                sourceInfo =
+                    PhotoEditorSourceInfo(
+                        encodedSize = EditorPixelSize(640, 480),
+                        orientedSize = EditorPixelSize(640, 480),
+                        exifOrientation = 1,
+                        mediaType = "image/png",
+                        mayHaveAlpha = true,
+                    ),
+                stateHolder = holder,
+                onCancel = {},
+                onSave = onSave,
+            )
         }
     }
 

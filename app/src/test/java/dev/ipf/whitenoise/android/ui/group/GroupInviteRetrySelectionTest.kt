@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
@@ -35,11 +34,13 @@ import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.state.invitationInFlight
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +59,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupInviteRetrySelectionTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -77,18 +78,16 @@ class GroupInviteRetrySelectionTest {
         val calls = fixture.calls
         val detailsOpen = mutableStateOf(true)
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    val draft = rememberGroupAddMemberDraft(controller, fixture.state.activeAccountRef)
-                    if (detailsOpen.value) {
-                        GroupDetailsScreen(
-                            fixture.state,
-                            controller,
-                            onBack = { detailsOpen.value = false },
-                            onLeft = {},
-                            addMemberDraft = draft,
-                        )
-                    }
+            composeRule.setUiOtherContent {
+                val draft = rememberGroupAddMemberDraft(controller, fixture.state.activeAccountRef)
+                if (detailsOpen.value) {
+                    GroupDetailsScreen(
+                        fixture.state,
+                        controller,
+                        onBack = { detailsOpen.value = false },
+                        onLeft = {},
+                        addMemberDraft = draft,
+                    )
                 }
             }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
@@ -105,13 +104,10 @@ class GroupInviteRetrySelectionTest {
             // Reopening details lands on the details body, not on the picker left behind at acceptance.
             composeRule.runOnIdle { detailsOpen.value = true }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
-
             composeRule.runOnIdle { reply.complete(Unit) }
             awaitController { !controller.mutationInFlight }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-                .performClick()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
             composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
             awaitController { calls.size == 2 && !controller.mutationInFlight }
@@ -134,19 +130,17 @@ class GroupInviteRetrySelectionTest {
                 .short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
         val detailsOpen = mutableStateOf(true)
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    val draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
-                    if (detailsOpen.value) {
-                        GroupDetailsScreen(
-                            fixture.state,
-                            fixture.controller,
-                            onBack = { detailsOpen.value = false },
-                            onLeft = {},
-                            autoOpenAddMember = true,
-                            addMemberDraft = draft,
-                        )
-                    }
+            composeRule.setUiOtherContent {
+                val draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
+                if (detailsOpen.value) {
+                    GroupDetailsScreen(
+                        fixture.state,
+                        fixture.controller,
+                        onBack = { detailsOpen.value = false },
+                        onLeft = {},
+                        autoOpenAddMember = true,
+                        addMemberDraft = draft,
+                    )
                 }
             }
             selectAdmin(peerName)
@@ -162,13 +156,10 @@ class GroupInviteRetrySelectionTest {
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
             composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
             composeRule.runOnIdle { detailsOpen.value = false }
-
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
             awaitController { !fixture.controller.mutationInFlight }
             composeRule.runOnIdle { detailsOpen.value = true }
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-                .performClick()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
             val adminLabel = context.getString(R.string.admin)
             composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
@@ -189,17 +180,15 @@ class GroupInviteRetrySelectionTest {
                 .short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
         lateinit var draft: GroupAddMemberDraft
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
-                    GroupDetailsScreen(
-                        fixture.state,
-                        fixture.controller,
-                        onBack = {},
-                        onLeft = {},
-                        addMemberDraft = draft,
-                    )
-                }
+            composeRule.setUiOtherContent {
+                draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
+                GroupDetailsScreen(
+                    fixture.state,
+                    fixture.controller,
+                    onBack = {},
+                    onLeft = {},
+                    addMemberDraft = draft,
+                )
             }
             composeRule.runOnIdle {
                 draft.selection += RecipientSearch.Candidate(SKIPPED, "", REVIEW_SECOND_MEMBER_NPUB)
@@ -321,7 +310,6 @@ class GroupInviteRetrySelectionTest {
                 assertEquals(listOf(PEER), draft.selection.map { it.accountIdHex })
                 assertEquals(listOf(PEER), draft.adminSelection.toList())
             }
-
             composeRule.runOnIdle { releaseLock.complete(Unit) }
             awaitController { fixture.calls.size == 1 }
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
@@ -406,18 +394,7 @@ class GroupInviteRetrySelectionTest {
                 context = context,
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                 accountIdHexResolver = { if (it == "alice") ConversationTimelineTestIds.ACCOUNT_ID else it },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            "alice",
-                            ConversationTimelineTestIds.ACCOUNT_ID,
-                            true,
-                            false,
-                            false,
-                            true,
-                            false,
-                        ),
-                    ),
+                accounts = listOf(UiOtherFixtures.account("alice", ConversationTimelineTestIds.ACCOUNT_ID)),
                 activeAccountRef = "alice",
                 profileReader = { null },
             )

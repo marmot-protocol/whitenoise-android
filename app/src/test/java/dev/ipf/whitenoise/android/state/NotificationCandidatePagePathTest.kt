@@ -29,10 +29,7 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Production-path coverage for which timeline window the read-state gate judges a message candidate by (#2065,
- * #3323): the latest page first, then the wider reconciliation page, through the real listener and presenter.
- */
+/** #2065, #3323: the read-state gate judges a candidate by the latest page, then the reconciliation page. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationCandidatePagePathTest {
@@ -68,17 +65,12 @@ class NotificationCandidatePagePathTest {
                     listOf(record(NEWER_ID, 12uL))
                 }
             }
-
         assertEquals(NotificationCandidateState.Read.logValue, outcome)
         assertTrue("the gate must fall back to the wider page", limits.any { it == WIDER_PAGE_LIMIT })
         assertFalse("a read message beyond the latest page must not post", sawCard)
     }
 
-    /**
-     * Delivers the fixture message against [row] and the page [page] answers for each requested limit, recording
-     * every requested limit in [limits]. Returns the gate's logged outcome, once it is known, and whether the card
-     * was ever in the tray.
-     */
+    /** Delivers the message against [row] and [page], recording requested [limits]; returns outcome and tray state. */
     private fun runCase(
         row: ChatListRowFfi,
         limits: MutableList<UInt?>,
@@ -86,32 +78,27 @@ class NotificationCandidatePagePathTest {
     ): Pair<String, Boolean> =
         runBlocking {
             val gateOutcome = CompletableDeferred<String>()
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    onChatListRow = { _, _ -> row },
-                    onTimelineQuery = { _, query ->
-                        limits += query.limit
-                        TimelinePageFfi(page(query.limit), false, false)
-                    },
-                    notificationFirstPostTimingObserver = { event ->
-                        if (event.stage == NotificationFirstPostTimingStage.CandidateGateComplete) {
-                            gateOutcome.complete(event.outcome)
-                        }
-                    },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                onChatListRow = { _, _ -> row },
+                onTimelineQuery = { _, query ->
+                    limits += query.limit
+                    TimelinePageFfi(page(query.limit), false, false)
+                },
+                notificationFirstPostTimingObserver = { event ->
+                    if (event.stage == NotificationFirstPostTimingStage.CandidateGateComplete) {
+                        gateOutcome.complete(event.outcome)
+                    }
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 withTimeout(AWAIT_TIMEOUT_MS) { pumpUntil { gateOutcome.isCompleted } }
                 gateOutcome.await() to pumpFor(NO_POST_WINDOW_MS)
-            } finally {
-                fixture.close()
             }
         }
 
-    /** One timeline row at [timelineAt]. */
     private fun record(
         id: String,
         timelineAt: ULong,
@@ -126,13 +113,11 @@ class NotificationCandidatePagePathTest {
             hasUnread = false,
         )
 
-    /** The platform notification manager. */
     private fun manager(): NotificationManager = context.getSystemService(NotificationManager::class.java)
 
     /** Whether the fixture conversation's message card is in the tray. */
     private fun cardActive() = manager().activeNotifications.any { it.tag == cardKey.tag && it.id == cardKey.id }
 
-    /** Pumps the main looper until [done] holds. */
     private suspend fun pumpUntil(done: () -> Boolean) {
         while (!done()) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PUMP_STEP_MS))

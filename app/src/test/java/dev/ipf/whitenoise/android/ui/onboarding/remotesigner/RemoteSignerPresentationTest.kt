@@ -17,10 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RemoteSignerPresentationTest {
-    @Test
-    fun everyMdkGrantHasAPlainLanguageLabelAndNoneIsDropped() {
+    @Test fun everyMdkGrantHasAPlainLanguageLabelAndNoneIsDropped() {
         val groups = remoteSignerGrantsByGroup(mdkRemoteSignerGrants)
-
         assertEquals(
             mdkRemoteSignerGrants.toSet(),
             groups.values
@@ -32,33 +30,28 @@ class RemoteSignerPresentationTest {
         assertTrue(groups.values.flatten().all { it.labelRes != null })
     }
 
-    @Test
-    fun unknownGrantsAreShownVerbatimUnderOther() {
+    @Test fun unknownGrantsAreShownVerbatimUnderOther() {
         val groups = remoteSignerGrantsByGroup(listOf("sign_event:13", "sign_event:9999"))
-
         val other = groups.getValue(RemoteSignerGrantGroup.Other).single()
         assertEquals("sign_event:9999", other.id)
         assertNull(other.labelRes)
     }
 
-    @Test
-    fun bunkerLinksAreRecognizedAndKeysAreNot() {
+    @Test fun bunkerLinksAreRecognizedAndKeysAreNot() {
         assertTrue(isBunkerLink("  bunker://abc?relay=wss://r"))
         assertTrue(isBunkerLink("BUNKER://abc"))
         assertFalse(isBunkerLink("nsec1abc"))
         assertFalse(isBunkerLink("nostrconnect://abc"))
     }
 
-    @Test
-    fun onlyHttpsApprovalPagesHaveAHost() {
+    @Test fun onlyHttpsApprovalPagesHaveAHost() {
         assertEquals("signer.example", remoteSignerApprovalHost("https://signer.example/a?b=c"))
         assertNull(remoteSignerApprovalHost("http://signer.example/a"))
         assertNull(remoteSignerApprovalHost("javascript:alert(1)"))
         assertNull(remoteSignerApprovalHost("not a url"))
     }
 
-    @Test
-    fun failuresMapToUserTermsAndCancellationIsSilent() {
+    @Test fun failuresMapToUserTermsAndCancellationIsSilent() {
         assertNull(remoteSignerFailureFor(Nip46ErrorFfi.Cancelled()))
         assertEquals(RemoteSignerFailure.Declined, remoteSignerFailureFor(Nip46ErrorFfi.Rejected()))
         val timeout = MarmotKitException.Nip46(Nip46ErrorFfi.Timeout())
@@ -68,13 +61,11 @@ class RemoteSignerPresentationTest {
         assertEquals(RemoteSignerFailure.SignInFailed, remoteSignerFailureFor(IllegalStateException()))
     }
 
-    @Test
-    fun accountStatusFollowsMdkStateAndKeepsApprovalOnlyWithItsRequest() {
+    @Test fun accountStatusFollowsMdkStateAndKeepsApprovalOnlyWithItsRequest() {
         fun health(
             state: Nip46StateFfi,
             error: Nip46ErrorFfi? = null,
         ) = Nip46StatusFfi(state, error, null, null, 0u).toAccountStatus().health
-
         assertEquals(RemoteSignerHealth.Paired, health(Nip46StateFfi.READY))
         assertEquals("a restored idle session is healthy", RemoteSignerHealth.Paired, health(Nip46StateFfi.UNAVAILABLE))
         assertEquals(RemoteSignerHealth.Unreachable, health(Nip46StateFfi.UNAVAILABLE, Nip46ErrorFfi.Timeout()))
@@ -82,7 +73,6 @@ class RemoteSignerPresentationTest {
         assertEquals(RemoteSignerHealth.PermissionReview, health(Nip46StateFfi.PERMISSION_APPROVAL))
         assertEquals(RemoteSignerHealth.PairingEnded, health(Nip46StateFfi.LOGGED_OUT))
         assertEquals(RemoteSignerHealth.Connecting, health(Nip46StateFfi.APPROVAL))
-
         val approval = Nip46StatusFfi(Nip46StateFfi.APPROVAL, null, "https://s.example", "r1", 3u).toAccountStatus()
         assertEquals(RemoteSignerHealth.ApprovalNeeded, approval.health)
         assertEquals("r1", approval.requestId)
@@ -91,21 +81,18 @@ class RemoteSignerPresentationTest {
         assertTrue(RemoteSignerHealth.Unreachable.needsAttention)
     }
 
-    @Test
-    fun handlesStayWithTheirRuntimeAndAccount() {
+    @Test fun handlesStayWithTheirRuntimeAndAccount() {
         val accounts = RemoteSignerAccounts()
         val runtime = Any()
         val session = FakeRemoteSignerSession()
         session.status = Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 0u)
         accounts.adopt(runtime, "a", session)
         accounts.markWithoutSession(runtime, "b", RemoteSignerHealth.Unreachable)
-
         accounts.retainRuntime(null)
         assertTrue("a momentarily absent runtime keeps handles", accounts.session("a") === session)
         accounts.retainRuntime(runtime)
         assertEquals(RemoteSignerHealth.Unreachable, accounts.status("b")?.health)
         assertNull("an unresolved account has no handle", accounts.session("b"))
-
         assertNull("a replaced runtime cannot reach this store's handle", accounts.session(Any(), "a"))
         assertTrue(accounts.session(runtime, "a") === session)
         accounts.retainRuntime(Any())
@@ -113,14 +100,12 @@ class RemoteSignerPresentationTest {
         assertNull(accounts.status("b"))
     }
 
-    @Test
-    fun accountKeysOffersOnlyActionsThatCanRun() {
+    @Test fun accountKeysOffersOnlyActionsThatCanRun() {
         fun available(
             status: RemoteSignerAccountStatus,
             hasSession: Boolean = true,
             opened: Boolean = false,
         ) = RemoteSignerAccountActions(status, opened, hasSession) {}.available
-
         val paired = RemoteSignerAccountStatus(RemoteSignerHealth.Paired)
         assertEquals(listOf(RemoteSignerAccountAction.Disconnect), available(paired))
         assertEquals(

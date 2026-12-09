@@ -23,8 +23,7 @@ class HardwareShortcutRouterTest {
         HardwareShortcutRouter(inputBlocked = { appLocked }, uptimeMillis = { now }, afterFrame = { afterFrame += it })
 
     /** Only Ctrl with the exact Shift state names a command, so Alt, Meta and bare letters never match. */
-    @Test
-    fun onlyCtrlWithTheExactShiftStateNamesACommand() {
+    @Test fun onlyCtrlWithTheExactShiftStateNamesACommand() {
         assertEquals(HardwareShortcutCommand.GlobalSearch, command(KeyEvent.KEYCODE_F, CTRL))
         assertEquals(HardwareShortcutCommand.ConversationSearch, command(KeyEvent.KEYCODE_F, CTRL or SHIFT))
         assertEquals(HardwareShortcutCommand.NewMessage, command(KeyEvent.KEYCODE_N, CTRL))
@@ -36,8 +35,7 @@ class HardwareShortcutRouterTest {
     }
 
     /** Ctrl+A, C, V, X and Z, Enter and Shift+Enter pass through even while every command has an owner. */
-    @Test
-    fun editingKeysAndEnterPassThroughWithEveryCommandOwned() {
+    @Test fun editingKeysAndEnterPassThroughWithEveryCommandOwned() {
         val runs = registerAll()
         val passThrough =
             listOf(
@@ -61,16 +59,13 @@ class HardwareShortcutRouterTest {
     }
 
     /** A held shortcut runs once: auto-repeats and the key-up are consumed, and the next press runs it again. */
-    @Test
-    fun eachCommandRunsOncePerPress() {
+    @Test fun eachCommandRunsOncePerPress() {
         val runs = registerAll()
-
         assertTrue(router.handle(down(KeyEvent.KEYCODE_N, CTRL)))
         assertTrue(router.handle(down(KeyEvent.KEYCODE_N, CTRL, repeat = 1)))
         assertTrue(router.handle(down(KeyEvent.KEYCODE_N, CTRL, repeat = 2)))
         assertTrue(router.handle(up(KeyEvent.KEYCODE_N, CTRL)))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage))
-
         assertTrue(router.handle(down(KeyEvent.KEYCODE_N, CTRL)))
         assertEquals(2, runs.getValue(HardwareShortcutCommand.NewMessage))
         assertEquals(0, runs.getValue(HardwareShortcutCommand.GlobalSearch))
@@ -80,10 +75,8 @@ class HardwareShortcutRouterTest {
      * Releasing Ctrl before F keeps F's auto-repeats and key-up consumed, so a held key never types into the field
      * the command focused. The next bare press of F, and a lost key-up replaced by a new press, pass through.
      */
-    @Test
-    fun heldShortcutKeyStaysConsumedAfterItsModifierIsReleasedFirst() {
+    @Test fun heldShortcutKeyStaysConsumedAfterItsModifierIsReleasedFirst() {
         val runs = registerAll()
-
         assertTrue(router.handle(down(KeyEvent.KEYCODE_F, CTRL)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_CTRL_LEFT, 0)))
         assertTrue(router.handle(down(KeyEvent.KEYCODE_F, 0, repeat = 1)))
@@ -91,7 +84,6 @@ class HardwareShortcutRouterTest {
         assertTrue(router.handle(up(KeyEvent.KEYCODE_F, 0)))
         assertFalse(router.handle(down(KeyEvent.KEYCODE_F, 0)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_F, 0)))
-
         // Shift released first works the same way, and an unrelated key in between is left alone.
         assertTrue(router.handle(down(KeyEvent.KEYCODE_F, CTRL or SHIFT)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_SHIFT_LEFT, CTRL)))
@@ -101,16 +93,13 @@ class HardwareShortcutRouterTest {
         assertFalse(router.handle(down(KeyEvent.KEYCODE_F, 0)))
         assertFalse(router.handle(down(KeyEvent.KEYCODE_F, 0, repeat = 1)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_F, 0)))
-
         assertEquals(1, runs.getValue(HardwareShortcutCommand.GlobalSearch))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.ConversationSearch))
     }
 
     /** Overlapping shortcuts each keep their own physical key consumed until that key comes up, in either order. */
-    @Test
-    fun overlappingShortcutKeysEachStayConsumedUntilTheirOwnKeyUp() {
+    @Test fun overlappingShortcutKeysEachStayConsumedUntilTheirOwnKeyUp() {
         val runs = registerAll()
-
         assertTrue(router.handle(down(KeyEvent.KEYCODE_F, CTRL)))
         assertTrue(router.handle(down(KeyEvent.KEYCODE_N, CTRL)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_CTRL_LEFT, 0)))
@@ -120,18 +109,15 @@ class HardwareShortcutRouterTest {
         assertTrue(router.handle(up(KeyEvent.KEYCODE_F, 0)))
         assertFalse(router.handle(down(KeyEvent.KEYCODE_N, 0, repeat = 1)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_N, 0)))
-
         assertEquals(1, runs.getValue(HardwareShortcutCommand.GlobalSearch))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage))
     }
 
     /** A command without an available owner leaves the key, its repeats and its key-up to the focused view. */
-    @Test
-    fun unavailableCommandsAreNotConsumed() {
+    @Test fun unavailableCommandsAreNotConsumed() {
         var available = false
         var runs = 0
         router.register(HardwareShortcutHandler(HardwareShortcutCommand.GlobalSearch, { available }) { runs++ })
-
         assertFalse(router.handle(down(KeyEvent.KEYCODE_F, CTRL)))
         assertFalse(router.handle(down(KeyEvent.KEYCODE_F, CTRL, repeat = 1)))
         assertFalse(router.handle(up(KeyEvent.KEYCODE_F, CTRL)))
@@ -141,15 +127,12 @@ class HardwareShortcutRouterTest {
     }
 
     /** App Lock and in-window blockers make every command unavailable, and a released blocker cannot release twice. */
-    @Test
-    fun appLockAndBlockersMakeEveryCommandUnavailable() {
+    @Test fun appLockAndBlockersMakeEveryCommandUnavailable() {
         val runs = registerAll()
-
         appLocked = true
         assertFalse(router.handle(down(KeyEvent.KEYCODE_F, CTRL)))
         assertEquals(emptyList<HardwareShortcutCommand>(), router.availableCommands())
         appLocked = false
-
         val releaseFirst = router.block()
         val releaseSecond = router.block()
         releaseFirst()
@@ -162,8 +145,7 @@ class HardwareShortcutRouterTest {
     }
 
     /** The newest available owner takes a command, and a removed owner no longer runs. */
-    @Test
-    fun newestAvailableOwnerTakesTheCommand() {
+    @Test fun newestAvailableOwnerTakesTheCommand() {
         val order = mutableListOf<String>()
         var newerAvailable = true
         router.register(HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { true }) { order += "older" })
@@ -171,25 +153,21 @@ class HardwareShortcutRouterTest {
             router.register(
                 HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { newerAvailable }) { order += "newer" },
             )
-
         router.dispatch(HardwareShortcutCommand.NewMessage)
         newerAvailable = false
         router.dispatch(HardwareShortcutCommand.NewMessage)
         newerAvailable = true
         unregister()
         router.dispatch(HardwareShortcutCommand.NewMessage)
-
         assertEquals(listOf("newer", "older", "older"), order)
     }
 
     /** Side by side, in-chat search belongs to the conversation pane, while a compact conversation always owns it. */
-    @Test
-    fun inChatSearchFollowsThePaneThatOwnsTheKeys() {
+    @Test fun inChatSearchFollowsThePaneThatOwnsTheKeys() {
         val runs = registerAll()
         var split = true
         var conversationOwnsKeys = false
         router.attachPanes(split = { split }, conversationOwnsKeys = { conversationOwnsKeys })
-
         assertFalse(router.dispatch(HardwareShortcutCommand.ConversationSearch))
         assertTrue(HardwareShortcutCommand.ConversationSearch !in router.availableCommands())
         assertTrue(router.dispatch(HardwareShortcutCommand.GlobalSearch))
@@ -198,20 +176,17 @@ class HardwareShortcutRouterTest {
         conversationOwnsKeys = false
         split = false
         assertTrue(router.dispatch(HardwareShortcutCommand.ConversationSearch))
-
         assertEquals(2, runs.getValue(HardwareShortcutCommand.ConversationSearch))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.GlobalSearch))
     }
 
     /** A compact conversation leaves for Chats, which runs the carried command once the conversation is gone. */
-    @Test
-    fun compactConversationCarriesChatsCommandsOnce() {
+    @Test fun compactConversationCarriesChatsCommandsOnce() {
         var exits = 0
         val removeConversation = router.registerChatsReturn(ChatsReturnRoute({ true }) { exits++ })
         var searches = 0
         val chatsSearch = HardwareShortcutHandler(HardwareShortcutCommand.GlobalSearch, { true }) { searches++ }
         router.register(chatsSearch)
-
         assertTrue(router.handle(down(KeyEvent.KEYCODE_F, CTRL)))
         assertEquals(1, exits)
         // The outgoing conversation still covers Chats, and another command's owner can never take Ctrl+F.
@@ -222,43 +197,36 @@ class HardwareShortcutRouterTest {
         assertEquals(CarriedFate.Run, router.carriedFate(chatsSearch))
         router.settleCarried(chatsSearch)
         router.settleCarried(chatsSearch)
-
         assertEquals(1, searches)
         assertEquals(1, exits)
     }
 
     /** While a compact conversation is composed, a retained Chats screen behind it never takes Chats commands. */
-    @Test
-    fun composedCompactConversationCoversChats() {
+    @Test fun composedCompactConversationCoversChats() {
         var conversationSettled = false
         var exits = 0
         router.registerChatsReturn(ChatsReturnRoute({ conversationSettled }) { exits++ })
         val runs = registerAll()
-
         assertFalse(router.dispatch(HardwareShortcutCommand.GlobalSearch))
         assertFalse(router.dispatch(HardwareShortcutCommand.NewMessage))
         assertEquals(listOf(HardwareShortcutCommand.ConversationSearch), router.availableCommands())
         conversationSettled = true
         assertTrue(router.dispatch(HardwareShortcutCommand.NewMessage))
-
         assertEquals(1, exits)
         assertEquals(0, runs.getValue(HardwareShortcutCommand.GlobalSearch))
         assertEquals(0, runs.getValue(HardwareShortcutCommand.NewMessage))
     }
 
     /** An in-place Chats flow holds only Chats commands, so in-chat search beside it still works. */
-    @Test
-    fun chatsOnlyBlockerLeavesInChatSearch() {
+    @Test fun chatsOnlyBlockerLeavesInChatSearch() {
         val runs = registerAll()
         router.attachPanes(split = { true }, conversationOwnsKeys = { true })
         val release = router.block(chatsOnly = true)
-
         assertFalse(router.dispatch(HardwareShortcutCommand.GlobalSearch))
         assertFalse(router.dispatch(HardwareShortcutCommand.NewMessage))
         assertTrue(router.dispatch(HardwareShortcutCommand.ConversationSearch))
         release()
         assertTrue(router.dispatch(HardwareShortcutCommand.NewMessage))
-
         assertEquals(0, runs.getValue(HardwareShortcutCommand.GlobalSearch))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage))
     }
@@ -267,11 +235,9 @@ class HardwareShortcutRouterTest {
      * When Chats is uncovered, an owner composed in the same frame still takes the carried command, but without
      * one by the end of that frame (its control is hidden) the command lapses and a later owner never runs it.
      */
-    @Test
-    fun carriedCommandNeedsAnOwnerByTheEndOfTheUncoveringFrame() {
+    @Test fun carriedCommandNeedsAnOwnerByTheEndOfTheUncoveringFrame() {
         var runs = 0
         val button = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { true }) { runs++ }
-
         var removeConversation = router.registerChatsReturn(ChatsReturnRoute({ true }) {})
         router.dispatch(HardwareShortcutCommand.NewMessage)
         removeConversation()
@@ -279,7 +245,6 @@ class HardwareShortcutRouterTest {
         runAfterFrame()
         router.settleCarried(button)
         assertEquals(1, runs)
-
         removeButton()
         removeConversation = router.registerChatsReturn(ChatsReturnRoute({ true }) {})
         router.dispatch(HardwareShortcutCommand.NewMessage)
@@ -291,12 +256,8 @@ class HardwareShortcutRouterTest {
         assertEquals(1, runs)
     }
 
-    /**
-     * Once Chats is uncovered, a carried command waits only while its owner is still finding out. An owner that is
-     * registered but hidden or refusing lets it lapse, so it never runs when that owner later becomes available.
-     */
-    @Test
-    fun carriedCommandWaitsOnlyForAnOwnerThatIsStillFindingOut() {
+    /** Once Chats is uncovered, a carried command waits only while its owner is still finding out. */
+    @Test fun carriedCommandWaitsOnlyForAnOwnerThatIsStillFindingOut() {
         var available = false
         var checking = true
         var runs = 0
@@ -306,7 +267,6 @@ class HardwareShortcutRouterTest {
         router.dispatch(HardwareShortcutCommand.NewMessage)
         removeConversation()
         runAfterFrame()
-
         assertEquals(CarriedFate.Wait, router.carriedFate(button))
         checking = false
         assertEquals(CarriedFate.Lapse, router.carriedFate(button))
@@ -314,7 +274,6 @@ class HardwareShortcutRouterTest {
         available = true
         assertEquals(CarriedFate.None, router.carriedFate(button))
         router.settleCarried(button)
-
         assertEquals(0, runs)
     }
 
@@ -322,8 +281,7 @@ class HardwareShortcutRouterTest {
      * A carried command whose waiting owner leaves lapses, unless a replacement owner arrives in the same frame, so a
      * Chats screen composed again later never runs the old press.
      */
-    @Test
-    fun carriedCommandLapsesWhenItsLastOwnerLeaves() {
+    @Test fun carriedCommandLapsesWhenItsLastOwnerLeaves() {
         var runs = 0
         val checking = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { false }, { true }) {}
         val ready = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { true }) { runs++ }
@@ -333,7 +291,6 @@ class HardwareShortcutRouterTest {
             removeConversation()
             runAfterFrame()
         }
-
         var removeChecking = router.register(checking)
         carryNewMessage()
         removeChecking()
@@ -341,7 +298,6 @@ class HardwareShortcutRouterTest {
         runAfterFrame()
         router.settleCarried(ready)
         assertEquals(1, runs)
-
         removeReady()
         removeChecking = router.register(checking)
         carryNewMessage()
@@ -357,8 +313,7 @@ class HardwareShortcutRouterTest {
      * With several owners, a carried command waits only while one of them can still take it, and it runs only
      * through the newest owner that can, whichever owner settles first.
      */
-    @Test
-    fun carriedCommandFollowsTheNewestOwnerAndLapsesWhenNoneRemainsHopeful() {
+    @Test fun carriedCommandFollowsTheNewestOwnerAndLapsesWhenNoneRemainsHopeful() {
         val runs = mutableListOf<String>()
         val older = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { true }) { runs += "older" }
         val newer = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { true }) { runs += "newer" }
@@ -370,7 +325,6 @@ class HardwareShortcutRouterTest {
         }
         val removeOlder = router.register(older)
         val removeNewer = router.register(newer)
-
         carryNewMessage()
         assertEquals(CarriedFate.Wait, router.carriedFate(older))
         router.settleCarried(older)
@@ -378,7 +332,6 @@ class HardwareShortcutRouterTest {
         assertEquals(listOf("newer"), runs)
         removeOlder()
         removeNewer()
-
         var refusingAvailable = false
         val checking = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { false }, { true }) {}
         val refusing = HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { refusingAvailable }) {}
@@ -399,8 +352,7 @@ class HardwareShortcutRouterTest {
      * window focus, or an in-window popup blocking. The owner becoming available afterwards runs nothing, and a fresh
      * press once input returns works as usual.
      */
-    @Test
-    fun carriedCommandIsCancelledWhenAModalTakesInput() {
+    @Test fun carriedCommandIsCancelledWhenAModalTakesInput() {
         var available = false
         var runs = 0
         val button =
@@ -412,7 +364,6 @@ class HardwareShortcutRouterTest {
             removeConversation()
             runAfterFrame()
         }
-
         carryNewMessage()
         assertEquals(CarriedFate.Wait, router.carriedFate(button))
         router.onWindowFocusChanged(hasFocus = false)
@@ -421,7 +372,6 @@ class HardwareShortcutRouterTest {
         router.onWindowFocusChanged(hasFocus = true)
         router.settleCarried(button)
         assertEquals(0, runs)
-
         available = false
         carryNewMessage()
         val release = router.block()
@@ -430,31 +380,26 @@ class HardwareShortcutRouterTest {
         assertEquals(CarriedFate.None, router.carriedFate(button))
         router.settleCarried(button)
         assertEquals(0, runs)
-
         assertTrue(router.dispatch(HardwareShortcutCommand.NewMessage))
         assertEquals(1, runs)
     }
 
     /** A carried command's window starts when Chats is uncovered, not when the key was pressed. */
-    @Test
-    fun carriedWindowStartsWhenChatsIsUncovered() {
+    @Test fun carriedWindowStartsWhenChatsIsUncovered() {
         var runs = 0
         val chatsSearch = HardwareShortcutHandler(HardwareShortcutCommand.GlobalSearch, { true }) { runs++ }
         router.register(chatsSearch)
         val removeConversation = router.registerChatsReturn(ChatsReturnRoute({ true }) {})
-
         router.dispatch(HardwareShortcutCommand.GlobalSearch)
         now += CHATS_RETURN_COMMAND_WINDOW_MS * 2
         removeConversation()
         now += CHATS_RETURN_COMMAND_WINDOW_MS
         router.settleCarried(chatsSearch)
-
         assertEquals(1, runs)
     }
 
     /** A carried command waits while its owner is still checking, runs once it can, and lapses after its window. */
-    @Test
-    fun carriedCommandsWaitForChatsAndLapseAfterTheirWindow() {
+    @Test fun carriedCommandsWaitForChatsAndLapseAfterTheirWindow() {
         var available = false
         var runs = 0
         // The owner is still checking until it becomes available, like New message during its relay check.
@@ -466,7 +411,6 @@ class HardwareShortcutRouterTest {
             router.dispatch(HardwareShortcutCommand.NewMessage)
             removeConversation()
         }
-
         carryNewMessage()
         router.settleCarried(chatsNewMessage)
         assertEquals(0, runs)
@@ -474,7 +418,6 @@ class HardwareShortcutRouterTest {
         now += CHATS_RETURN_COMMAND_WINDOW_MS
         router.settleCarried(chatsNewMessage)
         assertEquals(1, runs)
-
         carryNewMessage()
         now += CHATS_RETURN_COMMAND_WINDOW_MS + 1
         router.settleCarried(chatsNewMessage)
@@ -483,37 +426,30 @@ class HardwareShortcutRouterTest {
     }
 
     /** Side by side, Chats is already on screen, so a conversation never leaves to run a Chats command. */
-    @Test
-    fun splitPanesNeverLeaveTheConversation() {
+    @Test fun splitPanesNeverLeaveTheConversation() {
         var exits = 0
         router.registerChatsReturn(ChatsReturnRoute({ true }) { exits++ })
         router.attachPanes(split = { true }, conversationOwnsKeys = { true })
-
         assertFalse(router.dispatch(HardwareShortcutCommand.GlobalSearch))
         assertEquals(0, exits)
     }
 
     /** A detached frame stops reporting panes, but a stale detach cannot clear a newer frame's report. */
-    @Test
-    fun staleFrameDetachKeepsTheNewerFrame() {
+    @Test fun staleFrameDetachKeepsTheNewerFrame() {
         registerAll()
         val detachOld = router.attachPanes(split = { true }, conversationOwnsKeys = { false })
         router.attachPanes(split = { true }, conversationOwnsKeys = { false })
         detachOld()
-
         assertFalse(router.dispatch(HardwareShortcutCommand.ConversationSearch))
     }
 
     /** The helper lists only available commands, with the on-screen controls' localized names and keys. */
-    @Test
-    fun helperListsAvailableCommandsWithLocalizedNames() {
+    @Test fun helperListsAvailableCommandsWithLocalizedNames() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         router.register(HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { true }) {})
         router.register(HardwareShortcutHandler(HardwareShortcutCommand.ConversationSearch, { true }) {})
-
         val group = requireNotNull(hardwareShortcutGroup(context, router.availableCommands()))
         val shortcuts = group.items.map { Triple(it.label.toString(), it.keycode, it.modifiers) }
-
         assertEquals(context.getString(R.string.chats), group.label.toString())
         assertEquals(
             listOf(

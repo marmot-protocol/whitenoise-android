@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -27,7 +25,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -50,17 +47,14 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.sandbox.RawPausedSeekFailure
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import kotlin.math.abs
 
@@ -69,22 +63,15 @@ import kotlin.math.abs
  * viewer frame and pager. A scripted player stands in for decoding, so these tests establish control geometry, fixed
  * video bounds, seek arbitration and chrome coordination, not decoded-frame pixels.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MediaViewerVideoControlsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MediaViewerVideoControlsScreenshotTest : ShotsComposeTest() {
     private var chromeVisible by mutableStateOf(true)
     private var saves = 0
 
     /** Portrait large type keeps the time row and play/pause above the actions and inside the safe area. */
-    @Test
-    fun portraitControlsSitBetweenTheChromeInsideTheSafeArea() {
+    @Test fun portraitControlsSitBetweenTheChromeInsideTheSafeArea() {
         val insets = WindowInsets(left = 0.dp, top = 42.dp, right = 0.dp, bottom = 28.dp)
         render(ScriptedVideoPlayer(durationMs = CLIP_MS), insets, fontScale = LARGE_FONT_SCALE)
-
         assertControlsInsideContent(viewport = Rect(0f, 42f, 360f, 780f - 28f))
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_video_controls_portrait_large.png")
     }
@@ -95,7 +82,6 @@ class MediaViewerVideoControlsScreenshotTest {
     fun landscapeControlsAvoidCutoutsAndTheActions() {
         val insets = WindowInsets(left = 32.dp, top = 28.dp, right = 0.dp, bottom = 24.dp)
         render(ScriptedVideoPlayer(durationMs = CLIP_MS), insets, darkTheme = true, amoled = true)
-
         assertControlsInsideContent(viewport = Rect(32f, 28f, 915f, 411f - 24f))
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_video_controls_landscape_amoled.png")
     }
@@ -106,13 +92,11 @@ class MediaViewerVideoControlsScreenshotTest {
     fun shortLandscapeKeepsEveryControlReachable() {
         val insets = WindowInsets(left = 56.dp, top = 18.dp, right = 28.dp, bottom = 22.dp)
         render(ScriptedVideoPlayer(durationMs = CLIP_MS), insets, fontScale = LARGE_FONT_SCALE)
-
         assertControlsInsideContent(viewport = Rect(56f, 18f, 780f - 28f, 360f - 22f))
     }
 
     /** RTL dark large type mirrors the viewer chrome while the controls stay above the actions. */
-    @Test
-    fun rtlControlsStayAboveTheActions() {
+    @Test fun rtlControlsStayAboveTheActions() {
         val insets = WindowInsets(top = 24.dp, bottom = 48.dp)
         render(
             ScriptedVideoPlayer(durationMs = CLIP_MS),
@@ -121,17 +105,14 @@ class MediaViewerVideoControlsScreenshotTest {
             fontScale = LARGE_FONT_SCALE,
             layoutDirection = LayoutDirection.Rtl,
         )
-
         assertControlsInsideContent(viewport = Rect(0f, 24f, 360f, 780f - 48f))
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_video_controls_dark_large_rtl.png")
     }
 
     /** Play/pause, the scrub bar and the show/hide gesture are labelled, and both controls are large enough to hit. */
-    @Test
-    fun controlsAreLabelledAndLargeEnoughToTouch() {
+    @Test fun controlsAreLabelledAndLargeEnoughToTouch() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         render(ScriptedVideoPlayer(durationMs = CLIP_MS), WindowInsets(bottom = 48.dp))
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.video_play)).assertIsDisplayed()
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.video_playback_position))
@@ -150,13 +131,11 @@ class MediaViewerVideoControlsScreenshotTest {
     }
 
     /** Dragging the scrub bar seeks to the released position and never pages the gallery. */
-    @Test
-    fun timeBarDragSeeksWithoutPagingTheGallery() {
+    @Test fun timeBarDragSeeksWithoutPagingTheGallery() {
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         render(player, WindowInsets(bottom = 48.dp), pageCount = 2)
 
         val released = dragSeekBar(from = 0.1f, to = 0.5f)
-
         composeRule.onNodeWithTag(PLAYER_TAG).assertExists()
         composeRule.onNodeWithTag(NEXT_PAGE_TAG).assertDoesNotExist()
         val sought = player.seeks.last()
@@ -168,13 +147,11 @@ class MediaViewerVideoControlsScreenshotTest {
         assertTrue("seeking must not hide the controls", chromeVisible)
     }
 
-    @Test
-    fun pausedScrubStaysAtCommittedPositionAndOffersRetryOnFailure() {
+    @Test fun pausedScrubStaysAtCommittedPositionAndOffersRetryOnFailure() {
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         val pending = SettableFuture.create<Void?>()
         player.pendingSeek = pending
         render(player, WindowInsets(bottom = 48.dp), darkTheme = true, amoled = true, fontScale = LARGE_FONT_SCALE)
-
         dragSeekBar(from = 0.1f, to = 0.5f, expectedAfterRelease = 0f)
         val target = player.seeks.single()
         composeRule.onNodeWithTag(VIDEO_VIEWER_ELAPSED_TAG).assertTextEquals("00:00")
@@ -195,7 +172,6 @@ class MediaViewerVideoControlsScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_video_seek_recovery.png")
         composeRule.onNodeWithText(context.getString(R.string.retry)).performClick()
         settle()
-
         error.assertDoesNotExist()
         assertEquals(listOf(target, target), player.seeks)
         assertEquals(target, player.currentPosition)
@@ -233,33 +209,27 @@ class MediaViewerVideoControlsScreenshotTest {
     }
 
     /** A horizontal drag on the picture itself still pages the gallery. */
-    @Test
-    fun dragOnThePictureStillPagesTheGallery() {
+    @Test fun dragOnThePictureStillPagesTheGallery() {
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         render(player, WindowInsets(bottom = 48.dp), pageCount = 2)
-
         composeRule.onNodeWithTag(PLAYER_TAG).performTouchInput {
             swipe(start = Offset(width * 0.9f, height * 0.25f), end = Offset(width * 0.1f, height * 0.25f))
         }
         settle()
-
         composeRule.onNodeWithTag(NEXT_PAGE_TAG).assertExists()
         assertTrue("a page swipe must not seek", player.seeks.isEmpty())
     }
 
     /** A tap hides the controls and chrome together without moving or resizing the video; a tap restores them. */
-    @Test
-    fun tapHidesAndRestoresControlsWithTheChrome() {
+    @Test fun tapHidesAndRestoresControlsWithTheChrome() {
         render(ScriptedVideoPlayer(durationMs = CLIP_MS), WindowInsets(top = 24.dp, bottom = 48.dp))
         assertControlsAndChrome(visible = true)
         val shown = videoBounds()
         assertEquals("the video fills the safe area", Rect(0f, 24f, 360f, 780f - 48f), shown)
-
         tapPicture()
         assertControlsAndChrome(visible = false)
         assertEquals("hiding the chrome must not move or resize the video", shown, videoBounds())
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_video_chrome_hidden.png")
-
         tapPicture()
         assertControlsAndChrome(visible = true)
         assertEquals("showing the chrome must not move or resize the video", shown, videoBounds())
@@ -272,51 +242,40 @@ class MediaViewerVideoControlsScreenshotTest {
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         render(player, WindowInsets(left = 32.dp, top = 28.dp, right = 0.dp, bottom = 24.dp))
         val shown = videoBounds()
-
         composeRule.runOnUiThread { player.update { setPlayWhenReady(true, PLAY_REQUEST) } }
         settle(Duration.ofSeconds(3))
-
         assertControlsAndChrome(visible = false)
         assertEquals("the controls timing out must not move or resize the video", shown, videoBounds())
     }
 
     /** Playing hides both after the timeout, buffering shows progress, and pausing or ending restores both. */
-    @Test
-    fun playbackStatesKeepControlsReachable() {
+    @Test fun playbackStatesKeepControlsReachable() {
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         render(player, WindowInsets(bottom = 48.dp))
-
         composeRule.runOnUiThread { player.update { setPlayWhenReady(true, PLAY_REQUEST) } }
         settle(Duration.ofSeconds(3))
         assertControlsAndChrome(visible = false)
-
         composeRule.runOnUiThread { player.update { setPlaybackState(Player.STATE_BUFFERING) } }
         settle()
         composeRule.onNodeWithTag(VIDEO_VIEWER_BUFFERING_TAG).assertExists()
-
         composeRule.runOnUiThread { player.update { setPlaybackState(Player.STATE_READY) } }
         tapPicture()
         assertControlsAndChrome(visible = true)
         composeRule.onNodeWithTag(VIDEO_VIEWER_BUFFERING_TAG).assertDoesNotExist()
         settle(Duration.ofSeconds(3))
         assertControlsAndChrome(visible = false)
-
         composeRule.runOnUiThread { player.update { setPlayWhenReady(false, PLAY_REQUEST) } }
         settle(Duration.ofSeconds(3))
         assertControlsAndChrome(visible = true)
-
         composeRule.runOnUiThread { player.update { setPlaybackState(Player.STATE_ENDED) } }
         settle(Duration.ofSeconds(3))
         assertControlsAndChrome(visible = true)
     }
 
-    /** Play/pause follows the player and drives it. */
-    @Test
-    fun playPauseTogglesPlayback() {
+    @Test fun playPauseTogglesPlayback() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         render(player, WindowInsets(bottom = 48.dp))
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.video_play)).performClick()
         settle()
         assertTrue("play starts playback", player.playWhenReady)
@@ -326,34 +285,28 @@ class MediaViewerVideoControlsScreenshotTest {
     }
 
     /** An open More menu keeps its chrome when playback controls time out, and choosing Save then hides it. */
-    @Test
-    fun openMenuOutlastsTheControlsTimeout() {
+    @Test fun openMenuOutlastsTheControlsTimeout() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val player = ScriptedVideoPlayer(durationMs = CLIP_MS)
         render(player, WindowInsets(bottom = 48.dp))
         composeRule.runOnUiThread { player.update { setPlayWhenReady(true, PLAY_REQUEST) } }
         settle()
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         settle(Duration.ofSeconds(3))
         composeRule.onNodeWithTag(VIDEO_VIEWER_CONTROLS_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.media_save)).assertIsDisplayed().performClick()
         settle()
-
         composeRule.runOnIdle { assertEquals(1, saves) }
         assertControlsAndChrome(visible = false)
     }
 
     /** An unknown duration leaves the scrub bar unseekable instead of seeking to a guessed position. */
-    @Test
-    fun unknownDurationDisablesSeeking() {
+    @Test fun unknownDurationDisablesSeeking() {
         val player = ScriptedVideoPlayer(durationMs = null)
         render(player, WindowInsets(bottom = 48.dp))
-
         composeRule.onNodeWithTag(VIDEO_VIEWER_SEEK_TAG).assertIsNotEnabled()
         dragSeekBar(from = 0.1f, to = 0.6f)
-
         assertTrue("an unknown duration must not seek", player.seeks.isEmpty())
         composeRule.onNodeWithTag(VIDEO_VIEWER_TOTAL_TAG).assertTextEquals("--:--")
     }
@@ -370,10 +323,13 @@ class MediaViewerVideoControlsScreenshotTest {
     ) {
         val pages = List(pageCount) { page(it) }
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    VideoFrame(player, insets, pages)
-                }
+            ShotsTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                rtl = layoutDirection == LayoutDirection.Rtl,
+            ) {
+                VideoFrame(player, insets, pages)
             }
         }
         settle()
@@ -443,7 +399,6 @@ class MediaViewerVideoControlsScreenshotTest {
         }
     }
 
-    /** The video surface's bounds in the root. */
     private fun videoBounds(): Rect = boundsOf(VIDEO_VIEWER_SURFACE_TAG)
 
     private fun boundsOf(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -471,7 +426,6 @@ class MediaViewerVideoControlsScreenshotTest {
         return shown
     }
 
-    /** Taps the picture away from the centre and bottom controls. */
     private fun tapPicture() {
         composeRule.onNodeWithTag(PLAYER_TAG).performTouchInput { click(Offset(width * 0.2f, height * 0.25f)) }
         settle()
@@ -491,7 +445,6 @@ class MediaViewerVideoControlsScreenshotTest {
             other.right <= right + EPSILON &&
             other.bottom <= bottom + EPSILON
 
-    /** Creates a logical video page for the pager. */
     private fun page(index: Int) =
         MediaViewerPage(
             messageIdHex = "video",
@@ -547,7 +500,6 @@ class MediaViewerVideoControlsScreenshotTest {
                 state
             }
 
-        /** Applies a scripted state change and notifies listeners. */
         fun update(change: State.Builder.() -> State.Builder) {
             state = state.buildUpon().change().build()
             invalidateState()

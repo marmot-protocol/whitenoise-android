@@ -20,11 +20,7 @@ internal data class RecoveryCall(
     val acknowledged: Boolean,
 )
 
-/**
- * Counts which login binding a sign-in surface reaches. Both calls fail by
- * default: a sign-in that succeeds goes on to activate the account, which is
- * engine work the JVM tests have no stand-in for.
- */
+/** Counts which login binding a sign-in reaches; both fail by default since activation has no JVM stand-in. */
 internal class RecordingIdentityLoginCalls(
     private val loginFails: suspend () -> Throwable,
     private val beginFails: (suspend () -> Throwable)? = null,
@@ -70,18 +66,9 @@ internal fun signInTestAppState(
 ): WhiteNoiseAppState =
     WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(DiscardedDrafts),
+        draftStore = DraftStore(StateBNoDrafts),
         accountIdHexResolver = { null },
         accounts = emptyList(),
         activeAccountRef = "",
         identityLoginCalls = engine,
     )
-
-private object DiscardedDrafts : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.os.SystemClock
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -34,9 +35,10 @@ internal fun PendingKeyExport.remainingMillis(): Long {
  */
 internal suspend fun writeKeyExport(
     content: String,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     openOutput: () -> OutputStream?,
 ): Boolean =
-    withContext(Dispatchers.IO) {
+    withContext(ioDispatcher) {
         runCatching {
             checkNotNull(openOutput()).bufferedWriter().use { it.write(content) }
         }.isSuccess

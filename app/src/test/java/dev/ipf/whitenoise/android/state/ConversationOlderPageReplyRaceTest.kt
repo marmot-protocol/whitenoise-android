@@ -4,9 +4,11 @@ import android.os.Looper
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +28,7 @@ class ConversationOlderPageReplyRaceTest {
     /** Committed older rows win over a delayed timeout or exhausted not-ready reply in either origin. */
     @Test
     fun streamFirstOlderProgressDoesNotRestoreALateFailure() =
-        runBlocking {
+        runTest {
             for (reason in RETRYABLE_REASONS) {
                 for (origin in ConversationPagingOrigin.entries) {
                     assertDelayedOlderReply(
@@ -42,7 +44,7 @@ class ConversationOlderPageReplyRaceTest {
     /** Recovering an automatic older request cannot dismiss a failure from explicit newer navigation. */
     @Test
     fun streamFirstOlderProgressPreservesAnUnrelatedNewerFailure() =
-        runBlocking {
+        runTest {
             for (reason in RETRYABLE_REASONS) {
                 assertDelayedOlderReply(
                     reason,
@@ -57,7 +59,7 @@ class ConversationOlderPageReplyRaceTest {
     /** Content-only and tail-only replacements do not prove that a timed-out older request recovered. */
     @Test
     fun unrelatedStreamUpdatesKeepLateOlderFailuresRetryable() =
-        runBlocking {
+        runTest {
             val replacements =
                 listOf(
                     page(listOf(timelineRecord(SEED_ID, 200uL, plaintext = "edited")), true),
@@ -73,7 +75,7 @@ class ConversationOlderPageReplyRaceTest {
     /** A different viewport that no longer contains the old edge cannot prove an older extension. */
     @Test
     fun recenteredStreamKeepsLateOlderFailuresRetryable() =
-        runBlocking {
+        runTest {
             for (reason in RETRYABLE_REASONS) {
                 assertDelayedOlderReply(
                     reason,
@@ -107,7 +109,7 @@ class ConversationOlderPageReplyRaceTest {
             val previousFailure = controller.pageError
             val loading = async { controller.loadOlderPageInternal(origin = origin) }
             try {
-                withTimeout(5_000) { requested.await() }
+                withinRealTime { requested.await() }
                 emitWindowAndDrain(subscription, replacement)
                 awaitRecoveryCondition {
                     timelineMessageIds(controller) == replacement.messages.map { it.messageIdHex } &&
@@ -120,7 +122,7 @@ class ConversationOlderPageReplyRaceTest {
                         reason == ConversationWindowUnchangedReason.TIMED_OUT -> ConversationPageLoad.TIMED_OUT
                         else -> ConversationPageLoad.NOT_READY
                     }
-                assertEquals(expected, withTimeout(5_000) { loading.await() })
+                assertEquals(expected, withinRealTime { loading.await() })
                 assertFalse(controller.isLoadingOlder)
                 assertFalse(controller.automaticOlderPagingBlocked)
                 if (recovered) {
@@ -138,6 +140,17 @@ class ConversationOlderPageReplyRaceTest {
             }
         }
     }
+
+    /**
+     * Awaits [block] under a real-time bound. The retry backoff runs on virtual time, which would otherwise expire a
+     * timeout while the reply is still on its IO thread.
+     */
+    private suspend fun <T> withinRealTime(block: suspend () -> T): T =
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                block()
+            }
+        }
 
     /** Advances the paused Android clock while background preparation hands the replacement back. */
     private fun awaitRecoveryCondition(condition: () -> Boolean) {

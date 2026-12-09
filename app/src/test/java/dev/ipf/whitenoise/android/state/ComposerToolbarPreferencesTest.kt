@@ -233,11 +233,9 @@ class ComposerToolbarPreferencesTest {
             listOf(ComposerShortcut.Agent, ComposerShortcut.More, ComposerShortcut.Camera),
             v3.onSide(ComposerShortcutSide.Left),
         )
-
         val removed = v3.without(ComposerShortcut.JumpTop).without(ComposerShortcut.JumpBottom)
         assertEquals(removed, ComposerToolbarSettings.decode(removed.encode()))
         assertFalse(jumps.any { it in ComposerToolbarSettings.decode(removed.encode()).shortcuts })
-
         val movedLeft = v3.insertOnSide(ComposerShortcut.JumpBottom, ComposerShortcutSide.Left, 0)
         val decoded = ComposerToolbarSettings.decode(movedLeft.encode())
         assertEquals(movedLeft, decoded)
@@ -267,11 +265,9 @@ class ComposerToolbarPreferencesTest {
         )
         assertEquals(jumps, v4.onSide(ComposerShortcutSide.Right))
         assertEquals(ComposerToolbarSettings(), v4)
-
         val removed = v4.without(ComposerShortcut.Agent)
         assertEquals(removed, ComposerToolbarSettings.decode(removed.encode()))
         assertFalse(ComposerShortcut.Agent in ComposerToolbarSettings.decode(removed.encode()).shortcuts)
-
         val movedRight = v4.insertOnSide(ComposerShortcut.Agent, ComposerShortcutSide.Right, Int.MAX_VALUE)
         val decoded = ComposerToolbarSettings.decode(movedRight.encode())
         assertEquals(movedRight, decoded)

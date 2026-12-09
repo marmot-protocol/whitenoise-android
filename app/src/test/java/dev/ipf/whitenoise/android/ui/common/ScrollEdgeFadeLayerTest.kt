@@ -64,13 +64,11 @@ class ScrollEdgeFadeLayerTest {
             composeRule.mainClock.advanceTimeByFrame()
             drawRoot(view)
         }
-
         hostWidth = NARROW_HOST_WIDTH
         repeat(SETTLED_FRAMES) {
             composeRule.mainClock.advanceTimeByFrame()
             drawRoot(view)
         }
-
         val pixels = drawRoot(view)
         val below = "Row 0"
         val bounds =

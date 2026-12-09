@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -32,7 +32,7 @@ private typealias MountedRecents = Pair<OffWindowActionFixture, GlobalSearchRece
 
 /** Recent chats on the blank search page (#4004), read by ID even when the Chats window never loaded them. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlobalSearchRecentStripTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -69,11 +69,9 @@ class GlobalSearchRecentStripTest {
     /** A chat outside the loaded page reopens through the chat route and moves to the front. */
     @Test fun recentChatOutsideTheLoadedWindowReopens() {
         val (model, recents) = mount()
-
         awaitProgress { tileExists(ACTION_TARGET) }
         rule.onNodeWithTag(tag(ACTION_TARGET)).performClick()
         awaitProgress { opened.isNotEmpty() }
-
         assertEquals(listOf(ACTION_TARGET), opened)
         assertEquals(GlobalSearchRecent.Chat(ACTION_TARGET), recents.entries.first())
         assertFalse("reading a recent must not grow the window", model.controller.containsGroup(ACTION_TARGET))
@@ -82,10 +80,8 @@ class GlobalSearchRecentStripTest {
     /** A chat that can no longer be read is left out, and the others still show. */
     @Test fun unreadableRecentChatIsOmitted() {
         mount { it.targetReadUnavailable = true }
-
         awaitProgress { tileExists(ACTION_SURVIVOR) && requireNotNull(fixture).keyedReads > 0 }
         settle()
-
         rule.onNodeWithTag(tag(ACTION_TARGET)).assertDoesNotExist()
     }
 
@@ -94,11 +90,9 @@ class GlobalSearchRecentStripTest {
         val (model, recents) = mount()
         awaitProgress { tileExists(ACTION_TARGET) }
         model.targetReadUnavailable = true
-
         rule.onNodeWithTag(tag(ACTION_TARGET)).performClick()
         awaitProgress { recents.entries.size == 1 }
         settle()
-
         assertTrue(opened.isEmpty())
         assertEquals(listOf(GlobalSearchRecent.Chat(ACTION_SURVIVOR)), recents.entries)
         rule.onNodeWithTag(tag(ACTION_TARGET)).assertDoesNotExist()
@@ -111,13 +105,11 @@ class GlobalSearchRecentStripTest {
         val entered = CompletableDeferred<Unit>()
         model.lookupEntered = entered
         model.releaseLookup = CompletableDeferred()
-
         rule.onNodeWithTag(tag(ACTION_TARGET)).performClick()
         awaitProgress { entered.isCompleted }
         rule.runOnIdle { recents.remove(GlobalSearchRecent.Chat(ACTION_TARGET)) }
         requireNotNull(model.releaseLookup).complete(Unit)
         settle()
-
         assertTrue(opened.isEmpty())
         assertEquals(listOf(GlobalSearchRecent.Chat(ACTION_SURVIVOR)), recents.entries)
     }
@@ -127,7 +119,6 @@ class GlobalSearchRecentStripTest {
         val (_, recents) = mount()
         awaitProgress { tileExists(ACTION_TARGET) && tileExists(ACTION_SURVIVOR) }
         val remove = rule.activity.getString(R.string.chat_list_search_recent_remove)
-
         rule.runOnIdle {
             rule
                 .onNodeWithTag(tag(ACTION_SURVIVOR))
@@ -139,7 +130,6 @@ class GlobalSearchRecentStripTest {
         settle()
         rule.onNodeWithTag(tag(ACTION_SURVIVOR)).assertDoesNotExist()
         assertEquals(listOf(GlobalSearchRecent.Chat(ACTION_TARGET)), recents.entries)
-
         rule.onNodeWithTag(GLOBAL_SEARCH_RECENTS_CLEAR_TAG).performClick()
         settle()
         assertTrue(recents.entries.isEmpty())
@@ -150,12 +140,10 @@ class GlobalSearchRecentStripTest {
     @Test fun holdOpensTheItemMenuThatRemovesOnlyThatRecent() {
         val (_, recents) = mount()
         awaitProgress { tileExists(ACTION_TARGET) && tileExists(ACTION_SURVIVOR) }
-
         rule.onNodeWithTag(tag(ACTION_SURVIVOR)).performTouchInput { longClick() }
         settle()
         rule.onNodeWithTag("${tag(ACTION_SURVIVOR)}.remove").performClick()
         settle()
-
         rule.onNodeWithTag(tag(ACTION_SURVIVOR)).assertDoesNotExist()
         assertEquals(listOf(GlobalSearchRecent.Chat(ACTION_TARGET)), recents.entries)
     }
@@ -164,10 +152,8 @@ class GlobalSearchRecentStripTest {
     @Test fun listIsHiddenOutsideTheBlankSearchPage() {
         val (_, recents) = mount()
         awaitProgress { tileExists(ACTION_TARGET) }
-
         rule.runOnIdle { search.value = search.value.copy(isOpen = false) }
         settle()
-
         rule.onNodeWithTag(GLOBAL_SEARCH_RECENTS_TAG).assertDoesNotExist()
         assertEquals(2, recents.entries.size)
     }
@@ -181,18 +167,16 @@ class GlobalSearchRecentStripTest {
         recents.record(token, GlobalSearchRecent.Chat(ACTION_SURVIVOR))
         recents.record(token, GlobalSearchRecent.Chat(ACTION_TARGET))
         search.value = GlobalSearchState(isOpen = true, accountScopeToken = token)
-        settle()
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(
-                    model.state,
-                    model.controller,
-                    {},
-                    { item, _, _, _ -> opened += item.group.groupIdHex },
-                    globalSearchState = search.value,
-                    searchRecents = recents,
-                )
-            }
+        drainBeforeContent()
+        rule.setUiOtherContent {
+            ChatsScreen(
+                model.state,
+                model.controller,
+                {},
+                { item, _, _, _ -> opened += item.group.groupIdHex },
+                globalSearchState = search.value,
+                searchRecents = recents,
+            )
         }
         settle()
         return model to recents
@@ -211,6 +195,14 @@ class GlobalSearchRecentStripTest {
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             scope.testScheduler.runCurrent()
             ready()
+        }
+    }
+
+    /** Rule.waitForIdle without content stalls for seconds of real time, so pre-mount work drains directly. */
+    private fun drainBeforeContent() {
+        repeat(2) {
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
         }
     }
 

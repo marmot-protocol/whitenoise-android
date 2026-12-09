@@ -294,6 +294,41 @@ class RecipientPastePolicyTest {
         assertEquals(TextRange(2, 6), state.selection)
     }
 
+    /**
+     * The NIP-05 token pattern only starts matching at token starts, which must find exactly the tokens the earlier
+     * unanchored pattern found, including `@` at token edges, runs of `@`, Unicode and URLs.
+     */
+    @Test
+    fun nip05TokenPatternMatchesTheUnanchoredPatternItReplaced() {
+        val production =
+            RecipientPastePolicy::class.java
+                .getDeclaredField("possibleNip05Token")
+                .apply { isAccessible = true }
+                .get(RecipientPastePolicy) as Regex
+        val unanchored = Regex("[^@\\s]+@[^@\\s]+")
+        listOf(
+            "alice@example.com",
+            "  alice@example.com and bob@example.org ",
+            "a@b@c@d",
+            "@alice@example.com@",
+            "@@alice@@example.com",
+            "alice@ @example.com",
+            "https://user@host.example/path?x=y@z",
+            "mailto:alice@example.com,bob@example.org",
+            UNICODE_NIP05,
+            "($UNICODE_NIP05)\n\t$ALICE_NPUB@relay.example",
+            "x".repeat(4096) + "@" + "y".repeat(4096),
+            "no at sign here",
+            "",
+        ).forEach { input ->
+            assertEquals(
+                input,
+                unanchored.findAll(input).map { it.range to it.value }.toList(),
+                production.findAll(input).map { it.range to it.value }.toList(),
+            )
+        }
+    }
+
     /** Evaluates with a stand-in for MarmotKit's decoder: Alice's npub in all-lower or all-upper case, like Bech32. */
     private fun evaluate(items: List<String>): RecipientPasteDecision =
         RecipientPastePolicy.evaluate(items) { candidate ->

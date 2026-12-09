@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit
  * failure from a read made while the filter was closed never reaches that frame either.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListUnreadFirstFrameCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -52,7 +52,6 @@ class ChatListUnreadFirstFrameCoverageTest {
         holdReads.complete(Unit)
         rule.mainClock.autoAdvance = true
         rule.runOnIdle { mounted.value = false }
-        rule.waitForIdle()
         rule.runOnIdle { fixture?.controller?.onCleared() }
         scope.cancel()
     }
@@ -73,7 +72,6 @@ class ChatListUnreadFirstFrameCoverageTest {
         assertFirstFrameResult(model, reads)
         openOnOneFrame()
         rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
         rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertDoesNotExist()
         openOnOneFrame()
         assertFirstFrameResult(model, reads)
@@ -83,7 +81,6 @@ class ChatListUnreadFirstFrameCoverageTest {
     @Test fun aSearchRoundTripKeepsThePreparedResult() {
         val model = prepared()
         rule.runOnIdle { search.value = search.value.copy(isOpen = true) }
-        rule.waitForIdle()
         rule.runOnIdle { search.value = search.value.copy(isOpen = false) }
         rule.waitForIdle()
         scope.testScheduler.runCurrent()
@@ -93,15 +90,10 @@ class ChatListUnreadFirstFrameCoverageTest {
         assertFirstFrameResult(model, reads)
     }
 
-    /**
-     * A chat that arrives after preparation joins the window, which overrides the snapshot. The filter
-     * still opens complete on its first frame, with the new chat and the off-window one, and no loading.
-     */
+    /** A chat that arrives after preparation joins the window, which overrides the snapshot. */
     @Test fun aChatAddedAfterPreparationOpensWithoutLoading() {
         val model = prepared()
-        rule.runOnIdle {
-            model.controller.applyChatListRow(chatRow(ARRIVED_CHAT).copy(manuallyMarkedUnread = true))
-        }
+        rule.runOnIdle { model.controller.applyChatListRow(chatRow(ARRIVED_CHAT).copy(manuallyMarkedUnread = true)) }
         rule.waitUntil(timeoutMillis = 5_000) {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
@@ -114,25 +106,18 @@ class ChatListUnreadFirstFrameCoverageTest {
         assertFirstFrameResult(model, reads)
     }
 
-    /**
-     * With the filter open, a row update brings one off-window unread chat into the window. That is an
-     * addition, so the other off-window unread chat stays and no progress node appears.
-     */
+    /** With the filter open, a row update brings one off-window unread chat into the window. */
     @Test fun anOffWindowChatEnteringTheWindowKeepsTheOtherOffWindowRows() {
         val model = prepared(extras = listOf(chatRow(ENTERING_CHAT).copy(manuallyMarkedUnread = true)))
         openOnOneFrame()
         rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
         rule.onNodeWithTag("chat.row.$ENTERING_CHAT").assertExists()
-        rule.runOnIdle {
-            model.controller.applyChatListRow(chatRow(ENTERING_CHAT).copy(manuallyMarkedUnread = true))
-        }
+        rule.runOnIdle { model.controller.applyChatListRow(chatRow(ENTERING_CHAT).copy(manuallyMarkedUnread = true)) }
         rule.waitUntil {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             model.controller.items.any { it.id == ENTERING_CHAT }
         }
-        rule.waitForIdle()
         rule.onNodeWithTag("chat.row.$ENTERING_CHAT").assertExists()
         rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertExists()
         rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertExists()
@@ -140,10 +125,7 @@ class ChatListUnreadFirstFrameCoverageTest {
         rule.onNodeWithTag(FULL_SCREEN_LOADING_TEST_TAG).assertDoesNotExist()
     }
 
-    /**
-     * An off-window chat read on another device sends no membership event. Opening still shows the prepared
-     * snapshot at once, and the reconciling read started by the opening replaces it, with no progress node.
-     */
+    /** An off-window chat read on another device sends no membership event. */
     @Test fun openingReconcilesOffWindowRowStateBehindThePreparedResult() {
         val model = prepared()
         val reads = model.snapshotReads
@@ -163,16 +145,11 @@ class ChatListUnreadFirstFrameCoverageTest {
         assertNoProgress()
     }
 
-    /**
-     * A background read that failed while the filter was closed is retried by the read the opening starts. The
-     * failure never reaches the first frame, which shows the earlier complete result with no Retry or loading.
-     */
+    /** A background read that failed while the filter was closed is retried by the read the opening starts. */
     @Test fun aBackgroundReadFailureNeverReachesTheFirstFrame() {
         val model = prepared()
         model.beforeSnapshotRead = { error("Synthetic background read failure") }
-        rule.runOnIdle {
-            model.controller.applyChatListRow(chatRow(ARRIVED_CHAT).copy(manuallyMarkedUnread = true))
-        }
+        rule.runOnIdle { model.controller.applyChatListRow(chatRow(ARRIVED_CHAT).copy(manuallyMarkedUnread = true)) }
         awaitReads { model.controller.items.any { it.id == ARRIVED_CHAT } && model.snapshotReads >= 2 }
         model.beforeSnapshotRead = { holdReads.await() }
         val reads = model.snapshotReads

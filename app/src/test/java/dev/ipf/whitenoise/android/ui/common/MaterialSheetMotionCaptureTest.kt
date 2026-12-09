@@ -19,9 +19,9 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
 import dev.ipf.whitenoise.android.ui.settings.SmartFolderAddFilter
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,12 +53,7 @@ class MaterialSheetMotionCaptureTest {
     @Test fun captureReactionConfiguration() =
         chapter("reactions-sheet", { close ->
             ConfigureReactionsSheet(
-                current =
-                    listOf(
-                        "👍",
-                        "❤️",
-                        "😂",
-                    ),
+                current = listOf("👍", "❤️", "😂"),
                 onDismiss = close,
                 onApply = { close() },
                 onPickSlot = {
@@ -110,10 +105,8 @@ class MaterialSheetMotionCaptureTest {
     ) {
         assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val shown = mutableStateOf(false)
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black)) { if (shown.value) content { shown.value = false } }
-            }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) { if (shown.value) content { shown.value = false } }
         }
         capture("$name/forward") { rule.runOnIdle { shown.value = true } }
         capture("$name/reverse", exit)

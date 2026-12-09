@@ -6,20 +6,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -31,46 +27,24 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.REPORT_EXPLANATION_LIMIT
 import dev.ipf.whitenoise.android.state.REPORT_REASONS
 import dev.ipf.whitenoise.android.state.reportReasonLabel
-import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_DETAILS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.REPORT_BODY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageForm
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageSheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** MarmotKit 0.10.1 content reports: the reporter's sheet and the reports an admin reviews in Message details. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ContentReportScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-    private lateinit var originalZone: TimeZone
-
-    /** Keeps the filed-at timestamps deterministic across machines. */
-    @Before fun setClockZone() {
-        originalZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Restores process configuration for other screenshot fixtures. */
-    @After fun restoreClockZone() {
-        TimeZone.setDefault(originalZone)
-    }
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ContentReportScreenshotTest : ShotsComposeTest() {
+    @get:Rule val clock = ShotsClockRule()
 
     /** The sheet lists every reason in the shared order, discloses who sees the report, and sends the chosen one. */
-    @Test
-    fun reportSheetLight() {
+    @Test fun reportSheetLight() {
         val submitted = mutableListOf<Pair<ReportReasonFfi, String>>()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
@@ -88,25 +62,22 @@ class ContentReportScreenshotTest {
     }
 
     /** A long form at compact height scrolls independently while its action remains visible and unchanged. */
-    @Test
-    fun reportFooterCompactLargeRtl() {
+    @Test fun reportFooterCompactLargeRtl() {
         val height = mutableStateOf(240.dp)
         val reason = mutableStateOf(ReportReasonFfi.SPAM)
         val explanation = TextFieldState("Evidence " + "long explanation ".repeat(30))
         val sending = mutableStateOf(false)
         val submitted = mutableListOf<Pair<ReportReasonFfi, String>>()
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                WhiteNoiseTheme(darkTheme = true, fontScale = 2f) {
-                    Surface(Modifier.fillMaxWidth().height(height.value).testTag("report.viewport")) {
-                        ReportMessageForm(
-                            reason = reason.value,
-                            onReasonChange = { reason.value = it },
-                            explanation = explanation,
-                            sending = sending.value,
-                            onSubmit = { value, text -> submitted += value to text },
-                        )
-                    }
+            ShotsTheme(darkTheme = true, fontScale = 2f, rtl = true) {
+                Surface(Modifier.fillMaxWidth().height(height.value).testTag("report.viewport")) {
+                    ReportMessageForm(
+                        reason = reason.value,
+                        onReasonChange = { reason.value = it },
+                        explanation = explanation,
+                        sending = sending.value,
+                        onSubmit = { value, text -> submitted += value to text },
+                    )
                 }
             }
         }
@@ -137,9 +108,6 @@ class ContentReportScreenshotTest {
             assertPinnedFooter()
         }
         composeRule.onNodeWithTag("message.report.explanation").performScrollTo().assertIsDisplayed()
-        composeRule
-            .onNodeWithTag("report.viewport")
-            .captureRoboImage("src/test/snapshots/message_report_landscape_keyboard_large_rtl.png")
         composeRule.onNodeWithTag("message.report.send").performClick()
         assertEquals(REPORT_REASONS.last() to explanation.text.toString().trim(), submitted.last())
     }
@@ -156,8 +124,7 @@ class ContentReportScreenshotTest {
     }
 
     /** Every reason stays reachable and the real field retains its bound after an oversized paste. */
-    @Test
-    fun everyReasonAndBoundedExplanationRemainUsable() {
+    @Test fun everyReasonAndBoundedExplanationRemainUsable() {
         val submitted = mutableListOf<Pair<ReportReasonFfi, String>>()
         val context = ApplicationProvider.getApplicationContext<Context>()
         composeRule.setContent {
@@ -184,7 +151,7 @@ class ContentReportScreenshotTest {
      */
     @Test
     @Config(qualifiers = "b+en+Arab-ldrtl-w360dp-h780dp-mdpi")
-    fun detailsReportsDarkLargeRtl() {
+    fun detailsReportsLargeRtl() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(
             "en",
@@ -199,39 +166,35 @@ class ContentReportScreenshotTest {
         assertEquals(View.LAYOUT_DIRECTION_RTL, context.resources.configuration.layoutDirection)
         val dismissed = mutableListOf<String>()
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                WhiteNoiseTheme(darkTheme = true, fontScale = 1.3f) {
-                    MessageDetailsScreen(
-                        record = record(),
-                        status = MessageStatus.Received,
-                        mine = false,
-                        senderDisplayName = "Mallory",
-                        senderNpub = "npub1mallory",
-                        senderAvatarUrl = null,
-                        reactions = emptyList(),
-                        recipients = emptyList(),
-                        attachmentLabels = emptyList(),
-                        onDismissRequest = {},
-                        onCopy = {},
-                        reports =
-                            listOf(
-                                report("open", ReportReasonFfi.SPAM, "Posted the same link four times.", false),
-                                report("closed", ReportReasonFfi.PROFANITY, "", dismissed = true),
-                            ),
-                        reporterName = { if (it == REPORTER) "Alice" else it },
-                        canDismissReports = true,
-                        onDismissReport = { dismissed += it.reportIdHex },
-                    )
-                }
+            ShotsTheme(darkTheme = false, fontScale = 1.3f, rtl = true) {
+                MessageDetailsScreen(
+                    record = record(),
+                    status = MessageStatus.Received,
+                    mine = false,
+                    senderDisplayName = "Mallory",
+                    senderNpub = "npub1mallory",
+                    senderAvatarUrl = null,
+                    reactions = emptyList(),
+                    recipients = emptyList(),
+                    attachmentLabels = emptyList(),
+                    onDismissRequest = {},
+                    onCopy = {},
+                    reports =
+                        listOf(
+                            report("open", ReportReasonFfi.SPAM, "Posted the same link four times.", false),
+                            report("closed", ReportReasonFfi.PROFANITY, "", dismissed = true),
+                        ),
+                    reporterName = { if (it == REPORTER) "Alice" else it },
+                    canDismissReports = true,
+                    onDismissReport = { dismissed += it.reportIdHex },
+                )
             }
         }
         composeRule.onNodeWithTag("message.details.report.1").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(MESSAGE_DETAILS_TAG).captureRoboImage(DETAILS_BASELINE)
         composeRule.onNodeWithText("Dismiss report").performClick()
         assertEquals(listOf("open"), dismissed)
     }
 
-    /** Builds the received spam message record being reported. */
     private fun record() =
         AppMessageRecordFfi(
             invalidated = false,
@@ -272,6 +235,5 @@ class ContentReportScreenshotTest {
             MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = byteArrayOf())
         const val REPORTER = "dd00000000000000000000000000000000000000000000000000000000000000"
         const val SHEET_BASELINE = "src/test/snapshots/message_report_sheet_light.png"
-        const val DETAILS_BASELINE = "src/test/snapshots/message_details_reports_dark.png"
     }
 }

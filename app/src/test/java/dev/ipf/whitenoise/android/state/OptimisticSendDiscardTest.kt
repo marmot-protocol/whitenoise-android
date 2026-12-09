@@ -4,11 +4,7 @@ import dev.ipf.whitenoise.android.conversationControllerSource
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Pins which Android presentation state each discard path releases. Every
- * path clears the optimistic message, acceptance callback, message index and
- * upload maps; the rows below are the intended differences.
- */
+/** Every discard clears the optimistic message, callback, index and uploads; rows pin the differences. */
 class OptimisticSendDiscardTest {
     private data class Row(
         val releasesEditsAndFailureNotice: Boolean,

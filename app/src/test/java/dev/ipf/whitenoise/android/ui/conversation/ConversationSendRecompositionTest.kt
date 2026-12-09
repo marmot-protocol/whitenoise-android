@@ -7,11 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
@@ -51,11 +49,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
-/**
- * Recomposition budget for a warm send through the live conversation route. The screen body may run once, for the
- * timeline change itself, and unchanged rows must skip: a send that re-ran the whole conversation in several frames,
- * and every visible row and bubble with it, was the main-thread cost behind send jank on device.
- */
+/** Recomposition budget for a warm send through the live conversation route. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -76,11 +70,7 @@ class ConversationSendRecompositionTest {
         TimeZone.setDefault(originalTimeZone)
     }
 
-    /**
-     * A warm send recomposes the screen body and the composer once, re-runs only the new row and its neighbour, and
-     * recomposes no settled row's swipe glyph. The read anchor, unread badge, jump target, followed tail id, shared
-     * media tiles and tail entrance all move after the row lands, and none of them may recompose the screen again.
-     */
+    /** A warm send recomposes the body, composer and new rows once; nothing after the landing recomposes the screen. */
     @Test
     fun warmSendRecomposesTheScreenOnceAndOnlyTheNewRowAndItsNeighbour() {
         val context = mountAtLiveTail()
@@ -100,10 +90,7 @@ class ConversationSendRecompositionTest {
         assertTrue("swipe glyphs re-run: $counts", counts.of("MessageReplySwipeGlyph") <= 2)
     }
 
-    /**
-     * The first outgoing bubble in a chat of received messages fills the outgoing colour slots. That fill must not
-     * recompose the received bubbles that already read their own slots.
-     */
+    /** The first outgoing bubble in a chat of received messages fills the outgoing colour slots. */
     @Test
     fun firstOutgoingBubbleDoesNotRecomposeTheReceivedBubbles() {
         val context = mountAtLiveTail()
@@ -116,11 +103,7 @@ class ConversationSendRecompositionTest {
         assertTrue("bubbles re-run: $counts", counts.of("messages.MessageBubble") <= 2)
     }
 
-    /**
-     * Chat-list row updates that keep the conversation kind, several per send on device as the last message, unread
-     * count and read marker move, recompose neither the screen nor any row or bubble. Bubbles classify the chat
-     * through the controller, which must not hand them the whole row.
-     */
+    /** Chat-list row updates that keep the conversation kind recompose neither the screen nor any row or bubble. */
     @Test
     fun chatListRowUpdatesWithTheSameKindRecomposeNoRowOrBubble() {
         mountAtLiveTail()
@@ -153,11 +136,7 @@ class ConversationSendRecompositionTest {
         assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
     }
 
-    /**
-     * Starting a reply re-runs the host of every visible row, because each host reads the reply target to decide
-     * whether a wave is offered. Every host then builds its bubble callbacks again, and those must compare equal to
-     * the ones the bubble already holds, so no unchanged bubble recomposes (#4626).
-     */
+    /** Starting a reply rebuilds row callbacks that compare equal, so no unchanged bubble recomposes (#4626). */
     @Test
     fun reRunningEveryRowHostRecomposesNoUnchangedBubble() {
         mountAtLiveTail()
@@ -218,7 +197,7 @@ class ConversationSendRecompositionTest {
         repeat(frames) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
-            composeRule.onRoot().captureToImage()
+            composeRule.drawFrame()
         }
     }
 

@@ -11,6 +11,8 @@ import java.io.File
 
 /** Pins the linked-device build switch and the single place the runtime is opened. */
 class MultiDeviceExperimentTest {
+    private val clientCall = Regex("""\bMarmotClient\(""")
+
     /** The switch is a source literal, so no build input can stand behind the constant. */
     @Test
     fun theSwitchIsALiteralInSource() {
@@ -44,7 +46,7 @@ class MultiDeviceExperimentTest {
         val constructors = Regex("""Marmot(\.Companion)?(\.|::)newWith\w+|[^\w.]Marmot\((?!")""")
         val callers =
             mainSources()
-                .filter { constructors.containsMatchIn(it.readText()) }
+                .filter { file -> file.readText().let { "Marmot" in it && constructors.containsMatchIn(it) } }
                 .map(File::getName)
 
         assertEquals(listOf("MarmotClient.kt"), callers)
@@ -55,7 +57,7 @@ class MultiDeviceExperimentTest {
     fun theForegroundRuntimeAndTheWorkerPreflightShareOneClientFactory() {
         val callers =
             mainSources()
-                .filter { it.name != "MarmotClient.kt" && Regex("""\bMarmotClient\(""").containsMatchIn(it.readText()) }
+                .filter { it.name != "MarmotClient.kt" && clientCall.containsMatchIn(it.readText()) }
                 .map(File::getName)
                 .sorted()
 

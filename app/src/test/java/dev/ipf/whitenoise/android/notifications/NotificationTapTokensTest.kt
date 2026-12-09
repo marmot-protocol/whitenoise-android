@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.SharedPreferences
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import org.junit.Assert.assertEquals
@@ -67,7 +69,7 @@ class NotificationTapTokensTest {
                         tokenStore.tokenFor("new-conversation", ACCOUNT)
                     }
                 }
-            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            ready.awaitSignal()
             start.countDown()
             val returned = futures.map { it.get(5, TimeUnit.SECONDS) }.toSet()
 
@@ -219,7 +221,10 @@ class NotificationTapTokensTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationTapTokens.kt"),
         ).firstOrNull(File::exists) ?: error("Missing NotificationTapTokens.kt")
 
-    private fun FakeSharedPreferences.tokenEntryCount(): Int = all.keys.count { it.startsWith("tap_") && !it.startsWith("tap_time_") }
+    private fun FakeSharedPreferences.tokenEntryCount(): Int =
+        all.keys.count { key ->
+            key.startsWith("tap_") && !key.startsWith("tap_time_")
+        }
 
     private class FakeSharedPreferences : SharedPreferences {
         private val values: MutableMap<String, Any?> = Collections.synchronizedMap(HashMap())
@@ -264,9 +269,9 @@ class NotificationTapTokensTest {
             defValues: MutableSet<String>?,
         ): MutableSet<String>? = defValues
 
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener?) = Unit
 
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener?) = Unit
 
         private inner class FakeEditor : SharedPreferences.Editor {
             private val puts: MutableMap<String, Any?> = HashMap()

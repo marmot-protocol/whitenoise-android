@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Entities
@@ -82,7 +82,7 @@ class LocalHtmlPolicyTest {
     }
 
     @Test fun hostileContentHasNoSenderResourcesOrActiveMarkup() =
-        runBlocking {
+        runTest {
             for (source in hostile) {
                 val result = LocalHtmlPolicy.sanitize(source)
                 assertTrue(source, result.omitted)
@@ -96,7 +96,7 @@ class LocalHtmlPolicyTest {
 
     /** A second pass over the output keeps everything: the browser's reparse cannot move markup elsewhere. */
     @Test fun outputIsAStableReparse() =
-        runBlocking {
+        runTest {
             val unwrappedNesting =
                 listOf(
                     "<a href=https://a.example/><marquee><a href=https://b.example/>x</a></marquee>tail</a>",
@@ -118,7 +118,7 @@ class LocalHtmlPolicyTest {
         }
 
     @Test fun senderStylesheetFollowsPolicyInOneHeadBlock() =
-        runBlocking {
+        runTest {
             val doc =
                 LocalHtmlPolicy.sanitize(
                     "<head><style>.a{color:red}</style></head><body><svg><style>.b{fill:red}</style></svg></body>",
@@ -142,7 +142,7 @@ class LocalHtmlPolicyTest {
         }
 
     @Test fun agentOverviewKeepsLayoutStylingAndCharts() =
-        runBlocking {
+        runTest {
             val doc = LocalHtmlPolicy.sanitize(AGENT_OVERVIEW)
             assertFalse(doc.omitted)
             val output = Jsoup.parse(doc.html)
@@ -169,7 +169,7 @@ class LocalHtmlPolicyTest {
         }
 
     @Test fun rawLinksIgnoreBaseAndOnlyAllowLiteralHttpSchemes() =
-        runBlocking {
+        runTest {
             val rejected =
                 listOf(
                     "relative",
@@ -202,7 +202,7 @@ class LocalHtmlPolicyTest {
 
     /** Links the chat link confirmation would refuse, such as hidden userinfo or bidi overrides, stay inert text. */
     @Test fun deceptiveHttpLinksGetNoDestination() =
-        runBlocking {
+        runTest {
             for (href in listOf("https://bank.example@evil.example/", "https://bank.example‮elpmaxe.live")) {
                 val doc = LocalHtmlPolicy.sanitize("<a href=\"$href\">bank</a>")
                 assertTrue(doc.links.isEmpty())
@@ -211,7 +211,7 @@ class LocalHtmlPolicyTest {
         }
 
     @Test fun extremeDepthSizeAndStructureAreBounded() =
-        runBlocking {
+        runTest {
             val deep = "<div>".repeat(1000) + "text" + "</div>".repeat(1000)
             val result = runCatching { LocalHtmlPolicy.sanitize(deep) }
             result.getOrNull()?.let { document ->
@@ -228,7 +228,7 @@ class LocalHtmlPolicyTest {
         }
 
     @Test fun formattingTextAndBoundedTableSpansSurvive() =
-        runBlocking {
+        runTest {
             val doc =
                 LocalHtmlPolicy.sanitize(
                     (
@@ -244,7 +244,7 @@ class LocalHtmlPolicyTest {
         }
 
     @Test fun discardedRootAndBodyAttributesReportOmittedContent() =
-        runBlocking {
+        runTest {
             assertFalse(LocalHtmlPolicy.sanitize("<p>Notes</p>").omitted)
             for (source in listOf(
                 "<body onload='alert(1)' background=https://evil.example><p>Notes</p></body>",

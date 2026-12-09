@@ -58,47 +58,27 @@ class AttachmentPresentationTest {
                 ),
                 Triple("text/markdown", "readme.bin", "Markdown" to AttachmentIconCategory.Text),
                 Triple("application/json", "payload.bin", "JSON" to AttachmentIconCategory.Code),
+                // MIME normalisation handles case, whitespace and parameters.
+                Triple("  Application/PDF ; charset=binary ", "file.dat", "PDF" to AttachmentIconCategory.Pdf),
+                // Generic MIME uses a recognised safe extension, including compound archives.
+                Triple("application/octet-stream", "release.APK", "APK" to AttachmentIconCategory.AndroidPackage),
+                Triple("", "backup.tar.gz", "TAR.GZ" to AttachmentIconCategory.Archive),
+                // A known MIME wins over a conflicting filename extension.
+                Triple("application/pdf", "definitely-not-an-app.apk", "PDF" to AttachmentIconCategory.Pdf),
+                // Code and media extensions keep recognisable short formats.
+                Triple("application/octet-stream", "Main.kt", "KT" to AttachmentIconCategory.Code),
+                Triple("image/jpeg", "photo.jpeg", "JPG" to AttachmentIconCategory.Image),
             )
-
         cases.forEach { (mime, name, expected) ->
             val actual = resolveAttachmentPresentation(mime, name)
-            assertEquals(expected.first, actual.formatLabel)
-            assertEquals(expected.second, actual.iconCategory)
+            assertEquals("mime=$mime name=$name", expected.first, actual.formatLabel)
+            assertEquals("mime=$mime name=$name", expected.second, actual.iconCategory)
         }
-    }
-
-    @Test
-    fun mimeNormalizationHandlesCaseWhitespaceAndParameters() {
-        val presentation = resolveAttachmentPresentation("  Application/PDF ; charset=binary ", "file.dat")
-
-        assertEquals("PDF", presentation.formatLabel)
-        assertEquals(AttachmentIconCategory.Pdf, presentation.iconCategory)
-    }
-
-    @Test
-    fun genericMimeUsesRecognizedSafeExtensionIncludingCompoundArchives() {
-        assertEquals(
-            AttachmentPresentation("APK", AttachmentIconCategory.AndroidPackage),
-            resolveAttachmentPresentation("application/octet-stream", "release.APK"),
-        )
-        assertEquals(
-            AttachmentPresentation("TAR.GZ", AttachmentIconCategory.Archive),
-            resolveAttachmentPresentation("", "backup.tar.gz"),
-        )
-    }
-
-    @Test
-    fun knownMimeWinsAConflictingFilenameExtension() {
-        val presentation = resolveAttachmentPresentation("application/pdf", "definitely-not-an-app.apk")
-
-        assertEquals("PDF", presentation.formatLabel)
-        assertEquals(AttachmentIconCategory.Pdf, presentation.iconCategory)
     }
 
     @Test
     fun familyMimeOnlyUsesAnExtensionFromTheSameFamily() {
         val presentation = resolveAttachmentPresentation("text/plain", "misleading.apk")
-
         assertNull(presentation.formatLabel)
         assertEquals(AttachmentIconCategory.Text, presentation.iconCategory)
     }
@@ -107,7 +87,6 @@ class AttachmentPresentationTest {
     fun unknownVendorMimeNeverLeaksRawMimeJargon() {
         val withExtension = resolveAttachmentPresentation("application/vnd.acme.machine-part", "board.pcb")
         val withoutExtension = resolveAttachmentPresentation("application/vnd.acme.machine-part", "README")
-
         assertEquals("PCB", withExtension.formatLabel)
         assertEquals(AttachmentIconCategory.Generic, withExtension.iconCategory)
         assertNull(withoutExtension.formatLabel)
@@ -118,23 +97,10 @@ class AttachmentPresentationTest {
     fun unsafeOrUnboundedExtensionsFallBackToGenericFile() {
         val bidi = resolveAttachmentPresentation("application/octet-stream", "report.\u202Eapk")
         val tooLong = resolveAttachmentPresentation("", "report.thisextensionistoolong")
-
         assertNull(bidi.formatLabel)
         assertNull(tooLong.formatLabel)
         assertTrue(bidi.iconCategory == AttachmentIconCategory.Generic)
         assertTrue(tooLong.iconCategory == AttachmentIconCategory.Generic)
-    }
-
-    @Test
-    fun codeAndMediaExtensionsRetainRecognizableShortFormats() {
-        assertEquals(
-            AttachmentPresentation("KT", AttachmentIconCategory.Code),
-            resolveAttachmentPresentation("application/octet-stream", "Main.kt"),
-        )
-        assertEquals(
-            AttachmentPresentation("JPG", AttachmentIconCategory.Image),
-            resolveAttachmentPresentation("image/jpeg", "photo.jpeg"),
-        )
     }
 
     @Test
@@ -144,7 +110,6 @@ class AttachmentPresentationTest {
             archiveChecks += 1
             true
         }
-
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
             classifyAttachmentOpen("", "../release.APK", validArchive),
@@ -220,15 +185,10 @@ class AttachmentPresentationTest {
         }
     }
 
-    /** Extensions the platform types as XML or a web archive open as text, like the listed active ones. */
     @Test
     fun platformTypedActiveExtensionsAreInert() {
         val platform =
-            mapOf(
-                "feed" to "application/example+xml",
-                "archive" to "message/rfc822",
-                "pdf" to "application/pdf",
-            )
+            mapOf("feed" to "application/example+xml", "archive" to "message/rfc822", "pdf" to "application/pdf")
         listOf("FEED", "archive").forEach { extension ->
             assertTrue(extension, isActiveContentExtension(extension, platform::get))
         }
@@ -240,7 +200,6 @@ class AttachmentPresentationTest {
         assertTrue(isActiveContentExtension("html") { null })
     }
 
-    /** FileProvider types the cached copy by extension, so active extensions are cached as text. */
     @Test
     fun activeDocumentExtensionsAreCachedAsText() {
         listOf("html", "HTM", "svg", "xhtml", "xml", "js", "mhtml", "hta").forEach { extension ->
@@ -293,7 +252,6 @@ class AttachmentPresentationTest {
             archiveChecks += 1
             false
         }
-
         assertEquals(
             AttachmentOpenClassification.Ready(GENERIC_BINARY_MIME),
             classifyAttachmentOpen("", "notes.pdf", unexpectedCheck),
@@ -619,11 +577,9 @@ class AttachmentPresentationTest {
         )
     }
 
-    /** A body MDK still holds parked resumes as the reader's own download, which policy cannot revoke either. */
     @Test
     fun aParkedDownloadFoundOnEntryResumesAsTheReadersOwn() {
         val restored = AttachmentMaterializationIntent.Idle.afterParkedDownloadFound()
-
         assertEquals(AttachmentMaterializationIntent.Interactive, restored)
         assertEquals(AttachmentDownloadPriority.Interactive, restored.priority)
         assertTrue(restored.readerRequested)
@@ -638,44 +594,25 @@ class AttachmentPresentationTest {
     fun policyTighteningDoesNotRevokeAutomaticOrInteractiveMaterialization() {
         val automatic = AttachmentMaterializationIntent.Idle.withPolicyAllowed(allowed = true)
         val interactive = automatic.afterInteractiveRequest()
-
-        assertEquals(
-            AttachmentMaterializationIntent.Automatic,
-            automatic.withPolicyAllowed(allowed = false),
-        )
-        assertEquals(
-            AttachmentMaterializationIntent.Interactive,
-            interactive.withPolicyAllowed(allowed = false),
-        )
+        assertEquals(AttachmentMaterializationIntent.Automatic, automatic.withPolicyAllowed(allowed = false))
+        assertEquals(AttachmentMaterializationIntent.Interactive, interactive.withPolicyAllowed(allowed = false))
     }
 
     @Test
     fun queuedAutomaticCancellationReturnsToIdleUntilPolicyRestarts() {
         val automatic = AttachmentMaterializationIntent.Idle.withPolicyAllowed(allowed = true)
-        val idle =
-            automatic.afterProducerCancellation(
-                AutomaticBacklogStoppedException(),
-            )
-
+        val idle = automatic.afterProducerCancellation(AutomaticBacklogStoppedException())
         assertEquals(AttachmentMaterializationIntent.Idle, idle)
-        assertEquals(
-            AttachmentMaterializationIntent.Idle,
-            idle.withPolicyAllowed(allowed = false),
-        )
-        assertEquals(
-            AttachmentMaterializationIntent.Automatic,
-            idle.withPolicyAllowed(allowed = true),
-        )
+        assertEquals(AttachmentMaterializationIntent.Idle, idle.withPolicyAllowed(allowed = false))
+        assertEquals(AttachmentMaterializationIntent.Automatic, idle.withPolicyAllowed(allowed = true))
     }
 
-    /** The reader's own Cancel returns a materializing tile to Idle so it offers Download again, not a spinner. */
     @Test
     fun theReadersOwnCancelReturnsAcceptedWorkToIdle() {
         val cancelled =
             AttachmentMaterializationIntent.Interactive.afterProducerCancellation(
                 AttachmentTransferCancelledByUserException(),
             )
-
         assertEquals(AttachmentMaterializationIntent.Idle, cancelled)
         val wrapped =
             AttachmentMaterializationIntent.Automatic.afterProducerCancellation(
@@ -691,7 +628,6 @@ class AttachmentPresentationTest {
             runCatching {
                 AttachmentMaterializationIntent.Automatic.afterProducerCancellation(cancellation)
             }.exceptionOrNull()
-
         assertSame(cancellation, failure)
     }
 

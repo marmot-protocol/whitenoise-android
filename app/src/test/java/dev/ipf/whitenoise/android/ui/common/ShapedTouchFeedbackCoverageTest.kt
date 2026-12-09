@@ -5,33 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Press feedback follows the visible shape (#4102, #4065). A round or rounded control whose highlight is
- * drawn on the rectangle around it looks broken on every tap, and resting screenshots never show it, so
- * this gate scans the UI sources for the patterns that produce it:
- *
- * 1. a click, toggle or select modifier passed to a shaped `Surface` or a card through `modifier`, which
- *    clips only after it — use `Surface(onClick = …)` or clip first,
- * 2. a click modifier followed by a round clip in the same chain, directly or inside `.then(…)`, so the
- *    highlight is drawn before the clip,
- * 3. a clickable `Box` whose content draws the round or rounded shape the user sees, without a shaped
- *    highlight on that shape — use [shapedTouchTarget] and [shapedPressFeedback],
- * 4. a clickable passed to a round component (an avatar or swatch) that clips itself inside,
- * 5. a transparent `IconButton` or `IconToggleButton` sized to a box that may not be square, or taking a
- *    composer slot's size from its caller, whose one shape clips both the highlight and the touch area —
- *    use [SlotIconButton]. Filled icon buttons are left out: their visible fill is the shape the highlight
- *    follows,
- * 6. a click modifier after a round `background` or `border` in the same chain, with no clip,
- * 7. a click modifier on a bare `Icon`, whose highlight is a square around the glyph.
- *
- * A click passes when an earlier clip in its own modifier chain is not a rectangle, or when it turns its own
- * highlight off (`indication = null`) and that control draws the press from the same source binding.
- * Audited exceptions in [allowed] name each control and its click, so a fixed site has to leave the list.
- */
+/** Press feedback follows the visible shape (#4102, #4065). */
 class ShapedTouchFeedbackCoverageTest {
     /** Every UI source passes the shape rules apart from the audited exceptions. */
-    @Test
-    fun pressFeedbackFollowsTheVisibleShape() {
+    @Test fun pressFeedbackFollowsTheVisibleShape() {
         val root = appModuleFile(UI_ROOT)
         val sources =
             root
@@ -59,13 +36,8 @@ class ShapedTouchFeedbackCoverageTest {
         )
     }
 
-    /**
-     * The shared press-feedback API is used only where this gate scans, and declared only in ShapedTouch.kt. A
-     * caller in another production source set or package, or a same-named function elsewhere, would escape or
-     * impersonate every rule above.
-     */
-    @Test
-    fun theSharedFeedbackApiStaysInsideTheScannedTree() {
+    /** The shared press-feedback API is used only where this gate scans, and declared only in ShapedTouch.kt. */
+    @Test fun theSharedFeedbackApiStaysInsideTheScannedTree() {
         val sourceSets = appModuleFile(SOURCE_ROOT)
         val ui = appModuleFile(UI_ROOT)
         val production =
@@ -76,13 +48,14 @@ class ShapedTouchFeedbackCoverageTest {
                 .associateWith { blankCommentsAndStrings(it.readText()) }
         val outside =
             production
-                .filter { (file, code) -> !file.startsWith(ui) && sharedFeedbackApi.containsMatchIn(code) }
-                .keys
+                .filter { (file, code) ->
+                    !file.startsWith(ui) && code.namesSharedFeedback() && sharedFeedbackApi.containsMatchIn(code)
+                }.keys
                 .map { it.relativeTo(sourceSets).invariantSeparatorsPath }
         assertEquals("Move these callers under main ui/ so the touch gate checks them", emptyList<String>(), outside)
         val declarations =
             production
-                .filter { (_, code) -> sharedFeedbackDeclaration.containsMatchIn(code) }
+                .filter { (_, code) -> code.namesSharedFeedback() && sharedFeedbackDeclaration.containsMatchIn(code) }
                 .keys
                 .map { it.relativeTo(sourceSets).invariantSeparatorsPath }
         assertEquals(listOf(SHARED_FEEDBACK_SOURCE), declarations)
@@ -92,13 +65,12 @@ class ShapedTouchFeedbackCoverageTest {
                 """\bfun\s+(?:${drawingComponents.joinToString("|")})\s*\(|""" +
                     """\bfun\s+Modifier\.(?:${(standardModifiers - sharedFeedbackNames).joinToString("|")})\s*\(""",
             )
-        val redefined = production.filter { (_, code) -> trusted.containsMatchIn(code) }.keys
+        val redefined = production.filter { (_, code) -> trusted.findAllStartingWith("fun", code).any() }.keys
         assertEquals(emptyList<String>(), redefined.map { it.relativeTo(sourceSets).invariantSeparatorsPath })
     }
 
     /** The scanner finds each pattern the gate exists for, so a parsing regression cannot pass silently. */
-    @Test
-    fun scannerFindsEachPattern() {
+    @Test fun scannerFindsEachPattern() {
         val shapedSurface =
             """
             Surface(
@@ -126,8 +98,7 @@ class ShapedTouchFeedbackCoverageTest {
      * The patterns found in review: card modifiers, a clip after the click (in `then`, or after a click's
      * trailing lambda), fills, bare glyphs, and sized icon buttons whose modifier is named or positional.
      */
-    @Test
-    fun scannerFindsTheReviewedHoles() {
+    @Test fun scannerFindsTheReviewedHoles() {
         val cases =
             mapOf(
                 "Card(modifier = Modifier.clickable { go() }) {}" to SHAPED_SURFACE,
@@ -163,8 +134,7 @@ class ShapedTouchFeedbackCoverageTest {
      * another argument, and `indication = null` passes only when a modifier watching the same interaction
      * source draws the press instead.
      */
-    @Test
-    fun onlyTheClicksOwnChainAndAMatchingIndicationExcuseIt() {
+    @Test fun onlyTheClicksOwnChainAndAMatchingIndicationExcuseIt() {
         val clipInContent =
             "Surface(shape = CircleShape, content = { Box(Modifier.clip(CircleShape)) }, " +
                 "modifier = Modifier.clickable { go() })"
@@ -192,8 +162,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** Reusing a variable name in another composable does not supply this control's missing feedback. */
-    @Test
-    fun aReplacementInAnotherComposableDoesNotExcuseTheClick() {
+    @Test fun aReplacementInAnotherComposableDoesNotExcuseTheClick() {
         val source =
             """
             fun Broken() {
@@ -213,8 +182,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** Even a shared source only excuses the control whose own content draws its feedback. */
-    @Test
-    fun aReplacementInASiblingControlDoesNotExcuseTheClick() {
+    @Test fun aReplacementInASiblingControlDoesNotExcuseTheClick() {
         val source =
             """
             val press = remember { MutableInteractionSource() }
@@ -229,8 +197,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A child that shadows the parent's source cannot draw the parent's press, despite using the same name. */
-    @Test
-    fun aShadowedChildSourceDoesNotReplaceTheParentSource() {
+    @Test fun aShadowedChildSourceDoesNotReplaceTheParentSource() {
         val source =
             """
             val press = remember { MutableInteractionSource() }
@@ -244,8 +211,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A named hand-off must be drawn by that component, not an unrelated function with the same parameter. */
-    @Test
-    fun aReplacementInAnUnrelatedFunctionDoesNotValidateTheHandOff() {
+    @Test fun aReplacementInAnUnrelatedFunctionDoesNotValidateTheHandOff() {
         val source =
             """
             val press = remember { MutableInteractionSource() }
@@ -262,8 +228,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** An overload or a member with the same name cannot prove which implementation draws this hand-off. */
-    @Test
-    fun aNamedHandOffRequiresOneUnambiguousComponent() {
+    @Test fun aNamedHandOffRequiresOneUnambiguousComponent() {
         val call =
             "ColorSwatch(pressSource = press, modifier = Modifier.clickable(" +
                 "interactionSource = press, indication = null, onClick = go))"
@@ -290,8 +255,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A clip only excuses a click on a shaped Surface or card when it clips to that container's own shape. */
-    @Test
-    fun aClipOfAnotherShapeDoesNotExcuseTheClick() {
+    @Test fun aClipOfAnotherShapeDoesNotExcuseTheClick() {
         val mismatched =
             "Surface(shape = CircleShape, modifier = Modifier.clip(RoundedCornerShape(2.dp)).clickable { go() }) {}"
         val matched = "Surface(shape = CircleShape, modifier = Modifier.clip(CircleShape).clickable { go() }) {}"
@@ -311,8 +275,7 @@ class ShapedTouchFeedbackCoverageTest {
      * A wrapper that hands its caller's modifier to an icon button is found in one file, and a call that sizes it
      * as a slot that may not be square is found in another — the shape of the emoji and paste buttons on master.
      */
-    @Test
-    fun aSlotSizedCallOfAPassThroughWrapperIsFound() {
+    @Test fun aSlotSizedCallOfAPassThroughWrapperIsFound() {
         val wrapper =
             """
             @Composable
@@ -337,8 +300,7 @@ class ShapedTouchFeedbackCoverageTest {
      * The conversation header's shape on master: a slot size held in a local `val`, passed positionally to a
      * private wrapper. It is found, while a size in another argument is not mistaken for the modifier's.
      */
-    @Test
-    fun aSlotSizeHeldInALocalValIsFound() {
+    @Test fun aSlotSizeHeldInALocalValIsFound() {
         val header =
             """
             @Composable
@@ -365,8 +327,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A wrapper is named after the function whose body holds the icon button, not an earlier nested `fun`. */
-    @Test
-    fun aWrapperIsNamedAfterTheFunctionThatHoldsTheButton() {
+    @Test fun aWrapperIsNamedAfterTheFunctionThatHoldsTheButton() {
         val source =
             """
             @Composable
@@ -382,8 +343,7 @@ class ShapedTouchFeedbackCoverageTest {
      * A slot size is read from the binding in scope at the call — the nearest one before it, not a same-named
      * one elsewhere — and over a chain ktlint wraps onto several lines.
      */
-    @Test
-    fun theNearestWrappedBindingIsRead() {
+    @Test fun theNearestWrappedBindingIsRead() {
         val wrappers = mapOf("ActionButton" to setOf(1))
         val source =
             """
@@ -406,8 +366,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A binding in a block that has already closed is not the one a later call uses, in either direction. */
-    @Test
-    fun aShadowingBindingInAClosedBlockIsIgnored() {
+    @Test fun aShadowingBindingInAClosedBlockIsIgnored() {
         val wrappers = mapOf("ActionButton" to setOf(1))
         val stretchedOuter =
             """
@@ -438,8 +397,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A `modifier` parameter after one with a generic type keeps its position. */
-    @Test
-    fun aModifierAfterAGenericParameterKeepsItsPosition() {
+    @Test fun aModifierAfterAGenericParameterKeepsItsPosition() {
         val source =
             """
             @Composable
@@ -451,8 +409,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** A rectangular clip before the click does not count as shaping it, so the square highlight is still found. */
-    @Test
-    fun rectangularClipDoesNotExcuseAShapedControl() {
+    @Test fun rectangularClipDoesNotExcuseAShapedControl() {
         val shapedSurface =
             """
             Surface(
@@ -471,8 +428,7 @@ class ShapedTouchFeedbackCoverageTest {
     }
 
     /** The shared helpers and the fixes they stand for pass, so the gate does not push callers off them. */
-    @Test
-    fun scannerAcceptsTheShapedPatterns() {
+    @Test fun scannerAcceptsTheShapedPatterns() {
         val fixed =
             """
             Surface(onClick = go, shape = CircleShape) {}
@@ -495,6 +451,9 @@ class ShapedTouchFeedbackCoverageTest {
         assertTrue(shapedTouchFindings(fixed).joinToString(), shapedTouchFindings(fixed).isEmpty())
     }
 
+    /** Whether this code names the shared feedback API at all, which every match of its patterns needs. */
+    private fun String.namesSharedFeedback(): Boolean = sharedFeedbackNames.any { it in this }
+
     /** The finding kind, without its line suffix. */
     private fun kind(finding: String): String = finding.substringBefore(" @")
 
@@ -508,10 +467,7 @@ class ShapedTouchFeedbackCoverageTest {
         val sharedFeedbackDeclaration =
             Regex("""\bfun\s+(?:[\w.<>]+\.)?(?:shapedTouchTarget|shapedPressFeedback|pressFeedbackInsideClip)\s*\(""")
 
-        /**
-         * The rectangular video tile and profile banner each contain a round status or camera glyph.
-         * Their highlights match the entire control. Each exception identifies the control and its click signature.
-         */
+        /** The rectangular video tile and profile banner each contain a round status or camera glyph. */
         val allowed =
             listOf(
                 "conversation/media/MediaVideoGridTile.kt: $ROUND_CHILD: " +

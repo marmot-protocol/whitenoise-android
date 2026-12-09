@@ -27,7 +27,6 @@ class GroupChangeAdmissionCoverageTest {
                         Triple(file.name, index + 1, admittedBodies.filter { index - it.first in 1..WINDOW })
                     }
             }
-
         assertTrue("no guarded group change found; the gate is reading the wrong sources", calls.size >= MIN_CALLS)
         val unguarded = calls.filter { (_, _, bodies) -> bodies.isEmpty() }
         assertTrue(
@@ -37,10 +36,7 @@ class GroupChangeAdmissionCoverageTest {
         )
     }
 
-    /**
-     * runGroupChange holds the group's commit lock for the acknowledgement and retry, so a change it runs must not take
-     * that lock again, which would deadlock. Callers take it outside, as the controllers do.
-     */
+    /** runGroupChange holds the commit lock, so no change it runs may take that lock again. */
     @Test
     fun noGroupChangeTakesTheCommitLockInside() {
         val nested =

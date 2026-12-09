@@ -28,7 +28,6 @@ class ErrorPresentationTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-09-30T00:00:00Z",
             )
-
         assertEquals(AppText.Resource(R.string.amber_identity_already_added), presentation.message)
         assertTrue(presentation.report.contains("error=ALREADY_EXISTS"))
         assertTrue(presentation.report.contains("marmot=DuplicateIdentity"))
@@ -48,7 +47,6 @@ class ErrorPresentationTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-09-30T00:00:00Z",
             )
-
         assertEquals(AppText.Resource(R.string.error_try_again), presentation.message)
         assertTrue(presentation.report.contains("operation=AMBER_SIGN_IN"))
         assertFalse(presentation.report.contains("private account"))
@@ -57,11 +55,7 @@ class ErrorPresentationTest {
     @Test
     fun identicalTransientCopyStillProducesDistinctNoticeKeys() {
         val title = AppText.Plain("Saved")
-
-        assertNotEquals(
-            TransientNotice(id = 1L, title = title),
-            TransientNotice(id = 2L, title = title),
-        )
+        assertNotEquals(TransientNotice(id = 1L, title = title), TransientNotice(id = 2L, title = title))
     }
 
     @Test
@@ -72,7 +66,6 @@ class ErrorPresentationTest {
                 title = AppText.Plain("Admin removed"),
                 conversation = ConversationNoticeDestination("account-a", "A1B2"),
             )
-
         assertTrue(notice.isForConversation("account-a", "a1b2"))
         assertFalse(notice.isForConversation("account-a", "group-b"))
         assertFalse(notice.isForConversation("account-b", "a1b2"))
@@ -81,7 +74,6 @@ class ErrorPresentationTest {
     @Test
     fun globalNoticeNeverMatchesAConversation() {
         val notice = TransientNotice(id = 1L, title = AppText.Plain("Saved"))
-
         assertFalse(notice.isForConversation("account-a", "group-a"))
     }
 
@@ -97,7 +89,6 @@ class ErrorPresentationTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-08-10T12:00:00Z",
             )
-
         assertTrue(presentation.message is AppText.Plain)
         assertTrue(presentation.report.contains("operation=GROUP_ADMIN_UPDATE"))
         assertFalse(presentation.report.contains(secret))
@@ -112,7 +103,6 @@ class ErrorPresentationTest {
         migratedOperationsBySource().forEach { (path, operationCodes) ->
             assertMigratedOperations(path, operationCodes, failure, secret)
         }
-
         assertProfileImageOperations(failure, secret)
     }
 
@@ -151,12 +141,7 @@ class ErrorPresentationTest {
     ) {
         val profileOperations = profileImageOperations()
         assertEquals(
-            listOf(
-                "PROFILE_IMAGE_PREPARE",
-                "PROFILE_IMAGE_UPLOAD",
-                "PROFILE_BANNER_PREPARE",
-                "PROFILE_BANNER_UPLOAD",
-            ),
+            listOf("PROFILE_IMAGE_PREPARE", "PROFILE_IMAGE_UPLOAD", "PROFILE_BANNER_PREPARE", "PROFILE_BANNER_UPLOAD"),
             profileOperations,
         )
         val profileSource = mainSource("ui/profile/ProfileEditScreen.kt").motionOwnerSource()
@@ -214,10 +199,7 @@ class ErrorPresentationTest {
             failurePresentationCalls(source).firstOrNull { candidate ->
                 operationCode in candidate && Regex("""(?:throwable\s*=\s*)?\berror\b""").containsMatchIn(candidate)
             }
-        assertTrue(
-            "Handler for $operationCode in $path must present the caught error",
-            call != null,
-        )
+        assertTrue("Handler for $operationCode in $path must present the caught error", call != null)
     }
 
     private fun failurePresentationCalls(source: String): List<String> =

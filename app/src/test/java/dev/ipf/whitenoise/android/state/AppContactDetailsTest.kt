@@ -53,19 +53,15 @@ class AppContactDetailsTest {
     fun nicknameAndNotesWritesAreRejectedWhileTheAccountIsBeingCleared() {
         host.clearing += ACCOUNT
         val revision = details.contactNicknameRevision
-
         details.setContactNickname(CONTACT, "Bob")
         details.setContactNotes(CONTACT, "met at the meetup")
-
         assertNull(details.contactNicknameFor(ACCOUNT, CONTACT))
         assertNull(details.contactNotes(CONTACT))
         assertEquals(revision, details.contactNicknameRevision)
         assertEquals(emptyList<String>(), host.nicknameRefreshes)
-
         host.clearing.clear()
         details.setContactNickname(CONTACT, "Bob")
         details.setContactNotes(CONTACT, "met at the meetup")
-
         assertEquals("Bob", details.contactNicknameFor(ACCOUNT, CONTACT))
         assertEquals("met at the meetup", details.contactNotes(CONTACT))
         assertEquals(listOf(CONTACT), host.nicknameRefreshes)
@@ -77,9 +73,7 @@ class AppContactDetailsTest {
         val store = ContactPictureStore(preferences, pictureRoot)
         store.save(ACCOUNT, CONTACT, "", "", ContactPictureChange.Replace(contactPicturePng(Color.RED))) { true }
         assertNotNull(details.contactAvatarSource(CONTACT, ACCOUNT))
-
         host.clearing += ACCOUNT
-
         assertNull(details.contactAvatarSource(CONTACT, ACCOUNT))
     }
 

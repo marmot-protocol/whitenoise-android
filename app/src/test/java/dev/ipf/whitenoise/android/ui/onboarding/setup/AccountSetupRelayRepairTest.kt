@@ -47,9 +47,7 @@ class AccountSetupRelayRepairTest {
         val inboxTags = listOf(repair.beforeTags.single().copy(role = OnboardingRelayTagRoleFfi.INBOX))
         val editor =
             SetupEditor(4uL, OnboardingStepFfi.INBOX_RELAYS, OnboardingActionFfi.EDIT_RELAYS)
-                .withRelayDeclaration(
-                    repair.copy(beforeTags = inboxTags),
-                )
+                .withRelayDeclaration(repair.copy(beforeTags = inboxTags))
         assertFalse(editor.copy(reads = "\n ${editor.reads} \n").canReviewRelayEdit)
         assertFalse(editor.copy(reads = " \n\t").canReviewRelayEdit)
         assertTrue(editor.copy(reads = " wss://changed.example\n").canReviewRelayEdit)
@@ -156,14 +154,7 @@ class AccountSetupRelayRepairTest {
                 }
             var current = true
             val controller =
-                AccountSetupController(
-                    SETUP_TEST_ACCOUNT,
-                    client,
-                    backgroundScope,
-                    { current },
-                    { true },
-                    {},
-                )
+                AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { current }, { true }, {})
             controller.reconnect()
             runCurrent()
             controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL)

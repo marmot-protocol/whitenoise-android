@@ -55,11 +55,10 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentationFixture() {
     /** A delayed first page for a read chat keeps the composer up with no indicator, then reveals at the tail. */
-    @Test
-    fun tailOpenWithDelayedPageStaysBlankThenReveals() {
+    @Test fun tailOpenWithDelayedPageStaysBlankThenReveals() {
         val rows = history()
         withDelayedPage(rows, unreadCount = 0) { open ->
             open.mount(chatListOpen = true)
@@ -74,8 +73,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** An unread chat reveals at its oldest unread row and never shows the loader while its page is late. */
-    @Test
-    fun oldestUnreadOpenWithDelayedPageStaysBlankThenRevealsAtTheUnreadBoundary() {
+    @Test fun oldestUnreadOpenWithDelayedPageStaysBlankThenRevealsAtTheUnreadBoundary() {
         val rows = history() + unreadRows()
         withDelayedPage(rows, unreadCount = UNREAD) { open ->
             open.mount(chatListOpen = true)
@@ -90,8 +88,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** A search-result open lands on its focused message, with no loader while the page is late. */
-    @Test
-    fun searchFocusInTheFirstPageRevealsTheMatchWhileTheRouteIsMoving() {
+    @Test fun searchFocusInTheFirstPageRevealsTheMatchWhileTheRouteIsMoving() {
         val rows = history()
         val match = rows[1].messageIdHex
         withDelayedPage(rows, unreadCount = 0) { open ->
@@ -105,8 +102,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** An older global hit owns the first reveal even after the latest page has been published and measured. */
-    @Test
-    fun olderSearchHitIsVisibleOnTheFirstRevealAfterItsHeldWindowArrives() {
+    @Test fun olderSearchHitIsVisibleOnTheFirstRevealAfterItsHeldWindowArrives() {
         val older = history(count = SEARCH_WINDOW_ROWS)
         val match = older[older.size / 2].messageIdHex
         val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
@@ -116,7 +112,6 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             open.releasePage()
             open.awaitJumpRequested(attempt = 1)
             open.assertChromeWithoutIndicator()
-
             composeRule.mainClock.autoAdvance = false
             try {
                 open.releaseJump(attempt = 1)
@@ -130,8 +125,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** A search hit selected in the same still-blank pane takes over the first reveal. */
-    @Test
-    fun searchHitReplacingBlankOrdinaryOpenWaitsForItsWindow() {
+    @Test fun searchHitReplacingBlankOrdinaryOpenWaitsForItsWindow() {
         val older = history(count = SEARCH_WINDOW_ROWS)
         val match = older[older.size / 2].messageIdHex
         val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
@@ -151,8 +145,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** Selecting, then reselecting a search result keeps the already drawn page visible during both reads. */
-    @Test
-    fun searchHitReplacingVisibleOrdinaryOpenDoesNotHideTheTranscript() {
+    @Test fun searchHitReplacingVisibleOrdinaryOpenDoesNotHideTheTranscript() {
         val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
         val missing = ConversationJumpOutcome.Missing
         withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(missing, missing)) { open ->
@@ -167,7 +160,6 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertExists()
             latestRow.assertIsDisplayed()
             open.releaseJump(attempt = 1)
-
             open.replaceFocus(FIRST_UNREAD_ID)
             open.awaitJumpRequested(attempt = 2)
             composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertExists()
@@ -177,8 +169,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** Selecting a different hit in the open pane hands off the pending reveal to that hit. */
-    @Test
-    fun replacingPendingSearchHitKeepsFirstRevealWithTheNewHit() {
+    @Test fun replacingPendingSearchHitKeepsFirstRevealWithTheNewHit() {
         val older = history(count = SEARCH_WINDOW_ROWS)
         val firstMatch = older.first().messageIdHex
         val nextMatch = older[older.size / 2].messageIdHex
@@ -199,8 +190,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** Replacing a pending search with an ordinary route allows the existing tail to reveal. */
-    @Test
-    fun replacingPendingSearchWithOrdinaryOpenRevealsTheTail() {
+    @Test fun replacingPendingSearchWithOrdinaryOpenRevealsTheTail() {
         val latest = history(count = SEARCH_WINDOW_ROWS)
         withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(ConversationJumpOutcome.Missing)) { open ->
             open.mount(chatListOpen = true, focusMessageId = FIRST_UNREAD_ID, focusFromSearch = true)
@@ -217,8 +207,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** A failed first search opens the prior position and its Retry. The retry keeps that transcript visible. */
-    @Test
-    fun olderSearchHitFailureRevealsLatestPageAndRetryKeepsItVisible() {
+    @Test fun olderSearchHitFailureRevealsLatestPageAndRetryKeepsItVisible() {
         val older = history(count = SEARCH_WINDOW_ROWS)
         val match = older[older.size / 2].messageIdHex
         val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
@@ -238,7 +227,6 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                 composeRule.onNodeWithTag(messageBubbleRowTestTag(latest.last().messageIdHex), useUnmergedTree = true)
             latestRow.assertIsDisplayed()
             composeRule.onNodeWithTag(SEARCH_TARGET_RETRY_CHIP_TAG).performClick()
-
             open.awaitJumpRequested(attempt = 2)
             composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertExists()
             latestRow.assertIsDisplayed()
@@ -250,8 +238,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** Without the chat-list flag, the same late page still shows the residual loader, as before. */
-    @Test
-    fun otherOpensKeepTheirLoadingIndicator() {
+    @Test fun otherOpensKeepTheirLoadingIndicator() {
         withDelayedPage(history(), unreadCount = 0) { open ->
             open.mount(chatListOpen = false)
             composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
@@ -261,8 +248,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** A notification open keeps its overlay while the page is late. */
-    @Test
-    fun notificationOpenKeepsItsLoadingOverlay() {
+    @Test fun notificationOpenKeepsItsLoadingOverlay() {
         withDelayedPage(history(), unreadCount = 0) { open ->
             open.mount(chatListOpen = false, notificationOpenRequestId = 1L)
             composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
@@ -272,8 +258,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** A page held for its event cards reveals only after they warm, with no loader while it waits. */
-    @Test
-    fun eventCardOpenStaysBlankWhileCardsWarmThenReveals() {
+    @Test fun eventCardOpenStaysBlankWhileCardsWarmThenReveals() {
         val blocked = CountDownLatch(1)
         val cardMessage = "d1".repeat(32)
         val fixture =
@@ -330,8 +315,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     /** An empty chat stays blank while its roster loads, then shows its empty state, never a spinner. */
-    @Test
-    fun emptyChatWithDelayedRosterStaysBlankThenShowsItsEmptyState() {
+    @Test fun emptyChatWithDelayedRosterStaysBlankThenShowsItsEmptyState() {
         val rosterGate = CompletableDeferred<Unit>()
         withDelayedPage(emptyList(), unreadCount = 0, rosterGate = rosterGate) { open ->
             open.mount(chatListOpen = true)
@@ -501,9 +485,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                         "Authoritative page=${controller.hasPublishedAuthoritativeTimeline}, " +
                         "rows=${controller.timeline.size}, load error=${controller.error != null}."
                 },
-            ) {
-                timeline.jumpCallCount >= attempt
-            }
+            ) { timeline.jumpCallCount >= attempt }
         }
 
         fun releaseJump(attempt: Int) = jumpGates[attempt - 1].complete(Unit)

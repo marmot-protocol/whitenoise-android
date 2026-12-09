@@ -13,7 +13,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal class InlineAnimationTestTransport : MediaDecodeTransport by TestMediaDecodeTransport {
     val animations = CopyOnWriteArrayList<IsolatedAnimationDrawable>()
 
-    /** Rejects an accidental viewer-sized inline request and returns a controllable copied-pixel frame. */
     override fun animation(
         bytes: ByteArray,
         edge: Int,
@@ -23,16 +22,12 @@ internal class InlineAnimationTestTransport : MediaDecodeTransport by TestMediaD
             object : AnimationSessionControl {
                 private var open = true
 
-                /** Playback is driven by explicit raw frame delivery in these JVM tests. */
                 override fun play() = Unit
 
-                /** The drawable itself rejects late frames when paused. */
                 override fun pause() = Unit
 
-                /** A retired test worker cannot restart. */
                 override fun isOpen() = open
 
-                /** Records retirement without launching a real Binder worker. */
                 override fun close() {
                     open = false
                 }

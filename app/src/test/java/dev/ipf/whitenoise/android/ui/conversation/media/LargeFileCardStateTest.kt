@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
@@ -27,7 +25,8 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.conversation.messages.awaitFileCardsVisible
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
@@ -57,15 +56,10 @@ class LargeFileCardStateTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
-    /** Uses the real controller with only its native download boundary replaced, on a visible conversation. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
         fixture.state.attachmentOpens.setDestination(
             AttachmentOpenDestination(
                 accountRef = MediaDownloadIntegrationFixture.ACCOUNT,
@@ -76,18 +70,16 @@ class LargeFileCardStateTest {
         assertFalse(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Document))
     }
 
-    /** Cancels fixture transfers and removes its private temporary cache. */
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    /** A reader's Download of a file over the read budget ends on its type glyph, not Tap to retry. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aReceivedFileOverTheReadBudgetSettlesDownloaded() {
         composeRule.setContent { WhiteNoiseTheme { LargeFileCard(mine = false) } }
-        awaitDescribed(text(R.string.media_tap_to_download))
+        awaitDescribed(appString(R.string.media_tap_to_download))
 
         // "Tap to download" can be described while the card is still hidden and disabled, waiting on its off-main
         // cache probe, and a tap then does nothing — so tap only once the card is shown and enabled.
@@ -97,20 +89,16 @@ class LargeFileCardStateTest {
             .assertIsEnabled()
             .performClick()
         deliverBodyOverTheReadBudget()
-
-        awaitDescribed(text(R.string.attachment_type_pdf_description))
+        awaitDescribed(appString(R.string.attachment_type_pdf_description))
         assertNoRetry()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/large-received-file-downloaded.png")
     }
 
-    /** The sender's own card fetches its own body, and one over the read budget also ends on its type glyph. */
     @Test
     fun anOwnFileOverTheReadBudgetSettlesDownloaded() {
         composeRule.setContent { WhiteNoiseTheme { LargeFileCard(mine = true) } }
-
         deliverBodyOverTheReadBudget()
-
-        awaitDescribed(text(R.string.attachment_type_pdf_description))
+        awaitDescribed(appString(R.string.attachment_type_pdf_description))
         assertNoRetry()
     }
 
@@ -128,35 +116,31 @@ class LargeFileCardStateTest {
         composeRule.setContent {
             WhiteNoiseTheme { LargeFileCard(true, soloGroupReference, awaitingDelivery) }
         }
-
         composeRule.waitUntil(WAIT_MILLIS) { host.value != AttachmentTransferState.Resolving }
         composeRule.waitForIdle()
         assertEquals("an undelivered own file must not start a fetch", AttachmentTransferState.Remote, host.value)
         assertTrue(fixture.calls.isEmpty())
-        composeRule.onNodeWithText(text(R.string.media_preparing_attachment)).assertExists()
+        composeRule.onNodeWithText(appString(R.string.media_preparing_attachment)).assertExists()
         assertNoRetry()
-        composeRule.onAllNodesWithContentDescription(text(R.string.media_tap_to_download)).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_download)).assertCountEquals(0)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/own-large-file-awaiting-delivery.png")
         composeRule.onNodeWithTag(fileAttachmentCardTestTag(request(0).messageIdHex, 0)).performClick()
         composeRule.waitForIdle()
         assertEquals("a held card must ignore a body tap", AttachmentTransferState.Remote, host.value)
         assertTrue("a body tap on a held card must not fetch", fixture.calls.isEmpty())
-        composeRule.onNodeWithContentDescription(text(R.string.media_preparing_attachment)).performClick()
+        composeRule.onNodeWithContentDescription(appString(R.string.media_preparing_attachment)).performClick()
         composeRule.waitForIdle()
         assertEquals("a held card must offer no cancel", AttachmentTransferState.Remote, host.value)
         assertTrue(fixture.calls.isEmpty())
         assertFalse(controller.automaticAttachmentDownloadSuppressed(request(0).messageIdHex, 0))
-
         composeRule.runOnIdle { awaitingDelivery = false }
         deliverBodyOverTheReadBudget()
-
-        awaitDescribed(text(R.string.attachment_type_pdf_description))
+        awaitDescribed(appString(R.string.attachment_type_pdf_description))
         assertNoRetry()
         assertEquals("the delivered send is fetched once", 1, fixture.calls.size)
         controller.releaseAttachmentTransferState(request(0).messageIdHex, 0)
     }
 
-    /** Waits for the card's one native transfer, then lets MDK retain a body one byte over the 32 MiB read budget. */
     private fun deliverBodyOverTheReadBudget() {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
@@ -167,12 +151,10 @@ class LargeFileCardStateTest {
         }
     }
 
-    /** No control offers Retry for a body that is on the device. */
     private fun assertNoRetry() {
-        composeRule.onAllNodesWithContentDescription(text(R.string.media_tap_to_retry)).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_retry)).assertCountEquals(0)
     }
 
-    /** Waits until some node is described exactly as [description]. */
     private fun awaitDescribed(description: String) {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
@@ -180,10 +162,8 @@ class LargeFileCardStateTest {
         }
     }
 
-    /** The fixture's first attachment as a projected PDF document. */
     private fun pdfReference() = reference(0).copy(mediaType = "application/pdf", fileName = "archive.pdf")
 
-    /** The production file card for the fixture's first attachment, as a document from the reader or the sender. */
     @Composable
     private fun LargeFileCard(
         mine: Boolean,
@@ -202,9 +182,6 @@ class LargeFileCardStateTest {
             awaitingDelivery = awaitingDelivery,
         )
     }
-
-    /** Localized text for a string resource. */
-    private fun text(id: Int): String = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
     private companion object {
         const val WAIT_MILLIS = 10_000L

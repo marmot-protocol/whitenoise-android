@@ -57,22 +57,18 @@ import org.robolectric.annotation.Config
 
 /** Two-pane chat layout across the 661dp boundary, through the production frame and shell. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class TwoPaneChatLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** The conversation pane keeps its composition when the list appears or disappears beside it. */
-    @Test
-    fun crossingTheExpandedWidthKeepsTheConversationPaneComposition() {
+    @Test fun crossingTheExpandedWidthKeepsTheConversationPaneComposition() {
         val width = mutableStateOf(EXPANDED_WIDTH)
         val conversationIdentities = mutableListOf<Any>()
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowLayout provides WindowLayout.fromSize(DpSize(width.value, HEIGHT))) {
-                TwoPaneChatFrame(
-                    twoPane = LocalWindowLayout.current.fitsTwoPanes,
-                    listPane = { Text("list") },
-                ) {
+                TwoPaneChatFrame(twoPane = LocalWindowLayout.current.fitsTwoPanes, listPane = { Text("list") }) {
                     val identity = remember { Any() }
                     SideEffect {
                         if (conversationIdentities.lastOrNull() !== identity) conversationIdentities += identity
@@ -81,16 +77,12 @@ class TwoPaneChatLayoutTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertIsDisplayed()
         width.value = BELOW_EXPANDED_WIDTH
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("conversation").assertIsDisplayed()
         width.value = EXPANDED_WIDTH
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertIsDisplayed()
-
         assertEquals(1, conversationIdentities.size)
     }
 
@@ -99,8 +91,7 @@ class TwoPaneChatLayoutTest {
      * with the list capped for very wide short windows (#3866). Taller windows give the list 40%, from
      * 300dp up to 360dp, and the conversation never drops below 360dp.
      */
-    @Test
-    fun shortExpandedWindowsBalanceThePanes() {
+    @Test fun shortExpandedWindowsBalanceThePanes() {
         val size = mutableStateOf(DpSize(EXPANDED_WIDTH, SHORT_HEIGHT))
         mountFrame(size)
         val expected =
@@ -138,8 +129,7 @@ class TwoPaneChatLayoutTest {
      * Side by side, a camera cutout pads only the pane on its edge: the conversation beside the list
      * must not leave the cutout's width empty before its messages, nor the list beside the conversation.
      */
-    @Test
-    fun eachPaneAppliesOnlyTheCutoutOnItsOwnEdge() {
+    @Test fun eachPaneAppliesOnlyTheCutoutOnItsOwnEdge() {
         lateinit var view: View
         composeRule.setContent {
             view = LocalView.current
@@ -156,10 +146,7 @@ class TwoPaneChatLayoutTest {
         cases.forEach { cutout ->
             composeRule.runOnUiThread {
                 val insets =
-                    WindowInsetsCompat
-                        .Builder()
-                        .setInsets(WindowInsetsCompat.Type.displayCutout(), cutout)
-                        .build()
+                    WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.displayCutout(), cutout).build()
                 ViewCompat.dispatchApplyWindowInsets(view.rootView, insets)
             }
             composeRule.waitForIdle()
@@ -190,8 +177,7 @@ class TwoPaneChatLayoutTest {
     }
 
     /** Crossing the 480dp short-window height changes only the proportion, never the conversation. */
-    @Test
-    fun crossingTheShortHeightKeepsTheConversationPaneComposition() {
+    @Test fun crossingTheShortHeightKeepsTheConversationPaneComposition() {
         val size = mutableStateOf(DpSize(EXPANDED_WIDTH, SHORT_HEIGHT))
         val identities = mountFrame(size)
         size.value = DpSize(EXPANDED_WIDTH, 480.dp)
@@ -220,32 +206,26 @@ class TwoPaneChatLayoutTest {
     }
 
     /** With no chat open, the list sits beside a placeholder; opening a chat keeps the list on screen. */
-    @Test
-    fun expandedWidthOpensTheChatBesideTheList() {
+    @Test fun expandedWidthOpensTheChatBesideTheList() {
         val width = mutableStateOf(EXPANDED_WIDTH)
         withMountedShell(width) { fixture, holder, _ ->
             composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertIsDisplayed()
             composeRule.onNodeWithTag(CONVERSATION_PANE_PLACEHOLDER_TAG).assertIsDisplayed()
             composeRule.onNodeWithText("Select a chat").assertIsDisplayed()
-
             openTarget(fixture, holder)
-
             composeRule.onNodeWithTag(CONVERSATION_PANE_PLACEHOLDER_TAG).assertDoesNotExist()
             composeRule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").assertIsDisplayed()
         }
     }
 
     /** System Back leaves the side-by-side chat open; at phone width it closes the chat as before. */
-    @Test
-    fun systemBackClosesTheConversationOnlyAtCompactWidth() {
+    @Test fun systemBackClosesTheConversationOnlyAtCompactWidth() {
         val width = mutableStateOf(EXPANDED_WIDTH)
         withMountedShell(width) { fixture, holder, fallThroughBacks ->
             openTarget(fixture, holder)
-
             pressBack()
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
             assertEquals(1, fallThroughBacks())
-
             width.value = BELOW_EXPANDED_WIDTH
             settle()
             pressBack()
@@ -255,20 +235,17 @@ class TwoPaneChatLayoutTest {
     }
 
     /** Folding or shrinking keeps the open chat and its draft; widening again brings the list back. */
-    @Test
-    fun crossingTheExpandedWidthKeepsTheOpenChatAndDraft() {
+    @Test fun crossingTheExpandedWidthKeepsTheOpenChatAndDraft() {
         val width = mutableStateOf(EXPANDED_WIDTH)
         withMountedShell(width) { fixture, holder, _ ->
             openTarget(fixture, holder)
             composer().performTextInput(DRAFT)
             settle()
-
             width.value = BELOW_EXPANDED_WIDTH
             settle()
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
             composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertDoesNotExist()
             composer().assertTextContains(DRAFT)
-
             width.value = EXPANDED_WIDTH
             settle()
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
@@ -295,9 +272,7 @@ class TwoPaneChatLayoutTest {
             if (mounted.value) {
                 CompositionLocalProvider(
                     LocalWindowLayout provides WindowLayout.fromSize(DpSize(width.value, HEIGHT)),
-                ) {
-                    WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = holder) }
-                }
+                ) { WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = holder) } }
             }
         }
         try {

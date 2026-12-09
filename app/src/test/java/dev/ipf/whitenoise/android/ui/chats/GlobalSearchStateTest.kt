@@ -16,15 +16,12 @@ class GlobalSearchStateTest {
         runtimeGeneration: Int,
     ) = GlobalSearchAccountScope(accountRef, runtimeGeneration)
 
-    @Test
-    fun openSearchSetsIsOpen() {
+    @Test fun openSearchSetsIsOpen() {
         val opened = GlobalSearchTransitions.openSearch(GlobalSearchState())
         assertTrue(opened.isOpen)
     }
 
-    /** Close search resets transient ui. */
-    @Test
-    fun closeSearchResetsTransientUi() {
+    @Test fun closeSearchResetsTransientUi() {
         val scopeToken = accountScope("personal", 2).encodeToken()
         val state =
             GlobalSearchState(
@@ -49,15 +46,12 @@ class GlobalSearchStateTest {
         assertTrue(closed.contentFilterSelection.selectedKinds.isEmpty())
     }
 
-    @Test
-    fun setQueryPreservesSurroundingWhitespace() {
+    @Test fun setQueryPreservesSurroundingWhitespace() {
         val updated = GlobalSearchTransitions.setQuery(GlobalSearchState(isOpen = true), "  hello  ")
         assertEquals("  hello  ", updated.query)
     }
 
-    /** Filter sheet open and dismiss. */
-    @Test
-    fun filterSheetOpenAndDismiss() {
+    @Test fun filterSheetOpenAndDismiss() {
         val open =
             GlobalSearchTransitions.openFilterCategory(
                 GlobalSearchState(isOpen = true),
@@ -69,8 +63,7 @@ class GlobalSearchStateTest {
         assertFalse(dismissed.filterSheetOpen)
     }
 
-    @Test
-    fun applyAndRemoveFilters() {
+    @Test fun applyAndRemoveFilters() {
         val chat = GlobalSearchChatFilter("group1", "Chat A")
         val sender = GlobalSearchSenderFilter("npub1", "Sender B")
         var state = GlobalSearchState(isOpen = true)
@@ -92,8 +85,7 @@ class GlobalSearchStateTest {
         assertTrue(state.senderFilters.isEmpty())
     }
 
-    @Test
-    fun applyingSameStableIdReplacesItsDisplayLabel() {
+    @Test fun applyingSameStableIdReplacesItsDisplayLabel() {
         val original = GlobalSearchChatFilter("group1", "Old label")
         val renamed = GlobalSearchChatFilter("group1", "New label")
         val state =
@@ -101,13 +93,11 @@ class GlobalSearchStateTest {
                 GlobalSearchTransitions.applyChatFilter(GlobalSearchState(), original),
                 renamed,
             )
-
         assertEquals(setOf(renamed), state.chatFilters)
         assertEquals(listOf("chat:group1"), GlobalSearchActiveChips.from(state).items.map { it.chipId })
     }
 
-    @Test
-    fun clearAllFiltersKeepsSearchOpenAndQuery() {
+    @Test fun clearAllFiltersKeepsSearchOpenAndQuery() {
         val state =
             GlobalSearchState(
                 isOpen = true,
@@ -122,17 +112,12 @@ class GlobalSearchStateTest {
         assertEquals(GlobalSearchDateFilterSelection.AnyTime, cleared.dateFilterSelection)
     }
 
-    @Test
-    fun queryAlgebraAndAcrossCategoriesOrWithin() {
+    @Test fun queryAlgebraAndAcrossCategoriesOrWithin() {
         val state =
             GlobalSearchState(
                 isOpen = true,
                 query = "needle",
-                chatFilters =
-                    setOf(
-                        GlobalSearchChatFilter("g1", "A"),
-                        GlobalSearchChatFilter("g2", "B"),
-                    ),
+                chatFilters = setOf(GlobalSearchChatFilter("g1", "A"), GlobalSearchChatFilter("g2", "B")),
                 senderFilters = setOf(GlobalSearchSenderFilter("npub1", "Bob")),
                 dateFilterSelection = GlobalSearchDateFilterSelection.Today,
                 contentFilterSelection =
@@ -147,8 +132,7 @@ class GlobalSearchStateTest {
         assertFalse(algebra.matchesCategory(GlobalSearchFilterCategory.Chat, "g3"))
     }
 
-    @Test
-    fun queryAlgebraRequiresEveryActiveCategoryAndNonblankText() {
+    @Test fun queryAlgebraRequiresEveryActiveCategoryAndNonblankText() {
         val state =
             GlobalSearchState(
                 isOpen = true,
@@ -189,83 +173,51 @@ class GlobalSearchStateTest {
         assertFalse(algebra.matches(textMismatch))
     }
 
-    @Test
-    fun queryAlgebraOrWithinCategoryAndIgnoresEmptyCategories() {
+    @Test fun queryAlgebraOrWithinCategoryAndIgnoresEmptyCategories() {
         val state =
             GlobalSearchState(
                 isOpen = true,
-                chatFilters =
-                    setOf(
-                        GlobalSearchChatFilter("g1", "A"),
-                        GlobalSearchChatFilter("g2", "B"),
-                    ),
+                chatFilters = setOf(GlobalSearchChatFilter("g1", "A"), GlobalSearchChatFilter("g2", "B")),
             )
         val algebra = GlobalSearchQueryAlgebra.from(state)
-        assertTrue(
-            algebra.matches(
-                GlobalSearchCandidate(chatId = "g2"),
-            ),
-        )
-        assertFalse(
-            algebra.matches(
-                GlobalSearchCandidate(chatId = "g3"),
-            ),
-        )
+        assertTrue(algebra.matches(GlobalSearchCandidate(chatId = "g2")))
+        assertFalse(algebra.matches(GlobalSearchCandidate(chatId = "g3")))
     }
 
-    @Test
-    fun activeChipsHaveStableIdentityAndCount() {
+    @Test fun activeChipsHaveStableIdentityAndCount() {
         val state =
             GlobalSearchState(
                 isOpen = true,
                 chatFilters = setOf(GlobalSearchChatFilter("g1", "Alice")),
                 contentFilterSelection =
                     GlobalSearchContentFilterSelection(
-                        selectedKinds =
-                            setOf(
-                                GlobalSearchContentKind.FILES_DOCUMENTS,
-                                GlobalSearchContentKind.LINKS,
-                            ),
+                        selectedKinds = setOf(GlobalSearchContentKind.FILES_DOCUMENTS, GlobalSearchContentKind.LINKS),
                     ),
             )
         val chips = GlobalSearchActiveChips.from(state)
         assertEquals(3, chips.count)
-        assertEquals(
-            listOf("chat:g1", "content:FILES_DOCUMENTS", "content:LINKS"),
-            chips.items.map { it.chipId },
-        )
+        assertEquals(listOf("chat:g1", "content:FILES_DOCUMENTS", "content:LINKS"), chips.items.map { it.chipId })
     }
 
-    @Test
-    fun activeChipOrderIsStableAcrossSelectionInsertionOrder() {
+    @Test fun activeChipOrderIsStableAcrossSelectionInsertionOrder() {
         val forward =
             GlobalSearchState(
                 contentFilterSelection =
                     GlobalSearchContentFilterSelection(
-                        selectedKinds =
-                            setOf(
-                                GlobalSearchContentKind.TEXT,
-                                GlobalSearchContentKind.LINKS,
-                            ),
+                        selectedKinds = setOf(GlobalSearchContentKind.TEXT, GlobalSearchContentKind.LINKS),
                     ),
             )
         val reverse =
             GlobalSearchState(
                 contentFilterSelection =
                     GlobalSearchContentFilterSelection(
-                        selectedKinds =
-                            setOf(
-                                GlobalSearchContentKind.LINKS,
-                                GlobalSearchContentKind.TEXT,
-                            ),
+                        selectedKinds = setOf(GlobalSearchContentKind.LINKS, GlobalSearchContentKind.TEXT),
                     ),
             )
-
         assertEquals(GlobalSearchActiveChips.from(forward), GlobalSearchActiveChips.from(reverse))
     }
 
-    @Test
-    fun reconcileAccountScopePreservesScopedFiltersWhenGenerationUnchanged() {
+    @Test fun reconcileAccountScopePreservesScopedFiltersWhenGenerationUnchanged() {
         val scope = accountScope("personal", 4)
         val state =
             GlobalSearchState(
@@ -282,9 +234,7 @@ class GlobalSearchStateTest {
         assertEquals(state, reconciled)
     }
 
-    /** Reconcile account scope clears scoped filters when generation changes. */
-    @Test
-    fun reconcileAccountScopeClearsScopedFiltersWhenGenerationChanges() {
+    @Test fun reconcileAccountScopeClearsScopedFiltersWhenGenerationChanges() {
         val previousScope = accountScope("personal", 1)
         val nextScope = accountScope("personal", 2)
         val state =
@@ -308,9 +258,7 @@ class GlobalSearchStateTest {
         assertEquals(setOf(GlobalSearchContentKind.TEXT), reconciled.contentFilterSelection.selectedKinds)
     }
 
-    /** Folder and chat type filters toggle and chip in category order. */
-    @Test
-    fun folderAndChatTypeFiltersToggleAndChipInCategoryOrder() {
+    @Test fun folderAndChatTypeFiltersToggleAndChipInCategoryOrder() {
         var state = GlobalSearchState(isOpen = true)
         state = GlobalSearchTransitions.toggleFolderFilter(state, "f1")
         state = GlobalSearchTransitions.toggleChatTypeFilter(state, GlobalSearchChatType.DIRECT)
@@ -322,7 +270,6 @@ class GlobalSearchStateTest {
         )
         assertTrue(state.hasActiveFilters)
         assertTrue(state.messageFiltersActive)
-
         state = GlobalSearchTransitions.removeFilter(state, "type:DIRECT")
         assertTrue(state.chatTypeFilters.isEmpty())
         state = GlobalSearchTransitions.toggleFolderFilter(state, "f1")
@@ -332,8 +279,7 @@ class GlobalSearchStateTest {
     }
 
     /** Loading, deletion and a narrower scope never silently remove a user's restrictions. */
-    @Test
-    fun reconcileLabelsPreservesMissingSelectionsAndRefreshesNamesByIdentity() {
+    @Test fun reconcileLabelsPreservesMissingSelectionsAndRefreshesNamesByIdentity() {
         val state =
             GlobalSearchState(
                 isOpen = true,
@@ -349,9 +295,7 @@ class GlobalSearchStateTest {
         assertEquals(state, GlobalSearchTransitions.reconcileLabels(state, emptyMap(), emptyMap()))
     }
 
-    /** Encode decode round trip. */
-    @Test
-    fun encodeDecodeRoundTrip() {
+    @Test fun encodeDecodeRoundTrip() {
         val scopeToken = accountScope("personal", 3).encodeToken()
         val customDate =
             GlobalSearchDateFilterSelection.Custom(
@@ -378,8 +322,7 @@ class GlobalSearchStateTest {
         assertEquals(state, decoded)
     }
 
-    @Test
-    fun encodeIsDeterministicAcrossInsertionOrder() {
+    @Test fun encodeIsDeterministicAcrossInsertionOrder() {
         val chatA = GlobalSearchChatFilter("g1", "A")
         val chatB = GlobalSearchChatFilter("g2", "B")
         val forward =
@@ -389,11 +332,7 @@ class GlobalSearchStateTest {
                 dateFilterSelection = GlobalSearchDateFilterSelection.Today,
                 contentFilterSelection =
                     GlobalSearchContentFilterSelection(
-                        selectedKinds =
-                            setOf(
-                                GlobalSearchContentKind.TEXT,
-                                GlobalSearchContentKind.LINKS,
-                            ),
+                        selectedKinds = setOf(GlobalSearchContentKind.TEXT, GlobalSearchContentKind.LINKS),
                     ),
             )
         val reverse =
@@ -403,18 +342,13 @@ class GlobalSearchStateTest {
                 dateFilterSelection = GlobalSearchDateFilterSelection.Today,
                 contentFilterSelection =
                     GlobalSearchContentFilterSelection(
-                        selectedKinds =
-                            setOf(
-                                GlobalSearchContentKind.LINKS,
-                                GlobalSearchContentKind.TEXT,
-                            ),
+                        selectedKinds = setOf(GlobalSearchContentKind.LINKS, GlobalSearchContentKind.TEXT),
                     ),
             )
         assertEquals(encodeGlobalSearchState(forward), encodeGlobalSearchState(reverse))
     }
 
-    @Test
-    fun malformedDecodeFallsBackToEmptyState() {
+    @Test fun malformedDecodeFallsBackToEmptyState() {
         assertEquals(GlobalSearchState(), decodeGlobalSearchState("not-a-valid-payload"))
         assertEquals(GlobalSearchState(), decodeGlobalSearchState(""))
         assertEquals(GlobalSearchState(), decodeGlobalSearchState("1\u001ftrue\u001f"))
@@ -426,88 +360,73 @@ class GlobalSearchStateTest {
     }
 
     /** A library mode writes the content filter, so the Filters menu shows Content selected. */
-    @Test
-    fun attachmentModeMarksTheContentCategoryActive() {
+    @Test fun attachmentModeMarksTheContentCategoryActive() {
         val browsing =
             GlobalSearchTransitions.setContentFilterSelection(
                 GlobalSearchState(isOpen = true),
                 GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.IMAGES_VIDEO)),
             )
-
         assertTrue(browsing.isCategoryActive(GlobalSearchFilterCategory.Content))
         assertTrue(browsing.isBrowsingAttachments())
     }
 
     /** Clearing the mode leaves the category inactive and the search back on messages. */
-    @Test
-    fun clearingTheModeLeavesTheContentCategoryInactive() {
+    @Test fun clearingTheModeLeavesTheContentCategoryInactive() {
         val cleared =
             GlobalSearchTransitions.setContentFilterSelection(
                 GlobalSearchState(isOpen = true),
                 GlobalSearchContentFilterSelection(emptySet()),
             )
-
         assertFalse(cleared.isCategoryActive(GlobalSearchFilterCategory.Content))
         assertFalse(cleared.isBrowsingAttachments())
     }
 
     /** Text and link kinds are message filters, not library modes. */
-    @Test
-    fun textAndLinkContentIsNotAttachmentBrowsing() {
+    @Test fun textAndLinkContentIsNotAttachmentBrowsing() {
         val textOnly =
             GlobalSearchTransitions.setContentFilterSelection(
                 GlobalSearchState(isOpen = true),
                 GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.TEXT)),
             )
-
         assertTrue(textOnly.isCategoryActive(GlobalSearchFilterCategory.Content))
         assertFalse(textOnly.isBrowsingAttachments())
     }
 
     /** By me adds the active identity as a sender filter and removes it again, keeping other senders. */
-    @Test
-    fun byMeTogglesTheActiveIdentityAsASenderFilter() {
+    @Test fun byMeTogglesTheActiveIdentityAsASenderFilter() {
         val self = "AbCd".repeat(16)
         val alice = GlobalSearchSenderFilter("aa".repeat(32), "Alice")
         val base = GlobalSearchState(isOpen = true, senderFilters = setOf(alice))
-
         val on = toggleGlobalSearchByMe(base, self, "You")
         assertTrue(on.byMeActive(self))
         assertTrue(on.byMeActive(self.lowercase()))
         assertEquals(setOf(alice, GlobalSearchSenderFilter(self.lowercase(), "You")), on.senderFilters)
         assertTrue(on.messageFiltersActive)
-
         val off = toggleGlobalSearchByMe(on, self, "You")
         assertFalse(off.byMeActive(self))
         assertEquals(setOf(alice), off.senderFilters)
     }
 
     /** By me is an ordinary sender chip: removable by its chip, saved and restored with the search state. */
-    @Test
-    fun byMeIsARemovableSenderChipThatSurvivesSaveAndRestore() {
+    @Test fun byMeIsARemovableSenderChipThatSurvivesSaveAndRestore() {
         val self = "ab".repeat(32)
         val on = toggleGlobalSearchByMe(GlobalSearchState(isOpen = true, query = "gm"), self, "You")
         val chip = GlobalSearchActiveChips.from(on).items.single()
         assertEquals(GlobalSearchFilterCategory.Sender, chip.category)
-
         assertEquals(on, decodeGlobalSearchState(encodeGlobalSearchState(on)))
         assertFalse(GlobalSearchTransitions.removeFilter(on, chip.chipId).byMeActive(self))
     }
 
     /** An account switch clears By me with the other account-scoped sender filters. */
-    @Test
-    fun accountSwitchClearsByMe() {
+    @Test fun accountSwitchClearsByMe() {
         val scoped = GlobalSearchState(isOpen = true, accountScopeToken = accountScope("a", 1).encodeToken())
         val on = toggleGlobalSearchByMe(scoped, "ab".repeat(32), "You")
-
         val switched = GlobalSearchTransitions.reconcileAccountScope(on, accountScope("b", 1))
-
         assertFalse(switched.byMeActive("ab".repeat(32)))
     }
 
     /** Only a single canonical account id is filtered natively by MDK; anything else stays a host check. */
-    @Test
-    fun onlyACanonicalSingleSenderIsSentToMdk() {
+    @Test fun onlyACanonicalSingleSenderIsSentToMdk() {
         val self = "ab".repeat(32)
         assertEquals(
             self,

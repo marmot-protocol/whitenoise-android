@@ -30,10 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * The jump-to-newest control appears only when the reader leaves the newest edge, never because a sent or received
- * message briefly placed the list off its tail while nobody scrolled.
- */
+/** Jump to newest appears only when the reader leaves the newest edge, never from a send or arrival. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationJumpToNewestIntentCoverageTest {
@@ -91,10 +88,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         return probe
     }
 
-    /**
-     * Appends one row and runs [follow] once that row has been laid out, as the screen does: its follow effect is
-     * keyed on the newest row, so it starts only after the composition that inserted it.
-     */
+    /** Appends one row and runs [follow] after that row is laid out, as the screen's keyed follow effect does. */
     private fun Probe.appendAndFollow(follow: suspend ConversationScrollCoordinator.() -> Unit) {
         composeRule.runOnIdle { rows += "m${rows.size}" }
         composeRule.waitForIdle()
@@ -132,7 +126,6 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertTrue(probe.nearBottom)
     }
 
-    /** The reader scrolling away from the newest edge shows the control. */
     @Test
     fun readerScrollAwayShowsTheControl() {
         val probe = showTranscript()

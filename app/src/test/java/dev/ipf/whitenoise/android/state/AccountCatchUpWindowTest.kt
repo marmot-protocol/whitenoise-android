@@ -23,7 +23,6 @@ class AccountCatchUpWindowTest {
             val window = NotificationCatchUpWindow(tailMs = 5_000L, clock = { elapsed })
             val coordinator = AccountCatchUpCoordinator(this, window)
             val release = CompletableDeferred<Unit>()
-
             assertNull(window.currentGeneration())
             val result =
                 coordinator.launch(key) {
@@ -32,7 +31,6 @@ class AccountCatchUpWindowTest {
                 }
             runCurrent()
             assertEquals(1L, window.currentGeneration())
-
             release.complete(Unit)
             result.await()
             runCurrent()
@@ -50,7 +48,6 @@ class AccountCatchUpWindowTest {
             val coordinator = AccountCatchUpCoordinator(this, window)
             val releaseFirst = CompletableDeferred<Unit>()
             val releaseSecond = CompletableDeferred<Unit>()
-
             val first =
                 coordinator.launch(key) {
                     releaseFirst.await()
@@ -80,7 +77,6 @@ class AccountCatchUpWindowTest {
             var elapsed = 0L
             val window = NotificationCatchUpWindow(tailMs = 5_000L, clock = { elapsed })
             val coordinator = AccountCatchUpCoordinator(this, window)
-
             val result = coordinator.launch(key) { false }
             runCurrent()
             assertEquals(AccountCatchUpOutcome.Failed, result.await().outcome)

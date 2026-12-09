@@ -151,12 +151,10 @@ class DurableLocalSendsTest {
                         else -> error(method)
                     }
                 }
-
             val thrown =
                 runCatching {
                     engine.admitLocalSend("account", "group", "token") { throw admissionFailure }
                 }.exceptionOrNull()
-
             assertTrue(thrown === admissionFailure)
             val diagnostic = admissionFailure.suppressed.single()
             assertTrue(diagnostic === recoveryFailure || diagnostic.cause === recoveryFailure)
@@ -174,18 +172,11 @@ class DurableLocalSendsTest {
                     statusReads += 1
                     LocalSendStatusFfi.EngineOwned("11".repeat(32))
                 }
-
             val result =
-                engine.admitLocalSend(
-                    "account",
-                    "group",
-                    "same-token",
-                    probeExistingAdmission = false,
-                ) {
+                engine.admitLocalSend("account", "group", "same-token", probeExistingAdmission = false) {
                     admissions += 1
                     throw MarmotKitException.TransportClosed()
                 }
-
             assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, result.acceptDisposition)
             assertEquals(1, admissions)
             assertEquals(1, statusReads)
@@ -216,12 +207,10 @@ class DurableLocalSendsTest {
                         }
                     }
                 }
-
             runCurrent()
             assertEquals(listOf("same-token"), admittedTokens)
             advanceTimeBy(SEND_RETRY_BACKOFF_MS)
             runCurrent()
-
             assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, send.await().acceptDisposition)
             assertEquals(listOf("same-token", "same-token"), admittedTokens)
         }
@@ -256,7 +245,6 @@ class DurableLocalSendsTest {
                             else -> error(method)
                         }
                     }
-
                 val files =
                     engine.uploadComposerMediaFilesWithToken(
                         "account",
@@ -266,7 +254,6 @@ class DurableLocalSendsTest {
                         "logical-token",
                         preparedAdmission = prepared,
                     )
-
                 assertNull(files.acceptance)
                 assertEquals(!draftBacked && !prepared, files.admitsWithoutDraft)
                 assertEquals(!prepared, "selectedMessageDraft" in methods)
@@ -304,7 +291,6 @@ class DurableLocalSendsTest {
                         else -> error(method)
                     }
                 }
-
             for ((caption, token) in listOf("original caption" to "first", null to "later")) {
                 val retained =
                     RetainedMediaUpload(emptyList(), caption).apply {

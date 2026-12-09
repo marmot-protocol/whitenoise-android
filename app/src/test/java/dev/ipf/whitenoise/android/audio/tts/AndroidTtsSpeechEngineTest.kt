@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -356,7 +357,7 @@ class AndroidTtsSpeechEngineTest {
 
         repeat(50) { assertEquals(TextToSpeech.SUCCESS, engine.speak("Sentence $it.", "u$it")) }
 
-        assertTrue(tts.allSpoken.await(5, TimeUnit.SECONDS))
+        tts.allSpoken.awaitSignal()
         assertEquals((0 until 50).map { "u$it" }, tts.spokenIds)
         assertEquals(50, tts.voiceReads)
         assertTrue(Thread.currentThread() !in tts.callingThreads)
@@ -416,7 +417,7 @@ class AndroidTtsSpeechEngineTest {
         onHandOffThread { thread ->
             val engine = catalogueEngine(tts, catalogue, thread)
             engine.speak("Old account.", "u1")
-            assertTrue(catalogue.started.await(5, TimeUnit.SECONDS))
+            catalogue.started.awaitSignal()
 
             engine.stop()
             assertEquals("the framework stop must not wait for the lookup", listOf("stop"), tts.events)
@@ -443,7 +444,7 @@ class AndroidTtsSpeechEngineTest {
                 val engine = catalogueEngine(tts, FakeCatalogue(listOf(offline)), thread)
                 engine.setSpeechRate(1.5f)
                 engine.speak("Old account.", "u1")
-                assertTrue(tts.rateStarted.await(5, TimeUnit.SECONDS))
+                tts.rateStarted.awaitSignal()
 
                 // Well inside the fake's five-second hold, so a stop queued behind the rate write fails here.
                 stopper.submit(engine::stop).get(1, TimeUnit.SECONDS)
@@ -468,7 +469,7 @@ class AndroidTtsSpeechEngineTest {
         onHandOffThread { thread ->
             val engine = catalogueEngine(tts, catalogue, thread)
             engine.speak("First.", "u1")
-            assertTrue(catalogue.started.await(5, TimeUnit.SECONDS))
+            catalogue.started.awaitSignal()
 
             assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
             assertTrue("setLanguage waited for the lookup", !catalogue.finished)
@@ -500,7 +501,7 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(TextToSpeech.LANG_AVAILABLE, old.setLanguage(Locale.US))
         try {
             old.speak("Old engine.", "u1")
-            assertTrue(oldCatalogue.started.await(5, TimeUnit.SECONDS))
+            oldCatalogue.started.awaitSignal()
             old.stop()
 
             val tts = CountingVoiceTextToSpeech(offline, expectedSpeaks = 1)
@@ -514,7 +515,7 @@ class AndroidTtsSpeechEngineTest {
             assertEquals(TextToSpeech.LANG_AVAILABLE, replacement.setLanguage(Locale.US))
             replacement.speak("New engine.", "u2")
 
-            assertTrue("the replacement waited for the old lookup", tts.allSpoken.await(2, TimeUnit.SECONDS))
+            tts.allSpoken.awaitSignal("the replacement waited for the old lookup")
             assertEquals(listOf("u2"), tts.spokenIds)
         } finally {
             stuck.countDown()
@@ -623,7 +624,7 @@ class AndroidTtsSpeechEngineTest {
             val change = Executors.newSingleThreadExecutor()
             try {
                 val status = change.submit<Int> { engine.setLanguage(Locale.UK) }
-                assertTrue(tts.voicesStarted.await(5, TimeUnit.SECONDS))
+                tts.voicesStarted.awaitSignal()
                 engine.speak("First.", "u1")
                 awaitParkedIn(handOffThread, "whenVoiceSettled")
                 assertEquals("no check before the change publishes its voice", 0, catalogue.reads.get())

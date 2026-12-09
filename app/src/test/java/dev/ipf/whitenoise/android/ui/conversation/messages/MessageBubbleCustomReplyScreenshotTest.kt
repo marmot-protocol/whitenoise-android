@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.content.Context
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,24 +21,22 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.updateChatBubbleColor
 import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Pins actual reply placement without enlarging or inheriting the separate file-footer test suite. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,74 +44,40 @@ import java.util.TimeZone
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageBubbleCustomReplyScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private val originalTimeZone = TimeZone.getDefault()
-    private var originalTimeFormat: String? = null
+    private val controller = fixtureController(appState)
 
-    /** Uses the same UTC and 12-hour inputs as the shared native-message fixtures. */
-    @Before
-    fun pinClock() {
-        originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
 
-    /** Releases the controller and restores all process-level clock inputs. */
-    @After
-    fun releaseFixture() {
-        try {
-            controller.onCleared()
-        } finally {
-            try {
-                Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-            } finally {
-                TimeZone.setDefault(originalTimeZone)
-            }
-        }
-    }
+    @After fun releaseController() = controller.onCleared()
 
     /** Real text, captioned-file and standalone-file replies keep their respective Light surfaces. */
-    @Test
-    fun customReplySurfacesLight() = captureCustomReplySurfaces("light", AppThemeMode.Light)
+    @Test fun customReplySurfacesLight() = captureCustomReplySurfaces("light", AppThemeMode.Light)
 
     /** The same production branches preserve readable custom roles in Dark. */
-    @Test
-    fun customReplySurfacesDark() = captureCustomReplySurfaces("dark", AppThemeMode.Dark)
+    @Test fun customReplySurfacesDark() = captureCustomReplySurfaces("dark", AppThemeMode.Dark)
 
     /** AMOLED keeps black interiors and its existing standalone and in-bubble outlines. */
-    @Test
-    fun customReplySurfacesAmoled() = captureCustomReplySurfaces("amoled", AppThemeMode.Amoled)
+    @Test fun customReplySurfacesAmoled() = captureCustomReplySurfaces("amoled", AppThemeMode.Amoled)
 
     /** Light replies use the global received fill when the conversation has no override. */
-    @Test
-    fun globalReceivedReplySurfacesLight() {
+    @Test fun globalReceivedReplySurfacesLight() {
         captureCustomReplySurfaces("global_received_light", AppThemeMode.Light, useChatReceivedColor = false)
     }
 
     /** Dark replies resolve the global near-black received fill through the production dispatcher. */
-    @Test
-    fun globalReceivedReplySurfacesDark() {
+    @Test fun globalReceivedReplySurfacesDark() {
         captureCustomReplySurfaces("global_received_dark", AppThemeMode.Dark, useChatReceivedColor = false)
     }
 
     /** AMOLED resolves the global received outline while retaining its black reply interiors. */
-    @Test
-    fun globalReceivedReplySurfacesAmoled() {
+    @Test fun globalReceivedReplySurfacesAmoled() {
         captureCustomReplySurfaces("global_received_amoled", AppThemeMode.Amoled, useChatReceivedColor = false)
     }
 
-    /** Runs the actual dispatcher with global colors and an optional winning per-chat received override. */
     private fun captureCustomReplySurfaces(
         name: String,
         mode: AppThemeMode,
@@ -152,7 +115,6 @@ class MessageBubbleCustomReplyScreenshotTest : MessageBubbleFileAttachmentFixtur
         composeRule.onRoot().captureRoboImage("src/test/snapshots/message_bubble_custom_reply_surfaces_$name.png")
     }
 
-    /** Builds independent sent/received rows for the three real reply-placement branches. */
     private fun customReplyRows(): List<TimelineMessage> =
         listOf(false, true).flatMap { mine ->
             val direction = if (mine) "sent" else "received"
@@ -196,41 +158,6 @@ class MessageBubbleCustomReplyScreenshotTest : MessageBubbleFileAttachmentFixtur
         }
     }
 
-    /** Composes a file message bubble fixture. */
     @Composable
-    @Suppress("LongMethod") // Exercises the real MessageBubble interaction and layout contract.
-    private fun FileMessage(
-        item: TimelineMessage,
-        showSenderAvatar: Boolean = false,
-        selectionMode: Boolean = false,
-        selected: Boolean = false,
-    ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = selectionMode,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = selected,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = showSenderAvatar,
-            parseMarkdown = ::markdown,
-        )
-    }
+    private fun FileMessage(item: TimelineMessage) = InertMessageBubble(item, controller, appState)
 }

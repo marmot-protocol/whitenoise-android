@@ -18,7 +18,7 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.ViewerSvgRegion
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,23 +55,13 @@ class PendingSvgPreviewTest {
         )
         var shown by mutableStateOf(true)
         try {
-            rule.setContent {
-                WhiteNoiseTheme {
-                    if (shown) {
-                        Box(Modifier.width(192.dp).testTag("pending-svg")) {
-                            MediaPendingPlaceholder(
-                                listOf(
-                                    PendingAttachment(
-                                        source,
-                                        "image/svg+xml",
-                                        "synthetic.svg",
-                                        "24x24",
-                                        null,
-                                    ),
-                                ),
-                                failed = false,
-                            )
-                        }
+            rule.setThemed {
+                if (shown) {
+                    Box(Modifier.width(192.dp).testTag("pending-svg")) {
+                        MediaPendingPlaceholder(
+                            listOf(PendingAttachment(source, "image/svg+xml", "synthetic.svg", "24x24", null)),
+                            failed = false,
+                        )
                     }
                 }
             }
@@ -116,22 +106,12 @@ class PendingSvgPreviewTest {
         IsolatedMediaDecoder.installTestTransport(transport)
         var shown by mutableStateOf(true)
         try {
-            rule.setContent {
-                WhiteNoiseTheme {
-                    if (shown) {
-                        MediaPendingPlaceholder(
-                            listOf(
-                                PendingAttachment(
-                                    source,
-                                    "image/svg+xml",
-                                    "cancelled.svg",
-                                    "24x24",
-                                    null,
-                                ),
-                            ),
-                            failed = false,
-                        )
-                    }
+            rule.setThemed {
+                if (shown) {
+                    MediaPendingPlaceholder(
+                        listOf(PendingAttachment(source, "image/svg+xml", "cancelled.svg", "24x24", null)),
+                        failed = false,
+                    )
                 }
             }
             rule.waitUntil(10_000) { started.count == 0L }

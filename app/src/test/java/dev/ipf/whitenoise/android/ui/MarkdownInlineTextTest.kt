@@ -27,8 +27,7 @@ class MarkdownInlineTextTest {
 
     private fun build(inlines: List<MarkdownInlineFfi>) = markdownInlinesToAnnotatedString(inlines, codeStyle, linkStyle)
 
-    @Test
-    fun plainTextAndBreaksConcatenate() {
+    @Test fun plainTextAndBreaksConcatenate() {
         val annotated =
             build(
                 listOf(
@@ -43,19 +42,16 @@ class MarkdownInlineTextTest {
         assertTrue(annotated.spanStyles.isEmpty())
     }
 
-    @Test
-    fun inlineRenderingStopsAtSiblingBreadthCap() {
+    @Test fun inlineRenderingStopsAtSiblingBreadthCap() {
         val annotated =
             build(
                 List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownInlineFfi.Text("x") } +
                     MarkdownInlineFfi.Text("never"),
             )
-
         assertEquals("x".repeat(MARKDOWN_MAX_CONTAINER_SIBLINGS), annotated.text)
     }
 
-    @Test
-    fun plainTextStripsUnsafeBidiAndInvisibleControls() {
+    @Test fun plainTextStripsUnsafeBidiAndInvisibleControls() {
         val annotated =
             build(
                 listOf(
@@ -70,18 +66,13 @@ class MarkdownInlineTextTest {
                     ),
                 ),
             )
-
         assertEquals("paycod.exe\nsha-256 https://example.com/gpj.exe", annotated.text)
     }
 
-    @Test
-    fun strongAppliesBoldOverItsRange() {
+    @Test fun strongAppliesBoldOverItsRange() {
         val annotated =
             build(
-                listOf(
-                    MarkdownInlineFfi.Text("a "),
-                    MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("bold"))),
-                ),
+                listOf(MarkdownInlineFfi.Text("a "), MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("bold")))),
             )
         assertEquals("a bold", annotated.text)
         val range = annotated.spanStyles.single()
@@ -90,8 +81,7 @@ class MarkdownInlineTextTest {
         assertEquals(6, range.end)
     }
 
-    @Test
-    fun emphasisNestedInsideStrongStacksBothStyles() {
+    @Test fun emphasisNestedInsideStrongStacksBothStyles() {
         val annotated =
             build(
                 listOf(
@@ -112,8 +102,7 @@ class MarkdownInlineTextTest {
         assertEquals(11, italic.end)
     }
 
-    @Test
-    fun strikethroughAppliesLineThrough() {
+    @Test fun strikethroughAppliesLineThrough() {
         val annotated = build(listOf(MarkdownInlineFfi.Strikethrough(listOf(MarkdownInlineFfi.Text("gone")))))
         assertEquals("gone", annotated.text)
         assertEquals(
@@ -124,15 +113,8 @@ class MarkdownInlineTextTest {
         )
     }
 
-    @Test
-    fun inlineCodeUsesTheProvidedCodeStyle() {
-        val annotated =
-            build(
-                listOf(
-                    MarkdownInlineFfi.Text("run "),
-                    MarkdownInlineFfi.Code("ls -la"),
-                ),
-            )
+    @Test fun inlineCodeUsesTheProvidedCodeStyle() {
+        val annotated = build(listOf(MarkdownInlineFfi.Text("run "), MarkdownInlineFfi.Code("ls -la")))
         assertEquals("run ls -la", annotated.text)
         val range = annotated.spanStyles.single()
         assertEquals(FontFamily.Monospace, range.item.fontFamily)
@@ -140,8 +122,7 @@ class MarkdownInlineTextTest {
         assertEquals(10, range.end)
     }
 
-    @Test
-    fun httpLinkCarriesConfirmAnnotationAndLinkStyle() {
+    @Test fun httpLinkCarriesConfirmAnnotationAndLinkStyle() {
         val annotated =
             build(
                 listOf(
@@ -162,8 +143,7 @@ class MarkdownInlineTextTest {
         assertEquals(7, link.end)
     }
 
-    @Test
-    fun hostShapedLabelMismatchingTheDestinationRoutesThroughConfirmation() {
+    @Test fun hostShapedLabelMismatchingTheDestinationRoutesThroughConfirmation() {
         val annotated =
             build(
                 listOf(
@@ -180,8 +160,7 @@ class MarkdownInlineTextTest {
         assertEquals(CONFIRM_LINK_TAG_PREFIX + "https://evil.example/phish", confirm.tag)
     }
 
-    @Test
-    fun truthfulUrlLabelOpensDirectly() {
+    @Test fun truthfulUrlLabelOpensDirectly() {
         val annotated =
             build(
                 listOf(
@@ -206,8 +185,7 @@ class MarkdownInlineTextTest {
         assertFalse(shouldConfirmMarkdownLink("a-".repeat(256), "https://example.com"))
     }
 
-    @Test
-    fun spoofPredicateCoversTheLabelShapes() {
+    @Test fun spoofPredicateCoversTheLabelShapes() {
         // Plain words and non-host punctuation skip the dialog.
         assertFalse(shouldConfirmMarkdownLink("my blog", "https://myblog.example"))
         assertFalse(shouldConfirmMarkdownLink("see e.g. the docs, v1.2.3", "https://docs.example"))
@@ -230,53 +208,42 @@ class MarkdownInlineTextTest {
         assertTrue(shouldConfirmMarkdownLink("support", "mailto:evil@evil.example"))
     }
 
-    @Test
-    fun linkConfirmationDisplayStripsUnsafeCharactersAndCapsLength() {
+    @Test fun linkConfirmationDisplayStripsUnsafeCharactersAndCapsLength() {
         assertEquals("https://trusted.example/evil.exe", markdownSafeDisplayText("https://trusted.example/\u202Eevil.exe"))
-
         val long = "a".repeat(MARKDOWN_LINK_CONFIRM_DISPLAY_MAX_LENGTH + 5)
         assertEquals(MARKDOWN_LINK_CONFIRM_DISPLAY_MAX_LENGTH, markdownSafeDisplayText(long).length)
     }
 
     /** Links that differ only after the shown text stops get distinct copy labels, so neither action collapses. */
-    @Test
-    fun copyLinkLabelsStayDistinctWhenLongLinksShareTheirShownText() {
+    @Test fun copyLinkLabelsStayDistinctWhenLongLinksShareTheirShownText() {
         val shared = "https://example.com/" + "a".repeat(MARKDOWN_LINK_CONFIRM_DISPLAY_MAX_LENGTH)
         val destinations = listOf("${shared}1", "${shared}2", "${shared}3", "https://example.com/b")
-
         val labels = markdownCopyLinkLabels("Copy", destinations)
-
         val first = "Copy: ${markdownSafeDisplayText("${shared}1")}"
         assertEquals(listOf(first, "$first (2)", "$first (3)", "Copy: https://example.com/b"), labels)
     }
 
-    @Test
-    fun linkConfirmationAuthorityCannotBeHiddenBehindUserInfoOrUnsafeCharacters() {
+    @Test fun linkConfirmationAuthorityCannotBeHiddenBehindUserInfoOrUnsafeCharacters() {
         val paddedUserInfo = "https://${"accounts.google.com.".repeat(25)}@evil.example/login"
-
         assertFalse(isOpenableMarkdownLink(paddedUserInfo))
         assertFalse(isOpenableMarkdownLink("https://trusted.example/\u202Eevil.exe"))
         assertEquals("https://evil.example:8443", markdownLinkEffectiveAuthority("HTTPS://EVIL.EXAMPLE:8443/login"))
     }
 
-    @Test
-    fun httpLinksRequireAParsedHost() {
+    @Test fun httpLinksRequireAParsedHost() {
         assertFalse(isOpenableMarkdownLink("https:///missing-host"))
         assertFalse(isOpenableMarkdownLink("https:trusted.example/path"))
         assertFalse(isOpenableMarkdownLink("https://user:password@example.com/path"))
     }
 
-    @Test
-    fun unicodeHttpHostsAreCanonicalizedForAnnotationsAndConfirmation() {
+    @Test fun unicodeHttpHostsAreCanonicalizedForAnnotationsAndConfirmation() {
         val unicodeUrl = "https://例え。テスト/path?q=1#section"
         val canonicalUrl = "https://xn--r8jz45g.xn--zckzah/path?q=1#section"
         val parsed = parsedOpenableMarkdownLink(unicodeUrl)
-
         assertEquals(canonicalUrl, parsed?.destination)
         assertEquals("https://xn--r8jz45g.xn--zckzah", parsed?.effectiveAuthority)
         assertTrue(isOpenableMarkdownLink(unicodeUrl))
         assertEquals("https://xn--r8jz45g.xn--zckzah", markdownLinkEffectiveAuthority(unicodeUrl))
-
         val explicit =
             build(
                 listOf(
@@ -292,7 +259,6 @@ class MarkdownInlineTextTest {
         // directly — the canonicalized destination still rides the annotation.
         val explicitLink = explicit.getLinkAnnotations(0, explicit.length).single()
         assertEquals(canonicalUrl, (explicitLink.item as LinkAnnotation.Url).url)
-
         val autolink =
             build(
                 listOf(
@@ -308,8 +274,7 @@ class MarkdownInlineTextTest {
         assertEquals(CONFIRM_LINK_TAG_PREFIX + canonicalUrl, (autoLinkAnnotation.item as LinkAnnotation.Clickable).tag)
     }
 
-    @Test
-    fun httpAuthorityCanonicalizationRejectsCredentialsAndInvalidPorts() {
+    @Test fun httpAuthorityCanonicalizationRejectsCredentialsAndInvalidPorts() {
         assertFalse(isOpenableMarkdownLink("https://user@例え.テスト/path"))
         assertFalse(isOpenableMarkdownLink("https://example.com:abc/path"))
         assertFalse(isOpenableMarkdownLink("https://example.com:65536/path"))
@@ -320,8 +285,7 @@ class MarkdownInlineTextTest {
         )
     }
 
-    @Test
-    fun nonHttpLinkRendersTextWithoutAnnotation() {
+    @Test fun nonHttpLinkRendersTextWithoutAnnotation() {
         val annotated =
             build(
                 listOf(
@@ -337,8 +301,7 @@ class MarkdownInlineTextTest {
         assertTrue(annotated.getLinkAnnotations(0, annotated.length).isEmpty())
     }
 
-    @Test
-    fun uriAutolinkIsTappable() {
+    @Test fun uriAutolinkIsTappable() {
         val annotated =
             build(
                 listOf(
@@ -356,8 +319,7 @@ class MarkdownInlineTextTest {
         assertEquals(19, link.end)
     }
 
-    @Test
-    fun paddedUriAutolinkPreservesVisibleTextButTrimsAnnotation() {
+    @Test fun paddedUriAutolinkPreservesVisibleTextButTrimsAnnotation() {
         val annotated =
             build(
                 listOf(
@@ -375,8 +337,7 @@ class MarkdownInlineTextTest {
         assertEquals("https://example.com", (link.item as LinkAnnotation.Url).url)
     }
 
-    @Test
-    fun emailAutolinkOpensThroughMailto() {
+    @Test fun emailAutolinkOpensThroughMailto() {
         val annotated =
             build(
                 listOf(
@@ -395,8 +356,7 @@ class MarkdownInlineTextTest {
     }
 
     /** A bare `www.` autolink keeps its typed text but opens `https://`, keeping ports. */
-    @Test
-    fun wwwAutolinkOpensThroughHttps() {
+    @Test fun wwwAutolinkOpensThroughHttps() {
         listOf(
             "www.example.network/path?q=1#top" to "https://www.example.network/path?q=1#top",
             "www.example.chat" to "https://www.example.chat",
@@ -412,8 +372,7 @@ class MarkdownInlineTextTest {
     }
 
     /** A non-ASCII autolink host (homoglyph risk) opens only through the confirm dialog with its punycode host. */
-    @Test
-    fun nonAsciiHostAutolinksRouteThroughConfirmation() {
+    @Test fun nonAsciiHostAutolinksRouteThroughConfirmation() {
         listOf(
             wwwAutolink("www.bücher.example") to "https://www.xn--bcher-kva.example",
             httpAutolink("https://\u0430pple.com") to "https://xn--pple-43d.com",
@@ -429,8 +388,7 @@ class MarkdownInlineTextTest {
     }
 
     /** A `://` later in a scheme-less link's path or query is not mistaken for the scheme separator. */
-    @Test
-    fun nonAsciiWwwHostConfirmsWhenItsSuffixContainsAUrl() {
+    @Test fun nonAsciiWwwHostConfirmsWhenItsSuffixContainsAUrl() {
         listOf(
             "www.b\u00fccher.example/?next=https://example.com",
             "www.b\u00fccher.example/go/https://example.com",
@@ -445,8 +403,7 @@ class MarkdownInlineTextTest {
     }
 
     /** ASCII and punycode-typed autolinks keep the direct open, like a labeled link whose label is the host. */
-    @Test
-    fun asciiAndPunycodeAutolinksStillOpenDirectly() {
+    @Test fun asciiAndPunycodeAutolinksStillOpenDirectly() {
         listOf(
             "https://apple.com/\u0430" to "https://apple.com/\u0430",
             "https://example.com/path?q=1" to "https://example.com/path?q=1",
@@ -459,15 +416,10 @@ class MarkdownInlineTextTest {
     }
 
     /** Surrounding prose and punctuation stay outside the `www.` link span MDK selected. */
-    @Test
-    fun wwwAutolinkSpanCoversOnlyTheParsedAddress() {
+    @Test fun wwwAutolinkSpanCoversOnlyTheParsedAddress() {
         val annotated =
             build(
-                listOf(
-                    MarkdownInlineFfi.Text("see "),
-                    wwwAutolink("www.example.network"),
-                    MarkdownInlineFfi.Text("."),
-                ),
+                listOf(MarkdownInlineFfi.Text("see "), wwwAutolink("www.example.network"), MarkdownInlineFfi.Text(".")),
             )
         assertEquals("see www.example.network.", annotated.text)
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
@@ -477,8 +429,7 @@ class MarkdownInlineTextTest {
     }
 
     /** `https://` synthesis never makes a malformed, userinfo-spoofed or non-`www.` WWW autolink tappable. */
-    @Test
-    fun wwwSynthesisCannotOpenMalformedOrNonWwwText() {
+    @Test fun wwwSynthesisCannotOpenMalformedOrNonWwwText() {
         listOf(
             "javascript:alert(1)",
             "www.exa mple.com",
@@ -492,8 +443,7 @@ class MarkdownInlineTextTest {
     }
 
     /** Destination synthesis is per kind: URI passes through trimmed, email gains mailto:, www gains https://. */
-    @Test
-    fun autolinkDestinationIsSynthesizedOnlyForItsKind() {
+    @Test fun autolinkDestinationIsSynthesizedOnlyForItsKind() {
         val uri = MarkdownAutolinkKindFfi.URI
         val email = MarkdownAutolinkKindFfi.EMAIL
         val www = MarkdownAutolinkKindFfi.WWW
@@ -520,8 +470,7 @@ class MarkdownInlineTextTest {
         )
 
     /** Only http, https and mailto open, case-insensitively — every other scheme stays inert. */
-    @Test
-    fun schemeAllowlistAdmitsExactlyTheExternalSchemes() {
+    @Test fun schemeAllowlistAdmitsExactlyTheExternalSchemes() {
         // Allowed, case-insensitively.
         assertTrue(isOpenableMarkdownLink("https://example.com"))
         assertTrue(isOpenableMarkdownLink("HTTP://EXAMPLE.COM"))
@@ -545,12 +494,10 @@ class MarkdownInlineTextTest {
         assertFalse(isOpenableMarkdownLink(""))
     }
 
-    @Test
-    fun schemeAllowlistIsLocaleIndependent() {
+    @Test fun schemeAllowlistIsLocaleIndependent() {
         val previous = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"))
-
             assertTrue(isOpenableMarkdownLink("HTTPS://example.com"))
             assertTrue(isOpenableMarkdownLink("MAILTO:user@example.com"))
         } finally {
@@ -558,8 +505,7 @@ class MarkdownInlineTextTest {
         }
     }
 
-    @Test
-    fun mailtoLinkCarriesAnnotationButTelStaysInert() {
+    @Test fun mailtoLinkCarriesAnnotationButTelStaysInert() {
         val annotated =
             build(
                 listOf(
@@ -586,13 +532,11 @@ class MarkdownInlineTextTest {
         assertEquals(CONFIRM_LINK_TAG_PREFIX + "mailto:user@example.com", (links[0].item as LinkAnnotation.Clickable).tag)
     }
 
-    @Test
-    fun whitespacePaddedUrlsAreNormalizedNotRejected() {
+    @Test fun whitespacePaddedUrlsAreNormalizedNotRejected() {
         // The gate accepts a padded http(s) URL…
         assertTrue(isOpenableMarkdownLink("  https://example.com"))
         // …but padding never launders a forbidden scheme through.
         assertFalse(isOpenableMarkdownLink(" javascript:alert(1)"))
-
         // The annotation must carry the TRIMMED destination: Uri.parse of a
         // padded string yields a null scheme, so storing the raw form would
         // pass the gate and then fail at launch.
@@ -612,7 +556,6 @@ class MarkdownInlineTextTest {
         // annotation must still carry the TRIMMED destination.
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
         assertEquals("https://example.com", (link.item as LinkAnnotation.Url).url)
-
         // A padded javascript: destination stays completely inert.
         val inert =
             build(
@@ -628,8 +571,7 @@ class MarkdownInlineTextTest {
         assertTrue(inert.getLinkAnnotations(0, inert.length).isEmpty())
     }
 
-    @Test
-    fun shortenedBech32KeepsTwelvePlusSixAroundAnEllipsis() {
+    @Test fun shortenedBech32KeepsTwelvePlusSixAroundAnEllipsis() {
         val npub = "npub1" + "q".repeat(58)
         assertEquals("npub1qqqqqqq…qqqqqq", shortenedBech32(npub))
         // At or under the shortened length there is nothing to save — pass through.
@@ -639,79 +581,57 @@ class MarkdownInlineTextTest {
         assertEquals("npub1qqqqqqq…qqqqqq", shortenedBech32("npub1" + "q".repeat(15)))
     }
 
-    @Test
-    fun plaintextResolverHandlesNprofileNostrMentionsWithoutAtSigil() {
+    @Test fun plaintextResolverHandlesNprofileNostrMentionsWithoutAtSigil() {
         val nprofile = "nprofile1" + "q".repeat(70)
-
         val resolved =
             resolveMentionsInPlaintext(
                 "hello nostr:$nprofile!",
                 resolver = { bech32 -> "Bob".takeIf { bech32 == nprofile } },
             )
-
         assertEquals("hello @Bob!", resolved)
     }
 
-    @Test
-    fun plaintextResolverFallsBackToShortenedNprofile() {
+    @Test fun plaintextResolverFallsBackToShortenedNprofile() {
         val nprofile = "nprofile1" + "z".repeat(70)
-
         val resolved = resolveMentionsInPlaintext("hello nostr:$nprofile,", resolver = { null })
-
         assertEquals("hello @nprofile1zzz…zzzzzz,", resolved)
     }
 
-    @Test
-    fun plaintextResolverIgnoresNpubRelayHintSuffixesWithoutEatingFollowingWords() {
+    @Test fun plaintextResolverIgnoresNpubRelayHintSuffixesWithoutEatingFollowingWords() {
         val npub = "npub1" + "q".repeat(58)
-
         val resolved =
             resolveMentionsInPlaintext(
                 "hello nostr:$npub?relay=wss://relay.example after",
                 resolver = { bech32 -> "Alice".takeIf { bech32 == npub } },
             )
-
         assertEquals("hello @Alice after", resolved)
     }
 
-    @Test
-    fun plaintextResolverPreservesPunctuationAfterNpubRelayHintSuffixes() {
+    @Test fun plaintextResolverPreservesPunctuationAfterNpubRelayHintSuffixes() {
         val npub = "npub1" + "q".repeat(58)
-
         val resolved =
             resolveMentionsInPlaintext(
                 "hello nostr:$npub?relay=wss://relay.example! next " +
                     "nostr:$npub?relay=wss://relay.example, ok",
                 resolver = { bech32 -> "Alice".takeIf { bech32 == npub } },
             )
-
         assertEquals("hello @Alice! next @Alice, ok", resolved)
     }
 
-    @Test
-    fun plaintextResolverStripsUnsafeUnicodeAroundMentions() {
+    @Test fun plaintextResolverStripsUnsafeUnicodeAroundMentions() {
         val npub = "npub1" + "q".repeat(58)
-
         val resolved =
             resolveMentionsInPlaintext(
                 "pay\u202E $100 nostr:$npub\u200B now",
                 resolver = { bech32 -> "Alice".takeIf { bech32 == npub } },
             )
-
         assertEquals("pay $100 @Alice now", resolved)
     }
 
-    @Test
-    fun unresolvedMentionRendersShortenedBech32InCodeStyleWithProfileAnnotation() {
+    @Test fun unresolvedMentionRendersShortenedBech32InCodeStyleWithProfileAnnotation() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
-            build(
-                listOf(
-                    MarkdownInlineFfi.NostrMention(
-                        MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                    ),
-                ),
-            )
+            build(listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))))
         assertEquals("@npub1qqqqqqq…qqqqqq", annotated.text)
         val code = annotated.spanStyles.single()
         assertEquals(FontFamily.Monospace, code.item.fontFamily)
@@ -726,17 +646,12 @@ class MarkdownInlineTextTest {
         assertEquals(FontFamily.Monospace, clickable.styles?.style?.fontFamily)
     }
 
-    @Test
-    fun resolvedMentionRendersBoldDisplayName() {
+    @Test fun resolvedMentionRendersBoldDisplayName() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
                 mentionDisplayName = { bech32 -> "Alice".takeIf { bech32 == npub } },
@@ -755,17 +670,12 @@ class MarkdownInlineTextTest {
         assertEquals(FontWeight.Bold, clickable.styles?.style?.fontWeight)
     }
 
-    @Test
-    fun resolvedGroupMemberMentionKeepsTheAtPrefixAndMentionStyling() {
+    @Test fun resolvedGroupMemberMentionKeepsTheAtPrefixAndMentionStyling() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
                 mentionDisplayName = { "Alice" },
@@ -778,23 +688,17 @@ class MarkdownInlineTextTest {
         assertEquals(NOSTR_PROFILE_LINK_TAG_PREFIX + npub, (link.item as LinkAnnotation.Clickable).tag)
     }
 
-    @Test
-    fun customBubbleMentionOmitsDecorativeBackground() {
+    @Test fun customBubbleMentionOmitsDecorativeBackground() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
                 codeStyle = codeStyle,
                 linkStyle = SpanStyle(color = Color.Black),
                 mentionDisplayName = { "Alice" },
                 useDecorativeBackgrounds = false,
             )
-
         assertEquals(
             Color.Unspecified,
             annotated.spanStyles
@@ -804,17 +708,12 @@ class MarkdownInlineTextTest {
     }
 
     /** An external identity has the member username styling while navigation retains its canonical public key. */
-    @Test
-    fun resolvedExternalReferenceSharesMentionAppearanceAndStaysTappable() {
+    @Test fun resolvedExternalReferenceSharesMentionAppearanceAndStaysTappable() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
                 mentionDisplayName = { "Alice" },
@@ -836,17 +735,12 @@ class MarkdownInlineTextTest {
     }
 
     /** An uncached external identity keeps a bounded clickable fallback without consulting roster authority. */
-    @Test
-    fun unresolvedExternalReferenceSharesMentionAppearanceAndStaysTappable() {
+    @Test fun unresolvedExternalReferenceSharesMentionAppearanceAndStaysTappable() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
                 mentionDisplayName = { null },
@@ -860,16 +754,13 @@ class MarkdownInlineTextTest {
     }
 
     /** Relay-hinted profile encodings use the same resolved username presentation as npub references. */
-    @Test
-    fun externalNprofileReferenceUsesTheSameUsernameAppearance() {
+    @Test fun externalNprofileReferenceUsesTheSameUsernameAppearance() {
         val nprofile = "nprofile1" + "q".repeat(60)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
                     listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, nprofile),
-                        ),
+                        MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, nprofile)),
                     ),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
@@ -881,17 +772,12 @@ class MarkdownInlineTextTest {
         assertEquals(NOSTR_PROFILE_LINK_TAG_PREFIX + nprofile, (link.item as LinkAnnotation.Clickable).tag)
     }
 
-    @Test
-    fun resolvedMentionWithoutAMembershipResolverKeepsTheAtPrefix() {
+    @Test fun resolvedMentionWithoutAMembershipResolverKeepsTheAtPrefix() {
         val npub = "npub1" + "q".repeat(58)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrMention(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub))),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
                 mentionDisplayName = { "Alice" },
@@ -902,17 +788,12 @@ class MarkdownInlineTextTest {
     }
 
     /** A parsed NIP-21 profile URI displays its name while retaining the original in-app profile target. */
-    @Test
-    fun profileUriResolvesTheSameUsernameAndKeepsTheCanonicalTarget() {
+    @Test fun profileUriResolvesTheSameUsernameAndKeepsTheCanonicalTarget() {
         val nprofile = "nprofile1" + "q".repeat(60)
         val annotated =
             markdownInlinesToAnnotatedString(
                 inlines =
-                    listOf(
-                        MarkdownInlineFfi.NostrUri(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, nprofile),
-                        ),
-                    ),
+                    listOf(MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, nprofile))),
                 codeStyle = codeStyle,
                 linkStyle = linkStyle,
                 mentionDisplayName = { "Alice" },
@@ -933,20 +814,15 @@ class MarkdownInlineTextTest {
         assertEquals(FontWeight.Bold, clickable.styles?.style?.fontWeight)
     }
 
-    @Test
-    fun nonProfileNostrEntitiesAreStyledButInert() {
+    @Test fun nonProfileNostrEntitiesAreStyledButInert() {
         val note = "note1" + "q".repeat(58)
         val nevent = "nevent1" + "q".repeat(60)
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.NostrMention(
-                        MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, note),
-                    ),
+                    MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, note)),
                     MarkdownInlineFfi.Text(" "),
-                    MarkdownInlineFfi.NostrUri(
-                        MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NEVENT, nevent),
-                    ),
+                    MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NEVENT, nevent)),
                 ),
             )
         assertEquals("@note1qqqqqqq…qqqqqq nevent1qqqqq…qqqqqq", annotated.text)
@@ -955,8 +831,7 @@ class MarkdownInlineTextTest {
         assertEquals(2, annotated.spanStyles.count { it.item.fontFamily == FontFamily.Monospace })
     }
 
-    @Test
-    fun headingRampMapsSixDistinctTiersAllSemiBold() {
+    @Test fun headingRampMapsSixDistinctTiersAllSemiBold() {
         val typography = Typography()
         val expectedSizes =
             mapOf(
@@ -981,8 +856,7 @@ class MarkdownInlineTextTest {
         assertEquals(typography.bodyMedium.fontSize, markdownHeadingTextStyle(7, typography).fontSize)
     }
 
-    @Test
-    fun listMarkersFormatBulletAndOrderedKinds() {
+    @Test fun listMarkersFormatBulletAndOrderedKinds() {
         val bullet = MarkdownListKindFfi.Bullet(marker = "-")
         assertEquals("•", markdownListMarker(bullet, index = 0))
         assertEquals("•", markdownListMarker(bullet, index = 4))
@@ -996,10 +870,8 @@ class MarkdownInlineTextTest {
         assertEquals("4294967296.", markdownListMarker(huge, index = 1))
     }
 
-    @Test
-    fun chatLinkAutolinkOpensInAppWithItsSentText() {
+    @Test fun chatLinkAutolinkOpensInAppWithItsSentText() {
         val annotated = build(listOf(appAutolink("marmot://chat/00112233AABBCCDD")))
-
         assertEquals("marmot://chat/00112233AABBCCDD", annotated.text)
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
         assertEquals(
@@ -1008,8 +880,7 @@ class MarkdownInlineTextTest {
         )
     }
 
-    @Test
-    fun chatLinkToAKnownChatShowsTheChatName() {
+    @Test fun chatLinkToAKnownChatShowsTheChatName() {
         val inlines = listOf(appAutolink("marmot://chat/00112233aabbccdd"))
         val annotated =
             markdownInlinesToAnnotatedString(
@@ -1018,7 +889,6 @@ class MarkdownInlineTextTest {
                 linkStyle,
                 chatLinkTitle = { id -> "Book club".takeIf { id == "00112233aabbccdd" } },
             )
-
         assertEquals(setOf("00112233aabbccdd"), markdownInlineChatLinkGroupIds(inlines))
         assertEquals("Book club", annotated.text)
         assertTrue(annotated.spanStyles.any { it.item.fontWeight == FontWeight.Bold })
@@ -1029,8 +899,7 @@ class MarkdownInlineTextTest {
         )
     }
 
-    @Test
-    fun chatLinkToAnUnknownChatKeepsTheSentText() {
+    @Test fun chatLinkToAnUnknownChatKeepsTheSentText() {
         val annotated =
             markdownInlinesToAnnotatedString(
                 listOf(appAutolink("marmot://chat/00112233aabbccdd")),
@@ -1038,20 +907,16 @@ class MarkdownInlineTextTest {
                 linkStyle,
                 chatLinkTitle = { null },
             )
-
         assertEquals("marmot://chat/00112233aabbccdd", annotated.text)
     }
 
-    @Test
-    fun malformedChatLinkStaysInert() {
+    @Test fun malformedChatLinkStaysInert() {
         val annotated = build(listOf(appAutolink("marmot://chat/not-hex")))
-
         assertEquals("marmot://chat/not-hex", annotated.text)
         assertTrue(annotated.getLinkAnnotations(0, annotated.length).isEmpty())
     }
 
-    @Test
-    fun labelledChatLinkOpensInAppWithoutConfirmation() {
+    @Test fun labelledChatLinkOpensInAppWithoutConfirmation() {
         val annotated =
             build(
                 listOf(
@@ -1063,7 +928,6 @@ class MarkdownInlineTextTest {
                     ),
                 ),
             )
-
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
         assertEquals(
             APP_LINK_TAG_PREFIX + "marmot://chat/00112233aabbccdd",
@@ -1071,17 +935,14 @@ class MarkdownInlineTextTest {
         )
     }
 
-    @Test
-    fun profileLinkAutolinkOpensInApp() {
+    @Test fun profileLinkAutolinkOpensInApp() {
         val npub = "npub1" + "a".repeat(58)
         val annotated = build(listOf(appAutolink("marmot://profile/$npub")))
-
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
         assertEquals(APP_LINK_TAG_PREFIX + "marmot://profile/$npub", (link.item as LinkAnnotation.Clickable).tag)
     }
 
-    @Test
-    fun inAppLinksCoverOnlyChatAndProfileRoutes() {
+    @Test fun inAppLinksCoverOnlyChatAndProfileRoutes() {
         assertEquals("marmot://chat/0a", inAppMarkdownLink(" whitenoise://chat/0A "))
         assertEquals(null, inAppMarkdownLink("https://example.com/chat/0a"))
         assertEquals(null, inAppMarkdownLink("marmot://settings"))

@@ -18,16 +18,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PreparedAvatarClassificationTest {
     /** An exact asset match returns whichever classification was pinned: static, animated or still unknown. */
-    @Test
-    fun exactPinsPreserveStaticAnimatedAndUnknownClassification() {
+    @Test fun exactPinsPreserveStaticAnimatedAndUnknownClassification() {
         listOf(false, true, null).forEach { classification ->
             assertEquals(classification, pins(classification).animationClassificationFor(asset))
         }
     }
 
     /** A changed revision, reference, target, availability or missing asset never inherits a pinned static verdict. */
-    @Test
-    fun fallbackRevisionsOtherSelectionsAndRemovedAssetsCannotBorrowStaticClassification() {
+    @Test fun fallbackRevisionsOtherSelectionsAndRemovedAssetsCannotBorrowStaticClassification() {
         val pins = pins(false)
         assertNull(pins.animationClassificationFor(asset.copy(contentRevision = 2uL)))
         assertNull(pins.animationClassificationFor(asset.copy(reference = "replacement")))
@@ -48,12 +46,5 @@ class PreparedAvatarClassificationTest {
         )
 
     private val asset =
-        AvatarAssetFfi(
-            "target",
-            "reference",
-            AvatarAvailabilityFfi.READY,
-            AvatarAcquisitionStateFfi.IDLE,
-            1uL,
-            100uL,
-        )
+        AvatarAssetFfi("target", "reference", AvatarAvailabilityFfi.READY, AvatarAcquisitionStateFfi.IDLE, 1uL, 100uL)
 }

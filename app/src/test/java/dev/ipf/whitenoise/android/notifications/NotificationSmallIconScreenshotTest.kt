@@ -7,26 +7,21 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /** Guards the status-bar small icons' occupied area, clearance and tint-only artwork. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "xxxhdpi")
-class NotificationSmallIconScreenshotTest {
+@Config(qualifiers = "xxxhdpi")
+class NotificationSmallIconScreenshotTest : ShotsRobolectricTest() {
     /**
      * Shows tint and geometry at representative slot sizes with a shared xxxhdpi source.
      * This sheet does not emulate SystemUI or compare device-density filtering.
      */
-    @Test
-    fun smallIconsAtStatusBarSizes() {
+    @Test fun smallIconsAtStatusBarSizes() {
         val icons = listOf(R.drawable.ic_stat_whitenoise, R.drawable.ic_stat_dictation)
         val cell = SNAPSHOT_SIZES.max() + SNAPSHOT_PADDING_PX * 2
         val sheet = Bitmap.createBitmap(cell * SNAPSHOT_SIZES.size * 2, cell * icons.size, Bitmap.Config.ARGB_8888)
@@ -49,8 +44,7 @@ class NotificationSmallIconScreenshotTest {
     }
 
     /** Requires the message mark to fill most of its canvas while keeping clearance at every edge. */
-    @Test
-    fun messageMarkUsesMostOfTheCanvasWithClearance() {
+    @Test fun messageMarkUsesMostOfTheCanvasWithClearance() {
         val bounds = alphaBounds(render(R.drawable.ic_stat_whitenoise, MEASURE_SIZE_PX, Color.WHITE))
         assertTrue("Mark width ${bounds.width} px is too narrow", bounds.width >= MEASURE_SIZE_PX * 0.85)
         assertTrue("Mark height ${bounds.height} px is too short", bounds.height >= MEASURE_SIZE_PX * 0.6)
@@ -58,8 +52,7 @@ class NotificationSmallIconScreenshotTest {
     }
 
     /** Keeps the dictation icon's logo and microphone inside the canvas. */
-    @Test
-    fun dictationIconKeepsClearance() {
+    @Test fun dictationIconKeepsClearance() {
         assertClearance(alphaBounds(render(R.drawable.ic_stat_dictation, MEASURE_SIZE_PX, Color.WHITE)))
     }
 
@@ -69,8 +62,7 @@ class NotificationSmallIconScreenshotTest {
      * The dictation clip path can shift antialiased edges by a few alpha levels; a one-pixel move or
      * a resize changes edge pixels by far more.
      */
-    @Test
-    fun dictationLogoMatchesMessageMark() {
+    @Test fun dictationLogoMatchesMessageMark() {
         val message = render(R.drawable.ic_stat_whitenoise, MEASURE_SIZE_PX, Color.WHITE)
         val dictation = render(R.drawable.ic_stat_dictation, MEASURE_SIZE_PX, Color.WHITE)
         val micCorner = (MEASURE_SIZE_PX * MIC_CORNER_START).toInt()
@@ -86,8 +78,7 @@ class NotificationSmallIconScreenshotTest {
     }
 
     /** The system tints small icons from alpha, so any visible pixel must be plain white. */
-    @Test
-    fun smallIconsAreAlphaOnlyWhite() {
+    @Test fun smallIconsAreAlphaOnlyWhite() {
         for (icon in listOf(R.drawable.ic_stat_whitenoise, R.drawable.ic_stat_dictation)) {
             val bitmap = render(icon, MEASURE_SIZE_PX, tint = null)
             for (y in 0 until MEASURE_SIZE_PX) {

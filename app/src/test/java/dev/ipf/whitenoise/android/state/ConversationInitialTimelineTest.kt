@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,7 +18,6 @@ class ConversationInitialTimelineTest {
                 pendingConfirmation = false,
                 optimisticMessages = emptyList(),
             )
-
         assertEquals(1, timeline.size)
         assertEquals(MESSAGE_ID, timeline.single().record.messageIdHex)
         assertEquals("cached hello", timeline.single().record.plaintext)
@@ -48,7 +44,6 @@ class ConversationInitialTimelineTest {
                 // An escaped link destination still renders a card, so it waits for the page too.
                 preview(plaintext = "[post](https\\://njump.me/note1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgw0hqv)"),
             )
-
         rejected.forEach { candidate ->
             assertTrue(
                 "preview must be rejected: $candidate",
@@ -85,7 +80,6 @@ class ConversationInitialTimelineTest {
                 pendingConfirmation = false,
                 optimisticMessages = emptyList(),
             )
-
         assertEquals("sent", timeline.single().record.direction)
         assertEquals(MessageStatus.Pending, timeline.single().status)
     }
@@ -98,9 +92,7 @@ class ConversationInitialTimelineTest {
                 record = record(plaintext = "must stay hidden"),
                 status = MessageStatus.Pending,
             )
-        assertTrue(
-            initialConversationTimeline(preview(), GROUP_ID, true, listOf(optimistic)).isEmpty(),
-        )
+        assertTrue(initialConversationTimeline(preview(), GROUP_ID, true, listOf(optimistic)).isEmpty())
     }
 
     @Test
@@ -112,7 +104,6 @@ class ConversationInitialTimelineTest {
                 status = MessageStatus.Pending,
                 timelineOrder = 12uL,
             )
-
         val timeline =
             initialConversationTimeline(
                 preview = preview(deliveryState = ChatListMessageDeliveryStateFfi.DELIVERED),
@@ -120,7 +111,6 @@ class ConversationInitialTimelineTest {
                 pendingConfirmation = false,
                 optimisticMessages = listOf(optimistic),
             )
-
         assertEquals(listOf(optimistic), timeline)
     }
 
@@ -141,51 +131,32 @@ class ConversationInitialTimelineTest {
         attachmentCount: UInt = 0u,
         contentTokens: MarkdownDocumentFfi = markdown(),
         deliveryState: ChatListMessageDeliveryStateFfi = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-    ) = ChatListMessagePreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
+    ) = StateRecords.chatListPreview(
         messageIdHex = messageIdHex,
         sender = sender,
         senderDisplayName = "Sender",
         plaintext = plaintext,
         contentTokens = contentTokens,
         kind = kind,
-        timelineAt = 10uL,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
         attachmentKind = attachmentKind,
         attachmentCount = attachmentCount,
-        groupSystem = null,
         deliveryState = deliveryState,
-        sticker = null,
     )
 
     /** Builds the sent kind-9 test message record with the given text. */
     private fun record(plaintext: String) =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = MESSAGE_ID,
             direction = "sent",
             groupIdHex = GROUP_ID,
             sender = SENDER_ID,
             plaintext = plaintext,
-            contentTokens = markdown(),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = 11uL,
             receivedAt = 11uL,
-            sticker = null,
         )
 
-    private fun markdown(truncated: Boolean = false) =
-        MarkdownDocumentFfi(
-            truncated = truncated,
-            blocks = emptyList(),
-            blankLinesBefore = ByteArray(0),
-        )
+    private fun markdown(truncated: Boolean = false) = StateRecords.markdown(truncated = truncated)
 
     private companion object {
         val GROUP_ID = "11".repeat(32)

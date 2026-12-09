@@ -37,8 +37,7 @@ class FolderDragStateTest {
     val composeRule = createComposeRule()
 
     /** Siblings leave the correct gap, while release commits once and retains the dragged frame. */
-    @Test
-    fun variableHeightInsertionSettlesWithoutReturningToTheOriginalSlot() {
+    @Test fun variableHeightInsertionSettlesWithoutReturningToTheOriginalSlot() {
         val ids = mutableStateOf(listOf("a", "b", "c"))
         val moves = mutableListOf<Pair<String, Int>>()
         lateinit var drag: FolderDragState
@@ -82,8 +81,7 @@ class FolderDragStateTest {
     }
 
     /** A rejected synchronous save settles back to the real order rather than retaining a fictional insertion. */
-    @Test
-    fun rejectedSaveRetainsOrderAndReturnsToTheOriginalSlot() {
+    @Test fun rejectedSaveRetainsOrderAndReturnsToTheOriginalSlot() {
         val ids = mutableStateOf(listOf("a", "b", "c"))
         lateinit var drag: FolderDragState
         var moves = 0
@@ -116,8 +114,7 @@ class FolderDragStateTest {
     }
 
     /** Cancel and a newer authoritative order both retire the preview without a store write. */
-    @Test
-    fun cancellationAndExternalReplacementCannotCommitTheStaleDrag() {
+    @Test fun cancellationAndExternalReplacementCannotCommitTheStaleDrag() {
         val ids = mutableStateOf(listOf("a", "b", "c"))
         lateinit var drag: FolderDragState
         var moves = 0
@@ -144,8 +141,7 @@ class FolderDragStateTest {
     }
 
     /** Wrapper layouts and content padding around a row cannot shift the drop target away from the finger. */
-    @Test
-    fun wrappedRowsTargetTheSlotUnderTheFinger() {
+    @Test fun wrappedRowsTargetTheSlotUnderTheFinger() {
         val ids = mutableStateOf(listOf("a", "b", "c", "d"))
         lateinit var drag: FolderDragState
         renderFolders(ids, wrapped = true) { drag = it }

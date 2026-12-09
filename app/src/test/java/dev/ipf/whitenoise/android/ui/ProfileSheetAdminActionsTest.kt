@@ -9,13 +9,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileSheetAdminActionsTest {
-    @Test
-    fun pendingAdminActionKeepsItsOriginalDirectionUntilCompletion() {
+    @Test fun pendingAdminActionKeepsItsOriginalDirectionUntilCompletion() {
         assertFalse(
-            stableAdminActionTargetIsAdmin(
-                authoritativeAdmin = true,
-                pendingAction = GroupMemberMenuAction.GrantAdmin,
-            ),
+            stableAdminActionTargetIsAdmin(authoritativeAdmin = true, pendingAction = GroupMemberMenuAction.GrantAdmin),
         )
         assertTrue(
             stableAdminActionTargetIsAdmin(
@@ -25,8 +21,7 @@ class ProfileSheetAdminActionsTest {
         )
     }
 
-    @Test
-    fun adminViewerGetsGrantAndRemoveForOtherNonAdminMember() {
+    @Test fun adminViewerGetsGrantAndRemoveForOtherNonAdminMember() {
         assertEquals(
             listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember),
             profileSheetAdminActions(
@@ -39,8 +34,7 @@ class ProfileSheetAdminActionsTest {
         )
     }
 
-    @Test
-    fun adminViewerGetsRevokeAndRemoveForOtherAdminMember() {
+    @Test fun adminViewerGetsRevokeAndRemoveForOtherAdminMember() {
         assertEquals(
             listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember),
             profileSheetAdminActions(
@@ -53,8 +47,7 @@ class ProfileSheetAdminActionsTest {
         )
     }
 
-    @Test
-    fun selfTargetGetsNoActionsEvenWhenAdmin() {
+    @Test fun selfTargetGetsNoActionsEvenWhenAdmin() {
         // Self is excluded on this surface: StepDownAsAdmin must never leak in.
         assertEquals(
             emptyList<GroupMemberMenuAction>(),
@@ -68,8 +61,7 @@ class ProfileSheetAdminActionsTest {
         )
     }
 
-    @Test
-    fun nonMemberTargetGetsNoActions() {
+    @Test fun nonMemberTargetGetsNoActions() {
         // Viewed user has no member record in this group -> scope fails.
         assertEquals(
             emptyList<GroupMemberMenuAction>(),
@@ -83,8 +75,7 @@ class ProfileSheetAdminActionsTest {
         )
     }
 
-    @Test
-    fun nonAdminViewerGetsNoActions() {
+    @Test fun nonAdminViewerGetsNoActions() {
         assertEquals(
             emptyList<GroupMemberMenuAction>(),
             profileSheetAdminActions(
@@ -97,8 +88,7 @@ class ProfileSheetAdminActionsTest {
         )
     }
 
-    @Test
-    fun nonMemberViewerGetsNoActions() {
+    @Test fun nonMemberViewerGetsNoActions() {
         assertEquals(
             emptyList<GroupMemberMenuAction>(),
             profileSheetAdminActions(

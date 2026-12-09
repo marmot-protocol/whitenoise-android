@@ -6,10 +6,9 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import kotlinx.coroutines.runBlocking
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,15 +23,12 @@ import java.lang.reflect.Proxy
 @Config(sdk = [36])
 class AccountSetupCoordinatorTest {
     /** One unreadable checkpoint fails closed without hiding valid states for sibling accounts. */
-    @Test
-    fun setupReadFailuresStayAccountScopedAndFailClosed() =
-        runBlocking {
+    @Test fun setupReadFailuresStayAccountScopedAndFailClosed() =
+        runTest {
             val accounts = listOf("recovery", "pending", "broken-recovery", "broken-snapshot", "ready").map(::account)
             val appState = appState(accounts, setupMarmot())
-
             val state = appState.accountSetup.accountsState(accounts)
             appState.accountSetup.acceptAccounts(state)
-
             assertEquals(setOf("recovery"), state.recoveryRequired)
             assertEquals(setOf("pending", "broken-recovery", "broken-snapshot"), state.pending)
             assertTrue(appState.accountSetup.needsRecovery("recovery"))
@@ -42,9 +38,8 @@ class AccountSetupCoordinatorTest {
         }
 
     /** A transient startup failure cannot bypass a recovery marker discovered at activation time. */
-    @Test
-    fun activationRechecksRecoveryAfterStartupReadFailure() =
-        runBlocking {
+    @Test fun activationRechecksRecoveryAfterStartupReadFailure() =
+        runTest {
             val account = account("flaky-recovery")
             var recoveryReads = 0
             val appState =
@@ -59,10 +54,8 @@ class AccountSetupCoordinatorTest {
                         onboardingSnapshot = { error("recovery-required accounts must not read a snapshot") },
                     ),
                 )
-
             val state = appState.accountSetup.accountsState(listOf(account))
             appState.accountSetup.acceptAccounts(state)
-
             assertFalse(appState.accountSetup.needsRecovery(account.label))
             assertTrue(appState.accountSetup.routeIfPending(account.label))
             assertTrue(appState.accountSetup.needsRecovery(account.label))
@@ -71,9 +64,8 @@ class AccountSetupCoordinatorTest {
         }
 
     /** A repeated recovery-status failure keeps ordinary account activation blocked. */
-    @Test
-    fun activationFailsClosedWhileRecoveryReadIsUnavailable() =
-        runBlocking {
+    @Test fun activationFailsClosedWhileRecoveryReadIsUnavailable() =
+        runTest {
             val account = account("unreadable-recovery")
             val appState =
                 appState(
@@ -83,10 +75,8 @@ class AccountSetupCoordinatorTest {
                         onboardingSnapshot = { error("failed recovery reads must not fall through") },
                     ),
                 )
-
             val state = appState.accountSetup.accountsState(listOf(account))
             appState.accountSetup.acceptAccounts(state)
-
             assertTrue(appState.accountSetup.routeIfPending(account.label))
             assertFalse(appState.accountSetup.needsRecovery(account.label))
             assertFalse(appState.accountSetup.eligible(account))
@@ -134,13 +124,7 @@ class AccountSetupCoordinatorTest {
         marmot: MarmotInterface,
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
-            accountIdHexResolver = { null },
-            accounts = accounts,
-            activeAccountRef = "ready",
-        ).also { state ->
+        return UiOtherFixtures.appState(context, "ready", accounts = accounts).also { state ->
             WhiteNoiseAppState::class.java
                 .getDeclaredField("marmotRuntime")
                 .apply { isAccessible = true }
@@ -149,23 +133,5 @@ class AccountSetupCoordinatorTest {
     }
 
     /** Creates one local signer account with a stable synthetic identity. */
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = label.padEnd(64, 'a').take(64),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun account(label: String) = UiOtherFixtures.account(label, label.padEnd(64, 'a').take(64))
 }

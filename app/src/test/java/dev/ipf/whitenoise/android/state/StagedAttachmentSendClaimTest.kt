@@ -27,19 +27,14 @@ class StagedAttachmentSendClaimTest {
             val dictation =
                 StagedAttachmentSender(hasStaged = screen::hasStaged, isBusy = screen::isBusy, dispatch = screen::send)
             val dictationOutcome = async(start = CoroutineStart.UNDISPATCHED) { dictation.sendWithCaption("spoken") {} }
-
             assertTrue("the dictation dispatch is held, not yet accepted", dictationOutcome.isActive)
             assertEquals(listOf(Batch("spoken", PHOTOS)), screen.queued)
-
             val keyboardResults = mutableListOf<Boolean>()
             screen.send("typed") { keyboardResults += it }
-
             assertEquals(listOf(false), keyboardResults)
             assertEquals("only the dictation batch was queued", listOf(Batch("spoken", PHOTOS)), screen.queued)
             assertTrue("the refused keyboard Send left the dictation claim alone", screen.claim.isHeld)
-
             screen.settle(0, accepted = true)
-
             assertTrue(dictationOutcome.await())
             assertEquals(1, screen.queued.size)
             assertTrue("the shelf was cleared by the accepted send", screen.shelf.isEmpty())
@@ -59,9 +54,7 @@ class StagedAttachmentSendClaimTest {
             // Without the refusal the dispatch would wait for a settle that never comes, so bound the wait.
             val published =
                 withTimeout(REFUSAL_TIMEOUT_MS) { staleEarlyCheck.sendWithCaption("spoken") { fail("held") } }
-
             assertFalse(published)
-
             assertEquals(listOf(Batch("typed", PHOTOS)), screen.queued)
             assertTrue(keyboardResults.isEmpty())
             assertTrue("the keyboard send still owns the shelf", screen.claim.isHeld)
@@ -74,15 +67,11 @@ class StagedAttachmentSendClaimTest {
         val results = mutableListOf<Boolean>()
         screen.send("first") { results += it }
         assertTrue(screen.claim.isHeld)
-
         screen.settle(0, accepted = true)
-
         assertEquals(listOf(true), results)
         assertFalse("acceptance released the claim", screen.claim.isHeld)
-
         screen.shelf = listOf("later.jpg")
         screen.send("second") { results += it }
-
         assertEquals(listOf(Batch("first", PHOTOS), Batch("second", listOf("later.jpg"))), screen.queued)
         assertTrue(screen.claim.isHeld)
     }
@@ -93,15 +82,11 @@ class StagedAttachmentSendClaimTest {
         val screen = StagedScreen()
         val results = mutableListOf<Boolean>()
         screen.send("first") { results += it }
-
         screen.settle(0, accepted = false)
-
         assertEquals(listOf(false), results)
         assertFalse("rejection released the claim", screen.claim.isHeld)
         assertEquals("a rejected send keeps the shelf", PHOTOS, screen.shelf)
-
         screen.send("retry") { results += it }
-
         assertEquals(listOf(Batch("first", PHOTOS), Batch("retry", PHOTOS)), screen.queued)
     }
 
@@ -111,15 +96,11 @@ class StagedAttachmentSendClaimTest {
         val screen = StagedScreen()
         val results = mutableListOf<Boolean>()
         screen.send("first") { results += it }
-
         repeat(3) { screen.send("competing") { results += it } }
-
         assertEquals(listOf(false, false, false), results)
         assertTrue("the first send still owns the claim", screen.claim.isHeld)
         assertEquals(1, screen.queued.size)
-
         screen.settle(0, accepted = true)
-
         assertEquals(listOf(false, false, false, true), results)
         assertFalse(screen.claim.isHeld)
     }
@@ -132,12 +113,10 @@ class StagedAttachmentSendClaimTest {
         var consulted = false
         var started = false
         val results = mutableListOf<Boolean>()
-
         claim.send(results::add, canStart = {
             consulted = true
             true
         }) { _, _ -> started = true }
-
         assertNotNull(first)
         assertFalse(consulted)
         assertFalse(started)
@@ -151,9 +130,7 @@ class StagedAttachmentSendClaimTest {
         val claim = StagedAttachmentSendClaim()
         var started = false
         val results = mutableListOf<Boolean>()
-
         claim.send(results::add, canStart = { false }) { _, _ -> started = true }
-
         assertFalse(started)
         assertEquals(listOf(false), results)
         assertFalse(claim.isHeld)
@@ -164,14 +141,12 @@ class StagedAttachmentSendClaimTest {
     fun dispatchThatThrowsBeforeStartingReleasesTheClaim() {
         val claim = StagedAttachmentSendClaim()
         val results = mutableListOf<Boolean>()
-
         try {
             claim.send(results::add) { _, _ -> error("could not start") }
             fail("the failure must propagate")
         } catch (expected: IllegalStateException) {
             assertEquals("could not start", expected.message)
         }
-
         assertTrue(results.isEmpty())
         assertFalse(claim.isHeld)
     }
@@ -181,9 +156,7 @@ class StagedAttachmentSendClaimTest {
     fun synchronousRejectionReleasesTheClaim() {
         val claim = StagedAttachmentSendClaim()
         val results = mutableListOf<Boolean>()
-
         claim.send(results::add) { _, onRejected -> onRejected() }
-
         assertEquals(listOf(false), results)
         assertFalse(claim.isHeld)
     }
@@ -197,11 +170,9 @@ class StagedAttachmentSendClaimTest {
         assertNull("a held claim cannot be taken again", claim.tryClaim())
         first!!.release()
         assertFalse(claim.isHeld)
-
         val second = claim.tryClaim()
         assertNotNull(second)
         first.release()
-
         assertTrue("the earlier hold cannot free the newer claim", claim.isHeld)
         second!!.release()
         second.release()
@@ -214,22 +185,15 @@ class StagedAttachmentSendClaimTest {
         val attachments: List<String>,
     )
 
-    /**
-     * The conversation screen's attachment entry point with a media sender that settles when told to.
-     *
-     * A started send captures the shelf immediately but only clears it on acceptance, exactly like the
-     * screen, so a second send that starts in between would capture the same shelf again.
-     */
+    /** The attachment entry point: a send captures the shelf at once but clears it only on acceptance. */
     private class StagedScreen {
         val claim = StagedAttachmentSendClaim()
         var shelf: List<String> = PHOTOS
         val queued = mutableListOf<Batch>()
         private val settlers = mutableListOf<(accepted: Boolean) -> Unit>()
 
-        /** Whether the shelf holds anything an ordinary Send would carry. */
         fun hasStaged(): Boolean = shelf.isNotEmpty()
 
-        /** Whether a send already owns the shelf. */
         fun isBusy(): Boolean = claim.isHeld
 
         /** Starts a send through the shared claim, holding it until [settle] is called for it. */

@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -406,19 +407,6 @@ class OfflineRecoveryLatencyDeviceTest {
             .use { it.readBytes() }
     }
 
-    /** Polls a device condition using monotonic time. */
-    private fun waitUntil(
-        timeoutMillis: Long,
-        condition: () -> Boolean,
-    ): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (condition()) return true
-            SystemClock.sleep(POLL_MILLIS)
-        }
-        return condition()
-    }
-
     /** Reads a positive long argument while preserving a bounded default. */
     private fun argumentLong(
         name: String,
@@ -443,7 +431,6 @@ class OfflineRecoveryLatencyDeviceTest {
         const val DEFAULT_CYCLE_TIMEOUT_MILLIS = 15_000L
         const val NETWORK_TRANSITION_TIMEOUT_MILLIS = 15_000L
         const val RAPID_FLAP_MILLIS = 150L
-        const val POLL_MILLIS = 50L
         const val MESSAGE_CEILING_MILLIS = 5_000L
         const val EDGE_CALLBACK_GRACE_MILLIS = 1_000L
         const val DURABLE_QUERY_LIMIT = 500u

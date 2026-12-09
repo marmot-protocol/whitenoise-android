@@ -423,7 +423,6 @@ internal class ConversationDictationForegroundServiceTest : ConversationDictatio
     /** Hiding the drawer card is presentation only: explicit in-app completion still owns the session. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    @Config(sdk = [34, 35])
     fun dismissedNotificationDoesNotCancelCaptureOrChangeSendToPaste() =
         runTest {
             listOf(false, true).forEach { send ->

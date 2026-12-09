@@ -15,22 +15,18 @@ class ChatDepartureSuccessorTest {
     private val first = AppGroupMemberRecordFfi("first", null, false)
     private val second = AppGroupMemberRecordFfi("second", null, false)
 
-    @Test
-    fun soleCandidateIsPreselectedAndItsExactAnswerReturns() =
+    @Test fun soleCandidateIsPreselectedAndItsExactAnswerReturns() =
         runTest {
             val ui = ChatDepartureUi()
             val answer =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    chooseDepartureSuccessor(ui, target, listOf(first))
-                }
+                async(start = CoroutineStart.UNDISPATCHED) { chooseDepartureSuccessor(ui, target, listOf(first)) }
             assertSame(first, ui.selected)
             checkNotNull(ui.decision).answer.complete(first)
             assertSame(first, answer.await())
             assertNull(ui.decision)
         }
 
-    @Test
-    fun multipleCandidatesRequireAChoiceAndCancelAllowsReopening() =
+    @Test fun multipleCandidatesRequireAChoiceAndCancelAllowsReopening() =
         runTest {
             val ui = ChatDepartureUi()
             repeat(2) {
@@ -46,8 +42,7 @@ class ChatDepartureSuccessorTest {
             }
         }
 
-    @Test
-    fun inactiveOwnerNeverCreatesAChoice() =
+    @Test fun inactiveOwnerNeverCreatesAChoice() =
         runTest {
             val ui = ChatDepartureUi().apply { active = false }
             assertNull(chooseDepartureSuccessor(ui, target, listOf(first)))
@@ -55,14 +50,11 @@ class ChatDepartureSuccessorTest {
             assertNull(ui.selected)
         }
 
-    @Test
-    fun cancelledChoiceClearsOnlyItsOwnDecision() =
+    @Test fun cancelledChoiceClearsOnlyItsOwnDecision() =
         runTest {
             val ui = ChatDepartureUi()
             val answer =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    chooseDepartureSuccessor(ui, target, listOf(first))
-                }
+                async(start = CoroutineStart.UNDISPATCHED) { chooseDepartureSuccessor(ui, target, listOf(first)) }
             answer.cancelAndJoin()
             assertNull(ui.decision)
         }

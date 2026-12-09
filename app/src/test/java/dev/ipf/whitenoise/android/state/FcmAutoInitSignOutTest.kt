@@ -19,10 +19,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Signing out or wiping the last signed-in account turns Firebase auto-init off (#4081), even though the
- * native account list keeps a signed-out entry after a sign-out, and a selection in flight cannot undo it.
- */
+/** #4081: removing the last signed-in account turns auto-init off; an in-flight selection cannot undo it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
@@ -33,18 +30,13 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
             val state = appState(nativePushFallbackPlatform = platform)
-
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
-
             assertTrue("the signed-out entry must remain listed", engineSignedOut)
             assertEquals(false, platform.autoInitWrites.lastOrNull())
             assertTrue("sign-out must never enable auto-init", true !in platform.autoInitWrites)
         }
 
-    /**
-     * A Push selection still in flight when the last signer is wiped cannot turn auto-init back on, read a
-     * token or keep one. The owner is captured before the wipe, as the selection captured it.
-     */
+    /** A selection in flight when the last signer is wiped cannot re-enable auto-init, read or keep a token. */
     @Test
     fun selectionResumedAfterLastSignerWipeLeavesAutoInitOffWithoutToken() =
         runBlocking {
@@ -67,26 +59,20 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
                 checkNotNull(
                     delivery.captureNotificationDeliveryModeOwner(delivery.notificationDeliveryModeIntent.capture()),
                 ) { "the signed-in signer must own delivery before the wipe" }
-
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
             assertEquals(false, platform.autoInitWrites.lastOrNull())
             platform.autoInitWrites.clear()
             tokenReads.set(0)
             // Positive control: push storage is ready, so only the ownership fence can stop the token read.
             assertTrue(store.registrationAllowed())
-
             assertFalse(delivery.selectFcmDelivery(selectionOwner))
-
             val writes = platform.autoInitWrites.toList()
             assertTrue("a wiped owner must not turn auto-init on: $writes", true !in writes)
             assertEquals(0, tokenReads.get())
             assertNull(store.lastToken())
         }
 
-    /**
-     * A last-signer wipe that lands while the selection waits on Firebase completes without waiting for it,
-     * ends with auto-init off, and the selection keeps none of the token it then reads.
-     */
+    /** A last-signer wipe during a selection's token read finishes without waiting, auto-init off, token dropped. */
     @Test
     fun wipeDuringSelectionTokenReadLeavesAutoInitOffWithoutToken() =
         runBlocking {
@@ -113,31 +99,22 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
                     delivery.captureNotificationDeliveryModeOwner(delivery.notificationDeliveryModeIntent.capture()),
                 )
             assertTrue(store.registrationAllowed())
-
             assertFalse(delivery.selectFcmDelivery(selectionOwner))
-
             assertTrue("the wipe must complete during the token read", wiped.get())
             assertEquals(false, platform.autoInitWrites.lastOrNull())
             assertNull(store.lastToken())
         }
 
-    /**
-     * A sign-out that commits the native-push disable but then fails keeps the account signed in and off Push,
-     * so auto-init must already be off when it returns incomplete.
-     */
+    /** A sign-out failing after its native-push disable commits leaves auto-init already off. */
     @Test
     fun incompleteSignOutAfterNativeDisableTurnsAutoInitOff() =
         runBlocking {
             signOutOutcome =
-                signOutOutcome.copy(
-                    localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"),
-                )
+                signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"))
             listAccountsFailure = java.io.IOException("readback unavailable")
             val platform = RecordingNativePushFallbackPlatform(context)
             val state = appState(nativePushFallbackPlatform = platform)
-
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())
-
             assertEquals(accountRef, state.activeAccountRef)
             assertFalse(nativePushEnabled)
             assertEquals(false, platform.autoInitWrites.lastOrNull())
@@ -153,9 +130,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             additionalNativePush[otherAccountRef] = true
             val platform = RecordingNativePushFallbackPlatform(context)
             val state = appState(profileReader = { null }, nativePushFallbackPlatform = platform)
-
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
-
             assertEquals(otherAccountRef, state.activeAccountRef)
             val writes = platform.autoInitWrites.toList()
             assertFalse("a remaining Push account must keep auto-init: $writes", false in writes)
@@ -169,10 +144,8 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             val state = appState(nativePushFallbackPlatform = platform)
             lateinit var wipe: Job
             beforeWipeReply = { wipe.cancel() }
-
             wipe = launch { state.signOutAndWipeActiveAccount() }
             wipe.join()
-
             assertTrue("the native wipe must commit before the cancellation", engineWiped)
             assertTrue("the wipe must end cancelled", wipe.isCancelled)
             assertEquals(false, platform.autoInitWrites.lastOrNull())
@@ -187,9 +160,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             additionalNativePush[otherAccountRef] = false
             val platform = RecordingNativePushFallbackPlatform(context)
             val state = appState(profileReader = { null }, nativePushFallbackPlatform = platform)
-
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
-
             assertTrue("a signer must survive the wipe", state.accounts.any { it.label == otherAccountRef })
             assertEquals(false, platform.autoInitWrites.lastOrNull())
         }
@@ -203,9 +174,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             additionalNativePush[otherAccountRef] = true
             val platform = RecordingNativePushFallbackPlatform(context)
             val state = appState(profileReader = { null }, nativePushFallbackPlatform = platform)
-
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
-
             val writes = platform.autoInitWrites.toList()
             assertFalse("a remaining Push account must keep auto-init: $writes", false in writes)
         }
@@ -222,9 +191,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
                 appState(pushTokenStore = store, profileReader = { null }, nativePushFallbackPlatform = platform)
             store.clearPendingNativePushRegistrationSync()
             beforeWipeReply = { listAccountsFailure = java.io.IOException("account list unavailable") }
-
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
-
             assertTrue("the next sync must settle auto-init", store.nativePushRegistrationSyncPending())
             assertTrue("an unread demand never turns auto-init on", true !in platform.autoInitWrites)
         }
@@ -240,9 +207,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
                     externalSignerAccount(signedOut = true),
                     externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "b".repeat(64)),
                 )
-
             state.notificationDelivery.settleFcmAfterSignOut(nextActiveRef = null, remaining = remaining)
-
             assertTrue(platform.autoInitWrites.isEmpty())
         }
 

@@ -269,11 +269,7 @@ class ConversationMentionNavigationTest {
             assertEquals(listOf(Write(false, 190, 0), Write(true, 200, 300)), writer.writes)
         }
 
-    /**
-     * From older history the approach targets the re-resolved mention's older neighbour, whose newest edge is the
-     * mention's reading start whatever the mention's unmeasured height (#3150). It already lands correctly, so
-     * settlement must not write it a second time.
-     */
+    /** From older history the approach lands on the mention's reading start once, without a second settle (#3150). */
     @Test
     fun farMentionTowardNewestReResolvesAfterHeaderChange() =
         runTest {

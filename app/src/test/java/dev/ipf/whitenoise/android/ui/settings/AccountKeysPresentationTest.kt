@@ -25,11 +25,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,15 +47,13 @@ import org.robolectric.annotation.Config
 class AccountKeysPresentationTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
     /**
      * The public key row shows the whole npub, grouped only where it is drawn (#3321): it is read as the contiguous
      * canonical value, never as its display groups, and never as the account hex.
      */
-    @Test
-    fun publicIdentityUsesNpubAndDoesNotRenderAccountIdHex() {
+    @Test fun publicIdentityUsesNpubAndDoesNotRenderAccountIdHex() {
         render()
         composeRule.onNodeWithTag("profile_keys.public_key_value", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText(CANONICAL_NPUB).assertExists()
@@ -63,8 +62,7 @@ class AccountKeysPresentationTest {
     }
 
     /** The private key starts hidden and announces that state; the copy and export rows follow it. */
-    @Test
-    fun privateKeyStartsHiddenWithCopyAndExportRowsBelow() {
+    @Test fun privateKeyStartsHiddenWithCopyAndExportRowsBelow() {
         render()
         composeRule.onNodeWithContentDescription(app.getString(R.string.private_key_hidden)).assertExists()
         composeRule.onNodeWithContentDescription(app.getString(R.string.show_private_key)).assertExists()
@@ -74,8 +72,7 @@ class AccountKeysPresentationTest {
     }
 
     /** Holding the public key value explains it in a sheet. */
-    @Test
-    fun holdingThePublicKeyExplainsIt() {
+    @Test fun holdingThePublicKeyExplainsIt() {
         render()
         composeRule.onNodeWithTag("profile_keys.public_key_value", useUnmergedTree = true).performTouchInput {
             longClick()
@@ -84,8 +81,7 @@ class AccountKeysPresentationTest {
     }
 
     /** Holding the masked private key, or its Explain action, explains it and leaves the key hidden. */
-    @Test
-    fun holdingThePrivateKeyExplainsItWithoutRevealingIt() {
+    @Test fun holdingThePrivateKeyExplainsItWithoutRevealingIt() {
         render()
         val hidden = app.getString(R.string.private_key_hidden)
         val explain =
@@ -104,8 +100,7 @@ class AccountKeysPresentationTest {
         composeRule.onNodeWithContentDescription(hidden).assertExists()
     }
 
-    @Test
-    fun privateKeyPurposeFollowsWarningAndPrecedesExports() {
+    @Test fun privateKeyPurposeFollowsWarningAndPrecedesExports() {
         render()
         val warning =
             composeRule.onNodeWithText(app.getString(R.string.profile_private_key_help)).fetchSemanticsNode()
@@ -117,21 +112,18 @@ class AccountKeysPresentationTest {
     }
 
     /** Adding decorative glyphs keeps the labelled backup actions independently clickable. */
-    @Test
-    fun backupActionLabelsKeepTheirCallbacks() {
+    @Test fun backupActionLabelsKeepTheirCallbacks() {
         var copies = 0
         var exports = 0
         var hides = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                EncryptedBackupResultDialog(
-                    backup = "ncryptsec1syntheticbackup",
-                    copied = true,
-                    onCopy = { copies++ },
-                    onExport = { exports++ },
-                    onHide = { hides++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            EncryptedBackupResultDialog(
+                backup = "ncryptsec1syntheticbackup",
+                copied = true,
+                onCopy = { copies++ },
+                onExport = { exports++ },
+                onHide = { hides++ },
+            )
         }
         composeRule.onNodeWithText(app.getString(R.string.copied)).performClick()
         composeRule.onNodeWithText(app.getString(R.string.export)).performClick()
@@ -143,8 +135,7 @@ class AccountKeysPresentationTest {
     }
 
     /** The destructive wipe action renders after the export group with visible section separation. */
-    @Test
-    fun destructiveActionIsRenderedAfterExportsWithSectionSeparation() {
+    @Test fun destructiveActionIsRenderedAfterExportsWithSectionSeparation() {
         render()
         val exportNode = composeRule.onNodeWithTag("profile_keys.export_raw").assertIsDisplayed().fetchSemanticsNode()
         val wipeNode = composeRule.onNodeWithTag(WIPE_ACTION_TAG).assertIsDisplayed().fetchSemanticsNode()
@@ -158,8 +149,7 @@ class AccountKeysPresentationTest {
     }
 
     /** Tapping the raw export opens the consequence dialog whose confirm is destructive. */
-    @Test
-    fun rawExportAsksBeforeWriting() {
+    @Test fun rawExportAsksBeforeWriting() {
         render()
         composeRule.onNodeWithTag("profile_keys.export_raw").performClick()
         composeRule.onNodeWithText(app.getString(R.string.keep_your_private_key_safe)).assertIsDisplayed()
@@ -168,8 +158,7 @@ class AccountKeysPresentationTest {
     }
 
     /** An Amber-signed account sees the Amber callout instead of the private key and export groups. */
-    @Test
-    fun amberAccountsSeeTheCalloutInsteadOfKeyGroups() {
+    @Test fun amberAccountsSeeTheCalloutInsteadOfKeyGroups() {
         render(localSigning = false)
         composeRule.onNodeWithText(app.getString(R.string.profile_private_key_use_help)).assertDoesNotExist()
         composeRule.onNodeWithTag("profile_keys.amber_info").assertExists()
@@ -201,16 +190,14 @@ class AccountKeysPresentationTest {
         )
     }
 
-    @Test
-    fun identityNamesSigningMethodAndSessionBeforeTheKeyActions() {
+    @Test fun identityNamesSigningMethodAndSessionBeforeTheKeyActions() {
         render()
         composeRule.onNodeWithTag("profile_keys.identity").assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.account_keys_local_signing)).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.account_keys_session_running)).assertIsDisplayed()
     }
 
-    @Test
-    fun regularSignOutCanBeCancelledWithoutStartingTeardown() {
+    @Test fun regularSignOutCanBeCancelledWithoutStartingTeardown() {
         val appState = render(localSigning = false)
         composeRule.onNodeWithTag("profile_keys.sign_out").performClick()
         composeRule.onNodeWithTag("profile_keys.signout_invitation_keys").assertIsDisplayed()
@@ -249,38 +236,29 @@ class AccountKeysPresentationTest {
     }
 
     private fun assertExplanation(body: Int) {
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("explanation.body").assertTextEquals(app.getString(body))
     }
 
-    /** App state with npub. */
     private fun appStateWithNpub(
         npub: String,
         localSigning: Boolean,
     ): WhiteNoiseAppState {
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
+            UiOtherFixtures.appState(
+                app,
+                ACCOUNT_REF,
                 accounts = listOf(activeAccount(localSigning)),
-                activeAccountRef = ACCOUNT_REF,
+                draftStore = DraftStore.forContext(app),
             )
         seedNpub(appState, ACCOUNT_HEX, npub)
         return appState
     }
 
-    /** Active account. */
     private fun activeAccount(localSigning: Boolean) =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
+        UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX).copy(
             localSigning = localSigning,
             externalSigning = !localSigning,
-            signedOut = false,
-            running = true,
-            unlinked = false,
         )
 
     private fun seedNpub(

@@ -46,8 +46,6 @@ import dev.ipf.marmotkit.Nip46StateFfi
 import dev.ipf.marmotkit.Nip46StatusFfi
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.NotificationSettingsFfi
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
-import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
@@ -61,7 +59,6 @@ import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.marmotkit.PushRegistrationFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
-import dev.ipf.marmotkit.PushRegistrationShareStatusFfi
 import dev.ipf.marmotkit.PushRegistrationSyncResultFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
@@ -75,6 +72,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationPostPacer
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.CancellationException
@@ -86,6 +84,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -136,8 +135,7 @@ internal class NotificationBootstrapTestFixture(
     private val onSignInAccount: ((String) -> Unit)? = null,
     initialNotificationSettings: NotificationSettingsFfi? = null,
     private val onNip46Resume: ((String) -> Boolean)? = null,
-    // Optional behavior hooks so worker/reconciliation tests can steer the FFI
-    // boundary per call; every default preserves the fixture's original shape.
+    // Per-call FFI hooks for worker and reconciliation tests; defaults keep the original shape.
     private val onOnboardingSnapshot: (() -> OnboardingSnapshotFfi?)? = null,
     private val onAuditLogSettings: (() -> Unit)? = null,
     private val onPrivacyRuntimeConfig: (() -> Unit)? = null,
@@ -194,7 +192,12 @@ internal class NotificationBootstrapTestFixture(
     pushWakeStorageDispatcher: CoroutineDispatcher = Dispatchers.IO,
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
-) {
+) : AutoCloseable {
+    init {
+        // Lets writes through the process-wide pacer at once until close; pacing is not under test.
+        runBlocking { NotificationPostPacer.shared.setUnpacedForTests(true) }
+    }
+
     private val appContext = context.applicationContext
     private val updates = Channel<NotificationUpdateFfi>(Channel.UNLIMITED)
     private val subscriptionGate =
@@ -299,17 +302,13 @@ internal class NotificationBootstrapTestFixture(
         private set
 
     val update =
-        NotificationUpdateFfi(
+        stateBNotificationUpdate().copy(
             notificationKey = "startup:account-a:$messageIdHex",
             conversationKey = "conversation:account-a:$groupIdHex",
-            trigger = NotificationTriggerFfi.NEW_MESSAGE,
-            trafficClass = NotificationTrafficClassFfi.STANDARD,
-            accountRef = "account-a",
             accountIdHex = "account-a",
             groupIdHex = groupIdHex,
             groupName = "General".takeUnless { isDm },
             isDm = isDm,
-            isMention = false,
             messageIdHex = messageIdHex,
             sender =
                 NotificationUserFfi(
@@ -324,11 +323,7 @@ internal class NotificationBootstrapTestFixture(
                     pictureUrl = null,
                 ),
             previewText = previewText,
-            reactionEmoji = null,
-            reactedToPreview = null,
             timestampMs = 1_982L,
-            isFromSelf = false,
-            sticker = null,
         )
 
     /** Identifies only this fixture's platform card, including scenarios that isolate their conversation. */
@@ -340,10 +335,7 @@ internal class NotificationBootstrapTestFixture(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
         ) { proxy, method, arguments ->
-            // Kotlin value-class parameters mangle JVM method names (for example,
-            // `messages-HqaIMu8` and `downloadProfileImage-z13BHRw`). Tests route
-            // on the source-level Marmot method so these real bridge calls reach
-            // their intended fakes.
+            // Value-class parameters mangle JVM names, so route on the source-level Marmot method name.
             when (method.name.substringBefore('-')) {
                 "onboardingRecoveryRequired" -> false
                 "onboardingSnapshot" -> onOnboardingSnapshot?.invoke()
@@ -517,8 +509,7 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "groupMembers" -> {
                     val accountRef = arguments?.get(0) as String
-                    // A loaded roster missing the querying account suppresses that
-                    // row's unread count, so answer with the account itself.
+                    // A roster missing the querying account suppresses its unread count, so answer with the account.
                     accounts
                         .filter { it.label == accountRef || it.label in groupMemberAccountRefs }
                         .map { member ->
@@ -613,8 +604,7 @@ internal class NotificationBootstrapTestFixture(
                     onTimelineQuery?.invoke(arguments[0] as String, query)
                         ?: onTimelineMessages?.invoke(arguments[0] as String, query.groupIdHex.orEmpty())
                         ?: timelinePage
-                        // An exhausted, empty page: recovery probes conclude
-                        // NotCommitted deterministically instead of erroring.
+                        // An exhausted empty page, so recovery probes conclude NotCommitted.
                         ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
                 }
                 "messages" -> {
@@ -705,7 +695,7 @@ internal class NotificationBootstrapTestFixture(
     val appState =
         WhiteNoiseAppState(
             context = appContext,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = accountIdHexResolver,
             accounts = emptyList(),
             activeAccountRef = initialActiveAccountRef,
@@ -768,19 +758,9 @@ internal class NotificationBootstrapTestFixture(
     }
 
     /** Builds the successful empty sharing result used by uncustomized registration clears. */
-    private fun completePushRegistrationClear() =
-        PushRegistrationShareOutcomeFfi(
-            status = PushRegistrationShareStatusFfi.COMPLETE,
-            attemptedGroups = 0u,
-            succeededGroups = 0u,
-            failedGroups = 0u,
-            pendingGroups = 0u,
-        )
+    private fun completePushRegistrationClear() = stateBShareOutcome()
 
-    /** UniFFI's no-pointer constructor registers Android's cleaner, which the
-     * Robolectric JVM module boundary cannot access. These inert subclasses
-     * override every exercised method, so bypassing that native-only setup is
-     * the faithful local-projection fake and never allocates a native handle. */
+    /** Bypasses UniFFI's cleaner registration, which Robolectric cannot access; subclasses never allocate a handle. */
     @Suppress("UNCHECKED_CAST")
     private fun <T : Any> allocateWithoutConstructor(type: Class<T>): T {
         val unsafeClass = Class.forName("sun.misc.Unsafe")
@@ -800,7 +780,6 @@ internal class NotificationBootstrapTestFixture(
         /** Every page of this fixture reads the same generation. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
-        /** The fixture version owns no native handle. */
         override fun close() = Unit
     }
 
@@ -815,7 +794,6 @@ internal class NotificationBootstrapTestFixture(
     private class FixtureHistoryCursor : AttachmentHistoryCursor(NoPointer) {
         var offset = 0
 
-        /** The fixture cursor owns no native handle. */
         override fun close() = Unit
     }
 
@@ -824,7 +802,6 @@ internal class NotificationBootstrapTestFixture(
         lateinit var view: ChatListViewFfi
         lateinit var rows: List<ChatListRowFfi>
 
-        /** Returns the fixture's complete initial window replacement. */
         override fun snapshot(): ChatListWindowSnapshotFfi {
             onSnapshot()
             return ChatListWindowSnapshotFfi(
@@ -893,7 +870,6 @@ internal class NotificationBootstrapTestFixture(
         lateinit var events: Channel<MarmotEventFfi>
         lateinit var onDestroy: () -> Unit
 
-        /** Waits for the next emitted runtime event. */
         override suspend fun next(): MarmotEventFfi? {
             val result = events.receiveCatching()
             result.exceptionOrNull()?.let { throw it }
@@ -903,7 +879,6 @@ internal class NotificationBootstrapTestFixture(
         /** Records explicit disposal without holding a native handle. */
         override fun destroy() = onDestroy()
 
-        /** Holds no native handle. */
         override fun close() = Unit
     }
 
@@ -927,7 +902,6 @@ internal class NotificationBootstrapTestFixture(
         subscriptionGate.complete(Unit)
     }
 
-    /** Releases a synchronously blocked Marmot runtime start. */
     fun allowRuntimeStart() {
         runtimeStartGate.countDown()
     }
@@ -1018,23 +992,12 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    /**
-     * How long a fixture wait may take before it is called a failure.
-     *
-     * These waits spin Robolectric's looper until a condition holds, so this is a deadline for
-     * giving up and not a claim about how long posting a notification should take. Five seconds of
-     * wall clock was enough on a developer machine and not on a loaded CI runner, where the same
-     * waits timed out on master with nothing wrong with the code under test.
-     */
+    /** Fixture-wait deadline for giving up, sized for a loaded CI runner, not a latency claim. */
     private companion object {
         const val FIXTURE_AWAIT_TIMEOUT_MS = 60_000L
     }
 
-    /**
-     * Waits for the stable card, advancing Robolectric's clock only after the
-     * scenario allows it. Body fixtures freeze the content budget, then release
-     * delayed platform work once content completes. This is not latency evidence.
-     */
+    /** Waits for the stable card, advancing the clock only when the scenario allows; not latency evidence. */
     suspend fun awaitNotificationPosted(advanceMainClock: () -> Boolean = { true }) {
         val manager = appContext.getSystemService(NotificationManager::class.java)
         withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
@@ -1118,34 +1081,32 @@ internal class NotificationBootstrapTestFixture(
         npubCalls.set(0)
     }
 
-    /** Releases the optional post-subscription dispatch gate. */
     fun releaseNotificationDispatch() {
         notificationDispatchGate?.release()
     }
 
     /** Releases all gates and closes the update stream without touching app data. */
-    fun close() {
-        runtimeStartGate.countDown()
-        notificationDispatchGate?.release()
-        synchronousSubscriptionGate.countDown()
-        subscriptionGate.complete(Unit)
-        val closed = CancellationException("test complete")
-        updates.close(closed)
-        synchronized(runtimeEventLock) {
-            runtimeEventSourceClosed = true
-            val subscribers = runtimeEventSubscribers.toList()
-            runtimeEventSubscribers.clear()
-            subscribers.forEach { it.cancel(closed) }
+    override fun close() {
+        try {
+            runtimeStartGate.countDown()
+            notificationDispatchGate?.release()
+            synchronousSubscriptionGate.countDown()
+            subscriptionGate.complete(Unit)
+            val closed = CancellationException("test complete")
+            updates.close(closed)
+            synchronized(runtimeEventLock) {
+                runtimeEventSourceClosed = true
+                val subscribers = runtimeEventSubscribers.toList()
+                runtimeEventSubscribers.clear()
+                subscribers.forEach { it.cancel(closed) }
+            }
+        } finally {
+            // Pacing is process-wide, so it is restored even when releasing a gate fails.
+            runBlocking { NotificationPostPacer.shared.setUnpacedForTests(false) }
         }
     }
 
-    /**
-     * WhiteNoiseAppState owns bootstrap on Dispatchers.Main so it survives a
-     * caller timeout. Robolectric's paused main looper does not advance while a
-     * runBlocking test awaits that process-owned job, so pump it explicitly
-     * while the real production call runs from a background caller.
-     * Use the same boundary when joining Main-owned service acknowledgement jobs.
-     */
+    /** Pumps the paused main looper while a background caller runs the Main-owned production call. */
     suspend fun <T> runWithMainLooperPumping(block: suspend () -> T): T =
         coroutineScope {
             val call = async(Dispatchers.Default + MainLooperPumpingContext) { block() }
@@ -1217,20 +1178,7 @@ internal class NotificationBootstrapTestFixture(
             } else {
                 MarkdownInlineFfi.Text(source)
             }
-        return MarkdownDocumentFfi(
-            truncated = false,
-            blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(inline))),
-            blankLinesBefore = ByteArray(0),
-        )
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
+        return stateBMarkdown().copy(blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(inline))))
     }
 
     /** Holds the first post-start dispatch until release, then permanently passes every dispatch through. */
@@ -1299,10 +1247,7 @@ private fun presentedChatListSnapshot(rows: List<ChatListRowFfi>) =
                         ConversationPresentationFfi(
                             title = PresentationTextFfi.Literal(row.title.ifBlank { "Chat" }),
                             avatar =
-                                SelectedAvatarFfi.Placeholder(
-                                    row.groupIdHex,
-                                    PresentationSourceFfi.GROUP_FALLBACK,
-                                ),
+                                SelectedAvatarFfi.Placeholder(row.groupIdHex, PresentationSourceFfi.GROUP_FALLBACK),
                             titleSource = PresentationSourceFfi.GROUP_FALLBACK,
                             avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
                             peerId = null,

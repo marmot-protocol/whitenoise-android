@@ -7,15 +7,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -45,8 +42,7 @@ class DurableAvatarRefreshRetentionTest {
     @After fun clearLoader() = AvatarImageLoader.clear()
 
     /** Recomposition after a trim keeps the current surface's pixels and still rejects another account. */
-    @Test
-    fun memoryTrimPreservesDisplayedPixelsWithoutWeakeningAccountIsolation() {
+    @Test fun memoryTrimPreservesDisplayedPixelsWithoutWeakeningAccountIsolation() {
         val initial = asset(revision = 1uL)
         val shown = mount(initial)
         rule.runOnIdle {
@@ -62,85 +58,64 @@ class DurableAvatarRefreshRetentionTest {
     }
 
     /** A same-reference revision whose pixels are not ready yet keeps the previous pixels instead of blanking. */
-    @Test
-    fun sameTargetRevisionKeepsKnownPixelsWhileItsReadIsPending() {
+    @Test fun sameTargetRevisionKeepsKnownPixelsWhileItsReadIsPending() {
         val shown = mount(asset(revision = 1uL))
         assertSame(first, shown.image)
-
         shown.asset = asset(revision = 2uL)
         rule.waitForIdle()
-
         assertSame(first, shown.image)
     }
 
     /** A new reference is a different stored picture, so it never shows the previous reference's pixels. */
-    @Test
-    fun newReferenceDoesNotInheritPixels() {
+    @Test fun newReferenceDoesNotInheritPixels() {
         val shown = mount(asset(revision = 1uL))
-
         shown.asset = asset(revision = 2uL, reference = "ref-2")
         rule.waitForIdle()
-
         assertNull(shown.image)
     }
 
     /** Once the refreshed revision's pixels are available they replace the previous ones in place. */
-    @Test
-    fun readyReplacementSwapsInPlace() {
+    @Test fun readyReplacementSwapsInPlace() {
         val shown = mount(asset(revision = 1uL))
         val refreshed = asset(revision = 2uL)
         AvatarImageLoader.putCached(requireNotNull(refreshed.cacheKey(ACCOUNT_REF)), second)
-
         shown.asset = refreshed
         rule.waitForIdle()
-
         assertSame(second, shown.image)
     }
 
     /** A different target is a different picture and never shows the previous one. */
-    @Test
-    fun anotherTargetDoesNotInheritPixels() {
+    @Test fun anotherTargetDoesNotInheritPixels() {
         val shown = mount(asset(revision = 1uL))
-
         shown.asset = asset(revision = 2uL, target = "target-2")
         rule.waitForIdle()
-
         assertNull(shown.image)
     }
 
     /** Invalidated bytes blank the avatar, and a later uncached revision cannot revive the old pixels. */
-    @Test
-    fun invalidationClearsKnownPixels() {
+    @Test fun invalidationClearsKnownPixels() {
         val shown = mount(asset(revision = 1uL))
-
         shown.asset = asset(revision = 2uL, availability = AvatarAvailabilityFfi.INVALIDATED)
         rule.waitForIdle()
         assertNull(shown.image)
-
         shown.asset = asset(revision = 3uL)
         rule.waitForIdle()
         assertNull(shown.image)
     }
 
     /** An explicitly removed picture blanks the avatar. */
-    @Test
-    fun removalClearsKnownPixels() {
+    @Test fun removalClearsKnownPixels() {
         val shown = mount(asset(revision = 1uL))
-
         shown.asset = null
         rule.waitForIdle()
-
         assertNull(shown.image)
     }
 
     /** Another account never inherits this account's pixels, even for the same target. */
-    @Test
-    fun anotherAccountDoesNotInheritPixels() {
+    @Test fun anotherAccountDoesNotInheritPixels() {
         val shown = mount(asset(revision = 1uL))
-
         shown.accountRef = OTHER_ACCOUNT_REF
         rule.waitForIdle()
-
         assertNull(shown.image)
     }
 
@@ -180,36 +155,12 @@ class DurableAvatarRefreshRetentionTest {
 
     /** An app state with one running account and no native runtime. */
     private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
         )
-
-    /** Draft storage that holds nothing. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Returns no saved drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards the draft. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "personal"

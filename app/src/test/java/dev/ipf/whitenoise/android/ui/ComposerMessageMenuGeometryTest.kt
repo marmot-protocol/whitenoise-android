@@ -30,8 +30,7 @@ class ComposerMessageMenuGeometryTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun emptyComposerRetainsEditingHeightAcrossMenuFocusLossAndRestoration() {
+    @Test fun emptyComposerRetainsEditingHeightAcrossMenuFocusLossAndRestoration() {
         val focus = FocusRequester()
         lateinit var focusManager: FocusManager
         var preserve by mutableStateOf(false)

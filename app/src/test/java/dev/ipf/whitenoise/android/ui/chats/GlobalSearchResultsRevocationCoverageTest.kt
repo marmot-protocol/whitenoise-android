@@ -31,19 +31,16 @@ import org.junit.Test
  */
 class GlobalSearchResultsRevocationCoverageTest {
     /** The oldest of 300 loaded rows expires: it drops on the next trigger without any reread reaching it. */
-    @Test
-    fun anExpiredRowBelowTheRefreshCapDropsAtOnceAndStaysGone() =
+    @Test fun anExpiredRowBelowTheRefreshCapDropsAtOnceAndStaysGone() =
         runTest {
             var now = NOW_MILLIS
             val store = StoreReader(rows(expiring = "m0000", expiresAt = NOW_MILLIS / 1_000 + 60))
             val controller = controller(store, nowMillis = { now })
             loadAll(controller)
             assertTrue("g:m0000" in keys(controller))
-
             now += 60_000
             val readsBefore = store.queries.size
             controller.revoke()
-
             assertFalse("expired below the cap", "g:m0000" in keys(controller))
             assertEquals("no reread was needed", readsBefore, store.queries.size)
             repeat(3) {
@@ -55,20 +52,17 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** A Remove reported for a loaded row withdraws it at once; a reread that still returns it cannot restore it. */
-    @Test
-    fun aRemovedRowLeavesAtOnceAndARereadCannotRestoreIt() =
+    @Test fun aRemovedRowLeavesAtOnceAndARereadCannotRestoreIt() =
         runTest {
             val store = StoreReader(rows())
             val controller = controller(store)
             loadAll(controller)
             val removal =
                 update("g", TimelineMessageChangeFfi.Remove("m0000", TimelineRemoveReasonFfi.entries.first()))
-
             val removed = globalSearchKeyChanges(removal).removed
             assertEquals(setOf("g:m0000"), removed)
             controller.revoke(removed)
             assertFalse("withdrawn before any reread", "g:m0000" in keys(controller))
-
             // The store has not caught up yet: rereads still return the row.
             repeat(3) {
                 controller.refresh()
@@ -83,8 +77,7 @@ class GlobalSearchResultsRevocationCoverageTest {
      * lists, and rereads of a store that has not caught up cannot restore it. The session's main-thread revoke has not
      * run yet when the page lands, so the read itself must withdraw the reported key before it publishes.
      */
-    @Test
-    fun aRemovalDuringAReadInFlightKeepsTheHeldRowOut() =
+    @Test fun aRemovalDuringAReadInFlightKeepsTheHeldRowOut() =
         runTest {
             val store = StoreReader(rows())
             val (reader, gate) = holdingFirstRead(store)
@@ -95,13 +88,11 @@ class GlobalSearchResultsRevocationCoverageTest {
             val removal =
                 update("g", TimelineMessageChangeFfi.Remove("m0299", TimelineRemoveReasonFfi.entries.first()))
             assertFalse("withdrawn directly, with no reread", controller.deliver(removal, drain = false))
-
             gate.complete(Unit)
             advanceUntilIdle()
             assertTrue("the held page landed", controller.state.results.isNotEmpty())
             // The page is applied and withdrawn in one main-thread step, so no state in between is ever published.
             assertFalse("the held row never lists", "g:m0299" in keys(controller))
-
             repeat(3) {
                 controller.refresh()
                 advanceUntilIdle()
@@ -114,8 +105,7 @@ class GlobalSearchResultsRevocationCoverageTest {
      * scoped to its group; the last change to a message in one update decides, and an invalidated upsert that is
      * not deleted leaves the key in neither set.
      */
-    @Test
-    fun keyChangesCoverEveryRemoveDeletionAndLiveUpsertAndNothingElse() {
+    @Test fun keyChangesCoverEveryRemoveDeletionAndLiveUpsertAndNothingElse() {
         val edited = TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED
         val removal =
             update(
@@ -156,8 +146,7 @@ class GlobalSearchResultsRevocationCoverageTest {
      * message live again. The row that left on the deletion lists again after the recheck that change asks for, even
      * the oldest of a long scrolled list.
      */
-    @Test
-    fun aDeletionMdkUndoesListsTheRowAgain() =
+    @Test fun aDeletionMdkUndoesListsTheRowAgain() =
         runTest {
             val store = StoreReader(rows())
             val controller = controller(store)
@@ -166,7 +155,6 @@ class GlobalSearchResultsRevocationCoverageTest {
             val deleted = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, store.row("m0000"))
             controller.deliver(update("g", deleted))
             assertFalse("withdrawn on the deletion", "g:m0000" in keys(controller))
-
             store.replace("m0000") { it.copy(deleted = false) }
             val live =
                 TimelineMessageChangeFfi.Upsert(
@@ -186,8 +174,7 @@ class GlobalSearchResultsRevocationCoverageTest {
      * A removal still queued when a new query starts carries over to it: the new query's first read, from a store that
      * has not caught up, cannot list the row.
      */
-    @Test
-    fun aRemovalQueuedBeforeANewQueryStaysOutOfIt() =
+    @Test fun aRemovalQueuedBeforeANewQueryStaysOutOfIt() =
         runTest {
             val store = StoreReader(rows())
             val controller = controller(store)
@@ -195,7 +182,6 @@ class GlobalSearchResultsRevocationCoverageTest {
             val removal =
                 update("g", TimelineMessageChangeFfi.Remove("m0299", TimelineRemoveReasonFfi.entries.first()))
             controller.deliver(removal, drain = false)
-
             controller.search(GlobalSearchResultsQuery(needle = "hell"))
             advanceUntilIdle()
             assertTrue("the new query read its first page", controller.state.results.isNotEmpty())
@@ -207,8 +193,7 @@ class GlobalSearchResultsRevocationCoverageTest {
      * A queued removal survives any number of query changes before the store catches up: each new query starts with
      * the key withdrawn, so its first read still cannot list the row.
      */
-    @Test
-    fun aQueuedRemovalStaysOutAcrossSeveralQueryChanges() =
+    @Test fun aQueuedRemovalStaysOutAcrossSeveralQueryChanges() =
         runTest {
             val store = StoreReader(rows())
             val controller = controller(store)
@@ -216,7 +201,6 @@ class GlobalSearchResultsRevocationCoverageTest {
             val removal =
                 update("g", TimelineMessageChangeFfi.Remove("m0299", TimelineRemoveReasonFfi.entries.first()))
             controller.deliver(removal, drain = false)
-
             controller.search(GlobalSearchResultsQuery(needle = "hell"))
             advanceUntilIdle()
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
@@ -227,8 +211,7 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** Changes queued before the main thread drains them apply in arrival order, so the last one decides. */
-    @Test
-    fun queuedChangesApplyInArrivalOrder() =
+    @Test fun queuedChangesApplyInArrivalOrder() =
         runTest {
             val store = StoreReader(rows())
             val controller = controller(store)
@@ -250,18 +233,12 @@ class GlobalSearchResultsRevocationCoverageTest {
             controller.deliver(upsert("m0299", deleted = false), drain = false)
             controller.deliver(upsert("m0298", deleted = true), drain = false)
             controller.revoke()
-
             assertFalse("the last change deleted it", "g:m0298" in controller.state.results.map { it.key })
             assertEquals(setOf("g:m0298"), controller.state.withdrawn)
         }
 
-    /**
-     * A delete for everyone arrives as an upsert MDK marks deleted. Through the session's hand-off it withdraws a
-     * loaded row far below the refresh cap at once, with no reread, and a store that has not caught up cannot
-     * restore it.
-     */
-    @Test
-    fun aDeletedUpsertThroughTheSessionHandOffLeavesAtOnce() =
+    /** A delete for everyone arrives as an upsert MDK marks deleted. */
+    @Test fun aDeletedUpsertThroughTheSessionHandOffLeavesAtOnce() =
         runTest {
             val store = StoreReader(rows())
             val controller = controller(store)
@@ -269,7 +246,6 @@ class GlobalSearchResultsRevocationCoverageTest {
             val readsBefore = store.queries.size
             val deleted = record("g", "m0000", at = 1uL, deleted = true)
             val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, deleted)
-
             assertFalse("no reread is asked for", controller.deliver(update("g", change)))
             assertFalse("withdrawn before any reread", "g:m0000" in keys(controller))
             assertEquals(readsBefore, store.queries.size)
@@ -281,8 +257,7 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** The session's deadline wait drops the expired row the moment it expires, without starting a reread. */
-    @Test
-    fun theDeadlineWaitDropsTheExpiredRowWithoutAReread() =
+    @Test fun theDeadlineWaitDropsTheExpiredRowWithoutAReread() =
         runTest {
             var start: Long? = null
             val store = StoreReader(rows(expiring = "m0000", expiresAt = NOW_MILLIS / 1_000 + 60))
@@ -292,14 +267,12 @@ class GlobalSearchResultsRevocationCoverageTest {
             start = testScheduler.currentTime
             val readsBefore = store.queries.size
             val launchesBefore = controller.state.launches
-
             val waiting = launch { controller.revokeAtDeadline(controller.state.nextExpiry) }
             advanceTimeBy(59_999)
             runCurrent()
             assertTrue("still listed before its deadline", "g:m0000" in keys(controller))
             advanceTimeBy(2)
             runCurrent()
-
             assertFalse("dropped at its deadline", "g:m0000" in keys(controller))
             assertTrue(waiting.isCompleted)
             assertEquals("no reread", readsBefore, store.queries.size)
@@ -307,8 +280,7 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** While a failed page shows, a change still rereads the newest rows instead of waiting behind the chain. */
-    @Test
-    fun aChangeWhileAPageFailureShowsRereadsTheHead() =
+    @Test fun aChangeWhileAPageFailureShowsRereadsTheHead() =
         runTest {
             var failNext = false
             val store =
@@ -335,7 +307,6 @@ class GlobalSearchResultsRevocationCoverageTest {
             controller.refresh()
             advanceUntilIdle()
             assertTrue("the capped chain waits for Retry", controller.state.validateFrom != null)
-
             store.add(record("g", "newest", at = 10_000uL))
             controller.refresh()
             advanceUntilIdle()
@@ -344,8 +315,7 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** A deletion and a local hide far below the cap are reached by chained bounded passes and dropped. */
-    @Test
-    fun deletedAndHiddenRowsBelowTheCapAreReachedByChainedBoundedPasses() =
+    @Test fun deletedAndHiddenRowsBelowTheCapAreReachedByChainedBoundedPasses() =
         runTest {
             val hidden = mutableSetOf<String>()
             val store = StoreReader(rows())
@@ -356,10 +326,8 @@ class GlobalSearchResultsRevocationCoverageTest {
             hidden += "m0001"
             val readsBefore = store.queries.size
             val launchesBefore = controller.state.launches
-
             controller.refresh()
             advanceUntilIdle()
-
             val passes = (controller.state.launches - launchesBefore).toInt()
             val reads = store.queries.size - readsBefore
             assertTrue("$passes passes chain", passes > 1)
@@ -369,8 +337,7 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** A failed pass stops the chain without looping; the next trigger finishes it and the row stays gone. */
-    @Test
-    fun aFailedPassResumesOnTheNextTriggerAndNeverRestoresRows() =
+    @Test fun aFailedPassResumesOnTheNextTriggerAndNeverRestoresRows() =
         runTest {
             val store = StoreReader(rows())
             val failing = FailingReader(store)
@@ -379,13 +346,11 @@ class GlobalSearchResultsRevocationCoverageTest {
             store.replace("m0000") { it.copy(deleted = true) }
             // The first pass covers the newest rows; a later pass reading the oldest ones fails.
             failing.failBelow = 100uL
-
             controller.refresh()
             advanceUntilIdle()
             assertTrue("the failure stops the chain", controller.state.validateFrom != null)
             assertTrue("g:m0000" in keys(controller))
             assertEquals("one failed read, no retry loop", 1, failing.failures)
-
             failing.failBelow = null
             controller.refresh()
             advanceUntilIdle()
@@ -395,15 +360,13 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** A capped pass that keeps failing is tried once per trigger: the owed head reread does not retry it at once. */
-    @Test
-    fun aPersistentlyFailingPassIsTriedOncePerTrigger() =
+    @Test fun aPersistentlyFailingPassIsTriedOncePerTrigger() =
         runTest {
             val store = StoreReader(rows())
             val failing = FailingReader(store)
             val controller = controller(failing)
             loadAll(controller)
             failing.failBelow = 100uL
-
             controller.refresh()
             advanceUntilIdle()
             assertEquals(1, failing.failures)
@@ -411,7 +374,6 @@ class GlobalSearchResultsRevocationCoverageTest {
             advanceUntilIdle()
             assertEquals("the second trigger tries the continuation once", 2, failing.failures)
             assertTrue("the chain still waits", controller.state.validateFrom != null)
-
             failing.failBelow = null
             controller.refresh()
             advanceUntilIdle()
@@ -420,8 +382,7 @@ class GlobalSearchResultsRevocationCoverageTest {
         }
 
     /** A removal outside the query's scope is still withdrawn, so a later query covering it never lists it. */
-    @Test
-    fun aRemovalOutsideTheScopeIsRetainedForLaterQueries() =
+    @Test fun aRemovalOutsideTheScopeIsRetainedForLaterQueries() =
         runTest {
             // The store has not caught up: the removed row in the other chat still matches.
             val controller = controller(StoreReader(rows() + record("other", "x", at = 1000uL)))
@@ -430,13 +391,10 @@ class GlobalSearchResultsRevocationCoverageTest {
             val elsewhere =
                 update("other", TimelineMessageChangeFfi.Remove("x", TimelineRemoveReasonFfi.entries.first()))
             val inside = update("g", TimelineMessageChangeFfi.Remove("m0299", TimelineRemoveReasonFfi.entries.first()))
-
             controller.deliver(elsewhere)
             controller.deliver(inside)
-
             assertEquals(setOf("other:x", "g:m0299"), controller.state.withdrawn)
             assertFalse("g:m0299" in keys(controller))
-
             controller.search(GlobalSearchResultsQuery(needle = "hello"))
             advanceUntilIdle()
             assertTrue("the wider query read its first page", controller.state.results.isNotEmpty())

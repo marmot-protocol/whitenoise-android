@@ -14,10 +14,7 @@ class ChatPreviewRetentionTest {
     @Test
     fun onlySelectedMessagesProvideRetention() {
         val item = ChatRowPortFixtures.item()
-        val attachmentDraft =
-            SelectedChatPreviewFfi.Draft(
-                ChatListDraftPreviewFfi("", false, 1uL, null),
-            )
+        val attachmentDraft = SelectedChatPreviewFfi.Draft(ChatListDraftPreviewFfi("", false, 1uL, null))
         for (selection in listOf(attachmentDraft, SelectedChatPreviewFfi.Invitation, SelectedChatPreviewFfi.Empty)) {
             assertNull(item.copy(selectedPreview = selection).messagePreviewForRetention())
         }

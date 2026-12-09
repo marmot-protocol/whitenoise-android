@@ -228,10 +228,6 @@ class ImageViewerViewportStateTest {
         }
     }
 
-    /**
-     * Separates batched pinch gestures with idle boundaries to detect stale gesture state replacing the owner
-     * transform.
-     */
     @Test
     fun repeatedBatchedPinchesRetainTheOwnerTransformAcrossIdleBoundaries() {
         var scale by mutableFloatStateOf(1f)

@@ -17,8 +17,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.conversation.removeStagedDocumentAt
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,31 +79,29 @@ class MediaPreviewExclusionCoverageTest {
                 ByteArrayInputStream(decodableImageBytes())
             }
         }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                var slots by remember { mutableStateOf(media) }
-                var docs by remember { mutableStateOf(documents) }
-                MediaPreviewContent(
-                    mediaSlots = slots,
-                    documentUris = docs.map { it.uri },
-                    chatTitle = "Test chat",
-                    onClose = { draft.closed++ },
-                    onSend = { _, onResult -> onResult(true) },
-                    onRemoveMediaAt = { index ->
-                        slots = slots.filterIndexed { itemIndex, _ -> itemIndex != index }
-                        draft.media = slots
-                    },
-                    onRemoveDocumentAt = { index ->
-                        // The release rule runs on the URIs; the tags only let assertions tell repeated picks apart.
-                        removeStagedDocumentAt(docs.map { it.uri }, index, draft.released::add)
-                        docs = docs.filterIndexed { itemIndex, _ -> itemIndex != index }
-                        draft.documents = docs
-                    },
-                    onAddPhotos = {},
-                    onAddDocuments = {},
-                    previewOnly = true,
-                )
-            }
+        composeRule.setThemed(darkTheme = true) {
+            var slots by remember { mutableStateOf(media) }
+            var docs by remember { mutableStateOf(documents) }
+            MediaPreviewContent(
+                mediaSlots = slots,
+                documentUris = docs.map { it.uri },
+                chatTitle = "Test chat",
+                onClose = { draft.closed++ },
+                onSend = { _, onResult -> onResult(true) },
+                onRemoveMediaAt = { index ->
+                    slots = slots.filterIndexed { itemIndex, _ -> itemIndex != index }
+                    draft.media = slots
+                },
+                onRemoveDocumentAt = { index ->
+                    // The release rule runs on the URIs; the tags only let assertions tell repeated picks apart.
+                    removeStagedDocumentAt(docs.map { it.uri }, index, draft.released::add)
+                    docs = docs.filterIndexed { itemIndex, _ -> itemIndex != index }
+                    draft.documents = docs
+                },
+                onAddPhotos = {},
+                onAddDocuments = {},
+                previewOnly = true,
+            )
         }
         return draft
     }
@@ -144,51 +142,40 @@ class MediaPreviewExclusionCoverageTest {
         assertEquals("Done closes the preview exactly once", 1, draft.closed)
     }
 
-    /** Unchecking the first of two copies keeps the second copy and the bytes both copies share. */
     @Test
     fun excludingTheFirstOfTwoDuplicateDocumentsKeepsTheSecond() {
         val draft = renderDraft(emptyList(), listOf(document("A1"), document("A2")))
-
         exclude(1)
         applyExclusions(draft)
-
         assertEquals(listOf("A2"), draft.documents.map { it.tag })
         assertEquals("the kept copy keeps the shared prepared bytes", emptyList<Uri>(), draft.released)
     }
 
-    /** Unchecking the middle of three copies keeps both neighbours and the bytes they share. */
     @Test
     fun excludingTheMiddleOfThreeDuplicateDocumentsKeepsBothNeighbours() {
         val draft = renderDraft(emptyList(), listOf(document("A1"), document("A2"), document("A3")))
-
         exclude(2)
         applyExclusions(draft)
-
         assertEquals(listOf("A1", "A3"), draft.documents.map { it.tag })
         assertEquals("the kept copies keep the shared prepared bytes", emptyList<Uri>(), draft.released)
     }
 
-    /** Unchecking every copy of one document releases its shared bytes exactly once, after the last copy. */
     @Test
     fun excludingEveryCopyOfADocumentReleasesItOnce() {
         val draft = renderDraft(emptyList(), listOf(document("A1"), document("A2"), document("B1")))
-
         exclude(1)
         exclude(2)
         applyExclusions(draft)
-
         assertEquals(listOf("B1"), draft.documents.map { it.tag })
         assertEquals(listOf(documentA), draft.released)
     }
 
-    /** Both production shelves remove a staged document through the shared release rule, never by index alone. */
     @Test
     fun everyStagedDocumentRemovalUsesTheSharedReleaseRule() {
         // Compared without whitespace, so rewrapping either call does not trip the gate.
         val preview = compact(source("ui/conversation/ConversationMediaDraft.kt"))
         val composer = compact(source("ui/conversation/ConversationBottomBarSlot.kt"))
         val screen = compact(source("ui/conversation/ConversationScreen.kt"))
-
         assertTrue(
             "the preview removes documents through the shared rule",
             "removeStagedDocumentAt(documentUris,index,state::releasePreparedDocument" in preview,
@@ -206,7 +193,6 @@ class MediaPreviewExclusionCoverageTest {
         }
     }
 
-    /** Mixed media and repeated documents lose only the entries unchecked when Done was pressed. */
     @Test
     fun mixedMediaAndDuplicateDocumentsLoseOnlyTheUncheckedEntries() {
         val photo = Uri.parse("content://test/photo")
@@ -225,7 +211,6 @@ class MediaPreviewExclusionCoverageTest {
         exclude(4)
         exclude(6)
         applyExclusions(draft)
-
         assertEquals(listOf("slot-0", "slot-2"), draft.media.map { it.id })
         assertEquals(listOf("B1", "A3"), draft.documents.map { it.tag })
     }
@@ -237,7 +222,6 @@ class MediaPreviewExclusionCoverageTest {
         return stream.toByteArray()
     }
 
-    /** Reads a main-source file under the app package, failing when it is missing. */
     private fun source(relative: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$relative")
 
     /** [text] with every whitespace run removed, so source checks ignore wrapping and indentation. */

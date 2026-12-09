@@ -38,8 +38,7 @@ class ProfileReferenceComposeTest {
     val composeRule = createComposeRule()
 
     /** A styled profile in the first block must not add a paragraph beyond the two authored separators. */
-    @Test
-    fun focusedProfilePreviewDoesNotInsertAnExtraVisualLine() {
+    @Test fun focusedProfilePreviewDoesNotInsertAnExtraVisualLine() {
         val reference =
             MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE))
         val document =
@@ -52,9 +51,7 @@ class ProfileReferenceComposeTest {
                 byteArrayOf(),
             )
         val preview = focusedMessagePreviewText("", document, mentionDisplayName = { "Alice" })
-        composeRule.setContent {
-            WhiteNoiseTheme { Text(preview, modifier = Modifier.width(300.dp)) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { Text(preview, modifier = Modifier.width(300.dp)) } }
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithText("@Alice\n\nsecond").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
             it(layouts)
@@ -63,8 +60,7 @@ class ProfileReferenceComposeTest {
     }
 
     /** A received profile URI refreshes its name in place while retaining its canonical destination. */
-    @Test
-    fun receivedProfileUriRefreshesAndOpensTheSameProfile() {
+    @Test fun receivedProfileUriRefreshesAndOpensTheSameProfile() {
         var name by mutableStateOf<String?>(null)
         var tapped: String? = null
         val document =
@@ -81,14 +77,8 @@ class ProfileReferenceComposeTest {
                 false,
                 byteArrayOf(),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MarkdownMessageBody(
-                    document = document,
-                    mentionDisplayName = { name },
-                    onNostrProfileTap = { tapped = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            MarkdownMessageBody(document = document, mentionDisplayName = { name }, onNostrProfileTap = { tapped = it })
         }
         composeRule.onNodeWithText("@" + shortenedBech32(MEMBER_NPROFILE)).assertIsDisplayed()
         composeRule.runOnIdle { name = "Alice" }

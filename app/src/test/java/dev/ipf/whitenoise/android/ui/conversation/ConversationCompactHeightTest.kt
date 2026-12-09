@@ -2,89 +2,52 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Compact-height decisions follow the measured post-inset viewport, never the
- * orientation label, and the composer ceiling adds measured lines to a roomy
- * viewport while preserving a viable compact-height fallback.
- */
+/** Compact height follows the measured post-inset viewport, not orientation; the composer keeps a viable fallback. */
 class ConversationCompactHeightTest {
+    /** Compact height is decided from the viewport left after the status bar, IME and navigation insets. */
     @Test
-    fun portraitWithImeOpenStaysRegular() {
-        // 780dp window, 24dp status bar, ~320dp IME: ~436dp remains.
-        assertFalse(
-            conversationUsesCompactHeight(
-                containerHeightPx = 780,
-                statusBarTopPx = 24,
-                imeTargetBottomPx = 320,
-                navigationBottomPx = 48,
-                compactThresholdPx = 240f,
-            ),
-        )
+    fun compactHeightFollowsTheMeasuredPostInsetViewport() {
+        // Rows: container, status bar, IME, navigation inset, expected compact.
+        listOf(
+            // 780dp window, 24dp status bar, ~320dp IME: ~436dp remains.
+            listOf(780, 24, 320, 48) to false,
+            // 411dp landscape window, ~220dp IME: ~167dp remains.
+            listOf(411, 24, 220, 48) to true,
+            listOf(411, 24, 0, 48) to false,
+            // A navigation inset taller than a collapsed IME must not read as extra viewport.
+            listOf(300, 24, 0, 48) to true,
+            // An unmeasured container never reports compact.
+            listOf(0, 0, 0, 0) to false,
+        ).forEach { (px, compact) ->
+            assertEquals(
+                "insets $px",
+                compact,
+                conversationUsesCompactHeight(
+                    containerHeightPx = px[0],
+                    statusBarTopPx = px[1],
+                    imeTargetBottomPx = px[2],
+                    navigationBottomPx = px[3],
+                    compactThresholdPx = 240f,
+                ),
+            )
+        }
     }
 
+    /** Regular remainders keep half, compact ones get the viable allowance and tiny ones keep all of it. */
     @Test
-    fun landscapeWithImeOpenIsCompact() {
-        // 411dp window, ~220dp IME: ~167dp remains.
-        assertTrue(
-            conversationUsesCompactHeight(
-                containerHeightPx = 411,
-                statusBarTopPx = 24,
-                imeTargetBottomPx = 220,
-                navigationBottomPx = 48,
-                compactThresholdPx = 240f,
-            ),
-        )
-    }
-
-    @Test
-    fun landscapeWithoutImeStaysRegular() {
-        assertFalse(
-            conversationUsesCompactHeight(
-                containerHeightPx = 411,
-                statusBarTopPx = 24,
-                imeTargetBottomPx = 0,
-                navigationBottomPx = 48,
-                compactThresholdPx = 240f,
-            ),
-        )
-    }
-
-    @Test
-    fun theLargerOfImeAndNavigationInsetsDrivesTheDecision() {
-        // Three-button navigation taller than a collapsed IME must not read as
-        // extra viewport.
-        assertTrue(
-            conversationUsesCompactHeight(
-                containerHeightPx = 300,
-                statusBarTopPx = 24,
-                imeTargetBottomPx = 0,
-                navigationBottomPx = 48,
-                compactThresholdPx = 240f,
-            ),
-        )
-    }
-
-    @Test
-    fun anUnmeasuredContainerNeverReportsCompact() {
-        assertFalse(
-            conversationUsesCompactHeight(
-                containerHeightPx = 0,
-                statusBarTopPx = 0,
-                imeTargetBottomPx = 0,
-                navigationBottomPx = 0,
-                compactThresholdPx = 240f,
-            ),
-        )
-    }
-
-    @Test
-    fun regularViewportsKeepTheHalfRemainderCeiling() {
-        assertEquals(300.dp, resolveAutomaticComposerCeiling(600.dp))
-        assertEquals(146.dp, resolveAutomaticComposerCeiling(292.dp))
+    fun defaultCeilingFollowsTheRemainder() {
+        listOf(
+            600.dp to 300.dp,
+            292.dp to 146.dp,
+            150.dp to CompactViableComposerHeight,
+            90.dp to 90.dp,
+            48.dp to 48.dp,
+            30.dp to 30.dp,
+        ).forEach { (remainder, ceiling) ->
+            assertEquals("remainder $remainder", ceiling, resolveAutomaticComposerCeiling(remainder))
+        }
     }
 
     /** Measured line spacing adds five visible lines when the viewport can spare them. */
@@ -116,51 +79,20 @@ class ConversationCompactHeightTest {
         assertEquals(90.dp, resolveAutomaticComposerCeiling(90.dp, measuredEditorLineHeight = 24.dp))
     }
 
+    /** Suppression keys on the resolved ceiling: every remainder clamped to the viable allowance pins the controls. */
     @Test
-    fun compactViewportsGuaranteeAViableComposerInsteadOfHalfOfNothing() {
-        // A 150dp post-IME remainder used to cap automatic growth at 75dp;
-        // banners plus the editor need the viable allowance.
-        assertEquals(CompactViableComposerHeight, resolveAutomaticComposerCeiling(150.dp))
+    fun onlyAClampedCeilingSuppressesTheExpandedControlLayout() {
+        val cases = listOf(112.dp to true, 252.dp to true, 264.dp to true, 266.dp to false, 600.dp to false)
+        cases.forEach { (remainder, suppressed) ->
+            assertEquals(
+                "remainder $remainder",
+                suppressed,
+                composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(remainder)),
+            )
+        }
     }
 
-    @Test
-    fun tinyViewportsUseTheWholeRemainder() {
-        assertEquals(90.dp, resolveAutomaticComposerCeiling(90.dp))
-    }
-
-    @Test
-    fun aRemainderSmallerThanOneLineCannotInventSpace() {
-        assertEquals(30.dp, resolveAutomaticComposerCeiling(30.dp))
-    }
-
-    @Test
-    fun theOneLineFloorHoldsWhenTheRemainderAllowsIt() {
-        assertEquals(48.dp, resolveAutomaticComposerCeiling(48.dp))
-    }
-
-    /**
-     * Suppression keys on the resolved ceiling itself, so any remainder whose
-     * ceiling clamps to the compact viable allowance — including the zone just
-     * above the window-level compact threshold — pins the inline controls.
-     */
-    @Test
-    fun aClampedCeilingSuppressesTheExpandedControlLayout() {
-        assertTrue(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(112.dp)))
-        assertTrue(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(252.dp)))
-        assertTrue(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(264.dp)))
-    }
-
-    @Test
-    fun anUnclampedCeilingKeepsTheExpandedControlLayoutAvailable() {
-        assertFalse(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(266.dp)))
-        assertFalse(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(600.dp)))
-    }
-
-    /**
-     * The compact top bar holds one line of title text, so enlarged
-     * accessibility text grows the bar (and the matching composer clearance)
-     * with the scale instead of clipping the line at the 1x height.
-     */
+    /** Large accessibility text grows the compact bar and its composer clearance instead of clipping the title. */
     @Test
     fun compactTopBarChromeScalesWithEnlargedFontsAndNeverShrinks() {
         assertEquals(48.dp, compactTopBarHeightFor(fontScale = 1f))
@@ -170,11 +102,7 @@ class ConversationCompactHeightTest {
         assertEquals(48.dp, compactTopClearanceFor(fontScale = 0.85f))
     }
 
-    /**
-     * The compact viewport is a fixed budget shared with the composer, so bar
-     * growth is bounded: past the cap the title ellipsizes instead of the bar
-     * starving the editor below one line.
-     */
+    /** Bar growth is capped: past the cap the title ellipsizes so the editor keeps at least one line. */
     @Test
     fun compactTopBarChromeGrowthIsBoundedSoTheComposerKeepsItsShare() {
         assertEquals(72.dp, compactTopBarHeightFor(fontScale = 2f))

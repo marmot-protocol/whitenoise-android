@@ -4,36 +4,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Icon-only actions stay reachable at compact widths and across the supported themes. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatListSelectionBarScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    /** Multiple selected chats in light theme. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatListSelectionBarScreenshotTest : ShotsComposeV2Test() {
     @Test fun multipleLight() =
         capture(
             "selection_actions_multiple_light",
@@ -41,7 +30,6 @@ class ChatListSelectionBarScreenshotTest {
             departureLabel = R.string.leave_and_delete,
         )
 
-    /** Multiple selected chats in dark theme. */
     @Test fun multipleDark() =
         capture(
             "selection_actions_multiple_dark",
@@ -50,7 +38,6 @@ class ChatListSelectionBarScreenshotTest {
             departureLabel = R.string.leave_and_delete,
         )
 
-    /** Multiple selected chats in AMOLED theme. */
     @Test fun multipleAmoled() =
         capture(
             "selection_actions_multiple_amoled",
@@ -60,7 +47,6 @@ class ChatListSelectionBarScreenshotTest {
             departureLabel = R.string.leave_and_delete,
         )
 
-    /** One selected chat exposes its conditional commands. */
     @Test fun single() = capture("selection_actions_single", single = true)
 
     /** Narrow screen still wraps every command into reachable rows. */
@@ -80,23 +66,20 @@ class ChatListSelectionBarScreenshotTest {
             departureLabel = R.string.leave_and_delete,
         )
 
-    @Test
-    fun groupDepartureLight() =
+    @Test fun groupDepartureLight() =
         capture(
             "selection_actions_departure_light",
             departureLabel = R.string.leave_and_delete,
         )
 
-    @Test
-    fun groupDepartureDark() =
+    @Test fun groupDepartureDark() =
         capture(
             "selection_actions_departure_dark",
             dark = true,
             departureLabel = R.string.leave_and_delete,
         )
 
-    @Test
-    fun groupDepartureAmoled() =
+    @Test fun groupDepartureAmoled() =
         capture(
             "selection_actions_departure_amoled",
             dark = true,
@@ -127,8 +110,7 @@ class ChatListSelectionBarScreenshotTest {
         )
 
     /** #3310: a mixed selection offers its separate abandonment beside Leave and delete, in the light theme. */
-    @Test
-    fun abandonMixedLight() =
+    @Test fun abandonMixedLight() =
         capture(
             "selection_actions_abandon_light",
             departureLabel = R.string.leave_and_delete,
@@ -136,8 +118,7 @@ class ChatListSelectionBarScreenshotTest {
         )
 
     /** The several-chat abandonment on AMOLED keeps its destructive container distinct from the black surface. */
-    @Test
-    fun abandonAmoled() =
+    @Test fun abandonAmoled() =
         capture(
             "selection_actions_abandon_amoled",
             dark = true,
@@ -162,8 +143,7 @@ class ChatListSelectionBarScreenshotTest {
     @Test fun beyondLoadedLight() = capture("selection_actions_beyond_loaded_light", beyondLoaded = true)
 
     /** #2925: the complete selection on AMOLED keeps both directions for unknown unloaded rows. */
-    @Test
-    fun beyondLoadedAmoled() =
+    @Test fun beyondLoadedAmoled() =
         capture(
             "selection_actions_beyond_loaded_amoled",
             dark = true,
@@ -220,26 +200,22 @@ class ChatListSelectionBarScreenshotTest {
         large: Boolean = false,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = if (large) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    ChatListBatchStatusDialog(
-                        dev.ipf.whitenoise.android.state.ChatListBatchCommand.EXCLUDE_FOLDER,
-                        3,
-                        3,
-                        dev.ipf.whitenoise.android.state.ChatListBatchResult(
-                            mapOf(
-                                "one" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.CHANGED,
-                                "two" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.UNCONFIRMED,
-                                "three" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.FAILED,
-                            ),
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = if (large) 2f else 1f, rtl = rtl) {
+                ChatListBatchStatusDialog(
+                    dev.ipf.whitenoise.android.state.ChatListBatchCommand.EXCLUDE_FOLDER,
+                    3,
+                    3,
+                    dev.ipf.whitenoise.android.state.ChatListBatchResult(
+                        mapOf(
+                            "one" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.CHANGED,
+                            "two" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.UNCONFIRMED,
+                            "three" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.FAILED,
                         ),
-                        true,
-                        {},
-                        {},
-                    )
-                }
+                    ),
+                    true,
+                    {},
+                    {},
+                )
             }
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -268,28 +244,24 @@ class ChatListSelectionBarScreenshotTest {
         rtl: Boolean = false,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        ChatListBatchRecoveryControls(
-                            command = dev.ipf.whitenoise.android.state.ChatListBatchCommand.MUTE,
-                            result =
-                                dev.ipf.whitenoise.android.state.ChatListBatchResult(
-                                    mapOf(
-                                        "changed" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.CHANGED,
-                                        "failed" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.FAILED,
-                                        "unknown" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.UNCONFIRMED,
-                                    ),
+            ShotsTheme(darkTheme = amoled, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    ChatListBatchRecoveryControls(
+                        command = dev.ipf.whitenoise.android.state.ChatListBatchCommand.MUTE,
+                        result =
+                            dev.ipf.whitenoise.android.state.ChatListBatchResult(
+                                mapOf(
+                                    "changed" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.CHANGED,
+                                    "failed" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.FAILED,
+                                    "unknown" to dev.ipf.whitenoise.android.state.ChatListBatchOutcome.UNCONFIRMED,
                                 ),
-                            current = true,
-                            running = running,
-                            onCheck = {},
-                            onRetry = {},
-                            onDismiss = {},
-                        )
-                    }
+                            ),
+                        current = true,
+                        running = running,
+                        onCheck = {},
+                        onRetry = {},
+                        onDismiss = {},
+                    )
                 }
             }
         }
@@ -364,12 +336,8 @@ class ChatListSelectionBarScreenshotTest {
         large: Boolean,
         content: @Composable () -> Unit,
     ) {
-        WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f) {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, content = content)
-            }
+        ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = rtl) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, content = content)
         }
     }
 

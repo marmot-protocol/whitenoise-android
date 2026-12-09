@@ -36,7 +36,6 @@ class LocalGroupDeleteCleanupJournalTest {
         journal.stage(pending)
         journal.stage(other)
         assertTrue(journal.hasPending())
-
         val restarted = LocalGroupDeleteCleanupJournal(directory)
         assertEquals(setOf(pending, other), restarted.pending().toSet())
         restarted.finish(pending)
@@ -52,7 +51,6 @@ class LocalGroupDeleteCleanupJournalTest {
         journal.stage(pending)
         journal.stage(pending.copy(groupIdHex = "group-b"))
         journal.stage(pending.copy(account = "account-b", groupIdHex = "group-c"))
-
         assertEquals(setOf("group-a", "group-b"), journal.groupIdsForAccount("account-a"))
         assertEquals(emptySet<String>(), journal.groupIdsForAccount("account-z"))
     }
@@ -64,7 +62,6 @@ class LocalGroupDeleteCleanupJournalTest {
         val journal = LocalGroupDeleteCleanupJournal(directory)
         journal.stage(pending)
         File(directory, "corrupt.json").writeText("{not json")
-
         assertTrue(runCatching { journal.groupIdsForAccount("account-a") }.isFailure)
         assertEquals(listOf(pending), journal.pending())
     }
@@ -73,7 +70,6 @@ class LocalGroupDeleteCleanupJournalTest {
     @Test
     fun unlistableJournalFailsTheGroupRead() {
         val journal = LocalGroupDeleteCleanupJournal(folder.newFile("journal-is-a-file"))
-
         assertTrue(runCatching { journal.groupIdsForAccount("account-a") }.isFailure)
         assertEquals(emptyList<PendingLocalGroupDeleteCleanup>(), journal.pending())
         val missing = LocalGroupDeleteCleanupJournal(File(folder.root, "never-created"))
@@ -121,7 +117,6 @@ class LocalGroupDeleteCleanupJournalTest {
         journal.stage(pending)
         val file = requireNotNull(directory.listFiles()).single()
         file.writeText(JSONObject(file.readText()).put("account", "account-b").toString())
-
         assertTrue(journal.pending().isEmpty())
         assertTrue(file.exists())
         assertTrue(runCatching { journal.find(pending.account, pending.groupIdHex) }.isFailure)
@@ -180,7 +175,6 @@ class LocalGroupDeleteCleanupJournalTest {
             assertEquals(1, nativeReads)
             assertEquals(0, cleanupCalls)
             assertEquals(listOf(pending), restarted.pending())
-
             val recovered =
                 reconcilePendingLocalGroupDeleteCleanup(
                     pending = restarted.pending().single(),
@@ -197,10 +191,7 @@ class LocalGroupDeleteCleanupJournalTest {
             assertTrue(restarted.pending().isEmpty())
         }
 
-    /**
-     * #3310: an abandoned group's pending cleanup survives a restart and an account switch, finishing only for its
-     * own ready account once the native row is gone. Replay has no native mutation to repeat.
-     */
+    /** #3310: pending abandonment cleanup survives restart and switch, finishing for its own ready account. */
     @Test
     fun abandonmentIntentSurvivesRestartAndAccountSwitchUntilItsOwnerReconciles() =
         runTest {

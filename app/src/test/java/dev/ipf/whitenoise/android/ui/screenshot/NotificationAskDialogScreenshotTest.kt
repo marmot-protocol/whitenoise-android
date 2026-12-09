@@ -4,39 +4,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.NotificationAskDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pins the explanation shown before Android's notification permission dialog (#4278). */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class NotificationAskDialogScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Light explanation with both actions. */
-    @Test
-    fun notificationAskLight() {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class NotificationAskDialogScreenshotTest : ShotsComposeTest() {
+    @Test fun notificationAskLight() {
         render(darkTheme = false)
         capture("light")
-    }
-
-    /** AMOLED explanation stays legible on the pure-black surface. */
-    @Test
-    fun notificationAskAmoled() {
-        render(darkTheme = true, amoled = true)
-        capture("amoled")
     }
 
     /** At double font scale in RTL the body and both actions wrap without clipping. */

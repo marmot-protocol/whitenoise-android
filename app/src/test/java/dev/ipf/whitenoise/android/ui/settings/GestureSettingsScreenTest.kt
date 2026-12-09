@@ -21,6 +21,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.SwipePreferenceState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -66,10 +67,8 @@ class GestureSettingsScreenTest {
     @Test fun allFourChoicesAreReachableAndResetIsExplicit() {
         val changes = mutableListOf<Pair<SwipeBinding, SwipeAction>>()
         var resets = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                GestureSettingsContent(SwipePreferenceState(), { b, a -> changes.add(b to a) }, { resets++ }, {})
-            }
+        rule.setUiOtherContent {
+            GestureSettingsContent(SwipePreferenceState(), { b, a -> changes.add(b to a) }, { resets++ }, {})
         }
         val picks = listOf("Reply", "Forward", "Read / unread", "Pin / unpin")
         SwipeBinding.entries.forEachIndexed { index, binding ->
@@ -83,27 +82,15 @@ class GestureSettingsScreenTest {
 
     @Test fun pullUnreadSettingExposesIndependentOptOut() {
         var enabled = true
-        rule.setContent {
-            WhiteNoiseTheme {
-                GestureSettingsContent(SwipePreferenceState(), { _, _ -> }, {}, {}, { enabled = it })
-            }
-        }
+        rule.setUiOtherContent { GestureSettingsContent(SwipePreferenceState(), { _, _ -> }, {}, {}, { enabled = it }) }
         rule.onNodeWithTag("gestures.pull_unread").performScrollTo().performClick()
         assertEquals(false, enabled)
     }
 
     @Test fun flipToShowQrSettingIsAnOptIn() {
         var enabled = false
-        rule.setContent {
-            WhiteNoiseTheme {
-                GestureSettingsContent(
-                    SwipePreferenceState(),
-                    { _, _ -> },
-                    {},
-                    {},
-                    onFlipToShowQrChange = { enabled = it },
-                )
-            }
+        rule.setUiOtherContent {
+            GestureSettingsContent(SwipePreferenceState(), { _, _ -> }, {}, {}, onFlipToShowQrChange = { enabled = it })
         }
         val toggleTag = "gestures.flip_to_show_qr"
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))
@@ -115,17 +102,15 @@ class GestureSettingsScreenTest {
 
     @Test fun flipToShowQrSettingIsUnavailableWithoutAGravitySensor() {
         var changes = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                GestureSettingsContent(
-                    SwipePreferenceState(flipToShowQr = true),
-                    { _, _ -> },
-                    {},
-                    {},
-                    flipToShowQrSupported = false,
-                    onFlipToShowQrChange = { changes++ },
-                )
-            }
+        rule.setUiOtherContent {
+            GestureSettingsContent(
+                SwipePreferenceState(flipToShowQr = true),
+                { _, _ -> },
+                {},
+                {},
+                flipToShowQrSupported = false,
+                onFlipToShowQrChange = { changes++ },
+            )
         }
         val toggleTag = "gestures.flip_to_show_qr"
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))

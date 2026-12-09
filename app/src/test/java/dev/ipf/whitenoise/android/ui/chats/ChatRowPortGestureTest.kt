@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Native ListItem and the real ChatListRow must share one tap/hold/range owner without fall-through. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowPortGestureTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -59,7 +59,6 @@ class ChatRowPortGestureTest {
         assertEquals(0, events.toggles)
     }
 
-    /** Stationary hold opens actions at the threshold and consumes release without opening the chat. */
     @Test fun stationaryHoldOpensActionsOnceWithoutTapFallThrough() {
         render()
         row().performTouchInput {
@@ -91,9 +90,7 @@ class ChatRowPortGestureTest {
             moveBy(Offset.Zero)
         }
         composeRule.waitForIdle()
-        row().performTouchInput {
-            moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f))
-        }
+        row().performTouchInput { moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f)) }
         composeRule.waitForIdle()
         row().performTouchInput {
             moveTo(Offset(center.x, center.y + 64f))
@@ -146,9 +143,7 @@ class ChatRowPortGestureTest {
             moveBy(Offset.Zero)
         }
         composeRule.waitForIdle()
-        row().performTouchInput {
-            moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f))
-        }
+        row().performTouchInput { moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f)) }
         composeRule.runOnIdle { visible.value = false }
         composeRule.waitForIdle()
         assertEquals(1, events.starts)
@@ -292,24 +287,12 @@ class ChatRowPortGestureTest {
 
     /** A read chat offers Mark unread in light theme. */
     @Test fun unreadCueLight() {
-        captureCue(
-            "unread_light",
-            SwipeAction.ReadUnread,
-            1,
-            R.string.chat_row_action_mark_unread,
-        )
+        captureCue("unread_light", SwipeAction.ReadUnread, 1, R.string.chat_row_action_mark_unread)
     }
 
     /** An unmuted chat offers Mute in AMOLED. */
     @Test fun muteCueAmoled() {
-        captureCue(
-            "mute_amoled",
-            SwipeAction.MuteUnmute,
-            1,
-            R.string.chat_row_action_mute,
-            dark = true,
-            amoled = true,
-        )
+        captureCue("mute_amoled", SwipeAction.MuteUnmute, 1, R.string.chat_row_action_mute, dark = true, amoled = true)
     }
 
     /** A muted chat offers Unmute in dark theme. */
@@ -325,13 +308,7 @@ class ChatRowPortGestureTest {
 
     /** An unpinned chat offers Pin with physical direction preserved at large RTL text. */
     @Test fun pinCueLargeRtl() {
-        captureCue(
-            "pin_large_rtl",
-            SwipeAction.PinUnpin,
-            -1,
-            R.string.chat_row_action_pin,
-            rtl = true,
-        )
+        captureCue("pin_large_rtl", SwipeAction.PinUnpin, -1, R.string.chat_row_action_pin, rtl = true)
     }
 
     /** A pinned chat offers Unpin in light theme. */

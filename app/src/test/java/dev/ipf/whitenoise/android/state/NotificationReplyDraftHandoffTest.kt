@@ -57,10 +57,7 @@ class NotificationReplyDraftHandoffTest {
                     emptyList(),
                 )
             fixture.gateway.drafts["account-b" to "group-b"] =
-                draft("existing").copy(
-                    replyToMessageIdHex = "quoted-message",
-                    mediaAttachments = listOf(attachment),
-                )
+                draft("existing").copy(replyToMessageIdHex = "quoted-message", mediaAttachments = listOf(attachment))
             fixture.gateway.drafts["account-a" to "group-b"] = draft("other account")
             assertTrue(fixture.handoff.stage(target("notification reply")))
             val saved = fixture.gateway.drafts.getValue("account-b" to "group-b")
@@ -406,7 +403,7 @@ class NotificationReplyDraftHandoffTest {
                 StandardTestDispatcher(testScheduler),
             )
         val writer = CoalescingMessageDraftWriter(this, repository, debounceMillis = debounceMillis)
-        val store = DraftStore(HandoffDraftPersistence)
+        val store = DraftStore(StateBNoDrafts)
         return DraftHandoffFixture(gateway, writer, store).also {
             it.handoff =
                 NotificationReplyDraftHandoff(
@@ -512,13 +509,4 @@ private object HandoffEditorStrings : EditorStringStore {
     override fun replaceAll(values: Map<String, String>): Boolean = true
 
     override fun clear() = Unit
-}
-
-private object HandoffDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

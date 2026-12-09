@@ -3,20 +3,12 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
@@ -74,7 +66,6 @@ class ConversationSendAdmissionTest {
                         sentSummary().also { publishCompleted.complete(Unit) }
                     },
                 )
-
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send(
@@ -86,7 +77,6 @@ class ConversationSendAdmissionTest {
                         },
                     )
                 }
-
             try {
                 withTimeout(5_000) {
                     publishCompleted.await()
@@ -102,10 +92,8 @@ class ConversationSendAdmissionTest {
                     pending.record.contentTokens.blocks
                         .isEmpty(),
                 )
-
                 releaseParse.complete(styled)
                 send.await()
-
                 val sent = controller.timeline.single()
                 assertSame("hydration must survive reconciliation", styled, sent.record.contentTokens)
                 assertEquals(MessageStatus.Sent, sent.status)
@@ -147,7 +135,6 @@ class ConversationSendAdmissionTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("possibly published *message*", onDurablyAccepted = { durableCallbacks += 1 })
                 }
-
             try {
                 withTimeout(5_000) {
                     publishFailed.await()
@@ -160,10 +147,8 @@ class ConversationSendAdmissionTest {
                     controller.deleteMessage(controller.timeline.single().record, presentFailure = false),
                 )
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-
                 releaseParse.complete(styled)
                 send.await()
-
                 assertEquals(1, publishCalls)
                 assertEquals(0, durableCallbacks)
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
@@ -199,7 +184,6 @@ class ConversationSendAdmissionTest {
                 )
             try {
                 controller.send("a".repeat(8_001), onAccepted = { accepted += 1 })
-
                 assertEquals(0, publishCalls)
                 assertEquals(0, accepted)
                 assertTrue(controller.timeline.isEmpty())
@@ -228,7 +212,6 @@ class ConversationSendAdmissionTest {
             try {
                 controller.editingMessageId = CONFIRMED_MESSAGE_ID
                 controller.send("a".repeat(8_001))
-
                 assertEquals(0, editCalls)
                 assertEquals(CONFIRMED_MESSAGE_ID, controller.editingMessageId)
                 assertEquals(AppText.Resource(R.string.toast_message_too_long), appState.toast?.title)
@@ -258,7 +241,6 @@ class ConversationSendOptimisticPublicationTest {
                         sentSummary()
                     },
                 )
-
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send(
@@ -273,7 +255,6 @@ class ConversationSendOptimisticPublicationTest {
                         },
                     )
                 }
-
             try {
                 assertEquals("the optimistic row must publish before transport completes", 1, controller.timeline.size)
                 assertFalse("the transport remains deliberately blocked", send.isCompleted)
@@ -323,15 +304,9 @@ class ConversationSendOptimisticPublicationTest {
                 )
             val controller = controller(textPublisher = { _, _, _, _ -> sentSummary() })
             var awaitedFrames = 0
-
             try {
                 controller.send("sent from history")
-                assertTrue(
-                    scrollCoordinator.revealSentAtLiveTail(
-                        controller,
-                        awaitFrame = { awaitedFrames += 1 },
-                    ),
-                )
+                assertTrue(scrollCoordinator.revealSentAtLiveTail(controller, awaitFrame = { awaitedFrames += 1 }))
                 assertEquals(1, awaitedFrames)
                 assertEquals(
                     "a history reader must snap to the transcript's newest row",
@@ -369,7 +344,6 @@ class ConversationSendOptimisticPublicationTest {
                     async(start = CoroutineStart.UNDISPATCHED) {
                         controller.send("hello *world*", onDurablyAccepted = { durablyAccepted.complete(Unit) })
                     }
-
                 withTimeout(5_000) {
                     publishStarted.await()
                     durablyAccepted.await()
@@ -388,7 +362,6 @@ class ConversationSendOptimisticPublicationTest {
                     "notified body",
                     beforeParse?.plaintext,
                 )
-
                 releaseParse.complete(styled)
                 send.await()
                 // The real list is hidden behind the conversation while a send
@@ -396,7 +369,6 @@ class ConversationSendOptimisticPublicationTest {
                 // its very first frame, even if native admission finished first.
                 chats.setChatListVisible(false)
                 chats.setChatListVisible(true)
-
                 val afterParse = chats.items.single()
                 assertEquals("hello *world*", afterParse.projection?.lastMessage?.plaintext)
                 assertSame(styled, chats.items.single().previewTokens)
@@ -428,7 +400,6 @@ class ConversationSendOptimisticPublicationTest {
                     async(start = CoroutineStart.UNDISPATCHED) {
                         controller.send("**stable fallback**")
                     }
-
                 assertEquals(
                     "notified body",
                     chats.items
@@ -437,12 +408,10 @@ class ConversationSendOptimisticPublicationTest {
                         ?.lastMessage
                         ?.plaintext,
                 )
-
                 releaseParse.complete(emptyMarkdownDocument())
                 send.await()
                 chats.setChatListVisible(false)
                 chats.setChatListVisible(true)
-
                 assertEquals(
                     "**stable fallback**",
                     chats.items
@@ -476,12 +445,10 @@ class ConversationSendOptimisticPublicationTest {
                         controller.send("older local send")
                     }
                 chats.applyChatListRow(incomingRow("newer incoming", "22".repeat(32), 50uL))
-
                 releaseParse.complete(styledDocument())
                 send.await()
                 chats.setChatListVisible(false)
                 chats.setChatListVisible(true)
-
                 assertEquals(
                     "newer incoming",
                     chats.items
@@ -519,7 +486,6 @@ class ConversationSendOptimisticPublicationTest {
             try {
                 val first = async(start = CoroutineStart.UNDISPATCHED) { controller.send("first") }
                 val second = async(start = CoroutineStart.UNDISPATCHED) { controller.send("second") }
-
                 assertEquals("admission must precede parsing", listOf("first", "second"), published)
                 secondParse.complete(styledDocument())
                 second.await()
@@ -528,7 +494,6 @@ class ConversationSendOptimisticPublicationTest {
                 assertEquals("parsing must not reorder admission", listOf("first", "second"), published)
                 chats.setChatListVisible(false)
                 chats.setChatListVisible(true)
-
                 assertEquals(
                     "second",
                     chats.items
@@ -578,7 +543,6 @@ class ConversationSendOptimisticPublicationTest {
                 send.await()
                 replacement.setChatListVisible(false)
                 replacement.setChatListVisible(true)
-
                 assertEquals(
                     "failed after replacement",
                     replacement.items
@@ -633,7 +597,6 @@ class ConversationSendOptimisticPublicationTest {
                 send.await()
                 replacement.setChatListVisible(false)
                 replacement.setChatListVisible(true)
-
                 assertEquals(
                     "pending after replacement",
                     replacement.items
@@ -672,7 +635,6 @@ class ConversationSendOptimisticPublicationTest {
                     },
                 )
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("must not survive detach") }
-
             appState.attachChatsController(null)
             original.onCleared()
             val replacement =
@@ -684,7 +646,6 @@ class ConversationSendOptimisticPublicationTest {
             try {
                 releaseParse.complete(styledDocument())
                 send.await()
-
                 assertTrue("permanent detach must not retain or restore private rows", replacement.items.isEmpty())
             } finally {
                 appState.attachChatsController(null)
@@ -729,18 +690,15 @@ class ConversationSendOptimisticPublicationTest {
                     }
                 }
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("cancelled") }
-
             try {
                 withTimeout(5_000) { parseStarted.await() }
                 send.cancelAndJoin()
                 assertTrue("structured cancellation must stop the parser", parseStopped.isCompleted)
                 assertFalse(releaseParse.isCompleted)
                 assertTrue(published.isEmpty())
-
                 releaseSendOrder.complete(Unit)
                 holder.join()
                 controller.send("next")
-
                 assertEquals("the cancelled child must never reach native publication", listOf("next"), published)
             } finally {
                 releaseParse.complete(emptyMarkdownDocument())
@@ -759,14 +717,11 @@ class ConversationSendOptimisticPublicationTest {
             val controller =
                 controller(
                     textPublisher = { _, _, _, _ ->
-                        bubbleVisibleAtPublish =
-                            controller().timeline.singleOrNull()?.status == MessageStatus.Pending
+                        bubbleVisibleAtPublish = controller().timeline.singleOrNull()?.status == MessageStatus.Pending
                         sentSummary()
                     },
                 )
-
             controller.send("hello")
-
             assertTrue("the optimistic bubble must precede the first publish attempt", bubbleVisibleAtPublish)
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
         }
@@ -779,11 +734,7 @@ class ConversationSendOptimisticPublicationTest {
             val releaseLock = CompletableDeferred<Unit>()
             val lockHeld = CompletableDeferred<Unit>()
             var accepted = 0
-            val controller =
-                controller(
-                    appState = appState,
-                    textPublisher = { _, _, _, _ -> sentSummary() },
-                )
+            val controller = controller(appState = appState, textPublisher = { _, _, _, _ -> sentSummary() })
             val holder =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     appState.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) {
@@ -792,20 +743,16 @@ class ConversationSendOptimisticPublicationTest {
                     }
                 }
             lockHeld.await()
-
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("hello", onAccepted = { accepted += 1 })
                 }
-
             assertEquals("a held commit lock must not delay the bubble", 1, controller.timeline.size)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertEquals(1, accepted)
-
             releaseLock.complete(Unit)
             holder.join()
             send.await()
-
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
         }
 
@@ -823,7 +770,6 @@ class ConversationSendOptimisticPublicationTest {
                         sentSummary("c$publishes".padEnd(2, '0').repeat(32).take(64))
                     },
                 )
-
             val first =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("first")
@@ -832,18 +778,15 @@ class ConversationSendOptimisticPublicationTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("second")
                 }
-
             assertEquals(
                 "the second bubble must not wait for the first send's round-trip",
                 listOf("first", "second"),
                 controller.timeline.map { it.record.plaintext },
             )
             assertTrue(controller.timeline.all { it.status == MessageStatus.Pending })
-
             releaseFirstPublish.complete(Unit)
             first.await()
             second.await()
-
             assertTrue(controller.timeline.all { it.status == MessageStatus.Sent })
         }
 
@@ -862,9 +805,7 @@ class ConversationSendOptimisticPublicationTest {
                     initialGroup = group(selfMembership = SelfMembershipFfi.REMOVED),
                     textPublisher = { _, _, _, _ -> error("must not publish") },
                 )
-
             appState.sendConversationText(controller, "kept draft") { accepted += 1 }
-
             assertEquals(0, accepted)
             assertTrue(controller.timeline.isEmpty())
             assertEquals("kept draft", appState.draftFor(ACCOUNT_REF, GROUP_ID))
@@ -879,7 +820,7 @@ class ConversationSendOptimisticPublicationTest {
     private fun controller(
         appState: WhiteNoiseAppState = testAppState(),
         markdownParser: suspend (String) -> MarkdownDocumentFfi = {
-            MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
+            StateRecords.markdown()
         },
         textPublisher: suspend (String?, String, String, String) -> SendSummaryFfi,
     ): ConversationController =
@@ -1035,19 +976,14 @@ private fun incomingRow(
 ) = notificationChatListRow().copy(
     groupIdHex = GROUP_ID,
     lastMessage =
-        notifiedMessagePreview().copy(
-            messageIdHex = messageIdHex,
-            plaintext = plaintext,
-            timelineAt = timelineAt,
-        ),
+        notifiedMessagePreview().copy(messageIdHex = messageIdHex, plaintext = plaintext, timelineAt = timelineAt),
     activitySortAt = timelineAt,
     updatedAt = timelineAt,
 )
 
 /** Supplies a non-empty document so the delayed hydration rebind is observable. */
 private fun styledDocument() =
-    MarkdownDocumentFfi(
-        truncated = false,
+    StateRecords.markdown(
         blocks = listOf(MarkdownBlockFfi.Paragraph(inlines = emptyList())),
         blankLinesBefore = ByteArray(1),
     )
@@ -1055,16 +991,13 @@ private fun styledDocument() =
 /** Represents a completed parser attempt that produced no structured blocks. */
 private fun emptyMarkdownDocument(): MarkdownDocumentFfi {
     val emptyBlocks = emptyList<MarkdownBlockFfi>()
-    return MarkdownDocumentFfi(truncated = false, blocks = emptyBlocks, blankLinesBefore = ByteArray(0))
+    return StateRecords.markdown(blocks = emptyBlocks)
 }
 
 /** Returns a successful typed disposition for the requested confirmed message id. */
 private fun sentSummary(messageId: String = CONFIRMED_MESSAGE_ID) =
-    SendSummaryFfi(
-        published = 1u,
+    StateRecords.sendSummary(
         messageIds = listOf(messageId),
-        acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-        maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
     )
 
 /** Provides the account-pinned state required by optimistic conversation sends. */
@@ -1073,78 +1006,26 @@ private fun testAppState(): WhiteNoiseAppState =
         context = ApplicationProvider.getApplicationContext<Context>(),
         draftStore = DraftStore(sendTestDraftPersistence()),
         accountIdHexResolver = { ACCOUNT_ID },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
     )
 
 /** Seeds verified local membership so send guards admit the fixture account. */
 private fun memberSnapshot() =
     GroupMemberSnapshot(
-        listOf(
-            AppGroupMemberRecordFfi(
-                memberIdHex = ACCOUNT_ID,
-                account = ACCOUNT_REF,
-                local = true,
-            ),
-        ),
+        listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
     )
 
 /** Creates the stable group generation shared by the controller and member fixture. */
 private fun group(selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER) =
-    AppGroupRecordFfi(
+    StateRecords.groupRecord(
         groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
         profilePresent = true,
         name = "Send group",
-        description = "",
         admins = listOf(ACCOUNT_ID),
         relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "04".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            ),
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
         selfMembership = selfMembership,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
 /** Records the logical list row selected by the production Send reveal command. */

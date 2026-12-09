@@ -22,7 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +46,6 @@ class MediaViewerOpeningWorkTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Restores the process-global compiler tracer for unrelated Compose tests. */
     @After
     fun clearTracer() = Composer.setTracer(null)
 
@@ -56,10 +55,8 @@ class MediaViewerOpeningWorkTest {
         val frames = AtomicInteger()
         Composer.setTracer(
             object : CompositionTracer {
-                /** Reports tracing as active so the compiler delivers every composable entry to this tracer. */
                 override fun isTraceInProgress() = true
 
-                /** Counts each entry into the MediaViewerFrame composable. */
                 override fun traceEventStart(
                     key: Int,
                     dirty1: Int,
@@ -71,30 +68,27 @@ class MediaViewerOpeningWorkTest {
                     }
                 }
 
-                /** Ignores event ends, since only frame entries are counted. */
                 override fun traceEventEnd() = Unit
             },
         )
         val snackbars = SnackbarHostState()
         var showSnackbar by mutableStateOf(false)
         var chromeVisible by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 1.6f) {
-                LaunchedEffect(showSnackbar) {
-                    if (showSnackbar) snackbars.showSnackbar("Viewer notice", duration = SnackbarDuration.Indefinite)
-                }
-                Box(Modifier.size(360.dp, 780.dp)) {
-                    MediaViewerFrame(
-                        senderLabel = "Alexandria Example",
-                        recordedAtLabel = "Oct 28, 2026",
-                        onDismiss = {},
-                        onSave = {},
-                        onShare = {},
-                        snackbarHostState = snackbars,
-                        contentWindowInsets = WindowInsets(top = 42.dp, bottom = 28.dp),
-                        chromeVisible = chromeVisible,
-                    ) { Text("Media body") }
-                }
+        composeRule.setThemed(fontScale = 1.6f) {
+            LaunchedEffect(showSnackbar) {
+                if (showSnackbar) snackbars.showSnackbar("Viewer notice", duration = SnackbarDuration.Indefinite)
+            }
+            Box(Modifier.size(360.dp, 780.dp)) {
+                MediaViewerFrame(
+                    senderLabel = "Alexandria Example",
+                    recordedAtLabel = "Oct 28, 2026",
+                    onDismiss = {},
+                    onSave = {},
+                    onShare = {},
+                    snackbarHostState = snackbars,
+                    contentWindowInsets = WindowInsets(top = 42.dp, bottom = 28.dp),
+                    chromeVisible = chromeVisible,
+                ) { Text("Media body") }
             }
         }
         composeRule.runOnIdle {

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -9,8 +8,6 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerRefFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.MESSAGE_ID
@@ -59,9 +56,7 @@ class ReplyTaggedSendsTest {
             val recorder = SendRecorder()
             val controller = controller(appState(recorder.engine))
             controller.replyingTo = record(MESSAGE_ID)
-
             assertTrue(controller.createLunchPoll())
-
             val (name, args) = recorder.sends.single()
             assertEquals("createTaggedPoll", name)
             assertEquals(listOf(TARGET_REF, GROUP_ID, "Lunch?", listOf("Soup", "Salad")), args.take(4))
@@ -74,9 +69,7 @@ class ReplyTaggedSendsTest {
     fun pollWithoutAReplySendsNoTags() =
         runTest {
             val recorder = SendRecorder()
-
             assertTrue(controller(appState(recorder.engine)).createLunchPoll())
-
             assertEquals(emptyList<List<String>>(), recorder.onlyTags())
         }
 
@@ -87,9 +80,7 @@ class ReplyTaggedSendsTest {
             val recorder = SendRecorder()
             val controller = controller(appState(recorder.engine))
             controller.replyingTo = record(MESSAGE_ID)
-
             assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
-
             val (name, args) = recorder.sends.single()
             assertEquals("submitTaggedSticker", name)
             assertEquals(
@@ -109,17 +100,12 @@ class ReplyTaggedSendsTest {
             controller.replyingTo = record(MESSAGE_ID)
             val newer = record(OTHER_ID)
             recorder.onSend = { controller.replyingTo = newer }
-
             assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
-
             assertEquals(REPLY_TAGS, recorder.onlyTags())
             assertSame(newer, controller.replyingTo)
         }
 
-    /**
-     * A reply to a message still being sent has only a client token, so a sticker or poll sends nothing and says,
-     * as a text reply does, that the message hasn't been sent yet. The reply stays selected.
-     */
+    /** A sticker or poll reply to a message still sending sends nothing, says so, and keeps the reply selected. */
     @Test
     fun replyToAnUnsentMessageIsNeverPublished() =
         runTest {
@@ -135,7 +121,6 @@ class ReplyTaggedSendsTest {
                 controller.timeline = listOf(localSend(record(PENDING_ID), MessageStatus.Pending))
                 val pending = record(PENDING_ID)
                 controller.replyingTo = pending
-
                 assertFalse(controller.replyAllowsTaggedSend())
                 assertFalse(attempt(controller))
                 assertEquals(AppText.Resource(R.string.reply_target_not_sent), state.toast?.title)
@@ -154,9 +139,7 @@ class ReplyTaggedSendsTest {
             controller.replyingTo = record(PENDING_ID)
             val reply = controller.snapshotReply()
             controller.timeline = listOf(localSend(record(MESSAGE_ID), MessageStatus.Sent))
-
             assertTrue(controller.sendSticker(STICKER, reply))
-
             assertEquals(REPLY_TAGS, recorder.onlyTags())
             assertNull(controller.replyingTo)
         }
@@ -169,10 +152,8 @@ class ReplyTaggedSendsTest {
             val controller = controller(appState(recorder.engine))
             controller.replyingTo = record(PENDING_ID)
             controller.timeline = listOf(localSend(record(MESSAGE_ID), MessageStatus.Sent))
-
             assertTrue(controller.replyAllowsTaggedSend())
             assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
-
             assertEquals(REPLY_TAGS, recorder.onlyTags())
             assertNull(controller.replyingTo)
         }
@@ -193,10 +174,8 @@ class ReplyTaggedSendsTest {
                         projected = projected(MESSAGE_ID, clientToken = PENDING_ID),
                     ),
                 )
-
             assertTrue(controller.replyAllowsTaggedSend())
             assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
-
             assertEquals(REPLY_TAGS, recorder.onlyTags())
         }
 
@@ -209,9 +188,7 @@ class ReplyTaggedSendsTest {
             val controller = controller(state)
             val selected = record(MESSAGE_ID)
             controller.replyingTo = selected
-
             assertFalse(controller.sendSticker(STICKER, controller.snapshotReply()))
-
             assertEquals("submitTaggedSticker", recorder.sends.single().first)
             assertSame(selected, controller.replyingTo)
             assertNotNull(state.toast)
@@ -244,7 +221,6 @@ class ReplyTaggedSendsTest {
             val state = appState(engine)
             val controller = controller(state)
             controller.replyingTo = record(MESSAGE_ID)
-
             assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
             assertEquals(1, admissions)
             assertNull(controller.replyingTo)
@@ -256,7 +232,6 @@ class ReplyTaggedSendsTest {
     fun menuActionsAreOfferedForAPublishableReply() =
         runTest {
             val controller = controller(appState(SendRecorder().engine))
-
             assertSame(OPEN, controller.createPollAction(OPEN))
             assertSame(OPEN, controller.stickerSheetAction(OPEN))
             controller.replyingTo = record(MESSAGE_ID)
@@ -271,7 +246,6 @@ class ReplyTaggedSendsTest {
             val controller = controller(appState(SendRecorder().engine))
             controller.timeline = listOf(localSend(record(PENDING_ID), MessageStatus.Pending))
             controller.replyingTo = record(PENDING_ID)
-
             assertNull(controller.createPollAction(OPEN))
             assertNull(controller.stickerSheetAction(OPEN))
             controller.timeline = listOf(localSend(record(MESSAGE_ID), MessageStatus.Sent))
@@ -285,7 +259,6 @@ class ReplyTaggedSendsTest {
         runTest {
             val controller = controller(appState(SendRecorder().engine))
             controller.editingMessageId = MESSAGE_ID
-
             assertNull(controller.stickerSheetAction(OPEN))
             assertSame(OPEN, controller.createPollAction(OPEN))
         }
@@ -298,9 +271,7 @@ class ReplyTaggedSendsTest {
     private fun projected(
         id: String,
         clientToken: String,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
+    ) = stateBTimelineRecord().copy(
         clientToken = clientToken,
         messageIdHex = id,
         sourceMessageIdHex = id,
@@ -309,31 +280,7 @@ class ReplyTaggedSendsTest {
         sender = "e5".repeat(32),
         plaintext = "Original",
         contentTokens = EMPTY_MARKDOWN,
-        kind = 9uL,
-        tags = emptyList(),
-        timelineAt = 1uL,
-        receivedAt = 1uL,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        poll = null,
-        groupSystem = null,
-        hasReports = false,
-        edit = null,
-        reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
         sourceEpoch = 1uL,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
     )
 
     /** A row of the user's own send started under [PENDING_ID], now showing [record] in [status]. */
@@ -347,17 +294,11 @@ class ReplyTaggedSendsTest {
         presentationId = "msg:$PENDING_ID",
     )
 
-    /**
-     * Records the poll and sticker sends, without the trailing coroutine continuation, and answers them with
-     * [failure], a published poll summary, or local sticker admission. Unused background reads fail.
-     */
+    /** Records poll and sticker sends and answers them with [failure] or success; background reads fail. */
     private class SendRecorder(
         private val failure: Throwable? = null,
     ) {
-        /**
-         * The sends so far, recorded on the native call's thread and read on the test thread, so it is
-         * copy-on-write and each read iterates a stable snapshot.
-         */
+        /** Recorded on the native thread and read on the test thread, so copy-on-write. */
         val sends = CopyOnWriteArrayList<Pair<String, List<Any?>>>()
 
         /** Runs inside the native send, before it returns, as a user acting while MDK is still sending would. */
@@ -406,22 +347,14 @@ class ReplyTaggedSendsTest {
 
         /** A received chat message with [id], the shape the composer keeps as its reply selection. */
         fun record(id: String) =
-            AppMessageRecordFfi(
+            stateBMessageRecord().copy(
                 messageIdHex = id,
-                invalidated = false,
                 direction = "received",
                 groupIdHex = GROUP_ID,
                 sender = "f6".repeat(32),
                 plaintext = "Original",
                 contentTokens = EMPTY_MARKDOWN,
-                kind = 9uL,
-                tags = emptyList(),
                 sourceEpoch = 1uL,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
     }
 }

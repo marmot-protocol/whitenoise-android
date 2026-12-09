@@ -29,7 +29,6 @@ class NotificationNetworkRecoveryTest {
                 traceFactory = { performanceTrace(1L, now) },
                 traceRecorder = { _, phase, _, _, _, _, _ -> recorded += phase },
             )
-
         diagnostics.networkRestored(1L)
         diagnostics.attemptStarted(1L, 1)
         now = 100L
@@ -58,7 +57,6 @@ class NotificationNetworkRecoveryTest {
         assertTrue(diagnostics.timelineProjectionPublished(1L, 1))
         now = 900L
         assertTrue(diagnostics.firstVisibleFrame(1L))
-
         assertEquals(
             listOf(
                 PerformancePhase.NETWORK_RESTORED,
@@ -92,17 +90,11 @@ class NotificationNetworkRecoveryTest {
                     recorded += Triple(phase, result, layer)
                 },
             )
-
         diagnostics.networkRestored(1L)
         diagnostics.attemptStarted(1L, 4)
         diagnostics.retryExhausted(1L, 4, NotificationNetworkRecoveryOutcome.CatchUpFailed)
-
         assertEquals(
-            Triple(
-                PerformancePhase.RECOVERY_RETRY_EXHAUSTED,
-                PerformanceResult.FAILURE,
-                PerformanceLayer.MDK,
-            ),
+            Triple(PerformancePhase.RECOVERY_RETRY_EXHAUSTED, PerformanceResult.FAILURE, PerformanceLayer.MDK),
             recorded.last(),
         )
         assertEquals(null, diagnostics.chatListSubscriptionReceived())
@@ -119,7 +111,6 @@ class NotificationNetworkRecoveryTest {
                 traceFactory = { performanceTrace(generation, now) },
                 traceRecorder = { _, _, _, _, _, _, _ -> },
             )
-
         repeat(20) { cycle ->
             generation = cycle + 1L
             diagnostics.networkRestored(generation)
@@ -150,7 +141,6 @@ class NotificationNetworkRecoveryTest {
             assertTrue(diagnostics.firstVisibleFrame(receiptGeneration))
             now += 100L
         }
-
         val report = offlineRecoveryLatencyReport(diagnostics.samples())
         assertEquals(20, report.completedCycles)
         assertTrue(
@@ -170,11 +160,9 @@ class NotificationNetworkRecoveryTest {
         val traces = NotificationNetworkRecoveryPerformanceTraces()
         val first = performanceTrace(1L)
         val second = performanceTrace(2L)
-
         assertTrue(traces.begin(1L) { first })
         traces.activate(1L)
         assertTrue(traces.begin(2L) { second })
-
         assertEquals(first, traces.forGeneration(1L))
         assertEquals(second, traces.forGeneration(2L))
     }
@@ -184,10 +172,8 @@ class NotificationNetworkRecoveryTest {
     fun staleTraceCannotReplaceANewerGeneration() {
         val traces = NotificationNetworkRecoveryPerformanceTraces()
         val newer = performanceTrace(2L)
-
         assertTrue(traces.begin(2L) { newer })
         assertFalse(traces.begin(1L) { performanceTrace(1L) })
-
         assertEquals(null, traces.forGeneration(1L))
         assertEquals(newer, traces.forGeneration(2L))
     }
@@ -198,12 +184,10 @@ class NotificationNetworkRecoveryTest {
         val traces = NotificationNetworkRecoveryPerformanceTraces()
         val active = performanceTrace(1L)
         val newest = performanceTrace(3L)
-
         traces.begin(1L) { active }
         traces.activate(1L)
         traces.begin(2L) { performanceTrace(2L) }
         traces.begin(3L) { newest }
-
         assertEquals(active, traces.forGeneration(1L))
         assertEquals(null, traces.forGeneration(2L))
         assertEquals(newest, traces.forGeneration(3L))
@@ -217,7 +201,6 @@ class NotificationNetworkRecoveryTest {
             val releaseWake = CompletableDeferred<Unit>()
             val releaseReceiver = CompletableDeferred<Boolean>()
             var catchUpRan = false
-
             val result =
                 async {
                     runNotificationReconnectOnNetworkRestore(
@@ -235,14 +218,12 @@ class NotificationNetworkRecoveryTest {
                         },
                     )
                 }
-
             wakeStarted.await()
             receiverStarted.await()
             releaseReceiver.complete(true)
             runCurrent()
             assertTrue("receiver readiness should start catch-up without waiting for outbound wake", catchUpRan)
             assertFalse("the attempt must still settle its outbound wake", result.isCompleted)
-
             releaseWake.complete(Unit)
             assertEquals(NotificationNetworkRecoveryOutcome.Success, result.await())
         }
@@ -251,7 +232,6 @@ class NotificationNetworkRecoveryTest {
     fun unavailableReceiverLeavesCatchUpPending() =
         runTest {
             var catchUpRan = false
-
             val result =
                 runNotificationReconnectOnNetworkRestore(
                     wakeDurableOutbound = {},
@@ -261,7 +241,6 @@ class NotificationNetworkRecoveryTest {
                         AccountCatchUpResult(AccountCatchUpOutcome.Succeeded)
                     },
                 )
-
             assertEquals(NotificationNetworkRecoveryOutcome.ReceiverUnavailable, result)
             assertFalse(catchUpRan)
         }
@@ -275,7 +254,6 @@ class NotificationNetworkRecoveryTest {
                     ensureNotificationReceiverActive = { true },
                     catchUpAccounts = { AccountCatchUpResult(AccountCatchUpOutcome.Failed) },
                 )
-
             assertEquals(NotificationNetworkRecoveryOutcome.CatchUpFailed, result)
         }
 
@@ -304,7 +282,6 @@ class NotificationNetworkRecoveryTest {
                         )
                     },
                 )
-
             assertEquals(NotificationNetworkRecoveryOutcome.Success, result)
             assertEquals(1, wakes)
             assertEquals(1, receiverChecks)
@@ -316,7 +293,6 @@ class NotificationNetworkRecoveryTest {
     fun supersededCatchUpIsBoundedWithinRecoveryAttempt() =
         runTest {
             var catchUps = 0
-
             val result =
                 runNotificationReconnectOnNetworkRestore(
                     wakeDurableOutbound = {},
@@ -327,7 +303,6 @@ class NotificationNetworkRecoveryTest {
                     },
                     maxSupersededReplacements = 2,
                 )
-
             assertEquals(NotificationNetworkRecoveryOutcome.CatchUpFailed, result)
             assertEquals(3, catchUps)
         }
@@ -339,7 +314,6 @@ class NotificationNetworkRecoveryTest {
             var completed = 0L
             val attempts = mutableListOf<Pair<Long, Int>>()
             val retries = mutableListOf<Int>()
-
             drainNotificationNetworkRecovery(
                 shouldContinue = { true },
                 requestedGeneration = { requested },
@@ -355,7 +329,6 @@ class NotificationNetworkRecoveryTest {
                 markCompleted = { completed = it },
                 awaitRetry = { _, attempt -> retries += attempt },
             )
-
             assertEquals(listOf(1L to 1, 1L to 2), attempts)
             assertEquals(listOf(1), retries)
             assertEquals(1L, completed)
@@ -367,7 +340,6 @@ class NotificationNetworkRecoveryTest {
             var requested = 1L
             var completed = 0L
             val attemptedGenerations = mutableListOf<Long>()
-
             drainNotificationNetworkRecovery(
                 shouldContinue = { true },
                 requestedGeneration = { requested },
@@ -380,7 +352,6 @@ class NotificationNetworkRecoveryTest {
                 markCompleted = { completed = it },
                 awaitRetry = { _, _ -> error("a successful recovery must not back off") },
             )
-
             assertEquals(listOf(1L, 3L), attemptedGenerations)
             assertEquals(3L, completed)
         }
@@ -391,7 +362,6 @@ class NotificationNetworkRecoveryTest {
             var requested = 1L
             var completed = 0L
             val attempts = mutableListOf<Pair<Long, Int>>()
-
             drainNotificationNetworkRecovery(
                 shouldContinue = { true },
                 requestedGeneration = { requested },
@@ -407,7 +377,6 @@ class NotificationNetworkRecoveryTest {
                 markCompleted = { completed = it },
                 awaitRetry = { _, _ -> requested = 2L },
             )
-
             assertEquals(listOf(1L to 1, 2L to 1), attempts)
             assertEquals(2L, completed)
         }
@@ -417,7 +386,6 @@ class NotificationNetworkRecoveryTest {
         runTest {
             var online = true
             var completed = 0L
-
             drainNotificationNetworkRecovery(
                 shouldContinue = { online },
                 requestedGeneration = { 7L },
@@ -426,7 +394,6 @@ class NotificationNetworkRecoveryTest {
                 markCompleted = { completed = it },
                 awaitRetry = { _, _ -> online = false },
             )
-
             assertEquals(0L, completed)
         }
 
@@ -437,7 +404,6 @@ class NotificationNetworkRecoveryTest {
             val attempts = mutableListOf<Int>()
             val retries = mutableListOf<Int>()
             var exhausted: Pair<Long, NotificationNetworkRecoveryOutcome>? = null
-
             drainNotificationNetworkRecovery(
                 shouldContinue = { true },
                 requestedGeneration = { 7L },
@@ -451,7 +417,6 @@ class NotificationNetworkRecoveryTest {
                 maxAttempts = 4,
                 onRetryExhausted = { generation, outcome -> exhausted = generation to outcome },
             )
-
             assertEquals(listOf(1, 2, 3, 4), attempts)
             assertEquals(listOf(1, 2, 3), retries)
             assertEquals(7L to NotificationNetworkRecoveryOutcome.CatchUpFailed, exhausted)
@@ -486,18 +451,15 @@ class NotificationNetworkRecoveryTest {
                             traceRecorder = { _, _, _, _, _, _, _ -> },
                         ),
                 )
-
             coordinator.noteNetworkRestored(1L)
             advanceUntilIdle()
             assertEquals(4, attempts)
             assertEquals("one edge must issue one outbound wake", 1, wakes)
             assertEquals("terminal exhaustion must offer one independent handoff", 1, completedDrains)
-
             coordinator.resumeIfPending()
             advanceUntilIdle()
             assertEquals("a lifecycle resume alone must not reopen the circuit", 4, attempts)
             assertEquals("a lifecycle resume must not repeat the handoff", 1, completedDrains)
-
             coordinator.noteNetworkRestored(2L)
             advanceUntilIdle()
             assertEquals(8, attempts)
@@ -537,13 +499,10 @@ class NotificationNetworkRecoveryTest {
                             traceRecorder = { _, _, _, _, _, _, _ -> },
                         ),
                 )
-
             coordinator.noteNetworkRestored(7L)
             advanceUntilIdle()
             assertEquals(4, catchUps)
-
             if (circuit.claimIndependentDrain(7L, pendingPushWakeGeneration)) catchUps += 1
-
             assertEquals("the same trigger must remain capped at four attempts", 4, catchUps)
             assertTrue(circuit.claimIndependentDrain(8L, pendingPushWakeGeneration))
             assertFalse(circuit.claimIndependentDrain(8L, pendingPushWakeGeneration))
@@ -588,10 +547,8 @@ class NotificationNetworkRecoveryTest {
                             traceRecorder = { _, _, _, _, _, _, _ -> },
                         ),
                 )
-
             coordinator.noteNetworkRestored(9L)
             advanceUntilIdle()
-
             assertEquals(4, attempts)
             assertEquals(1, independentDrains)
             assertFalse(circuit.claimIndependentDrain(9L, 20L))
@@ -602,11 +559,9 @@ class NotificationNetworkRecoveryTest {
     @Test
     fun newerClaimDoesNotReopenAnExhaustedTrigger() {
         val circuit = NotificationPushWakeRecoveryCircuit()
-
         circuit.noteRecoveryAttempt(networkGeneration = 7L, pushWakeGeneration = 11L)
         circuit.noteRecoveryExhausted(networkGeneration = 7L)
         assertTrue(circuit.claimIndependentDrain(networkGeneration = 8L, pushWakeGeneration = 11L))
-
         assertFalse(circuit.claimIndependentDrain(networkGeneration = 7L, pushWakeGeneration = 11L))
         assertTrue(circuit.claimIndependentDrain(networkGeneration = 9L, pushWakeGeneration = 12L))
     }
@@ -632,10 +587,8 @@ class NotificationNetworkRecoveryTest {
                             traceRecorder = { _, _, _, _, _, _, _ -> },
                         ),
                 )
-
             coordinator.noteNetworkRestored(1L)
             advanceUntilIdle()
-
             assertEquals(1, completedDrains)
         }
 
@@ -646,7 +599,6 @@ class NotificationNetworkRecoveryTest {
         assertEquals(8_000L, notificationNetworkRecoveryRetryDelayMillis(100))
     }
 
-    /** Creates an opaque trace token for generation-ownership tests. */
     private fun performanceTrace(
         generation: Long,
         startedAtMillis: Long = 0L,

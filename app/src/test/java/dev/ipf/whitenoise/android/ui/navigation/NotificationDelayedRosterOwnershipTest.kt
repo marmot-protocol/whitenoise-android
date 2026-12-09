@@ -23,15 +23,10 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
@@ -59,7 +54,6 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppReadAloud
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -73,6 +67,7 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -97,23 +92,20 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Exercises notification ownership while an inactive account's semantic-group roster is unresolved. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class NotificationDelayedRosterOwnershipTest : NotificationDelayedRosterFixture() {
     /** Target-first preload keeps source cards while a cold target roster gates the first transcript frame. */
-    @Test
-    fun inactiveTwoMemberGroup_preloadFirst_preservesSourceCardsThroughRosterReveal() {
+    @Test fun inactiveTwoMemberGroup_preloadFirst_preservesSourceCardsThroughRosterReveal() {
         verifyDelayedTargetRosterNotificationIsolation(preloadFinishesFirst = true)
     }
 
     /** Target activation keeps source cards while the exact preload and cold target roster complete later. */
-    @Test
-    fun inactiveTwoMemberGroup_activationFirst_preservesSourceCardsThroughRosterReveal() {
+    @Test fun inactiveTwoMemberGroup_activationFirst_preservesSourceCardsThroughRosterReveal() {
         verifyDelayedTargetRosterNotificationIsolation(preloadFinishesFirst = false)
     }
 
     /** Withheld text stays silent, then revealed live and foreground-resume rows remain audible. */
-    @Test
-    fun withheldRosterGatesAutomaticSpeechUntilTheTranscriptReveals() {
+    @Test fun withheldRosterGatesAutomaticSpeechUntilTheTranscriptReveals() {
         verifyWithheldTranscriptAutoRead()
     }
 }
@@ -165,7 +157,6 @@ private fun delayedRosterTimelineScripts(withSpeech: Boolean): List<ScriptedConv
 abstract class NotificationDelayedRosterFixture {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -212,25 +203,16 @@ abstract class NotificationDelayedRosterFixture {
         fixture.appState.ttsController.attachEngine(engine)
         try {
             mountRoute(fixture)
-            advanceRouteToHeldRoster(
-                fixture = fixture,
-                preloadFinishesFirst = true,
-                verifyCardOwnership = false,
-            )
+            advanceRouteToHeldRoster(fixture = fixture, preloadFinishesFirst = true, verifyCardOwnership = false)
             val controller = awaitAuthoritativeController(fixture)
             assertHeldTranscriptIsNotRevealed(fixture, controller)
             composeRule.waitForIdle()
             ShadowLooper.idleMainLooper()
             assertTrue("withheld transcript was narrated before reveal", engine.spoken.isEmpty())
-
             fixture.gate.releaseTargetRoster.countDown()
             awaitCondition { controller.transcriptPresentationNeedsRetry }
             publishAndResumeWhileTranscriptIsWithheld(fixture, controller, engine)
-            composeRule.waitForIdle()
-            composeRule
-                .onNodeWithText(context.getString(R.string.retry))
-                .assertIsDisplayed()
-                .performClick()
+            composeRule.onNodeWithText(context.getString(R.string.retry)).assertIsDisplayed().performClick()
             awaitCondition { controller.membersVerified && controller.usesDirectTranscriptChrome }
             assertRevealOwnsOneBacklogAndLiveRun(fixture, controller, engine)
             assertForegroundResumeOwnsOnlyItsNewRow(fixture, controller, engine)
@@ -247,10 +229,7 @@ abstract class NotificationDelayedRosterFixture {
     ) {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         fixture.subscriptions.timelineScripts.first().emitWindow(
-            delayedRosterTimelinePage(
-                MESSAGE_ID to NOTIFIED_BODY,
-                HIDDEN_RESUME_MESSAGE_ID to HIDDEN_RESUME_BODY,
-            ),
+            delayedRosterTimelinePage(MESSAGE_ID to NOTIFIED_BODY, HIDDEN_RESUME_MESSAGE_ID to HIDDEN_RESUME_BODY),
         )
         awaitCondition { timelineMessageIds(controller) == listOf(MESSAGE_ID, HIDDEN_RESUME_MESSAGE_ID) }
         assertTrue("background transcript was narrated while hidden", engine.spoken.isEmpty())
@@ -270,7 +249,6 @@ abstract class NotificationDelayedRosterFixture {
         awaitCondition { engine.spoken.any { HIDDEN_RESUME_BODY in it.text } }
         assertEquals(1, engine.spoken.count { NOTIFIED_BODY in it.text })
         assertEquals(1, engine.spoken.count { HIDDEN_RESUME_BODY in it.text })
-
         val livePage =
             delayedRosterTimelinePage(
                 MESSAGE_ID to NOTIFIED_BODY,
@@ -533,7 +511,7 @@ abstract class NotificationDelayedRosterFixture {
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(NoopDraftPersistence),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { accountRef ->
                 when (accountRef) {
                     SOURCE_ACCOUNT -> SOURCE_ID
@@ -609,8 +587,7 @@ abstract class NotificationDelayedRosterFixture {
                 "target roster gate timed out"
             }
             val failsThisAttempt =
-                gate.remainingTargetRosterFailures
-                    .getAndUpdate { failures -> (failures - 1).coerceAtLeast(0) } > 0
+                gate.remainingTargetRosterFailures.getAndUpdate { failures -> (failures - 1).coerceAtLeast(0) } > 0
             if (failsThisAttempt) {
                 error("target roster unavailable")
             }
@@ -629,9 +606,7 @@ abstract class NotificationDelayedRosterFixture {
         check(groupIdHex == SHARED_GROUP) { "wrong projection group" }
         if (accountRef == TARGET_ACCOUNT) {
             gate.preloadStarted.countDown()
-            check(gate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                "preload gate timed out"
-            }
+            check(gate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "preload gate timed out" }
             gate.preloadCompleted.countDown()
         }
         return chatListRow(requireNotNull(groupIdHex))
@@ -668,9 +643,7 @@ abstract class NotificationDelayedRosterFixture {
             failureMessage = {
                 "notification ownership mismatch: active=${activeNotificationKeys()} expected=$expected"
             },
-        ) {
-            activeNotificationKeys() == expected
-        }
+        ) { activeNotificationKeys() == expected }
     }
 
     /** Pumps Compose, Robolectric, and real workers until a bounded route condition holds. */
@@ -691,100 +664,29 @@ abstract class NotificationDelayedRosterFixture {
 
     /** Returns the semantic group used by both account-owned projections. */
     private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = SHARED_GROUP,
+        UiOtherFixtures.groupRecord(SHARED_GROUP, "e4".repeat(32)).copy(
             protocolProfile = AppProtocolProfileFfi.CURRENT,
             endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Shared group",
-            description = "",
-            admins = emptyList(),
             relays = listOf("wss://relay.example"),
-            nostrGroupIdHex = "e4".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     /** Returns a target projection with the notification's unread boundary. */
     private fun chatListRow(groupIdHex: String) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
-            groupIdHex = groupIdHex,
-            archived = false,
-            pendingConfirmation = false,
-            title = "Shared group",
+        UiOtherFixtures.chatListRow(groupIdHex, "Shared group").copy(
             groupName = "Shared group",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
             unreadCount = 3uL,
             hasUnread = true,
             firstUnreadMessageIdHex = MESSAGE_ID,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
-            activitySortAt = 0uL,
-            updatedAt = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     /** Returns one local account summary for fixture account selection. */
     private fun account(
         ref: String,
         id: String,
-    ) = AccountSummaryFfi(
-        label = ref,
-        accountIdHex = id,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = UiOtherFixtures.account(ref, id)
 }
 
 /** Posts the four conversation families and one invite for one account. */
@@ -835,16 +737,6 @@ private class RouteOrderGate(
     val rosterReadCount = AtomicInteger()
     val targetRosterReadCount = AtomicInteger()
     val remainingTargetRosterFailures = AtomicInteger(targetRosterFailures)
-}
-
-/** Avoids disk writes while preserving DraftStore ownership. */
-private object NoopDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }
 
 /** Clears only this subsystem's test preferences so speech policy cannot leak between cases. */
@@ -925,11 +817,7 @@ private fun delayedRosterTimelinePage(vararg messages: Pair<String, String>) =
     timelinePage(
         *messages
             .mapIndexed { index, (messageId, body) ->
-                timelineRecord(
-                    messageId = messageId,
-                    timelineAt = (index + 1).toULong(),
-                    plaintext = body,
-                ).copy(
+                timelineRecord(messageId = messageId, timelineAt = (index + 1).toULong(), plaintext = body).copy(
                     groupIdHex = SHARED_GROUP,
                     sender = PEER_ID,
                 )

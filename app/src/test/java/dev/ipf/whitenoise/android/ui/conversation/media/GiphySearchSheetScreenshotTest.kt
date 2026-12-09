@@ -7,14 +7,11 @@ import android.graphics.Paint
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -25,27 +22,18 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.GiphySearchResult
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the picker with mock provider results and proves selection forwards the chosen rendition. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h650dp-mdpi")
-class GiphySearchSheetScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h650dp-mdpi")
+class GiphySearchSheetScreenshotTest : ShotsComposeTest() {
     /** Results stay disabled until their own animation is ready, and failed previews cannot send. */
-    @Test
-    fun sendsOnlyAResultWithAPlayablePreview() {
+    @Test fun sendsOnlyAResultWithAPlayablePreview() {
         var selected: String? = null
         val secondPreview = mutableStateOf<GiphyPreviewState>(GiphyPreviewState.Loading)
         val playable = GiphyPreviewState.Playable(fixturePreview())
@@ -54,7 +42,6 @@ class GiphySearchSheetScreenshotTest {
             onSend = { selected = it.media.wireText() },
             preview = { if (it == results.first()) playable else secondPreview.value },
         )
-
         composeRule.onNodeWithContentDescription("Powered by GIPHY").assertIsDisplayed()
         composeRule
             .onNodeWithText(
@@ -78,14 +65,12 @@ class GiphySearchSheetScreenshotTest {
     fun showsRetryInDarkLargeRtl() {
         var retried = false
         render(GiphySearchState.Failed, darkRtl = true, onRetry = { retried = true })
-
         composeRule.onNodeWithText("Retry").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_retry_dark_rtl.png")
         composeRule.onNodeWithText("Retry").performClick()
         composeRule.runOnIdle { assertEquals(true, retried) }
     }
 
-    /** Renders controlled search and preview states with the requested theme, direction, and text scale. */
     private fun render(
         state: GiphySearchState,
         darkRtl: Boolean = false,
@@ -96,13 +81,15 @@ class GiphySearchSheetScreenshotTest {
         val field = TextFieldState("cats")
         val direction = if (darkRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = darkRtl, fontScale = if (darkRtl) 1.6f else 1f) {
-                    Surface {
-                        Column {
-                            WhiteNoiseSheetHeader("Search GIFs", onClose = {})
-                            GiphySearchContent(field, state, onRetry, onSend, preview = { item, _ -> preview(item) })
-                        }
+            ShotsTheme(
+                darkTheme = darkRtl,
+                fontScale = if (darkRtl) 1.6f else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                Surface {
+                    Column {
+                        WhiteNoiseSheetHeader("Search GIFs", onClose = {})
+                        GiphySearchContent(field, state, onRetry, onSend, preview = { item, _ -> preview(item) })
                     }
                 }
             }

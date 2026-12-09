@@ -7,12 +7,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +26,6 @@ import org.robolectric.annotation.Config
 class ChatsProfileSwitcherFlowTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Several profiles open the sheet and settings closes it without changing identity. */
     @Test fun severalProfilesOpenTheSheetAndSettingsClosesItWithoutChangingIdentity() {
         var settings = 0
         val app = render { settings++ }
@@ -40,7 +39,6 @@ class ChatsProfileSwitcherFlowTest {
         assertEquals("a", app.activeAccountRef)
     }
 
-    /** Add profile closes selector and opens existing native add identity sheet. */
     @Test fun addProfileClosesSelectorAndOpensExistingNativeAddIdentitySheet() {
         val app = render {}
         composeRule.onNodeWithTag("chats.switchProfile").performClick()
@@ -62,32 +60,27 @@ class ChatsProfileSwitcherFlowTest {
                 context,
                 DraftStore.forContext(context),
                 { null },
-                listOf(
-                    AccountSummaryFfi("a", "aa".repeat(32), true, false, false, true, false),
-                    AccountSummaryFfi("b", "bb".repeat(32), true, false, false, true, false),
-                ),
+                listOf(UiOtherFixtures.account("a", "aa".repeat(32)), UiOtherFixtures.account("b", "bb".repeat(32))),
                 "a",
                 profileReader = { null },
                 profileRefreshRequest = {},
                 preferences = prefs,
             )
         app.updateQuickAccountSwitching(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatListTopBar(
-                    app,
-                    false,
-                    "",
-                    remember { FocusRequester() },
-                    {},
-                    {},
-                    {},
-                    {},
-                    onSettings,
-                    {},
-                    selfUpdateEnabled = false,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatListTopBar(
+                app,
+                false,
+                "",
+                remember { FocusRequester() },
+                {},
+                {},
+                {},
+                {},
+                onSettings,
+                {},
+                selfUpdateEnabled = false,
+            )
         }
         return app
     }

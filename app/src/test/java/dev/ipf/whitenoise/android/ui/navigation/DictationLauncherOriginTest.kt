@@ -7,8 +7,7 @@ import org.junit.Test
 
 class DictationLauncherOriginTest {
     /** Outgoing disposal and invalid measurements cannot erase the current route's replacement. */
-    @Test
-    fun replacementRetainsOnlyItsOwnFiniteMeasuredOrigin() {
+    @Test fun replacementRetainsOnlyItsOwnFiniteMeasuredOrigin() {
         val origin = DictationLauncherOrigin()
         val outgoing = Any()
         val incoming = Any()
@@ -23,8 +22,7 @@ class DictationLauncherOriginTest {
     }
 
     /** Hidden, unmeasured or nonfinite launchers supply no first-appearance trajectory. */
-    @Test
-    fun missingAndInvalidGeometryNeverSuppliesAnOrigin() {
+    @Test fun missingAndInvalidGeometryNeverSuppliesAnOrigin() {
         val origin = DictationLauncherOrigin()
         val token = Any()
         assertNull(origin.boundsInWindow)
@@ -35,8 +33,7 @@ class DictationLauncherOriginTest {
     }
 
     /** Recreating a motion object for lock/unlock never replays an active session's entrance. */
-    @Test
-    fun existingOrInitiallyExcludedSessionCannotReenterFromCachedGeometry() {
+    @Test fun existingOrInitiallyExcludedSessionCannotReenterFromCachedGeometry() {
         val origin = DictationLauncherOrigin()
         val launcher = Rect(80f, 620f, 128f, 668f)
         origin.report(Any(), launcher)
@@ -49,8 +46,7 @@ class DictationLauncherOriginTest {
     }
 
     /** Late geometry cannot animate a session whose first measured entry was missing. */
-    @Test
-    fun missingFirstGeometryIsConsumedWithoutWaitingForAnUnrelatedMount() {
+    @Test fun missingFirstGeometryIsConsumedWithoutWaitingForAnUnrelatedMount() {
         val origin = DictationLauncherOrigin()
         assertNull(origin.takeEntrance(1L, eligible = true))
         val launcher = Rect(80f, 620f, 128f, 668f)
@@ -60,8 +56,7 @@ class DictationLauncherOriginTest {
     }
 
     /** A Plus menu row closes before dictation starts, so its latched origin serves only the next entrance. */
-    @Test
-    fun transientMenuOriginWinsOnceAndANewLauncherSupersedesIt() {
+    @Test fun transientMenuOriginWinsOnceAndANewLauncherSupersedesIt() {
         val origin = DictationLauncherOrigin()
         val toolbar = Rect(80f, 620f, 128f, 668f)
         val menuRow = Rect(16f, 400f, 216f, 448f)

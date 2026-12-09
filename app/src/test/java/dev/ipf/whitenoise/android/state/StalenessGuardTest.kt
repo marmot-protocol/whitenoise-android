@@ -6,9 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class StalenessGuardTest {
     /** Keeps a capture current until an explicit invalidation boundary advances. */
@@ -60,33 +59,23 @@ class StalenessGuardTest {
     fun advanceCannotInterleaveWithAcceptedPublication() {
         val guard = StalenessGuard()
         val captured = guard.capture()
-        val publicationEntered = CountDownLatch(1)
-        val releasePublication = CountDownLatch(1)
-        val advanceFinished = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
-        try {
-            val publication =
-                executor.submit {
-                    guard.runIfCurrent(captured) {
-                        publicationEntered.countDown()
-                        assertTrue(releasePublication.await(5, TimeUnit.SECONDS))
-                    }
+        lateinit var advancer: Thread
+        val accepted =
+            guard.runIfCurrent(captured) {
+                advancer = thread { guard.advance() }
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(BLOCK_DEADLINE_SECONDS)
+                while (advancer.state != Thread.State.BLOCKED) {
+                    assertTrue(
+                        "advance() never blocked behind the accepted publication (state ${advancer.state})",
+                        advancer.state != Thread.State.TERMINATED && System.nanoTime() < deadline,
+                    )
+                    Thread.onSpinWait()
                 }
-            assertTrue(publicationEntered.await(5, TimeUnit.SECONDS))
-            executor.execute {
-                guard.advance()
-                advanceFinished.countDown()
+                assertTrue("advance ran inside an accepted publication", guard.isCurrent(captured))
             }
-
-            assertFalse(advanceFinished.await(100, TimeUnit.MILLISECONDS))
-            releasePublication.countDown()
-            assertTrue(advanceFinished.await(5, TimeUnit.SECONDS))
-            publication.get(5, TimeUnit.SECONDS)
-            assertFalse(guard.isCurrent(captured))
-        } finally {
-            releasePublication.countDown()
-            executor.shutdownNow()
-        }
+        advancer.join()
+        assertTrue(accepted)
+        assertFalse(guard.isCurrent(captured))
     }
 
     /** Does not expose a new current token until its invalidation block is complete. */
@@ -94,26 +83,9 @@ class StalenessGuardTest {
     fun advancePublishesItsTokenAfterInvalidation() {
         val guard = StalenessGuard()
         val original = guard.capture()
-        val invalidationEntered = CountDownLatch(1)
-        val releaseInvalidation = CountDownLatch(1)
-        val executor = Executors.newSingleThreadExecutor()
-        try {
-            val advance =
-                executor.submit<Long> {
-                    guard.advance {
-                        invalidationEntered.countDown()
-                        assertTrue(releaseInvalidation.await(5, TimeUnit.SECONDS))
-                    }
-                }
-
-            assertTrue(invalidationEntered.await(5, TimeUnit.SECONDS))
-            assertEquals(original, guard.capture())
-            releaseInvalidation.countDown()
-            assertEquals(original + 1L, advance.get(5, TimeUnit.SECONDS))
-        } finally {
-            releaseInvalidation.countDown()
-            executor.shutdownNow()
-        }
+        val advanced = guard.advance { assertEquals(original, guard.capture()) }
+        assertEquals(original + 1L, advanced)
+        assertEquals(advanced, guard.capture())
     }
 
     /** Allocates a unique monotonically increasing token under concurrent invalidation. */
@@ -123,22 +95,13 @@ class StalenessGuardTest {
         val workers = 8
         val advancesPerWorker = 250
         val tokens = Collections.synchronizedSet(mutableSetOf<Long>())
-        val executor = Executors.newFixedThreadPool(workers)
-        try {
-            val futures =
-                List(workers) {
-                    executor.submit {
-                        repeat(advancesPerWorker) {
-                            tokens += guard.advance()
-                        }
-                    }
-                }
-            futures.forEach { it.get(10, TimeUnit.SECONDS) }
-        } finally {
-            executor.shutdownNow()
-        }
+        List(workers) { thread { repeat(advancesPerWorker) { tokens += guard.advance() } } }.forEach { it.join() }
 
         assertEquals(workers * advancesPerWorker, tokens.size)
         assertEquals((workers * advancesPerWorker).toLong(), guard.capture())
+    }
+
+    private companion object {
+        const val BLOCK_DEADLINE_SECONDS = 10L
     }
 }

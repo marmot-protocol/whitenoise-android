@@ -25,8 +25,7 @@ class ConversationShortcutRefreshEffectTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Nicknames and native off-window projections republish; decoded pixels from both caches refresh pins only. */
-    @Test
-    fun presentationChangesRefreshMountedPins() {
+    @Test fun presentationChangesRefreshMountedPins() {
         val profile = mutableIntStateOf(0)
         val targets = mutableIntStateOf(0)
         val title = mutableStateOf("Original")
@@ -72,12 +71,8 @@ class ConversationShortcutRefreshEffectTest {
         assertEquals(3, publications.size)
     }
 
-    /**
-     * A projection revision republishes from inside the effect without recomposing its caller. The revision advances
-     * several times per sent message, and the caller is the whole app shell.
-     */
-    @Test
-    fun revisionChangesRepublishWithoutRecomposingTheCaller() {
+    /** A projection revision republishes from inside the effect without recomposing its caller. */
+    @Test fun revisionChangesRepublishWithoutRecomposingTheCaller() {
         val targets = mutableIntStateOf(0)
         var callerCompositions = 0
         var publications = 0
@@ -101,8 +96,7 @@ class ConversationShortcutRefreshEffectTest {
     }
 
     /** A profile or nickname revision also republishes from inside the effect without recomposing the shell. */
-    @Test
-    fun profileChangesRepublishWithoutRecomposingTheCaller() {
+    @Test fun profileChangesRepublishWithoutRecomposingTheCaller() {
         val profile = mutableIntStateOf(0)
         var callerCompositions = 0
         var publications = 0
@@ -126,8 +120,7 @@ class ConversationShortcutRefreshEffectTest {
     }
 
     /** An unavailable account cancels queued publication and pin refresh, and disposal ends all observation. */
-    @Test
-    fun unavailableAndDisposedOwnersCannotPublish() {
+    @Test fun unavailableAndDisposedOwnersCannotPublish() {
         val ready = mutableStateOf(true)
         val mounted = mutableStateOf(true)
         var publications = 0

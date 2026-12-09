@@ -4,7 +4,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.app.Application
 import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,14 +25,13 @@ import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +39,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Renders the real message-bubble route for iOS GIPHY envelopes and checks footer ownership. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,35 +50,14 @@ class GiphyMessageBubbleScreenshotTest : MessageBubbleFileAttachmentFixtures() {
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private val originalZone = TimeZone.getDefault()
-    private var originalTimeFormat: String? = null
+    private val controller = fixtureController(appState)
 
-    /** Fixes clock inputs so both message timestamps have stable screenshot and semantics text. */
-    @Before
-    fun pinClock() {
-        originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
 
-    /** Releases controller work and restores process clock settings. */
-    @After
-    fun tearDown() {
-        controller.onCleared()
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-        TimeZone.setDefault(originalZone)
-    }
+    @After fun releaseController() = controller.onCleared()
 
     /** Direct links and whitespace-wrapped iOS envelopes both render as inline cards. */
-    @Test
-    fun realGiphyMessagesKeepAttributionAndMetadataTogether() {
+    @Test fun realGiphyMessagesKeepAttributionAndMetadataTogether() {
         val incoming =
             fileTimelineMessage(
                 index = 20,
@@ -115,8 +91,7 @@ class GiphyMessageBubbleScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 
     /** A rejected rich envelope remains a link rather than an inert compact-preview label. */
-    @Test
-    fun rejectedEnvelopeKeepsLink() {
+    @Test fun rejectedEnvelopeKeepsLink() {
         val url = "https://media3.giphy.com/media/v1.encoded/200_d.gif"
         val body = "$url\nvia GIPHY · Late Night with Seth Meyers\nextra"
         val fixture = fileTimelineMessage(22, "", caption = body, attachments = emptyList())
@@ -148,35 +123,6 @@ class GiphyMessageBubbleScreenshotTest : MessageBubbleFileAttachmentFixtures() {
         assertEquals(url, opened?.dataString)
     }
 
-    /** Uses the production MessageBubble with the fixture's authoritative account and conversation. */
     @Composable
-    private fun GiphyMessage(item: TimelineMessage) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = false,
-            parseMarkdown = ::markdown,
-        )
-    }
+    private fun GiphyMessage(item: TimelineMessage) = InertMessageBubble(item, controller, appState)
 }

@@ -17,7 +17,6 @@ class StalenessGuardCoverageTest {
     fun latestWinsStateUsesTheSharedPrimitive() {
         val sources = productionSources()
         val joined = sources.values.joinToString("\n")
-
         listOf(
             "NotificationPostEpoch",
             "GroupRosterRefreshGeneration",
@@ -25,7 +24,6 @@ class StalenessGuardCoverageTest {
         ).forEach { legacyType ->
             assertFalse("legacy staleness primitive must stay deleted: $legacyType", legacyType in joined)
         }
-
         val migratedOwners =
             mapOf(
                 "AppState.kt" to
@@ -38,10 +36,7 @@ class StalenessGuardCoverageTest {
                     ),
                 "MessageForwarding.kt" to listOf("dismissals"),
                 "ChatsController.kt" to
-                    listOf(
-                        "bindLifetime",
-                        "memberCacheLifetime",
-                    ),
+                    listOf("bindLifetime", "memberCacheLifetime"),
                 "ConversationController.kt" to
                     listOf(
                         "memberRosterRefreshGeneration",
@@ -63,7 +58,6 @@ class StalenessGuardCoverageTest {
                 assertTrue("$fileName must route $owner through StalenessGuard", owner in source)
             }
         }
-
         assertTrue(
             "the guard must state its one atomic concurrency posture",
             "AtomicLong" in sources.getValue("StalenessGuard.kt") &&
@@ -200,11 +194,7 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:applyTimelinePage" to
                     listOf("timelineWindowGeneration.advance", "timelineWindowGeneration.isCurrent"),
                 "ConversationController.kt:beginMemberRosterRefresh" to
-                    listOf(
-                        "accountTeardownRequested",
-                        "controllerCleared",
-                        "memberRosterRefreshGeneration.advance",
-                    ),
+                    listOf("accountTeardownRequested", "controllerCleared", "memberRosterRefreshGeneration.advance"),
                 "ConversationController.kt:refreshMembers" to
                     listOf(
                         "beginMemberRosterRefresh",
@@ -271,7 +261,6 @@ class StalenessGuardCoverageTest {
                 assertTrue("$path must retain $marker", marker in body)
             }
         }
-
         val departure = productionSource("ChatsControllerDeparture.kt").functionSection("departJoinedChat")
         val read = departure.indexOf("marmotIo { groupDetails(")
         val fence = departure.indexOf("if (!attempt.isCurrent()) return false")
@@ -280,12 +269,10 @@ class StalenessGuardCoverageTest {
             "departure must recheck the captured owner after reading roles",
             read >= 0 && read < fence && fence < resolve,
         )
-
         assertTrue(
             "pin movement needs its owner fence after settlement read and before projection",
             productionSource("ChatListBatchActions.kt").hasPinMoveSettlementFence(),
         )
-
         val permissions = productionSource("AppAttachmentPermissionRefresh.kt")
         val apply = permissions.functionSection("applyNativeAttachmentPermissions")
         val update = apply.indexOf("permissions.update(")
@@ -295,7 +282,6 @@ class StalenessGuardCoverageTest {
             "native approval needs a current revision after updating and before publication",
             update >= 0 && update < current && current < publish,
         )
-
         val exemptions =
             mapOf(
                 // NotificationJobSlot coalesces every canceller behind one monitor-owned completion.
@@ -405,7 +391,6 @@ class StalenessGuardCoverageTest {
             "every exemption must explain why no latest-wins guard is required",
             exemptions.values.all { it.isNotBlank() },
         )
-
         val guardedNames = guardedPaths.keys
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
@@ -481,7 +466,6 @@ class StalenessGuardCoverageTest {
                 "AvatarImageLoader.kt" to listOf("preWarmQueuedGeneration"),
                 "AccountUnreadStore.kt" to listOf("revision"),
             )
-
         requiredExemptions.forEach { (fileName, fields) ->
             val source = productionSource(fileName)
             val lines = source.lineSequence().toList()
@@ -515,7 +499,6 @@ class StalenessGuardCoverageTest {
                 ownerIsCurrent()
             }
             """.trimIndent()
-
         val first = source.functionSection("firstHelper")
         assertTrue("the helper must retain its own persistence boundary", "persistBackgroundConnectionEnabled" in first)
         assertFalse("a later helper cannot satisfy this helper's ownership guard", "ownerIsCurrent" in first)

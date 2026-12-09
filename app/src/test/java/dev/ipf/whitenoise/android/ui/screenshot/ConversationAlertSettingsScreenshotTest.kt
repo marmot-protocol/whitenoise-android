@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -21,42 +20,29 @@ import dev.ipf.whitenoise.android.ui.group.ConversationAlertSetting
 import dev.ipf.whitenoise.android.ui.group.ConversationAlertSettingsRows
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ConversationAlertSettingsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun groupAlertsLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ConversationAlertSettingsScreenshotTest : ShotsComposeTest() {
+    @Test fun groupAlertsLight() {
         render(isDm = false)
         composeRule.onNodeWithTag("alerts").captureRoboImage("src/test/snapshots/conversation_alerts_group_light.png")
     }
 
-    @Test
-    fun directAlertsDark() {
+    @Test fun directAlertsDark() {
         render(isDm = true, dark = true)
         composeRule.onNodeWithTag("alerts").captureRoboImage("src/test/snapshots/conversation_alerts_dm_dark.png")
     }
 
-    @Test
-    fun blockedAlertsLargeRtl() {
+    @Test fun blockedAlertsLargeRtl() {
         render(isDm = false, blocked = true, rtl = true, fontScale = 2f)
         composeRule.onNodeWithTag("alerts").captureRoboImage(
             "src/test/snapshots/conversation_alerts_blocked_large_rtl.png",
         )
     }
 
-    @Test
-    fun independentSwitchesReportTheirCategory() {
+    @Test fun independentSwitchesReportTheirCategory() {
         var changed: Pair<NotificationChannelSpec, Boolean>? = null
         render(isDm = true, onChange = { channel, enabled -> changed = channel to enabled })
         composeRule.onNodeWithTag("conversation-alert-messages_dm").assertIsOff().performClick()

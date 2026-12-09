@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -22,31 +21,24 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -54,11 +46,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /** Production native Settings routes retain opaque target chrome during both directions. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class SettingsCardMorphScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class SettingsCardMorphScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var originalAnimatorScale = 1f
     private val route = mutableStateOf(0)
@@ -66,15 +55,13 @@ class SettingsCardMorphScreenshotTest {
     private var morph: SettingsCardMorph? = null
     private var headerBounds = Rect.Zero
 
-    @Before
-    fun enableTestMotion() {
+    @Before fun enableTestMotion() {
         originalAnimatorScale =
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         setAnimatorScale(1f)
     }
 
-    @After
-    fun restoreMotionPolicy() {
+    @After fun restoreMotionPolicy() {
         setAnimatorScale(originalAnimatorScale)
     }
 
@@ -186,28 +173,27 @@ class SettingsCardMorphScreenshotTest {
         route.value = start
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density.density, if (largeRtl) 1.6f else 1f),
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = if (largeRtl) 1.6f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Surface(Modifier.fillMaxSize()) {
-                        SettingsRouteMotion(
-                            target = route.value,
-                            depth = route.value,
-                            ownerKey = "account",
-                            animationsEnabled = animations.value,
-                            cardMorph = true,
-                        ) { target ->
-                            val owner = LocalSettingsCardMorph.current
-                            SideEffect { morph = owner }
-                            Route(
-                                target,
-                                Modifier.onGloballyPositioned { headerBounds = it.boundsInRoot() },
-                                onNavigate = { route.value = 1 },
-                            )
-                        }
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsRouteMotion(
+                        target = route.value,
+                        depth = route.value,
+                        ownerKey = "account",
+                        animationsEnabled = animations.value,
+                        cardMorph = true,
+                    ) { target ->
+                        val owner = LocalSettingsCardMorph.current
+                        SideEffect { morph = owner }
+                        Route(
+                            target,
+                            Modifier.onGloballyPositioned { headerBounds = it.boundsInRoot() },
+                            onNavigate = { route.value = 1 },
+                        )
                     }
                 }
             }
@@ -249,7 +235,6 @@ class SettingsCardMorphScreenshotTest {
         return image
     }
 
-    /** Compare real target title/back-icon pixels, excluding the header/body boundary. */
     private fun assertNativeHeader(
         reference: ImageBitmap,
         frame: ImageBitmap,

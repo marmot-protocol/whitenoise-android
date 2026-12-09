@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
@@ -21,7 +20,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,9 +31,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentCollectionDraftSourcesTest {
-    @get:Rule
-    val strategyCache = FileProviderStrategyCacheRule()
-
     /** Both stored bodies stay readable from the journal after the composer releases its presentation files. */
     @Test
     fun laterDocumentRemainsReadableAfterComposerLeavesAndJournalReopens() =
@@ -59,10 +54,9 @@ class AttachmentCollectionDraftSourcesTest {
                             )
                     }.toMap()
             val request = CollectionSendRequest(emptyList(), shelf, null, preparedDocuments = prepared)
-            val now = System.currentTimeMillis()
-            val plan = planCollectionOperation(context, "account", "group", request, now)
+            val plan = planCollectionOperation(context, "account", "group", request, NOW)
             val sources = CollectionDraftSourceFiles(context.cacheDir)
-            val journal = AttachmentCollectionJournal(context.noBackupFilesDir, draftSources = sources)
+            val journal = AttachmentCollectionJournal(context.noBackupFilesDir, { NOW }, draftSources = sources)
             val copied = mutableListOf<File>()
             try {
                 val owned =
@@ -98,7 +92,7 @@ class AttachmentCollectionDraftSourcesTest {
     @Test
     fun expiryKeepsBlockedSourcesUntilDiscard() {
         val context = RuntimeEnvironment.getApplication()
-        var now = System.currentTimeMillis()
+        var now = NOW
         val request = CollectionSendRequest(emptyList(), listOf(Uri.parse("content://fixture/file")), null)
         val operation = planCollectionOperation(context, "account", "group", request, now)
         val blocked =
@@ -150,10 +144,11 @@ class AttachmentCollectionDraftSourcesTest {
                 )
             val request =
                 CollectionSendRequest(emptyList(), listOf(picked), null, preparedDocuments = mapOf(picked to pending))
-            val operation = planCollectionOperation(context, "account", "group", request, System.currentTimeMillis())
+            val operation = planCollectionOperation(context, "account", "group", request, NOW)
             val journal =
                 AttachmentCollectionJournal(
                     context.noBackupFilesDir,
+                    { NOW },
                     draftSources = CollectionDraftSourceFiles(context.cacheDir),
                 )
             try {
@@ -185,4 +180,8 @@ class AttachmentCollectionDraftSourcesTest {
                 app.mutationsScope.cancel()
             }
         }
+
+    private companion object {
+        const val NOW = 1_765_000_000_000L
+    }
 }

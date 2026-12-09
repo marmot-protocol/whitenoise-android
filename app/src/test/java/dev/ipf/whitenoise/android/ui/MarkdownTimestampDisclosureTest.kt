@@ -44,22 +44,20 @@ private const val TIMESTAMP_TEXT = "timestamp-text"
 class MarkdownTimestampDisclosureTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val token = "<t:0:R>"
     private val disclosure = markdownTimestampAbsolute(0, 'F') + "\n" + token
     private val dismiss =
-        ApplicationProvider.getApplicationContext<android.content.Context>().getString(
-            R.string.dismiss,
-        )
+        ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.dismiss)
 
-    /** An open tap disclosure stays open across relative-label refreshes and reopens after dismissal. */
-    @Test
-    fun disclosureSurvivesRefresh() {
+    /**
+     * An open tap disclosure stays open across label refreshes, reopens after dismissal and clears when its
+     * token goes.
+     */
+    @Test fun disclosureSurvivesRefreshAndClearsWhenTokenRemoved() {
         val text = mutableStateOf(timestampText("10 seconds ago"))
         composeRule.setContent { WhiteNoiseTheme { MarkdownTimestampText(text.value) } }
         composeRule.onNodeWithContentDescription(disclosure).performClick()
         composeRule.onNodeWithText(disclosure).assertIsDisplayed()
-
         // Equal-length labels keep annotation ranges and cached clock callbacks unchanged.
         composeRule.runOnIdle { text.value = timestampText("11 seconds ago") }
         composeRule.onNodeWithText(disclosure).assertIsDisplayed()
@@ -67,18 +65,9 @@ class MarkdownTimestampDisclosureTest {
         composeRule.runOnIdle { text.value = timestampText("12 seconds ago") }
         composeRule.onNodeWithContentDescription(disclosure).performClick()
         composeRule.onNodeWithText(disclosure).assertIsDisplayed()
-
         composeRule.runOnIdle { text.value = timestampText("1 minute ago") }
         composeRule.onNodeWithText(disclosure).assertIsDisplayed()
-    }
-
-    /** Replacing the content without the disclosed token closes the dialog, and a later tap reopens it. */
-    @Test
-    fun removedTokenClearsDisclosure() {
-        val text = mutableStateOf(timestampText("10 seconds ago"))
-        composeRule.setContent { WhiteNoiseTheme { MarkdownTimestampText(text.value) } }
-        composeRule.onNodeWithContentDescription(disclosure).performClick()
-
+        // Replacing the content without the disclosed token closes the dialog, and a later tap reopens it.
         composeRule.runOnIdle { text.value = AnnotatedString("replacement message") }
         composeRule.onNodeWithText(disclosure).assertDoesNotExist()
         composeRule.runOnIdle { text.value = timestampText("11 seconds ago") }
@@ -114,7 +103,6 @@ class MarkdownTimestampDisclosureTest {
         }
         composeRule.onNodeWithTag(TIMESTAMP_TEXT).performMouseInput { moveTo(Offset(width * 0.6f, height / 2f)) }
         composeRule.onNodeWithText(disclosure).assertIsDisplayed()
-
         composeRule.mainClock.autoAdvance = false
         val settled = composeRule.onNodeWithTag("timestamp.hover").captureToImage().asAndroidBitmap()
         composeRule.runOnIdle {
@@ -147,7 +135,6 @@ class MarkdownTimestampDisclosureTest {
         composeRule.onNodeWithTag("timestamp.hover").assertExists()
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithTag("timestamp.hover").assertDoesNotExist()
-
         label.performMouseInput { moveTo(Offset(width * 0.6f, height / 2f)) }
         composeRule.mainClock.advanceTimeBy(500)
         label.performMouseInput { exit() }
@@ -170,13 +157,11 @@ class MarkdownTimestampDisclosureTest {
         val previous = System.getProperty(property)
         System.setProperty(property, "true")
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                    CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                        Surface(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                                MarkdownTimestampText(timestampText("59 seconds ago"), Modifier.testTag(TIMESTAMP_TEXT))
-                            }
+            composeRule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                            MarkdownTimestampText(timestampText("59 seconds ago"), Modifier.testTag(TIMESTAMP_TEXT))
                         }
                     }
                 }

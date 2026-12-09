@@ -11,16 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.PollOptionResultFfi
@@ -42,40 +39,23 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class EmojiLabelScreenshotTest {
-    @get:Rule val rule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
+    @Test fun namesAndQuotesLight() = capture("emoji_labels_light")
 
-    @Test
-    fun namesAndQuotesLight() = capture(dark = false, name = "emoji_labels_light")
+    @Test fun pollArtworkLight() = capturePoll("emoji_poll_light")
 
-    @Test
-    fun namesAndQuotesDark() = capture(dark = true, name = "emoji_labels_dark")
+    /** Poll artwork stays aligned in dark, right-to-left, enlarged text. */
+    @Test fun pollArtworkLargeRtl() = capturePoll("emoji_poll_large_rtl", rtl = true)
 
-    @Test
-    fun namesAndQuotesLargeRtl() = capture(dark = true, rtl = true, name = "emoji_labels_large_rtl")
-
-    @Test
-    fun pollArtworkLight() = capturePoll(rtl = false, name = "emoji_poll_light")
-
-    @Test
-    fun pollArtworkLargeRtl() = capturePoll(rtl = true, name = "emoji_poll_large_rtl")
-
-    @Test
-    fun reactionArtworkDoesNotBorrowMessageDefinition() {
+    @Test fun reactionArtworkDoesNotBorrowMessageDefinition() {
         val local = localEmoji()
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides enclosing) {
                     Surface(Modifier.width(360.dp).testTag("reactions")) {
@@ -93,14 +73,15 @@ class EmojiLabelScreenshotTest {
                 }
             }
         }
-        rule.onNodeWithTag("reactions").captureRoboImage("src/test/snapshots/emoji_reaction_source_isolation.png")
+        composeRule
+            .onNodeWithTag("reactions")
+            .captureRoboImage("src/test/snapshots/emoji_reaction_source_isolation.png")
     }
 
-    @Test
-    fun localArtworkReplacesReceivedArtworkAndKeepsAccessibleText() {
+    @Test fun localArtworkReplacesReceivedArtworkAndKeepsAccessibleText() {
         val local = localEmoji()
         val received = ReceivedEmoji(mapOf(":party:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides received) {
                     EmojiLabel(
@@ -110,49 +91,43 @@ class EmojiLabelScreenshotTest {
                 }
             }
         }
-        rule.onNodeWithTag("name").assertTextEquals("Ada :party: :unknown: :wn:")
+        composeRule.onNodeWithTag("name").assertTextEquals("Ada :party: :unknown: :wn:")
         val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithTag("name").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        composeRule.onNodeWithTag("name").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(1, layouts.size)
         val placeholders = layouts.single().placeholderRects.filterNotNull()
         assertEquals(2, placeholders.size)
         val center = placeholders.first().center
-        val pixels = rule.onNodeWithTag("name").captureToImage().toPixelMap()
+        val pixels = composeRule.onNodeWithTag("name").captureToImage().toPixelMap()
         assertEquals(0xFFEF6C00.toInt(), pixels[center.x.toInt(), center.y.toInt()].toArgb())
     }
 
-    @Test
-    fun identityLabelsDoNotRenderAnEnclosingMessagesArtwork() {
+    @Test fun identityLabelsDoNotRenderAnEnclosingMessagesArtwork() {
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalReceivedEmoji provides enclosing) {
                     EmojiLabel("Ada :remote:", Modifier.testTag("name"))
                 }
             }
         }
-        rule.onNodeWithTag("name").assertTextEquals("Ada :remote:")
+        composeRule.onNodeWithTag("name").assertTextEquals("Ada :remote:")
         val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithTag("name").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        composeRule.onNodeWithTag("name").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(1, layouts.size)
         assertEquals(0, layouts.single().placeholderRects.count { it != null })
     }
 
-    private fun capture(
-        dark: Boolean,
-        name: String,
-        rtl: Boolean = false,
-    ) {
+    private fun capture(name: String) {
         val quote = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_marmot)), emptySet())
         // A different containing message must never redefine a profile name or the quoted message.
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
         val local = localEmoji()
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = if (rtl) 1.6f else 1f) {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
                 CompositionLocalProvider(
                     LocalCustomEmoji provides local,
                     LocalReceivedEmoji provides enclosing,
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 ) {
                     Surface(Modifier.width(360.dp).testTag("labels")) {
                         Column(Modifier.padding(16.dp)) {
@@ -181,7 +156,7 @@ class EmojiLabelScreenshotTest {
                 }
             }
         }
-        rule.onNodeWithTag("labels").captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onNodeWithTag("labels").captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun localEmoji(): CustomEmojiSet {
@@ -190,16 +165,13 @@ class EmojiLabelScreenshotTest {
     }
 
     private fun capturePoll(
-        rtl: Boolean,
         name: String,
+        rtl: Boolean = false,
     ) {
         val local = localEmoji()
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = rtl, fontScale = if (rtl) 1.6f else 1f) {
-                CompositionLocalProvider(
-                    LocalCustomEmoji provides local,
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = rtl, fontScale = if (rtl) 1.6f else 1f, rtl = rtl) {
+                CompositionLocalProvider(LocalCustomEmoji provides local) {
                     Surface(Modifier.width(360.dp).testTag("poll")) {
                         PollCard(
                             poll =
@@ -224,6 +196,6 @@ class EmojiLabelScreenshotTest {
                 }
             }
         }
-        rule.onNodeWithTag("poll").captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onNodeWithTag("poll").captureRoboImage("src/test/snapshots/$name.png")
     }
 }

@@ -18,7 +18,7 @@ import java.lang.reflect.Proxy
 
 /** Exercises the Settings mutations through their native publication boundary. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountRelaySettingsEditTest {
     /** Adding a posting relay includes the read-only address in the replacement list. */
     @Test

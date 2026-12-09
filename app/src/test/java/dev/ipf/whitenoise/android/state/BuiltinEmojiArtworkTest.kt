@@ -53,10 +53,7 @@ class BuiltinEmojiArtworkTest {
             val drawableName = context.resources.getResourceEntryName(drawable)
             val displayed = File("src/main/res/drawable-nodpi/$drawableName.png").readBytes()
             val displaySha =
-                MessageDigest
-                    .getInstance("SHA-256")
-                    .digest(displayed)
-                    .joinToString("") { "%02x".format(it) }
+                MessageDigest.getInstance("SHA-256").digest(displayed).joinToString("") { "%02x".format(it) }
             assertEquals("display and send artwork for ${entry.shortcode}", entry.sha256, displaySha)
             assertEquals("image/png", entry.mediaType)
             assertEquals("${entry.shortcode.trim(':')}.png", entry.fileName)

@@ -19,7 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -43,10 +43,8 @@ class FocusedMessageActionDisclosureTest {
     @Test
     fun firstLevelHidesTheRestUntilMoreActions() {
         render(first = listOf("Reply", "Copy", "Forward"), more = listOf("Select", "Info", "Delete"))
-
         listOf("Reply", "Copy", "Forward", "More actions").forEach { rule.onNodeWithText(it).assertExists() }
         listOf("Select", "Info", "Delete").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
-
         rule
             .onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Common actions shown"))
@@ -56,12 +54,10 @@ class FocusedMessageActionDisclosureTest {
             .onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "All actions shown"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-
         listOf("Reply", "Copy", "Forward", "Select", "Info", "Delete", "Fewer actions").forEach {
             rule.onNodeWithText(it).assertExists()
         }
         assertEquals("the disclosure keeps the menu open", 0, dismissals)
-
         rule.onNodeWithText("Info").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(listOf("Info"), clicks)
@@ -72,12 +68,10 @@ class FocusedMessageActionDisclosureTest {
         render(first = listOf("Reply", "Copy"), more = listOf("Select", "Info", "Delete"))
         rule.onNodeWithText("More actions").performClick()
         rule.waitForIdle()
-
         pressBack()
         rule.onNodeWithText("More actions").assertExists()
         rule.onNodeWithText("Info").assertDoesNotExist()
         assertEquals("Back first leaves the full set", 0, dismissals)
-
         pressBack()
         rule.mainClock.advanceTimeBy(1_000)
         rule.runOnIdle { assertEquals("a second Back closes the menu", 1, dismissals) }
@@ -88,10 +82,8 @@ class FocusedMessageActionDisclosureTest {
         render(first = listOf("Reply"), more = listOf("Select", "Info"))
         rule.onNodeWithText("More actions").performClick()
         rule.waitForIdle()
-
         rule.onNodeWithText("Fewer actions").performScrollTo().performClick()
         rule.waitForIdle()
-
         rule.onNodeWithText("Select").assertDoesNotExist()
         rule.onNodeWithText("More actions").assertExists()
         assertEquals(0, dismissals)
@@ -113,7 +105,6 @@ class FocusedMessageActionDisclosureTest {
                 .onNodeWithText("Reply")
                 .fetchSemanticsNode()
                 .boundsInRoot.topLeft
-
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Fewer actions").performClick()
         rule.mainClock.advanceTimeByFrame()
@@ -123,7 +114,6 @@ class FocusedMessageActionDisclosureTest {
         rule.onNodeWithText("Reply").performTouchInput { click(deleteCenter - replyTopLeft) }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-
         assertEquals("a fading action does nothing", emptyList<String>(), clicks)
         assertEquals(0, dismissals)
     }
@@ -132,7 +122,6 @@ class FocusedMessageActionDisclosureTest {
     @Test
     fun anEmptyMenuLaysOut() {
         render(first = emptyList(), more = emptyList())
-
         rule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG).assertDoesNotExist()
         rule.onNodeWithText("The lifted message", useUnmergedTree = true).assertExists()
     }
@@ -140,7 +129,6 @@ class FocusedMessageActionDisclosureTest {
     @Test
     fun aSingleHiddenActionStaysOnTheFirstLevel() {
         render(first = listOf("Reply", "Copy"), more = listOf("Delete"))
-
         rule.onNodeWithText("Delete").assertExists()
         rule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG).assertDoesNotExist()
     }
@@ -148,28 +136,17 @@ class FocusedMessageActionDisclosureTest {
     @Test
     fun withoutAFirstLevelEveryActionShows() {
         render(first = emptyList(), more = listOf("Select", "Info", "Delete"))
-
         listOf("Select", "Info", "Delete").forEach { rule.onNodeWithText(it).assertExists() }
         rule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG).assertDoesNotExist()
     }
 
-    /** At 200% text in a short window the full set scrolls, and the disclosure stays reachable at its end. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h480dp-mdpi")
     fun theDisclosureStaysReachableAtLargeTextInAShortWindow() {
         render(
             first = listOf("Reply", "Edit", "Copy", "Forward", "Save"),
             more =
-                listOf(
-                    "Keep on screen",
-                    "Select text",
-                    "Share",
-                    "Translate",
-                    "Read aloud",
-                    "Select",
-                    "Info",
-                    "Delete",
-                ),
+                listOf("Keep on screen", "Select text", "Share", "Translate", "Read aloud", "Select", "Info", "Delete"),
             fontScale = 2f,
         )
         rule
@@ -178,7 +155,6 @@ class FocusedMessageActionDisclosureTest {
             .assertIsDisplayed()
             .performClick()
         rule.waitForIdle()
-
         rule.onNodeWithText("Delete").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Fewer actions").performScrollTo().assertIsDisplayed()
     }
@@ -193,26 +169,23 @@ class FocusedMessageActionDisclosureTest {
         more: List<String>,
         fontScale: Float = 1f,
     ) {
-        val actions =
-            first.map { action(it, firstLevel = true) } + more.map { action(it, firstLevel = false) }
-        rule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                FocusedMessageActions(
-                    sourceBounds = IntRect(0, 260, 360, 340),
-                    touchY = 300f,
-                    mine = true,
-                    actions = actions,
-                    quickReactions = emptyList(),
-                    canReact = false,
-                    selectedReactions = emptySet(),
-                    previewDescription = "Lifted message",
-                    previewReady = true,
-                    preview = { Box(Modifier.size(200.dp, 60.dp)) { Text("The lifted message") } },
-                    onReact = {},
-                    onMoreReactions = {},
-                    onDismiss = { dismissals++ },
-                )
-            }
+        val actions = first.map { action(it, firstLevel = true) } + more.map { action(it, firstLevel = false) }
+        rule.setThemed(fontScale = fontScale) {
+            FocusedMessageActions(
+                sourceBounds = IntRect(0, 260, 360, 340),
+                touchY = 300f,
+                mine = true,
+                actions = actions,
+                quickReactions = emptyList(),
+                canReact = false,
+                selectedReactions = emptySet(),
+                previewDescription = "Lifted message",
+                previewReady = true,
+                preview = { Box(Modifier.size(200.dp, 60.dp)) { Text("The lifted message") } },
+                onReact = {},
+                onMoreReactions = {},
+                onDismiss = { dismissals++ },
+            )
         }
         rule.waitForIdle()
     }

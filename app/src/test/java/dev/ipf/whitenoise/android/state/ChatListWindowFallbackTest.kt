@@ -67,7 +67,6 @@ class ChatListWindowFallbackTest {
                     },
                     openFallback = { whole.handle },
                 )
-
             assertEquals(1, refusals)
             assertEquals(listOf("a", "b"), windows.rows.map { it.row.groupIdHex })
             assertNull(windows.installed(ChatListViewFfi.ARCHIVED))

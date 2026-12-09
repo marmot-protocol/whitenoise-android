@@ -46,14 +46,13 @@ import org.robolectric.annotation.GraphicsMode
 /** Uses a production footer so omitting its registration fails the shell placement contract. */
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class FloatingDictationBottomObstacleCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     /** Releases an outgoing route obstacle while retaining its visible transition layout. */
-    @Test
-    fun retainedOutgoingAnchorReleasesObstacleOnOwnershipChange() {
+    @Test fun retainedOutgoingAnchorReleasesObstacleOnOwnershipChange() {
         val anchor = FloatingDictationAnchor()
         val current = mutableStateOf(true)
         var incomingTop = 0f
@@ -89,8 +88,7 @@ class FloatingDictationBottomObstacleCoverageTest {
     }
 
     /** Retires an outgoing footer clip and scroll owner without removing its rendered layout. */
-    @Test
-    fun retainedOutgoingFooterKeepsLayoutButReleasesScrollOwnership() {
+    @Test fun retainedOutgoingFooterKeepsLayoutButReleasesScrollOwnership() {
         val anchor = FloatingDictationAnchor()
         val current = mutableStateOf(true)
         var incomingTop = 0f
@@ -147,8 +145,7 @@ class FloatingDictationBottomObstacleCoverageTest {
     }
 
     /** A tall/wrapped footer keeps its actual actions below the real measured capsule. */
-    @Test
-    fun productionFooterRegistersItsWholeAreaAndDisposesIt() {
+    @Test fun productionFooterRegistersItsWholeAreaAndDisposesIt() {
         val anchor = FloatingDictationAnchor()
         val visible = mutableStateOf(true)
         composeRule.setContent {
@@ -183,8 +180,7 @@ class FloatingDictationBottomObstacleCoverageTest {
     }
 
     /** The Share-style footer registers its complete area and retires the obstacle when removed. */
-    @Test
-    fun stickyFormActionBarRegistersItsWholeAreaAndDisposesIt() {
+    @Test fun stickyFormActionBarRegistersItsWholeAreaAndDisposesIt() {
         val anchor = FloatingDictationAnchor()
         val visible = mutableStateOf(true)
         composeRule.setContent {
@@ -198,9 +194,7 @@ class FloatingDictationBottomObstacleCoverageTest {
                                     if (visible.value) {
                                         StickyFormActionBar(
                                             Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
-                                        ) {
-                                            Button(onClick = {}) { Text("Save") }
-                                        }
+                                        ) { Button(onClick = {}) { Text("Save") } }
                                     }
                                 }
                             },
@@ -221,14 +215,12 @@ class FloatingDictationBottomObstacleCoverageTest {
     }
 
     /** The Share-style footer leaves the screen background visible beside the button and behind navigation. */
-    @Test
-    fun formRailLeavesNavigationInsetPaintToTheScreen() {
+    @Test fun formRailLeavesNavigationInsetPaintToTheScreen() {
         assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
     }
 
     /** The full-width settings rail continues to paint behind system navigation. */
-    @Test
-    fun settingsRailPaintIncludesTheConsumedNavigationInset() {
+    @Test fun settingsRailPaintIncludesTheConsumedNavigationInset() {
         assertInsetPaint(settings = true, expectedInsetColor = Color.Green)
     }
 
@@ -255,9 +247,7 @@ class FloatingDictationBottomObstacleCoverageTest {
                                     } else {
                                         StickyFormActionBar(
                                             Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
-                                        ) {
-                                            Button(onClick = {}) { Text("Save") }
-                                        }
+                                        ) { Button(onClick = {}) { Text("Save") } }
                                     }
                                 }
                             },
@@ -342,8 +332,7 @@ class FloatingDictationBottomObstacleCoverageTest {
     }
 
     /** Short windows scroll full-size controls together instead of giving actions a zero-height viewport. */
-    @Test
-    fun shortWindowSharesScrollOwnershipAndKeepsLastActionReachable() {
+    @Test fun shortWindowSharesScrollOwnershipAndKeepsLastActionReachable() {
         val anchor = FloatingDictationAnchor()
         composeRule.setContent {
             MaterialTheme {

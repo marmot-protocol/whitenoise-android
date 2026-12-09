@@ -3,15 +3,9 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -46,114 +40,48 @@ internal object InviteAcceptanceTestData {
             context = ApplicationProvider.getApplicationContext(),
             draftStore = DraftStore(InviteDraftPersistence()),
             accountIdHexResolver = { ref -> if (ref == ACCOUNT) ACCOUNT_ID else OTHER_ACCOUNT_ID },
-            accounts =
-                listOf(
-                    account(ACCOUNT, ACCOUNT_ID),
-                    account(OTHER_ACCOUNT, OTHER_ACCOUNT_ID),
-                ),
+            accounts = listOf(account(ACCOUNT, ACCOUNT_ID), account(OTHER_ACCOUNT, OTHER_ACCOUNT_ID)),
             activeAccountRef = activeAccountRef,
         )
 
     /** Cached self row used for the invitation's immediate presentation. */
     fun memberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = ACCOUNT_ID,
-                    account = ACCOUNT,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT, local = true)),
         )
 
     /** Authoritative member roster representing an invite accepted elsewhere. */
-    fun memberRoster() =
-        roster(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            member(
-                memberIdHex = ACCOUNT_ID,
-                account = ACCOUNT,
-                local = true,
-                isSelf = true,
-            ),
-        )
+    fun memberRoster() = roster(selfMembership = SelfMembershipFfi.MEMBER, member(ACCOUNT_ID, ACCOUNT, true, true))
 
     /** Authoritative terminal roster representing removal before Join settled. */
-    fun removedRoster() =
-        roster(
-            selfMembership = SelfMembershipFfi.REMOVED,
-            member(memberIdHex = PEER_ID),
-        )
+    fun removedRoster() = roster(selfMembership = SelfMembershipFfi.REMOVED, member(memberIdHex = PEER_ID))
 
     /** Produces the exact canonical group fields relevant to generation fencing. */
     fun group(
         pending: Boolean,
         welcome: String?,
         selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
-    ) = AppGroupRecordFfi(
+    ) = StateRecords.groupRecord(
         groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
         profilePresent = true,
         name = "Invite group",
-        description = "",
-        admins = emptyList(),
         relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "04".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        disappearingMessageSecs = 0uL,
-        archived = false,
         pendingConfirmation = pending,
-        unrecoverable = false,
         selfMembership = selfMembership,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
         welcomerAccountIdHex = PEER_ID,
         viaWelcomeMessageIdHex = welcome,
     )
 
     /** Pending row owned by the account that must not receive a pinned mutation. */
     fun chatListRow(pending: Boolean) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        StateRecords.chatListRow(
             groupIdHex = GROUP_ID,
-            archived = false,
             pendingConfirmation = pending,
             title = "Other account group",
             groupName = "Other account group",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
-            activitySortAt = 0uL,
             updatedAt = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     /** Resolves a production source file from either Gradle's module or repository working directory. */
@@ -167,15 +95,7 @@ internal object InviteAcceptanceTestData {
     private fun account(
         label: String,
         id: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = id,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = StateRecords.accountSummary(label = label, accountIdHex = id)
 
     /** Builds a roster whose count and self-membership are internally consistent. */
     private fun roster(
@@ -208,22 +128,7 @@ internal object InviteAcceptanceTestData {
     )
 
     /** Encrypted-media capability required by canonical group records. */
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.example",
-                    ),
-                ),
-        )
+    private fun encryptedMedia() = StateRecords.encryptedMedia()
 }
 
 /** Tracks fixture controllers so each test releases controller-owned jobs. */
@@ -249,10 +154,7 @@ internal class InviteAcceptanceOwnerFixtures {
         ConversationController(
             appState = appState,
             initialGroup =
-                InviteAcceptanceTestData.group(
-                    pending = true,
-                    welcome = InviteAcceptanceTestData.OLD_WELCOME,
-                ),
+                InviteAcceptanceTestData.group(pending = true, welcome = InviteAcceptanceTestData.OLD_WELCOME),
             initialMemberSnapshot = InviteAcceptanceTestData.memberSnapshot(),
             inviteAcceptor = accept,
             groupRosterReader = roster,
@@ -302,11 +204,9 @@ internal suspend fun TestScope.assertQueuedAuthorityRetryDoesNoWork(
         )
     assertFalse(controller.acceptInvite(notify = false))
     assertEquals(1, rosterReads)
-
     val retry = async { controller.retryInviteAcceptanceAuthority() }
     dispose(controller)
     retry.await()
-
     assertEquals(1, rosterReads)
     assertTrue(controller.inviteAcceptanceResolutionPending)
 }
@@ -329,11 +229,9 @@ internal suspend fun TestScope.assertBusyRetryDoesNotCrossAuthoritativeUpdate(
     val acceptance = async { controller.acceptInvite(notify = false) }
     runCurrent()
     assertEquals(1, nativeAttempts)
-
     controller.applyGroupStateForTest(update)
     advanceTimeBy(IDEMPOTENT_RUNTIME_MUTATION_RETRY_BACKOFF_MS)
     runCurrent()
-
     assertFalse(acceptance.await())
     assertEquals(1, nativeAttempts)
     assertEquals(update.viaWelcomeMessageIdHex, controller.group.viaWelcomeMessageIdHex)
@@ -368,12 +266,10 @@ internal suspend fun TestScope.assertHeldAuthorityCompletionDoesNotPublish(
     assertFalse(controller.acceptInvite(notify = false))
     val retry = async { controller.retryInviteAcceptanceAuthority() }
     readStarted.await()
-
     dispose(controller)
     releaseRead.complete(Unit)
     retry.await()
     runCurrent()
-
     assertEquals(2, rosterReads)
     assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
     assertEquals(

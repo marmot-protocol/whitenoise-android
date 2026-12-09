@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.graphics.Bitmap
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -20,15 +20,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.cacheKey
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaPng
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -40,9 +41,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,15 +64,10 @@ class MediaTileLifecycleTest {
     private lateinit var scenario: ActivityScenario<ComponentActivity>
     private var videoTaps = 0
 
-    /** Retains four images in the encrypted disk cache and one video file, with automatic downloads unavailable. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
         repeat(IMAGE_COUNT) { fixture.disk.put(request(it).cacheKey(), imageBytes()) }
         fixture.reopenDisk()
         retainVideoFile()
@@ -79,7 +75,6 @@ class MediaTileLifecycleTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java)
     }
 
-    /** Closes the Activity and removes the fixture's private caches. */
     @After
     fun tearDown() {
         scenario.close()
@@ -92,11 +87,9 @@ class MediaTileLifecycleTest {
         show()
         awaitTilesShown()
         assertEquals(0, fixture.calls.size)
-
         scenario.recreate()
         show()
         awaitTilesShown()
-
         assertEquals("recreating the Activity started a transfer", 0, fixture.calls.size)
     }
 
@@ -105,12 +98,11 @@ class MediaTileLifecycleTest {
     fun retainedTilesStayShownAcrossBackgroundAndForeground() {
         show()
         awaitTilesShown()
-
         scenario.moveToState(Lifecycle.State.CREATED)
-        composeRule.waitForIdle()
+        // A stopped activity's Compose root is not resumed, so Compose idling would wait out its root timeout.
+        shadowOf(Looper.getMainLooper()).idle()
         scenario.moveToState(Lifecycle.State.RESUMED)
         awaitTilesShown()
-
         assertEquals("returning to the foreground started a transfer", 0, fixture.calls.size)
     }
 
@@ -139,7 +131,7 @@ class MediaTileLifecycleTest {
             composeRule.waitForIdle()
             composeRule.waitUntil(10_000) { reading.count == 0L }
             assertNoDownloadAction()
-            composeRule.onNodeWithContentDescription(text(R.string.media_opening)).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(appString(R.string.media_opening)).assertIsDisplayed()
             assertEquals(0, fixture.calls.size)
         } finally {
             hold.set(false)
@@ -149,26 +141,19 @@ class MediaTileLifecycleTest {
         assertEquals(0, fixture.calls.size)
     }
 
-    /** Decoded memory pixels survive recreation before another rendered frame or native lookup. */
     @Test
     fun decodedPixelsAreOnTheFirstFrameAfterRecreation() {
         show()
         awaitTilesShown()
         composeRule.mainClock.autoAdvance = false
-
         scenario.recreate()
         show()
-
         composeRule.onNodeWithContentDescription(reference(0).fileName).assertIsDisplayed()
         composeRule.mainClock.autoAdvance = true
         awaitTilesShown()
         assertEquals(0, fixture.calls.size)
     }
 
-    /**
-     * One tap on a retained video opens it once, before and after recreation, and never starts a transfer. The tap
-     * checks the file off the main thread first, so each open is awaited before it is counted.
-     */
     @Test
     fun aRetainedVideoOpensOnOneTapBeforeAndAfterRecreation() {
         show()
@@ -176,13 +161,11 @@ class MediaTileLifecycleTest {
         composeRule.onNodeWithTag(videoTag()).performClick()
         awaitVideoTaps(1)
         assertEquals(1, videoTaps)
-
         scenario.recreate()
         show()
         awaitTilesShown()
         composeRule.onNodeWithTag(videoTag()).performClick()
         awaitVideoTaps(2)
-
         assertEquals("one tap on a retained video must open it exactly once each time", 2, videoTaps)
         assertEquals(0, fixture.calls.size)
     }
@@ -218,24 +201,24 @@ class MediaTileLifecycleTest {
         assertNoDownloadAction()
     }
 
-    /** True once all four images and the video's play control are on screen. */
     private fun allShown(): Boolean {
         val images = (0 until IMAGE_COUNT).all { nodesDescribed(reference(it).fileName) > 0 }
-        return images && nodesDescribed(text(R.string.reply_media_video)) > 0
+        return images && nodesDescribed(appString(R.string.reply_media_video)) > 0
     }
 
     /** No tile may offer Download or Retry while its bytes are retained locally. */
     private fun assertNoDownloadAction() {
         val downloadNodes =
-            composeRule.onAllNodesWithContentDescription(text(R.string.media_tap_to_download)).fetchSemanticsNodes()
+            composeRule
+                .onAllNodesWithContentDescription(appString(R.string.media_tap_to_download))
+                .fetchSemanticsNodes()
         val download = downloadNodes.size
         val observed = downloadNodes.map { "id=${it.id} semantics=${it.config}" }
-        val retry = nodesDescribed(text(R.string.media_tap_to_retry))
+        val retry = nodesDescribed(appString(R.string.media_tap_to_retry))
         assertEquals("a Download action flashed on a retained tile: $observed", 0, download)
         assertEquals("a Retry action appeared on a retained tile", 0, retry)
     }
 
-    /** The number of nodes whose content description is exactly [description]. */
     private fun nodesDescribed(description: String): Int {
         val nodes = composeRule.onAllNodesWithContentDescription(description)
         return nodes.fetchSemanticsNodes().size
@@ -273,7 +256,6 @@ class MediaTileLifecycleTest {
         }
     }
 
-    /** Production album tile for the fixture image at [index]. */
     @Composable
     private fun AlbumTile(
         index: Int,
@@ -292,7 +274,6 @@ class MediaTileLifecycleTest {
         )
     }
 
-    /** The descriptor of the retained video: a video media type over the same synthetic identity scheme. */
     private fun videoReference() = reference(VIDEO_INDEX).copy(fileName = "video.mp4", mediaType = "video/mp4")
 
     /** Writes the video's validated local copy where the tile looks for it on entry. */
@@ -308,40 +289,15 @@ class MediaTileLifecycleTest {
         )
     }
 
-    /** The test tag of the video tile's open target. */
     private fun videoTag() = videoAttachmentOpenTestTag(request(VIDEO_INDEX).messageIdHex, 0)
 
-    /** Localized text for a string resource. */
-    private fun text(id: Int): String {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return context.getString(id)
-    }
-
     /** Generates valid pixels so the tiles exercise the real off-main decoder. */
-    private fun imageBytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(IMAGE_EDGE, IMAGE_EDGE, Bitmap.Config.ARGB_8888)
-        return try {
-            bitmap.eraseColor(IMAGE_COLOR)
-            ByteArrayOutputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                output.toByteArray().also { bytes ->
-                    val decoded =
-                        runBlocking {
-                            decodeMessageAttachmentImage(bytes, "image/png", MediaPipeline.THUMBNAIL_MAX_EDGE_PX)
-                        }
-                    assertNotNull("Synthetic PNG must decode before exercising the UI", decoded)
-                }
-            }
-        } finally {
-            bitmap.recycle()
-        }
-    }
+    private fun imageBytes() = msgMediaPng { it.eraseColor(IMAGE_COLOR) }
 
     private companion object {
         const val IMAGE_COUNT = 4
         const val ALBUM_TILES = 3
         const val VIDEO_INDEX = 4
-        const val IMAGE_EDGE = 16
         const val IMAGE_COLOR = 0xff286a9a.toInt()
         const val WAIT_NANOS = 15_000_000_000L
         const val POLL_MILLIS = 10L

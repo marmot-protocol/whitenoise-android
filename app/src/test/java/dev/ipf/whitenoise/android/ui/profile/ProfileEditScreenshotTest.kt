@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -19,38 +18,28 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
 
 /** Focused profile reference frames use cached synthetic images and stub every network/publication boundary. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ProfileEditScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ProfileEditScreenshotTest : ShotsComposeTest() {
     /** Read mode uses full-contrast fields and an Edit action. */
     @Test fun profileReadLight() = capture("profile_read_light")
 
-    /** Standard dark preserves its tonal field/canvas separation. */
     @Test fun profileReadDark() = capture("profile_read_dark", dark = true)
 
-    /** AMOLED remains black with native white outlines. */
     @Test fun profileReadAmoled() = capture("profile_read_amoled", dark = true, amoled = true)
 
     /** Editing reveals the separate image-source controls and pinned Save. */
     @Test fun profileEditingLight() = capture("profile_editing_light", editing = true)
 
     /** Settings-avatar entry opens the existing picture source menu without committing a draft. */
-    @Test
-    fun profilePictureActionsDirectEntry() =
+    @Test fun profilePictureActionsDirectEntry() =
         capture(
             file = "profile_picture_actions_direct_entry",
             directPictureActions = true,

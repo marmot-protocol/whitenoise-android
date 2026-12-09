@@ -22,29 +22,25 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.state.AttachmentTransferCoordinator
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
 import dev.ipf.whitenoise.android.state.mediaCacheKey
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.runningLocalAccount
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -108,7 +104,6 @@ class ReceivedFileCachedFirstFrameTest {
         val firstFrames = mutableMapOf<String, MutableList<AttachmentTransferState>>()
         val l1 = mutableMapOf<String, ByteArray>()
         val showConversation = mutableStateOf(true)
-
         composeRule.setContent {
             if (showConversation.value) {
                 Column {
@@ -131,7 +126,6 @@ class ReceivedFileCachedFirstFrameTest {
                 }
             }
         }
-
         awaitVisible(keys)
         composeRule.runOnIdle {
             keys.forEach { key ->
@@ -158,25 +152,22 @@ class ReceivedFileCachedFirstFrameTest {
                 productionCase("documents-off", autoDownloadAllowed = false),
                 productionCase("documents-on", autoDownloadAllowed = true),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column {
-                    cases.forEach { case ->
-                        MediaFileBubble(
-                            messageIdHex = case.messageIdHex,
-                            attachmentIndex = 0,
-                            reference = case.reference,
-                            controller = case.controller,
-                            appState = case.appState,
-                            senderKey = SENDER_ID,
-                            senderDisplayName = "Sender",
-                            mine = false,
-                        )
-                    }
+        composeRule.setThemed {
+            Column {
+                cases.forEach { case ->
+                    MediaFileBubble(
+                        messageIdHex = case.messageIdHex,
+                        attachmentIndex = 0,
+                        reference = case.reference,
+                        controller = case.controller,
+                        appState = case.appState,
+                        senderKey = SENDER_ID,
+                        senderDisplayName = "Sender",
+                        mine = false,
+                    )
                 }
             }
         }
-
         cases.forEach { case ->
             assertTrue(
                 "cold hydration must start for ${case.fileName}",
@@ -191,7 +182,6 @@ class ReceivedFileCachedFirstFrameTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             cases.all { it.transferState.value == AttachmentTransferState.Available }
         }
-
         composeRule.waitForIdle()
         cases.forEach { case ->
             composeRule
@@ -217,19 +207,17 @@ class ReceivedFileCachedFirstFrameTest {
     fun ownFileRemainsVisibleDuringLocalPreparation() {
         val case = productionCase("own-preparing", autoDownloadAllowed = false)
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    MediaFileBubble(
-                        messageIdHex = case.messageIdHex,
-                        attachmentIndex = 0,
-                        reference = case.reference,
-                        controller = case.controller,
-                        appState = case.appState,
-                        senderKey = ACCOUNT_ID,
-                        senderDisplayName = "Me",
-                        mine = true,
-                    )
-                }
+            composeRule.setThemed {
+                MediaFileBubble(
+                    messageIdHex = case.messageIdHex,
+                    attachmentIndex = 0,
+                    reference = case.reference,
+                    controller = case.controller,
+                    appState = case.appState,
+                    senderKey = ACCOUNT_ID,
+                    senderDisplayName = "Me",
+                    mine = true,
+                )
             }
             assertTrue(case.hydrationEntered.await(5, TimeUnit.SECONDS))
             assertEquals(AttachmentTransferState.Resolving, case.transferState.value)
@@ -254,7 +242,6 @@ class ReceivedFileCachedFirstFrameTest {
     fun initiallyResolvedCardStillReconcilesItsCacheState() {
         val resolveCalls = AtomicInteger(0)
         val state = mutableStateOf(AttachmentTransferState.Available)
-
         composeRule.setContent {
             val resolved =
                 rememberAttachmentFirstFrameCacheResolution(
@@ -267,7 +254,6 @@ class ReceivedFileCachedFirstFrameTest {
                 }
             if (resolved) Text(state.value.name, Modifier.testTag("outgoing-file"))
         }
-
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("outgoing-file").fetchSemanticsNodes().size == 1 &&
                 state.value == AttachmentTransferState.Remote
@@ -289,12 +275,10 @@ class ReceivedFileCachedFirstFrameTest {
         val messageIdHex = "12" + "00".repeat(31)
         val cacheKey = mediaCacheKey(ACCOUNT_REF, GROUP_ID, messageIdHex, 0)
         val request = AttachmentTransferRequest(ACCOUNT_REF, GROUP_ID, messageIdHex, 0)
-
         composeRule.runOnIdle {
             assertTrue(appState.cacheMediaPlaintext(cacheKey, ByteArray(40) { 8 }))
             assertTrue(runBlocking { appState.hasCachedAttachmentAfterHydration(request) })
         }
-
         assertEquals("an L1 hit must not hydrate or probe L2", 0, diskProbeCalls.get())
     }
 
@@ -388,26 +372,14 @@ class ReceivedFileCachedFirstFrameTest {
         )
     }
 
-    /** Builds an app state backed by the given disk media cache that counts Marmot calls. */
     private fun appState(
         diskMediaCache: DiskByteCache,
         marmotCalls: AtomicInteger,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(EmptyDraftPersistence()),
+        draftStore = DraftStore(NoDrafts),
         accountIdHexResolver = { ACCOUNT_ID },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(runningLocalAccount(ACCOUNT_REF, ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
         marmotAccessObserver = marmotCalls::incrementAndGet,
     ).also { state ->
@@ -422,58 +394,16 @@ class ReceivedFileCachedFirstFrameTest {
     }
 
     private fun fileReference(fileName: String) =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/$fileName")),
             ciphertextSha256 = "a".repeat(64),
             plaintextSha256 = "b".repeat(64),
             nonceHex = "c".repeat(24),
             fileName = fileName,
             mediaType = "application/pdf",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Cached file group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.example")),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
+    private fun group() = msgMediaGroup(GROUP_ID, "Cached file group", listOf(ACCOUNT_ID))
 
     private data class ProductionCase(
         val appState: WhiteNoiseAppState,
@@ -499,15 +429,6 @@ class ReceivedFileCachedFirstFrameTest {
             releaseHydration.await(5, TimeUnit.SECONDS)
             return delegate.listFiles()
         }
-    }
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

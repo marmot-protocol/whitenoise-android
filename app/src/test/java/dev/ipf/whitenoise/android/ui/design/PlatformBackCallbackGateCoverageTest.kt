@@ -7,20 +7,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The app's own `OnBackInvokedCallback`s are registered only where the platform delivers them. MainActivity opts in
- * with the activity-level `android:enableOnBackInvokedCallback`, which Android honours from 14. Android 13 drops a
- * callback registered behind an Android 13 check, so Back falls through to the screen under an open overlay.
- */
+/** The app's own `OnBackInvokedCallback`s are registered only where the platform delivers them. */
 class PlatformBackCallbackGateCoverageTest {
     /** Every call to a platform Back handler sits inside an Android 14 check's branch, never an Android 13 one. */
-    @Test
-    fun platformBackHandlersAreGatedOnAndroid14() {
+    @Test fun platformBackHandlersAreGatedOnAndroid14() {
         val calls =
             mainSources().flatMap { (name, text) ->
                 platformBackHandlers.flatMap { handler -> text.callSites(handler).map { Triple(name, text, it) } }
             }
-
         assertTrue("no platform Back handler call was found", calls.isNotEmpty())
         calls.forEach { (file, text, offset) ->
             val message = "$file:${text.lineAt(offset)} calls a platform Back handler outside an Android 14 check"
@@ -29,8 +23,7 @@ class PlatformBackCallbackGateCoverageTest {
     }
 
     /** Only a positive Android 14 check counts: a negated, lower-version or OR-ed condition does not. */
-    @Test
-    fun onlyPositiveAndroid14ChecksCountAsTheGate() {
+    @Test fun onlyPositiveAndroid14ChecksCountAsTheGate() {
         listOf(
             "(platformBackCallbacksEnabled())",
             "(overlayBack && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)",
@@ -44,8 +37,7 @@ class PlatformBackCallbackGateCoverageTest {
     }
 
     /** A handler call counts as gated only inside the positive branch of an Android 14 check, nested or not. */
-    @Test
-    fun onlyCallsInsideTheGatesBranchCountAsGated() {
+    @Test fun onlyCallsInsideTheGatesBranchCountAsGated() {
         val gate = "if (platformBackCallbacksEnabled())"
         mapOf(
             "$gate {\n    Handler()\n}" to true,
@@ -61,8 +53,7 @@ class PlatformBackCallbackGateCoverageTest {
     }
 
     /** Call sites are found with or without a space before `(`, and a declaration is never one. */
-    @Test
-    fun callSitesSkipDeclarationsAndAllowSpacedCalls() {
+    @Test fun callSitesSkipDeclarationsAndAllowSpacedCalls() {
         val source =
             """
             internal fun Handler(enabled: Boolean) {}
@@ -72,26 +63,22 @@ class PlatformBackCallbackGateCoverageTest {
             Handler (false)
             OtherHandler(true)
             """.trimIndent()
-
         assertEquals(listOf(4, 5), source.callSites("Handler").map { source.lineAt(it) })
     }
 
     /** A direct platform registration lives only inside one of the gated handlers, so no new one can skip the gate. */
-    @Test
-    fun platformRegistrationsLiveOnlyInsideTheGatedHandlers() {
+    @Test fun platformRegistrationsLiveOnlyInsideTheGatedHandlers() {
         val registrations =
             mainSources().flatMap { (name, text) ->
                 text.callSites(REGISTRATION).map { Triple(name, text, it) }
             }
-
         assertTrue("no platform Back registration was found", registrations.isNotEmpty())
         val outside = registrations.filterNot { (_, text, offset) -> text.isInsideHandler(offset) }
         assertEquals(emptyList<String>(), outside.map { (file, text, offset) -> "$file:${text.lineAt(offset)}" })
     }
 
     /** Only a registration inside a handler's own body counts, not one in code that merely follows a handler. */
-    @Test
-    fun onlyRegistrationsInsideAHandlersBodyCount() {
+    @Test fun onlyRegistrationsInsideAHandlersBodyCount() {
         val name = platformBackHandlers.first()
         val handler = "fun $name(enabled: Boolean) {\n"
         val strayInit = "class Other {\n    init {\n        dispatcher.$REGISTRATION (0, callback)\n    }\n}"
@@ -163,10 +150,7 @@ class PlatformBackCallbackGateCoverageTest {
                 isAndroid14Gate(condition) && getOrNull(branch) == '{' && offset in blockAt(branch)
             }
 
-        /**
-         * Whether [offset] lies inside the braced body of one of the [platformBackHandlers]. The body's `{` must follow
-         * the parameters and an optional return type, so an expression-bodied handler never borrows a later block.
-         */
+        /** Whether [offset] lies inside the braced body of one of the [platformBackHandlers]. */
         fun String.isInsideHandler(offset: Int): Boolean =
             functionDeclaration
                 .findAll(substring(0, offset))

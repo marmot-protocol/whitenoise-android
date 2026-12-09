@@ -7,7 +7,7 @@ import android.speech.tts.Voice
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -141,7 +141,7 @@ class TtsVoiceResolverTest {
     /** Discovers the device locale instead of inheriting an engine's stale language. */
     @Test
     fun initialVoiceCatalogUsesCurrentLocaleWhenEngineVoiceDiffers() =
-        runBlocking {
+        runTest {
             val previousLocale = Locale.getDefault()
             Locale.setDefault(Locale.US)
             try {
@@ -185,7 +185,7 @@ class TtsVoiceResolverTest {
      */
     @Test
     fun noCatalogueWhenTheBindableEnginesChangedWhilePlaybackConnected() =
-        runBlocking {
+        runTest {
             val handle = resolveWithBindable(setOf("engine.old"), setOf("engine.a"))
             try {
                 assertNull(handle.voiceCatalogue)
@@ -197,7 +197,7 @@ class TtsVoiceResolverTest {
     /** When Android could bind only the labelled engine before and after the playback connection, a catalogue opens. */
     @Test
     fun catalogueOpensWhenThePlaybackEngineIsKnown() =
-        runBlocking {
+        runTest {
             val handle = resolveWithBindable(setOf("engine.a"), setOf("engine.a"))
             try {
                 assertNotNull(handle.voiceCatalogue)

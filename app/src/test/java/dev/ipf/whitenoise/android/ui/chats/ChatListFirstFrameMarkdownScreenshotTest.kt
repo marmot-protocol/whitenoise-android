@@ -10,42 +10,31 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.notifiedMessagePreview
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 private const val FIRST_FRAME_MARKDOWN_TAG = "first-frame-markdown-row"
 
 /** Visual contract that projected Markdown is already rendered on the first chat-list frame. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatListFirstFrameMarkdownScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatListFirstFrameMarkdownScreenshotTest : ShotsComposeV2Test() {
     /** Captures the first row only after proving styled text rendered and raw Markdown never did. */
-    @Test
-    fun projectedMarkdownRendersWithoutAPlaintextIntermediateFrame() {
+    @Test fun projectedMarkdownRendersWithoutAPlaintextIntermediateFrame() {
         val appState = appState()
         val tokens =
             MarkdownDocumentFfi(
@@ -71,7 +60,6 @@ class ChatListFirstFrameMarkdownScreenshotTest {
                         ),
                 ),
             )
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -87,7 +75,6 @@ class ChatListFirstFrameMarkdownScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithText("Rendered first after launch").assertIsDisplayed()
         composeRule.onNodeWithText("**Rendered first** after launch").assertDoesNotExist()
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
@@ -97,8 +84,7 @@ class ChatListFirstFrameMarkdownScreenshotTest {
     }
 
     /** Captures the first row only after proving styled text rendered and raw Markdown never did. */
-    @Test
-    fun acceptedEditHasParsedTokensOnTheFirstVisibleFrame() {
+    @Test fun acceptedEditHasParsedTokensOnTheFirstVisibleFrame() {
         val appState = appState()
         val tokens =
             MarkdownDocumentFfi(
@@ -124,7 +110,6 @@ class ChatListFirstFrameMarkdownScreenshotTest {
                     ),
             )
         val item = chatListItemFromProjection(accepted)
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -140,7 +125,6 @@ class ChatListFirstFrameMarkdownScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithText("Rendered first after launch").assertIsDisplayed()
         composeRule.onNodeWithText("**Rendered first** after launch").assertDoesNotExist()
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
@@ -149,37 +133,15 @@ class ChatListFirstFrameMarkdownScreenshotTest {
             .captureRoboImage("src/test/snapshots/chat_list_edited_first_frame_markdown_light.png")
     }
 
-    /** Creates the active-account presentation dependencies used by the production chat row. */
     private fun appState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Starts the screenshot without any persisted composer drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes because the screenshot covers only projected preview rendering. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

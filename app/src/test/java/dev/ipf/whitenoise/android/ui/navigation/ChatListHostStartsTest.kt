@@ -13,15 +13,13 @@ class ChatListHostStartsTest {
     private val hosts = ChatListHostStarts { reported += it }
 
     /** A shell with no Activity host never reports a stop, so it keeps publishing. */
-    @Test
-    fun noHostLeavesTheInputUnsetSoShellsWithoutAnActivityKeepPublishing() {
+    @Test fun noHostLeavesTheInputUnsetSoShellsWithoutAnActivityKeepPublishing() {
         assertNull(hosts.anyStarted)
         assertEquals(emptyList<Boolean>(), reported)
     }
 
     /** One host reports stopped on registration, started at ON_START and stopped again at ON_STOP. */
-    @Test
-    fun followsStopAndStartOfOneHostBeforeItResumes() {
+    @Test fun followsStopAndStartOfOneHostBeforeItResumes() {
         val host = TestHost()
         hosts.observe(host.lifecycle)
         assertEquals(listOf(false), reported)
@@ -37,8 +35,7 @@ class ChatListHostStartsTest {
     }
 
     /** An old host stopping after its replacement started does not hide the list. */
-    @Test
-    fun aFinishingHostThatStopsAfterItsReplacementStartsKeepsTheListShown() {
+    @Test fun aFinishingHostThatStopsAfterItsReplacementStartsKeepsTheListShown() {
         val old = TestHost().apply { move(Lifecycle.Event.ON_START) }
         hosts.observe(old.lifecycle)
         val replacement = TestHost()

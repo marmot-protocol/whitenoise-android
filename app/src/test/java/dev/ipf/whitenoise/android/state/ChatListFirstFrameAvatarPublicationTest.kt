@@ -3,21 +3,13 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListAvatarFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
@@ -98,9 +90,7 @@ class ChatListFirstFrameAvatarPublicationTest {
         runTest {
             val image = AvatarScreenshotFixtures.distinctAvatarBitmap(Color.RED)
             AvatarImageLoader.putCached(LEGACY_AVATAR_URL, image)
-
             val controller = bindController(group(avatarUrl = LEGACY_AVATAR_URL))
-
             val seed = controller.items.single().firstFrameAvatar
             assertEquals(ChatListAvatarSource.LEGACY_URL, seed?.source)
             assertEquals(LEGACY_AVATAR_URL, seed?.key)
@@ -113,9 +103,7 @@ class ChatListFirstFrameAvatarPublicationTest {
             val image = AvatarScreenshotFixtures.distinctAvatarBitmap(Color.RED)
             val cacheKey = encryptedGroupAvatarCacheKey(ACCOUNT_REF, GROUP_ID, IMAGE_HASH)
             GroupAvatarImageLoader.putCached(cacheKey, image)
-
             val controller = bindController(group(imageHashHex = IMAGE_HASH))
-
             val item = controller.items.single()
             assertEquals(IMAGE_HASH, item.group.imageHashHex)
             assertSame(image, GroupAvatarImageLoader.peek(cacheKey))
@@ -132,9 +120,7 @@ class ChatListFirstFrameAvatarPublicationTest {
             val appState = appState(profileReader = { peerProfile() })
             appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
             AvatarImageLoader.putCached(PEER_AVATAR, image)
-
             val controller = bindDmController(appState)
-
             val seed = controller.items.single().firstFrameAvatar
             assertEquals(ChatListAvatarSource.FALLBACK_URL, seed?.source)
             assertEquals(PEER_AVATAR, seed?.key)
@@ -149,9 +135,7 @@ class ChatListFirstFrameAvatarPublicationTest {
                 releaseFetch.await()
                 AvatarScreenshotFixtures.onePixelPngBytes()
             }
-
             val controller = bindController(group(avatarUrl = MISS_AVATAR_URL))
-
             assertEquals(1, controller.items.size)
             assertNull(controller.items.single().firstFrameAvatar)
             releaseFetch.complete(Unit)
@@ -198,46 +182,21 @@ class ChatListFirstFrameAvatarPublicationTest {
     }
 
     /** Builds the running, locally signing test account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)
 
     private fun dmRow() =
-        chatRow(
-            avatarUrl = null,
-            imageHashHex = null,
-        ).copy(
+        chatRow(null, null).copy(
             groupName = "",
             title = "Alice",
             conversationKind = ChatConversationKindFfi.DIRECT,
         )
 
-    private fun unnamedDmGroup() =
-        group().copy(
-            name = "",
-            avatarUrl = null,
-            imageHashHex = null,
-        )
+    private fun unnamedDmGroup() = group().copy(name = "", avatarUrl = null, imageHashHex = null)
 
     private fun dmMembers() =
         listOf(
-            AppGroupMemberRecordFfi(
-                memberIdHex = ACCOUNT_ID,
-                account = ACCOUNT_REF,
-                local = true,
-            ),
-            AppGroupMemberRecordFfi(
-                memberIdHex = PEER_ID,
-                account = null,
-                local = false,
-            ),
+            AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true),
+            AppGroupMemberRecordFfi(memberIdHex = PEER_ID, account = null, local = false),
         )
 
     private fun peerProfile() =
@@ -253,14 +212,8 @@ class ChatListFirstFrameAvatarPublicationTest {
     private fun chatRow(
         avatarUrl: String?,
         imageHashHex: String?,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = GROUP_ID,
-        archived = false,
-        pendingConfirmation = false,
-        title = "Conversation",
         groupName = "Conversation",
         avatarUrl = avatarUrl,
         avatar =
@@ -273,75 +226,21 @@ class ChatListFirstFrameAvatarPublicationTest {
                     mediaType = "image/png",
                 )
             },
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
         conversationCreatedAt = 1uL,
         activitySortAt = 1_700_000_000uL,
         updatedAt = 1_700_000_000uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun group(
         avatarUrl: String? = null,
         imageHashHex: String? = null,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
-        endpoint = "wss://relay.example",
         name = "Conversation",
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "66".repeat(32),
         avatarUrl = avatarUrl,
-        avatarDim = null,
-        avatarThumbhash = null,
         imageHashHex = imageHashHex,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            ),
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private class InMemoryDraftPersistence : DraftPersistence {

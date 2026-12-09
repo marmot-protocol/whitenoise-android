@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.account
 
+import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertContentDescriptionContains
@@ -15,27 +17,33 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
+import dev.ipf.whitenoise.android.state.requestQuickAccountSwitchTo
 import dev.ipf.whitenoise.android.state.updateAccountUnreadCount
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Quick account switching shows the other accounts themselves beside the active avatar.
- *
- * Appearance, the avatar and the stacked accounts keep separate Settings, selector and direct-switch actions.
- */
+/** Quick account switching shows the other accounts themselves beside the active avatar. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class QuickAccountSwitchingUiTest {
@@ -45,9 +53,7 @@ class QuickAccountSwitchingUiTest {
     /** The whole-row Appearance control defaults on and can opt out without changing the active account. */
     @Test fun appearanceOptOutDoesNotChangeTheActiveAccount() {
         val app = state(listOf(A, B))
-        composeRule.setContent {
-            WhiteNoiseTheme { ChatsScreen(app, {}, {}) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ChatsScreen(app, {}, {}) } }
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("appearance.quick_account_switching"))
         composeRule.onNodeWithTag("appearance.quick_account_switching").performClick()
         composeRule.runOnIdle {
@@ -94,13 +100,9 @@ class QuickAccountSwitchingUiTest {
             )
         composeRule.onNodeWithTag(otherAccountAvatarTag(B.label), useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(otherAccountUnreadDotTag(B.label), useUnmergedTree = true).assertExists()
-
         // The row owns one tap handler across the whole stack, so name the avatar rather than relying on a
         // single other account making the container's centre the right slice.
-        composeRule
-            .onNodeWithTag(otherAccountAvatarTag(B.label), useUnmergedTree = true)
-            .performTouchInput { click() }
-
+        composeRule.onNodeWithTag(otherAccountAvatarTag(B.label), useUnmergedTree = true).performTouchInput { click() }
         assertEquals(listOf(B.label), switches)
     }
 
@@ -110,13 +112,11 @@ class QuickAccountSwitchingUiTest {
         app.updateQuickAccountSwitching(true)
         var settings = 0
         render(app, onSettings = { settings++ })
-
         composeRule.onNodeWithTag(OTHER_ACCOUNT_STACK_TAG).assertExists()
         composeRule
             .onNodeWithTag("chats.switchProfile")
             .assertContentDescriptionContains(context.getString(R.string.open_settings), substring = true)
             .performClick()
-
         assertEquals(1, settings)
         composeRule.onNodeWithTag(ACCOUNT_SELECTOR_CONTENT_TAG).assertDoesNotExist()
     }
@@ -137,22 +137,20 @@ class QuickAccountSwitchingUiTest {
         onSettings: () -> Unit = {},
         onSwitchTo: (String) -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatListTopBar(
-                    app,
-                    search,
-                    "",
-                    remember { FocusRequester() },
-                    {},
-                    {},
-                    {},
-                    {},
-                    onSettings,
-                    {},
-                    onSwitchToAccount = onSwitchTo,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatListTopBar(
+                app,
+                search,
+                "",
+                remember { FocusRequester() },
+                {},
+                {},
+                {},
+                {},
+                onSettings,
+                {},
+                onSwitchToAccount = onSwitchTo,
+            )
         }
     }
 
@@ -173,7 +171,97 @@ class QuickAccountSwitchingUiTest {
     }
 
     private companion object {
-        val A = AccountSummaryFfi("a", "aa".repeat(32), true, false, false, true, false)
-        val B = AccountSummaryFfi("b", "bb".repeat(32), true, false, false, true, false)
+        val A = UiOtherFixtures.account("a", "aa".repeat(32))
+        val B = UiOtherFixtures.account("b", "bb".repeat(32))
+    }
+
+    /** The top bar's own fallback switch lands on the tapped account without a success toast. */
+    @Test
+    fun fallbackSwitchReachesOneDestinationWithoutToast() = assertRepeatedTapSwitchesSilently(callerHandler = false)
+
+    /** A caller-supplied switch handler, as the main shell passes, lands on the tapped account without a toast. */
+    @Test
+    fun callerHandlerSwitchReachesOneDestinationWithoutToast() = assertRepeatedTapSwitchesSilently(callerHandler = true)
+
+    /** Native generation fencing keeps a repeated pending tap to one destination; neither path shows a toast. */
+    @Suppress("LongMethod")
+    private fun assertRepeatedTapSwitchesSilently(callerHandler: Boolean) {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val release = CountDownLatch(1)
+        val reads = AtomicInteger()
+        val fixture =
+            NotificationBootstrapTestFixture(
+                context,
+                accounts =
+                    listOf(
+                        UiOtherFixtures.account("a", "aa".repeat(32)),
+                        UiOtherFixtures.account("b", "bb".repeat(32)),
+                    ),
+                emitStartupNotification = false,
+                onPresentedChatList = { account ->
+                    if (account == "b") {
+                        reads.incrementAndGet()
+                        release.await()
+                    }
+                    emptyList()
+                },
+            )
+        try {
+            runBlocking { fixture.bootstrap() }
+            val app = fixture.appState
+            app.updateQuickAccountSwitching(true)
+            ShadowToast.reset()
+            composeRule.setUiOtherContent {
+                ChatListTopBar(
+                    app,
+                    false,
+                    "",
+                    remember { FocusRequester() },
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    onSwitchToAccount = if (callerHandler) { label -> callerSwitch(app, label) } else null,
+                    selfUpdateEnabled = false,
+                )
+            }
+            composeRule.onNodeWithTag(otherAccountAvatarTag("b"), useUnmergedTree = true).performTouchInput { click() }
+            composeRule.waitUntil(5_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                reads.get() == 1
+            }
+            composeRule.onNodeWithTag(otherAccountAvatarTag("b"), useUnmergedTree = true).performTouchInput { click() }
+            composeRule.waitUntil(5_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                reads.get() >= 2
+            }
+            assertEquals("a", app.activeAccountRef)
+            release.countDown()
+            composeRule.waitUntil(5_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                app.activeAccountRef == "b"
+            }
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("b", app.activeAccountRef)
+            assertEquals(0, ShadowToast.shownToastCount())
+        } finally {
+            release.countDown()
+            fixture.close()
+        }
+    }
+
+    /** Mirrors the main shell: re-resolve the target, then hand it to the native activation owner. */
+    private fun callerSwitch(
+        app: WhiteNoiseAppState,
+        targetLabel: String,
+    ) {
+        app.requestQuickAccountSwitchTo(targetLabel) { target ->
+            app.launchMutation {
+                app.setActiveAccount(target, preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS)
+            }
+        }
     }
 }

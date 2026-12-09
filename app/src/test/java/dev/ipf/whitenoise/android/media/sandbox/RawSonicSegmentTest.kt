@@ -6,15 +6,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Exercises the real pinned Media3 processor. It does not construct or simulate an AudioTrack. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
 class RawSonicSegmentTest {
     /** Tiny Streams Flush Real Nonzero Output At Every Offered Rate. */
     @Test

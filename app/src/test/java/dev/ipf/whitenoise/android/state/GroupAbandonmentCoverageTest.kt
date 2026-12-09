@@ -67,9 +67,8 @@ class GroupAbandonmentCoverageTest {
     }
 
     /**
-     * The native forget has exactly one call site, so no surface can bypass the journal or its cleanup. Any call that
-     * passes an argument counts, whatever it is named, while declarations and the controller's argument-free
-     * `forgetGroupLocal()` do not.
+     * The native forget has one call site; any call passing an argument counts, declarations do not, and a
+     * multi-line call counts too.
      */
     @Test
     fun nativeForgetHasOneJournaledCallSite() {
@@ -126,7 +125,6 @@ class GroupAbandonmentCoverageTest {
             SHARED_ABANDONMENT_DIALOG_CALL.containsMatchIn(source(it))
         }
 
-    /** Reads one production source relative to the app package root. */
     private fun detailsScreenSource(): String = File(mainRoot(), "ui/group/GroupDetailsScreen.kt").motionOwnerSource()
 
     private fun source(relative: String): String = File(mainRoot(), relative).readText()

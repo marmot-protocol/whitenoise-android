@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,33 +23,26 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Review geometry and real command callbacks, with verified 200% typography in the adaptive case. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class VoiceReviewComposerScreenshotTest {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class VoiceReviewComposerScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Voice review light preserves all four actions. */
-    @Test
-    fun voiceReviewLightPreservesAllFourActions() {
+    @Test fun voiceReviewLightPreservesAllFourActions() {
         val actions = mutableListOf<String>()
         render(actions = actions)
         capture("voice_review_light")
@@ -64,9 +55,7 @@ class VoiceReviewComposerScreenshotTest {
         assertEquals(listOf("play", "discard", "recordAgain", "send"), actions)
     }
 
-    /** Voice review narrow large rtl amoled keeps playback and send readable. */
-    @Test
-    fun voiceReviewNarrowLargeRtlAmoledKeepsPlaybackAndSendReadable() {
+    @Test fun voiceReviewNarrowLargeRtlAmoledKeepsPlaybackAndSendReadable() {
         val actions = mutableListOf<String>()
         render(dark = true, fontScale = 2f, rtl = true, width = 240, actions = actions)
         val layouts = mutableListOf<TextLayoutResult>()
@@ -105,8 +94,7 @@ class VoiceReviewComposerScreenshotTest {
     }
 
     /** A landscape/IME remainder keeps all four distinct 48dp targets without overlapping rows. */
-    @Test
-    fun compactHeightReviewKeepsFourSeparateActions() {
+    @Test fun compactHeightReviewKeepsFourSeparateActions() {
         render(width = 240, height = 64)
         val bounds =
             listOf(
@@ -130,8 +118,7 @@ class VoiceReviewComposerScreenshotTest {
      * While Send prepares, the disc shows a ring, the time reads "Sending" and every other action, including the
      * custom Discard action, is unavailable, so the press can neither revoke nor repeat the send.
      */
-    @Test
-    fun sendingShowsProgressAndLocksEveryOtherAction() {
+    @Test fun sendingShowsProgressAndLocksEveryOtherAction() {
         val actions = mutableListOf<String>()
         render(sending = true, actions = actions)
         listOf(R.string.voice_message_play, R.string.discard, R.string.voice_record_again).forEach {
@@ -147,15 +134,13 @@ class VoiceReviewComposerScreenshotTest {
     }
 
     /** The sending state on AMOLED keeps the disc's outline and a visible ring. */
-    @Test
-    fun voiceReviewSendingAmoled() {
+    @Test fun voiceReviewSendingAmoled() {
         render(dark = true, sending = true)
         capture("voice_review_sending_amoled")
     }
 
     /** At 200% type in RTL the sending label stays on one line and every target keeps its 48dp size. */
-    @Test
-    fun voiceReviewSendingNarrowLargeRtlAmoled() {
+    @Test fun voiceReviewSendingNarrowLargeRtlAmoled() {
         render(dark = true, fontScale = 2f, rtl = true, width = 240, sending = true)
         val layouts = mutableListOf<TextLayoutResult>()
         rule
@@ -170,8 +155,7 @@ class VoiceReviewComposerScreenshotTest {
     }
 
     /** Once the preview has played, a tap on the waveform seeks to that fraction of the take. */
-    @Test
-    fun waveformTapSeeksToTheTappedFraction() {
+    @Test fun waveformTapSeeksToTheTappedFraction() {
         val seeks = mutableListOf<Float>()
         render(onSeek = { seeks += it })
         rule.onNodeWithTag("conversation.voice.review.waveform", useUnmergedTree = true).performTouchInput {
@@ -193,35 +177,30 @@ class VoiceReviewComposerScreenshotTest {
         onSeek: ((Float) -> Unit)? = null,
     ) {
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    Surface(
-                        Modifier.width(width.dp).height(height.dp).testTag("voice-review-frame"),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        VoiceReviewComposerContent(
-                            durationMs = 10_000L,
-                            positionMs = 3_000,
-                            playing = false,
-                            sending = sending,
-                            waveform = floatArrayOf(0.2f, 0.5f, 0.9f, 0.6f, 0.3f, 0.7f, 0.4f),
-                            onPlay = { actions += "play" },
-                            onDiscard = { actions += "discard" },
-                            onRecordAgain = { actions += "recordAgain" },
-                            onSend = { actions += "send" },
-                            onSeek = onSeek,
-                        )
-                    }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = rtl) {
+                Surface(
+                    Modifier.width(width.dp).height(height.dp).testTag("voice-review-frame"),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    VoiceReviewComposerContent(
+                        durationMs = 10_000L,
+                        positionMs = 3_000,
+                        playing = false,
+                        sending = sending,
+                        waveform = floatArrayOf(0.2f, 0.5f, 0.9f, 0.6f, 0.3f, 0.7f, 0.4f),
+                        onPlay = { actions += "play" },
+                        onDiscard = { actions += "discard" },
+                        onRecordAgain = { actions += "recordAgain" },
+                        onSend = { actions += "send" },
+                        onSeek = onSeek,
+                    )
                 }
             }
         }
     }
 
-    /** Records the surface whose action bounds and typography are asserted above. */
     private fun capture(name: String) {
         rule.onNodeWithTag("voice-review-frame").captureRoboImage("src/test/snapshots/$name.png")
     }

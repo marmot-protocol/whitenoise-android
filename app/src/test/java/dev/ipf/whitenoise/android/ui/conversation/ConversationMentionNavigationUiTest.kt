@@ -76,8 +76,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 Target(80, 1),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 dark = true,
                 captureName = "conversation_mention_near_tail_dark",
@@ -99,8 +97,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 Target(80, 1),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 suspendedAction = SuspendedMentionAction.Window,
             ),
@@ -113,8 +109,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80, 0),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 restoreTail = true,
                 captureName = "conversation_mention_newest_light",
@@ -128,8 +122,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80, 0),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 restoreTail = true,
                 gestureAfterLanding = true,
@@ -143,8 +135,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80, 0),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 restoreTail = true,
                 reopenAfterLanding = true,
@@ -174,8 +164,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80, 0),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 restoreTail = true,
                 incomingAfterLanding = true,
@@ -189,8 +177,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80),
-                viewportHeight = 420,
-                padding = 12,
                 restoreTail = true,
                 incomingAfterLanding = true,
             ),
@@ -203,7 +189,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(480, 0),
-                viewportHeight = 420,
                 padding = 144,
                 overlap = 132,
                 initialIndex = 90,
@@ -218,7 +203,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(480, 0),
-                viewportHeight = 420,
                 padding = 144,
                 overlap = 132,
                 initialIndex = 90,
@@ -233,8 +217,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80, 5),
-                viewportHeight = 420,
-                padding = 12,
                 incomingAfterLanding = true,
             ),
         )
@@ -246,8 +228,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(80, 5),
-                viewportHeight = 420,
-                padding = 12,
                 reopenAfterLanding = true,
             ),
         )
@@ -256,7 +236,7 @@ class ConversationMentionNavigationUiTest {
     /** A short mention with enough newer content lands at the physical reading top. */
     @Test
     fun shortMentionStartsAtThePhysicalTop() {
-        assertMentionTop(MentionFixture(target = Target(80), viewportHeight = 420, padding = 12))
+        assertMentionTop(MentionFixture(target = Target(80)))
     }
 
     /** A mention taller than the viewport lands with its beginning at the physical top. */
@@ -265,14 +245,11 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(720),
-                viewportHeight = 420,
-                padding = 12,
                 captureName = "conversation_mention_tall",
             ),
         )
     }
 
-    /** A keyboard-reduced viewport still shows the beginning of a tall mention. */
     @Test
     fun keyboardReducedViewportStillShowsTheBeginning() {
         assertMentionTop(MentionFixture(target = Target(720), viewportHeight = 260, padding = 32))
@@ -281,16 +258,14 @@ class ConversationMentionNavigationUiTest {
     /** An expanded composer overlapping the list does not move the reading top. */
     @Test
     fun expandedComposerOverlapDoesNotShiftTheReadingTop() {
-        assertMentionTop(MentionFixture(target = Target(80), viewportHeight = 420, padding = 144, overlap = 120))
+        assertMentionTop(MentionFixture(target = Target(80), padding = 144, overlap = 120))
     }
 
-    /** A tall mention with an expanded composer in RTL still shows its beginning. */
     @Test
     fun tallMentionWithExpandedComposerAndRtlShowsTheBeginning() {
         assertMentionTop(
             MentionFixture(
                 target = Target(720),
-                viewportHeight = 420,
                 padding = 144,
                 overlap = 120,
                 rtl = true,
@@ -301,17 +276,14 @@ class ConversationMentionNavigationUiTest {
     /** A far, unmeasured target is reached through bounded navigation and measured against fresh geometry. */
     @Test
     fun farUnmeasuredMentionUsesBoundedNavigationAndFreshGeometry() {
-        assertMentionTop(MentionFixture(target = Target(720, 150), viewportHeight = 420, padding = 12))
+        assertMentionTop(MentionFixture(target = Target(720, 150)))
     }
 
-    /** A tall end mention across more than fifty mixed rows still starts at the physical top. */
     @Test
     fun endMentionAcrossMoreThanFiftyMixedRowsStillStartsAtThePhysicalTop() {
         assertMentionTop(
             MentionFixture(
                 target = Target(720),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 mixedRows = true,
             ),
@@ -357,17 +329,11 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(suspendedFixture(SuspendedMentionAction.Drag))
     }
 
-    /**
-     * #3150: a tall mention the reader has never seen is approached from older history with the production
-     * estimate. It must stop at its beginning in one animated travel, not pass it and snap back.
-     */
     @Test
     fun tallUnseenMentionFromHistoryStopsAtItsBeginningInOneTravel() {
         assertMentionTop(
             MentionFixture(
                 target = Target(720),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 90,
                 productionGeometry = true,
             ),
@@ -380,8 +346,6 @@ class ConversationMentionNavigationUiTest {
         assertMentionTop(
             MentionFixture(
                 target = Target(720),
-                viewportHeight = 420,
-                padding = 12,
                 initialIndex = 13,
                 productionGeometry = true,
             ),
@@ -407,8 +371,6 @@ class ConversationMentionNavigationUiTest {
     private fun suspendedFixture(action: SuspendedMentionAction) =
         MentionFixture(
             target = Target(80, 0),
-            viewportHeight = 420,
-            padding = 12,
             initialIndex = 90,
             mixedRows = true,
             suspendedAction = action,
@@ -639,10 +601,7 @@ class ConversationMentionNavigationUiTest {
         assertMentionFollowUps(fixture, state, messageTop)
     }
 
-    /**
-     * One animated travel, after at most one bounded snap near a far target, and no measured correction. The
-     * target's reading start only ever moves toward the top and never passes it, so nothing visibly snaps back.
-     */
+    /** One animated travel, after at most one bounded snap near a far target, and no measured correction. */
     private fun assertSingleTravel(state: MentionHarnessState) {
         if (!state.productionGeometry) return
         composeRule.runOnIdle {
@@ -878,8 +837,8 @@ class ConversationMentionNavigationUiTest {
     /** Layout and navigation variants share the same production list/command boundary. */
     private data class MentionFixture(
         val target: Target,
-        val viewportHeight: Int,
-        val padding: Int,
+        val viewportHeight: Int = 420,
+        val padding: Int = 12,
         val overlap: Int = 0,
         val rtl: Boolean = false,
         val dark: Boolean = false,

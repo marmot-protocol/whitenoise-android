@@ -23,7 +23,6 @@ class DraftStoreTest {
         val s = store()
         s.set("a", "g1", TextFieldValue("one"))
         s.set("a", "g2", TextFieldValue("two"))
-
         // Capture the Compose state objects read when fetching g1's draft.
         val g1Reads = HashSet<Any>()
         val snapshot = Snapshot.takeSnapshot { g1Reads.add(it) }
@@ -32,7 +31,6 @@ class DraftStoreTest {
         } finally {
             snapshot.dispose()
         }
-
         // Capture the state objects changed when editing g2's draft.
         val g2Changed = HashSet<Any>()
         val handle = Snapshot.registerApplyObserver { changed, _ -> g2Changed.addAll(changed) }
@@ -41,11 +39,7 @@ class DraftStoreTest {
         } finally {
             handle.dispose()
         }
-
-        assertTrue(
-            "editing g2 must not touch the state g1's reader depends on",
-            g1Reads.intersect(g2Changed).isEmpty(),
-        )
+        assertTrue("editing g2 must not touch the state g1's reader depends on", g1Reads.intersect(g2Changed).isEmpty())
     }
 
     @Test
@@ -56,22 +50,18 @@ class DraftStoreTest {
     @Test
     fun repeatedReadMissesDoNotGrowInMemoryStateWithoutBound() {
         val s = store()
-
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 25) { index ->
             assertNull(s.get(accountRef = "a", groupIdHex = "missing-$index"))
         }
-
         assertEquals(DraftStore.MAX_IN_MEMORY_DRAFT_STATES, s.draftStateCountForTest())
     }
 
     @Test
     fun repeatedAuthoritativeHydrationDoesNotGrowInMemoryStateWithoutBound() {
         val s = store()
-
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 25) { index ->
             s.hydrate("a", "g-$index", "draft", draftedAtMs = index.toLong())
         }
-
         assertEquals(DraftStore.MAX_IN_MEMORY_DRAFT_STATES, s.draftStateCountForTest())
     }
 
@@ -82,9 +72,7 @@ class DraftStoreTest {
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES) { index ->
             s.hydrate("a", "g-$index", "draft-$index", draftedAtMs = index.toLong())
         }
-
         s.set("a", "evicted", TextFieldValue(""))
-
         assertNull(s.get("a", "evicted"))
     }
 
@@ -93,11 +81,9 @@ class DraftStoreTest {
         val s = store()
         var sortNotifications = 0
         s.onDraftSortOrderChanged = { sortNotifications += 1 }
-
         s.hydrate("a", "g", "draft", draftedAtMs = 1_000)
         s.hydrate("a", "g", "draft", draftedAtMs = 1_000, replaceExisting = true)
         s.hydrate("a", "g", "draft", draftedAtMs = 2_000, replaceExisting = true)
-
         assertEquals(2, sortNotifications)
     }
 
@@ -106,9 +92,7 @@ class DraftStoreTest {
     fun authoritativeTimestampUpdatesTheCapturedDraftSnapshot() {
         val s = DraftStore(InMemoryDraftPersistence()) { 100L }
         s.set("a", "g", TextFieldValue("draft"))
-
         s.applyAuthoritativeTimestamp("a", "g", draftedAtMs = 250_000)
-
         assertEquals(250uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(250L, s.getDraft("a", "g")?.draftedAtSeconds)
     }
@@ -120,11 +104,9 @@ class DraftStoreTest {
         s.set("a", "g", TextFieldValue("draft"))
         var sortNotifications = 0
         s.onDraftSortOrderChanged = { sortNotifications += 1 }
-
         s.applyAuthoritativeTimestamp("a", "g", draftedAtMs = 250_000)
         s.applyAuthoritativeTimestamp("a", "g", draftedAtMs = 250_999)
         s.applyAuthoritativeTimestamp("a", "g", draftedAtMs = 200_000)
-
         assertEquals(250uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(1, sortNotifications)
     }
@@ -135,11 +117,9 @@ class DraftStoreTest {
         val s = store()
         var sortNotifications = 0
         s.onDraftSortOrderChanged = { sortNotifications += 1 }
-
         s.replaceSummaries("a", mapOf("g" to 500_000L))
         s.replaceSummaries("a", mapOf("g" to 500_999L))
         s.replaceSummaries("b", mapOf("g" to 900_000L))
-
         assertEquals(500uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(900uL, s.draftedAtSecondsFor("b", "g"))
         assertEquals(2, sortNotifications)
@@ -151,10 +131,8 @@ class DraftStoreTest {
         val s = DraftStore(InMemoryDraftPersistence()) { 100L }
         s.set("a", "g", TextFieldValue("draft"))
         val request = s.captureSummaryRefresh("a")
-
         s.applyAuthoritativeTimestamp("a", "g", draftedAtMs = 250_000)
         s.replaceSummaries("a", mapOf("g" to 125_000L), expected = request)
-
         assertEquals(250uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(250L, s.getDraft("a", "g")?.draftedAtSeconds)
     }
@@ -165,10 +143,8 @@ class DraftStoreTest {
         val s = store()
         s.replaceSummaries("a", mapOf("unchanged" to 100_000L, "removed" to 200_000L))
         val request = s.captureSummaryRefresh("a")
-
         s.set("a", "new", TextFieldValue("typed after request"))
         s.replaceSummaries("a", mapOf("unchanged" to 300_000L), expected = request)
-
         assertEquals("typed after request", s.get("a", "new"))
         assertTrue(s.draftedAtSecondsFor("a", "new") != null)
         assertEquals(300uL, s.draftedAtSecondsFor("a", "unchanged"))
@@ -180,9 +156,7 @@ class DraftStoreTest {
     fun summaryRefreshSeedsSortMetadataWithoutHydratingDraftPlaintext() {
         val s = store()
         val request = s.captureSummaryRefresh("a")
-
         s.replaceSummaries("a", mapOf("g" to 500_000L), expected = request)
-
         assertNull(s.get("a", "g"))
         assertEquals(500uL, s.draftedAtSecondsFor("a", "g"))
     }
@@ -193,15 +167,11 @@ class DraftStoreTest {
         val s = DraftStore(InMemoryDraftPersistence()) { 100L }
         s.set("a", "g", TextFieldValue("try again"))
         val recovery = requireNotNull(s.getDraft("a", "g"))
-
         s.hideForPendingSend("a", "g")
         s.applyAuthoritativeTimestamp("a", "g", draftedAtMs = 250_000)
-
         assertNull(s.get("a", "g"))
         assertNull(s.draftedAtSecondsFor("a", "g"))
-
         s.restoreSnapshot("a", "g", recovery)
-
         assertEquals("try again", s.get("a", "g"))
         assertEquals(250uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(250L, s.getDraft("a", "g")?.draftedAtSeconds)
@@ -214,9 +184,7 @@ class DraftStoreTest {
         s.set("a", "g", TextFieldValue("sending"))
         s.hideForPendingSend("a", "g")
         val request = s.captureSummaryRefresh("a")
-
         s.replaceSummaries("a", mapOf("g" to 250_000L), expected = request)
-
         assertNull(s.get("a", "g"))
         assertNull(s.draftedAtSecondsFor("a", "g"))
     }
@@ -231,11 +199,9 @@ class DraftStoreTest {
         } finally {
             observedSnapshot.dispose()
         }
-
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 1) { index ->
             s.get("a", "missing-$index")
         }
-
         val setChanges = HashSet<Any>()
         val setHandle = Snapshot.registerApplyObserver { changed, _ -> setChanges.addAll(changed) }
         try {
@@ -243,7 +209,6 @@ class DraftStoreTest {
         } finally {
             setHandle.dispose()
         }
-
         assertTrue(
             "setting an evicted draft must update the state its reader still observes",
             observedReads.intersect(setChanges).isNotEmpty(),
@@ -257,27 +222,22 @@ class DraftStoreTest {
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 1) { index ->
             s.get("a", "missing-$index")
         }
-
         val evictedReferences = s.evictedDraftStateReferencesForTest()
         assertTrue(evictedReferences.isNotEmpty())
         evictedReferences.forEach { reference ->
             reference.clear()
             reference.enqueue()
         }
-
         s.get("a", "missing-${DraftStore.MAX_IN_MEMORY_DRAFT_STATES}")
-
         assertEquals(0, s.evictedDraftStateReferencesForTest().size)
     }
 
     @Test
     fun repeatedBlankWritesForAbsentDraftsDoNotCreateEmptyStates() {
         val s = store()
-
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 25) { index ->
             s.set(accountRef = "a", groupIdHex = "missing-$index", value = TextFieldValue(" "))
         }
-
         assertEquals(0, s.draftStateCountForTest())
     }
 
@@ -285,11 +245,9 @@ class DraftStoreTest {
     fun pruningReadMissesKeepsNonEmptyDraftStates() {
         val s = store()
         s.set("a", "kept", TextFieldValue("draft"))
-
         repeat(DraftStore.MAX_IN_MEMORY_DRAFT_STATES + 25) { index ->
             s.get(accountRef = "a", groupIdHex = "missing-$index")
         }
-
         assertEquals("draft", s.get("a", "kept"))
     }
 
@@ -359,7 +317,6 @@ class DraftStoreTest {
     @Test
     fun legacyMigrationDropsMalformedVersionedBlobButKeepsRawText() {
         val malformed = "${COMPOSER_DRAFT_VERSION_PREFIX}bad"
-
         assertNull(decodeLegacyDraftForMigration(malformed))
         assertEquals("legacy draft", decodeLegacyDraftForMigration("legacy draft"))
     }
@@ -368,9 +325,7 @@ class DraftStoreTest {
     fun authoritativeReconcileClearsStaleLifecycleText() {
         val s = store()
         s.set("a", "g", TextFieldValue("stale"))
-
         s.replaceFromAuthoritative("a", "g", content = null, draftedAtMs = null)
-
         assertNull(s.get("a", "g"))
         assertNull(s.draftedAtSecondsFor("a", "g"))
     }
@@ -446,9 +401,7 @@ class DraftStoreTest {
             }
         s = DraftStore(backing)
         s.set("a", "g", TextFieldValue("existing"))
-
         s.clearAllForAccount("a")
-
         assertNull(s.get("a", "g"))
         assertEquals("late draft", s.get("a", "late"))
     }
@@ -458,9 +411,7 @@ class DraftStoreTest {
         val s = store()
         val replacingState = ReplacingOnFirstReadState(initial = "old draft", replacement = "new draft")
         s.replaceDraftStateForTest(draftKey("a", "g"), replacingState)
-
         s.clearAllForAccount("a")
-
         assertEquals("new draft", replacingState.rawValue)
     }
 
@@ -508,10 +459,7 @@ class DraftStoreTest {
             },
             clearLegacy = { legacyWiped = true },
         )
-        assertEquals(
-            mapOf(draftKey("a", "g1") to "one", draftKey("a", "g2") to "two"),
-            secure,
-        )
+        assertEquals(mapOf(draftKey("a", "g1") to "one", draftKey("a", "g2") to "two"), secure)
         assertTrue("legacy plaintext must be wiped after migration", legacyWiped)
     }
 
@@ -634,21 +582,17 @@ class DraftStoreTest {
         val s = DraftStore(InMemoryDraftPersistence()) { clock }
         var signals = 0
         s.onDraftSortOrderChanged = { signals++ }
-
         assertNull(s.draftedAtSecondsFor("a", "g"))
-
         // empty→non-empty: stamped, one re-sort signal.
         s.set("a", "g", TextFieldValue("hi"))
         assertEquals(100uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(1, signals)
-
         // editing a non-empty draft must not restamp or re-signal — this is the
         // per-keystroke path the chat list must not churn on.
         clock = 200L
         s.set("a", "g", TextFieldValue("hi there"))
         assertEquals(100uL, s.draftedAtSecondsFor("a", "g"))
         assertEquals(1, signals)
-
         // clearing drops the stamp and signals a re-sort.
         s.set("a", "g", TextFieldValue(""))
         assertNull(s.draftedAtSecondsFor("a", "g"))
@@ -705,7 +649,6 @@ class DraftStoreTest {
         persistence.write("a g", "old draft text")
         val restored = DraftStore(persistence) { 700L }
         assertNull(restored.draftedAtSecondsFor("a", "g"))
-
         restored.set("a", "g", TextFieldValue("old draft text!"))
         assertEquals(700uL, restored.draftedAtSecondsFor("a", "g"))
     }

@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Exercise the live route renderer, not a second animation or screenshot implementation. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class MeasuredConversationRouteTest {
     @get:Rule val rule = createComposeRule()
 
@@ -80,9 +80,7 @@ class MeasuredConversationRouteTest {
             "Incoming conversation must grow above the live list (blue pixels=$before)",
             before in 1 until 360 * 780,
         )
-        rule.onRoot().performTouchInput {
-            click(Offset(2f, 2f))
-        }
+        rule.onRoot().performTouchInput { click(Offset(2f, 2f)) }
         rule.runOnIdle { assertEquals(0, clicks) }
         // Input injection advances the main clock for its event timestamps, even when
         // autoAdvance is false. Reverse from the actually rendered pre-Back area.
@@ -93,9 +91,7 @@ class MeasuredConversationRouteTest {
         }
         // A clock tick delivers animation work before the pending composition commits.
         // Start the reversal assertion at the observed Back commit, not that last entry tick.
-        repeat(4) {
-            if (committedRoute != null) rule.mainClock.advanceTimeByFrame()
-        }
+        repeat(4) { if (committedRoute != null) rule.mainClock.advanceTimeByFrame() }
         assertEquals("Back must commit", null, committedRoute)
         var previous = bluePixels()
         assertTrue(

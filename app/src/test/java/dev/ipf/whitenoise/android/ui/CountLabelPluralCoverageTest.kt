@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.ui.chats.ChatDepartureReview
 import dev.ipf.whitenoise.android.ui.group.groupDetailsSubtitle
 import dev.ipf.whitenoise.android.ui.group.requiredPluralQuantities
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,8 +27,7 @@ class CountLabelPluralCoverageTest {
     val composeRule = createComposeRule()
 
     /** English reads a group of one member singular and a group of two plural. */
-    @Test
-    fun englishGroupSubtitleAgreesWithTheMemberCount() {
+    @Test fun englishGroupSubtitleAgreesWithTheMemberCount() {
         assertEquals(ENGLISH_SUBTITLES, groupSubtitles(ENGLISH_SUBTITLES.keys))
     }
 
@@ -39,19 +37,16 @@ class CountLabelPluralCoverageTest {
     fun russianGroupSubtitleAgreesWithTheMemberCount() {
         val members = listOf("участник", "участника", "участников")
         val expected = RUSSIAN_FORMS.mapValues { (count, form) -> "Группа · $count ${members[form]}" }
-
         assertEquals(expected, groupSubtitles(RUSSIAN_FORMS.keys))
     }
 
     /** English asks to delete one chat in the singular and two chats in the plural. */
-    @Test
-    fun englishDepartureConfirmationAgreesWithTheChatCount() {
+    @Test fun englishDepartureConfirmationAgreesWithTheChatCount() {
         val expected =
             mapOf(
                 1 to "Delete 1 chat from this device. Groups are left first.",
                 2 to "Delete 2 chats from this device. Groups are left first.",
             )
-
         assertEquals(expected, departureMessages(expected.keys))
     }
 
@@ -64,7 +59,6 @@ class CountLabelPluralCoverageTest {
             RUSSIAN_FORMS.mapValues { (count, form) ->
                 "Удалить $count ${chats[form]} с этого устройства. Сначала вы выйдете из групп."
             }
-
         assertEquals(expected, departureMessages(RUSSIAN_FORMS.keys))
     }
 
@@ -73,16 +67,13 @@ class CountLabelPluralCoverageTest {
     @Config(qualifiers = "zh")
     fun departureForgettingADirectChatJoinsItsSentenceTheLocalesWay() {
         val expected = mapOf(1 to "从此设备删除 1 个聊天。会先退出群组。私聊将不再发送到此处。私聊不会发送任何内容。")
-
         assertEquals(expected, departureMessages(expected.keys, forgetsDm = true))
     }
 
     /** Every locale defines each count label as a plural with its CLDR categories, never as a plain string. */
-    @Test
-    fun everyLocaleDefinesEachCountLabelAsAPlural() {
+    @Test fun everyLocaleDefinesEachCountLabelAsAPlural() {
         val locales = localeResources()
         assertTrue("Expected the default and Russian resources", setOf("values", "values-ru").all(locales::containsKey))
-
         locales.forEach { (dir, text) ->
             COUNT_LABELS.forEach { key ->
                 val plain = Regex("""<string name="$key"[\s>]""")
@@ -114,10 +105,8 @@ class CountLabelPluralCoverageTest {
     ): Map<Int, String> {
         var targetCount by mutableIntStateOf(counts.first())
         val appState = emptyAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatDepartureReview(null, targetCount, TITLE, {}, {}, appState, forgetsDm = forgetsDm)
-            }
+        composeRule.setUiOtherContent {
+            ChatDepartureReview(null, targetCount, TITLE, {}, {}, appState, forgetsDm = forgetsDm)
         }
         return counts.associateWith { count ->
             targetCount = count

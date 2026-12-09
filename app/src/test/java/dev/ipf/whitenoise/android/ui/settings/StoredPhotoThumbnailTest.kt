@@ -65,8 +65,7 @@ class StoredPhotoThumbnailTest {
     fun restoreDecoder() = IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
 
     /** A photo row draws decoded pixels without reading a single page of the chat's attachment history. */
-    @Test
-    fun aPhotoRowDecodesWithoutScanningChatHistory() {
+    @Test fun aPhotoRowDecodesWithoutScanningChatHistory() {
         val native = StoredPhotoNative(PHOTO)
         val thumbnail = render(native, photo(PHOTO.size.toLong()))
         assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
@@ -75,8 +74,7 @@ class StoredPhotoThumbnailTest {
     }
 
     /** The photo reaches the decoder as its private lease file, never as an array, and the lease is gone after. */
-    @Test
-    fun aPhotoReachesTheDecoderAsItsLeaseFileNotAsBytes() {
+    @Test fun aPhotoReachesTheDecoderAsItsLeaseFileNotAsBytes() {
         val native = StoredPhotoNative(PHOTO)
         val thumbnail = render(native, photo(PHOTO.size.toLong()))
         assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
@@ -87,8 +85,7 @@ class StoredPhotoThumbnailTest {
     }
 
     /** A photo too large to decode here still paints the thumbhash its history entry carries. */
-    @Test
-    fun aPhotoWithoutPixelsStillPaintsItsThumbhash() {
+    @Test fun aPhotoWithoutPixelsStillPaintsItsThumbhash() {
         val hash = checkNotNull(Thumbhash.encodeBase64(Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888)))
         val native = StoredPhotoNative(PHOTO, thumbhash = hash)
         val oversized = photo(OVERSIZED_BYTES)
@@ -102,8 +99,7 @@ class StoredPhotoThumbnailTest {
      * A photo whose lease is still opening when an account reset replaces the image lane's session never reaches a
      * worker of the new session, is never even read for admission, and its lease is still deleted.
      */
-    @Test
-    fun aLeaseOpenedAcrossAnAccountResetReachesNoWorker() {
+    @Test fun aLeaseOpenedAcrossAnAccountResetReachesNoWorker() {
         val workers = BindingFixture(ApplicationProvider.getApplicationContext(), validReplyAt = { true })
         val lane = IsolatedMediaTransport(workers, "images", spares = 0)
         IsolatedMediaDecoder.installTestTransport(lane)
@@ -143,8 +139,7 @@ class StoredPhotoThumbnailTest {
     }
 
     /** An over-budget photo whose history entry has no thumbhash resolves once, so a scroll-back reads no history. */
-    @Test
-    fun anOverBudgetPhotoWithoutThumbhashReadsHistoryOnce() {
+    @Test fun anOverBudgetPhotoWithoutThumbhashReadsHistoryOnce() {
         val native = StoredPhotoNative(PHOTO)
         val cache = scrollBack(native)
         assertEquals("only the first appearance reads history", 1, native.historyPages())
@@ -152,8 +147,7 @@ class StoredPhotoThumbnailTest {
     }
 
     /** A thumbhash lookup that failed is not kept, so the row looks again when it scrolls back. */
-    @Test
-    fun aFailedThumbhashLookupRetriesOnScrollBack() {
+    @Test fun aFailedThumbhashLookupRetriesOnScrollBack() {
         val native = StoredPhotoNative(PHOTO, historyAvailable = false)
         val cache = scrollBack(native)
         assertEquals("the failed lookup is tried again", 2, native.historyPages())
@@ -207,8 +201,7 @@ class StoredPhotoThumbnailTest {
         }
 
     /** The row cache keeps only a result with something to draw, so a row that drew nothing retries on scroll-back. */
-    @Test
-    fun theRowCacheKeepsNoEmptyResult() {
+    @Test fun theRowCacheKeepsNoEmptyResult() {
         val cache = StoredThumbnailCache()
         val placeholder = StoredThumbnail(thumbhash = "hash")
         cache["empty"] = StoredThumbnail()
@@ -241,7 +234,6 @@ class StoredPhotoThumbnailTest {
     /** A still-image transport that records what each decode was handed and answers with a fixed bitmap. */
     private class RecordingDecoder : MediaDecodeTransport {
         val byteInputs = CopyOnWriteArrayList<Int>()
-
         val fileInputs = CopyOnWriteArrayList<FileInput>()
 
         /** The size of every input a decode was handed, whatever form it came in. */

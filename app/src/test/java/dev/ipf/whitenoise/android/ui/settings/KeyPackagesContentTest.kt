@@ -16,7 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -30,12 +30,9 @@ import org.robolectric.annotation.Config
 class KeyPackagesContentTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    /** Retained local material is not presented as published or deletable. */
-    @Test
-    fun retainedLocalMaterialIsNotPresentedAsPublishedOrDeletable() {
+    @Test fun retainedLocalMaterialIsNotPresentedAsPublishedOrDeletable() {
         val published =
             keyPackage(
                 keyPackageId = "stable-package-slot",
@@ -51,16 +48,12 @@ class KeyPackagesContentTest {
                 relay = false,
             )
         var deleteTarget: AccountKeyPackageFfi? = null
-
         render(listOf(retained, published), onDelete = { deleteTarget = it })
-
         composeRule.onAllNodesWithText(IdentityFormatter.short(published.keyPackageId)).assertCountEquals(2)
         composeRule.onNodeWithTag("key_packages.retained.${retained.keyPackageRefHex}").assertExists()
         composeRule.onNodeWithText(IdentityFormatter.short(published.keyPackageRefHex)).assertExists()
         composeRule.onNodeWithText(IdentityFormatter.short(retained.keyPackageRefHex)).assertDoesNotExist()
-        composeRule
-            .onAllNodesWithContentDescription(app.getString(R.string.delete_key_package))
-            .assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription(app.getString(R.string.delete_key_package)).assertCountEquals(1)
         composeRule
             .onNodeWithContentDescription(app.getString(R.string.delete_key_package))
             .performScrollTo()
@@ -68,61 +61,39 @@ class KeyPackagesContentTest {
         composeRule.runOnIdle { assertSame(published, deleteTarget) }
     }
 
-    /** Retained only inventory is distinguished from an empty inventory. */
-    @Test
-    fun retainedOnlyInventoryIsDistinguishedFromAnEmptyInventory() {
-        val retained =
-            keyPackage(
-                keyPackageId = "retained-package-slot",
-                eventIdHex = "",
-                relay = false,
-            )
-
+    @Test fun retainedOnlyInventoryIsDistinguishedFromAnEmptyInventory() {
+        val retained = keyPackage(keyPackageId = "retained-package-slot", eventIdHex = "", relay = false)
         render(listOf(retained))
-
         composeRule.onNodeWithText(app.getString(R.string.developer_retained)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.no_key_packages_found)).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.no_key_packages_found_help)).assertDoesNotExist()
-        composeRule
-            .onNodeWithText(app.getString(R.string.retained_key_packages_not_published_help))
-            .assertExists()
-        composeRule
-            .onAllNodesWithContentDescription(app.getString(R.string.delete_key_package))
-            .assertCountEquals(0)
+        composeRule.onNodeWithText(app.getString(R.string.retained_key_packages_not_published_help)).assertExists()
+        composeRule.onAllNodesWithContentDescription(app.getString(R.string.delete_key_package)).assertCountEquals(0)
     }
 
-    @Test
-    fun relayRecordWithoutEventIdIsPresentedButNotDeletable() {
+    @Test fun relayRecordWithoutEventIdIsPresentedButNotDeletable() {
         assertMalformedEventIdIsPresentedButNotDeletable("")
     }
 
-    @Test
-    fun relayRecordWithNonHexEventIdIsPresentedButNotDeletable() {
+    @Test fun relayRecordWithNonHexEventIdIsPresentedButNotDeletable() {
         assertMalformedEventIdIsPresentedButNotDeletable("gg".repeat(32))
     }
 
-    @Test
-    fun relayRecordWithShortEventIdIsPresentedButNotDeletable() {
+    @Test fun relayRecordWithShortEventIdIsPresentedButNotDeletable() {
         assertMalformedEventIdIsPresentedButNotDeletable("ab".repeat(31))
     }
 
-    @Test
-    fun relayRecordWithLongEventIdIsPresentedButNotDeletable() {
+    @Test fun relayRecordWithLongEventIdIsPresentedButNotDeletable() {
         assertMalformedEventIdIsPresentedButNotDeletable("ab".repeat(33))
     }
 
-    /** Asserts malformed event id is presented but not deletable. */
     private fun assertMalformedEventIdIsPresentedButNotDeletable(eventIdHex: String) {
         val valid = keyPackage(keyPackageId = "valid-relay-package", eventIdHex = "ef".repeat(32), relay = true)
         val malformed = keyPackage(keyPackageId = "malformed-relay-package", eventIdHex = eventIdHex, relay = true)
         var deleteTarget: AccountKeyPackageFfi? = null
-
         render(listOf(malformed, valid), onDelete = { deleteTarget = it })
-
         composeRule.onNodeWithText(IdentityFormatter.short(malformed.keyPackageId)).assertExists()
-        composeRule
-            .onAllNodesWithContentDescription(app.getString(R.string.delete_key_package))
-            .assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription(app.getString(R.string.delete_key_package)).assertCountEquals(1)
         composeRule
             .onNodeWithContentDescription(app.getString(R.string.delete_key_package))
             .performScrollTo()
@@ -131,8 +102,7 @@ class KeyPackagesContentTest {
     }
 
     /** Mutation busy state disables publication and every valid package deletion target. */
-    @Test
-    fun workingInventoryDisablesAllMutations() {
+    @Test fun workingInventoryDisablesAllMutations() {
         val target = keyPackage("published-slot", eventIdHex = "ab".repeat(32), relay = true)
         render(listOf(target), working = true)
         composeRule.onNodeWithText(app.getString(R.string.republish)).assertIsNotEnabled()
@@ -144,8 +114,7 @@ class KeyPackagesContentTest {
     }
 
     /** Revealing Publish new from search highlights it without publishing until it is tapped. */
-    @Test
-    fun publishSearchRevealDoesNotPublishUntilExplicitClick() {
+    @Test fun publishSearchRevealDoesNotPublishUntilExplicitClick() {
         var calls = 0
         render(emptyList(), searchTarget = "KeyPackages.publish_new", onAction = { calls++ })
         composeRule.runOnIdle { assertEquals(0, calls) }
@@ -154,16 +123,14 @@ class KeyPackagesContentTest {
     }
 
     /** Revealing the top-bar refresh icon from search keeps it disabled while work runs and never refreshes. */
-    @Test
-    fun refreshSearchRevealPreservesWorkingDisabledState() {
+    @Test fun refreshSearchRevealPreservesWorkingDisabledState() {
         var calls = 0
         render(emptyList(), working = true, searchTarget = "KeyPackages.refresh", onAction = { calls++ })
         composeRule.onNodeWithContentDescription(app.getString(R.string.refresh)).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(0, calls) }
     }
 
-    @Test
-    fun republishSearchRevealDoesNotRepublishUntilExplicitClick() {
+    @Test fun republishSearchRevealDoesNotRepublishUntilExplicitClick() {
         var calls = 0
         render(emptyList(), searchTarget = "KeyPackages.republish", onAction = { calls++ })
         composeRule.runOnIdle { assertEquals(0, calls) }
@@ -179,29 +146,27 @@ class KeyPackagesContentTest {
         searchTarget: String? = null,
         onAction: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    CompositionLocalProvider(
-                        LocalSettingsSearchTarget provides settingsSearchCatalog().find { it.id == searchTarget },
-                    ) {
-                        KeyPackagesContent(
-                            state =
-                                keyPackagesState(
-                                    hasActiveAccount = true,
-                                    loaded = true,
-                                    loading = false,
-                                    working = working,
-                                    packageCount = packages.count { it.relay },
-                                ),
-                            packages = packages,
-                            onBack = {},
-                            onRefresh = onAction,
-                            onRepublish = onAction,
-                            onPublishNew = onAction,
-                            onDelete = onDelete,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface {
+                CompositionLocalProvider(
+                    LocalSettingsSearchTarget provides settingsSearchCatalog().find { it.id == searchTarget },
+                ) {
+                    KeyPackagesContent(
+                        state =
+                            keyPackagesState(
+                                hasActiveAccount = true,
+                                loaded = true,
+                                loading = false,
+                                working = working,
+                                packageCount = packages.count { it.relay },
+                            ),
+                        packages = packages,
+                        onBack = {},
+                        onRefresh = onAction,
+                        onRepublish = onAction,
+                        onPublishNew = onAction,
+                        onDelete = onDelete,
+                    )
                 }
             }
         }

@@ -8,17 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * Invariant gate for docked bottom panels (#3646).
- *
- * Panels docked above the navigation bar or keyboard share [BottomPanelSurface], so they keep the composer's rounded
- * corners in every theme. A bare `Surface` with the AMOLED outline and no shape draws a gray square around the screen
- * edge on AMOLED, which is how the in-chat search bar regressed.
- */
+/** Invariant gate for docked bottom panels (#3646). */
 class DockedBottomPanelCoverageTest {
     /** The docked tint is reserved for the shared panel and a few reviewed surfaces that are not bottom panels. */
-    @Test
-    fun dockedElevationStaysOnReviewedSurfaces() {
+    @Test fun dockedElevationStaysOnReviewedSurfaces() {
         val users =
             mainSources()
                 .filter { (_, source) -> "WhiteNoiseElevation.Docked" in source }
@@ -28,8 +21,7 @@ class DockedBottomPanelCoverageTest {
     }
 
     /** Every AMOLED outline on a material Surface follows an explicit, non-rectangular shape. */
-    @Test
-    fun amoledOutlinesNeverDrawARectangle() {
+    @Test fun amoledOutlinesNeverDrawARectangle() {
         mainSources().forEach { (path, source) ->
             val strokeCalls = Regex("""\bamoledSurfaceBorderStroke\(""").findAll(source).count()
             if (strokeCalls == 0) return@forEach
@@ -48,8 +40,7 @@ class DockedBottomPanelCoverageTest {
     }
 
     /** Search and message selection replace the composer and sit on the shared panel. */
-    @Test
-    fun bottomBarsUseTheSharedPanel() {
+    @Test fun bottomBarsUseTheSharedPanel() {
         val owners =
             mapOf(
                 "ui/chats/ChatListTopBar.kt" to "ConversationSearchNavBar",

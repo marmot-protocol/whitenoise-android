@@ -7,22 +7,14 @@ import org.junit.Test
 import java.io.File
 
 class WarmResumeFrameSurfaceTest {
-    @Test
-    fun renderedSurfaceRecorderUsesTheDrawPhaseWithoutACancellableFrameWait() {
+    @Test fun renderedSurfaceRecorderUsesTheDrawPhaseWithoutACancellableFrameWait() {
         val body = whiteNoiseAppSource().readText().functionBody("WarmResumeFrameSurface")
-
-        assertTrue(
-            "surface evidence must be tied to an actual Android draw",
-            "ViewTreeObserver.OnDrawListener" in body,
-        )
+        assertTrue("surface evidence must be tied to an actual Android draw", "ViewTreeObserver.OnDrawListener" in body)
         assertTrue(
             "the draw callback must publish the rendered surface identity",
             "WarmResumeTrace.renderedSurfaceFrame" in body,
         )
-        assertFalse(
-            "a keyed frame wait can be cancelled before recording a drawn surface",
-            "withFrameNanos" in body,
-        )
+        assertFalse("a keyed frame wait can be cancelled before recording a drawn surface", "withFrameNanos" in body)
     }
 
     private fun whiteNoiseAppSource(): File =

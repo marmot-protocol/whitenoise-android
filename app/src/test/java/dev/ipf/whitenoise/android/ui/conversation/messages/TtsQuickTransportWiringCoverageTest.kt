@@ -54,7 +54,6 @@ class TtsQuickTransportWiringCoverageTest {
     private var lock: TtsQuickTransportViewportLock? = null
     private lateinit var surface: SwipeTestSurface
 
-    /** Ends any read-aloud a test started, so its auto-read continuation closes with the scripted feed. */
     @After
     fun stopReadingAloud() {
         if (::surface.isInitialized) surface.appState.stopSpeaking()
@@ -62,11 +61,9 @@ class TtsQuickTransportWiringCoverageTest {
 
     private val mode = mutableStateOf(RowMode.Normal)
 
-    /** Swipes start reading this message, then pause and resume it, each through its own controller call. */
     @Test
     fun swipesStartPauseAndResumeReadingTheMessage() {
         val surface = render()
-
         swipe()
         awaitSpeech(surface)
         assertTrue(
@@ -76,23 +73,19 @@ class TtsQuickTransportWiringCoverageTest {
                 .contains(SWIPE_TEST_MESSAGE_BODY),
         )
         assertState<TtsState.Speaking>(surface)
-
         swipe()
         assertState<TtsState.Paused>(surface)
-
         swipe()
         assertState<TtsState.Speaking>(surface)
         assertEquals(3, haptics.performed)
         assertEquals(emptyList<String>(), rowEvents)
     }
 
-    /** Text selection and deletion each take the row's swipe away, even while it is being read. */
     @Test
     fun aTextSelectingOrDeletedRowLeavesPlaybackAlone() {
         val surface = render()
         swipe()
         awaitSpeech(surface)
-
         listOf(RowMode.TextSelecting, RowMode.Deleted).forEach { owner ->
             composeRule.runOnIdle {
                 mode.value = owner
@@ -108,29 +101,23 @@ class TtsQuickTransportWiringCoverageTest {
         }
     }
 
-    /** A row with nothing to read, while nothing is playing, has nothing to do, so the swipe gives no feedback. */
     @Test
     fun anIgnoredSwipeGivesNoFeedback() {
         val surface = render(media = true)
-
         swipe()
-
         composeRule.runOnIdle {
             assertTrue(surface.appState.ttsController.state.value is TtsState.Idle)
             assertEquals(0, haptics.performed)
         }
     }
 
-    /** The row hands the transcript's viewport lock to its detector, which holds it while two fingers are down. */
     @Test
     fun twoFingersOnTheRowHoldTheTranscriptViewport() {
         render()
-
         composeRule.onNodeWithTag(ROW).performTouchInput {
             down(0, Offset(LEFT, TOP))
             down(1, Offset(RIGHT, TOP))
         }
-
         composeRule.runOnIdle { assertTrue(checkNotNull(lock).holdsViewport) }
         composeRule.onNodeWithTag(ROW).performTouchInput {
             up(0)
@@ -153,7 +140,6 @@ class TtsQuickTransportWiringCoverageTest {
                 ?.groupValues
                 ?.get(1)
                 .orEmpty()
-
         listOf("!selectionMode", "!textSelectionMode", "!deleted").forEach { term ->
             assertTrue("the detector must be off without $term, found enabled =$enabled", term in enabled)
         }
@@ -175,7 +161,6 @@ class TtsQuickTransportWiringCoverageTest {
         val gesture = body.indexOf(".twoFingerSwipeDown(")
         val replySwipe = body.indexOf("Modifier.directionalSwipe(")
         val longPress = body.indexOf("Modifier.longPressOrVerticalDrag(")
-
         assertTrue("expected all three gestures on the row", gesture > 0 && replySwipe > 0 && longPress > 0)
         assertTrue("the two-finger detector must come before the reply swipe", gesture < replySwipe)
         assertTrue("the two-finger detector must come before the long press", gesture < longPress)
@@ -186,7 +171,6 @@ class TtsQuickTransportWiringCoverageTest {
     fun theConversationViewportLockReachesEveryMessageRow() {
         val screen = source("ui/conversation/ConversationScreen.kt")
         val timelineRow = source("ui/conversation/TimelineRow.kt")
-
         assertTrue(
             "the LazyColumn owner must remember the lock against its list state",
             "rememberTtsQuickTransportViewportLock(listState)" in screen,
@@ -210,15 +194,10 @@ class TtsQuickTransportWiringCoverageTest {
         val body =
             source("ui/conversation/messages/MessageBubble.kt")
                 .functionBody("quickTransportFromTwoFingerSwipe")
-
-        assertTrue(
-            "the action must be resolved from the current value",
-            "appState.ttsController.state.value" in body,
-        )
+        assertTrue("the action must be resolved from the current value", "appState.ttsController.state.value" in body)
         assertFalse("the row must not subscribe to playback state", "collectAsState" in body)
     }
 
-    /** The read-aloud holder reads playback state only inside its start, seek and ownership methods. */
     @Test
     fun theReadAloudHolderReadsPlaybackOnlyWhenAnEntryPointRuns() {
         // The bubble's read-aloud starts and seeks live in MessageBubbleReadAloud. Like the swipe resolver, they
@@ -234,7 +213,6 @@ class TtsQuickTransportWiringCoverageTest {
                 "seekRenderedSentenceOutsideCurrentProjection",
                 "ownsActiveReadAloud",
             ).map { holder.functionBody(it) }
-
         assertFalse("the holder must not subscribe to playback state", "collectAsState" in holder)
         assertFalse(
             "remembering the holder must not read playback state",
@@ -347,7 +325,6 @@ class TtsQuickTransportWiringCoverageTest {
         up(1)
     }
 
-    /** Reads a production source from either the app module or the repository root. */
     private fun source(relativePath: String): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),

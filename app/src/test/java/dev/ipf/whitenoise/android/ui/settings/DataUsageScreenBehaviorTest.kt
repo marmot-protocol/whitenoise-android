@@ -12,14 +12,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadMatrix
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,22 +36,19 @@ import org.robolectric.annotation.Config
 class DataUsageScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences by lazy { context.getSharedPreferences("data-usage-behaviour-test", Context.MODE_PRIVATE) }
     private lateinit var appState: WhiteNoiseAppState
 
     /** Starts from cleared preferences so the matrix is the shipped default and nothing is paused. */
-    @Test
-    fun publicLinkPreviewsStartOffAndPersistForOnlyTheSendingAccount() {
+    @Test fun publicLinkPreviewsStartOffAndPersistForOnlyTheSendingAccount() {
         togglePublicLinkPreviews(enabled = true)
         assertFalse(appState.publicJpegPreviewPreferences.enabled("another-account"))
         togglePublicLinkPreviews(enabled = false)
     }
 
     /** A wipe's retention pass that predates this account must not block its switch (#3623). */
-    @Test
-    fun accountPublishedAfterAWipeCanTurnOnPublicLinkPreviews() {
+    @Test fun accountPublishedAfterAWipeCanTurnOnPublicLinkPreviews() {
         composeRule.runOnIdle { appState.publicJpegPreviewPreferences.retainAccounts(listOf("cd".repeat(32))) }
         togglePublicLinkPreviews(enabled = true)
     }
@@ -79,20 +75,9 @@ class DataUsageScreenBehaviorTest {
         appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDataUsageDraftPersistence),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            label = ACCOUNT_REF,
-                            accountIdHex = "ab".repeat(32),
-                            localSigning = true,
-                            externalSigning = false,
-                            signedOut = false,
-                            running = true,
-                            unlinked = false,
-                        ),
-                    ),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
                 activeAccountRef = ACCOUNT_REF,
                 preferences = preferences,
             )
@@ -102,8 +87,7 @@ class DataUsageScreenBehaviorTest {
     }
 
     /** A network switch in the Photos dialog writes the matrix at once; Done leaves the row summary updated. */
-    @Test
-    fun photosNetworkSwitchWritesImmediately() {
+    @Test fun photosNetworkSwitchWritesImmediately() {
         composeRule.onAllNodesWithText(METERED_SUMMARY).assertCountEquals(0)
         composeRule.onNodeWithText("Photos").performClick()
         composeRule.onNodeWithTag("download.network.WiFi").performClick()
@@ -119,8 +103,7 @@ class DataUsageScreenBehaviorTest {
     }
 
     /** Photos omit metered networks by default, and an explicit opt-in adds them back (#2699). */
-    @Test
-    fun photosExcludeMeteredNetworksUntilExplicitlyEnabled() {
+    @Test fun photosExcludeMeteredNetworksUntilExplicitlyEnabled() {
         composeRule.runOnIdle {
             assertFalse(
                 appState.mediaAutoDownloadMatrix
@@ -143,15 +126,13 @@ class DataUsageScreenBehaviorTest {
     }
 
     /** Files download nowhere by default and say so. */
-    @Test
-    fun filesShowNeverAtDefaults() {
+    @Test fun filesShowNeverAtDefaults() {
         composeRule.onNodeWithText("Never").assertExists()
         composeRule.onNodeWithText("Reset download settings").assertIsNotEnabled()
     }
 
     /** Stop asks for confirmation, then pauses the queue; the row turns into Restart and resumes on tap. */
-    @Test
-    fun stopAsksForConfirmationThenPausesAndRestarts() {
+    @Test fun stopAsksForConfirmationThenPausesAndRestarts() {
         composeRule.onNodeWithText("Stop automatic downloads").performClick()
         composeRule.onNodeWithText(STOP_CONFIRMATION).assertExists()
         composeRule.runOnIdle { assertFalse(appState.automaticAttachmentDownloadsPaused()) }
@@ -164,8 +145,7 @@ class DataUsageScreenBehaviorTest {
     }
 
     /** The quality dialog shows each option with its size hint and writes the tapped one. */
-    @Test
-    fun qualityDialogWritesTheChoice() {
+    @Test fun qualityDialogWritesTheChoice() {
         assertEquals(MediaQuality.Standard, appState.mediaQuality)
         composeRule.onNodeWithText("Media quality").performClick()
         composeRule.onNodeWithText("~1.5 MB per photo, quality over data").assertExists()
@@ -181,16 +161,4 @@ class DataUsageScreenBehaviorTest {
         const val STOP_CONFIRMATION =
             "Clear queued auto-downloads for this profile? Active and manual downloads continue."
     }
-}
-
-/** Draft storage that never persists, so the fixture starts clean. */
-private object EmptyDataUsageDraftPersistence : DraftPersistence {
-    /** In-memory draft persistence: returns the stored values. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** In-memory draft persistence: stores or clears one value. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

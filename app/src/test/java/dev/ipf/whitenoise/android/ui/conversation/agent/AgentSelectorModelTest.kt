@@ -47,10 +47,7 @@ class AgentSelectorModelTest {
         assertTrue(slots.all { it.agent == null && it.loading })
     }
 
-    /**
-     * After a read, agents with sessions come first by urgency, then agents read without a session, no longer loading,
-     * and an agent whose read failed still loading.
-     */
+    /** Agents with sessions sort first by urgency, then those without; only failed reads stay loading. */
     @Test
     fun readAgentsLeadAndOthersFollow() {
         val read = listOf(agent("b", AgentStatus.Idle, 10u), agent("C", AgentStatus.Working, 5u))
@@ -68,9 +65,7 @@ class AgentSelectorModelTest {
         assertEquals(listOf("B"), slots.map { it.pubkeyHex })
     }
 
-    /**
-     * An open options page finds its setting again only for the same agent session and while the setting can change.
-     */
+    /** An open options page refinds its setting only for the same session and while it can change. */
     @Test
     fun openOptionsResolveOnlyForTheSameSessionAndAChangeableSetting() {
         val model = AgentSessionSetting("model", "Model", "a", listOf("a", "b"))

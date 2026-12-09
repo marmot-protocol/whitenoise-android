@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * none of them skips a level or leaves the app.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSubScreenBackContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -39,12 +39,10 @@ class ShellSubScreenBackContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** Back from the chat's relay screen returns to chat details, then the conversation, then the chat list. */
-    @Test
-    fun backFromChatRelaysReturnsToDetailsThenTheConversationThenChats() {
+    @Test fun backFromChatRelaysReturnsToDetailsThenTheConversationThenChats() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             shell.openTarget(fixture, holder)
             composeRule.onNode(conversationHeader()).performClick()
@@ -52,16 +50,13 @@ class ShellSubScreenBackContractTest {
             composeRule.onNodeWithTag(RELAYS_ROW_TAG).performScrollTo().performClick()
             shell.awaitCondition { shown(GROUP_RELAYS_SCREEN_TAG) }
             assertFalse("the relay screen replaces the details list", shown(DETAILS_TAG))
-
             systemBack()
             assertTrue("the first Back returns to chat details", shown(DETAILS_TAG))
             assertFalse(shown(GROUP_RELAYS_SCREEN_TAG))
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
-
             systemBack()
             assertFalse("the second Back returns to the conversation", shown(DETAILS_TAG))
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
-
             systemBack()
             assertNull("the third Back returns to the chat list", holder.selectedChat.value)
             assertFalse(composeRule.activity.isFinishing)
@@ -72,19 +67,14 @@ class ShellSubScreenBackContractTest {
      * Diagnostics remembers the Settings screen it was opened from: Back returns to that screen, and from there
      * Back climbs to its parent, Settings home and Chats.
      */
-    @Test
-    fun backFromDiagnosticsReturnsToTheSettingsScreenItWasOpenedFrom() {
+    @Test fun backFromDiagnosticsReturnsToTheSettingsScreenItWasOpenedFrom() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { _, holder ->
-            composeRule.runOnIdle {
-                holder.restoreSection(MainSection.Diagnostics, SettingsDetail.Developer)
-            }
+            composeRule.runOnIdle { holder.restoreSection(MainSection.Diagnostics, SettingsDetail.Developer) }
             shell.awaitCondition { shown(DIAGNOSTICS_CONTENT_TAG) }
-
             systemBack()
             assertEquals(MainSection.Settings.name, holder.sectionState.sectionName)
             assertEquals(SettingsDetail.Developer.name, holder.sectionState.settingsDetailName)
             assertFalse(shown(DIAGNOSTICS_CONTENT_TAG))
-
             systemBack()
             assertEquals(SettingsDetail.HelpSupport.name, holder.sectionState.settingsDetailName)
             systemBack()
@@ -96,13 +86,8 @@ class ShellSubScreenBackContractTest {
         }
     }
 
-    /**
-     * The profile opened from the photo on the Settings home header arrives in edit mode with the photo menu open.
-     * System Back undoes that one step at a time: the menu closes, then edit mode, and only the third press leaves
-     * the profile, for Settings home and not for the Account screen that is its parent everywhere else.
-     */
-    @Test
-    fun backFromTheProfileOpenedFromTheHeaderPhotoReturnsToSettingsHome() {
+    /** The profile opened from the photo on the Settings home header arrives in edit mode with the photo menu open. */
+    @Test fun backFromTheProfileOpenedFromTheHeaderPhotoReturnsToSettingsHome() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { _, holder ->
             composeRule.runOnIdle { holder.restoreSection(MainSection.Settings) }
             shell.awaitCondition { shown(HEADER_PHOTO_TAG) }
@@ -110,20 +95,16 @@ class ShellSubScreenBackContractTest {
             shell.awaitCondition { holder.sectionState.settingsDetailName == SettingsDetail.Profile.name }
             shell.awaitCondition { labelled(R.string.choose_photos) }
             assertEquals(ProfileControls(menu = true, save = true, edit = false), profileControls())
-
             systemBack()
             assertEquals("the first Back closes only the photo menu", EDITING, profileControls())
             assertEquals(SettingsDetail.Profile.name, holder.sectionState.settingsDetailName)
-
             systemBack()
             assertEquals("the second Back leaves edit mode", ProfileControls(false, false, true), profileControls())
             assertEquals(SettingsDetail.Profile.name, holder.sectionState.settingsDetailName)
-
             systemBack()
             assertNull("the third Back skips the Account screen", holder.sectionState.settingsDetailName)
             assertEquals(MainSection.Settings.name, holder.sectionState.sectionName)
             assertTrue(shown(HEADER_PHOTO_TAG))
-
             systemBack()
             assertEquals(MainSection.Chats.name, holder.sectionState.sectionName)
             assertFalse(composeRule.activity.isFinishing)

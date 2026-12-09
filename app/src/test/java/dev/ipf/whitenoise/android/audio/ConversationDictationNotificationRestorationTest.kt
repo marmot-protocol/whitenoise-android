@@ -289,10 +289,9 @@ internal class ConversationDictationNotificationRestorationTest : ConversationDi
             BackgroundConnectionPreferences.setEnabled(context, false)
             assertTrue(NotificationStreamForegroundService.start(context, ForegroundStartTrigger.UserToggle))
             service.onStartCommand(shadowOf(context).nextStartedService, 0, 2)
-            val deadline = System.nanoTime() + 2_000_000_000L
-            while (service.foreground.connectionServiceType != 0 && System.nanoTime() < deadline) {
-                Thread.sleep(10L)
+            awaitCondition {
                 shadowOf(Looper.getMainLooper()).idle()
+                service.foreground.connectionServiceType == 0
             }
             assertEquals(0, service.foreground.connectionServiceType)
             assertTrue(harness.conversationDictation.hasDurableSession)
@@ -423,9 +422,8 @@ internal class ConversationDictationNotificationRestorationTest : ConversationDi
         lifecycle.destroy()
     }
 
-    /** Adversarial API 34/35 policy coverage: background nudges cannot reassert microphone. */
+    /** Adversarial policy coverage: background nudges cannot reassert microphone (no SDK-specific branch). */
     @Test
-    @Config(sdk = [34, 35])
     fun backgroundConnectionChangesNeverReassertAuthorizedMicrophone() {
         val harness = installHost()
         val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
@@ -887,8 +885,10 @@ internal abstract class ConversationDictationNotificationTestFixture {
         override fun recognitionAvailable(): Boolean = true
 
         /** Captures the listener and returns a no-op provider generation. */
-        @Suppress("MaxLineLength")
-        override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
+        @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
+        override fun createSession(
+            listener: ConversationDictationRecognitionListener,
+        ): ConversationDictationRecognitionSession {
             this.listener = listener
             sessionsCreated++
             return object : ConversationDictationRecognitionSession {

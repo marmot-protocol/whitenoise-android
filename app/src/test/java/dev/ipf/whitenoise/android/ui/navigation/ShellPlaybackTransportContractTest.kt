@@ -24,13 +24,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * Each surface that shows the player bar keeps its own bar until that surface has left the screen. Selecting or
- * closing a conversation changes the route at once, and must not strip the bar from the surface still animating
- * out, which would collapse its header mid-transition.
- */
+/** Each surface that shows the player bar keeps its own bar until that surface has left the screen. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellPlaybackTransportContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -38,7 +34,6 @@ class ShellPlaybackTransportContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** Releases the process-wide player so one test's session cannot reach the next. */
@@ -51,18 +46,15 @@ class ShellPlaybackTransportContractTest {
      * Back clears the selection at once, yet the closing conversation still shows its player bar beside the
      * returning list's until the conversation has gone.
      */
-    @Test
-    fun backKeepsTheClosingConversationsPlayerBarUntilItHasLeft() {
+    @Test fun backKeepsTheClosingConversationsPlayerBarUntilItHasLeft() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             composeRule.runOnIdle { startVoiceSession() }
             shell.openTarget(fixture, holder)
             assertEquals("the open conversation shows the one bar", 1, bars())
-
             composeRule.mainClock.autoAdvance = false
             Espresso.pressBack()
             advanceHeldClockUntil { holder.selectedChat.value == null }
             assertEquals("the closing conversation and the returning list each show a bar", 2, bars())
-
             composeRule.mainClock.autoAdvance = true
             shell.settle()
             assertNull(holder.selectedChat.value)
@@ -74,19 +66,16 @@ class ShellPlaybackTransportContractTest {
      * A tapped chat becomes the selection while the list is still leaving, and the list keeps its player bar
      * beside the arriving conversation's until the list has gone.
      */
-    @Test
-    fun openingAConversationKeepsTheListsPlayerBarUntilTheListHasLeft() {
+    @Test fun openingAConversationKeepsTheListsPlayerBarUntilTheListHasLeft() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             composeRule.runOnIdle { startVoiceSession() }
             shell.settle()
             assertEquals("the list shows the one bar", 1, bars())
-
             composeRule.mainClock.autoAdvance = false
             composeRule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").assertIsDisplayed().performClick()
             assertEquals("the tap alone leaves the list's bar in place", 1, bars())
             advanceHeldClockUntil { holder.selectedChat.value?.id == fixture.target.groupIdHex }
             assertEquals("the leaving list and the arriving conversation each show a bar", 2, bars())
-
             composeRule.mainClock.autoAdvance = true
             shell.settle()
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)

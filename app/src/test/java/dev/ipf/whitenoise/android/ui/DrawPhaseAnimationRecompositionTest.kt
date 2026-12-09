@@ -34,9 +34,7 @@ class DrawPhaseAnimationRecompositionTest {
         rule.setContent { WhiteNoiseTheme { StorageUsagePanel(usage = null) } }
         rule.mainClock.advanceTimeByFrame()
         val before = frame()
-
         val runs = countComposableRuns("StorageUsagePlaceholderBar") { advanceFrames(FRAMES) }
-
         assertFalse("the calculating pulse must keep moving", before.sameAs(frame()))
         assertEquals("the calculating pulse must not recompose the placeholder track", 0, runs)
     }
@@ -53,9 +51,7 @@ class DrawPhaseAnimationRecompositionTest {
         }
         rule.mainClock.advanceTimeByFrame()
         val before = frame()
-
         advanceFrames(FRAMES)
-
         assertTrue("the placeholder track must not pulse with system animations off", before.sameAs(frame()))
     }
 
@@ -65,7 +61,6 @@ class DrawPhaseAnimationRecompositionTest {
         rule.setContent { WhiteNoiseTheme { DisclosureChevron(expanded.value) } }
         rule.mainClock.advanceTimeByFrame()
         val collapsed = frame()
-
         var turning: Bitmap? = null
         var settled: Bitmap? = null
         val runs =
@@ -79,7 +74,6 @@ class DrawPhaseAnimationRecompositionTest {
                 advanceFrames(FRAMES * 2)
                 settled = frame()
             }
-
         assertFalse("the chevron must have started turning", collapsed.sameAs(turning))
         assertFalse("the chevron must finish its turn", checkNotNull(turning).sameAs(settled))
         assertEquals("only the toggle itself may recompose the chevron", 1, runs)
