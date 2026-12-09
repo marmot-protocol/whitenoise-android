@@ -7651,7 +7651,8 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationDiscoveryOffer.kt",
       "symbol": "TranslationDiscoveryOffer",
       "bindings": [],
-      "remaining": "The one-time offer needs a fresh install with Offline Translator present; SET-033 covers it manually."
+      "remaining": "The one-time offer needs a fresh install with Offline Translator present; SET-033 covers it manually.",
+      "second_device": ["SET-033"]
     }
   ]
 }

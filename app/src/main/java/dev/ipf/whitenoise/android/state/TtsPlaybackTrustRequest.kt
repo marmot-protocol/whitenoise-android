@@ -60,7 +60,8 @@ internal class TtsPlaybackTrustConsent(
 
     /** A connection to a signer-verified on-device engine keeps text on the device, so it needs no consent. */
     private fun TtsEngineHandle.isCurrentVerifiedLocal(): Boolean {
-        return trust == EngineTrust.Local && connectedPackageVerified && providerRouteIsCurrent()
+        if (trust != EngineTrust.Local || !connectedPackageVerified) return false
+        return providerRouteIsCurrent()
     }
 
     /** A replacement connection cannot inherit consent from an inferred package. */
