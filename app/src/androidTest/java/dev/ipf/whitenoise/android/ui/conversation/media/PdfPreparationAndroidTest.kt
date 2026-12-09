@@ -121,9 +121,10 @@ class PdfPreparationAndroidTest {
             val pickerBytes = checkNotNull(context.contentResolver.openInputStream(fixture.uri)).use { it.readBytes() }
             assertArrayEquals(replacement, pickerBytes)
 
-            val snapshots = StoredComposerPdf { document, use ->
-                native.withStoredComposerPdf(context.cacheDir, account, group, document, use)
-            }
+            val snapshots =
+                StoredComposerPdf { document, use ->
+                    native.withStoredComposerPdf(context.cacheDir, account, group, document, use)
+                }
             val metadata = inspectComposerPdf(context, fixture.uri, "incremental.pdf", prepared, snapshots)
             assertTrue(metadata is PdfMetadataResult.Removable)
             val stale = prepared.copy(storedBytes = prepared.storedBytes + 1)
