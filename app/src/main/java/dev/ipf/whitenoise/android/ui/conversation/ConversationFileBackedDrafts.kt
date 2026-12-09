@@ -63,7 +63,7 @@ internal suspend fun stageFileBackedAttachment(
                 when (PdfMetadataScrubber.inspect(source.file)) {
                     PdfMetadataResult.NotPdf, PdfMetadataResult.Clean -> true
                     is PdfMetadataResult.Removable -> target.attachmentId.isComposerDocumentAttachmentId()
-                    is PdfMetadataResult.Refused -> false
+                    is PdfMetadataResult.Refused, is PdfMetadataResult.Scrubbed -> false
                 }
             }
         if (!mayStore || !canStage()) return null

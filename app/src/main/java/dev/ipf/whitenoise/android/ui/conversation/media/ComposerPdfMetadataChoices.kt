@@ -13,6 +13,7 @@ import java.io.File
 
 /** Lends a private copy of a selected native PDF for one inspection or thumbnail operation. */
 internal fun interface StoredComposerPdf {
+    /** Runs [use] only when the native draft can still provide [document]'s PDF bytes. */
     suspend fun withFile(document: DraftPreparedPhoto, use: suspend (File) -> Unit)
 }
 
