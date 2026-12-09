@@ -24,7 +24,6 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -455,9 +454,7 @@ internal fun dictationFailureLabel(reason: ConversationDictationFailure): String
     val context = LocalContext.current
     // An unusable provider has one of two fixes: install the offline engine, or finish its setup.
     val providerMissing =
-        remember(context, reason) {
-            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE) == null
-        }
+        context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE) == null
     val providerUnavailable =
         if (providerMissing) R.string.dictation_provider_missing else R.string.dictation_provider_setup_needed
     return stringResource(
@@ -474,7 +471,7 @@ internal fun dictationFailureLabel(reason: ConversationDictationFailure): String
             ConversationDictationFailure.NoMatch,
             -> R.string.dictation_no_speech
             ConversationDictationFailure.Network -> R.string.dictation_network_error
-            ConversationDictationFailure.ProviderDisconnected -> providerUnavailable
+            ConversationDictationFailure.ProviderDisconnected -> R.string.dictation_failed
             ConversationDictationFailure.RecognizerBusy -> R.string.dictation_recognizer_busy
             ConversationDictationFailure.AudioBufferFull -> R.string.dictation_audio_buffer_full
             ConversationDictationFailure.TimedOut -> R.string.dictation_timed_out

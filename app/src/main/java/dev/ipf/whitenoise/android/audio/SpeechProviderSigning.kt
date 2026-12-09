@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import java.security.MessageDigest
 
 internal const val OFFLINE_SPEECH_TO_TEXT_PACKAGE = "app.offlinespeechtotext"
@@ -43,8 +45,14 @@ internal fun PackageManager.verifiedOfflineSpeechProvider(): SpeechProviderInsta
 
 internal fun PackageManager.hasVerifiedOfflineSpeechProvider(): Boolean = verifiedOfflineSpeechProvider() != null
 
-/** Verified Offline Speech to Text new enough to transcribe received audio files. */
-internal fun PackageManager.offlineSpeechReadyForAttachments(): Boolean {
-    val version = verifiedOfflineSpeechProvider()?.versionCode ?: 0L
-    return version >= MIN_FILE_AUDIO_VERSION
+/** Verified, enabled Offline Speech to Text new enough to transcribe received audio files on this Android. */
+internal fun offlineSpeechReadyForAttachments(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+    val providers = runCatching { discoverConversationDictationProviders(context) }.getOrNull() ?: return false
+    val choice =
+        providers
+            .singleOrNull { it.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE }
+            ?.choices
+            ?.singleOrNull { it.service == offlineSpeechRecognitionService && it.verifiedOffline }
+    return choice != null && choice.versionCode >= MIN_FILE_AUDIO_VERSION
 }

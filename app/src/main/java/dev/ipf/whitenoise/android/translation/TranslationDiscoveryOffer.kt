@@ -40,12 +40,13 @@ internal fun TranslationDiscoveryOffer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(routeActive, refresh) {
-        offer =
-            routeActive &&
-            preferences.discoveryOfferPending() &&
+        offer = false
+        if (!routeActive || !preferences.discoveryOfferPending()) return@LaunchedEffect
+        val found =
             withContext(Dispatchers.IO) {
                 runCatching { discoverOfflineTranslator(context.applicationContext) }.isSuccess
             }
+        offer = found && preferences.discoveryOfferPending()
     }
     if (offer) {
         ConfirmDialog(

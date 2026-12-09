@@ -160,7 +160,6 @@ class TtsEngineResolver(
     private val initTimeoutMs: Long = TTS_INIT_TIMEOUT_MS,
     private val selectedVoice: (String) -> TtsVoiceKey? = { null },
     private val bindableEngines: () -> Set<String> = { androidBindableEnginePackages(appContext) },
-    private val verifiedLocalEngine: (String) -> Boolean = { appContext.packageManager.isVerifiedLocalTtsEngine(it) },
 ) {
     private val speechAudioAttributes: AudioAttributes =
         AudioAttributes
@@ -343,13 +342,7 @@ class TtsEngineResolver(
                 TtsEngineHandle(
                     textToSpeech = tts,
                     enginePackage = activePackage,
-                    // Only a connection Android attributed to the package can inherit that package's local trust.
-                    trust =
-                        if (verifiedPackage != null && verifiedLocalEngine(verifiedPackage)) {
-                            EngineTrust.Local
-                        } else {
-                            EngineTrust.Unknown
-                        },
+                    trust = EngineTrust.Unknown,
                     voiceResolution = voiceResolution,
                     connectedPackageVerified = verifiedPackage != null,
                     providerRouteIsCurrent = providerRoute::isCurrent,
@@ -390,7 +383,7 @@ class TtsEngineResolver(
             TtsEngineInfo(
                 packageName = info.name,
                 label = label,
-                trust = if (verifiedLocalEngine(info.name)) EngineTrust.Local else EngineTrust.Unknown,
+                trust = EngineTrust.Unknown,
             )
         }.sortedBy { it.label.lowercase() }
 

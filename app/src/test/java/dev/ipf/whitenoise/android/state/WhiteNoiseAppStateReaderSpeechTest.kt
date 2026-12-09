@@ -458,11 +458,11 @@ class WhiteNoiseAppStateReaderSpeechTest {
         }
 
     /**
-     * A verified local auto-read session cannot survive a provider connection swap: the swap stops the queue and
+     * An approved auto-read session cannot survive a provider connection swap: the swap stops the queue and
      * revokes ownership, so the continuation (whose host also requires consent) has nothing left to speak.
      */
     @Test
-    fun autoReadNeedsNoConsentForVerifiedLocalEngineAndStopsOnConnectionReplacement() =
+    fun autoReadRequiresConsentForLocalLabelAndStopsOnConnectionReplacement() =
         runBlocking {
             val appState = testAppState()
             val original = ConsentRecordingTts(context)
@@ -483,8 +483,11 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 shadowOf(context.getSystemService(AudioManager::class.java))
                     .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                 attach(original, verified = true)
-                // A signer-verified on-device engine keeps text on the device, so it reads without consent.
-                assertFalse(appState.ttsEngineNeedsAcknowledgment())
+                assertFalse(appState.speakAloudAutoRead("group-1", entries, Locale.US))
+                val approval =
+                    async(start = CoroutineStart.UNDISPATCHED) { appState.confirmTtsPlaybackTrust(Locale.US) { true } }
+                requireNotNull(appState.ttsPlaybackTrust.pending).respond(true)
+                assertTrue(approval.await())
                 assertTrue(appState.speakAloudAutoRead("group-1", entries, Locale.US))
                 assertTrue(appState.ownsTtsAutoReadSession("group-1"))
                 awaitUtterance(original)
