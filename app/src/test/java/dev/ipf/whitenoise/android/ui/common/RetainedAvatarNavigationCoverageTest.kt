@@ -28,8 +28,10 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.navigation.ReturnFixture
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -153,6 +155,44 @@ class RetainedAvatarNavigationCoverageTest {
         rule.waitForIdle()
         assertSame("late pixels still reach the consuming content", image, shown)
         assertEquals("late decoding must not restart the shell", initialCommits, ownerCommits)
+    }
+
+    /** The shell keeps exact known pixels without queuing cold decodes behind a moving viewport. */
+    @Test
+    fun retainedWindowAdoptsKnownPixelsWithoutStartingColdDecodes() {
+        val release = CompletableDeferred<Unit>()
+        val fixture =
+            ReturnFixture(
+                readAvatars = {
+                    release.await()
+                    emptyList()
+                },
+            )
+        val known = assets[0]
+        val cold = assets[1]
+        seed(listOf(known))
+        try {
+            rule.setContent {
+                owner = rememberRetainedGroupAvatarPreparation(fixture.appState, account, surface)
+            }
+            select(listOf(known, cold))
+
+            assertSame(image, owner.pixels.imageFor(known, known.cacheKey(ACCOUNT)))
+            assertNull(owner.pixels.imageFor(cold, cold.cacheKey(ACCOUNT)))
+            assertFalse(
+                "the retained window must leave the cold decode to the row residency worker",
+                AvatarImageLoader.isInFlightForTest(checkNotNull(cold.cacheKey(ACCOUNT))),
+            )
+
+            rule.runOnIdle { owner.pixels.recordCompleted(cold, image) }
+            assertSame(
+                "a row's completed decode still becomes retained",
+                image,
+                owner.pixels.imageFor(cold, cold.cacheKey(ACCOUNT)),
+            )
+        } finally {
+            release.complete(Unit)
+        }
     }
 
     /** A scrolled list remount sees its previous bounded window before the new LazyColumn has a layout. */

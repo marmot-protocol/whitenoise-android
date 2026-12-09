@@ -9,7 +9,8 @@
         "anchor": "fun PreparedChatListAvatarContent(",
         "test_ids": [
           "CHL-017",
-          "CHL-040"
+          "CHL-040",
+          "CHL-048"
         ]
       }
     ]
