@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorMenuContent(",
         "test_ids": [
-          "CON-072"
+          "CON-072",
+          "CON-100"
         ]
       },
       {

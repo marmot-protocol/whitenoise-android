@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -81,6 +83,7 @@ class AgentMessageTargetScreenshotTest {
             }
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].assertIsOff()
         composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
@@ -90,7 +93,7 @@ class AgentMessageTargetScreenshotTest {
             .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_BADGE_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].assertIsSelected()
+        composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].assertIsSelected().assertIsOn()
     }
 
     /** Without a target action, as in a direct chat, the menu has no target row. */
@@ -102,6 +105,7 @@ class AgentMessageTargetScreenshotTest {
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
     }
 
+    /** Records the menu with Claude Code targeted and Gemini not. */
     private fun recordMenu(
         dark: Boolean,
         direction: LayoutDirection,
@@ -121,6 +125,7 @@ class AgentMessageTargetScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_target_menu_$suffix.png")
     }
 
+    /** Records the targeted button in each status, so the @ badge is checked against every status color. */
     private fun recordButtons(
         dark: Boolean,
         suffix: String,
@@ -135,6 +140,7 @@ class AgentMessageTargetScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_target_button_$suffix.png")
     }
 
+    /** Sets [content] on a themed surface; dark also turns AMOLED on. */
     private fun setThemed(
         dark: Boolean,
         direction: LayoutDirection = LayoutDirection.Ltr,
@@ -153,6 +159,7 @@ class AgentMessageTargetScreenshotTest {
     private companion object {
         const val TAG = "agent-target"
 
+        /** An enabled agent setting with [options]. */
         fun setting(
             id: String,
             label: String,
