@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.runtime.DerivedState
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.RecomposeScope
 import androidx.compose.runtime.Recomposer
@@ -56,8 +55,8 @@ internal class InvalidationProfile(
                 scope: RecomposeScope,
                 value: Any,
             ) {
-                if (value is DerivedState<*>) {
-                    val current = Snapshot.withoutReadObservation { value.value }
+                if (isDerived(value)) {
+                    val current = derivedValue(value)
                     synchronized(lock) { seenDerived[scope to value] = current }
                 }
                 // Claim the name before anything else runs, so no nested read of the same state re-enters here.
@@ -106,8 +105,8 @@ internal class InvalidationProfile(
         scope: Any,
         state: Any,
     ): Any {
-        if (state !is DerivedState<*>) return state
-        val current = Snapshot.withoutReadObservation { state.value }
+        if (!isDerived(state)) return state
+        val current = derivedValue(state)
         val key = scope to state
         return if (key in seenDerived && seenDerived[key] == current) Held(state) else state
     }
@@ -221,6 +220,11 @@ private fun isLibraryFrame(frame: StackTraceElement) =
         !frame.className.startsWith("androidx.collection.") &&
         !frame.className.startsWith("androidx.compose.ui.platform.AndroidUi") &&
         !frame.className.contains("InvalidationProfile")
+
+// Compose keeps its derived state type internal, so it is recognised by its class name.
+private fun isDerived(state: Any) = state is State<*> && state.javaClass.simpleName == "DerivedSnapshotState"
+
+private fun derivedValue(state: Any): Any? = Snapshot.withoutReadObservation { (state as State<*>).value }
 
 /** A pending derived state whose value had not changed when its scope ran. */
 private class Held(
