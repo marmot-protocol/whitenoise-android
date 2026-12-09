@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -32,10 +31,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 
-/**
- * Forward materialization reads MarmotKit's retained copy of the source attachment, the canonical local store,
- * before it asks the network, and still downloads when no layer holds the bytes.
- */
+/** Forward materialization reads MarmotKit's retained source copy before the network, then downloads. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ForwardRetainedSourceTest {
@@ -81,9 +77,7 @@ class ForwardRetainedSourceTest {
     @Test
     fun retainedLeaseIsCopiedOffTheMainThreadAndReleased() {
         val lease = RecordingLease(DOWNLOADED)
-
         val bytes = runBlocking { readRetainedForwardPlaintext { lease } }
-
         assertArrayEquals(DOWNLOADED, bytes)
         val copyThread = checkNotNull(lease.copiedOn) { "the lease was never copied" }
         assertTrue("the lease was copied on the main thread", copyThread !== Looper.getMainLooper().thread)
@@ -94,11 +88,9 @@ class ForwardRetainedSourceTest {
     @Test
     fun retainedLeaseAboveTheCapIsRejectedBeforeAnyCopyAndReleased() {
         val lease = RecordingLease(DOWNLOADED)
-
         val failure =
             runCatching { runBlocking { readRetainedForwardPlaintext(maxBytes = DOWNLOADED.size - 1L) { lease } } }
                 .exceptionOrNull()
-
         assertTrue("the over-cap lease was not rejected: $failure", failure is ForwardPayloadTooLargeException)
         assertNull("an over-cap lease was copied", lease.copiedOn)
         assertTrue("the rejected lease was not released", lease.closed)
@@ -108,10 +100,8 @@ class ForwardRetainedSourceTest {
     @Test
     fun absentOrFailingRetainedLeaseIsNullOrReleased() {
         assertNull(runBlocking { readRetainedForwardPlaintext { null } })
-
         val failing = RecordingLease(DOWNLOADED, failCopy = true)
         runCatching { runBlocking { readRetainedForwardPlaintext { failing } } }
-
         assertTrue("a failed copy left the lease open", failing.closed)
     }
 
@@ -133,7 +123,6 @@ class ForwardRetainedSourceTest {
             output.write(bytes)
         }
 
-        /** Notes that the lease was released. */
         override fun close() {
             closed = true
         }
@@ -146,14 +135,12 @@ class ForwardRetainedSourceTest {
         val events = mutableListOf<Recorded>()
         val diagnostics = diagnostics(events)
         val retained = byteArrayOf(9, 8, 7)
-
         val plaintext =
             await(
                 appState.mutationsScope.async {
                     appState.materializeAttachmentPlaintextIsolated(request(), reference(), diagnostics) { retained }
                 },
             )
-
         assertArrayEquals(retained, plaintext)
         assertEquals(0, downloads.get())
         assertEquals(
@@ -168,14 +155,12 @@ class ForwardRetainedSourceTest {
         val appState = appState()
         val events = mutableListOf<Recorded>()
         val diagnostics = diagnostics(events)
-
         val plaintext =
             await(
                 appState.mutationsScope.async {
                     appState.materializeAttachmentPlaintextIsolated(request(), reference(), diagnostics) { null }
                 },
             )
-
         assertArrayEquals(DOWNLOADED, plaintext)
         assertEquals(1, downloads.get())
         assertEquals(
@@ -200,7 +185,6 @@ class ForwardRetainedSourceTest {
     @Test
     fun failingRetainedReadFallsBackToTheNativeDownload() {
         val appState = appState()
-
         val plaintext =
             await(
                 appState.mutationsScope.async {
@@ -209,7 +193,6 @@ class ForwardRetainedSourceTest {
                     }
                 },
             )
-
         assertArrayEquals(DOWNLOADED, plaintext)
         assertEquals(1, downloads.get())
     }
@@ -219,7 +202,6 @@ class ForwardRetainedSourceTest {
     fun overCapRetainedSourceFailsTheForwardWithoutDownloading() {
         val appState = appState()
         val lease = RecordingLease(DOWNLOADED)
-
         val failure =
             runCatching {
                 await(
@@ -230,7 +212,6 @@ class ForwardRetainedSourceTest {
                     },
                 )
             }.exceptionOrNull()
-
         assertTrue("not rejected as too large: $failure", failure is ForwardPayloadTooLargeException)
         assertEquals("an over-cap retained source was downloaded", 0, downloads.get())
         assertNull("an over-cap lease was copied", lease.copiedOn)
@@ -268,7 +249,6 @@ class ForwardRetainedSourceTest {
         error("materialization did not finish")
     }
 
-    /** Builds an app state wired to the scripted engine proxy. */
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -283,22 +263,11 @@ class ForwardRetainedSourceTest {
                 .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
         }
 
-    /** Builds one signed-in signing-account summary. */
-    private fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT,
-            accountIdHex = "ab".repeat(32),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account() = stateBAccount(ACCOUNT, "ab".repeat(32))
 
     /** The forward's source request, without a source id, exactly as the production transport builds it. */
     private fun request() = AttachmentTransferRequest(ACCOUNT, SOURCE_GROUP, SOURCE_MESSAGE, 0)
 
-    /** One complete authoritative media reference. */
     private fun reference() =
         MediaAttachmentReferenceFfi(
             locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://media.example/notes.txt")),

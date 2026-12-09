@@ -13,9 +13,9 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -46,40 +46,29 @@ class NativeRetainedMediaOfflineTest {
     private lateinit var controller: ConversationController
     private val materializations = AtomicInteger()
 
-    /** Whether the surfaces use the production materializers, which read MDK's retained bytes, instead of a stub. */
     private var productionMaterializer = false
 
-    /** The last file a materializer handed to a surface. */
     private val materializedFile =
         java.util.concurrent.atomic
             .AtomicReference<java.io.File?>()
 
-    /** Uses the real controller with only its native boundary replaced, and no network at all. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
         fixture.state.network.activeNetworkTypesSnapshot = emptySet<MediaAutoDownloadNetwork>()
     }
 
-    /** Cancels fixture transfers and removes its private temporary cache. */
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    /** A video MDK retains plays offline: the tile materializes it without any transfer request. */
     @Test
     fun aNativelyRetainedVideoMaterializesOffline() {
         fixture.retainNatively(0, VIDEO_BYTES)
         assertFalse(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Video))
-
         composeRule.setContent { WhiteNoiseTheme { VideoTile() } }
-
         composeRule.waitUntil(WAIT_MS) {
             composeRule.waitForIdle()
             materializations.get() >= 1
@@ -87,24 +76,19 @@ class NativeRetainedMediaOfflineTest {
         assertNoTransfer()
     }
 
-    /** A video MDK does not hold stays a Download offline, with no materialization and no transfer request. */
     @Test
     fun aVideoNotRetainedStaysRemoteOffline() {
         composeRule.setContent { WhiteNoiseTheme { VideoTile() } }
-
         settle()
         assertEquals(0, materializations.get())
         assertNoTransfer()
     }
 
-    /** A video MDK retains plays offline in the chat: the bubble materializes it without any transfer request. */
     @Test
     fun aNativelyRetainedVideoBubbleMaterializesOffline() {
         fixture.retainNatively(0, VIDEO_BYTES)
         assertFalse(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Video))
-
         composeRule.setContent { WhiteNoiseTheme { VideoBubble() } }
-
         composeRule.waitUntil(WAIT_MS) {
             composeRule.waitForIdle()
             materializations.get() >= 1
@@ -112,24 +96,19 @@ class NativeRetainedMediaOfflineTest {
         assertNoTransfer()
     }
 
-    /** A video bubble MDK does not hold stays a Download offline, with no materialization and no transfer request. */
     @Test
     fun aVideoBubbleNotRetainedStaysRemoteOffline() {
         composeRule.setContent { WhiteNoiseTheme { VideoBubble() } }
-
         settle()
         assertEquals(0, materializations.get())
         assertNoTransfer()
     }
 
-    /** A voice note or audio file MDK retains plays offline: the bubble materializes it without a transfer. */
     @Test
     fun aNativelyRetainedVoiceClipMaterializesOffline() {
         fixture.retainNatively(0, VIDEO_BYTES)
         assertFalse(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Audio))
-
         composeRule.setContent { WhiteNoiseTheme { VoiceBubble() } }
-
         composeRule.waitUntil(WAIT_MS) {
             composeRule.waitForIdle()
             materializations.get() >= 1
@@ -137,29 +116,23 @@ class NativeRetainedMediaOfflineTest {
         assertNoTransfer()
     }
 
-    /** An audio clip MDK does not hold stays a Download offline, with no materialization and no transfer request. */
     @Test
     fun aVoiceClipNotRetainedStaysRemoteOffline() {
         composeRule.setContent { WhiteNoiseTheme { VoiceBubble() } }
-
         settle()
         assertEquals(0, materializations.get())
         assertNoTransfer()
     }
 
-    /** The production video materializer behind the tile reads MDK's retained bytes, with no transfer request. */
     @Test
     fun theTileMaterializerReadsTheRetainedBytesOffline() = assertProductionReadsRetainedBytes { VideoTile() }
 
-    /** The production video materializer behind the in-chat bubble reads MDK's retained bytes, with no transfer. */
     @Test
     fun theBubbleMaterializerReadsTheRetainedBytesOffline() = assertProductionReadsRetainedBytes { VideoBubble() }
 
-    /** The production voice materializer reads MDK's retained bytes, with no transfer request. */
     @Test
     fun theVoiceMaterializerReadsTheRetainedBytesOffline() = assertProductionReadsRetainedBytes { VoiceBubble() }
 
-    /** Composes [surface] with the production materializers offline and checks it ends with the retained bytes. */
     private fun assertProductionReadsRetainedBytes(surface: @androidx.compose.runtime.Composable () -> Unit) {
         productionMaterializer = true
         fixture.retainNatively(0, VIDEO_BYTES)
@@ -172,7 +145,6 @@ class NativeRetainedMediaOfflineTest {
         assertNoTransfer()
     }
 
-    /** The production video tile, with its file materialization counted instead of decoded. */
     @androidx.compose.runtime.Composable
     private fun VideoTile() {
         MediaVideoGridTile(
@@ -195,7 +167,6 @@ class NativeRetainedMediaOfflineTest {
         )
     }
 
-    /** The production in-chat video bubble, with its file materialization counted instead of decoded. */
     @androidx.compose.runtime.Composable
     private fun VideoBubble() {
         MediaVideoBubble(
@@ -217,7 +188,6 @@ class NativeRetainedMediaOfflineTest {
         )
     }
 
-    /** The production voice bubble, with its file materialization counted instead of decoded. */
     @androidx.compose.runtime.Composable
     private fun VoiceBubble() {
         CompositionLocalProvider(LocalVoiceAttachmentPresentationRuntime provides CountingVoiceRuntime()) {
@@ -233,14 +203,12 @@ class NativeRetainedMediaOfflineTest {
         }
     }
 
-    /** Counts one production materialization and remembers its file. */
     private fun counted(file: java.io.File): java.io.File {
         materializedFile.set(file)
         materializations.incrementAndGet()
         return file
     }
 
-    /** Counts one materialization and hands back a throwaway local file. */
     private fun materialized(): java.io.File {
         materializations.incrementAndGet()
         return java.io.File
@@ -257,7 +225,6 @@ class NativeRetainedMediaOfflineTest {
         composeRule.waitForIdle()
     }
 
-    /** Neither an automatic nor an explicit native transfer was requested. */
     private fun assertNoTransfer() {
         assertEquals(0, fixture.calls.size)
         assertEquals(0, fixture.automaticDemands.get())
@@ -299,16 +266,13 @@ class NativeRetainedMediaOfflineTest {
             source: VoicePlaybackSource,
         ): VoicePlaybackController.PlaybackStartResult = VoicePlaybackController.PlaybackStartResult.StartFailed
 
-        /** No playback to pause. */
         override fun pause() = Unit
 
-        /** No playback to seek. */
         override fun seekTo(
             key: String,
             positionMs: Int,
         ) = Unit
 
-        /** No speed preference to change. */
         override fun cycleSpeed() = Unit
     }
 

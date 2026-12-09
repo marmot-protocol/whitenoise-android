@@ -14,8 +14,7 @@ import org.junit.Test
 
 /** The People you follow check shares what it reads with the account's Ready to chat labels. */
 internal class FriendsOnMarmotReadyPeopleTest : FriendsOnMarmotDiscoveryFixture() {
-    @Test
-    fun aCheckMarksOnlyReadyFollowsAndUpdatesAfterItsRefresh() =
+    @Test fun aCheckMarksOnlyReadyFollowsAndUpdatesAfterItsRefresh() =
         runTest {
             val reader =
                 FakeReader(
@@ -33,17 +32,14 @@ internal class FriendsOnMarmotReadyPeopleTest : FriendsOnMarmotDiscoveryFixture(
             }
             val source = ReadyPeopleSource("account", ownAccountIdHex = null)
             val discovery = discovery(reader, readyPeople = source)
-
             discovery.start()
             advanceUntilIdle()
-
             assertTrue(source.people.contains(hex(1)))
             assertFalse(source.people.contains(hex(2)))
             assertTrue(source.people.contains(hex(3)))
         }
 
-    @Test
-    fun aReadFinishingAfterTheVisitStopsMarksNobody() =
+    @Test fun aReadFinishingAfterTheVisitStopsMarksNobody() =
         runTest {
             val held = CompletableDeferred<Unit>()
             val reader = FakeReader(listOf(row(1, READY, checkedAt = 1uL)))
@@ -53,13 +49,11 @@ internal class FriendsOnMarmotReadyPeopleTest : FriendsOnMarmotDiscoveryFixture(
             }
             val source = ReadyPeopleSource("account", ownAccountIdHex = null)
             val discovery = discovery(reader, readyPeople = source)
-
             discovery.start()
             runCurrent()
             discovery.stop()
             held.complete(Unit)
             advanceUntilIdle()
-
             assertEquals(ReadyPeople.None, source.people)
         }
 }

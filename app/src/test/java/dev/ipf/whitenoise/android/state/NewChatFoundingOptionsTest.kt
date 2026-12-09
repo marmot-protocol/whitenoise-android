@@ -28,16 +28,11 @@ class NewChatFoundingOptionsTest {
             preferences.edit().clear().commit()
             val calls = mutableListOf<DirectStartCall>()
             val state = recordingState(context, preferences, activeAccount = "alice", calls = calls)
-
             assertEquals("direct-1", state.createProfileChatGroup("npub1bob"))
             assertTrue(state.setDefaultDisappearingMessagesSeconds(604_800L))
             assertEquals("direct-2", state.createProfileChatGroup("npub1carol"))
-
             assertEquals(
-                listOf(
-                    DirectStartCall("alice", "npub1bob", 0uL),
-                    DirectStartCall("alice", "npub1carol", 604_800uL),
-                ),
+                listOf(DirectStartCall("alice", "npub1bob", 0uL), DirectStartCall("alice", "npub1carol", 604_800uL)),
                 calls,
             )
         }
@@ -49,7 +44,6 @@ class NewChatFoundingOptionsTest {
         val preferences = context.getSharedPreferences("stale-default-save", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
         val state = recordingState(context, preferences, activeAccount = "bob")
-
         assertFalse(state.setDefaultDisappearingMessagesSeconds(604_800L, accountRef = "alice"))
         assertEquals(0L, state.defaultDisappearingMessagesSeconds("alice"))
         assertEquals(0L, state.defaultDisappearingMessagesSeconds("bob"))
@@ -66,12 +60,10 @@ class NewChatFoundingOptionsTest {
             val alice = recordingState(context, preferences, activeAccount = "alice", calls = aliceCalls)
             assertTrue(alice.setDefaultDisappearingMessagesSeconds(300L))
             alice.createProfileChatGroup("npub1peer")
-
             val bobCalls = mutableListOf<DirectStartCall>()
             val bob = recordingState(context, preferences, activeAccount = "bob", calls = bobCalls)
             assertTrue(bob.setDefaultDisappearingMessagesSeconds(604_800L))
             bob.createProfileChatGroup("npub1peer")
-
             assertEquals(300uL, aliceCalls.single().retentionSeconds)
             assertEquals(604_800uL, bobCalls.single().retentionSeconds)
             assertEquals(300L, bob.defaultDisappearingMessagesSeconds("alice"))
@@ -87,7 +79,6 @@ class NewChatFoundingOptionsTest {
             preferences.edit().clear().commit()
             val state = recordingState(context, preferences, activeAccount = "alice")
             assertTrue(state.setDefaultDisappearingMessagesSeconds(604_800L))
-
             NewGroupSubmission(
                 name = "Short-lived",
                 description = null,
@@ -98,7 +89,6 @@ class NewChatFoundingOptionsTest {
                 assertEquals(3_600uL, options.disappearingMessageSecs)
                 "created-group"
             }
-
             assertEquals(604_800L, state.defaultDisappearingMessagesSeconds("alice"))
         }
 
@@ -138,7 +128,7 @@ class NewChatFoundingOptionsTest {
             }
         return WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(NewChatFoundingOptionsDraftPersistence),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts = accounts,
             activeAccountRef = activeAccount,
@@ -154,15 +144,4 @@ class NewChatFoundingOptionsTest {
         val peer: String,
         val retentionSeconds: ULong,
     )
-}
-
-private object NewChatFoundingOptionsDraftPersistence : DraftPersistence {
-    /** Starts each test with no saved drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Discards drafts so tests never touch a real draft store. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

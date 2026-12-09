@@ -87,7 +87,6 @@ class ImportedHistoryTest {
         compose.onNodeWithText(context.getString(R.string.history_retrying)).assertExists()
     }
 
-    /** A settled import shows no transfer notice. */
     @Test
     fun aSettledImportShowsNoTransferNotice() {
         val settled = ChatHistoryImportStateFfi.Imported(HistoryImportSourceFfi("slot", "Tablet"), 1u)

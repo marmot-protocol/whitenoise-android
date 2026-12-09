@@ -48,13 +48,11 @@ class AppNetworkConnectivityTest {
         connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = true)
         connectivity.noteUsableValidatedInternetSnapshot()
         assertEquals("validation without a default route is not usable internet", emptyList<String>(), host.edges)
-
         connectivity.noteActiveNetworkSnapshot(isOnline = true, networkTypes = setOf(MediaAutoDownloadNetwork.WiFi))
         connectivity.noteActiveNetworkSnapshot(isOnline = true, networkTypes = setOf(MediaAutoDownloadNetwork.WiFi))
         recoveryClock.advanceUntilIdle()
         assertEquals(listOf("restoring@0", "restored:1@1"), host.edges)
         assertTrue(connectivity.connectivitySignals.value.hasValidatedInternet)
-
         connectivity.noteActiveNetworkSnapshot(isOnline = false)
         assertFalse(connectivity.connectivitySignals.value.hasValidatedInternet)
         connectivity.noteActiveNetworkSnapshot(isOnline = true)
@@ -68,11 +66,9 @@ class AppNetworkConnectivityTest {
         runBlocking {
             connectivity.noteActiveNetworkSnapshot(isOnline = true)
             assertTrue(connectivity.connectivitySignals.value.relaysConnected)
-
             host.duringRead = { connectivity.connectivitySignalOwner.noteNetworkIdentityChange() }
             connectivity.refreshRelayConnectivity()
             assertTrue(connectivity.connectivitySignals.value.relaysConnected)
-
             host.duringRead = {}
             connectivity.refreshRelayConnectivity()
             assertFalse(connectivity.connectivitySignals.value.relaysConnected)
@@ -84,7 +80,6 @@ class AppNetworkConnectivityTest {
         runBlocking {
             connectivity.refreshRelayConnectivity()
             assertEquals("no active route", 0, host.healthReads)
-
             connectivity.noteActiveNetworkSnapshot(isOnline = true)
             host.appInForeground = false
             connectivity.refreshRelayConnectivity()
@@ -96,7 +91,6 @@ class AppNetworkConnectivityTest {
     @Test
     fun onlineRegistrationDrainsArmedCatchUpWithoutARecoveryEdge() {
         connectivity.registerActiveNetworkListener()
-
         assertEquals(1, host.drainSchedules)
         assertEquals(emptyList<String>(), host.edges)
     }
@@ -203,10 +197,8 @@ class AppNetworkConnectivityTest {
         callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
         assertTrue(connectivity.activeNetworkTypes().isNotEmpty())
         val previousDrains = host.drainSchedules
-
         val other = ShadowNetwork.newInstance(OTHER_NET_ID)
         callbacks.forEach { it.onAvailable(other) }
-
         assertEquals(emptySet<MediaAutoDownloadNetwork>(), connectivity.activeNetworkTypes())
         callbacks.forEach { it.onCapabilitiesChanged(other, wifiCapabilities) }
         callbacks.forEach { it.onLost(wifi) }

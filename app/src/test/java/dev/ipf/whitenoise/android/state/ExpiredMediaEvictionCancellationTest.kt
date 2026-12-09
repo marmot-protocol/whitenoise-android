@@ -85,15 +85,13 @@ class ExpiredMediaEvictionCancellationTest {
             try {
                 awaitConversationCondition { controller.timeline.size == 1 }
 
-                // Undispatched, eviction runs until its first real suspension (the disk eviction on IO); the
-                // cancellation then lands before the playback purge would otherwise run.
+                // Undispatched, eviction runs to its IO disk eviction; the cancel lands before the playback purge.
                 val sweep =
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
                     }
                 sweep.cancel()
                 sweep.join()
-
                 assertTrue(sweep.isCancelled)
                 assertFalse("the expired message's playback copy is purged despite cancellation", copy.exists())
             } finally {
@@ -135,9 +133,7 @@ class ExpiredMediaEvictionCancellationTest {
             val otherChatCopy = playbackCopy(cacheDir, MediaCacheDirs.VIDEO, "f2f2", "mp4", OTHER_HASH.reversed())
             try {
                 awaitConversationCondition { controller.timeline.size == 1 }
-
                 controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
-
                 assertFalse("the expired copy is purged though its row is not loaded", expiredCopy.exists())
                 assertTrue("the loaded clip keeps its copy", playingCopy.exists())
                 assertTrue("another chat's copy is untouched", otherChatCopy.exists())
@@ -165,7 +161,6 @@ class ExpiredMediaEvictionCancellationTest {
                         emptySet(),
                         setOf(HASH),
                     )
-
                 assertEquals(setOf(EXPIRED), purged.map { it.messageIdHex }.toSet())
                 assertFalse(expiredCopy.exists())
                 assertTrue(keptCopy.exists())
@@ -174,10 +169,7 @@ class ExpiredMediaEvictionCancellationTest {
             }
         }
 
-    /**
-     * The hourly sweep's outcome handling purges every pruned group's expired copies even when cancelled after the
-     * first group starts, and leaves copies of attachments that did not expire alone.
-     */
+    /** A cancelled hourly sweep still purges every pruned group's expired copies and leaves unexpired ones. */
     @Test
     fun aCancelledRetentionSweepStillPurgesEveryPrunedGroupsCopiesAndNoOthers() =
         runBlocking {
@@ -200,7 +192,6 @@ class ExpiredMediaEvictionCancellationTest {
                     }
                 sweep.cancel()
                 sweep.join()
-
                 assertFalse("the first pruned group's copy is purged despite cancellation", firstGroupCopy.exists())
                 assertFalse("a later pruned group is not abandoned", secondGroupCopy.exists())
                 assertTrue("a copy of an attachment that did not expire stays", keptCopy.exists())
@@ -209,10 +200,7 @@ class ExpiredMediaEvictionCancellationTest {
             }
         }
 
-    /**
-     * A schedule cancelled by an unlink can stop the hourly sweep after MDK commits a prune and before its report
-     * arrives. The report is still applied, so the pruned message's playback copy does not stay on disk.
-     */
+    /** An unlink cancelling the sweep between MDK's prune and its report still applies it and purges playback. */
     @Test
     fun cancellingAnAdmittedSweepBeforeItsReportArrivesStillPurgesThePrunedCopy() =
         runBlocking {
@@ -238,7 +226,6 @@ class ExpiredMediaEvictionCancellationTest {
                 sweep.cancel()
                 reported.countDown()
                 sweep.join()
-
                 assertTrue(sweep.isCancelled)
                 assertFalse("the committed prune's copy is purged despite cancellation", prunedCopy.exists())
             } finally {
@@ -248,11 +235,7 @@ class ExpiredMediaEvictionCancellationTest {
             }
         }
 
-    /**
-     * Closing the chat while its own sweep waits for MDK's report still applies that report: the chat's notification
-     * and the pruned rows' playback copies go, in this group and in any other group the sweep pruned. The closed chat
-     * gets no timeline publication.
-     */
+    /** Closing the chat before its sweep report arrives still purges notifications and playback, without publishing. */
     @Test
     fun closingTheChatBeforeItsSweepReportArrivesStillFinishesTheCleanupWithoutPublishing() {
         closeTheChatWhileItsSweepReportIsHeld(freshCardAfterClose = false)
@@ -298,13 +281,11 @@ class ExpiredMediaEvictionCancellationTest {
                 nowMillis.set(NOW_MILLIS + 5_000L)
                 controller.signalForegroundSweepScheduleChanged()
                 awaitConversationCondition { entered.count == 0L }
-
                 controller.onCleared()
                 if (freshCardAfterClose) postCardAfterTheSweepBoundary(notifications)
                 reported.countDown()
                 val scopeJob = checkNotNull(controller.controllerScope.coroutineContext[Job])
                 awaitConversationCondition { scopeJob.isCompleted }
-
                 assertFalse("the pruned row's playback copy is purged after the chat closed", prunedCopy.exists())
                 assertFalse("another pruned group's copy is purged after the chat closed", otherGroupCopy.exists())
                 val cards = notifications.activeNotifications.map { it.tag to it.id }
@@ -340,12 +321,7 @@ class ExpiredMediaEvictionCancellationTest {
         )
     }
 
-    /**
-     * The sweep captured its boundary from a millisecond clock while the chat was open. The card's platform
-     * `postTime` reads Robolectric's paused uptime clock and the app's registry write reads whichever clock its call
-     * site resolves to, so no wait can order them against the boundary. Move the Robolectric clock a full minute past
-     * both clocks and record the write at that time, so the card is later than the boundary under either clock.
-     */
+    /** Moves the clock a minute past both clocks so the card is later than the sweep boundary under either clock. */
     private fun postCardAfterTheSweepBoundary(notifications: NotificationManager) {
         val shadowNow = ShadowSystem.currentTimeMillis()
         val postedAtMillis = maxOf(System.currentTimeMillis(), shadowNow) + LATER_MESSAGE_MARGIN_MS

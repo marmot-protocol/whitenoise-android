@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -36,39 +35,27 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardKind
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardModel
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A message whose card represents an event leaves that event's references out of its prose (#3317): the bracketed
  * reference closes up, a paragraph of only an alias is not drawn, and a reference without a card stays visible.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1800dp-mdpi")
-class NostrReferenceProseScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h1800dp-mdpi")
+class NostrReferenceProseScreenshotTest : ShotsComposeTest() {
     /** The prose and its card in the light theme. */
-    @Test
-    fun proseLeavesOutTheCardsReferenceLight() {
+    @Test fun proseLeavesOutTheCardsReferenceLight() {
         render(darkTheme = false)
         capture("nostr_reference_prose_light")
     }
 
     /** The same message in the dark theme, at a large font and right to left. */
-    @Test
-    fun proseLeavesOutTheCardsReferenceDarkLargeRtl() {
+    @Test fun proseLeavesOutTheCardsReferenceDarkLargeRtl() {
         render(darkTheme = true, fontScale = 1.6f, layoutDirection = LayoutDirection.Rtl)
         capture("nostr_reference_prose_dark_large_rtl")
     }
 
-    /** Renders one incoming bubble with its Markdown body above the loaded card that represents [NOTE]. */
     private fun render(
         darkTheme: Boolean,
         fontScale: Float = 1f,
@@ -114,7 +101,6 @@ class NostrReferenceProseScreenshotTest {
         }
     }
 
-    /** Records the tagged bubble as the named baseline. */
     private fun capture(name: String) = composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
 
     private companion object {

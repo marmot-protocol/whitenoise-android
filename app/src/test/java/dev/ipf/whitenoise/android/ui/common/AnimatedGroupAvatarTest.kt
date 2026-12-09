@@ -28,8 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 class AnimatedGroupAvatarTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test
-    fun visibleGroupSourcesAreBoundedAndBackgroundReleasesAllSlots() {
+    @Test fun visibleGroupSourcesAreBoundedAndBackgroundReleasesAllSlots() {
         val owner = TestOwner()
         var reads = 0
         var mounted by mutableStateOf(true)
@@ -59,8 +58,7 @@ class AnimatedGroupAvatarTest {
         composeRule.runOnIdle { mounted = false }
     }
 
-    @Test
-    fun failedDecoderReleasesItsSlotAndLeavesStaticFallback() {
+    @Test fun failedDecoderReleasesItsSlotAndLeavesStaticFallback() {
         var reads = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
@@ -83,8 +81,7 @@ class AnimatedGroupAvatarTest {
         assertEquals(1, reads)
     }
 
-    @Test
-    fun singleFrameGifNeverOpensAnAnimationSession() {
+    @Test fun singleFrameGifNeverOpensAnAnimationSession() {
         var reads = 0
         var decodes = 0
         composeRule.setContent {
@@ -116,8 +113,7 @@ class AnimatedGroupAvatarTest {
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
-    @Test
-    fun reducedMotionNeverReadsGroupBytes() {
+    @Test fun reducedMotionNeverReadsGroupBytes() {
         var reads = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
@@ -138,8 +134,7 @@ class AnimatedGroupAvatarTest {
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
-    @Test
-    fun groupActionReviewRetainsTheGroupPlaybackPolicy() {
+    @Test fun groupActionReviewRetainsTheGroupPlaybackPolicy() {
         var reads = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
@@ -162,8 +157,7 @@ class AnimatedGroupAvatarTest {
         composeRule.waitUntil { reads == 1 }
     }
 
-    @Test
-    fun contactRowsForwardGroupAnimationAdmission() {
+    @Test fun contactRowsForwardGroupAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
@@ -186,8 +180,7 @@ class AnimatedGroupAvatarTest {
         composeRule.waitUntil { reads == 1 }
     }
 
-    @Test
-    fun profileSharedGroupStripForwardsAnimationAdmission() {
+    @Test fun profileSharedGroupStripForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
@@ -213,8 +206,7 @@ class AnimatedGroupAvatarTest {
         composeRule.waitUntil { reads == 1 }
     }
 
-    @Test
-    fun profileSharedGroupListForwardsAnimationAdmission() {
+    @Test fun profileSharedGroupListForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {

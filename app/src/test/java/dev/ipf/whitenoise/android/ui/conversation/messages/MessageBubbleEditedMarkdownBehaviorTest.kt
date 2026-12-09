@@ -12,30 +12,20 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeechEngine
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
-import dev.ipf.whitenoise.android.core.EditState
-import dev.ipf.whitenoise.android.core.EditVersion
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaTimelineRow
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.editedMarkdownDocument
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.editedMarkdownRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.editedMarkdownState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.emptyMarkdownDocument
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -56,14 +46,12 @@ class MessageBubbleEditedMarkdownBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 
-    /** Edited markdown transitions playback selection and stop in one composition. */
     @Test
     @Suppress("LongMethod")
     fun editedMarkdownTransitionsPlaybackSelectionAndStopInOneComposition() {
-        val editedDocument = editedDocument("value")
+        val editedDocument = editedMarkdownDocument("value")
         val editedText = "Edited *value*"
         val record = editedRecord()
         val appState = appState()
@@ -71,54 +59,22 @@ class MessageBubbleEditedMarkdownBehaviorTest {
         appState.ttsController.attachEngine(engine)
         val controller = ConversationController(appState = appState, initialGroup = group())
         controller.editsByTarget = mapOf(MESSAGE_ID to editState(editedText))
-        val item =
-            TimelineMessage(
-                id = "msg:$MESSAGE_ID",
-                record = record,
-                status = MessageStatus.Received,
-            )
+        val item = TimelineMessage(id = "msg:$MESSAGE_ID", record = record, status = MessageStatus.Received)
         var textSelectionMode by mutableStateOf(false)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TimelineRowMessageBubble(
-                    messageIdHex = MESSAGE_ID,
-                    item = item,
-                    controller = controller,
-                    appState = appState,
-                    highlighted = false,
-                    selectionMode = false,
-                    textSelectionMode = textSelectionMode,
-                    onTextSelectionModeChange = { textSelectionMode = it },
-                    onTextSelectionBoundsChange = {},
-                    batchSelectable = false,
-                    selected = false,
-                    onToggleSelection = {},
-                    rangeDragActive = false,
-                    onDragSelectionStart = {},
-                    onDragSelection = { false },
-                    onDragSelectionEnd = {},
-                    onDragSelectionCancel = {},
-                    quickReactionEmojis = emptyList(),
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    isActionMenuOpen = false,
-                    onActionMenuOpenChange = {},
-                    onQuickReactionsSave = {},
-                    onReplyPreviewClick = {},
-                    showSenderName = false,
-                    showSenderAvatar = false,
-                    collapseLongMessages = false,
-                    readOnly = false,
-                    parseMarkdown = { editedDocument },
-                )
-            }
+        composeRule.setThemed {
+            MsgMediaTimelineRow(
+                messageIdHex = MESSAGE_ID,
+                item = item,
+                controller = controller,
+                appState = appState,
+                textSelectionMode = textSelectionMode,
+                onTextSelectionModeChange = { textSelectionMode = it },
+                parseMarkdown = { editedDocument },
+            ).Content()
         }
-
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited value").assertExists()
         assertNull(highlightRange("value"))
-
         val entry =
             runBlocking {
                 projectTtsSpeakableEntry(
@@ -140,13 +96,11 @@ class MessageBubbleEditedMarkdownBehaviorTest {
                     listOf(app.getString(R.string.tts_bar_progress, 1, 1, 1, 1)),
                 ),
             )
-
         textSelectionMode = true
         composeRule.waitForIdle()
         assertNull(highlightRange("value"))
         composeRule.onNodeWithTag("tts-read-aloud-progress", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithText("Edited value").assertExists()
-
         textSelectionMode = false
         appState.ttsController.stop()
         composeRule.waitForIdle()
@@ -155,7 +109,6 @@ class MessageBubbleEditedMarkdownBehaviorTest {
         composeRule.onNodeWithText("Edited value").assertExists()
     }
 
-    /** Superseded edit parse completing late does not revert display. */
     @Test
     @Suppress("LongMethod")
     fun supersededEditParseCompletingLateDoesNotRevertDisplay() {
@@ -167,65 +120,32 @@ class MessageBubbleEditedMarkdownBehaviorTest {
         val controller = ConversationController(appState = appState, initialGroup = group())
         controller.editsByTarget = mapOf(MESSAGE_ID to editState(EDIT_A))
         val record = editedRecord()
-        val item =
-            TimelineMessage(
-                id = "msg:$MESSAGE_ID",
-                record = record,
-                status = MessageStatus.Received,
-            )
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TimelineRowMessageBubble(
-                    messageIdHex = MESSAGE_ID,
-                    item = item,
-                    controller = controller,
-                    appState = appState,
-                    highlighted = false,
-                    selectionMode = false,
-                    textSelectionMode = false,
-                    onTextSelectionModeChange = {},
-                    onTextSelectionBoundsChange = {},
-                    batchSelectable = false,
-                    selected = false,
-                    onToggleSelection = {},
-                    rangeDragActive = false,
-                    onDragSelectionStart = {},
-                    onDragSelection = { false },
-                    onDragSelectionEnd = {},
-                    onDragSelectionCancel = {},
-                    quickReactionEmojis = emptyList(),
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    isActionMenuOpen = false,
-                    onActionMenuOpenChange = {},
-                    onQuickReactionsSave = {},
-                    onReplyPreviewClick = {},
-                    showSenderName = false,
-                    showSenderAvatar = false,
-                    collapseLongMessages = false,
-                    readOnly = false,
-                    parseMarkdown = { text ->
-                        when (text) {
-                            EDIT_A -> editedDocument("alpha")
-                            EDIT_B -> {
-                                parseBStarted.complete(Unit)
-                                try {
-                                    parseBGate.await()
-                                } catch (_: CancellationException) {
-                                    // Model an FFI parser that finishes after its caller was cancelled.
-                                    withContext(NonCancellable) { parseBGate.await() }
-                                }
-                                editedDocument("beta")
+        val item = TimelineMessage(id = "msg:$MESSAGE_ID", record = record, status = MessageStatus.Received)
+        composeRule.setThemed {
+            MsgMediaTimelineRow(
+                messageIdHex = MESSAGE_ID,
+                item = item,
+                controller = controller,
+                appState = appState,
+                parseMarkdown = { text ->
+                    when (text) {
+                        EDIT_A -> editedMarkdownDocument("alpha")
+                        EDIT_B -> {
+                            parseBStarted.complete(Unit)
+                            try {
+                                parseBGate.await()
+                            } catch (_: CancellationException) {
+                                // Model an FFI parser that finishes after its caller was cancelled.
+                                withContext(NonCancellable) { parseBGate.await() }
                             }
-                            EDIT_C -> editedDocument("gamma")
-                            else -> emptyDocument()
+                            editedMarkdownDocument("beta")
                         }
-                    },
-                )
-            }
+                        EDIT_C -> editedMarkdownDocument("gamma")
+                        else -> emptyDocument()
+                    }
+                },
+            ).Content()
         }
-
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited alpha").assertExists()
         val entry =
@@ -234,7 +154,7 @@ class MessageBubbleEditedMarkdownBehaviorTest {
                     message = record,
                     editedText = EDIT_A,
                     senderDisplayName = "Alice",
-                    parseMarkdown = { editedDocument("alpha") },
+                    parseMarkdown = { editedMarkdownDocument("alpha") },
                 )!!
             }
         check(appState.ttsController.speak(listOf(entry), Locale.US))
@@ -242,7 +162,6 @@ class MessageBubbleEditedMarkdownBehaviorTest {
         composeRule.waitForIdle()
         assertEquals(7 until 12, highlightRange("alpha"))
         composeRule.onNodeWithTag("tts-read-aloud-progress", useUnmergedTree = true).assertExists()
-
         composeRule.runOnIdle {
             controller.editsByTarget = mapOf(MESSAGE_ID to editState(EDIT_B))
         }
@@ -260,7 +179,6 @@ class MessageBubbleEditedMarkdownBehaviorTest {
         composeRule.onNodeWithText("Edited beta", substring = true).assertDoesNotExist()
         assertNull(highlightRange("gamma"))
         composeRule.onNodeWithTag("tts-read-aloud-progress", useUnmergedTree = true).assertDoesNotExist()
-
         parseBGate.complete(Unit)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited gamma").assertExists()
@@ -277,152 +195,15 @@ class MessageBubbleEditedMarkdownBehaviorTest {
             .config
             .getOrNull(TtsReadAloudHighlightRangeKey)
 
-    private fun editState(text: String) =
-        EditState(
-            latestText = text,
-            count = 1,
-            versions =
-                listOf(
-                    EditVersion(
-                        messageIdHex = MESSAGE_ID,
-                        text = text,
-                        recordedAt = 2uL,
-                    ),
-                ),
-        )
+    private fun editState(text: String) = editedMarkdownState(MESSAGE_ID, text)
 
-    private fun editedDocument(word: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        inlines =
-                            listOf(
-                                MarkdownInlineFfi.Text("Edited "),
-                                MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text(word))),
-                            ),
-                    ),
-                ),
-        )
+    private fun emptyDocument() = emptyMarkdownDocument()
 
-    private fun emptyDocument() =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = emptyList(),
-            blankLinesBefore = byteArrayOf(),
-        )
+    private fun editedRecord() = editedMarkdownRecord(MESSAGE_ID, GROUP_ID, SENDER_ID)
 
-    /** Builds a received record whose original markdown body was later edited. */
-    private fun editedRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = MESSAGE_ID,
-            direction = "received",
-            groupIdHex = GROUP_ID,
-            sender = SENDER_ID,
-            plaintext = "Original **value**",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                    blocks =
-                        listOf(
-                            MarkdownBlockFfi.Paragraph(
-                                inlines =
-                                    listOf(
-                                        MarkdownInlineFfi.Text("Original "),
-                                        MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("value"))),
-                                    ),
-                            ),
-                        ),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
-        )
+    private fun appState() = conversationAppState(ACCOUNT_REF, ACCOUNT_ID)
 
-    /** Builds an app state with one running local-signing account for the edited bubble tests. */
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
-        )
-
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Edited markdown behavior group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun group() = msgMediaGroup(GROUP_ID, "Edited markdown behavior group", listOf(ACCOUNT_ID))
 
     private class FakeMessageBubbleTtsSpeechEngine : TtsSpeechEngine {
         private val spoken = mutableListOf<Spoken>()

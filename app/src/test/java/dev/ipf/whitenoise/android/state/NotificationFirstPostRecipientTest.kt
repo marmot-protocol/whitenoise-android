@@ -124,8 +124,7 @@ class NotificationFirstPostRecipientTest {
         recipient: (String) -> String?,
     ): NotificationFirstPostContent {
         val context = RuntimeEnvironment.getApplication()
-        val fixture = NotificationBootstrapTestFixture(context = context)
-        try {
+        NotificationBootstrapTestFixture(context = context).use { fixture ->
             return createNotificationContentResolutionServices(
                 context = context,
                 source =
@@ -137,8 +136,6 @@ class NotificationFirstPostRecipientTest {
                         recipient,
                     ),
             ).firstPost.resolve(fixture.update.copy(trigger = trigger, groupName = "Fixture group"), localOnly = true)
-        } finally {
-            fixture.close()
         }
     }
 
@@ -171,12 +168,7 @@ class NotificationFirstPostRecipientTest {
 
         override suspend fun accountIdHex(bech32: String): String? = null
 
-        override suspend fun parseMarkdown(raw: String): MarkdownDocumentFfi =
-            MarkdownDocumentFfi(
-                blocks = emptyList(),
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
-            )
+        override suspend fun parseMarkdown(raw: String): MarkdownDocumentFfi = stateBMarkdown()
 
         /** Supplies the fixture's recipient lookup result. */
         override fun recipientAccountIdHex(ref: String): String? = recipientAccountId

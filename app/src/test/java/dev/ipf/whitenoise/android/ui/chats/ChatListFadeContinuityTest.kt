@@ -19,18 +19,15 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises actual measured lazy-list eligibility while its pointer/folder composition key changes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatListFadeContinuityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     /** Folder keys retire gesture ownership without rebuilding the already-visible edge animation. */
-    @Test
-    fun folderKeyKeepsVisibleFadeAndFittingDestinationClearsIt() {
+    @Test fun folderKeyKeepsVisibleFadeAndFittingDestinationClearsIt() {
         val folder = mutableStateOf("all")
         val count = mutableStateOf(20)
         lateinit var motion: ScrollEdgeFadeMotion
@@ -38,10 +35,7 @@ class ChatListFadeContinuityTest {
             val list = rememberLazyListState()
             motion = rememberScrollEdgeFadeMotion("account-runtime")
             key(folder.value) {
-                LazyColumn(
-                    Modifier.size(240.dp, 160.dp).chatListEdgeFade(list, motion = motion),
-                    state = list,
-                ) {
+                LazyColumn(Modifier.size(240.dp, 160.dp).chatListEdgeFade(list, motion = motion), state = list) {
                     items(count.value) { Text("Row $it", Modifier.height(48.dp)) }
                 }
             }

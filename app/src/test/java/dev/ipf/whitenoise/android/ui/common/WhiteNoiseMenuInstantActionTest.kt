@@ -11,7 +11,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,23 +29,21 @@ class WhiteNoiseMenuInstantActionTest {
 
     private fun show() {
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    Box {
-                        WhiteNoiseDropdownMenu(
-                            expanded = expanded.value,
-                            onDismissRequest = {
-                                calls += "dismiss"
-                                expanded.value = false
-                            },
-                            items =
-                                listOf(
-                                    WhiteNoiseMenuItem("Archive", onClick = { calls += "archive" }),
-                                    WhiteNoiseMenuItem("Delete", onClick = { calls += "delete" }),
-                                ),
-                        )
-                    }
+        rule.setUiOtherContent(darkTheme = true) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                Box {
+                    WhiteNoiseDropdownMenu(
+                        expanded = expanded.value,
+                        onDismissRequest = {
+                            calls += "dismiss"
+                            expanded.value = false
+                        },
+                        items =
+                            listOf(
+                                WhiteNoiseMenuItem("Archive", onClick = { calls += "archive" }),
+                                WhiteNoiseMenuItem("Delete", onClick = { calls += "delete" }),
+                            ),
+                    )
                 }
             }
         }

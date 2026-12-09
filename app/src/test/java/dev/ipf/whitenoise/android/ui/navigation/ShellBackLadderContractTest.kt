@@ -21,13 +21,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Where system Back leads from each level of the production shell. One press leaves exactly one level, in the
- * order a reader went in, and the last press from a route lands on the chat list. Activity recreation keeps the
- * ladder as it was.
- */
+/** Where system Back leads from each level of the production shell. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellBackLadderContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -35,35 +31,28 @@ class ShellBackLadderContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** Back from an open conversation closes it and leaves no open context behind. */
-    @Test
-    fun backFromAConversationReturnsToTheChatList() {
+    @Test fun backFromAConversationReturnsToTheChatList() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             shell.openTarget(fixture, holder)
-
             pressBack()
             shell.awaitCondition { holder.selectedChat.value == null }
-
             assertEquals(ConversationOpenContext(), holder.selectedChatOpenContext.value)
             assertEquals(MainSection.Chats.name, holder.sectionState.sectionName)
         }
     }
 
     /** Back from chat details returns to the same conversation, and only the next press closes it. */
-    @Test
-    fun backFromChatDetailsReturnsToItsConversationFirst() {
+    @Test fun backFromChatDetailsReturnsToItsConversationFirst() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             shell.openTarget(fixture, holder)
             composeRule.onNode(conversationHeader()).performClick()
             shell.awaitCondition { detailsShown() }
-
             pressBack()
             shell.awaitCondition { !detailsShown() }
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
-
             pressBack()
             shell.awaitCondition { holder.selectedChat.value == null }
             assertFalse(detailsShown())
@@ -71,18 +60,13 @@ class ShellBackLadderContractTest {
     }
 
     /** Back from a Settings screen returns to the Settings list, and the next press returns to Chats. */
-    @Test
-    fun backFromASettingsScreenReturnsToSettingsThenChats() {
+    @Test fun backFromASettingsScreenReturnsToSettingsThenChats() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { _, holder ->
-            composeRule.runOnIdle {
-                holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance)
-            }
+            composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.Appearance) }
             shell.settle()
-
             pressBack()
             shell.awaitCondition { holder.sectionState.settingsDetailName == null }
             assertEquals(MainSection.Settings.name, holder.sectionState.sectionName)
-
             pressBack()
             shell.awaitCondition { holder.sectionState.sectionName == MainSection.Chats.name }
             assertNull(holder.sectionState.settingsDetailName)
@@ -94,20 +78,16 @@ class ShellBackLadderContractTest {
      * Recreating the Activity keeps chat details open over the same conversation controller, and Back still
      * returns to that conversation first.
      */
-    @Test
-    fun recreationKeepsChatDetailsOpenOnTheSameController() {
+    @Test fun recreationKeepsChatDetailsOpenOnTheSameController() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH)) { fixture, holder ->
             shell.openTarget(fixture, holder)
             composeRule.onNode(conversationHeader()).performClick()
             shell.awaitCondition { detailsShown() }
             val opened = fixture.appState.attachedConversationControllers().single()
-
             shell.recreate()
-
             assertTrue("chat details must survive recreation", detailsShown())
             assertSame(opened, fixture.appState.attachedConversationControllers().single())
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
-
             pressBack()
             shell.awaitCondition { !detailsShown() }
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)

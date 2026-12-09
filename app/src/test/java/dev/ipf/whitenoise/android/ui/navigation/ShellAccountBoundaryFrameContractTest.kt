@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
  * active, nothing of the previous account's open conversation is composed, with no exit motion carrying it.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellAccountBoundaryFrameContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -34,12 +34,10 @@ class ShellAccountBoundaryFrameContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /** Every frame after the switch is free of the previous account's message and of its composer. */
-    @Test
-    fun noFrameAfterAnAccountSwitchComposesThePreviousConversation() {
+    @Test fun noFrameAfterAnAccountSwitchComposesThePreviousConversation() {
         val message =
             timelineRecord("ab".repeat(32), 1uL)
                 .copy(groupIdHex = ConversationTimelineTestIds.GROUP_ID, plaintext = PREVIOUS_ACCOUNT_MESSAGE)
@@ -51,7 +49,6 @@ class ShellAccountBoundaryFrameContractTest {
             // Both markers are composed before the switch, so their later absence means something.
             assertEquals(1, composerCount())
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
-
             composeRule.mainClock.autoAdvance = false
             composeRule.runOnUiThread {
                 fixture.appState.switchActiveAccountForContract(OTHER_ACCOUNT_REF)
@@ -68,7 +65,6 @@ class ShellAccountBoundaryFrameContractTest {
                     composed(PREVIOUS_ACCOUNT_MESSAGE) > 0 || composerCount() > 0
                 }
             composeRule.mainClock.autoAdvance = true
-
             assertEquals("frames that still composed the previous account's conversation", emptyList<Int>(), leaked)
             val stillSelected = selectedAtFrame.filterNotNull()
             assertEquals("the selection is clear from the first frame on", emptyList<String>(), stillSelected)

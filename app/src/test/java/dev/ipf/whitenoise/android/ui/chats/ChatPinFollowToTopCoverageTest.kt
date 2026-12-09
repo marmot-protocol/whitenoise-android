@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -32,8 +31,10 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -61,7 +62,7 @@ import java.util.concurrent.TimeUnit
  * pin entry point, exactly once; a failed pin leaves a deep reader where they were.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatPinFollowToTopCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -174,6 +175,11 @@ class ChatPinFollowToTopCoverageTest {
             awaitInteractive(target)
             swipe(target)
             awaitProgress { "pin:true:$target" in shifted.calls }
+            awaitProgress { shifted.window.returnToTopEntered.isCompleted }
+            // Answer only after the controller's 16 ms projection debounce, so a page can publish first.
+            ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS)
+            rule.waitForIdle()
+            shifted.window.releaseReturnToTop.complete(Unit)
             awaitProgress {
                 shifted.window.returnedToTop && controller.items.size == ChatPinFollowShiftedWindowFixture.ROW_COUNT
             }
@@ -278,11 +284,7 @@ class ChatPinFollowToTopCoverageTest {
         val model = PinFollowFixture(scope, prePinned)
         fixture = model
         model.state.swipePreferences.set(SwipeBinding.ChatRight, action)
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> })
-            }
-        }
+        rule.setUiOtherContent { ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }) }
         settle()
         rule.onNodeWithTag("chat.row.${rowId(0)}").assertIsDisplayed()
         return model
@@ -344,7 +346,7 @@ class ChatPinFollowToTopCoverageTest {
                     context = context,
                     draftStore = DraftStore.forContext(context),
                     accountIdHexResolver = { ACCOUNT_ID },
-                    accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false)),
+                    accounts = listOf(UiOtherFixtures.account(ACCOUNT, ACCOUNT_ID)),
                     activeAccountRef = ACCOUNT,
                     initialMarmotRuntime = AppMarmotRuntime("pin-follow-test", native()),
                     marmotIoDispatcher = StandardTestDispatcher(scope.testScheduler),

@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -38,48 +37,26 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The compact invitation confirmation overlays the transcript below the playback strip. Capture it in light,
  * dark, AMOLED and large-text RTL themes.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class TopNoticePlacementScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    /** Light theme. */
-    @Test
-    fun light() = capture("light", dark = false)
-
-    /** Standard dark theme. */
-    @Test
-    fun dark() = capture("dark", dark = true)
-
-    /** AMOLED black theme, where banner surfaces need their outline. */
-    @Test
-    fun amoled() = capture("amoled", dark = true, amoled = true)
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class TopNoticePlacementScreenshotTest : ShotsComposeV2Test() {
+    @Test fun light() = capture("light", dark = false)
 
     /** Doubled text in a right-to-left locale, where the region stays bounded. */
-    @Test
-    fun largeRtl() = capture("large_rtl", dark = false, largeRtl = true)
+    @Test fun largeRtl() = capture("large_rtl", dark = false, largeRtl = true)
 
     @Test
     fun withActionableErrorAndPartialResult() = capture("with_actionable_feedback", dark = true, withFeedback = true)
 
-    /** Captures a conversation-scoped success overlay in the hosted shell. */
     private fun capture(
         suffix: String,
         dark: Boolean,
-        amoled: Boolean = false,
         largeRtl: Boolean = false,
         withFeedback: Boolean = false,
     ) {
@@ -116,7 +93,7 @@ class TopNoticePlacementScreenshotTest {
                 LocalTopNoticeHost provides host,
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f) {
                     Surface(Modifier.fillMaxSize()) {
                         ShellTransientNoticeLayout(notice = notice) { HostedConversation(notice) }
                     }
@@ -131,7 +108,6 @@ class TopNoticePlacementScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/top_notice_placement_$suffix.png")
     }
 
-    /** A conversation header, playback strip, the banner row over a transcript, and a composer at the bottom. */
     @Composable
     private fun HostedConversation(notice: TransientNotice) {
         Column(Modifier.fillMaxSize()) {

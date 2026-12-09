@@ -21,10 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,12 +47,10 @@ class KeptMessagesOverlayInsetTest {
 
     private lateinit var view: View
 
-    /** The card rests its side margin against the transcript's padded end edge, clear of the navigation bar. */
     @Test
     fun theCardAlignsWithTheTranscriptEdgeUnderSideInsets() {
         render()
         dispatchSideInsets()
-
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val transcript = composeRule.onNodeWithTag(TRANSCRIPT_TAG).getUnclippedBoundsInRoot()
         val card = composeRule.onNodeWithTag(KEPT_MESSAGE_CARD_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -67,7 +64,6 @@ class KeptMessagesOverlayInsetTest {
         assertTrue("the card stays clear of the navigation bar", card.right <= root.right - NAVIGATION_PX.dp)
     }
 
-    /** Applies a left display cutout and a right navigation bar, the landscape side insets. */
     private fun dispatchSideInsets() {
         composeRule.runOnUiThread {
             val insets =
@@ -116,32 +112,17 @@ class KeptMessagesOverlayInsetTest {
         composeRule.waitForIdle()
     }
 
-    /** A received message record with the given id, enough for the card to present. */
     private fun timelineMessage(id: String): TimelineMessage =
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                appMessageRecord(
                     messageIdHex = id,
-                    direction = "received",
                     groupIdHex = GROUP,
                     sender = "alice",
                     plaintext = "kept body $id",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
                     recordedAt = 1_700_000_000uL,
                     receivedAt = 1_700_000_000uL,
-                    sticker = null,
                 ),
             status = MessageStatus.Received,
         )

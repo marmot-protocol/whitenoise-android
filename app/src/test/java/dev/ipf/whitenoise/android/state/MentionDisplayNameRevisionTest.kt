@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -58,7 +57,6 @@ class MentionDisplayNameRevisionTest {
                 observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
                     appState.mentionDisplayName(MENTION)
                 }
-
                 appState.profiles.revisions.bumpGlobal()
                 Snapshot.sendApplyNotifications()
                 assertEquals("the global profile revision must not invalidate the mention", 0, invalidations.get())
@@ -69,7 +67,6 @@ class MentionDisplayNameRevisionTest {
                     before,
                     appState.profileAccountRevisionForCompose(PEER_ID),
                 )
-
                 appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
                 Snapshot.sendApplyNotifications()
                 assertTrue("the referenced profile arriving must invalidate it", invalidations.get() >= 1)
@@ -96,16 +93,7 @@ class MentionDisplayNameRevisionTest {
         )
     }
 
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = stateBAccount(ACCOUNT_REF, ACCOUNT_ID)
 
     private fun peerProfile() =
         UserProfileMetadataFfi(

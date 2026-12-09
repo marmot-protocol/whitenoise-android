@@ -17,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -350,11 +351,7 @@ class AttachmentVideoPauseAndroidTest {
         description: String,
         condition: () -> Boolean,
     ) {
-        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
-        while (!condition()) {
-            check(SystemClock.uptimeMillis() < deadline) { "Timed out waiting for $description" }
-            SystemClock.sleep(POLL_MS)
-        }
+        check(waitUntil(TIMEOUT_MS, POLL_MS, condition)) { "Timed out waiting for $description" }
     }
 }
 

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -79,15 +81,9 @@ class EmojiPickerRecentsBehaviorTest {
         runBlocking { owner.hydrateFromDisk() }
         composeRule.setContent {
             WhiteNoiseTheme {
-                ComposerEmojiPickerPane(
-                    height = { ComposerEmojiPickerFallbackHeight },
-                    alpha = 1f,
+                TestPane(
                     recentEmojis = owner.recents,
                     onEmojiUsed = owner::onEmojiUsed,
-                    onEmojiPicked = {},
-                    onBackspace = {},
-                    onSearchActiveChange = {},
-                    modifier = Modifier.width(360.dp),
                 )
             }
         }
@@ -107,16 +103,7 @@ class EmojiPickerRecentsBehaviorTest {
     fun railTogglesHave48DpTargets() {
         composeRule.setContent {
             WhiteNoiseTheme {
-                ComposerEmojiPickerPane(
-                    height = { ComposerEmojiPickerFallbackHeight },
-                    alpha = 1f,
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    onEmojiPicked = {},
-                    onBackspace = {},
-                    onSearchActiveChange = {},
-                    modifier = Modifier.width(360.dp),
-                )
+                TestPane()
             }
         }
         waitForBrowseGrid()
@@ -126,7 +113,6 @@ class EmojiPickerRecentsBehaviorTest {
             .assertHeightIsAtLeast(48.dp)
     }
 
-    /** Search pick updates displayed recents immediately. */
     @Test
     fun searchPickUpdatesDisplayedRecentsImmediately() {
         val owner =
@@ -138,15 +124,9 @@ class EmojiPickerRecentsBehaviorTest {
         runBlocking { owner.hydrateFromDisk() }
         composeRule.setContent {
             WhiteNoiseTheme {
-                ComposerEmojiPickerPane(
-                    height = { ComposerEmojiPickerFallbackHeight },
-                    alpha = 1f,
+                TestPane(
                     recentEmojis = owner.recents,
                     onEmojiUsed = owner::onEmojiUsed,
-                    onEmojiPicked = {},
-                    onBackspace = {},
-                    onSearchActiveChange = {},
-                    modifier = Modifier.width(360.dp),
                 )
             }
         }
@@ -161,10 +141,7 @@ class EmojiPickerRecentsBehaviorTest {
         assertEquals(listOf("😀", "👍", "😂"), owner.recents)
     }
 
-    /**
-     * The composer's search row keeps the query and focus after a pick, so several emoji can be
-     * added in a row, and each one is recorded as used (#3613).
-     */
+    /** The search row keeps query and focus after a pick and records each emoji as used (#3613). */
     @Test
     fun composerSearchRowPickKeepsQueryAndRecordsRecent() {
         val owner =
@@ -177,15 +154,10 @@ class EmojiPickerRecentsBehaviorTest {
         val picked = mutableListOf<String>()
         composeRule.setContent {
             WhiteNoiseTheme {
-                ComposerEmojiPickerPane(
-                    height = { ComposerEmojiPickerFallbackHeight },
-                    alpha = 1f,
+                TestPane(
                     recentEmojis = owner.recents,
                     onEmojiUsed = owner::onEmojiUsed,
                     onEmojiPicked = { picked += it },
-                    onBackspace = {},
-                    onSearchActiveChange = {},
-                    modifier = Modifier.width(360.dp),
                 )
             }
         }
@@ -208,25 +180,15 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.onNodeWithText("happy").assertIsDisplayed()
     }
 
-    /**
-     * The open search reports the height of its field and row, not the pane's, so the composer
-     * lifts by exactly that strip above the keyboard.
-     */
+    /** Open search reports its own field height, so the composer lifts by exactly that strip. */
     @Test
     fun composerSearchReportsItsContentHeightNotThePanes() {
         var reported = 0.dp
         composeRule.setContent {
             WhiteNoiseTheme {
-                ComposerEmojiPickerPane(
+                TestPane(
                     height = { 600.dp },
-                    alpha = 1f,
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    onEmojiPicked = {},
-                    onBackspace = {},
-                    onSearchActiveChange = {},
                     onSearchContentHeightChange = { reported = it },
-                    modifier = Modifier.width(360.dp),
                 )
             }
         }
@@ -237,24 +199,14 @@ class EmojiPickerRecentsBehaviorTest {
         assertTrue("reported $reported", reported > 0.dp && reported < 200.dp)
     }
 
-    /**
-     * The composer pane opens on the full grid; its search icon opens a focused search field, and
-     * closing that field returns to browsing with the query cleared (#3613).
-     */
+    /** The pane opens on the grid; search opens focused, and closing it browses with the query cleared (#3613). */
     @Test
     fun composerSearchOpensFromIconAndClosesBackToBrowsing() {
         val searchActive = mutableListOf<Boolean>()
         composeRule.setContent {
             WhiteNoiseTheme {
-                ComposerEmojiPickerPane(
-                    height = { ComposerEmojiPickerFallbackHeight },
-                    alpha = 1f,
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    onEmojiPicked = {},
-                    onBackspace = {},
+                TestPane(
                     onSearchActiveChange = { searchActive += it },
-                    modifier = Modifier.width(360.dp),
                 )
             }
         }
@@ -473,6 +425,26 @@ class EmojiPickerRecentsBehaviorTest {
     }
 
     /** Opens the composer pane's search from its category bar icon. */
+    @Composable
+    private fun TestPane(
+        recentEmojis: List<String> = emptyList(),
+        onEmojiUsed: (String) -> Unit = {},
+        onEmojiPicked: (String) -> Unit = {},
+        height: () -> Dp = { ComposerEmojiPickerFallbackHeight },
+        onSearchActiveChange: (Boolean) -> Unit = {},
+        onSearchContentHeightChange: (Dp) -> Unit = {},
+    ) = ComposerEmojiPickerPane(
+        height = height,
+        alpha = 1f,
+        recentEmojis = recentEmojis,
+        onEmojiUsed = onEmojiUsed,
+        onEmojiPicked = onEmojiPicked,
+        onBackspace = {},
+        onSearchActiveChange = onSearchActiveChange,
+        modifier = Modifier.width(360.dp),
+        onSearchContentHeightChange = onSearchContentHeightChange,
+    )
+
     private fun openComposerSearch() {
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG).performClick()
         composeRule.waitForIdle()

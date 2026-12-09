@@ -118,7 +118,6 @@ class MediaMemoryCacheEvictionTest {
     fun removeMediaMemoryCacheKeys_usesSuppliedDispatcherForBothLrus() {
         val removals = mutableListOf<String>()
         val threads = mutableListOf<String>()
-
         newSingleThreadContext("media-memory-evict-main").use { dispatcher ->
             runBlocking {
                 removeMediaMemoryCacheKeys(
@@ -131,11 +130,7 @@ class MediaMemoryCacheEvictionTest {
                 )
             }
         }
-
-        assertEquals(
-            listOf("one", "two"),
-            removals,
-        )
+        assertEquals(listOf("one", "two"), removals)
         assertTrue(
             "all removals should run on the supplied dispatcher thread, got $threads",
             threads.all { it.startsWith("media-memory-evict-main") },
@@ -148,7 +143,6 @@ class MediaMemoryCacheEvictionTest {
         val removals = mutableListOf<String>()
         val failure = AtomicReference<Throwable>()
         val completed = AtomicBoolean(false)
-
         newSingleThreadContext("media-memory-evict-background").use { background ->
             val job =
                 CoroutineScope(background).launch {
@@ -164,7 +158,6 @@ class MediaMemoryCacheEvictionTest {
                     }.onFailure(failure::set)
                     completed.set(true)
                 }
-
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (!completed.get() && System.nanoTime() < deadline) {
                 shadowOf(Looper.getMainLooper()).idle()
@@ -173,7 +166,6 @@ class MediaMemoryCacheEvictionTest {
             assertTrue("background eviction did not complete", completed.get())
             runBlocking { job.join() }
         }
-
         failure.get()?.let { throw it }
         assertEquals(listOf("one", "two"), removals)
     }

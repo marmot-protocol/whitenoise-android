@@ -4,40 +4,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Visual regression coverage for a chat's Developer tools with the member list row. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h520dp-xxhdpi")
-class GroupInfoScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h520dp-xxhdpi")
+class GroupInfoScreenScreenshotTest : ShotsComposeTest() {
+    @Test fun memberListLight() = capture(darkTheme = false, "group_info_member_list_light.png")
 
-    /** Identifiers and member list, light. */
-    @Test
-    fun memberListLight() = capture(darkTheme = false, "group_info_member_list_light.png")
+    @Test fun memberListDark() = capture(darkTheme = true, "group_info_member_list_dark.png")
 
-    /** Identifiers and member list, dark. */
-    @Test
-    fun memberListDark() = capture(darkTheme = true, "group_info_member_list_dark.png")
-
-    /** Right-to-left layout. */
     @Test
     @Config(qualifiers = "ar-w360dp-h520dp-xxhdpi")
     fun memberListRtl() = capture(darkTheme = false, "group_info_member_list_rtl.png")
 
-    /** 200% font scale. */
     @Test
     @Config(qualifiers = "en-w360dp-h720dp-xxhdpi")
     fun memberListLargeText() = capture(darkTheme = false, "group_info_member_list_font_200.png", fontScale = 2f)

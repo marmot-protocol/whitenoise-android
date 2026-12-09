@@ -9,9 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.NotificationCompat
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -103,23 +101,20 @@ class NotificationFirstPostIntegrationTest {
     fun typedMarkdownMentionIsResolvedOnTheOnlyFirstWriteWithinTheDeadline() =
         runBlocking {
             val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                    previewText = "**hello nostr:$MENTION_NPUB**",
-                    accountIdHexResolver = { bech32 ->
-                        MENTION_ACCOUNT_ID_HEX.takeIf { bech32 == MENTION_NPUB }
-                    },
-                    markdownDocumentFactory = ::mentionMarkdown,
-                    notificationFirstPostTimingObserver = events::add,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+                previewText = "**hello nostr:$MENTION_NPUB**",
+                accountIdHexResolver = { bech32 ->
+                    MENTION_ACCOUNT_ID_HEX.takeIf { bech32 == MENTION_NPUB }
+                },
+                markdownDocumentFactory = ::mentionMarkdown,
+                notificationFirstPostTimingObserver = events::add,
+            ).use { fixture ->
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertEquals("resolved_before_deadline", contentEvent.outcome)
                     assertTrue(contentEvent.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
@@ -128,8 +123,6 @@ class NotificationFirstPostIntegrationTest {
                     assertFalse(fixture.activeNotification().contentText().contains(MENTION_NPUB))
                     assertEquals(1, writes.get())
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -147,22 +140,19 @@ class NotificationFirstPostIntegrationTest {
             }
             assertEquals(authored, context.emojiPlainText(authored))
             val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                    localDisplayName = authored,
-                    notificationFirstPostTimingObserver = events::add,
-                    emitStartupNotification = false,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+                localDisplayName = authored,
+                notificationFirstPostTimingObserver = events::add,
+                emitStartupNotification = false,
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.emitNotification(fixture.update.copy(groupName = "Work :office_parrot:"))
                 fixture.awaitNotificationPosted(
                     advanceMainClock = { events.any { it.stage == NotificationFirstPostTimingStage.ContentComplete } },
                 )
                 delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                 val styles =
                     FirstPostRecordingNotificationManager.posts.mapNotNull { notification ->
                         NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
@@ -176,8 +166,6 @@ class NotificationFirstPostIntegrationTest {
                         ?.name,
                 )
                 assertEquals("Work office parrot", published.conversationTitle)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -215,7 +203,6 @@ class NotificationFirstPostIntegrationTest {
                         },
                     )
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                     assertEquals(
                         "resolved_before_deadline",
                         events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }.outcome,
@@ -242,19 +229,16 @@ class NotificationFirstPostIntegrationTest {
     fun coldProfilePresentationResolvesBeforeTheFirstWrite() =
         runBlocking {
             val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                    localDisplayName = "Persisted Alice",
-                    notificationFirstPostTimingObserver = events::add,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+                localDisplayName = "Persisted Alice",
+                notificationFirstPostTimingObserver = events::add,
+            ).use { fixture ->
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertEquals("resolved_before_deadline", contentEvent.outcome)
                     assertTrue(contentEvent.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
@@ -270,8 +254,6 @@ class NotificationFirstPostIntegrationTest {
                     assertTrue(fixture.senderDisplayNameCalls.get() >= 1)
                     assertEquals(1, writes.get())
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -279,28 +261,15 @@ class NotificationFirstPostIntegrationTest {
     @Test
     fun coldPersistedNamePrecedesTheNotificationPayloadHint() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = true,
-                    localDisplayName = "Persisted Alice",
-                    accounts =
-                        listOf(
-                            AccountSummaryFfi(
-                                label = ACCOUNT_REF,
-                                accountIdHex = "self",
-                                localSigning = true,
-                                externalSigning = false,
-                                signedOut = false,
-                                running = true,
-                                unlinked = false,
-                            ),
-                        ),
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = true,
+                localDisplayName = "Persisted Alice",
+                accounts =
+                    listOf(stateBAccount(ACCOUNT_REF, "self")),
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitNotificationPosted()
-
                 assertEquals(
                     "Persisted Alice",
                     fixture
@@ -311,8 +280,6 @@ class NotificationFirstPostIntegrationTest {
                         ?.name,
                 )
                 assertTrue(fixture.senderDisplayNameCalls.get() >= 1)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -412,14 +379,12 @@ class NotificationFirstPostIntegrationTest {
     fun cachedAvatarIsCarriedAcrossEvictionOnTheOnlyFirstWrite() =
         runBlocking {
             val avatar = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    isDm = true,
-                    senderPictureUrl = AVATAR_URL,
-                    delayFirstNotificationDispatchAfterRuntimeStart = true,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                isDm = true,
+                senderPictureUrl = AVATAR_URL,
+                delayFirstNotificationDispatchAfterRuntimeStart = true,
+            ).use { fixture ->
                 withNotificationWriteCount(
                     beforeFirstWrite = { AvatarImageLoader.clear() },
                 ) { writes ->
@@ -428,7 +393,6 @@ class NotificationFirstPostIntegrationTest {
                     fixture.releaseNotificationDispatch()
                     fixture.awaitNotificationPosted()
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                     val icon =
                         requireNotNull(
                             requireNotNull(
@@ -445,15 +409,10 @@ class NotificationFirstPostIntegrationTest {
                     assertTrue("First payload must retain the cached pixels", avatar.sameAs(rendered))
                     assertEquals(1, writes.get())
                 }
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * Starts cold remote avatar download only after the bounded first platform write, and then gives that card its
-     * picture in exactly one more write that does not alert again (#3311).
-     */
+    /** #3311: cold remote avatar work starts after the first write, then adds the picture in one silent write. */
     @Test
     fun coldRemoteAvatarWorkStartsOnlyAfterTheBoundedFirstWrite() =
         runBlocking {
@@ -489,15 +448,13 @@ class NotificationFirstPostIntegrationTest {
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
                     awaitLatch(fetchStarted)
-
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertTrue(
                         "cold avatar work must not outlive the same bounded content outcome",
                         contentEvent.outcome in setOf("resolved_before_deadline", "timeout_fallback"),
                     )
                     assertTrue(contentEvent.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
-                    val expectedWritesBeforeAvatar =
-                        if (contentEvent.outcome == "resolved_before_deadline") 1 else 2
+                    val expectedWritesBeforeAvatar = if (contentEvent.outcome == "resolved_before_deadline") 1 else 2
                     assertEquals(expectedWritesBeforeAvatar, writesAtFetch.get())
                     assertEquals(expectedWritesBeforeAvatar, writes.get())
                     releaseFetch.countDown()
@@ -523,10 +480,7 @@ class NotificationFirstPostIntegrationTest {
         runBlocking {
             val releaseFirstRead = CountDownLatch(1)
             val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
-            AvatarImageLoader.putCached(
-                AVATAR_URL,
-                Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).asImageBitmap(),
-            )
+            AvatarImageLoader.putCached(AVATAR_URL, Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).asImageBitmap())
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
@@ -550,7 +504,6 @@ class NotificationFirstPostIntegrationTest {
                     releaseFirstRead.countDown()
                     fixture.awaitNotificationBody("resolved text")
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                     assertEquals(2, writes.get())
                 }
             } finally {
@@ -559,10 +512,7 @@ class NotificationFirstPostIntegrationTest {
             }
         }
 
-    /**
-     * Resolves the initial failure inline, then gates the late correction without blocking its dispatcher.
-     * Runner scheduling delay must not turn this failure-path assertion into a deadline test.
-     */
+    /** Resolves the initial failure inline and gates the late correction without blocking its dispatcher. */
     @Test
     fun failedFirstContentPostsFallbackThenOneSilentCorrection() =
         runBlocking {
@@ -599,7 +549,6 @@ class NotificationFirstPostIntegrationTest {
                     releaseLateRead.complete(Unit)
                     fixture.awaitNotificationBody("hello @Alice")
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                     assertTrue(fixture.activeNotification().flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
                     assertEquals(2, writes.get())
                 }
@@ -624,11 +573,7 @@ class NotificationFirstPostIntegrationTest {
         runBlocking {
             assertRegisteredCorrectionCannotResurrect { fixture, update ->
                 assertTrue(
-                    fixture.appState.markNotificationMessageRead(
-                        ACCOUNT_REF,
-                        GROUP_ID,
-                        update.messageIdHex.orEmpty(),
-                    ),
+                    fixture.appState.markNotificationMessageRead(ACCOUNT_REF, GROUP_ID, update.messageIdHex.orEmpty()),
                 )
                 LocalNotificationPresenter(context).dismissActionNotificationAndOlderSiblings(
                     notificationTag = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, GROUP_ID).tag,
@@ -673,7 +618,6 @@ class NotificationFirstPostIntegrationTest {
                     },
                 )
                 delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
                 assertEquals(
                     "resolved_before_deadline",
                     events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }.outcome,
@@ -721,11 +665,9 @@ class NotificationFirstPostIntegrationTest {
             awaitWrites(writes, 1)
             releaseFirstRead.countDown()
             awaitLatch(correctionRegistered)
-
             action(fixture, fixture.update)
             releaseCorrection.countDown()
             delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-
             assertNull(activeNotificationOrNull())
             assertEquals(1, writes.get())
         } finally {
@@ -792,8 +734,7 @@ class NotificationFirstPostIntegrationTest {
     /** Produces a strong-text plus NIP-19 mention tree for projector parity. */
     private fun mentionMarkdown(raw: String?): MarkdownDocumentFfi {
         check(raw == "**hello nostr:$MENTION_NPUB**")
-        return MarkdownDocumentFfi(
-            truncated = false,
+        return stateBMarkdown().copy(
             blocks =
                 listOf(
                     MarkdownBlockFfi.Paragraph(
@@ -809,7 +750,6 @@ class NotificationFirstPostIntegrationTest {
                         ),
                     ),
                 ),
-            blankLinesBefore = ByteArray(0),
         )
     }
 
@@ -821,12 +761,8 @@ class NotificationFirstPostIntegrationTest {
         plaintext: String = "",
         tags: List<MessageTagFfi> = emptyList(),
     ): TimelineMessageRecordFfi =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        stateBTimelineRecord().copy(
             messageIdHex = "message-a",
-            sourceMessageIdHex = null,
             direction = direction,
             groupIdHex = GROUP_ID,
             sender = MENTION_ACCOUNT_ID_HEX,
@@ -834,58 +770,22 @@ class NotificationFirstPostIntegrationTest {
             contentTokens = emptyMarkdown(),
             kind = kind,
             tags = tags,
-            timelineAt = 1uL,
-            receivedAt = 1uL,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
             groupSystem = groupSystem,
-            hasReports = false,
-            edit = null,
             reactions = TimelineReactionSummaryFfi(emptyList(), emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 
     /** Creates one history record used by captionless-media fallback detection. */
     private fun messageRecord(tags: List<MessageTagFfi>): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        stateBMessageRecord().copy(
             messageIdHex = "message-a",
             direction = "received",
             groupIdHex = GROUP_ID,
             sender = MENTION_ACCOUNT_ID_HEX,
-            plaintext = "",
             contentTokens = emptyMarkdown(),
-            kind = 9uL,
             tags = tags,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
-    /** Returns a valid Markdown document with no visible content. */
-    private fun emptyMarkdown(): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = emptyList(),
-            blankLinesBefore = ByteArray(0),
-        )
+    private fun emptyMarkdown(): MarkdownDocumentFfi = stateBMarkdown()
 
     /** Wraps one authoritative row in an exhausted local timeline page. */
     private fun timelinePage(record: TimelineMessageRecordFfi): TimelinePageFfi =
@@ -894,9 +794,7 @@ class NotificationFirstPostIntegrationTest {
     /** Returns the canonical image imeta tag used by media classification. */
     private fun imageTags(): List<MessageTagFfi> =
         listOf(
-            MessageTagFfi(
-                listOf("imeta", "m image/png", "filename photo.png"),
-            ),
+            MessageTagFfi(listOf("imeta", "m image/png", "filename photo.png")),
         )
 
     /** Requires the fixture's conversation card to be active. */
@@ -907,11 +805,8 @@ class NotificationFirstPostIntegrationTest {
 
     /** Requires MessagingStyle from the fixture's active conversation card. */
     private fun NotificationBootstrapTestFixture.activeMessagingStyle(): NotificationCompat.MessagingStyle =
-        requireNotNull(
-            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(activeNotification()),
-        )
+        requireNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(activeNotification()))
 
-    /** Reads the user-visible notification body as plain text. */
     private fun Notification.contentText(): String =
         extras
             .getCharSequence(Notification.EXTRA_TEXT)

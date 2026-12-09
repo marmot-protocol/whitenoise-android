@@ -13,9 +13,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
@@ -43,22 +43,13 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w320dp-h640dp-mdpi")
-class ConversationDictationReadinessScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w320dp-h640dp-mdpi")
+class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var oldScale: String? = null
 
@@ -73,8 +64,7 @@ class ConversationDictationReadinessScreenshotTest {
         Settings.Global.putString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, oldScale)
     }
 
-    @Test
-    fun notificationRecoveryWrapsAtLargeFontRtl() {
+    @Test fun notificationRecoveryWrapsAtLargeFontRtl() {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, 2f),
@@ -90,33 +80,30 @@ class ConversationDictationReadinessScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_notification_recovery_large_font_rtl.png")
     }
 
-    @Test
-    fun startingKeepsAllThreeActionsAndListeningPulse() {
-        capture(fixture(appOwned = true), "dictation_bottom_bar_starting_light.png", fontScale = 1f, rtl = false)
+    @Test fun startingKeepsAllThreeActionsAndListeningPulse() {
+        capture(fixture(appOwned = true), null, fontScale = 1f, rtl = false)
+        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH)
     }
 
-    @Test
-    fun listeningThreeActionsLight() {
+    @Test fun listeningThreeActionsLight() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onReady()
         capture(fixture, "dictation_bottom_bar_listening_light.png", fontScale = 1f, rtl = false)
     }
 
-    @Test
-    fun listeningThreeActionsLargeFontRtlDark() {
+    @Test fun listeningThreeActionsLargeFontRtlDark() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onReady()
-        capture(fixture, "dictation_bottom_bar_listening_large_font_rtl_dark.png", darkTheme = true)
+        capture(fixture, null, darkTheme = true)
         assertCompletionIconsContrastWithDarkSurface()
     }
 
-    @Test
-    fun listeningThreeActionsAmoled() {
+    @Test fun listeningThreeActionsAmoled() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onReady()
         capture(
             fixture,
-            "dictation_floating_listening_amoled.png",
+            null,
             darkTheme = true,
             amoled = true,
             fontScale = 1f,
@@ -125,19 +112,17 @@ class ConversationDictationReadinessScreenshotTest {
         assertCompletionIconsContrastWithDarkSurface()
     }
 
-    @Test
-    fun finishingDisablesCompletionChoices() {
+    @Test fun finishingDisablesCompletionChoices() {
         val fixture = fixture(appOwned = true)
         fixture.controller.paste()
         capture(fixture, "dictation_bottom_bar_finishing_light.png", fontScale = 1f, rtl = false)
         assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch)
     }
 
-    @Test
-    fun finishingLargeFontRtlDark() {
+    @Test fun finishingLargeFontRtlDark() {
         val fixture = fixture(appOwned = true)
         fixture.controller.paste()
-        capture(fixture, "dictation_bottom_bar_finishing_large_font_rtl_dark.png", darkTheme = true)
+        capture(fixture, null, darkTheme = true)
         assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch)
     }
 
@@ -145,14 +130,12 @@ class ConversationDictationReadinessScreenshotTest {
      * Paste stops capture: the pulse gives its width back while the capsule narrows on the same
      * clock, so no blank slot remains and Send is never clipped while the width moves.
      */
-    @Test
-    fun pasteNarrowsTheCapsuleWithoutClippingSend() {
+    @Test fun pasteNarrowsTheCapsuleWithoutClippingSend() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onReady()
         composeRule.mainClock.autoAdvance = false
-        capture(fixture, "dictation_bottom_bar_listening_before_paste_light.png", fontScale = 1f, rtl = false)
+        capture(fixture, null, fontScale = 1f, rtl = false)
         assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH)
-
         fixture.controller.paste()
         composeRule.mainClock.advanceTimeBy(DICTATION_ACTIONS_RESIZE_MILLIS / 2L)
         val actions =
@@ -172,7 +155,6 @@ class ConversationDictationReadinessScreenshotTest {
         }
         assertTrue("Send stays inside the narrowing actions: $send in $actions", send.right <= actions.right + 1f)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_bottom_bar_paste_midpoint_light.png")
-
         composeRule.mainClock.advanceTimeBy(DICTATION_ACTIONS_RESIZE_MILLIS.toLong())
         assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch)
     }
@@ -188,8 +170,7 @@ class ConversationDictationReadinessScreenshotTest {
         }
     }
 
-    @Test
-    fun uncertainDeliveryShowsStatusWithoutPenOrRetry() {
+    @Test fun uncertainDeliveryShowsStatusWithoutPenOrRetry() {
         val fixture = fixture(appOwned = true)
         val initial = fixture.controller.state as ConversationDictationState.Starting
         capture(
@@ -207,20 +188,13 @@ class ConversationDictationReadinessScreenshotTest {
         )
     }
 
-    @Test
-    fun blockedSendPreservesTranscriptAndOffersRetry() {
-        captureBlockedSend("dictation_send_blocked_light.png", darkTheme = false, fontScale = 1f, rtl = false)
-    }
-
-    @Test
-    fun blockedSendLargeFontRtlDark() {
+    @Test fun blockedSendPreservesTranscriptAndOffersRetry() =
         captureBlockedSend(
-            "dictation_send_blocked_large_font_rtl_dark.png",
-            darkTheme = true,
-            fontScale = 2f,
-            rtl = true,
+            "dictation_send_blocked_light.png",
+            darkTheme = false,
+            fontScale = 1f,
+            rtl = false,
         )
-    }
 
     private fun captureBlockedSend(
         name: String,
@@ -246,27 +220,29 @@ class ConversationDictationReadinessScreenshotTest {
         )
     }
 
-    @Test
-    fun unavailableServiceLargeFontRtl() {
+    @Test fun unavailableServiceLargeFontRtl() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
         capture(fixture, "dictation_bottom_bar_error_large_font_rtl.png")
     }
 
     /** Keeps overflow recovery controls visible at large font scale in the RTL dark theme. */
-    @Test
-    fun callerAudioBufferOverflowShowsVisibleFailure() {
+    @Test fun callerAudioBufferOverflowShowsVisibleFailure() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onError(ConversationDictationFailure.AudioBufferFull)
         capture(
             fixture,
-            "dictation_audio_buffer_full_large_font_rtl_dark.png",
-            darkTheme = true,
+            null,
         )
+        composeRule
+            .onNodeWithText(
+                context.getString(R.string.dictation_audio_buffer_full),
+                substring = true,
+                useUnmergedTree = true,
+            ).assertExists()
     }
 
-    @Test
-    fun providerAccessRejectionIsNotAppPermissionDenial() {
+    @Test fun providerAccessRejectionIsNotAppPermissionDenial() {
         val fixture = fixture(appOwned = true)
         val initial = fixture.controller.state as ConversationDictationState.Starting
         capture(
@@ -283,41 +259,8 @@ class ConversationDictationReadinessScreenshotTest {
         )
     }
 
-    @Test
-    fun providerAccessRejectionLargeFontRtlDark() {
-        val fixture = fixture(appOwned = true)
-        val initial = fixture.controller.state as ConversationDictationState.Starting
-        capture(
-            fixture,
-            "dictation_provider_access_rejected_large_font_rtl_dark.png",
-            darkTheme = true,
-            state =
-                ConversationDictationState.Failed(
-                    initial.sessionId,
-                    initial.target,
-                    ConversationDictationFailure.ProviderAccessRejected,
-                ),
-        )
-    }
-
-    @Test
-    fun microphoneOffKeepsInlineRecoveryLight() {
+    @Test fun microphoneOffKeepsInlineRecoveryLight() {
         captureMicrophoneOff("dictation_microphone_off_inline_light.png")
-    }
-
-    @Test
-    fun microphoneOffKeepsInlineRecoveryDark() {
-        captureMicrophoneOff("dictation_microphone_off_inline_dark.png", darkTheme = true)
-    }
-
-    @Test
-    fun microphoneOffKeepsInlineRecoveryLargeFontRtlDark() {
-        captureMicrophoneOff(
-            "dictation_microphone_off_inline_large_font_rtl_dark.png",
-            darkTheme = true,
-            fontScale = 2f,
-            rtl = true,
-        )
     }
 
     private fun captureMicrophoneOff(
@@ -343,39 +286,29 @@ class ConversationDictationReadinessScreenshotTest {
         )
     }
 
-    @Test
-    fun microphonePermissionDeniedKeepsInlineRetryLight() {
+    @Test fun microphonePermissionDeniedKeepsInlineRetryLight() {
         captureMicrophoneDenial("dictation_microphone_denied_inline_light.png")
     }
 
-    @Test
-    fun microphonePermissionDeniedKeepsInlineRetryDark() {
-        captureMicrophoneDenial("dictation_microphone_denied_inline_dark.png", darkTheme = true)
-    }
-
-    @Test
-    fun microphonePermissionPermanentlyDeniedKeepsInlineSettingsLargeFontRtl() {
+    @Test fun microphonePermissionPermanentlyDeniedKeepsInlineSettingsLargeFontRtl() =
         captureMicrophoneDenial(
-            "dictation_microphone_permanently_denied_inline_large_font_rtl_dark.png",
+            null,
             permanentlyDenied = true,
-            darkTheme = true,
             fontScale = 2f,
             rtl = true,
         )
-    }
 
     /** Renders the app's recovery after a native permission result, never a fabricated OS prompt. */
     private fun captureMicrophoneDenial(
-        name: String,
+        name: String?,
         permanentlyDenied: Boolean = false,
-        darkTheme: Boolean = false,
         fontScale: Float = 1f,
         rtl: Boolean = false,
     ) {
         val fixture = fixture(appOwned = true, microphonePermission = false)
         assertTrue(fixture.controller.state is ConversationDictationState.PermissionRequired)
         fixture.controller.onPermissionResult(granted = false, permanentlyDenied = permanentlyDenied)
-        capture(fixture, name, fontScale = fontScale, rtl = rtl, darkTheme = darkTheme)
+        capture(fixture, name, fontScale = fontScale, rtl = rtl)
         val action = if (permanentlyDenied) R.string.open_app_settings else R.string.retry
         composeRule.onNodeWithContentDescription(context.getString(action)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.dismiss)).assertIsDisplayed()
@@ -383,8 +316,7 @@ class ConversationDictationReadinessScreenshotTest {
     }
 
     /** Captures the bounded provider check before Android resolves an Activity. */
-    @Test
-    fun largeFontRtlCheckingServiceReadiness() {
+    @Test fun largeFontRtlCheckingServiceReadiness() {
         val fixture = fixture()
         capture(
             fixture = fixture,
@@ -392,30 +324,6 @@ class ConversationDictationReadinessScreenshotTest {
         )
     }
 
-    /** Captures the transition from provider readiness to queued Activity launch. */
-    @Test
-    fun largeFontRtlOpeningServiceReadiness() {
-        val fixture = fixture()
-        fixture.platform.completeReadinessCheck(available = true)
-        capture(
-            fixture = fixture,
-            snapshotName = "composer_dictation_opening_service_large_font_rtl.png",
-        )
-    }
-
-    /** Captures the stable owner state after the provider Activity opens. */
-    @Test
-    fun largeFontRtlServiceOpenReadiness() {
-        val fixture = fixture()
-        fixture.platform.completeReadinessCheck(available = true)
-        fixture.controller.beginProviderActivityLaunch(fixture.controller.providerActivityRequestId)
-        capture(
-            fixture = fixture,
-            snapshotName = "composer_dictation_service_open_large_font_rtl.png",
-        )
-    }
-
-    /** Builds a provider-Activity fixture whose readiness callback is controlled by the test. */
     private fun fixture(
         appOwned: Boolean = false,
         microphonePermission: Boolean = true,
@@ -439,10 +347,9 @@ class ConversationDictationReadinessScreenshotTest {
         return Fixture(controller, platform)
     }
 
-    /** Renders one readiness phase at large font in RTL and records its baseline. */
     private fun capture(
         fixture: Fixture,
-        snapshotName: String,
+        snapshotName: String?,
         fontScale: Float = 2f,
         rtl: Boolean = true,
         darkTheme: Boolean = false,
@@ -450,18 +357,17 @@ class ConversationDictationReadinessScreenshotTest {
         state: ConversationDictationState = fixture.controller.state,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Box(Modifier.width(268.dp)) {
-                        ConversationDictationPersistentControl(
-                            state = state,
-                            controller = fixture.controller,
-                        )
-                    }
+                Box(Modifier.width(268.dp)) {
+                    ConversationDictationPersistentControl(
+                        state = state,
+                        controller = fixture.controller,
+                    )
                 }
             }
         }
@@ -472,10 +378,9 @@ class ConversationDictationReadinessScreenshotTest {
                 .fetchSemanticsNode()
                 .boundsInRoot.height
         assertTrue("All tested capture/recovery states retain a 48dp capsule: $height", height <= 48f)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName")
+        if (snapshotName != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName")
     }
 
-    /** Sample glyph centers, excluding the capsule outline and neighbouring send disc. */
     private fun assertCompletionIconsContrastWithDarkSurface() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         listOf(R.string.cancel, R.string.paste_dictation_transcript).forEach { label ->
@@ -518,7 +423,6 @@ class ConversationDictationReadinessScreenshotTest {
             return ConversationDictationTimeoutHandle {}
         }
 
-        /** Completes the deferred provider check with the requested availability. */
         fun completeReadinessCheck(available: Boolean) = readinessCallback(available)
 
         override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession {

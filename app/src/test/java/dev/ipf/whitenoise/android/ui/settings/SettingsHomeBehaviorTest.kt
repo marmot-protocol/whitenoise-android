@@ -28,7 +28,7 @@ import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +44,6 @@ import org.robolectric.annotation.Config
 class SettingsHomeBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val opened = mutableListOf<SettingsDetail>()
     private var shareConnectCount = 0
@@ -56,8 +55,7 @@ class SettingsHomeBehaviorTest {
     private var backCount = 0
     private var searchOpenCount = 0
 
-    @Test
-    fun versionFooterCopiesInstalledBuildIdentity() {
+    @Test fun versionFooterCopiesInstalledBuildIdentity() {
         mount(profileCount = 1)
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings.version_footer"))
         composeRule
@@ -88,12 +86,8 @@ class SettingsHomeBehaviorTest {
         val notices = mutableListOf<Pair<Int, TransientNoticeKind>>()
         val host =
             TopNoticeHost(SnackbarHostState(), notice = { null }, present = { title, kind -> notices += title to kind })
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalTopNoticeHost provides host) {
-                    SettingsVersionFooter("2026.9.11")
-                }
-            }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalTopNoticeHost provides host) { SettingsVersionFooter("2026.9.11") }
         }
         composeRule.onNodeWithTag("settings.version_footer").performClick()
         composeRule.runOnIdle { assertEquals(listOf(R.string.copied to TransientNoticeKind.Confirmation), notices) }
@@ -102,9 +96,8 @@ class SettingsHomeBehaviorTest {
     @Test fun searchToolbarActionIsAccessibleAndOpensOnlySearch() {
         mount(profileCount = 1)
         composeRule
-            .onNodeWithContentDescription(
-                context.getString(R.string.settings_search),
-            ).assertHasClickAction()
+            .onNodeWithContentDescription(context.getString(R.string.settings_search))
+            .assertHasClickAction()
             .performClick()
         composeRule.runOnIdle {
             assertEquals(1, searchOpenCount)
@@ -123,8 +116,7 @@ class SettingsHomeBehaviorTest {
     }
 
     /** Every hub and support row with a destination opens exactly that detail, in the prototype's order. */
-    @Test
-    fun rowsOpenTheirDetailsInPrototypeOrder() {
+    @Test fun rowsOpenTheirDetailsInPrototypeOrder() {
         mount(profileCount = 1)
         val expected = SettingsHomeRow.entries.mapNotNull { it.detail }
         SettingsHomeRow.entries.filter { it.detail != null }.forEach { row ->
@@ -134,12 +126,9 @@ class SettingsHomeBehaviorTest {
     }
 
     /** Every home group stands alone without a heading, and AI agents follows the preferences group. */
-    @Test
-    fun homeGroupsAreUnheadedAndAgentsFollowPreferences() {
+    @Test fun homeGroupsAreUnheadedAndAgentsFollowPreferences() {
         mount(profileCount = 1)
-        composeRule
-            .onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("settings.section.AppPreferences"))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings.section.AppPreferences"))
         composeRule
             .onAllNodes(isHeading() and hasAnyAncestor(hasTestTag("settings.section.AppPreferences")))
             .assertCountEquals(0)
@@ -150,9 +139,7 @@ class SettingsHomeBehaviorTest {
             .assertExists()
     }
 
-    /** The profile row opens Share & connect; a single signed-in profile offers Add profile, not switching. */
-    @Test
-    fun profileRowOpensShareConnectAndOneProfileOffersAddProfile() {
+    @Test fun profileRowOpensShareConnectAndOneProfileOffersAddProfile() {
         mount(profileCount = 1)
         composeRule.onNodeWithTag("settings.active_profile").assertHasClickAction().performClick()
         composeRule.onNodeWithTag("settings.switch_profile").assertDoesNotExist()
@@ -165,15 +152,13 @@ class SettingsHomeBehaviorTest {
     }
 
     /** The avatar and the rest of the profile row are separate one-destination controls. */
-    @Test
-    fun profileAvatarOpensPictureActionsWithoutOpeningShareConnect() {
+    @Test fun profileAvatarOpensPictureActionsWithoutOpeningShareConnect() {
         mount(profileCount = 1)
         composeRule.onNodeWithTag("settings.active_profile_avatar").assertHasClickAction().performClick()
         composeRule.runOnIdle {
             assertEquals(1, editProfilePictureCount)
             assertEquals(0, shareConnectCount)
         }
-
         composeRule.onNodeWithTag("settings.active_profile").performClick()
         composeRule.runOnIdle {
             assertEquals(1, editProfilePictureCount)
@@ -182,8 +167,7 @@ class SettingsHomeBehaviorTest {
     }
 
     /** Account sits in the profile group, between the profile row and Switch profile, and opens the Account hub. */
-    @Test
-    fun accountSitsInTheProfileGroupAboveSwitchProfile() {
+    @Test fun accountSitsInTheProfileGroupAboveSwitchProfile() {
         mount(profileCount = 2)
         val profileGroup = hasAnyAncestor(hasTestTag("settings.profile_group"))
         val profile = composeRule.onNodeWithTag("settings.active_profile").fetchSemanticsNode().boundsInRoot
@@ -197,8 +181,7 @@ class SettingsHomeBehaviorTest {
     }
 
     /** With more than one profile the header offers switching, which opens the production selector. */
-    @Test
-    fun severalProfilesOfferSwitchProfileInsteadOfAddProfile() {
+    @Test fun severalProfilesOfferSwitchProfileInsteadOfAddProfile() {
         mount(profileCount = 2)
         composeRule.onNodeWithTag("settings.add_profile").assertDoesNotExist()
         composeRule.onNodeWithTag("settings.switch_profile").performClick()
@@ -208,9 +191,7 @@ class SettingsHomeBehaviorTest {
         }
     }
 
-    /** Sign out, app updates and back each invoke their caller once per tap. */
-    @Test
-    fun signOutAppUpdatesAndBackFireOncePerTap() {
+    @Test fun signOutAppUpdatesAndBackFireOncePerTap() {
         mount(profileCount = 1)
         scrollToAndClick("Sign out")
         scrollToAndClick("App updates")
@@ -224,8 +205,7 @@ class SettingsHomeBehaviorTest {
     }
 
     /** Without an active account the home shows neither the profile group, its Account row, nor sign out. */
-    @Test
-    fun withoutAnAccountTheHomeHasNoProfileHeaderOrSignOut() {
+    @Test fun withoutAnAccountTheHomeHasNoProfileHeaderOrSignOut() {
         mount(profileCount = 0, hasActiveAccount = false)
         composeRule.onNodeWithTag("settings.active_profile").assertDoesNotExist()
         composeRule.onNodeWithText("Sign out").assertDoesNotExist()
@@ -233,8 +213,7 @@ class SettingsHomeBehaviorTest {
     }
 
     /** The concise available row reports the actual newest version without installed/count fixture text. */
-    @Test
-    fun availableUpdateRowShowsTheRealRelease() {
+    @Test fun availableUpdateRowShowsTheRealRelease() {
         mount(profileCount = 1, updateInfo = updateInfo().copy(latestVersion = "2026.9.13", releasesBehind = 4))
         scrollToAndClick("App updates")
         composeRule.onNodeWithText("Version 2026.9.13 is available on Zapstore.").assertIsDisplayed()
@@ -242,16 +221,14 @@ class SettingsHomeBehaviorTest {
     }
 
     /** A current installation retains the native explicit recheck entry without claiming a release is available. */
-    @Test
-    fun currentUpdateRowDoesNotClaimAnAvailableRelease() {
+    @Test fun currentUpdateRowDoesNotClaimAnAvailableRelease() {
         mount(profileCount = 1, updateInfo = updateInfo().copy(latestVersion = "2026.9.11"))
         scrollToAndClick("App updates")
         composeRule.onNodeWithText("Up to date").assertIsDisplayed()
     }
 
     /** A failed latest attempt wins over cached availability and keeps its retry wording. */
-    @Test
-    fun failedCheckShowsRetryInsteadOfCachedAvailability() {
+    @Test fun failedCheckShowsRetryInsteadOfCachedAvailability() {
         mount(
             profileCount = 1,
             updateInfo = updateInfo().copy(latestVersion = "2026.9.13", lastAttemptErrorReport = "safe report"),
@@ -262,22 +239,19 @@ class SettingsHomeBehaviorTest {
     }
 
     /** Self-managed row visibility never leaks into the Play distribution. */
-    @Test
-    fun storeManagedHomeOmitsTheUpdateRow() {
+    @Test fun storeManagedHomeOmitsTheUpdateRow() {
         mount(profileCount = 1, selfUpdateEnabled = false, updateInfo = updateInfo().copy(latestVersion = "2026.9.13"))
         composeRule.onNodeWithTag("settings.app_updates").assertDoesNotExist()
     }
 
     /** The active profile's short key copies the whole key, while the rest of the row still opens Share & connect. */
-    @Test
-    fun activeProfileKeyCopiesWithoutOpeningShareConnect() {
+    @Test fun activeProfileKeyCopiesWithoutOpeningShareConnect() {
         val npub = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzqujme"
         mount(profileCount = 1, npub = npub)
         val clipboard =
             ApplicationProvider
                 .getApplicationContext<android.content.Context>()
                 .getSystemService(android.content.ClipboardManager::class.java)
-
         composeRule.onNodeWithTag("settings.active_profile_public_key", useUnmergedTree = true).performClick()
         assertEquals(
             npub,
@@ -299,40 +273,34 @@ class SettingsHomeBehaviorTest {
         updateInfo: AppUpdateInfo = updateInfo(),
         npub: String = "",
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                SettingsHomeContent(
-                    state =
-                        settingsHomeState(
-                            hasActiveAccount = hasActiveAccount,
-                            selfUpdateEnabled = selfUpdateEnabled,
-                        ),
-                    account =
-                        if (hasActiveAccount) {
-                            SettingsHomeAccount(
-                                "Alice",
-                                "npub1alice…9x2k",
-                                "alice-account-id",
-                                pictureUrl = null,
-                                npub = npub,
-                            )
-                        } else {
-                            null
-                        },
-                    profileCount = profileCount,
-                    appUpdateInfo = updateInfo,
-                    versionName = "2026.9.11",
-                    onBack = { backCount++ },
-                    onOpenShareConnect = { shareConnectCount++ },
-                    onOpenProfilePictureActions = { editProfilePictureCount++ },
-                    onAddProfile = { addProfileCount++ },
-                    onSwitchProfile = { switchProfileCount++ },
-                    onOpenDetail = { opened += it },
-                    onAppUpdateAction = { appUpdateCount++ },
-                    onSignOut = { signOutCount++ },
-                    onSearchOpenChange = { if (it) searchOpenCount++ },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            SettingsHomeContent(
+                state = settingsHomeState(hasActiveAccount = hasActiveAccount, selfUpdateEnabled = selfUpdateEnabled),
+                account =
+                    if (hasActiveAccount) {
+                        SettingsHomeAccount(
+                            "Alice",
+                            "npub1alice…9x2k",
+                            "alice-account-id",
+                            pictureUrl = null,
+                            npub = npub,
+                        )
+                    } else {
+                        null
+                    },
+                profileCount = profileCount,
+                appUpdateInfo = updateInfo,
+                versionName = "2026.9.11",
+                onBack = { backCount++ },
+                onOpenShareConnect = { shareConnectCount++ },
+                onOpenProfilePictureActions = { editProfilePictureCount++ },
+                onAddProfile = { addProfileCount++ },
+                onSwitchProfile = { switchProfileCount++ },
+                onOpenDetail = { opened += it },
+                onAppUpdateAction = { appUpdateCount++ },
+                onSignOut = { signOutCount++ },
+                onSearchOpenChange = { if (it) searchOpenCount++ },
+            )
         }
     }
 
@@ -346,7 +314,6 @@ class SettingsHomeBehaviorTest {
             releasesBehind = null,
         )
 
-    /** Scrolls to and click. */
     private fun scrollToAndClick(title: String) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
         composeRule.onNodeWithText(title).performClick()

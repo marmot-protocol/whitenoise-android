@@ -2,9 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -15,9 +12,7 @@ class AccountSwitchIdentityPreloadTest {
         val namedGroups = (1..200).map { index -> row("named-$index", "Group $index") }
         val direct = row("direct", "", ChatConversationKindFfi.DIRECT)
         val unnamedGroup = row("unnamed-group", "", ChatConversationKindFfi.GROUP)
-
         val required = accountSwitchFirstFrameMemberGroupIds(namedGroups + direct + unnamedGroup)
-
         assertEquals(listOf("direct", "unnamed-group"), required)
     }
 
@@ -25,7 +20,6 @@ class AccountSwitchIdentityPreloadTest {
     fun duplicateIdentityRowsAreRequestedOnlyOnceIgnoringHexCase() {
         val lower = row("abcdef", "", ChatConversationKindFfi.DIRECT)
         val upper = row("ABCDEF", "", ChatConversationKindFfi.DIRECT)
-
         assertEquals(listOf("abcdef"), accountSwitchFirstFrameMemberGroupIds(listOf(lower, upper)))
     }
 
@@ -34,7 +28,6 @@ class AccountSwitchIdentityPreloadTest {
         val lower = row("abcdef", "", ChatConversationKindFfi.DIRECT)
         val upper = row("ABCDEF", "", ChatConversationKindFfi.DIRECT)
         val members = listOf(AppGroupMemberIdsFfi("abcdef", listOf(SELF, PEER), emptyList()))
-
         val counts =
             accountSwitchIdentityStateCounts(
                 rows = listOf(lower, upper),
@@ -43,7 +36,6 @@ class AccountSwitchIdentityPreloadTest {
                 activeAccountIdHex = SELF,
                 topBarProfileIds = emptyList(),
             )
-
         assertEquals(1, counts.memberDerivedPresentationReady)
         assertEquals(0, counts.memberDerivedPresentationMissing)
     }
@@ -51,7 +43,6 @@ class AccountSwitchIdentityPreloadTest {
     @Test
     fun groupNameThatSanitizesToEmptyStillPreloadsItsMemberDerivedFallback() {
         val spoofOnlyName = row("sanitized-empty", "\u202E\u200B", ChatConversationKindFfi.GROUP)
-
         assertEquals(listOf("sanitized-empty"), accountSwitchFirstFrameMemberGroupIds(listOf(spoofOnlyName)))
     }
 
@@ -70,7 +61,6 @@ class AccountSwitchIdentityPreloadTest {
                 AccountSwitchProfileSeed(PEER, null, "Secret Alice", SECRET_PEER_AVATAR),
                 AccountSwitchProfileSeed(TOP_BAR_READY, null, "Secret work", null),
             )
-
         val counts =
             accountSwitchIdentityStateCounts(
                 rows = listOf(named, direct, unnamed),
@@ -79,7 +69,6 @@ class AccountSwitchIdentityPreloadTest {
                 activeAccountIdHex = SELF,
                 topBarProfileIds = listOf(TOP_BAR_READY, TOP_BAR_MISSING),
             )
-
         assertEquals(
             AccountSwitchIdentityStateCounts(
                 namedGroupTitleReady = 1,
@@ -105,38 +94,13 @@ class AccountSwitchIdentityPreloadTest {
         groupIdHex: String,
         groupName: String,
         kind: ChatConversationKindFfi = ChatConversationKindFfi.GROUP,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupIdHex,
-        archived = false,
-        pendingConfirmation = false,
         title = groupName,
         groupName = groupName,
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
         conversationCreatedAt = 1uL,
         activitySortAt = 1uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = kind,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private companion object {

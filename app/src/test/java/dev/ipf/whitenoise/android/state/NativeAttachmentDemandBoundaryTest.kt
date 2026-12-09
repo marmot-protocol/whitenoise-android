@@ -192,11 +192,7 @@ class NativeAttachmentDemandBoundaryTest {
                 }.exceptionOrNull()
             assertTrue(failure is IOException)
             val expected =
-                listOf(
-                    "attachmentTransferSnapshot",
-                    "requestExplicitAttachment",
-                    "attachmentTransferSnapshot",
-                )
+                listOf("attachmentTransferSnapshot", "requestExplicitAttachment", "attachmentTransferSnapshot")
             assertEquals(expected, calls)
         }
 

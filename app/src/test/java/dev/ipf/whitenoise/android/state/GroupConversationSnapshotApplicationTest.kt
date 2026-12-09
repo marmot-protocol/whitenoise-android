@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
 import kotlinx.coroutines.CompletableDeferred
@@ -12,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,15 +35,13 @@ class GroupConversationSnapshotApplicationTest {
                     calls++
                     expected
                 }
-            try {
+            controller.clearedAfter {
                 assertTrue(controller.refreshManagementState())
                 assertEquals(1, calls)
                 assertEquals("Updated", controller.group.name)
                 assertEquals(emptyList<String>(), controller.group.admins)
                 assertEquals(expected.managementState, controller.managementState)
                 assertTrue(controller.membersVerified)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -62,18 +62,16 @@ class GroupConversationSnapshotApplicationTest {
                 }
             val nativeCalls = mutableListOf<Pair<Any?, Any?>>()
             controller.installCancelLeaveStub { account, group -> nativeCalls += account to group }
-            try {
+            controller.clearedAfter {
                 val transcripts = controller.appState.receivedVoiceTranscripts
                 val groupId = blocked.details.group.groupIdHex
                 val originalEpoch = transcripts.groupEpoch(ACCOUNT, groupId)
                 assertTrue(controller.refreshManagementState())
                 assertTrue(controller.canCancelBlockedLeave)
                 assertFalse(controller.canSendMessages)
-
                 assertFalse(controller.cancelBlockedLeave())
                 assertTrue(controller.canCancelBlockedLeave)
                 assertFalse(controller.canSendMessages)
-
                 assertTrue(controller.cancelBlockedLeave())
                 assertEquals(listOf(ACCOUNT to ConversationTimelineTestIds.GROUP_ID), nativeCalls)
                 assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
@@ -81,8 +79,6 @@ class GroupConversationSnapshotApplicationTest {
                 assertTrue(controller.canSendMessages)
                 assertFalse(controller.showsBlockedLeave)
                 assertEquals(originalEpoch, transcripts.groupEpoch(ACCOUNT, groupId))
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -93,7 +89,7 @@ class GroupConversationSnapshotApplicationTest {
         val pending = joined.withBlockedLeave().details.group
         val settled = pending.copy(leaveRequestPending = false, leaveBlocked = false)
         val controller = controller(initialGroup = joined.details.group) { joined }
-        try {
+        controller.clearedAfter {
             val transcripts = controller.appState.receivedVoiceTranscripts
             val originalEpoch = transcripts.groupEpoch(ACCOUNT, pending.groupIdHex)
             controller.applyGroupStateForTest(pending)
@@ -101,8 +97,6 @@ class GroupConversationSnapshotApplicationTest {
             controller.applyGroupStateForTest(settled)
             controller.applyGroupStateForTest(settled)
             assertEquals(originalEpoch + 1, transcripts.groupEpoch(ACCOUNT, pending.groupIdHex))
-        } finally {
-            controller.onCleared()
         }
     }
 
@@ -118,13 +112,11 @@ class GroupConversationSnapshotApplicationTest {
                 current = joined
                 error("Native response lost after cancellation")
             }
-            try {
+            controller.clearedAfter {
                 assertTrue(controller.refreshManagementState())
                 assertTrue(controller.cancelBlockedLeave())
                 assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
                 assertTrue(controller.canSendMessages)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -134,7 +126,7 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             val joined = snapshot("Stayed", admin = true)
             val controller = controller(initialGroup = joined.withBlockedLeave().details.group) { joined }
-            try {
+            controller.clearedAfter {
                 val transcripts = controller.appState.receivedVoiceTranscripts
                 val groupId = joined.details.group.groupIdHex
                 val originalEpoch = transcripts.groupEpoch(ACCOUNT, groupId)
@@ -144,8 +136,6 @@ class GroupConversationSnapshotApplicationTest {
                 controller.refreshMembersAfterGroupState()
                 assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
                 assertTrue(controller.canSendMessages)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -160,7 +150,7 @@ class GroupConversationSnapshotApplicationTest {
                     if (reads++ == 0) error("Roster temporarily unavailable")
                     joined
                 }
-            try {
+            controller.clearedAfter {
                 controller.applyGroupStateForTest(joined.details.group)
                 assertFalse(controller.refreshManagementState())
                 assertTrue(controller.showsBlockedLeave)
@@ -168,8 +158,6 @@ class GroupConversationSnapshotApplicationTest {
                 assertTrue(controller.canCancelBlockedLeave)
                 assertTrue(controller.cancelBlockedLeave())
                 assertTrue(controller.canSendMessages)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -178,24 +166,15 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             val expected = snapshot("Multi-device", admin = true)
             val self = expected.details.members.single()
-            val peer =
-                self.copy(
-                    memberIdHex = "cc".repeat(32),
-                    account = null,
-                    local = false,
-                    isAdmin = false,
-                    isSelf = false,
-                )
+            val peer = peerOf(self)
             expected.details.members = listOf(self, self, peer, peer, peer)
             expected.details.mlsState.memberCount = 5u
             val controller = controller { expected }
-            try {
+            controller.clearedAfter {
                 controller.refreshManagementState()
                 assertEquals(GroupRosterLoadState.READY, controller.memberRosterState)
                 assertEquals(2, controller.members.size)
                 assertEquals(expected.managementState, controller.managementState)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -206,15 +185,13 @@ class GroupConversationSnapshotApplicationTest {
             var calls = 0
             val expected = snapshot("Newer", admin = false)
             val controller = controller { if (calls++ == 0) old.await() else expected }
-            try {
+            controller.clearedAfter {
                 val first = async(start = CoroutineStart.UNDISPATCHED) { controller.refreshManagementState() }
                 controller.refreshManagementState()
                 old.complete(snapshot("Old", admin = true))
                 first.await()
                 assertEquals("Newer", controller.group.name)
                 assertEquals(expected.managementState, controller.managementState)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -236,16 +213,14 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             val reply = CompletableDeferred<GroupConversationSnapshotFfi>()
             val controller = controller { reply.await() }
-            try {
+            controller.clearedAfter {
                 val first = async(start = CoroutineStart.UNDISPATCHED) { controller.refreshManagementState() }
                 assertTrue(controller.updateGroupProfile("Just committed", "Updated description"))
                 reply.complete(snapshot("Old name", admin = false))
-                org.junit.Assert.assertFalse(first.await())
+                assertFalse(first.await())
                 assertEquals("Just committed", controller.group.name)
                 assertEquals("Updated description", controller.group.description)
                 assertNull(controller.managementState)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -255,13 +230,11 @@ class GroupConversationSnapshotApplicationTest {
             val invalid = snapshot("Invalid", admin = false)
             invalid.details.members = emptyList()
             val controller = controller { invalid }
-            try {
+            controller.clearedAfter {
                 controller.refreshManagementState()
                 assertEquals("Timeline group", controller.group.name)
                 assertNull(controller.managementState)
                 assertEquals(GroupRosterLoadState.INCONSISTENT, controller.memberRosterState)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -276,12 +249,10 @@ class GroupConversationSnapshotApplicationTest {
                     foreign.managementState.myAccountIdHex = "ff".repeat(32)
                 }
                 val controller = controller { foreign }
-                try {
+                controller.clearedAfter {
                     controller.refreshManagementState()
                     assertEquals("Timeline group", controller.group.name)
                     assertNull(controller.managementState)
-                } finally {
-                    controller.onCleared()
                 }
             }
         }
@@ -291,13 +262,11 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             val left = conversationTimelineTestGroup().copy(selfMembership = SelfMembershipFfi.LEFT)
             val controller = controller(initialGroup = left) { snapshot("Old member frontier", admin = true) }
-            try {
+            controller.clearedAfter {
                 controller.refreshManagementState()
                 assertEquals(SelfMembershipFfi.LEFT, controller.group.selfMembership)
                 assertTrue(controller.members.isEmpty())
                 assertNull(controller.managementState)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -306,34 +275,25 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             var calls = 0
             val initial = snapshot("Before", admin = true)
-            val peer =
-                initial.details.members.single().copy(
-                    memberIdHex = "cc".repeat(32),
-                    account = null,
-                    local = false,
-                    isAdmin = false,
-                    isSelf = false,
-                )
+            val peer = peerOf(initial.details.members.single())
             initial.details.members = initial.details.members + peer
             initial.details.mlsState.memberCount = 2u
             val revoked = snapshot("Revoked", admin = false)
             revoked.details.members = revoked.details.members + peer
             revoked.details.mlsState.memberCount = 2u
             val controller = controller { if (calls++ == 0) initial else revoked }
-            try {
+            controller.clearedAfter {
                 controller.refreshManagementState()
-                org.junit.Assert.assertTrue(controller.isSelfAdmin)
-                org.junit.Assert.assertFalse(
+                assertTrue(controller.isSelfAdmin)
+                assertFalse(
                     controller.removeMember(
                         controller.members.single { it.memberIdHex == peer.memberIdHex },
                         refreshAuthorityBeforeCommit = true,
                     ),
                 )
                 assertEquals(2, calls)
-                org.junit.Assert.assertFalse(controller.isSelfAdmin)
-                org.junit.Assert.assertNotNull(controller.lastMutationError)
-            } finally {
-                controller.onCleared()
+                assertFalse(controller.isSelfAdmin)
+                assertNotNull(controller.lastMutationError)
             }
         }
 
@@ -342,33 +302,24 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             var calls = 0
             val initial = snapshot("Before", admin = true)
-            val peer =
-                initial.details.members.single().copy(
-                    memberIdHex = "cc".repeat(32),
-                    account = null,
-                    local = false,
-                    isAdmin = false,
-                    isSelf = false,
-                )
+            val peer = peerOf(initial.details.members.single())
             initial.details.members = initial.details.members + peer
             initial.details.mlsState.memberCount = 2u
             val controller =
                 controller {
                     if (calls++ == 0) initial else throw IllegalStateException("network unavailable")
                 }
-            try {
+            controller.clearedAfter {
                 controller.refreshManagementState()
-                org.junit.Assert.assertFalse(
+                assertFalse(
                     controller.removeMember(
                         controller.members.single { it.memberIdHex == peer.memberIdHex },
                         refreshAuthorityBeforeCommit = true,
                     ),
                 )
                 assertEquals(2, calls)
-                org.junit.Assert.assertNotNull(controller.lastMutationError)
+                assertNotNull(controller.lastMutationError)
                 assertTrue(controller.members.any { it.memberIdHex == peer.memberIdHex })
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -378,14 +329,7 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             var calls = 0
             val initial = snapshot("Before", admin = true)
-            val peer =
-                initial.details.members.single().copy(
-                    memberIdHex = "cc".repeat(32),
-                    account = null,
-                    local = false,
-                    isAdmin = false,
-                    isSelf = false,
-                )
+            val peer = peerOf(initial.details.members.single())
             initial.details.members = initial.details.members + peer
             initial.details.mlsState.memberCount = 2u
             val newer = snapshot("Newer", admin = true)
@@ -403,9 +347,9 @@ class GroupConversationSnapshotApplicationTest {
                         else -> initial
                     }
                 }
-            try {
+            controller.clearedAfter {
                 assertTrue(controller.refreshManagementState())
-                org.junit.Assert.assertFalse(
+                assertFalse(
                     controller.removeMember(
                         controller.members.single { it.memberIdHex == peer.memberIdHex },
                         refreshAuthorityBeforeCommit = true,
@@ -415,8 +359,6 @@ class GroupConversationSnapshotApplicationTest {
                 assertEquals("Newer", controller.group.name)
                 assertTrue(controller.members.any { it.memberIdHex == peer.memberIdHex })
                 assertTrue(checkNotNull(controller.lastMutationError).report.contains("error=STALE_STATE"))
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -425,14 +367,7 @@ class GroupConversationSnapshotApplicationTest {
         runTest {
             var calls = 0
             val initial = snapshot("Before", admin = true)
-            val peer =
-                initial.details.members.single().copy(
-                    memberIdHex = "cc".repeat(32),
-                    account = null,
-                    local = false,
-                    isAdmin = false,
-                    isSelf = false,
-                )
+            val peer = peerOf(initial.details.members.single())
             initial.details.members = initial.details.members + peer
             initial.details.mlsState.memberCount = 2u
             lateinit var controller: ConversationController
@@ -446,10 +381,10 @@ class GroupConversationSnapshotApplicationTest {
                     }
                     initial
                 }
-            try {
+            controller.clearedAfter {
                 controller.refreshManagementState()
                 val previousToast = controller.appState.toast
-                org.junit.Assert.assertFalse(
+                assertFalse(
                     controller.removeMember(
                         controller.members.single { it.memberIdHex == peer.memberIdHex },
                         refreshAuthorityBeforeCommit = true,
@@ -458,8 +393,6 @@ class GroupConversationSnapshotApplicationTest {
                 assertEquals(2, calls)
                 assertEquals(previousToast, controller.appState.toast)
                 assertNull(controller.lastMutationError)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -527,6 +460,23 @@ class GroupConversationSnapshotApplicationTest {
             groupProfileUpdater = { _, _, _, _ -> },
         )
     }
+
+    private fun peerOf(self: GroupMemberDetailsFfi) =
+        self.copy(
+            memberIdHex = "cc".repeat(32),
+            account = null,
+            local = false,
+            isAdmin = false,
+            isSelf = false,
+        )
+
+    /** Runs [block], then clears this controller however the block exits. */
+    private inline fun <T> ConversationController.clearedAfter(block: () -> T): T =
+        try {
+            block()
+        } finally {
+            onCleared()
+        }
 
     private fun snapshot(
         name: String,

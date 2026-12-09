@@ -327,10 +327,7 @@ class ConversationTailSpacingTest {
         }
     }
 
-    /**
-     * Adds message rows then the permanent top spacer, in reversed emission
-     * order, so the newest row is laid out against the composer.
-     */
+    /** Adds message rows then the top spacer in reversed order, so the newest row sits against the composer. */
     private fun LazyListScope.tailSpacingItems(timelineSize: Int) {
         items((0 until timelineSize).toList().asReversed()) { index ->
             Spacer(

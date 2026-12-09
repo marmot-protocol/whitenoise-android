@@ -16,18 +16,18 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsPlaybackForegroundService
 import dev.ipf.whitenoise.android.audio.tts.TtsPlaybackSessionHost
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsState
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.runningLocalAccount
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,7 +53,6 @@ class TextAttachmentReaderSessionTest {
     private var visible by mutableStateOf(true)
     private var service: ServiceController<TtsPlaybackForegroundService>? = null
 
-    /** Stops fixture speech and restores the process-wide foreground host resolver. */
     @After
     fun releaseSession() {
         appState.stopSpeaking()
@@ -105,17 +104,15 @@ class TextAttachmentReaderSessionTest {
         val selected = ComposerDocumentSelection(uri, artifact)
         var uris by mutableStateOf(listOf(uri))
         var selectedSession by mutableStateOf<ComposerDocumentSelection?>(selected)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                selectedSession?.let { selection ->
-                    ComposerDocumentReader(
-                        selection,
-                        appState,
-                        "account",
-                        sourceIsCurrent = { selection.isCurrent(uris, mapOf(uri to artifact), false) },
-                        onDismiss = { selectedSession = null },
-                    )
-                }
+        composeRule.setThemed {
+            selectedSession?.let { selection ->
+                ComposerDocumentReader(
+                    selection,
+                    appState,
+                    "account",
+                    sourceIsCurrent = { selection.isCurrent(uris, mapOf(uri to artifact), false) },
+                    onDismiss = { selectedSession = null },
+                )
             }
         }
         composeRule.waitUntil(5_000) {
@@ -143,19 +140,17 @@ class TextAttachmentReaderSessionTest {
             dev.ipf.whitenoise.android.state
                 .StagedAttachmentSendClaim()
         var attached by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (attached) {
-                    ComposerDocumentReader(
-                        selection,
-                        appState,
-                        "account",
-                        sourceIsCurrent = {
-                            selection.isCurrent(listOf(uri), mapOf(uri to artifact), sendClaim.isHeld)
-                        },
-                        onDismiss = { attached = false },
-                    )
-                }
+        composeRule.setThemed {
+            if (attached) {
+                ComposerDocumentReader(
+                    selection,
+                    appState,
+                    "account",
+                    sourceIsCurrent = {
+                        selection.isCurrent(listOf(uri), mapOf(uri to artifact), sendClaim.isHeld)
+                    },
+                    onDismiss = { attached = false },
+                )
             }
         }
         composeRule.waitUntil(5_000) {
@@ -176,19 +171,17 @@ class TextAttachmentReaderSessionTest {
         appState.ttsController.attachEngine(engine)
         installForegroundHost()
         val actions = TextAttachmentNativeActions({ true }) {}
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible) {
-                    TextAttachmentReaderDialog(
-                        actions,
-                        candidate,
-                        appState,
-                        TextAttachmentSpeechContext("alice", "Alice", "message", 0),
-                        loadBytes = { source.toByteArray() },
-                        onOpenExternal = {},
-                        onDismiss = { visible = false },
-                    )
-                }
+        composeRule.setThemed {
+            if (visible) {
+                TextAttachmentReaderDialog(
+                    actions,
+                    candidate,
+                    appState,
+                    TextAttachmentSpeechContext("alice", "Alice", "message", 0),
+                    loadBytes = { source.toByteArray() },
+                    onOpenExternal = {},
+                    onDismiss = { visible = false },
+                )
             }
         }
         waitForBody()
@@ -209,17 +202,14 @@ class TextAttachmentReaderSessionTest {
             object : TtsPlaybackSessionHost {
                 override val controller get() = appState.ttsController
 
-                /** Advances the fixture's currently owned queue. */
                 override fun nextSentence() {
                     controller.skipNextSentence()
                 }
 
-                /** Rewinds the fixture's currently owned queue. */
                 override fun previousSentence() {
                     controller.skipPreviousSentence()
                 }
 
-                /** Clears AppState ownership together with the stopped queue. */
                 override fun stopSession() {
                     appState.stopSpeaking()
                 }
@@ -240,32 +230,9 @@ class TextAttachmentReaderSessionTest {
     private fun createAppState() =
         WhiteNoiseAppState(
             context = context,
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        /** Returns no persisted drafts to the reader fixture. */
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        /** Never retains reader text or protocol data in a second store. */
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+            draftStore = DraftStore(NoDrafts),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "account",
-                        accountIdHex = "id",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(runningLocalAccount("account", "id")),
             activeAccountRef = "account",
             preferences = context.getSharedPreferences("TextAttachmentReaderSessionTest", Context.MODE_PRIVATE),
         )

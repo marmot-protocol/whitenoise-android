@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,43 +23,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Header band frames on chat open and Back: it fades through with the page instead of cutting. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ConversationRouteHeaderMotionScreenshotTest {
-    @get:Rule
-    val rule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ConversationRouteHeaderMotionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun openAndBackAmoled() = capture(darkTheme = true, amoled = true, name = "amoled", back = true)
 
-    @Test
-    fun openAndBackAmoled() {
-        capture(darkTheme = true, amoled = true, name = "amoled", back = true)
-    }
+    @Test fun openLight() = capture(darkTheme = false, amoled = false, name = "light")
 
-    @Test
-    fun openLight() {
-        capture(darkTheme = false, amoled = false, name = "light")
-    }
-
-    @Test
-    fun openRtlLargeFont() {
+    @Test fun openRtlLargeFont() {
         capture(darkTheme = true, amoled = true, name = "rtl_font150", rtl = true, fontScale = 1.5f)
     }
 
@@ -74,50 +54,49 @@ class ConversationRouteHeaderMotionScreenshotTest {
         fontScale: Float = 1f,
     ) {
         var route by mutableStateOf<String?>(null)
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density.density, fontScale),
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(Modifier.fillMaxSize().testTag(ROOT_TAG), color = MaterialTheme.colorScheme.background) {
-                        ConversationRouteAnimatedContent(
-                            transition = rememberConversationRouteTransition(route, suppressMotion = false),
-                            routeForwardDirection = 1,
-                            suppressMotion = false,
-                            contentKey = { it ?: "chat-list" },
-                            activatingBounds = { if (it != null) Rect(16f, 150f, 344f, 226f) else null },
-                        ) { if (it == null) ListPage() else ChatPage() }
-                    }
+                Surface(Modifier.fillMaxSize().testTag(ROOT_TAG), color = MaterialTheme.colorScheme.background) {
+                    ConversationRouteAnimatedContent(
+                        transition = rememberConversationRouteTransition(route, suppressMotion = false),
+                        routeForwardDirection = 1,
+                        suppressMotion = false,
+                        contentKey = { it ?: "chat-list" },
+                        activatingBounds = { if (it != null) Rect(16f, 150f, 344f, 226f) else null },
+                    ) { if (it == null) ListPage() else ChatPage() }
                 }
             }
         }
-        rule.mainClock.advanceTimeBy(400)
-        rule.runOnUiThread { route = "Design team" }
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.runOnUiThread { route = "Design team" }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle { }
         if (!rtl) {
-            rule.mainClock.advanceTimeBy(48)
+            composeRule.mainClock.advanceTimeBy(48)
             shoot("conversation_route_header_open_early_$name.png")
-            rule.mainClock.advanceTimeBy(64)
+            composeRule.mainClock.advanceTimeBy(64)
         } else {
-            rule.mainClock.advanceTimeBy(112)
+            composeRule.mainClock.advanceTimeBy(112)
         }
         shoot("conversation_route_header_open_mid_$name.png")
         if (back) {
-            rule.mainClock.advanceTimeBy(400)
-            rule.runOnUiThread { route = null }
-            rule.mainClock.advanceTimeByFrame()
-            rule.runOnIdle { }
-            rule.mainClock.advanceTimeBy(150)
+            composeRule.mainClock.advanceTimeBy(400)
+            composeRule.runOnUiThread { route = null }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.runOnIdle { }
+            composeRule.mainClock.advanceTimeBy(150)
             shoot("conversation_route_header_back_mid_$name.png")
         }
     }
 
     private fun shoot(file: String) {
-        rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$file")
+        composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$file")
     }
 
     @Composable

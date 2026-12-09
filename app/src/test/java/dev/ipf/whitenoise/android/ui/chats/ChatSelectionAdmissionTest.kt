@@ -9,31 +9,27 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Real bottom-bar callbacks must consult the live selected-account scope after admission or leaving. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatSelectionAdmissionTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Close then captured select all in same frame cannot restore selection. */
     @Test fun closeThenCapturedSelectAllInSameFrameCannotRestoreSelection() {
         var current = true
         var selections = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column {
-                    ChatListSelectionBar { current = false }
-                    chatSelectionFixture(isCurrent = { current }, onSelectAll = { selections++ })
-                }
+        composeRule.setUiOtherContent {
+            Column {
+                ChatListSelectionBar { current = false }
+                chatSelectionFixture(isCurrent = { current }, onSelectAll = { selections++ })
             }
         }
         val select =
@@ -41,9 +37,7 @@ class ChatSelectionAdmissionTest {
                 .onNodeWithContentDescription(context.getString(R.string.chat_list_select_all))
                 .captureClickCallbackForReplay()
         val close =
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.close))
-                .captureClickCallbackForReplay()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.close)).captureClickCallbackForReplay()
         composeRule.runOnIdle {
             close()
             select()
@@ -51,7 +45,6 @@ class ChatSelectionAdmissionTest {
         assertEquals(0, selections)
     }
 
-    /** Captured direct archive action cannot run for replacement selection. */
     @Test fun capturedDirectArchiveActionCannotRunForReplacementSelection() {
         var current = true
         var archives = 0
@@ -73,42 +66,33 @@ class ChatSelectionAdmissionTest {
     @Test fun disposedDirectBarRejectsCapturedArchiveAndDeleteAfterReopen() {
         val visible = mutableStateOf(true)
         var actions = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible.value) chatSelectionFixture(onArchive = { actions++ }, onDelete = { actions++ })
-            }
+        composeRule.setUiOtherContent {
+            if (visible.value) chatSelectionFixture(onArchive = { actions++ }, onDelete = { actions++ })
         }
         val archive =
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.archive))
                 .captureClickCallbackForReplay()
         val delete =
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.delete))
-                .captureClickCallbackForReplay()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.delete)).captureClickCallbackForReplay()
         composeRule.runOnIdle { visible.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             archive()
             delete()
         }
         assertEquals(0, actions)
         composeRule.runOnIdle { visible.value = true }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             archive()
             delete()
         }
         assertEquals(0, actions)
         val currentDelete =
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.delete))
-                .captureClickCallbackForReplay()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.delete)).captureClickCallbackForReplay()
         composeRule.runOnIdle { currentDelete() }
         assertEquals(1, actions)
     }
 
-    /** Disposed bottom bar revokes its captured action. */
     @Test fun disposedBottomBarRevokesItsCapturedAction() {
         val visible = mutableStateOf(true)
         var selections = 0
@@ -120,7 +104,6 @@ class ChatSelectionAdmissionTest {
                 .onNodeWithContentDescription(context.getString(R.string.chat_list_select_all))
                 .captureClickCallbackForReplay()
         composeRule.runOnIdle { visible.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { select() }
         assertEquals(0, selections)
     }

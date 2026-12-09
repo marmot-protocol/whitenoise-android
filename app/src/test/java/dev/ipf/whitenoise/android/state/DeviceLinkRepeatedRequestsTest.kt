@@ -37,7 +37,6 @@ class DeviceLinkRepeatedRequestsTest {
                 ended(DeviceLinkEndReasonFfi.LINK_FAILED),
                 ended(DeviceLinkEndReasonFfi.ANSWERED_ELSEWHERE),
             )
-
         unanswered.forEach { assertTrue(it.toString(), it.isUnanswered()) }
         answered.forEach { assertFalse(it.toString(), it.isUnanswered()) }
     }
@@ -52,7 +51,6 @@ class DeviceLinkRepeatedRequestsTest {
                 mapOf("a" to snapshot(prompt("p1"), prompt("p2")), "b" to snapshot(prompt("q"))),
                 NOW,
             )
-
         assertTrue(repeatedLinkRequestAccounts(one).isEmpty())
         assertEquals(setOf("a"), repeatedLinkRequestAccounts(two))
     }
@@ -63,7 +61,6 @@ class DeviceLinkRepeatedRequestsTest {
         val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"))), NOW)
         val declined = unansweredLinkRequests(seen, mapOf("a" to snapshot()), NOW + 1_000L)
         val next = unansweredLinkRequests(declined, mapOf("a" to snapshot(prompt("p2"))), NOW + 2_000L)
-
         assertEquals(setOf("a"), repeatedLinkRequestAccounts(next))
     }
 
@@ -74,7 +71,6 @@ class DeviceLinkRepeatedRequestsTest {
         val linking =
             unansweredLinkRequests(seen, mapOf("a" to snapshot(prompt("p1", DeviceLinkPromptStateFfi.Linking))), NOW)
         val next = unansweredLinkRequests(linking, mapOf("a" to snapshot(prompt("p2"))), NOW)
-
         assertTrue(repeatedLinkRequestAccounts(next).isEmpty())
     }
 
@@ -84,7 +80,6 @@ class DeviceLinkRepeatedRequestsTest {
         val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"))), NOW)
         val later = NOW + REPEATED_LINK_REQUEST_WINDOW_MS
         val next = unansweredLinkRequests(seen, mapOf("a" to snapshot(prompt("p2"))), later)
-
         assertTrue(repeatedLinkRequestAccounts(next).isEmpty())
         assertEquals(setOf("p2"), next["a"]?.keys)
     }
@@ -93,7 +88,6 @@ class DeviceLinkRepeatedRequestsTest {
     @Test
     fun anUnwatchedProfileIsForgotten() {
         val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"), prompt("p2"))), NOW)
-
         assertTrue(unansweredLinkRequests(seen, emptyMap(), NOW).isEmpty())
     }
 
@@ -110,16 +104,13 @@ class DeviceLinkRepeatedRequestsTest {
                 DeviceLinkRequestWatcher(readSnapshot = { snapshot(*prompts.toTypedArray()) }, nowMs = { now })
             watcher.reread("a")
             assertFalse(watcher.queue.notice!!.repeated)
-
             prompts = emptyList()
             watcher.reread("a")
             assertNull(watcher.queue.notice)
-
             now += 10 * 60 * 1000L
             prompts = listOf(prompt("p2", DeviceLinkPromptStateFfi.Comparing(emptyList())))
             watcher.reread("a")
             assertTrue(watcher.queue.notice!!.repeated)
-
             prompts = listOf(prompt("p2", DeviceLinkPromptStateFfi.Linking))
             watcher.reread("a")
             assertFalse(
@@ -139,10 +130,8 @@ class DeviceLinkRepeatedRequestsTest {
             watcher.reread("a")
             watcher.open(watcher.queue.notice!!)
             assertFalse(watcher.queue.presented!!.repeated)
-
             prompts = prompts + prompt("p2")
             watcher.reread("a")
-
             assertEquals("p1", watcher.queue.presented?.promptId)
             assertTrue(watcher.queue.presented!!.repeated)
             assertEquals("p2", watcher.queue.notice?.promptId)

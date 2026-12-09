@@ -6,12 +6,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,32 +26,28 @@ class SettingsSignOutProgressTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** A slow sign-out prevents leaving Settings or starting profile selection; normal navigation resumes afterward. */
-    @Test
-    fun signOutBlocksProfileAndBackUntilCompletion() {
+    @Test fun signOutBlocksProfileAndBackUntilCompletion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
+            UiOtherFixtures.appState(
+                context,
+                "alice",
                 accounts = listOf(account("alice", "a"), account("bob", "b")),
-                activeAccountRef = "alice",
+                draftStore = DraftStore.forContext(context),
             )
         var backs = 0
         val details = mutableListOf<SettingsDetail?>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsScreen(
-                    appState = appState,
-                    onBackToChats = { backs++ },
-                    onOpenDiagnostics = {},
-                    onOpenSupportChat = {},
-                    stack = settingsChain(null),
-                    onStackChange = { details += it.last().detail },
-                    homeViewport = SettingsHomeViewport.Top,
-                    onHomeViewportChange = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            SettingsScreen(
+                appState = appState,
+                onBackToChats = { backs++ },
+                onOpenDiagnostics = {},
+                onOpenSupportChat = {},
+                stack = settingsChain(null),
+                onStackChange = { details += it.last().detail },
+                homeViewport = SettingsHomeViewport.Top,
+                onHomeViewportChange = {},
+            )
         }
         composeRule.runOnIdle { appState.signOutInProgress = true }
         composeRule.onNodeWithTag("settings.sign_out_progress").assertExists()
@@ -76,13 +71,5 @@ class SettingsSignOutProgressTest {
     private fun account(
         label: String,
         hexDigit: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = hexDigit.repeat(64),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = UiOtherFixtures.account(label, hexDigit.repeat(64))
 }

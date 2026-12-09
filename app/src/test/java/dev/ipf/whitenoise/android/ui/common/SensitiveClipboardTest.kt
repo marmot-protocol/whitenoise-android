@@ -45,13 +45,11 @@ class SensitiveClipboardTest {
     }
 
     /** The clip is marked sensitive and stays until the deadline, then the app removes it. */
-    @Test
-    fun copiedSecretIsMarkedSensitiveAndClearedAtTheDeadline() {
+    @Test fun copiedSecretIsMarkedSensitiveAndClearedAtTheDeadline() {
         copySensitiveToClipboard(context, "Private key", SECRET)
         val clip = requireNotNull(clipboard.primaryClip)
         assertEquals(SECRET, clip.getItemAt(0).text.toString())
         assertTrue(clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
-
         val pending = pendingClear()
         assertEquals(SENSITIVE_CLIP_LIFETIME_MS, pending.initialDelayMillis)
         assertEquals(
@@ -66,8 +64,7 @@ class SensitiveClipboardTest {
     }
 
     /** A replacement with the same label and sensitive flag survives without a content read. */
-    @Test
-    fun laterClipSurvivesTheDeadline() {
+    @Test fun laterClipSurvivesTheDeadline() {
         copySensitiveToClipboard(context, "Private key", SECRET)
         val replacement = ClipData.newPlainText("Private key", OTHER)
         replacement.description.extras =
@@ -85,8 +82,7 @@ class SensitiveClipboardTest {
     }
 
     /** A second secret copy restarts the deadline instead of being cleared by the first one. */
-    @Test
-    fun secondCopyRestartsTheDeadline() {
+    @Test fun secondCopyRestartsTheDeadline() {
         copySensitiveToClipboard(context, "Private key", SECRET)
         val first = pendingClear().id
         copySensitiveToClipboard(context, "Encrypted backup", SECOND_SECRET)
@@ -112,8 +108,7 @@ class SensitiveClipboardTest {
     }
 
     /** When Android hides the clip from a background app, the app cannot tell whose it is and clears it. */
-    @Test
-    fun unreadableClipboardIsClearedAnyway() {
+    @Test fun unreadableClipboardIsClearedAnyway() {
         copySensitiveToClipboard(context, "Private key", SECRET)
         HidingClipboardShadow.hidden = true
         reachDeadline()
@@ -122,12 +117,10 @@ class SensitiveClipboardTest {
     }
 
     /** A URI clip pasted as bunker text is cleared, and replacing it with another clip keeps the new text. */
-    @Test
-    fun spentBunkerLinkClearsOnlyTheMatchingCoercedClip() {
+    @Test fun spentBunkerLinkClearsOnlyTheMatchingCoercedClip() {
         clipboard.setPrimaryClip(ClipData.newPlainText("Note", OTHER))
         clearClipboardIfHolding(context, BUNKER)
         assertEquals(OTHER, clipboard.primaryClipPlainText(context))
-
         clipboard.setPrimaryClip(ClipData.newRawUri("Remote signer", Uri.parse(BUNKER)))
         assertEquals(BUNKER, clipboard.primaryClipPlainText(context))
         clearClipboardIfHolding(context, BUNKER)
@@ -135,8 +128,7 @@ class SensitiveClipboardTest {
     }
 
     /** A hidden clipboard gives no evidence that it still holds the spent bunker link. */
-    @Test
-    fun spentBunkerLinkKeepsAnUnreadableClipboard() {
+    @Test fun spentBunkerLinkKeepsAnUnreadableClipboard() {
         clipboard.setPrimaryClip(ClipData.newPlainText("Remote signer", BUNKER))
         HidingClipboardShadow.hidden = true
         clearClipboardIfHolding(context, BUNKER)

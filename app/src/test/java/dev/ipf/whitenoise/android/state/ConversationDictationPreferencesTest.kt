@@ -28,7 +28,6 @@ class ConversationDictationPreferencesTest {
     @Test
     fun defaultsToManualFinishAndPasteIntoDraft() {
         val state = ConversationDictationPreferences(context, preferences()).current()
-
         assertNull(state.finishAfterSilenceMillis)
         assertEquals(ConversationDictationDeliveryMode.PasteIntoDraft, state.silenceDeliveryMode)
         assertNull(state.recognitionServiceOverride)
@@ -41,7 +40,6 @@ class ConversationDictationPreferencesTest {
         val original = ConversationDictationPreferences(context, preferences())
         original.setPauseOtherAudio(false)
         assertFalse(ConversationDictationPreferences(context, preferences()).current().pauseOtherAudio)
-
         preferences().edit().putString("pauseOtherAudio", "invalid").commit()
         assertTrue(ConversationDictationPreferences(context, preferences()).current().pauseOtherAudio)
     }
@@ -57,7 +55,6 @@ class ConversationDictationPreferencesTest {
         assertEquals(false, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
         original.setTranscribeVoiceMessages(true)
         assertEquals(true, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
-
         preferences().edit().putString("transcribeVoiceMessages", "invalid").commit()
         assertEquals(false, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
     }
@@ -68,11 +65,9 @@ class ConversationDictationPreferencesTest {
         val original = ConversationDictationPreferences(context, preferences())
         original.setFinishAfterSilenceMillis(5_000L)
         original.setSilenceDeliveryMode(ConversationDictationDeliveryMode.SendOnFinish)
-
         val restored = ConversationDictationPreferences(context, preferences())
         assertEquals(5_000L, restored.current().finishAfterSilenceMillis)
         assertEquals(ConversationDictationDeliveryMode.SendOnFinish, restored.current().silenceDeliveryMode)
-
         restored.setFinishAfterSilenceMillis(2_000L)
         assertNull(restored.current().finishAfterSilenceMillis)
     }
@@ -92,16 +87,12 @@ class ConversationDictationPreferencesTest {
         )
         val selected = ComponentName("org.offline", "org.offline.Recognition")
         val original = ConversationDictationPreferences(context, preferences())
-
         original.setRecognitionServiceOverride(selected)
-
         assertEquals(
             selected,
             ConversationDictationPreferences(context, preferences()).current().recognitionServiceOverride,
         )
-
         original.setRecognitionServiceOverride(null)
-
         assertNull(ConversationDictationPreferences(context, preferences()).current().recognitionServiceOverride)
     }
 

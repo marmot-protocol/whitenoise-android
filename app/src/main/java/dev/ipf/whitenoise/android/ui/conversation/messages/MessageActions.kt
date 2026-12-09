@@ -118,6 +118,7 @@ internal fun MessageActionMenu(
     selectedReactionEmojis: Set<String> = emptySet(),
     previewDescription: String = "",
     previewReady: Boolean = true,
+    liftSource: FocusedMessageSource? = null,
     onInfoAt: ((Rect?) -> Unit)? = null,
     onForwardAt: ((Rect?) -> Unit)? = null,
     preview: (@Composable () -> Unit)? = null,
@@ -126,7 +127,6 @@ internal fun MessageActionMenu(
 
     val explainedForwardBlock = forwardBlockedReason?.takeUnless { it == ForwardBlockedReason.Unsupported }
     val showForwardAction = canForward || explainedForwardBlock != null
-    val canTranscribe = onTranscribe != null
     val actionKinds =
         remember(
             canReply,
@@ -137,7 +137,7 @@ internal fun MessageActionMenu(
             canSpeak,
             canSpeakCodeLiterally,
             canTranslate,
-            canTranscribe,
+            onTranscribe != null,
             showForwardAction,
             canKeepOnScreen,
             canShowLess,
@@ -155,7 +155,7 @@ internal fun MessageActionMenu(
                 canSpeak = canSpeak,
                 canSpeakCodeLiterally = canSpeakCodeLiterally,
                 canTranslate = canTranslate,
-                canTranscribe = canTranscribe,
+                canTranscribe = onTranscribe != null,
                 canForward = showForwardAction,
                 canKeepOnScreen = canKeepOnScreen,
                 canShowLess = canShowLess,
@@ -216,8 +216,7 @@ internal fun MessageActionMenu(
                 },
             )
         }
-    // The transcript can reflow as the menu dismisses the IME. Its lifted copy
-    // stays anchored to the bubble at the original press position.
+    // Keep the resting position anchored to the press through IME reflow.
     val pressedBounds = remember { anchorBoundsInWindow }
     val pressedY = remember { anchorWindowYPx }
     val pressedX = remember { anchorWindowXPx }
@@ -233,6 +232,7 @@ internal fun MessageActionMenu(
         selectedReactions = selectedReactionEmojis,
         previewDescription = previewDescription,
         previewReady = previewReady,
+        liftSource = liftSource,
         preview = preview,
         onReact = onReact,
         onReactionOrigin = onReactionOrigin,

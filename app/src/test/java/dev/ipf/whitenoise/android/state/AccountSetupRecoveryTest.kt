@@ -16,7 +16,6 @@ class AccountSetupRecoveryTest {
                 MarmotKitException.AccountSetupResetNotApplicable(),
                 MarmotKitException.AccountSetupRecoveryRequired(),
             ).map(::identityImportOutcome)
-
         assertEquals(
             listOf(
                 IdentityImportOutcome.SetupRetryRequired,
@@ -38,10 +37,7 @@ class AccountSetupRecoveryTest {
 
     @Test
     fun untypedEngineFailuresStayGeneric() {
-        assertEquals(
-            IdentityImportOutcome.Failed,
-            identityImportOutcome(MarmotKitException.Runtime("boom")),
-        )
+        assertEquals(IdentityImportOutcome.Failed, identityImportOutcome(MarmotKitException.Runtime("boom")))
         assertEquals(IdentityImportOutcome.Failed, identityImportOutcome(IllegalStateException("boom")))
     }
 
@@ -56,7 +52,6 @@ class AccountSetupRecoveryTest {
                 File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
                 File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
             ).first(File::exists).readText()
-
         assertTrue(
             "identityImport.activateImportedIdentity(summary, expectedRuntime, expectedEpoch, expectedSelection)" in
                 appState,
@@ -75,17 +70,12 @@ class AccountSetupRecoveryTest {
                 File("src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
                 File("app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
             ).first(File::exists).readText()
-
         assertTrue("AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime)" in import)
     }
 
     @Test
     fun standaloneResetApiIsNotWired() {
-        val offenders =
-            appSources()
-                .filter { it.readText().contains("resetIncompleteAccountSetup") }
-                .map { it.path }
-
+        val offenders = appSources().filter { it.readText().contains("resetIncompleteAccountSetup") }.map { it.path }
         assertTrue(
             "the one-call recovery covers this flow, so the reset API stays unwired: $offenders",
             offenders.isEmpty(),

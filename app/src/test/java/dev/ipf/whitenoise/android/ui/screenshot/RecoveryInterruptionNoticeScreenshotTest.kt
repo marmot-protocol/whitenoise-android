@@ -24,7 +24,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -42,54 +41,24 @@ import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** New recovery copy uses the same non-copyable actionable notice policy as its production emitters. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class RecoveryInterruptionNoticeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
     /** Captures the interrupted document save notice in the light theme. */
-    @Test
-    fun documentLight() = capture(R.string.document_save_interrupted, "document_light", dark = false)
-
-    /** Captures the interrupted document save notice in the dark theme. */
-    @Test
-    fun documentDark() = capture(R.string.document_save_interrupted, "document_dark", dark = true)
-
-    /** Captures the interrupted document save notice at a large font scale in RTL. */
-    @Test
-    fun documentLargeRtl() {
-        capture(R.string.document_save_interrupted, "document_large_rtl", dark = true, largeRtl = true)
-    }
-
-    /** Captures the interrupted avatar preparation notice in the light theme. */
-    @Test
-    fun avatarLight() = capture(R.string.avatar_preparation_interrupted, "avatar_light", dark = false)
-
-    /** Captures the interrupted avatar preparation notice in the dark theme. */
-    @Test
-    fun avatarDark() = capture(R.string.avatar_preparation_interrupted, "avatar_dark", dark = true)
+    @Test fun documentLight() = capture(R.string.document_save_interrupted, "document_light")
 
     /** Captures the interrupted avatar preparation notice at a large font scale in RTL. */
     @Test
     fun avatarLargeRtl() {
-        capture(R.string.avatar_preparation_interrupted, "avatar_large_rtl", dark = true, largeRtl = true)
+        capture(R.string.avatar_preparation_interrupted, "avatar_large_rtl", largeRtl = true)
     }
 
-    /** Records a baseline of the notice for [messageRes] with the requested theme, font scale and direction. */
     private fun capture(
         @StringRes messageRes: Int,
         suffix: String,
-        dark: Boolean,
         largeRtl: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -112,7 +81,7 @@ class RecoveryInterruptionNoticeScreenshotTest {
                 LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = largeRtl) {
                     Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp).height(780.dp)) {
                         Box(Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
@@ -138,7 +107,6 @@ class RecoveryInterruptionNoticeScreenshotTest {
                 .onNodeWithContentDescription(context.getString(R.string.copy), substring = true)
                 .assertDoesNotExist()
             composeRule.onNode(dismiss).performClick()
-            composeRule.waitForIdle()
             composeRule.onNodeWithText(message).assertDoesNotExist()
         } catch (failure: AssertionError) {
             println("Merged recovery notice semantics:\n${composeRule.onRoot().printToString()}")

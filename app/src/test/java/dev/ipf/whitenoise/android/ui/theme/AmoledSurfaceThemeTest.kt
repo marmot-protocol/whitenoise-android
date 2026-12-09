@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.WCAG_AA_NORMAL_TEXT_CONTRAST
 import dev.ipf.whitenoise.android.state.contrastRatio
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,12 +28,10 @@ class AmoledSurfaceThemeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun darkMatterThemeExposesAmoledSurfaceFlagOnlyWhenAmoledIsActive() {
+    @Test fun darkMatterThemeExposesAmoledSurfaceFlagOnlyWhenAmoledIsActive() {
         var lightWithAmoledPreference = true
         var standardDark = true
         var amoledDark = false
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, amoled = true) {
                 val isAmoled = isAmoledSurfaceTheme()
@@ -47,7 +46,6 @@ class AmoledSurfaceThemeTest {
                 SideEffect { amoledDark = isAmoled }
             }
         }
-
         composeRule.runOnIdle {
             assertFalse(lightWithAmoledPreference)
             assertFalse(standardDark)
@@ -55,11 +53,9 @@ class AmoledSurfaceThemeTest {
         }
     }
 
-    @Test
-    fun amoledSurfaceBorderStrokeFollowsExplicitAmoledFlag() {
+    @Test fun amoledSurfaceBorderStrokeFollowsExplicitAmoledFlag() {
         var standardDarkBorder: BorderStroke? = BorderStroke(2.dp, Color.Red)
         var amoledBorder: BorderStroke? = null
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = false) {
                 val border = amoledSurfaceBorderStroke()
@@ -70,7 +66,6 @@ class AmoledSurfaceThemeTest {
                 SideEffect { amoledBorder = border }
             }
         }
-
         composeRule.runOnIdle {
             assertNull(standardDarkBorder)
             assertNotNull(amoledBorder)
@@ -79,15 +74,13 @@ class AmoledSurfaceThemeTest {
     }
 
     /** AMOLED object boundaries are crisp white strokes on the black fill. */
-    @Test
-    fun amoledBorderTokensAreWhite() {
+    @Test fun amoledBorderTokensAreWhite() {
         assertEquals(Color.White, AmoledSurfaceBorder)
         assertEquals(Color.White, AmoledEmphasizedSurfaceBorder)
     }
 
     /** The seam between touching AMOLED rows keeps the outline's hue at the quieter seam alpha, scaled if dimmed. */
-    @Test
-    fun amoledRowSeamDimsTheOutlineToTheSeamAlpha() {
+    @Test fun amoledRowSeamDimsTheOutlineToTheSeamAlpha() {
         assertTrue(AMOLED_ROW_SEAM_ALPHA in 0f..1f)
         assertEquals(Color.White.copy(alpha = AMOLED_ROW_SEAM_ALPHA), amoledRowSeamColor(Color.White))
         val halfOutline = Color.White.copy(alpha = 0.5f)
@@ -96,29 +89,18 @@ class AmoledSurfaceThemeTest {
     }
 
     /** AMOLED is a fixed black-and-white palette: a saved account accent is stored but never applied. */
-    @Test
-    fun everyAmoledColorSchemeRoleIsMonochromeAndIgnoresCustomAccountAccent() {
+    @Test fun everyAmoledColorSchemeRoleIsMonochromeAndIgnoresCustomAccountAccent() {
         var captured: ColorScheme? = null
-
         composeRule.setContent {
-            WhiteNoiseTheme(
-                darkTheme = true,
-                amoled = true,
-                accentColorArgb = 0xFF336699,
-            ) {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, accentColorArgb = 0xFF336699) {
                 val colorScheme = MaterialTheme.colorScheme
                 SideEffect { captured = colorScheme }
             }
         }
-
         composeRule.runOnIdle {
             val scheme = requireNotNull(captured)
             val tintedRoles =
-                scheme
-                    .namedRoles()
-                    .filterKeys { !it.contains("rror") }
-                    .filterValues { color -> !color.isGrey() }
-
+                scheme.namedRoles().filterKeys { !it.contains("rror") }.filterValues { color -> !color.isGrey() }
             assertTrue("AMOLED roles carrying colour: $tintedRoles", tintedRoles.isEmpty())
             assertEquals(Color.White, scheme.primary)
             assertEquals(Color.Black, scheme.onPrimary)
@@ -127,17 +109,12 @@ class AmoledSurfaceThemeTest {
         }
     }
 
-    @Test
-    fun amoledBodyMutedAndAccentColorsMeetContrastFloors() {
+    @Test fun amoledBodyMutedAndAccentColorsMeetContrastFloors() {
         var captured: ColorScheme? = null
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val colorScheme = MaterialTheme.colorScheme
-                SideEffect { captured = colorScheme }
-            }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            val colorScheme = MaterialTheme.colorScheme
+            SideEffect { captured = colorScheme }
         }
-
         composeRule.runOnIdle {
             val scheme = requireNotNull(captured)
             assertContrastAtLeast(scheme.onBackground, scheme.background, WCAG_AA_NORMAL_TEXT_CONTRAST)

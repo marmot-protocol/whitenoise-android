@@ -7,11 +7,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Assert.assertEquals
@@ -38,16 +39,14 @@ class ReaderPlainTextLayoutLifetimeTest {
         val reporter: TtsSentenceLayoutReporter = { _, rendered, layout, _ ->
             if (layout == null) cleared += rendered else reported += rendered
         }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (mounted.value) {
-                    ReaderSelectablePlainText(
-                        text = text.value,
-                        onSelectableTextLayoutChanged = { _, _, _ -> },
-                        leafId = "plain",
-                        sentenceLayoutReporter = reporter,
-                    )
-                }
+        composeRule.setThemed {
+            if (mounted.value) {
+                ReaderSelectablePlainText(
+                    text = text.value,
+                    onSelectableTextLayoutChanged = { _, _, _ -> },
+                    leafId = "plain",
+                    sentenceLayoutReporter = reporter,
+                )
             }
         }
         composeRule.runOnIdle {
@@ -64,7 +63,6 @@ class ReaderPlainTextLayoutLifetimeTest {
         }
     }
 
-    /** Replacing text while its preparation is pending shows and reports the new text, never the old result. */
     @Test
     fun replacingTextWhilePreparationIsPendingNeverReportsThePreviousText() {
         val dispatcher = QueuedDispatcher()
@@ -155,8 +153,7 @@ class ReaderPlainTextLayoutLifetimeTest {
         }
         composeRule.setContent {
             val target = sentence.value
-            val reporter: TtsSentenceLayoutReporter =
-                remember(target) { { _, _, _, _ -> reportedSentences += target } }
+            val reporter: TtsSentenceLayoutReporter = remember(target) { { _, _, _, _ -> reportedSentences += target } }
             WhiteNoiseTheme {
                 ReaderSelectablePlainText(
                     text = "First sentence. Second sentence.",
@@ -186,16 +183,10 @@ class ReaderPlainTextLayoutLifetimeTest {
         val selectionReporter: (Any, TextLayoutResult?, LayoutCoordinates?) -> Unit = { _, layout, _ ->
             if (layout == null) removals++ else reports++
         }
-        val document =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("First. Second.")))),
-                blankLinesBefore = ByteArray(0),
-            )
+        val document = markdownDocumentOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("First. Second."))))
         composeRule.setContent {
             val target = sentence.value
-            val reporter: TtsSentenceLayoutReporter =
-                remember(target) { { _, _, _, _ -> reportedSentences += target } }
+            val reporter: TtsSentenceLayoutReporter = remember(target) { { _, _, _, _ -> reportedSentences += target } }
             WhiteNoiseTheme {
                 MarkdownMessageBody(
                     document = document,

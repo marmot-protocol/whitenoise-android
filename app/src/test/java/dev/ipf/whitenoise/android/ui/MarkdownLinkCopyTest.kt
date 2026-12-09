@@ -51,10 +51,8 @@ class MarkdownLinkCopyTest {
     val composeRule = createComposeRule()
 
     /** Long-pressing an autolink copies its URL and never reaches the parent row's long-press actions. */
-    @Test
-    fun longPressingAutolinkCopiesItsUrlInsteadOfOpeningParentActions() {
+    @Test fun longPressingAutolinkCopiesItsUrlInsteadOfOpeningParentActions() {
         val url = "https://example.com/page"
-
         assertEquals(
             LongPressResult(copiedUrl = url, parentLongPresses = 0),
             longPress(autolinkDocument(url), visibleText = url),
@@ -62,19 +60,15 @@ class MarkdownLinkCopyTest {
     }
 
     /** Long-pressing a bare `www.` address copies the `https://` destination a tap would open. */
-    @Test
-    fun longPressingWwwAutolinkCopiesItsHttpsDestination() {
+    @Test fun longPressingWwwAutolinkCopiesItsHttpsDestination() {
         val typed = "www.example.network/page"
-
         assertEquals(
             LongPressResult(copiedUrl = "https://$typed", parentLongPresses = 0),
             longPress(autolinkDocument(typed, MarkdownAutolinkKindFfi.WWW), visibleText = typed),
         )
     }
 
-    /** Long-pressing a labelled link copies its destination, not the visible label. */
-    @Test
-    fun longPressingExplicitLinkCopiesDestinationInsteadOfLabel() {
+    @Test fun longPressingExplicitLinkCopiesDestinationInsteadOfLabel() {
         val destination = "https://example.com/destination"
         val document =
             paragraphDocument(
@@ -85,34 +79,28 @@ class MarkdownLinkCopyTest {
                     classification = MarkdownLinkDestinationKindFfi.WEB,
                 ),
             )
-
         assertEquals(
             LongPressResult(copiedUrl = destination, parentLongPresses = 0),
             longPress(document, visibleText = "visible label"),
         )
     }
 
-    @Test
-    fun partiallyClippedRowStillCopiesThePressedLink() {
+    @Test fun partiallyClippedRowStillCopiesThePressedLink() {
         val url = "https://example.com/clipped"
-
         assertEquals(
             LongPressResult(copiedUrl = url, parentLongPresses = 0),
             longPress(autolinkDocument(url), visibleText = url, partiallyClipped = true),
         )
     }
 
-    @Test
-    fun longPressingPlainTextStillOpensParentActions() {
+    @Test fun longPressingPlainTextStillOpensParentActions() {
         val document = paragraphDocument(MarkdownInlineFfi.Text("plain message"))
-
         val result = longPress(document, visibleText = "plain message")
         assertEquals(LongPressResult(copiedUrl = null, parentLongPresses = 1), result)
         composeRule.onNodeWithText(string(R.string.link_confirm_title)).assertDoesNotExist()
     }
 
-    @Test
-    fun longPressingLinkCopiesWithoutOpeningAndSubsequentTapStillOpensLink() {
+    @Test fun longPressingLinkCopiesWithoutOpeningAndSubsequentTapStillOpensLink() {
         val destination = "https://example.com/long-press-copy-only"
         // Host-shaped label that mismatches the destination, so the tap after
         // the long-press still routes through the confirmation dialog (#1477
@@ -127,17 +115,14 @@ class MarkdownLinkCopyTest {
                     classification = MarkdownLinkDestinationKindFfi.WEB,
                 ),
             )
-
         val result = longPress(document, visibleText = label)
         assertEquals(LongPressResult(copiedUrl = destination, parentLongPresses = 0), result)
         composeRule.onNodeWithText(string(R.string.link_confirm_title)).assertDoesNotExist()
-
         composeRule.onNodeWithText(label).performClick()
         composeRule.onNodeWithText(destination).assertIsDisplayed()
     }
 
-    @Test
-    fun tappingSpoofableLabeledLinkStillOpensConfirmationDialog() {
+    @Test fun tappingSpoofableLabeledLinkStillOpensConfirmationDialog() {
         val destination = "https://example.com/tap-target"
         val document =
             paragraphDocument(
@@ -148,33 +133,21 @@ class MarkdownLinkCopyTest {
                     classification = MarkdownLinkDestinationKindFfi.WEB,
                 ),
             )
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MarkdownMessageBody(
-                    document = document,
-                    onCopyLink = {},
-                )
-            }
-        }
-
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
         composeRule.onNodeWithText("your-bank.example").performClick()
         composeRule.onNodeWithText(destination).assertIsDisplayed()
     }
 
-    @Test
-    fun webLinkOpensOnlyAfterConfirmationExitCompletes() {
+    @Test fun webLinkOpensOnlyAfterConfirmationExitCompletes() {
         var opens = 0
         var dismissals = 0
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WebLinkConfirmation(
-                    url = "https://example.com/confirmed",
-                    onConfirm = { opens++ },
-                    onDismiss = { dismissals++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            WebLinkConfirmation(
+                url = "https://example.com/confirmed",
+                onConfirm = { opens++ },
+                onDismiss = { dismissals++ },
+            )
         }
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithText(string(R.string.link_confirm_open)).performClick()
@@ -189,50 +162,35 @@ class MarkdownLinkCopyTest {
         }
     }
 
-    @Test
-    fun accessibilityCustomActionCopiesAutolink() {
+    @Test fun accessibilityCustomActionCopiesAutolink() {
         var copiedUrl: String? = null
         val url = "https://example.com/accessibility"
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MarkdownMessageBody(
-                    document = autolinkDocument(url),
-                    onCopyLink = { copiedUrl = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            MarkdownMessageBody(document = autolinkDocument(url), onCopyLink = { copiedUrl = it })
         }
-
         val actions = composeRule.onNodeWithText(url).fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(1, actions.size)
         actions.single().action()
-
         composeRule.runOnIdle { assertEquals(url, copiedUrl) }
     }
 
     /** A chat link names a chat the viewer is in, opens through the app on tap and copies its canonical link. */
-    @Test
-    fun chatLinkShowsChatNameAndOpensInApp() {
+    @Test fun chatLinkShowsChatNameAndOpensInApp() {
         val opened = mutableListOf<String>()
         var copiedUrl: String? = null
         val handler = InAppLinkHandler(open = { opened += it }, chatTitle = { "Book club" })
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalInAppLinkHandler provides handler) {
-                    MarkdownMessageBody(
-                        document = autolinkDocument("marmot://chat/00112233AABBCCDD"),
-                        onCopyLink = { copiedUrl = it },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalInAppLinkHandler provides handler) {
+                MarkdownMessageBody(
+                    document = autolinkDocument("marmot://chat/00112233AABBCCDD"),
+                    onCopyLink = { copiedUrl = it },
+                )
             }
         }
-
         composeRule.onNodeWithText("Book club").performClick()
         val actions =
             composeRule.onNodeWithText("Book club").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         actions.single().action()
-
         composeRule.runOnIdle {
             assertEquals(listOf("marmot://chat/00112233aabbccdd"), opened)
             assertEquals("marmot://chat/00112233aabbccdd", copiedUrl)
@@ -249,7 +207,6 @@ class MarkdownLinkCopyTest {
         var copyInvocations = 0
         var parentLongPresses = 0
         var clippingVerified = false
-
         composeRule.setContent {
             val linkLayouts = remember { mutableMapOf<Any, MarkdownLinkTextLayout>() }
             val rowCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -315,7 +272,6 @@ class MarkdownLinkCopyTest {
                 }
             }
         }
-
         composeRule.onNodeWithText(visibleText).performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
@@ -328,7 +284,6 @@ class MarkdownLinkCopyTest {
         if (copiedUrl != null) {
             assertEquals("link copy must fire exactly once", 1, copyInvocations)
         }
-
         return LongPressResult(copiedUrl, parentLongPresses)
     }
 
@@ -342,13 +297,7 @@ class MarkdownLinkCopyTest {
     private fun autolinkDocument(
         url: String,
         kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
-    ) = paragraphDocument(
-        MarkdownInlineFfi.Autolink(
-            url,
-            kind,
-            MarkdownLinkDestinationKindFfi.WEB,
-        ),
-    )
+    ) = paragraphDocument(MarkdownInlineFfi.Autolink(url, kind, MarkdownLinkDestinationKindFfi.WEB))
 
     /** Wraps a single [inline] in a one-paragraph document. */
     private fun paragraphDocument(inline: MarkdownInlineFfi) =

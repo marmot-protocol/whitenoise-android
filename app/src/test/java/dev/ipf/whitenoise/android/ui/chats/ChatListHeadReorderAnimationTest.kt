@@ -40,17 +40,14 @@ import org.robolectric.annotation.Config
  * placement and pair it with animated scroll correction instead of hard-snapping.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListHeadReorderAnimationTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val rowHeight = 48.dp
 
-    @Test
-    fun placementDurationScalesOnlyForAnUnpinnedSingleHeadPromotion() {
+    @Test fun placementDurationScalesOnlyForAnUnpinnedSingleHeadPromotion() {
         val originalOrder = listOf("A", "B", "C", "D", "E", "F")
-
         assertEquals(
             CHAT_LIST_ROW_PLACEMENT_MILLIS,
             chatListRowPlacementDurationMillis(
@@ -107,34 +104,23 @@ class ChatListHeadReorderAnimationTest {
         )
     }
 
-    @Test
-    fun headReorderAnimatesRowsInOppositeDirectionsAndFinishesFlushAtTop() {
+    @Test fun headReorderAnimatesRowsInOppositeDirectionsAndFinishesFlushAtTop() {
         var itemIds by mutableStateOf(listOf("A", "B"))
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
-            ChatListHeadReorderMotionHarness(
-                itemIds = itemIds,
-                listState = listState,
-                rowHeight = rowHeight,
-            )
+            ChatListHeadReorderMotionHarness(itemIds = itemIds, listState = listState, rowHeight = rowHeight)
         }
-
         composeRule.waitForIdle()
         val rowHeightPx = composeRule.density.run { rowHeight.toPx() }
         val aStartTop = rowTop("A")
         val bStartTop = rowTop("B")
         assertEquals(0f, aStartTop, 0.5f)
         assertEquals(rowHeightPx, bStartTop, 0.5f)
-
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            itemIds = listOf("B", "A")
-        }
+        composeRule.runOnUiThread { itemIds = listOf("B", "A") }
         composeRule.runOnIdle { }
-
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle {
             assertTrue(
@@ -143,11 +129,7 @@ class ChatListHeadReorderAnimationTest {
             )
         }
         val bFirstFrameTop = rowTop("B")
-        assertTrue(
-            "B should not already be flush at top on the first animated frame",
-            bFirstFrameTop > 1f,
-        )
-
+        assertTrue("B should not already be flush at top on the first animated frame", bFirstFrameTop > 1f)
         var aMidTop = aStartTop
         var bMidTop = bStartTop
         var sawIntermediate = false
@@ -166,45 +148,33 @@ class ChatListHeadReorderAnimationTest {
         assertTrue("A and B should pass through in-between slots mid-animation", sawIntermediate)
         assertTrue("A should move down during reorder", aMidTop > aStartTop + 1f)
         assertTrue("B should move up during reorder", bMidTop < bStartTop - 1f)
-
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.runOnIdle { }
-
         assertEquals(0f, rowTop("B"), 0.5f)
         assertEquals(rowHeightPx, rowTop("A"), 0.5f)
     }
 
-    @Test
-    fun middleRowPromotionHasOneMonotonicPathAndFinishesFlushAtTop() {
+    @Test fun middleRowPromotionHasOneMonotonicPathAndFinishesFlushAtTop() {
         val originalOrder = listOf("A", "B", "C", "D", "E", "F")
         val promotedOrder = listOf("E", "A", "B", "C", "D", "F")
         var itemIds by mutableStateOf(originalOrder)
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
-            ChatListHeadReorderMotionHarness(
-                itemIds = itemIds,
-                listState = listState,
-                rowHeight = rowHeight,
-            )
+            ChatListHeadReorderMotionHarness(itemIds = itemIds, listState = listState, rowHeight = rowHeight)
         }
-
         composeRule.waitForIdle()
         val rowHeightPx = composeRule.density.run { rowHeight.toPx() }
         val previousTops = originalOrder.associateWith(::rowTop).toMutableMap()
-
         composeRule.mainClock.autoAdvance = false
         val motionStartedAtMillis = composeRule.mainClock.currentTime
         composeRule.runOnUiThread { itemIds = promotedOrder }
         composeRule.runOnIdle { }
         var sawMotionBeyondAdjacentBudget = false
-
         repeat(60) { frame ->
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.runOnIdle { }
-
             val promotedTop = rowTop("E")
             val elapsedMillis = composeRule.mainClock.currentTime - motionStartedAtMillis
             if (
@@ -218,7 +188,6 @@ class ChatListHeadReorderAnimationTest {
                 promotedTop <= previousTops.getValue("E") + 0.5f,
             )
             previousTops["E"] = promotedTop
-
             listOf("A", "B", "C", "D").forEach { id ->
                 val top = rowTop(id)
                 assertTrue(
@@ -228,20 +197,15 @@ class ChatListHeadReorderAnimationTest {
                 previousTops[id] = top
             }
         }
-
         promotedOrder.forEachIndexed { index, id ->
             assertEquals("final top for $id", rowHeightPx * index, rowTop(id), 0.5f)
         }
         assertListFlushAtTop(checkNotNull(listStateHolder[0]), promotedOrder)
-        assertTrue(
-            "a four-slot promotion should use the bounded long-distance budget",
-            sawMotionBeyondAdjacentBudget,
-        )
+        assertTrue("a four-slot promotion should use the bounded long-distance budget", sawMotionBeyondAdjacentBudget)
     }
 
     /** Unequal real-row heights expose placement and viewport correction fighting during a middle promotion. */
-    @Test
-    fun variableHeightMiddlePromotionStillMovesEachRowMonotonically() {
+    @Test fun variableHeightMiddlePromotionStillMovesEachRowMonotonically() {
         val original = listOf("A", "B", "C", "D", "E", "F")
         val promotedOrder = listOf("E", "A", "B", "C", "D", "F")
         val heights = mapOf("A" to 48.dp, "B" to 64.dp, "C" to 52.dp, "D" to 76.dp, "E" to 60.dp, "F" to 48.dp)
@@ -282,12 +246,10 @@ class ChatListHeadReorderAnimationTest {
         assertListFlushAtTop(checkNotNull(listStateHolder[0]), promotedOrder)
     }
 
-    @Test
-    fun folderDatasetTransitionDoesNotTriggerHeadScrollCorrection() {
+    @Test fun folderDatasetTransitionDoesNotTriggerHeadScrollCorrection() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         var datasetKey by mutableStateOf("folder-a")
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val key = ChatListDatasetKey(showArchived = false, folderId = datasetKey, query = "")
             val listState = rememberLazyListState()
@@ -299,7 +261,6 @@ class ChatListHeadReorderAnimationTest {
                 datasetKey = key,
             )
         }
-
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnUiThread {
@@ -328,7 +289,6 @@ class ChatListHeadReorderAnimationTest {
             }
         }
         assertTrue("shared row C snapped instead of moving into place", sawSharedRowInMotion)
-
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.runOnIdle { }
         assertEquals(0f, rowTop("C"), 0.5f)
@@ -336,13 +296,11 @@ class ChatListHeadReorderAnimationTest {
         assertEquals(rowHeightPx * 2, rowTop("A"), 0.5f)
     }
 
-    @Test
-    fun folderDatasetTransitionPreservesValidScrollAnchor() {
+    @Test fun folderDatasetTransitionPreservesValidScrollAnchor() {
         val tail = (0 until 20).map { "E$it" }
         var itemIds by mutableStateOf(listOf("A", "B", "C") + tail)
         var datasetKey by mutableStateOf("folder-a")
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -353,27 +311,21 @@ class ChatListHeadReorderAnimationTest {
                 datasetKey = ChatListDatasetKey(false, datasetKey, ""),
             )
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { listStateHolder[0]!!.requestScrollToItem(1) }
         composeRule.waitForIdle()
         assertEquals(0f, rowTop("B"), 0.5f)
-
         composeRule.runOnUiThread {
             itemIds = listOf("X", "Y", "B", "C") + tail
             datasetKey = "folder-b"
         }
         composeRule.waitForIdle()
-
         assertEquals(2, listStateHolder[0]!!.firstVisibleItemIndex)
         assertEquals(0f, rowTop("B"), 0.5f)
         assertFalse(listStateHolder[0]!!.isScrollInProgress)
     }
 
-    @Test
-    fun sameDatasetMembershipTransitionRanksTargetHeadAboveCrossingRows() {
+    @Test fun sameDatasetMembershipTransitionRanksTargetHeadAboveCrossingRows() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
-
         composeRule.setContent {
             ChatListHeadReorderMotionHarness(
                 itemIds = itemIds,
@@ -381,14 +333,10 @@ class ChatListHeadReorderAnimationTest {
                 rowHeight = rowHeight,
             )
         }
-
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            itemIds = listOf("C", "D", "A")
-        }
+        composeRule.runOnUiThread { itemIds = listOf("C", "D", "A") }
         composeRule.runOnIdle { }
-
         val rowHeightPx = composeRule.density.run { rowHeight.toPx() }
         var sawOverlap = false
         for (frame in 0 until 30) {
@@ -410,11 +358,9 @@ class ChatListHeadReorderAnimationTest {
         )
     }
 
-    @Test
-    fun contentOnlyUpdateWithUnchangedHeadDoesNotMoveRows() {
+    @Test fun contentOnlyUpdateWithUnchangedHeadDoesNotMoveRows() {
         var itemIds by mutableStateOf(listOf("A", "B"))
         var contentRevision by mutableIntStateOf(0)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             ChatListHeadReorderMotionHarness(
@@ -424,43 +370,29 @@ class ChatListHeadReorderAnimationTest {
                 contentRevision = contentRevision,
             )
         }
-
         composeRule.waitForIdle()
         val aBefore = rowTop("A")
         val bBefore = rowTop("B")
-
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            contentRevision = 1
-        }
+        composeRule.runOnUiThread { contentRevision = 1 }
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.waitForIdle()
-
         assertEquals(aBefore, rowTop("A"), 0.5f)
         assertEquals(bBefore, rowTop("B"), 0.5f)
     }
 
-    @Test
-    fun userInterruptionDoesNotCancelFutureHeadReorderCorrections() {
+    @Test fun userInterruptionDoesNotCancelFutureHeadReorderCorrections() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
-            ChatListHeadReorderMotionHarness(
-                itemIds = itemIds,
-                listState = listState,
-                rowHeight = rowHeight,
-            )
+            ChatListHeadReorderMotionHarness(itemIds = itemIds, listState = listState, rowHeight = rowHeight)
         }
-
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            itemIds = listOf("B", "A", "C")
-        }
+        composeRule.runOnUiThread { itemIds = listOf("B", "A", "C") }
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle {
@@ -469,7 +401,6 @@ class ChatListHeadReorderAnimationTest {
                 listStateHolder[0]!!.isScrollInProgress,
             )
         }
-
         composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performTouchInput {
             down(center)
             moveBy(Offset(x = 0f, y = 100f))
@@ -482,10 +413,7 @@ class ChatListHeadReorderAnimationTest {
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.runOnIdle { }
         assertEquals(0f, rowTop("B"), 0.5f)
-
-        composeRule.runOnUiThread {
-            itemIds = listOf("C", "B", "A")
-        }
+        composeRule.runOnUiThread { itemIds = listOf("C", "B", "A") }
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle {
@@ -494,17 +422,14 @@ class ChatListHeadReorderAnimationTest {
                 listStateHolder[0]!!.isScrollInProgress,
             )
         }
-
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.runOnIdle { }
         assertEquals(0f, rowTop("C"), 0.5f)
     }
 
-    @Test
-    fun rapidHeadReordersNeverDispatchATapToACrossingRow() {
+    @Test fun rapidHeadReordersNeverDispatchATapToACrossingRow() {
         var itemIds by mutableStateOf(listOf("A", "B"))
         val openedIds = mutableListOf<String>()
-
         composeRule.setContent {
             ChatListHeadReorderMotionHarness(
                 itemIds = itemIds,
@@ -515,16 +440,12 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-
         repeat(100) { iteration ->
             val targetHead = if (iteration % 2 == 0) "B" else "A"
-            composeRule.runOnUiThread {
-                itemIds = if (targetHead == "A") listOf("A", "B") else listOf("B", "A")
-            }
+            composeRule.runOnUiThread { itemIds = if (targetHead == "A") listOf("A", "B") else listOf("B", "A") }
             composeRule.runOnIdle { }
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.runOnIdle { }
-
             // The target head is visibly crossing the previous row. A tap in
             // this window may be ignored, but must never open either stale
             // layout target.
@@ -535,9 +456,7 @@ class ChatListHeadReorderAnimationTest {
             composeRule.runOnIdle {
                 assertEquals("a crossing-row tap opened a chat at iteration $iteration", iteration, openedIds.size)
             }
-
             composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
-            composeRule.runOnIdle { }
             composeRule.onNodeWithTag(chatListHeadReorderRowTag(targetHead)).performTouchInput {
                 down(center)
                 up()
@@ -549,11 +468,9 @@ class ChatListHeadReorderAnimationTest {
         }
     }
 
-    @Test
-    fun reorderedRowsAreNeverFirstComposedWithInteractionsEnabled() {
+    @Test fun reorderedRowsAreNeverFirstComposedWithInteractionsEnabled() {
         var itemIds by mutableStateOf(listOf("A", "B"))
         val publishedCompositions = mutableListOf<Pair<List<String>, Boolean>>()
-
         composeRule.setContent {
             ChatListHeadReorderMotionHarness(
                 itemIds = itemIds,
@@ -566,9 +483,7 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.waitForIdle()
         publishedCompositions.clear()
-
         composeRule.runOnUiThread { itemIds = listOf("B", "A") }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             val firstReorderedComposition =
                 publishedCompositions.first { (ids, _) -> ids == listOf("B", "A") }
@@ -577,30 +492,23 @@ class ChatListHeadReorderAnimationTest {
                 firstReorderedComposition.second,
             )
         }
-
         // Return to the original head before the first gate settles. Keying by
         // the newly composed head must create another closed gate rather than
         // mistaking the original id for an already-settled state.
         publishedCompositions.clear()
         composeRule.runOnUiThread { itemIds = listOf("A", "B") }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             val firstReturningComposition =
                 publishedCompositions.first { (ids, _) -> ids == listOf("A", "B") }
             assertFalse(firstReturningComposition.second)
         }
-
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
-        composeRule.runOnIdle {
-            assertTrue(publishedCompositions.last().second)
-        }
+        composeRule.runOnIdle { assertTrue(publishedCompositions.last().second) }
     }
 
-    @Test
-    fun sameHeadMembershipMotionCannotRetargetPointerOrAccessibilityActions() {
+    @Test fun sameHeadMembershipMotionCannotRetargetPointerOrAccessibilityActions() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         val openedIds = mutableListOf<String>()
-
         composeRule.setContent {
             ChatListHeadReorderMotionHarness(
                 itemIds = itemIds,
@@ -611,12 +519,9 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-
         composeRule.runOnUiThread { itemIds = listOf("A", "C", "B") }
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle { }
-
         composeRule.onNodeWithTag(chatListHeadReorderRowTag("C")).performTouchInput {
             down(center)
             up()
@@ -625,17 +530,12 @@ class ChatListHeadReorderAnimationTest {
         composeRule.runOnIdle {
             assertEquals("moving rows must expose no stale pointer or semantic action", emptyList<String>(), openedIds)
         }
-
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_ROW_PLACEMENT_MILLIS.toLong() + 1L)
-        composeRule.runOnIdle { }
         composeRule.onNodeWithTag(chatListHeadReorderRowTag("C")).performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf("C"), openedIds)
-        }
+        composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
-    @Test
-    fun removedRowExposesNoStaleSemanticsWhileItsOldSlotIsReused() {
+    @Test fun removedRowExposesNoStaleSemanticsWhileItsOldSlotIsReused() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         val openedIds = mutableListOf<String>()
         composeRule.setContent {
@@ -648,19 +548,15 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-
         composeRule.runOnUiThread { itemIds = listOf("A", "C") }
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle { }
-
         composeRule.onNodeWithTag(chatListHeadReorderRowTag("B")).assertDoesNotExist()
         composeRule.onNodeWithTag(chatListHeadReorderRowTag("C")).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(emptyList<String>(), openedIds) }
     }
 
-    @Test
-    fun leadingInlineItemShiftDisablesRowActionsUntilPlacementSettles() {
+    @Test fun leadingInlineItemShiftDisablesRowActionsUntilPlacementSettles() {
         var leadingItemCount by mutableStateOf(0)
         val openedIds = mutableListOf<String>()
         composeRule.setContent {
@@ -674,17 +570,12 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-
         composeRule.runOnUiThread { leadingItemCount = 1 }
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle { }
-
         composeRule.onNodeWithTag(chatListHeadReorderRowTag("A")).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(emptyList<String>(), openedIds) }
-
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_ROW_PLACEMENT_MILLIS.toLong() + 1L)
-        composeRule.runOnIdle { }
         composeRule.onNodeWithTag(chatListHeadReorderRowTag("A")).performClick()
         composeRule.runOnIdle { assertEquals(listOf("A"), openedIds) }
     }
@@ -801,17 +692,10 @@ internal fun ChatListHeadReorderMotionHarness(
             resumeEpoch = resumeBaseline.epoch,
         )
     val interactionsEnabled = !headReorderInProgress && !rowPlacementInProgress
-    SideEffect {
-        onRowsComposed(itemIds, interactionsEnabled)
-    }
-    LazyColumn(
-        modifier = Modifier.testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG),
-        state = listState,
-    ) {
+    SideEffect { onRowsComposed(itemIds, interactionsEnabled) }
+    LazyColumn(modifier = Modifier.testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG), state = listState) {
         repeat(leadingItemCount) { leadingIndex ->
-            item(key = "leading-$leadingIndex") {
-                Box(Modifier.fillMaxWidth().height(rowHeight))
-            }
+            item(key = "leading-$leadingIndex") { Box(Modifier.fillMaxWidth().height(rowHeight)) }
         }
         itemIds.forEachIndexed { targetIndex, id ->
             if (targetIndex == pinnedCount) {
@@ -833,9 +717,7 @@ internal fun ChatListHeadReorderMotionHarness(
                                     .height(rowHeights[id] ?: rowHeight)
                                     .clickable(enabled = interactionsEnabled) { onOpen(id) }
                                     .testTag(chatListHeadReorderRowTag(id)),
-                        ) {
-                            Text("$id-$contentRevision")
-                        }
+                        ) { Text("$id-$contentRevision") }
                     }
                 }
             }

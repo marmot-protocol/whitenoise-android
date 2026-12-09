@@ -22,13 +22,12 @@ import org.robolectric.annotation.Config
 
 /** Real lazy measurement and ranking exercise the transition from names to completed body results. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class GlobalSearchStagedViewportTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Deep restored search viewport holds its anchor until the initial message-results batch finishes loading. */
-    @Test
-    fun remountedSameDatasetRetainsDeepMessageAnchorUntilBodyRowsReturn() {
+    @Test fun remountedSameDatasetRetainsDeepMessageAnchorUntilBodyRowsReturn() {
         var loading by mutableStateOf(true)
         val dataset = ChatListDatasetKey(false, null, "name")
         val savedOwner = ChatListSearchViewportState(dataset)
@@ -65,8 +64,7 @@ class GlobalSearchStagedViewportTest {
     }
 
     /** Anchor restoration waits only for the first observed load and retires before retries or dataset switches. */
-    @Test
-    fun restoredAnchorWaitsForItsFirstLoadButDoesNotHideNamesOnRetry() {
+    @Test fun restoredAnchorWaitsForItsFirstLoadButDoesNotHideNamesOnRetry() {
         val restoredDataset = ChatListDatasetKey(false, null, "name")
         var dataset by mutableStateOf(restoredDataset)
         var loading by mutableStateOf(false)
@@ -94,14 +92,12 @@ class GlobalSearchStagedViewportTest {
         composeRule.runOnIdle { loading = false }
         composeRule.onNodeWithText("Restoration finished").assertIsDisplayed()
         composeRule.onNodeWithText("Local name result").assertIsDisplayed()
-
         composeRule.runOnIdle { loading = true }
         composeRule.onNodeWithText("Restoration finished").assertIsDisplayed()
         composeRule.onNodeWithText("Local name result").assertIsDisplayed()
         composeRule.runOnIdle { dataset = ChatListDatasetKey(false, null, "another") }
         composeRule.onNodeWithText("Restoration finished").assertIsDisplayed()
         composeRule.onNodeWithText("Local name result").assertIsDisplayed()
-
         composeRule.runOnIdle { mounted = false }
         composeRule.runOnIdle {
             dataset = restoredDataset

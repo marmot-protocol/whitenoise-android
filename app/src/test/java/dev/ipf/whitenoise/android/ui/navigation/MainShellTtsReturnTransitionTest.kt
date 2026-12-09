@@ -31,37 +31,26 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class MainShellTtsReturnTransitionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun requestGenerationKeepsOneStaticAccessibleStatus() {
+    @Test fun requestGenerationKeepsOneStaticAccessibleStatus() {
         var requestId by mutableLongStateOf(1L)
         render(requestId = { requestId })
-
         assertStableStatus()
         composeRule.runOnIdle { requestId = 2L }
         assertStableStatus()
     }
 
-    @Test
-    fun transitionLight() {
+    @Test fun transitionLight() {
         render(requestId = { 1L })
-
         capture("tts_return_transition_light.png")
     }
 
-    @Test
-    fun transitionDarkLargeRtl() {
-        render(
-            requestId = { 1L },
-            darkTheme = true,
-            fontScale = 1.8f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
+    @Test fun transitionDarkLargeRtl() {
+        render(requestId = { 1L }, darkTheme = true, fontScale = 1.8f, layoutDirection = LayoutDirection.Rtl)
         capture("tts_return_transition_dark_large_rtl.png")
     }
 
@@ -87,18 +76,12 @@ class MainShellTtsReturnTransitionTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides layoutDirection,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    TtsReturnTransitionScreen(requestId = requestId())
-                }
-            }
+            ) { WhiteNoiseTheme(darkTheme = darkTheme) { TtsReturnTransitionScreen(requestId = requestId()) } }
         }
     }
 
     private fun capture(fileName: String) {
-        composeRule
-            .onNodeWithTag(TTS_RETURN_TRANSITION_TAG)
-            .captureRoboImage("src/test/snapshots/$fileName")
+        composeRule.onNodeWithTag(TTS_RETURN_TRANSITION_TAG).captureRoboImage("src/test/snapshots/$fileName")
     }
 
     private fun label(): String =

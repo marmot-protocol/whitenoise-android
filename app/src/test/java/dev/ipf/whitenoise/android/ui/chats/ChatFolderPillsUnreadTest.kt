@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.SystemFolderKind
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /** Current-account unread messages use a separate ULong presentation from custom-folder chat counts. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatFolderPillsUnreadTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -33,18 +33,9 @@ class ChatFolderPillsUnreadTest {
         var count by mutableStateOf<ULong?>(0uL)
         val chip = ChatFolderChipModel("work", null, "Work", 2)
         val home = ChatFolderChipModel("home", SystemFolderKind.CHATS, "", 0, unfilteredHome = true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ChatFolderPills(
-                        listOf(home, chip),
-                        selected,
-                        { selected = it },
-                        {},
-                        {},
-                        chatsUnreadCount = count,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFolderPills(listOf(home, chip), selected, { selected = it }, {}, {}, chatsUnreadCount = count)
             }
         }
         composeRule.onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG).assertContentDescriptionEquals("Chats")
@@ -85,7 +76,7 @@ class ChatFolderPillsUnreadTest {
 
     /** Russian one/few/many categories remain correct above the 32-bit quantity range. */
     @Test
-    @Config(sdk = [36], qualifiers = "ru-w360dp-h780dp-mdpi")
+    @Config(qualifiers = "ru-w360dp-h780dp-mdpi")
     fun russianLargePluralCategory() {
         val resources = ApplicationProvider.getApplicationContext<android.content.Context>().resources
         val description = chatsPillAccessibleDescription(resources, "Чаты", 4_294_967_301uL)

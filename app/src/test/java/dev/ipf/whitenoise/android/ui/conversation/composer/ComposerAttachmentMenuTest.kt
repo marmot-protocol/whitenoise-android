@@ -39,7 +39,6 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerAttachmentMenuTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Native command surface matches prototype and retains additional sources. */
     @Test
     fun nativeCommandSurfaceMatchesPrototypeAndRetainsAdditionalSources() {
         composeRule.setContent {
@@ -233,7 +232,6 @@ class ComposerAttachmentMenuTest {
         assertEquals(1, polls)
     }
 
-    /** Menu has ten pixel gap and uses below fallback when needed. */
     @Test
     fun menuHasTenPixelGapAndUsesBelowFallbackWhenNeeded() {
         val source = IntRect(16, 700, 56, 748)

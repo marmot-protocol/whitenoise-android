@@ -31,6 +31,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicIntegerArray
 import java.util.concurrent.atomic.AtomicReference
 
 /** Fixed production entrypoints, controlled SDK close faults and definitive false bindings; no native parsing. */
@@ -127,7 +128,7 @@ class AvStreamSourceOwnershipTest {
     }
 
     // Source acquisition, account retirement and synthetic capability teardown share one fixture.
-    @Suppress("LongMethod")
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
     private fun exercise(
         staged: Boolean,
         fails: Boolean,
@@ -212,6 +213,8 @@ class AvStreamSourceOwnershipTest {
         val uri = Uri.parse("content://$authority/source")
         val firstFailure = AtomicReference<Throwable?>()
         try {
+            // A held owner never releases on failure, so a later request is refused at once; the finally restores it.
+            if (fails) AvStreamReserveTiming.deadlineMs = 0
             calls +=
                 launch(firstFailure) {
                     if (staged) {
@@ -225,17 +228,15 @@ class AvStreamSourceOwnershipTest {
             val secondFailure = AtomicReference<Throwable?>()
             calls +=
                 launch(secondFailure) { IsolatedAvStream.openUri(context, uri, false, true, 1, AvStreamLane.Analysis) }
-            assertFalse(
-                "No next source may open before the original/staged close ACK",
-                nextSourceOpened.await(250, TimeUnit.MILLISECONDS),
-            )
+            awaitParkedOrSettled(nextSourceOpened, calls[1])
+            assertEquals("No next source may open before the original/staged close ACK", 1L, nextSourceOpened.count)
             release.countDown()
             calls.first().join(2000)
             assertFalse(calls.first().isAlive)
             assertTrue(firstFailure.get()?.stackTraceToString(), firstFailure.get() is IOException)
             if (fails) {
-                // The held old owner times out before this second request can acquire any source descriptor.
-                calls[1].join(AvStreamProtocol.CALL_DEADLINE_MS + 2000)
+                // The held old owner refuses this second request before it can acquire any source descriptor.
+                calls[1].join(2000)
                 assertFalse(calls[1].isAlive)
                 assertTrue(secondFailure.get()?.stackTraceToString(), secondFailure.get() is MediaAdmissionFailure)
                 assertEquals(if (staged) 1 else 0, opens)
@@ -245,10 +246,13 @@ class AvStreamSourceOwnershipTest {
                     launch(replacementFailure) {
                         IsolatedAvStream.openUri(context, uri, false, true, 1, AvStreamLane.Analysis)
                     }
-                assertFalse(
-                    "Account reset cannot erase a failed descriptor close",
-                    nextSourceOpened.await(250, TimeUnit.MILLISECONDS),
+                calls.last().join(2000)
+                assertFalse(calls.last().isAlive)
+                assertTrue(
+                    replacementFailure.get()?.stackTraceToString(),
+                    replacementFailure.get() is MediaAdmissionFailure,
                 )
+                assertEquals("Account reset cannot erase a failed descriptor close", 1L, nextSourceOpened.count)
                 val owner = checkNotNull(admissions.current(AvStreamLane.Analysis, admissions.epoch()))
                 assertFalse(resources(owner).available())
                 assertEquals(if (staged) 1 else 0, opens)
@@ -273,6 +277,7 @@ class AvStreamSourceOwnershipTest {
                 assertEquals(if (staged) 2 else 1, opens)
             }
         } finally {
+            AvStreamReserveTiming.deadlineMs = AvStreamProtocol.CALL_DEADLINE_MS
             release.countDown()
             calls.forEach {
                 it.interrupt()
@@ -306,6 +311,19 @@ class AvStreamSourceOwnershipTest {
         val remaining = (deadline - System.nanoTime()).coerceAtLeast(0)
         if (remaining > 0) TimeUnit.NANOSECONDS.timedJoin(call, remaining)
         assertFalse(call.isAlive)
+    }
+
+    /** Returns once [call] has opened a source, parked on lane admission or finished; nothing waits on a timer. */
+    private fun awaitParkedOrSettled(
+        opened: CountDownLatch,
+        call: Thread,
+    ) {
+        val waiters = field(null, "reserveWaiters") as AtomicIntegerArray
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (opened.count > 0 && waiters.get(AvStreamLane.Analysis.ordinal) == 0 && call.isAlive) {
+            check(System.nanoTime() < deadline) { "The next source call neither parked nor settled" }
+            Thread.yield()
+        }
     }
 
     private fun holdClose(

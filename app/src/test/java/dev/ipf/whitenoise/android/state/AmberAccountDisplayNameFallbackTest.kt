@@ -30,10 +30,8 @@ class AmberAccountDisplayNameFallbackTest {
                 profileRefreshRequest = { profileRefreshRequests += 1 },
             )
         seedNpub(appState, ACCOUNT_HEX, CANONICAL_NPUB)
-
         val displayName = appState.networkDisplayName(ACCOUNT_HEX)
         val expectedShortNpub = IdentityFormatter.short(CANONICAL_NPUB, prefix = 10, suffix = 8)
-
         assertEquals(expectedShortNpub, displayName)
         assertNotEquals(ACCOUNT_HEX, displayName)
         assertEquals(1, profileRefreshRequests)
@@ -41,14 +39,11 @@ class AmberAccountDisplayNameFallbackTest {
 
     /** Builds a running account summary that signs externally through Amber. */
     private fun amberAccountSummary(): AccountSummaryFfi =
-        AccountSummaryFfi(
+        StateRecords.accountSummary(
             label = ACCOUNT_HEX,
             accountIdHex = ACCOUNT_HEX,
             localSigning = false,
             externalSigning = true,
-            signedOut = false,
-            running = true,
-            unlinked = false,
         )
 
     private fun seedNpub(

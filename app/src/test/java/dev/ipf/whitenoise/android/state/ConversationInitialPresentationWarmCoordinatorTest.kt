@@ -41,7 +41,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     },
                     onReady = { readyCount += 1 },
                 )
-
             coordinator.prepare(InitialPresentationWarmWork(listOf("first")))
             runCurrent()
             coordinator.prepare(InitialPresentationWarmWork(listOf("second")))
@@ -50,7 +49,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             runCurrent()
             firstWarm.complete(Unit)
             runCurrent()
-
             assertEquals(1, readyCount)
         }
 
@@ -60,7 +58,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
         runTest {
             var readyCount = 0
             val coordinator = coordinator(warmProfiles = { awaitCancellation() }, onReady = { readyCount += 1 })
-
             coordinator.prepare(InitialPresentationWarmWork(listOf("slow")))
             runCurrent()
             advanceTimeBy(99L)
@@ -68,7 +65,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(0, readyCount)
             advanceTimeBy(1L)
             runCurrent()
-
             assertEquals(1, readyCount)
         }
 
@@ -78,7 +74,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
         runTest {
             var readyCount = 0
             val coordinator = coordinator(warmProfiles = { awaitCancellation() }, onReady = { readyCount += 1 })
-
             coordinator.prepare(InitialPresentationWarmWork(listOf("first")))
             runCurrent()
             advanceTimeBy(90L)
@@ -86,7 +81,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             runCurrent()
             advanceTimeBy(10L)
             runCurrent()
-
             assertEquals(1, readyCount)
         }
 
@@ -106,13 +100,11 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     onReady = { readyCount += 1 },
                 )
             val work = InitialPresentationWarmWork(senders = emptyList(), eventCardRecords = listOf(cardRecord()))
-
             coordinator.prepare(work)
             runCurrent()
             assertEquals(0, readyCount)
             cardWarm.complete(Unit)
             runCurrent()
-
             assertEquals(work, warmed)
             assertEquals(1, readyCount)
         }
@@ -132,14 +124,12 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     },
                     onReady = { readyAt = currentTime },
                 )
-
             coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), eventCardRecords = listOf(cardRecord())))
             advanceTimeBy(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS + 1L)
             runCurrent()
             assertEquals(null, readyAt)
             advanceTimeBy(SLOW_CARD_READ_MILLIS)
             runCurrent()
-
             assertEquals(SLOW_CARD_READ_MILLIS, cardWarmFinishedAt)
             assertEquals(SLOW_CARD_READ_MILLIS, readyAt)
         }
@@ -149,16 +139,13 @@ class ConversationInitialPresentationWarmCoordinatorTest {
     fun cardBudgetBoundsANeverSettlingCardWarm() =
         runTest {
             var readyAt: Long? = null
-            val coordinator =
-                coordinator(warmEventCards = { awaitCancellation() }, onReady = { readyAt = currentTime })
-
+            val coordinator = coordinator(warmEventCards = { awaitCancellation() }, onReady = { readyAt = currentTime })
             coordinator.prepare(InitialPresentationWarmWork(emptyList(), eventCardRecords = listOf(cardRecord())))
             advanceTimeBy(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS - 1L)
             runCurrent()
             assertEquals(null, readyAt)
             advanceTimeBy(1L)
             runCurrent()
-
             assertEquals(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS, readyAt)
         }
 
@@ -177,10 +164,8 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             }
             runCurrent()
             assertEquals(null, sawPublished)
-
             warm.complete(Unit)
             runCurrent()
-
             assertEquals(true, sawPublished)
         }
 
@@ -204,10 +189,8 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             }
             runCurrent()
             assertFalse(released)
-
             owner.cancel()
             runCurrent()
-
             assertTrue(released)
         }
 
@@ -227,13 +210,11 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     },
                     onReady = { events += "ready" },
                 )
-
             coordinator.prepare(InitialPresentationWarmWork(senders = emptyList(), displayThumbnails = thumbnails()))
             runCurrent()
             assertEquals(emptyList<String>(), events)
             read.complete(Unit)
             runCurrent()
-
             assertEquals(thumbnails(), warmed)
             assertEquals(listOf("thumbnails cached", "ready"), events)
         }
@@ -256,14 +237,12 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     },
                     onReady = { readyAt = currentTime },
                 )
-
             coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), displayThumbnails = thumbnails()))
             advanceTimeBy(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS - 1L)
             runCurrent()
             assertEquals(null, readyAt)
             advanceTimeBy(1L)
             runCurrent()
-
             assertEquals(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS, readyAt)
             assertTrue(thumbnailWarmCancelled)
         }
@@ -285,13 +264,11 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     warmDisplayThumbnails = { error("synthetic read failure") },
                     onReady = { readyCount += 1 },
                 )
-
             coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), displayThumbnails = thumbnails()))
             runCurrent()
             assertEquals(0, readyCount)
             profiles.complete(Unit)
             runCurrent()
-
             assertTrue(profilesWarmed)
             assertEquals(1, readyCount)
         }

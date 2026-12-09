@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import dev.ipf.whitenoise.android.updates.ZapstoreApkAsset
@@ -221,20 +220,18 @@ class AppSelfUpdateContentTest {
         remindLater: Boolean = false,
         onRemind: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AppSelfUpdateContent(
-                    state.value,
-                    enabled,
-                    onCancel = { calls += "cancel" },
-                    onDownload = { calls += "download" },
-                    onInstall = { calls += "install" },
-                    onOpenSettings = { calls += "settings" },
-                    onRetry = { calls += "retry" },
-                    canRemindLater = remindLater,
-                    onRemindLater = onRemind,
-                )
-            }
+        composeRule.setUiOtherContent {
+            AppSelfUpdateContent(
+                state.value,
+                enabled,
+                onCancel = { calls += "cancel" },
+                onDownload = { calls += "download" },
+                onInstall = { calls += "install" },
+                onOpenSettings = { calls += "settings" },
+                onRetry = { calls += "retry" },
+                canRemindLater = remindLater,
+                onRemindLater = onRemind,
+            )
         }
     }
 

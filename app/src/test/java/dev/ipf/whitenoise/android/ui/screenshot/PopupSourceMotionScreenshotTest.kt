@@ -59,18 +59,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Actual Material native window and production read-aloud body; no replacement dialog renderer. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 @OptIn(ExperimentalMaterial3Api::class)
-class PopupSourceMotionScreenshotTest {
+class PopupSourceMotionScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     @get:Rule val screenshotErrors = ErrorCollector()
@@ -293,8 +288,7 @@ class PopupSourceMotionScreenshotTest {
         assertFalse("Disposal releases the activated source", activation!!.ownsContour)
     }
 
-    @Test
-    fun reducedMotionKeepsNativeSourceChrome() {
+    @Test fun reducedMotionKeepsNativeSourceChrome() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         var shown by mutableStateOf(false)
@@ -337,7 +331,6 @@ class PopupSourceMotionScreenshotTest {
         assertFalse(activation!!.ownsContour)
     }
 
-    /** Sample the straight connected-row side, away from rounded corners and text. */
     private fun sourceSidePixel(): Color {
         val pixels = composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).captureToImage().toPixelMap()
         return pixels[0, pixels.height / 2]

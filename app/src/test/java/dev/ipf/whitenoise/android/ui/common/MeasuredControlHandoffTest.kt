@@ -42,9 +42,7 @@ class MeasuredControlHandoffTest {
                     if (returning) {
                         AppMotionCloseEasing.transform(96f / 230f)
                     } else {
-                        AppMotionOpenEasing.transform(
-                            96f / 280f,
-                        )
+                        AppMotionOpenEasing.transform(96f / 280f)
                     }
                 assertEquals(
                     androidx.compose.ui.geometry
@@ -64,8 +62,7 @@ class MeasuredControlHandoffTest {
         }
 
     /** A newly created session can emerge from its measured launcher using the existing morph clock. */
-    @Test
-    fun firstPreparationAcceptsFiniteLauncherOriginOnlyOnce() {
+    @Test fun firstPreparationAcceptsFiniteLauncherOriginOnlyOnce() {
         val state = MeasuredControlHandoff("floating", morphSurface = true)
         val launcher = Rect(280f, 600f, 328f, 648f)
         state.prepare("floating", true, entranceOrigin = launcher)
@@ -110,8 +107,7 @@ class MeasuredControlHandoffTest {
         }
 
     /** Provider prompts use the normal inline handoff, not the floating entrance's whole-control fade. */
-    @Test
-    fun ownerChangeDuringEntranceUsesNormalControlHandoff() {
+    @Test fun ownerChangeDuringEntranceUsesNormalControlHandoff() {
         val state = MeasuredControlHandoff("floating", morphSurface = true)
         state.prepare("floating", true, entranceOrigin = Rect(280f, 600f, 328f, 648f))
         state.report("floating", Any(), Rect(160f, 500f, 328f, 548f))
@@ -127,8 +123,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** Missing geometry, reduced motion and lock exclusions never revive a later launcher entry. */
-    @Test
-    fun excludedOrMissingLauncherEntrySettlesWithoutRevival() {
+    @Test fun excludedOrMissingLauncherEntrySettlesWithoutRevival() {
         val launcher = Rect(280f, 600f, 328f, 648f)
         val reduced = MeasuredControlHandoff("floating", morphSurface = true)
         reduced.prepare("floating", false, entranceOrigin = launcher)
@@ -148,8 +143,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** Entering from search/selection with no current FAB uses direct presentation. */
-    @Test
-    fun disposedSourceCannotAdmitALaterTransition() {
+    @Test fun disposedSourceCannotAdmitALaterTransition() {
         val handoff = MeasuredControlHandoff("fab")
         val token = Any()
         handoff.report("fab", token, Rect(250f, 600f, 306f, 656f))
@@ -158,8 +152,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** A late disposal callback cannot remove the geometry reported by its replacement. */
-    @Test
-    fun replacementOwnsItsMeasuredOrigin() {
+    @Test fun replacementOwnsItsMeasuredOrigin() {
         val handoff = MeasuredControlHandoff("fab")
         val old = Any()
         val current = Any()
@@ -171,8 +164,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** A committed morph starts at the exact source before the destination's first layout frame. */
-    @Test
-    fun firstFrameUsesMeasuredSourceWithoutStretchingOrWaitingForAnimation() {
+    @Test fun firstFrameUsesMeasuredSourceWithoutStretchingOrWaitingForAnimation() {
         val state = MeasuredControlHandoff("pen", morphSurface = true)
         val pen = Rect(280f, 600f, 336f, 656f)
         state.report("pen", Any(), pen)
@@ -188,8 +180,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** A route change may continue active command motion, but cannot animate an already settled owner. */
-    @Test
-    fun sameOwnerContinuationPreservesCurrentOriginAndDoesNotReviveSettledMotion() {
+    @Test fun sameOwnerContinuationPreservesCurrentOriginAndDoesNotReviveSettledMotion() {
         val state = phaseFixture()
         state.prepare("editor", true)
         val origin = state.renderedBounds
@@ -207,8 +198,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** Reduced motion and privacy/route exclusions discard the bridge synchronously. */
-    @Test
-    fun disabledOrMissingDestinationSettlesImmediatelyAndCannotRevive() {
+    @Test fun disabledOrMissingDestinationSettlesImmediatelyAndCannotRevive() {
         val state = MeasuredControlHandoff("pen", morphSurface = true)
         state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
         state.prepare("editor", true)
@@ -221,8 +211,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** Destination actions cannot appear on the source's first frame; reduced motion stays usable. */
-    @Test
-    fun liveContentUsesContainerClockAndSettlesWithInput() {
+    @Test fun liveContentUsesContainerClockAndSettlesWithInput() {
         val state = MeasuredControlHandoff("pen", morphSurface = true)
         state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
         state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
@@ -237,8 +226,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** A finish between composition and drawing keeps target chrome until its exact commit. */
-    @Test
-    fun targetArtworkSurvivesFinishUntilSettledCompositionAcknowledges() {
+    @Test fun targetArtworkSurvivesFinishUntilSettledCompositionAcknowledges() {
         val state = phaseFixture()
         state.prepare("editor", true)
         state.finish()
@@ -264,8 +252,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** Gesture finish targets the new pen, and a stale commit cannot retire a newer reversal. */
-    @Test
-    fun reversalInvalidatesOldPresentationAcknowledgment() {
+    @Test fun reversalInvalidatesOldPresentationAcknowledgment() {
         val state = phaseFixture()
         state.prepare("editor", true)
         state.finish()
@@ -287,8 +274,7 @@ class MeasuredControlHandoffTest {
     }
 
     /** Hidden/disabled routes and target removal never leave a retained drawing behind. */
-    @Test
-    fun removedOrExcludedTargetClearsPendingArtwork() {
+    @Test fun removedOrExcludedTargetClearsPendingArtwork() {
         val state = phaseFixture()
         state.prepare("editor", true)
         state.finish()
@@ -296,7 +282,6 @@ class MeasuredControlHandoffTest {
         assertFalse(state.presentationActive)
         state.prepare("pen", false)
         assertFalse(state.presentationActive)
-
         val removable = MeasuredControlHandoff("pen", morphSurface = true)
         val token = Any()
         removable.report("pen", Any(), Rect(280f, 600f, 336f, 656f))

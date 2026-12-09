@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,7 +16,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,42 +24,29 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The composer's agent button in each status and lab, its menu of agents and settings, and one setting's options. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-xhdpi")
-class AgentComposerSelectorScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h800dp-xhdpi")
+class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     /** Idle agents of each lab, and the contact avatar for an unknown model, in the light theme. */
-    @Test
-    fun buttonIdleLight() = recordButtons(AgentStatus.Idle, dark = false, "idle_light")
+    @Test fun buttonIdleLight() = recordButtons(AgentStatus.Idle, dark = false, "idle_light")
 
     /** Idle agents in the AMOLED theme, where the OpenAI mark turns light. */
-    @Test
-    fun buttonIdleDark() = recordButtons(AgentStatus.Idle, dark = true, "idle_dark")
+    @Test fun buttonIdleDark() = recordButtons(AgentStatus.Idle, dark = true, "idle_dark")
 
     /** A working agent is ringed by a thin progress indicator. */
-    @Test
-    fun buttonWorking() = recordButtons(AgentStatus.Working, dark = false, "working")
+    @Test fun buttonWorking() = recordButtons(AgentStatus.Working, dark = false, "working")
 
     /** An agent waiting for the viewer carries a badge. */
-    @Test
-    fun buttonWaitingForYou() = recordButtons(AgentStatus.WaitingForYou, dark = false, "waiting_for_you")
+    @Test fun buttonWaitingForYou() = recordButtons(AgentStatus.WaitingForYou, dark = false, "waiting_for_you")
 
     /** Before the first read lands, the contact avatars hold the slot without a status. */
-    @Test
-    fun buttonLoading() {
+    @Test fun buttonLoading() {
         setThemed(dark = false) {
             Row(Modifier.padding(8.dp).testTag(TAG)) {
                 listOf(codex, local).forEach { AgentSelectorButton(it.loading(), expanded = false, onClick = {}) }
@@ -72,8 +56,7 @@ class AgentComposerSelectorScreenshotTest {
     }
 
     /** Opened before the first read lands, the menu names each agent with a loading line and keeps Agent details. */
-    @Test
-    fun menuLoading() {
+    @Test fun menuLoading() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
                 AgentSelectorMenuContent(listOf(codex.loading(), claude.loading()), { _, _ -> }, onDetails = {})
@@ -83,20 +66,16 @@ class AgentComposerSelectorScreenshotTest {
     }
 
     /** The menu lists each agent with its status and settings, then the details link in a group of its own. */
-    @Test
-    fun menuLight() = recordMenu(dark = false, LayoutDirection.Ltr, fontScale = 1f, "light")
+    @Test fun menuLight() = recordMenu(dark = false, LayoutDirection.Ltr, fontScale = 1f, "light")
 
     /** The same menu in the AMOLED theme. */
-    @Test
-    fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
+    @Test fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
 
     /** The menu mirrors in right-to-left and keeps its values readable in a large font. */
-    @Test
-    fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
+    @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
 
     /** One setting's options, the current one selected, under a row back to the agents that names the agent. */
-    @Test
-    fun optionsLight() {
+    @Test fun optionsLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
                 AgentSelectorOptionsContent(codex.name, codex.settings.first().setting, onBack = {}, onChoose = {})
@@ -109,8 +88,7 @@ class AgentComposerSelectorScreenshotTest {
      * The button names the agent and its status for TalkBack; a setting row opens its options in place, and an option
      * sends through the selector and closes the menu, as Agent details does.
      */
-    @Test
-    fun menuChangesASettingAndOpensDetails() {
+    @Test fun menuChangesASettingAndOpensDetails() {
         val sets = mutableListOf<Triple<String, String, String>>()
         var details = 0
         setThemed(dark = false) {
@@ -134,7 +112,6 @@ class AgentComposerSelectorScreenshotTest {
         composeRule.onAllNodesWithText("Model")[0].performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertExists()
         composeRule.onNodeWithText("gpt-5.1-codex").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(listOf(Triple("Codex", "model", "gpt-5.1-codex")), sets)
@@ -143,21 +120,17 @@ class AgentComposerSelectorScreenshotTest {
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onAllNodesWithText("Model")[0].performClick()
         composeRule.onNodeWithText("gpt-5.1").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(1, sets.size)
-
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithText("Agent details").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(1, details)
         assertEquals(1, sets.size)
     }
 
     /** A placeholder names the agent without a status for TalkBack, and its menu says the session is loading. */
-    @Test
-    fun loadingAgentOpensItsMenu() {
+    @Test fun loadingAgentOpensItsMenu() {
         var details = 0
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
@@ -178,8 +151,7 @@ class AgentComposerSelectorScreenshotTest {
      * The button opens nothing while disabled, as during a recording, or while the toolbar refuses activation, and an
      * open menu closes when the button becomes disabled.
      */
-    @Test
-    fun disabledOrInactiveButtonKeepsTheMenuClosed() {
+    @Test fun disabledOrInactiveButtonKeepsTheMenuClosed() {
         var enabled by mutableStateOf(false)
         var canActivate = true
         setThemed(dark = false) {
@@ -198,18 +170,15 @@ class AgentComposerSelectorScreenshotTest {
         canActivate = false
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
-
         canActivate = true
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
         enabled = false
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
     }
 
     /** Live status changes reorder the button, but the open menu keeps its groups where they were until it closes. */
-    @Test
-    fun openMenuKeepsItsOrder() {
+    @Test fun openMenuKeepsItsOrder() {
         var entries by mutableStateOf(listOf(codex, claude))
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
@@ -218,7 +187,6 @@ class AgentComposerSelectorScreenshotTest {
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         assertEquals(listOf("Codex", "Claude Code"), menuOrder())
-
         entries = listOf(claude.copy(status = AgentStatus.WaitingForYou), codex)
         composeRule.waitForIdle()
         assertEquals(listOf("Codex", "Claude Code"), menuOrder())
@@ -227,7 +195,6 @@ class AgentComposerSelectorScreenshotTest {
             .assertContentDescriptionEquals("Claude Code, waiting for you. Agent options")
         // Closing and reopening the menu takes the new order.
         composeRule.onNodeWithText("Agent details").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         assertEquals(listOf("Claude Code", "Codex"), menuOrder())
@@ -237,8 +204,7 @@ class AgentComposerSelectorScreenshotTest {
      * An open options page follows the live session: it closes back to the agents when the session changes or the
      * setting may no longer change, so a stale page never sends.
      */
-    @Test
-    fun staleOptionsPageClosesWithoutSending() {
+    @Test fun staleOptionsPageClosesWithoutSending() {
         val sets = mutableListOf<String>()
         var entries by mutableStateOf(listOf(codex))
         setThemed(dark = false) {
@@ -249,20 +215,15 @@ class AgentComposerSelectorScreenshotTest {
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithText("Model").performClick()
         composeRule.onNodeWithText("Codex · Model").assertExists()
-
         entries = listOf(codex.copy(session = "session-2"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
-
         composeRule.onNodeWithText("Model").performClick()
         entries = listOf(entries.single().copy(settings = entries.single().settings.map { it.copy(enabled = false) }))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(emptyList<String>(), sets)
     }
 
-    /** The agents' names in the open menu from top to bottom. */
     private fun menuOrder(): List<String> =
         listOf("Codex", "Claude Code")
             .map { name -> name to top(name) }
@@ -311,10 +272,8 @@ class AgentComposerSelectorScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    Surface(content = content)
-                }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
+                Surface(content = content)
             }
         }
     }

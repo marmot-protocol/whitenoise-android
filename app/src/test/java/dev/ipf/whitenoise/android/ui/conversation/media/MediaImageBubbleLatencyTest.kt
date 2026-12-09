@@ -48,13 +48,16 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaPng
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.hamcrest.CoreMatchers.allOf
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -63,7 +66,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -79,20 +81,14 @@ class MediaImageBubbleLatencyTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
-    /** Uses the real controller with only its native download boundary replaced. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
-        enableAutomaticImages()
+        controller = fixture.groupController()
+        fixture.enableAutomaticImages()
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, false)
     }
 
-    /** Cancels fixture transfers and removes its private temporary cache. */
     @After
     fun tearDown() {
         fixture.close()
@@ -105,7 +101,6 @@ class MediaImageBubbleLatencyTest {
         composeRule.mainClock.autoAdvance = false
         controller.cacheThumbnail(request(0).messageIdHex, 0, bitmap)
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
-
         assertLoaded()
         composeRule.mainClock.autoAdvance = true
         awaitLoaded()
@@ -205,7 +200,6 @@ class MediaImageBubbleLatencyTest {
         assertEquals(2, fixture.nativeAssetReads.get())
     }
 
-    /** A visible L1 thumbnail settles an already-retained original's intent using metadata alone. */
     @Test
     fun memoryThumbnailDoesNotRereadAnOriginalToSettleItsIntent() {
         fixture.retainNatively(0, imageBytes())
@@ -231,7 +225,7 @@ class MediaImageBubbleLatencyTest {
     /** A cache-wide fence caused by another attachment restarts this still-current loader. */
     @Test
     fun unrelatedRemovalCannotStrandAnOriginalLoad() {
-        enableAutomaticImages()
+        fixture.enableAutomaticImages()
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
@@ -337,11 +331,9 @@ class MediaImageBubbleLatencyTest {
                 override val isWindowFocused = true
             }
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides focused) {
-                        if (shown) Bubble()
-                    }
+            composeRule.setThemed {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides focused) {
+                    if (shown) Bubble()
                 }
             }
             awaitInlinePlayback(transport, expectedAnimations = 1)
@@ -368,7 +360,6 @@ class MediaImageBubbleLatencyTest {
         }
     }
 
-    /** An album tile animates cached GIF bytes inline through the same admission as a bubble, without a download. */
     @Test
     fun encryptedCachedGifPlaysInAnAlbumTile() {
         val transport = InlineAnimationTestTransport()
@@ -386,11 +377,9 @@ class MediaImageBubbleLatencyTest {
                 override val isWindowFocused = true
             }
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides focused) {
-                        GridTile(0, Modifier.size(240.dp))
-                    }
+            composeRule.setThemed {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides focused) {
+                    GridTile(0, Modifier.size(240.dp))
                 }
             }
             awaitInlinePlayback(transport, expectedAnimations = 1)
@@ -485,7 +474,7 @@ class MediaImageBubbleLatencyTest {
                 composeRule.waitForIdle()
                 reading.count == 0L
             }
-            composeRule.runOnIdle { enableAutomaticImages() }
+            composeRule.runOnIdle { fixture.enableAutomaticImages() }
             composeRule.runOnIdle {
                 hold.set(false)
                 release.countDown()
@@ -508,11 +497,9 @@ class MediaImageBubbleLatencyTest {
     fun coldCachedAlbumRendersDistinctTilesWithoutNativeDownloads() {
         repeat(3) { fixture.disk.put(request(it).cacheKey(), imageBytes()) }
         fixture.reopenDisk()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Box(Modifier.width(240.dp).testTag("cached-image-album")) {
-                    MasonryImageLayout(visibleCount = 3) { index, modifier -> GridTile(index, modifier) }
-                }
+        composeRule.setThemed(darkTheme = false) {
+            Box(Modifier.width(240.dp).testTag("cached-image-album")) {
+                MasonryImageLayout(visibleCount = 3) { index, modifier -> GridTile(index, modifier) }
             }
         }
         composeRule.waitUntil(10_000) {
@@ -560,11 +547,9 @@ class MediaImageBubbleLatencyTest {
         fixture.disk.put(request(0).cacheKey(), bytes)
         fixture.reopenDisk()
         var shown by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark) {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    if (shown) Box(Modifier.width(240.dp).testTag("image-latency-bubble")) { Bubble() }
-                }
+        composeRule.setThemed(darkTheme = dark) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                if (shown) Box(Modifier.width(240.dp).testTag("image-latency-bubble")) { Bubble() }
             }
         }
 
@@ -583,14 +568,12 @@ class MediaImageBubbleLatencyTest {
     /** Ordinary recomposition and navigation cannot restart a still-active fetch or lose its decoded completion. */
     @Test
     fun coldDownloadSurvivesRecompositionAndConversationReentry() {
-        enableAutomaticImages()
+        fixture.enableAutomaticImages()
         var shown by mutableStateOf(true)
         var revision by mutableIntStateOf(0)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box {
-                    if (shown) Bubble(revision)
-                }
+        composeRule.setThemed {
+            Box {
+                if (shown) Bubble(revision)
             }
         }
         composeRule.waitUntil(10_000) {
@@ -628,7 +611,6 @@ class MediaImageBubbleLatencyTest {
         )
     }
 
-    /** Uses production tile rendering while keeping every fixture identity distinct. */
     @Composable
     private fun GridTile(
         index: Int,
@@ -663,17 +645,9 @@ class MediaImageBubbleLatencyTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.media_tap_to_retry)).assertDoesNotExist()
     }
 
-    /** Selects the existing Wi-Fi policy without broadcasting a real connectivity change. */
-    private fun enableAutomaticImages() {
-        fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
-        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
-        assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
-    }
-
     /** Generates valid pixels so the test exercises the real off-main decoder. */
-    private fun imageBytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        return try {
+    private fun imageBytes() =
+        msgMediaPng { bitmap ->
             bitmap.setPixels(
                 IntArray(16 * 16) { pixel ->
                     if ((pixel / 16 / 4 + pixel % 16 / 4) % 2 == 0) 0xff286a9a.toInt() else 0xffb9daec.toInt()
@@ -685,19 +659,5 @@ class MediaImageBubbleLatencyTest {
                 16,
                 16,
             )
-            ByteArrayOutputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                output.toByteArray().also { bytes ->
-                    assertNotNull(
-                        "Synthetic PNG must decode before exercising the UI",
-                        runBlocking {
-                            decodeMessageAttachmentImage(bytes, "image/png", MediaPipeline.THUMBNAIL_MAX_EDGE_PX)
-                        },
-                    )
-                }
-            }
-        } finally {
-            bitmap.recycle()
         }
-    }
 }

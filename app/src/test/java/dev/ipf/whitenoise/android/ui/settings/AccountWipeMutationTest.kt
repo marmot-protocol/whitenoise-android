@@ -7,8 +7,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class AccountWipeMutationTest {
-    @Test
-    fun admittedFailurePresentsUnconfirmedOnceAndClearsProgressWithoutRetry() =
+    @Test fun admittedFailurePresentsUnconfirmedOnceAndClearsProgressWithoutRetry() =
         runTest {
             val events = mutableListOf<String>()
             val failure = IllegalStateException("cleanup failed after removal")
@@ -25,8 +24,7 @@ class AccountWipeMutationTest {
             assertEquals(listOf("account removed", "unconfirmed", "finished"), events)
         }
 
-    @Test
-    fun cancellationPropagatesAndClearsProgressWithoutPresentation() =
+    @Test fun cancellationPropagatesAndClearsProgressWithoutPresentation() =
         runTest {
             val events = mutableListOf<String>()
             val cancellation = CancellationException("cancelled")
@@ -42,8 +40,7 @@ class AccountWipeMutationTest {
             assertEquals(listOf("finished"), events)
         }
 
-    @Test
-    fun normalPresentationCompletesWithoutUnconfirmedMessage() =
+    @Test fun normalPresentationCompletesWithoutUnconfirmedMessage() =
         runTest {
             for (result in listOf("null failure", "clean success", "partial report")) {
                 val events = mutableListOf<String>()

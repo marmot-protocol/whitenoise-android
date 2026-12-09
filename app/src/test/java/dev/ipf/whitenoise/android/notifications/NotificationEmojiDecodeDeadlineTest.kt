@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import androidx.core.app.NotificationCompat
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
@@ -18,7 +19,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -49,7 +49,7 @@ class NotificationEmojiDecodeDeadlineTest {
                 withTimeout(3000L) {
                     assertTrue(presenter.show(update, shortNpub = { "npub1fixture" }))
                 }
-                assertTrue(interrupted.await(3, TimeUnit.SECONDS))
+                interrupted.awaitSignal()
                 assertEquals(1, manager.activeNotifications.size)
                 val style =
                     requireNotNull(
@@ -79,7 +79,7 @@ class NotificationEmojiDecodeDeadlineTest {
                 operation: Int,
             ): Bitmap? {
                 try {
-                    CountDownLatch(1).await(10, TimeUnit.SECONDS)
+                    CountDownLatch(1).await()
                 } catch (error: InterruptedException) {
                     interrupted.countDown()
                     throw error

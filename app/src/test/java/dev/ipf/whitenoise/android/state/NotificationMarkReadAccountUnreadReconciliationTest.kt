@@ -3,15 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -33,13 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Executing regression coverage for the secondary-account unread dot after a
- * notification-action mark-read: the acting account's per-account aggregate
- * must reconcile through the same coalesced refresh path inbound notification
- * updates use, without an account switch, an inbound notification, or a
- * process restart.
- */
+/** A notification mark-read reconciles the secondary account's unread dot through the coalesced refresh path. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NotificationMarkReadAccountUnreadReconciliationTest {
@@ -69,10 +55,7 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
             context = appContext,
             emitStartupNotification = emitStartupNotification,
             accounts =
-                listOf(
-                    account(ACTIVE_ACCOUNT, ACTIVE_ACCOUNT_ID),
-                    account(BACKGROUND_ACCOUNT, BACKGROUND_ACCOUNT_ID),
-                ),
+                listOf(account(ACTIVE_ACCOUNT, ACTIVE_ACCOUNT_ID), account(BACKGROUND_ACCOUNT, BACKGROUND_ACCOUNT_ID)),
             onChatList = { accountRef ->
                 when (accountRef) {
                     BACKGROUND_ACCOUNT -> {
@@ -95,19 +78,12 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Test
     fun backgroundAccountMarkReadClearsItsDotWithoutSwitchOrInboundNotification() =
         runTest {
-            withFixture { fixture ->
-                val appState = fixture.appState
-                fixture.bootstrapAndRefresh()
-                awaitCondition("background dot lights from its own unread") {
-                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
-                }
-
+            withLitBackgroundDot { appState ->
                 backgroundRows = listOf(readRow())
                 val markedRead =
                     pumpingMainLooper {
                         appState.markNotificationMessageRead(BACKGROUND_ACCOUNT, GROUP_ID, MESSAGE_ID)
                     }
-
                 assertTrue(markedRead)
                 assertEquals("no account switch may be required", ACTIVE_ACCOUNT, appState.activeAccountRef)
                 awaitCondition("background dot clears from the authoritative refresh") {
@@ -121,19 +97,12 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Test
     fun backgroundAccountMarkReadReflectsRemainingAuthoritativeUnread() =
         runTest {
-            withFixture { fixture ->
-                val appState = fixture.appState
-                fixture.bootstrapAndRefresh()
-                awaitCondition("background dot lights from its own unread") {
-                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
-                }
-
+            withLitBackgroundDot { appState ->
                 backgroundRows = listOf(unreadRow(unreadCount = 1uL))
                 val markedRead =
                     pumpingMainLooper {
                         appState.markNotificationMessageRead(BACKGROUND_ACCOUNT, GROUP_ID, MESSAGE_ID)
                     }
-
                 assertTrue(markedRead)
                 awaitCondition("the post-action count replaces the pre-action value") {
                     appState.confirmedUnreadCountForAccount(BACKGROUND_ACCOUNT) == 1uL
@@ -146,24 +115,16 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Test
     fun markReadOnOneAccountNeverTouchesAnotherAccountsDot() =
         runTest {
-            // Keep authoritative rows consistent with the manual-attention assertion,
-            // including refreshes still running when the background action completes.
+            // Keep authoritative rows consistent with the manual-attention assertion, including late refreshes.
             activeRows = listOf(readRow().copy(manuallyMarkedUnread = true))
-            withFixture { fixture ->
-                val appState = fixture.appState
-                fixture.bootstrapAndRefresh()
-                awaitCondition("background dot lights from its own unread") {
-                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
-                }
+            withLitBackgroundDot { appState ->
                 awaitCondition("active dot reflects its authoritative manual attention") {
                     appState.accountShowsUnreadDot(ACTIVE_ACCOUNT)
                 }
-
                 backgroundRows = listOf(readRow())
                 pumpingMainLooper {
                     appState.markNotificationMessageRead(BACKGROUND_ACCOUNT, GROUP_ID, MESSAGE_ID)
                 }
-
                 awaitCondition("background dot clears") {
                     !appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
                 }
@@ -178,24 +139,15 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Test
     fun refreshFailureAfterMarkReadStopsPresentingTheStaleConfirmedCount() =
         runTest {
-            withFixture { fixture ->
-                val appState = fixture.appState
-                fixture.bootstrapAndRefresh()
-                awaitCondition("background dot lights from its own unread") {
-                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
-                }
+            withLitBackgroundDot { appState ->
                 assertEquals(2uL, appState.confirmedUnreadCountForAccount(BACKGROUND_ACCOUNT))
-
                 backgroundChatListFailure = RuntimeException("refresh unavailable")
                 val markedRead =
                     pumpingMainLooper {
                         appState.markNotificationMessageRead(BACKGROUND_ACCOUNT, GROUP_ID, MESSAGE_ID)
                     }
-
                 assertTrue(markedRead)
-                // The known-stale value degrades to retained-but-not-presented
-                // instead of staying confirmed, so a failed refresh cannot keep a
-                // stale dot lit.
+                // A known-stale value is retained-but-not-presented, so a failed refresh cannot keep a dot lit.
                 assertFalse(appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT))
                 assertEquals(0uL, appState.confirmedUnreadCountForAccount(BACKGROUND_ACCOUNT))
                 assertEquals(
@@ -210,13 +162,7 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Test
     fun nullMarkReadRowStillReconcilesWithoutDegradingPresentationFirst() =
         runTest {
-            withFixture { fixture ->
-                val appState = fixture.appState
-                fixture.bootstrapAndRefresh()
-                awaitCondition("background dot lights from its own unread") {
-                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
-                }
-
+            withLitBackgroundDot { appState ->
                 markReadReturnsRow = false
                 backgroundRows = listOf(readRow())
                 val refreshesBefore = backgroundChatListCalls.get()
@@ -224,7 +170,6 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                     pumpingMainLooper {
                         appState.markNotificationMessageRead(BACKGROUND_ACCOUNT, GROUP_ID, MESSAGE_ID)
                     }
-
                 assertTrue(markedRead)
                 awaitCondition("an authoritative refresh still runs") {
                     backgroundChatListCalls.get() > refreshesBefore
@@ -255,23 +200,19 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                     awaitCondition("the active controller projects the seeded unread row") {
                         controller.items.singleOrNull()?.unreadCount == 2uL
                     }
-                    // This controller has no bind/subscription writer. Drain the seeded
-                    // projection before measuring the returned mark-read row's fold.
+                    // No subscription writer here; drain the seeded projection before measuring the mark-read fold.
                     pumpingMainLooper { delay(200L) }
                     val refreshesBefore = activeChatListCalls.get()
                     val projectionBefore = controller.forwardTargetsRevision
-
                     val markedRead =
                         pumpingMainLooper {
                             appState.markNotificationMessageRead(ACTIVE_ACCOUNT, GROUP_ID, MESSAGE_ID)
                         }
-
                     assertTrue(markedRead)
                     awaitCondition("the returned read row replaces the active unread row") {
                         controller.items.singleOrNull()?.unreadCount == 0uL
                     }
-                    // Give the coalesced refresh scheduler several drain windows: a
-                    // second refresh for the folded account would surface here.
+                    // Several drain windows: a second refresh for the folded account would surface here.
                     pumpingMainLooper { delay(200L) }
                     assertEquals(
                         "the returned row produces one controller projection",
@@ -291,19 +232,11 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
             }
         }
 
-    /**
-     * A bulk refresh first stops presenting counts the summary could not confirm, then drops its slower exact fold
-     * when the account list it started from is no longer current.
-     */
+    /** A bulk refresh stops presenting unconfirmed counts first, then drops its stale exact fold. */
     @Test
     fun bulkRefreshPublishesFreshnessFirstAndDropsAnExactFoldFromAStaleList() =
         runTest {
-            withFixture { fixture ->
-                val appState = fixture.appState
-                fixture.bootstrapAndRefresh()
-                awaitCondition("background dot lights from its own unread") {
-                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
-                }
+            withLitBackgroundDot { appState ->
                 backgroundRows = listOf(readRow())
                 val entered = CountDownLatch(1)
                 val release = CountDownLatch(1)
@@ -312,7 +245,6 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                     release.await()
                 }
                 val listCurrent = AtomicBoolean(true)
-
                 coroutineScope {
                     val refresh =
                         async(Dispatchers.Default) {
@@ -333,7 +265,6 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                     }
                     refresh.await()
                 }
-
                 assertEquals(
                     "an exact fold from a stale account list must not publish",
                     AccountUnreadFreshness.UNKNOWN,
@@ -355,7 +286,6 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                 fixture.bootstrapAndRefresh()
                 backgroundChatListFailure = RuntimeException("private detail")
                 ShadowLog.reset()
-
                 pumpingMainLooper { appState.refreshAccountUnreadCounts() }
 
                 // The refresh logs exactly the two fixed failure lines, with no throwable, so no other line can leak.
@@ -373,13 +303,19 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
         emitStartupNotification: Boolean = true,
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) {
-        val fixture = fixture(emitStartupNotification)
-        try {
+        fixture(emitStartupNotification).use { fixture ->
             block(fixture)
-        } finally {
-            fixture.close()
         }
     }
+
+    private suspend fun withLitBackgroundDot(block: suspend (WhiteNoiseAppState) -> Unit) =
+        withFixture { fixture ->
+            fixture.bootstrapAndRefresh()
+            awaitCondition("background dot lights from its own unread") {
+                fixture.appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
+            }
+            block(fixture.appState)
+        }
 
     /** Bootstraps the fixture and runs one explicit account refresh so the seeded chat-list truth is confirmed. */
     private suspend fun NotificationBootstrapTestFixture.bootstrapAndRefresh() {
@@ -387,11 +323,7 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
         pumpingMainLooper { appState.refreshAccounts() }
     }
 
-    /**
-     * Runs [block] off the Robolectric main thread while pumping the paused
-     * main looper, mirroring [NotificationBootstrapTestFixture]'s bootstrap
-     * driver so production Main-dispatched work can progress.
-     */
+    /** Runs [block] off the main thread while pumping the paused main looper, like the bootstrap driver. */
     private suspend fun <T> pumpingMainLooper(block: suspend () -> T): T =
         coroutineScope {
             val call = async(Dispatchers.Default) { block() }
@@ -424,15 +356,7 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     private fun account(
         label: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = stateBAccount(label, accountIdHex)
 
     private fun unreadRow(unreadCount: ULong = 2uL) = chatRow(unreadCount = unreadCount)
 
@@ -440,61 +364,22 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
 
     /** Builds the test group's chat list row with the given unread count. */
     private fun chatRow(unreadCount: ULong) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        stateBChatRow().copy(
             groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
             title = "Chat",
-            groupName = "",
-            avatarUrl = null,
-            avatar = null,
             lastMessage =
-                ChatListMessagePreviewFfi(
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
+                stateBChatPreview().copy(
                     messageIdHex = MESSAGE_ID,
                     sender = "sender",
                     senderDisplayName = "Sender",
                     plaintext = "hello",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
-                    timelineAt = 100uL,
-                    deleted = false,
-                    deletionSource = DeletionSourceFfi.UNKNOWN,
-                    attachmentKind = null,
-                    attachmentCount = 0u,
-                    groupSystem = null,
-                    deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                    sticker = null,
                 ),
             unreadCount = unreadCount,
             hasUnread = unreadCount > 0uL,
             firstUnreadMessageIdHex = MESSAGE_ID.takeIf { unreadCount > 0uL },
             lastReadMessageIdHex = MESSAGE_ID.takeIf { unreadCount == 0uL },
             lastReadTimelineAt = 100uL.takeIf { unreadCount == 0uL },
-            conversationCreatedAt = 0uL,
-            activitySortAt = 0uL,
             updatedAt = 100uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     private companion object {

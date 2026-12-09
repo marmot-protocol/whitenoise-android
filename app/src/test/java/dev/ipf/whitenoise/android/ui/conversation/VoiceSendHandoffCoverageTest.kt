@@ -7,11 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A reviewed voice note has one owner. The review releases it in the same turn it is seeded and passes no durable
- * callback; every review action is gated on `!sending`; sending renders a visible indicator, not only semantics
- * (#3956).
- */
+/** A reviewed voice note has one owner. */
 class VoiceSendHandoffCoverageTest {
     /** The sender settles the review at seed for replies too, so no failed reply leaves two live Send paths. */
     @Test

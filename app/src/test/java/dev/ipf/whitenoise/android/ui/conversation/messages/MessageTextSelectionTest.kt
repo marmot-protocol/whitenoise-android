@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.SelectionCopyClipboard
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -65,12 +66,10 @@ class MessageTextSelectionTest {
     fun selectTextActionFollowsMoreActionsAndInvokesItsCallback() {
         var selectTextClicks = 0
         renderActionMenu(canCopyText = true, onSelectText = { selectTextClicks++ })
-
         composeRule.onNodeWithText(string(R.string.copy)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.more_message_actions)).performClick()
         composeRule.onNodeWithText(string(R.string.select_text)).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-
         assertEquals(1, selectTextClicks)
         composeRule.onNodeWithText(string(R.string.copy)).assertDoesNotExist()
     }
@@ -78,7 +77,6 @@ class MessageTextSelectionTest {
     @Test
     fun textActionsAreHiddenWhenTheBubbleHasNoText() {
         renderActionMenu(canCopyText = false, canSelectText = false)
-
         composeRule.onNodeWithText(string(R.string.select_text)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.copy)).assertDoesNotExist()
     }
@@ -86,7 +84,6 @@ class MessageTextSelectionTest {
     @Test
     fun wholeMessageCopyRemainsVisibleWhenRenderedTextCannotBeSelected() {
         renderActionMenu(canCopyText = true, canSelectText = false)
-
         composeRule.onNodeWithText(string(R.string.select_text)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.copy)).assertIsDisplayed()
     }
@@ -96,10 +93,8 @@ class MessageTextSelectionTest {
         val optimistic = MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = false)
         val acceptedPending = MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
         val deleteCapability = mutableStateOf(optimistic)
-
         renderActionMenu(canCopyText = false, canDelete = { deleteCapability.value.canDeleteAtAll })
         composeRule.onNodeWithText(string(R.string.delete)).assertIsDisplayed()
-
         composeRule.runOnIdle { deleteCapability.value = acceptedPending }
         composeRule.onNodeWithText(string(R.string.delete)).assertDoesNotExist()
     }
@@ -136,17 +131,14 @@ class MessageTextSelectionTest {
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("selected-bubble").performTouchInput { click() }
         composeRule.runOnIdle { assertEquals(0, dismissals) }
-
         composeRule.onNodeWithTag("outside-chrome").performTouchInput {
             down(Offset(8f, 8f))
             moveBy(Offset(viewConfiguration.touchSlop + 24f, 0f))
             up()
         }
         composeRule.runOnIdle { assertEquals(0, dismissals) }
-
         composeRule.onNodeWithTag("outside-chrome").performTouchInput { click(Offset(8f, 8f)) }
         composeRule.runOnIdle { assertEquals(1, dismissals) }
     }
@@ -208,21 +200,17 @@ class MessageTextSelectionTest {
         val firstKey = Any()
         val secondKey = Any()
         val layouts = mutableMapOf<Any, SelectableTextLayout>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Row {
-                    CaptureSelectableText(firstKey, "alpha") { layouts[firstKey] = it }
-                    Spacer(Modifier.width(12.dp))
-                    CaptureSelectableText(secondKey, "beta gamma") { layouts[secondKey] = it }
-                }
+        composeRule.setThemed {
+            Row {
+                CaptureSelectableText(firstKey, "alpha") { layouts[firstKey] = it }
+                Spacer(Modifier.width(12.dp))
+                CaptureSelectableText(secondKey, "beta gamma") { layouts[secondKey] = it }
             }
         }
         composeRule.waitForIdle()
-
         val second = checkNotNull(layouts[secondKey])
         val gammaBounds = second.layoutResult.getBoundingBox(6)
         val press = second.coordinates.localToWindow(gammaBounds.center)
-
         assertEquals(TextRange(10, 15), textSelectionSeedRange(layouts.values, press))
     }
 
@@ -232,31 +220,23 @@ class MessageTextSelectionTest {
         val firstKey = Any()
         val targetKey = Any()
         val layouts = mutableMapOf<Any, SelectableTextLayout>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Row {
-                    CaptureSelectableText(firstKey, "alpha") { layouts[firstKey] = it }
-                    Spacer(Modifier.width(12.dp))
-                    CaptureSelectableText(targetKey, "beta gamma") { layouts[targetKey] = it }
-                }
+        composeRule.setThemed {
+            Row {
+                CaptureSelectableText(firstKey, "alpha") { layouts[firstKey] = it }
+                Spacer(Modifier.width(12.dp))
+                CaptureSelectableText(targetKey, "beta gamma") { layouts[targetKey] = it }
             }
         }
         composeRule.waitForIdle()
-
         val target = checkNotNull(layouts[targetKey])
         val press = target.coordinates.localToWindow(target.layoutResult.getBoundingBox(6).center)
-
         assertEquals(
             TextRange(16, 21),
             textSelectionSeedRange(
                 layouts = layouts.values,
                 pressInWindow = press,
                 selectionOrderedTexts =
-                    listOf(
-                        AnnotatedString("marker"),
-                        AnnotatedString("alpha"),
-                        AnnotatedString("beta gamma"),
-                    ),
+                    listOf(AnnotatedString("marker"), AnnotatedString("alpha"), AnnotatedString("beta gamma")),
             ),
         )
     }
@@ -266,27 +246,17 @@ class MessageTextSelectionTest {
     fun selectionSeedDisambiguatesRepeatedSelectableTextByIdentity() {
         val targetKey = Any()
         val layouts = mutableMapOf<Any, SelectableTextLayout>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CaptureSelectableText(targetKey, "repeat target") { layouts[targetKey] = it }
-            }
-        }
+        composeRule.setThemed { CaptureSelectableText(targetKey, "repeat target") { layouts[targetKey] = it } }
         composeRule.waitForIdle()
-
         val target = checkNotNull(layouts[targetKey])
         val targetText = target.layoutResult.layoutInput.text
         val press = target.coordinates.localToWindow(target.layoutResult.getBoundingBox(7).center)
-
         assertEquals(
             TextRange(20, 26),
             textSelectionSeedRange(
                 layouts = layouts.values,
                 pressInWindow = press,
-                selectionOrderedTexts =
-                    listOf(
-                        AnnotatedString("repeat target"),
-                        targetText,
-                    ),
+                selectionOrderedTexts = listOf(AnnotatedString("repeat target"), targetText),
             ),
         )
     }
@@ -296,19 +266,15 @@ class MessageTextSelectionTest {
         val firstKey = Any()
         val secondKey = Any()
         val layouts = mutableMapOf<Any, SelectableTextLayout>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Row {
-                    CaptureSelectableText(firstKey, "First item") { layouts[firstKey] = it }
-                    CaptureSelectableText(secondKey, "Second item") { layouts[secondKey] = it }
-                }
+        composeRule.setThemed {
+            Row {
+                CaptureSelectableText(firstKey, "First item") { layouts[firstKey] = it }
+                CaptureSelectableText(secondKey, "Second item") { layouts[secondKey] = it }
             }
         }
         composeRule.waitForIdle()
-
         val second = checkNotNull(layouts[secondKey])
         val press = second.coordinates.localToWindow(second.layoutResult.getBoundingBox(1).center)
-
         val offset = textOffsetAtWindowPosition(layouts.values, press)
         val visibleText = concatenatedVisibleText(layouts.values)
         assertEquals(
@@ -329,21 +295,10 @@ class MessageTextSelectionTest {
         val key = Any()
         val text = "Unique. Repeat. Repeat."
         val layouts = mutableMapOf<Any, SelectableTextLayout>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CaptureSelectableText(key, text) { layouts[key] = it }
-            }
-        }
+        composeRule.setThemed { CaptureSelectableText(key, text) { layouts[key] = it } }
         composeRule.waitForIdle()
-
-        assertEquals(
-            0,
-            visibleOffsetFromSelection(layouts.values, listOf(AnnotatedString("Unique"))),
-        )
-        assertEquals(
-            null,
-            visibleOffsetFromSelection(layouts.values, listOf(AnnotatedString("Repeat"))),
-        )
+        assertEquals(0, visibleOffsetFromSelection(layouts.values, listOf(AnnotatedString("Unique"))))
+        assertEquals(null, visibleOffsetFromSelection(layouts.values, listOf(AnnotatedString("Repeat"))))
         assertEquals(
             text.lastIndexOf("Repeat"),
             visibleOffsetFromSelection(
@@ -360,28 +315,21 @@ class MessageTextSelectionTest {
         val targetKey = Any()
         val continuationKey = Any()
         val layouts = mutableMapOf<Any, SelectableTextLayout>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Row {
-                    CaptureSelectableText(introKey, "Intro.") { layouts[introKey] = it }
-                    Spacer(Modifier.width(12.dp))
-                    CaptureSelectableText(targetKey, "Target starts") { layouts[targetKey] = it }
-                    Spacer(Modifier.width(12.dp))
-                    CaptureSelectableText(continuationKey, "continues") { layouts[continuationKey] = it }
-                }
+        composeRule.setThemed {
+            Row {
+                CaptureSelectableText(introKey, "Intro.") { layouts[introKey] = it }
+                Spacer(Modifier.width(12.dp))
+                CaptureSelectableText(targetKey, "Target starts") { layouts[targetKey] = it }
+                Spacer(Modifier.width(12.dp))
+                CaptureSelectableText(continuationKey, "continues") { layouts[continuationKey] = it }
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(
             "Intro. ".length,
             visibleOffsetFromSelection(
                 layouts = layouts.values,
-                selectedTexts =
-                    listOf(
-                        AnnotatedString("Target"),
-                        AnnotatedString("continues"),
-                    ),
+                selectedTexts = listOf(AnnotatedString("Target"), AnnotatedString("continues")),
             ),
         )
     }
@@ -391,7 +339,6 @@ class MessageTextSelectionTest {
         val registry = SelectableTextLayoutRegistry()
         lateinit var scrollState: ScrollState
         var compositions = 0
-
         composeRule.setContent {
             scrollState = rememberScrollState()
             // Mirror MessageBubble's synchronous gesture-time snapshot read.
@@ -414,7 +361,6 @@ class MessageTextSelectionTest {
             }
         }
         composeRule.waitForIdle()
-
         val initialCompositions = compositions
         val initialTop =
             registry
@@ -432,7 +378,6 @@ class MessageTextSelectionTest {
                 .coordinates
                 .boundsInWindow()
                 .top
-
         assertTrue("the layout reporter must observe the programmatic scroll", scrolledTop < initialTop)
         assertEquals("ordinary scrolling must not recompose the message", initialCompositions, compositions)
     }
@@ -471,38 +416,36 @@ class MessageTextSelectionTest {
         canDelete: () -> Boolean = { false },
         onSelectText: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageActionMenu(
-                    expanded = true,
-                    anchorBoundsInWindow = null,
-                    anchorWindowYPx = 0f,
-                    canReply = false,
-                    canReact = false,
-                    canDelete = canDelete(),
-                    canEdit = false,
-                    canForward = false,
-                    canSelect = false,
-                    canCopyText = canCopyText,
-                    canSpeak = false,
-                    canSelectText = canSelectText,
-                    canSave = false,
-                    quickReactionEmojis = emptyList(),
-                    onDismissRequest = {},
-                    onReact = {},
-                    onOpenEmojiPicker = {},
-                    onReply = {},
-                    onEdit = {},
-                    onForward = {},
-                    onSelect = {},
-                    onSelectText = onSelectText,
-                    onCopyText = {},
-                    onSpeak = {},
-                    onSave = {},
-                    onInfo = {},
-                    onDelete = {},
-                )
-            }
+        composeRule.setThemed {
+            MessageActionMenu(
+                expanded = true,
+                anchorBoundsInWindow = null,
+                anchorWindowYPx = 0f,
+                canReply = false,
+                canReact = false,
+                canDelete = canDelete(),
+                canEdit = false,
+                canForward = false,
+                canSelect = false,
+                canCopyText = canCopyText,
+                canSpeak = false,
+                canSelectText = canSelectText,
+                canSave = false,
+                quickReactionEmojis = emptyList(),
+                onDismissRequest = {},
+                onReact = {},
+                onOpenEmojiPicker = {},
+                onReply = {},
+                onEdit = {},
+                onForward = {},
+                onSelect = {},
+                onSelectText = onSelectText,
+                onCopyText = {},
+                onSpeak = {},
+                onSave = {},
+                onInfo = {},
+                onDelete = {},
+            )
         }
         composeRule.waitForIdle()
     }

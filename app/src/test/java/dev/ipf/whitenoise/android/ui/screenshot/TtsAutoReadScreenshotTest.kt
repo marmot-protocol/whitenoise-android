@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -22,29 +21,18 @@ import dev.ipf.whitenoise.android.ui.group.TtsAutoReadGroupActionRow
 import dev.ipf.whitenoise.android.ui.group.TtsAutoReadPickerContent
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The per-chat Read aloud row inside its group and the override picker, including RTL at large type. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class TtsAutoReadScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class TtsAutoReadScreenshotTest : ShotsComposeV2Test() {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    /** Resolves a string resource in the test context. */
     private fun string(resId: Int): String = app.getString(resId)
 
     /** Three picker states side by side: default, explicit on, explicit off. */
-    @Test
-    fun pickerSelectionGalleryLight() {
+    @Test fun pickerSelectionGalleryLight() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface {

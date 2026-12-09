@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
 import dev.ipf.whitenoise.android.ui.share.ShareImportErrorDialog
 import dev.ipf.whitenoise.android.ui.share.ShareImportStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -61,11 +60,9 @@ class TerminalPopupMotionTest {
 
     private fun show(content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black))
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) { content() }
-            }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) { content() }
         }
         rule.mainClock.advanceTimeBy(400)
     }

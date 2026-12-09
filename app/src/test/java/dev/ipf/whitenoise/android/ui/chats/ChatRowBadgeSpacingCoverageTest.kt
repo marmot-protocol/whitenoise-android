@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The production unread host occupies only the shared badge, returning unused width to the preview. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // Geometry assertions need real font metrics.
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ChatRowBadgeSpacingCoverageTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -61,16 +61,13 @@ class ChatRowBadgeSpacingCoverageTest {
     }
 
     /** Counts, dot, mention and delivery share compact occupied geometry in light mode with motion. */
-    @Test
-    fun lightLtrSettledBadgesUseTheirActualWidth() = checkGeometry(dark = false, reduced = false)
+    @Test fun lightLtrSettledBadgesUseTheirActualWidth() = checkGeometry(dark = false, reduced = false)
 
     /** Reduced motion must not preserve the old widest-label reservation. */
-    @Test
-    fun darkReducedMotionBadgesUseTheirActualWidth() = checkGeometry(dark = true, reduced = true)
+    @Test fun darkReducedMotionBadgesUseTheirActualWidth() = checkGeometry(dark = true, reduced = true)
 
     /** At double font scale in a narrow RTL row, the trailing anchor mirrors without extra slack. */
-    @Test
-    fun amoledLargeRtlBadgesUseTheirActualWidth() = checkGeometry(dark = true, reduced = false, largeRtl = true)
+    @Test fun amoledLargeRtlBadgesUseTheirActualWidth() = checkGeometry(dark = true, reduced = false, largeRtl = true)
 
     /** Compare every production host to an independently laid-out real badge, never to another motion host. */
     @Suppress(
@@ -204,7 +201,6 @@ class ChatRowBadgeSpacingCoverageTest {
             mention.value = false
             delivery.value = false
         }
-        rule.waitForIdle()
         rule.onNode(inRow(hasContentDescription(description(0uL))), useUnmergedTree = true).assertDoesNotExist()
         val readPreview = bounds(hasText(ChatRowPortFixtures.PREVIEW, substring = true))
         assertEquals(

@@ -11,8 +11,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class OpenSourceNoticesResourcesTest {
-    @Test
-    fun generatedDependencyNoticesAndLocalAttributionAreReadable() {
+    @Test fun generatedDependencyNoticesAndLocalAttributionAreReadable() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notices = readOpenSourceNotices(context.resources)
         assertTrue(notices.any { it.id == "local-material-icons" })

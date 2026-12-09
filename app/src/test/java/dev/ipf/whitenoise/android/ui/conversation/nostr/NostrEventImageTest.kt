@@ -46,10 +46,7 @@ class NostrEventImageTest {
         AvatarImageLoader.resetProfileImageFetcherForTests()
     }
 
-    /**
-     * Counts image loads across warm reopen and runtime retirement while checking that link consent is not
-     * silently replayed.
-     */
+    /** Counts image loads across warm reopen and runtime retirement; link consent is never replayed. */
     @Test
     fun warmReopenReusesPixelsButRuntimeClearDoesNotReplayLinkConsent() {
         val fetches = AtomicInteger()
@@ -89,10 +86,7 @@ class NostrEventImageTest {
         composeRule.waitUntil(10_000) { fetches.get() == 2 }
     }
 
-    /**
-     * Completes an old image request after runtime retirement and checks that its pixels cannot appear in the new
-     * runtime.
-     */
+    /** An old image request finishing after runtime retirement never shows in the new runtime. */
     @Test
     fun retiringRuntimeCancelsAnOldImageAndDoesNotPublishItsLatePixels() {
         val pending = CompletableDeferred<ImageBitmap?>()

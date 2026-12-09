@@ -21,7 +21,6 @@ class IncomingAttachmentSchedulingCoverageTest {
     @Test
     fun everyCategoryReachesItsOwnPolicyRow() {
         val rows = AttachmentCategoryFfi.entries.mapNotNull { it.autoDownloadType() }
-
         assertEquals("a policy row has no category feeding it", MediaAutoDownloadType.entries.toSet(), rows.toSet())
         assertEquals("two categories share a policy row", rows.size, rows.toSet().size)
         assertEquals(1, AttachmentCategoryFfi.entries.count { it.autoDownloadType() == null })
@@ -33,7 +32,6 @@ class IncomingAttachmentSchedulingCoverageTest {
         val source = notificationContent()
         val body = source.functionBody("processNotificationUpdate")
         val schedule = body.indexOf("scheduleIncomingAttachmentDownloadMaintenance(update)")
-
         assertTrue("receipt processing must schedule incoming attachments", schedule >= 0)
         val muteResolution = body.indexOf("engineNotificationMuted(update")
         val postEligibility = body.indexOf("shouldPostNotification(update")
@@ -59,7 +57,6 @@ class IncomingAttachmentSchedulingCoverageTest {
     /** Reads AppState's notification content pipeline from either working directory. */
     private fun notificationContent(): String = source("state/AppStateNotificationContent.kt")
 
-    /** Reads one production source file under the app package. */
     private fun source(path: String): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/$path"),
@@ -84,11 +81,7 @@ class IncomingAttachmentSchedulingCoverageTest {
         assertTrue("the sweep reads the registry under the lock", lock in 0 until sweep.indexOf("records.readAll()"))
     }
 
-    /**
-     * The receipt loop is the only receipt source for muted chats and notifications-off accounts, so it keeps
-     * retrying a failed open for as long as the listener runs, and no receipt failure can cancel it or, through it,
-     * the notification listener.
-     */
+    /** A narrowing records its wait before updating WorkManager under the sweep's lock. */
     @Test
     fun theReceiptLoopRetriesAndContainsItsFailures() {
         val loop = notificationContent().functionBody("runMutedChatReceiptLoop")

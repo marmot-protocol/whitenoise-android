@@ -13,7 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AttachmentCategoryFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -29,26 +29,23 @@ class MediaLibrarySemanticsTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** The zero-recent-content entry opens bounded discovery, and Retry resumes its exact continuation. */
-    @Test
-    fun olderAttachmentAccessibleWithoutScrollingChat() {
+    @Test fun olderAttachmentAccessibleWithoutScrollingChat() {
         val source = GroupAttachmentFixture(listOf(historyEntry(240), historyEntry(1)), size = 1)
         val pager = GroupAttachmentPager(source)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                var opened by remember { mutableStateOf(false) }
-                val scope = rememberCoroutineScope()
-                if (!opened) {
-                    Column {
-                        SharedContentCategories(emptySharedMediaTiles(), setOf(AttachmentCategoryFfi.FILE), {
-                            opened = true
-                            scope.launch { pager.refresh() }
-                        })
-                    }
-                } else {
-                    Column {
-                        pager.state.entries.forEach { androidx.compose.material3.Text(it.messageIdHex) }
-                        AttachmentLibraryFooter(pager.state) { scope.launch { pager.loadMore() } }
-                    }
+        composeRule.setUiOtherContent {
+            var opened by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            if (!opened) {
+                Column {
+                    SharedContentCategories(emptySharedMediaTiles(), setOf(AttachmentCategoryFfi.FILE), {
+                        opened = true
+                        scope.launch { pager.refresh() }
+                    })
+                }
+            } else {
+                Column {
+                    pager.state.entries.forEach { androidx.compose.material3.Text(it.messageIdHex) }
+                    AttachmentLibraryFooter(pager.state) { scope.launch { pager.loadMore() } }
                 }
             }
         }

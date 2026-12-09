@@ -12,60 +12,37 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RecentEmojiRecentsOwnerTest {
-    @Test
-    fun onEmojiUsedMovesPickedEmojiToFrontSynchronously() =
+    @Test fun onEmojiUsedMovesPickedEmojiToFrontSynchronously() =
         runTest {
-            val owner =
-                RecentEmojiRecentsOwner(
-                    scope = this,
-                    loadFromDisk = { emptyList() },
-                    saveToDisk = {},
-                )
-
+            val owner = RecentEmojiRecentsOwner(scope = this, loadFromDisk = { emptyList() }, saveToDisk = {})
             owner.onEmojiUsed("🎉")
             owner.onEmojiUsed("👍")
-
             assertEquals(listOf("👍", "🎉"), owner.recents)
         }
 
-    @Test
-    fun rapidPicksPreserveNewestFirstOrderWithoutLoss() =
+    @Test fun rapidPicksPreserveNewestFirstOrderWithoutLoss() =
         runTest {
             val saved = mutableListOf<List<String>>()
             val owner =
-                RecentEmojiRecentsOwner(
-                    scope = this,
-                    loadFromDisk = { emptyList() },
-                    saveToDisk = { saved.add(it) },
-                )
-
+                RecentEmojiRecentsOwner(scope = this, loadFromDisk = { emptyList() }, saveToDisk = { saved.add(it) })
             owner.onEmojiUsed("👍")
             owner.onEmojiUsed("😂")
             owner.onEmojiUsed("🎉")
             advanceUntilIdle()
-
             assertEquals(listOf("🎉", "😂", "👍"), owner.recents)
             assertEquals(listOf("🎉", "😂", "👍"), saved.last())
         }
 
-    @Test
-    fun hydrateFromDiskDoesNotOverwriteInMemoryPicksWhenStateAlreadyFilled() =
+    @Test fun hydrateFromDiskDoesNotOverwriteInMemoryPicksWhenStateAlreadyFilled() =
         runTest {
             val owner =
-                RecentEmojiRecentsOwner(
-                    scope = this,
-                    loadFromDisk = { listOf("👍", "😂") },
-                    saveToDisk = {},
-                )
-
+                RecentEmojiRecentsOwner(scope = this, loadFromDisk = { listOf("👍", "😂") }, saveToDisk = {})
             owner.onEmojiUsed("🔥")
             owner.hydrateFromDisk()
-
             assertEquals(listOf("🔥", "👍", "😂"), owner.recents)
         }
 
-    @Test
-    fun hydrateFromDiskDoesNotOverwritePickDuringSuspendedLoad() =
+    @Test fun hydrateFromDiskDoesNotOverwritePickDuringSuspendedLoad() =
         runTest {
             val loadStarted = CompletableDeferred<Unit>()
             val releaseLoad = CompletableDeferred<Unit>()
@@ -79,35 +56,25 @@ class RecentEmojiRecentsOwnerTest {
                     },
                     saveToDisk = {},
                 )
-
             val hydration = async { owner.hydrateFromDisk() }
             loadStarted.await()
             owner.onEmojiUsed("🔥")
             releaseLoad.complete(Unit)
             hydration.await()
-
             assertEquals(listOf("🔥", "👍", "😂"), owner.recents)
         }
 
-    @Test
-    fun multiplePreHydrationPicksMergeOldestToNewestWithPersistedRecents() =
+    @Test fun multiplePreHydrationPicksMergeOldestToNewestWithPersistedRecents() =
         runTest {
             val owner =
-                RecentEmojiRecentsOwner(
-                    scope = this,
-                    loadFromDisk = { listOf("👍", "😂") },
-                    saveToDisk = {},
-                )
-
+                RecentEmojiRecentsOwner(scope = this, loadFromDisk = { listOf("👍", "😂") }, saveToDisk = {})
             owner.onEmojiUsed("🔥")
             owner.onEmojiUsed("🎉")
             owner.hydrateFromDisk()
-
             assertEquals(listOf("🎉", "🔥", "👍", "😂"), owner.recents)
         }
 
-    @Test
-    fun pickBeforeExplicitHydrationMergesPersistedRecentsOnSave() =
+    @Test fun pickBeforeExplicitHydrationMergesPersistedRecentsOnSave() =
         runTest {
             val store = mutableListOf("👍", "😂")
             val owner =
@@ -119,16 +86,13 @@ class RecentEmojiRecentsOwnerTest {
                         store.addAll(it)
                     },
                 )
-
             owner.onEmojiUsed("🔥")
             advanceUntilIdle()
-
             assertEquals(listOf("🔥", "👍", "😂"), owner.recents)
             assertEquals(listOf("🔥", "👍", "😂"), store.toList())
         }
 
-    @Test
-    fun persistenceSurvivesScreenScopeCancellation() =
+    @Test fun persistenceSurvivesScreenScopeCancellation() =
         runTest {
             val store = mutableListOf<String>()
             val saveStarted = CompletableDeferred<Unit>()
@@ -146,27 +110,19 @@ class RecentEmojiRecentsOwnerTest {
                         store.addAll(it)
                     },
                 )
-
             screenScope.launch { owner.hydrateFromDisk() }
             owner.onEmojiUsed("🔥")
             saveStarted.await()
             screenScope.cancel()
             releaseSave.complete(Unit)
             advanceUntilIdle()
-
             val reloaded =
-                RecentEmojiRecentsOwner(
-                    scope = persistenceScope,
-                    loadFromDisk = { store.toList() },
-                    saveToDisk = {},
-                )
+                RecentEmojiRecentsOwner(scope = persistenceScope, loadFromDisk = { store.toList() }, saveToDisk = {})
             reloaded.hydrateFromDisk()
-
             assertEquals(listOf("🔥"), reloaded.recents)
         }
 
-    @Test
-    fun newOwnerHydratesPersistedRecentsFromDisk() =
+    @Test fun newOwnerHydratesPersistedRecentsFromDisk() =
         runTest {
             val store = mutableListOf<String>()
             val owner =
@@ -178,18 +134,10 @@ class RecentEmojiRecentsOwnerTest {
                         store.addAll(it)
                     },
                 )
-
             owner.onEmojiUsed("🔥")
             advanceUntilIdle()
-
-            val reloaded =
-                RecentEmojiRecentsOwner(
-                    scope = this,
-                    loadFromDisk = { store.toList() },
-                    saveToDisk = {},
-                )
+            val reloaded = RecentEmojiRecentsOwner(scope = this, loadFromDisk = { store.toList() }, saveToDisk = {})
             reloaded.hydrateFromDisk()
-
             assertEquals(listOf("🔥"), reloaded.recents)
         }
 }

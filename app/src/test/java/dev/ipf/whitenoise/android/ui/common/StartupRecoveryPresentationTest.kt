@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -31,16 +32,13 @@ class StartupRecoveryPresentationTest {
     private var retries = 0
 
     /** The no-snapshot destination exposes its failure immediately and keeps recovery outside shell content. */
-    @Test
-    fun initialProjectionFailureAndRetryStayInTheStartupDestination() {
+    @Test fun initialProjectionFailureAndRetryStayInTheStartupDestination() {
         val failure = ErrorPresentation(AppText.Plain("Local chat read failed"), "operation=CHAT_LIST_LOAD")
         val error = mutableStateOf<ErrorPresentation?>(failure)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StartupLocalProjectionScreen(error.value) {
-                    retries++
-                    error.value = null
-                }
+        composeRule.setUiOtherContent {
+            StartupLocalProjectionScreen(error.value) {
+                retries++
+                error.value = null
             }
         }
         composeRule.onNodeWithText("Local chat read failed").assertExists()
@@ -99,28 +97,23 @@ class StartupRecoveryPresentationTest {
         composeRule.onNodeWithTag(STARTUP_FAILURE_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(WARM_RESUME_USEFUL_SURFACE_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("Starting White Noise…").assertExists()
-        composeRule
-            .onNodeWithTag(STARTUP_MARK_TEST_TAG)
-            .assertWidthIsEqualTo(96.dp)
-            .assertHeightIsEqualTo(96.dp)
+        composeRule.onNodeWithTag(STARTUP_MARK_TEST_TAG).assertWidthIsEqualTo(96.dp).assertHeightIsEqualTo(96.dp)
     }
 
     /** Sharing is a separate explicit action and cannot retry or alter the supplied error. */
     @Test fun diagnosticShareRequiresATapAndDoesNotRetryBootstrap() {
         var shares = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StartupFailureScreen(
-                    title = "White Noise couldn't start",
-                    error =
-                        ErrorPresentation(
-                            AppText.Plain("Startup is taking longer than expected."),
-                            "operation=APP_BOOTSTRAP_TIMEOUT",
-                        ),
-                    onShareDiagnostics = { shares++ },
-                    onRetry = { retries++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            StartupFailureScreen(
+                title = "White Noise couldn't start",
+                error =
+                    ErrorPresentation(
+                        AppText.Plain("Startup is taking longer than expected."),
+                        "operation=APP_BOOTSTRAP_TIMEOUT",
+                    ),
+                onShareDiagnostics = { shares++ },
+                onRetry = { retries++ },
+            )
         }
         assertEquals(0, shares)
         composeRule.onNodeWithTag(STARTUP_SHARE_TEST_TAG).performClick()
@@ -140,10 +133,8 @@ class StartupRecoveryPresentationTest {
         error: ErrorPresentation,
         scale: Float = 1f,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = scale) {
-                StartupFailureScreen("White Noise couldn't start", error) { retries++ }
-            }
+        composeRule.setUiOtherContent(fontScale = scale) {
+            StartupFailureScreen("White Noise couldn't start", error) { retries++ }
         }
     }
 }

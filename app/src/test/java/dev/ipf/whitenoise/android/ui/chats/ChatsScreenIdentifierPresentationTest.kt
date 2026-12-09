@@ -5,14 +5,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatsScreenIdentifierPresentationTest {
-    @Test
-    fun encodingFailureDoesNotResolveToBlankOrHexIdentity() {
+    @Test fun encodingFailureDoesNotResolveToBlankOrHexIdentity() {
         assertNull(presentableIdentifierNpub(ACCOUNT_HEX) { "" })
         assertNull(presentableIdentifierNpub(ACCOUNT_HEX) { ACCOUNT_HEX })
     }
 
-    @Test
-    fun canonicalNpubResolvesForProfilePresentation() {
+    @Test fun canonicalNpubResolvesForProfilePresentation() {
         assertEquals(CANONICAL_NPUB, presentableIdentifierNpub(ACCOUNT_HEX) { CANONICAL_NPUB })
     }
 

@@ -6,11 +6,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * Holds one synchronous MarmotKit binding call on the thread that made it — the way a slow native read
- * blocks its IO worker — until the test releases it with a reply. Synchronous bindings never receive a
- * continuation, so a fake cannot suspend them.
- */
+/** Holds one synchronous binding call on its calling thread until the test releases it with a reply. */
 internal class HeldNativeCall<T> {
     private val entered = CountDownLatch(1)
     private val reply = CompletableFuture<T>()

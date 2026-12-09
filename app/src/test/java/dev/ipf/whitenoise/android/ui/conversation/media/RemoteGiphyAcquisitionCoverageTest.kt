@@ -102,7 +102,6 @@ class RemoteGiphyAcquisitionCoverageTest {
             assertSame(bytes, second.await())
         }
 
-    /** Last-subscriber cancellation reaches the transport and leaves a subsequent attempt retryable. */
     @Test
     fun lastSubscriberCancelsTransportAndRetryStartsFresh() =
         runTest {

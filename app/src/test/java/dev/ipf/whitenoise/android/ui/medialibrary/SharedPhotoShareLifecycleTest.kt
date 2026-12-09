@@ -46,7 +46,6 @@ class SharedPhotoShareLifecycleTest {
 
     @get:Rule
     val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val beach = photo("message-1", 0, "beach.jpg")
     private val harbour = photo("message-2", 0, "harbour.jpg")
@@ -100,13 +99,11 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** Closing the gallery mid-staging cancels it, deletes the staged photo and reports nothing. */
-    @Test
-    fun closingTheGalleryCancelsStaging() {
+    @Test fun closingTheGalleryCancelsStaging() {
         composeRule.runOnIdle { shown = false }
         // The gallery has left composition before the paused read returns.
         composeRule.waitForIdle()
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { sharedFiles().isEmpty() }
         composeRule.waitForIdle()
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
@@ -114,11 +111,9 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** An account or conversation switch mid-staging opens no sheet, deletes the set and reports nothing. */
-    @Test
-    fun losingOwnershipCancelsBeforeLaunch() {
+    @Test fun losingOwnershipCancelsBeforeLaunch() {
         owned = false
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertTrue(sharedFiles().isEmpty())
@@ -126,11 +121,9 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** Ownership lost while the final gallery read is in flight still prevents the sheet. */
-    @Test
-    fun losingOwnershipDuringTheFinalCheckCancels() {
+    @Test fun losingOwnershipDuringTheFinalCheckCancels() {
         ownershipLostOnFinalCheck = true
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertEquals(2, checks)
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
@@ -139,11 +132,9 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** A photo removed mid-staging is reported while the gallery still owns the share. */
-    @Test
-    fun aRemovedPhotoIsReported() {
+    @Test fun aRemovedPhotoIsReported() {
         current = listOf(beach)
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertTrue(sharedFiles().isEmpty())
@@ -151,11 +142,9 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** Leaving the app before the sheet opens keeps the selection, deletes the staged set and reports nothing. */
-    @Test
-    fun leavingTheAppDuringStagingKeepsTheSelection() {
+    @Test fun leavingTheAppDuringStagingKeepsTheSelection() {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertTrue(sharedFiles().isEmpty())
@@ -164,12 +153,10 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** A photo that fails while the app is in the background is not reported and keeps the whole selection. */
-    @Test
-    fun aFailureWhileTheAppIsAwayKeepsTheSelection() {
+    @Test fun aFailureWhileTheAppIsAwayKeepsTheSelection() {
         harbourUnreadable = true
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertTrue(sharedFiles().isEmpty())
@@ -178,11 +165,9 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** A photo whose file cannot be read is named and deselected, so the next Share sends the others. */
-    @Test
-    fun anUnreadablePhotoIsDeselectedAndTheNextShareSendsTheRest() {
+    @Test fun anUnreadablePhotoIsDeselectedAndTheNextShareSendsTheRest() {
         harbourUnreadable = true
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertTrue(sharedFiles().isEmpty())
@@ -190,7 +175,6 @@ class SharedPhotoShareLifecycleTest {
         assertEquals(listOf(harbour), failure.photos)
         assertTrue(failure.unreadable)
         assertEquals(listOf(beach), share.selection.photos)
-
         composeRule.runOnIdle { share.start() }
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNotNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
@@ -199,11 +183,9 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** Exiting selection mode cancels the share it was staging. */
-    @Test
-    fun exitingSelectionCancelsStaging() {
+    @Test fun exitingSelectionCancelsStaging() {
         composeRule.runOnIdle { share.exit() }
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { sharedFiles().isEmpty() }
         composeRule.waitForIdle()
         assertFalse(share.selection.active)
@@ -212,10 +194,8 @@ class SharedPhotoShareLifecycleTest {
     }
 
     /** A completed share opens one sheet and ends selection mode. */
-    @Test
-    fun aCompletedShareEndsSelection() {
+    @Test fun aCompletedShareEndsSelection() {
         release.complete(Unit)
-
         composeRule.waitUntil(TIMEOUT_MS) { !share.sharing }
         assertNotNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertFalse(share.selection.active)

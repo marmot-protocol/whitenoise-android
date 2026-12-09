@@ -13,32 +13,27 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 
 /** Collapsed and expanded Android templates verify visible reaction artwork and accessible fallback states. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class NotificationReactionArtworkScreenshotTest {
+@Config(qualifiers = "w360dp-h800dp-mdpi")
+class NotificationReactionArtworkScreenshotTest : ShotsRobolectricTest() {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val manager: NotificationManager get() = context.getSystemService(NotificationManager::class.java)
 
     /** Establish an empty tray with permission and the default preview policy. */
-    @Before
-    fun setUp() {
+    @Before fun setUp() {
         manager.cancelAll()
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
@@ -49,8 +44,7 @@ class NotificationReactionArtworkScreenshotTest {
     }
 
     /** Marmot appears in the decorated inline template, with reaction text kept in both sizes. */
-    @Test
-    fun marmotReactionInLightTheme() =
+    @Test fun marmotReactionInLightTheme() =
         runBlocking {
             val card = post(":marmot:")
             assertNotNull(card.contentView)
@@ -63,8 +57,7 @@ class NotificationReactionArtworkScreenshotTest {
     fun whiteNoiseReactionInDarkTheme() = runBlocking { capture(post(":wn:"), "notification_reaction_wn_dark") }
 
     /** A card posted in light mode re-inflates with dark text colors without replacing the payload. */
-    @Test
-    fun postedLightCardAfterDarkThemeSwitch() =
+    @Test fun postedLightCardAfterDarkThemeSwitch() =
         runBlocking {
             val card = post(":marmot:")
             RuntimeEnvironment.setQualifiers("w360dp-h800dp-night-mdpi")
@@ -116,8 +109,7 @@ class NotificationReactionArtworkScreenshotTest {
         }
 
     /** Unavailable custom artwork keeps the exact shortcode instead of substituting another image. */
-    @Test
-    fun unavailableCustomArtwork() =
+    @Test fun unavailableCustomArtwork() =
         runBlocking {
             val card = post(":party:")
             assertNotNull("the card shows who reacted (#3635)", card.getLargeIcon())
@@ -130,8 +122,7 @@ class NotificationReactionArtworkScreenshotTest {
     fun unicodeReactionInDarkTheme() = runBlocking { capture(post("👍"), "notification_reaction_unicode_dark") }
 
     /** A rejected picture still delivers the accessible reaction through the native text template. */
-    @Test
-    fun rejectedPictureShowsTextFallback() =
+    @Test fun rejectedPictureShowsTextFallback() =
         runBlocking {
             val card = post(":marmot:", rejectPicture = true)
             assertNotNull("the card shows who reacted (#3635)", card.getLargeIcon())
@@ -150,8 +141,7 @@ class NotificationReactionArtworkScreenshotTest {
         }
 
     /** The native conversation template places the reactor picture in the same slot as a message. */
-    @Test
-    fun nativeReactionUsesConversationTemplate() =
+    @Test fun nativeReactionUsesConversationTemplate() =
         runBlocking {
             val avatar = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
             val card = post("👍", nativeAvatar = avatar)
@@ -160,8 +150,7 @@ class NotificationReactionArtworkScreenshotTest {
         }
 
     /** The pictures Android draws as quick-reaction chips: custom emoji first, text emoji on the same tile. */
-    @Test
-    fun quickReactionChipPictures() =
+    @Test fun quickReactionChipPictures() =
         runBlocking {
             val pictures =
                 notificationReactionChipArtwork(
@@ -183,7 +172,6 @@ class NotificationReactionArtworkScreenshotTest {
             strip.captureRoboImage("src/test/snapshots/notification_quick_reaction_chip_pictures.png")
         }
 
-    /** Capture real platform RemoteViews, showing collapsed then expanded forms. */
     @Suppress("DEPRECATION")
     private fun capture(
         notification: Notification,
@@ -210,7 +198,6 @@ class NotificationReactionArtworkScreenshotTest {
         }
     }
 
-    /** Exercise the presenter with the real artwork resolver and a fixed presentation time. */
     private suspend fun post(
         emoji: String,
         redacted: Boolean = false,

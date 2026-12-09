@@ -34,7 +34,6 @@ import org.robolectric.annotation.Config
 class MenuImeBackdropTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private var frozen by mutableStateOf<Int?>(120)
     private var returning by mutableStateOf(false)
     private var live by mutableIntStateOf(0)
@@ -88,8 +87,7 @@ class MenuImeBackdropTest {
     }
 
     /** Checks that live inset changes do not recompose the caller outside a restore handoff. */
-    @Test
-    fun insetFramesDoNotRecomposeTheCallerWithoutAnActiveReturn() {
+    @Test fun insetFramesDoNotRecomposeTheCallerWithoutAnActiveReturn() {
         var compositions = 0
         frozen = null
         composeRule.setContent {
@@ -112,8 +110,7 @@ class MenuImeBackdropTest {
      * Checks that a whole hand-back, from the returning flag through release, animates the held geometry in layout
      * and recomposes its caller at most once: for the release that hands the inset back to the live keyboard.
      */
-    @Test
-    fun activeReturnAnimatesGeometryWithoutRecomposingTheCaller() {
+    @Test fun activeReturnAnimatesGeometryWithoutRecomposingTheCaller() {
         var compositions = 0
         content(320) { compositions++ }
         val before = compositions
@@ -132,8 +129,7 @@ class MenuImeBackdropTest {
     }
 
     /** Checks that opening with no keyboard leaves geometry tracking live insets. */
-    @Test
-    fun closedKeyboardCreatesNoHoldAndItsNextRiseTracksLiveGeometry() {
+    @Test fun closedKeyboardCreatesNoHoldAndItsNextRiseTracksLiveGeometry() {
         content(captureMenuImeBackdrop(displayedBottom = null, liveBottom = 0))
         for (height in listOf(0, 80, 160, 300)) {
             composeRule.runOnIdle { live = height }
@@ -146,8 +142,7 @@ class MenuImeBackdropTest {
     }
 
     /** Checks that a partial inset stays frozen until a continuous restore handoff begins. */
-    @Test
-    fun partialSnapshotStaysFrozenThenMovesContinuouslyToFullKeyboard() {
+    @Test fun partialSnapshotStaysFrozenThenMovesContinuouslyToFullKeyboard() {
         content(120)
         composeRule.runOnIdle { live = 300 }
         repeat(3) { assertEquals(120, frame()) }
@@ -157,8 +152,7 @@ class MenuImeBackdropTest {
     }
 
     /** Checks a continuous handoff when the restored keyboard is shorter than the snapshot. */
-    @Test
-    fun shorterReturnedKeyboardDoesNotJumpAtRelease() {
+    @Test fun shorterReturnedKeyboardDoesNotJumpAtRelease() {
         content(320)
         composeRule.runOnIdle {
             live = 180
@@ -169,8 +163,7 @@ class MenuImeBackdropTest {
     }
 
     /** Checks the restore wait deadline and a continuous release to a closed keyboard. */
-    @Test
-    fun failedRestorationWaitIsBoundedAndZeroEndpointReleasesContinuously() =
+    @Test fun failedRestorationWaitIsBoundedAndZeroEndpointReleasesContinuously() =
         runTest {
             val before = testScheduler.currentTime
             awaitMenuImeRestore(readInset = { 0 }, readTargetInset = { 0 }, awaitFrame = {})
@@ -182,8 +175,7 @@ class MenuImeBackdropTest {
         }
 
     /** Checks that cancelling a handoff cannot release a later menu snapshot. */
-    @Test
-    fun cancellationCannotReleaseAReplacementMenu() {
+    @Test fun cancellationCannotReleaseAReplacementMenu() {
         content(320)
         composeRule.runOnIdle { returning = true }
         repeat(4) { frame() }
@@ -199,8 +191,7 @@ class MenuImeBackdropTest {
     }
 
     /** Checks retargeting during release and freezing the displayed height when the menu reopens. */
-    @Test
-    fun timeoutHandoffRetargetsAndReopeningFreezesTheVisibleHeight() {
+    @Test fun timeoutHandoffRetargetsAndReopeningFreezesTheVisibleHeight() {
         content(320)
         // Screen's settle timeout starts this same handoff with no restored IME.
         composeRule.runOnIdle { returning = true }

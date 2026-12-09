@@ -39,14 +39,13 @@ import org.robolectric.annotation.GraphicsMode
 /** Pixel geometry through production hosts: semantics bounds alone cannot detect a page text transform. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class NativePageMotionRenderingTest {
     @get:Rule val rule = createComposeRule()
     private var dialog = false
     private val origin = Rect(210f, 340f, 330f, 392f)
 
-    @Test
-    fun measuredConversationKeepsNativeHeaderAndBodyOnOpeningAndBack() {
+    @Test fun measuredConversationKeepsNativeHeaderAndBodyOnOpeningAndBack() {
         val route = mutableStateOf<String?>(null)
         rule.mainClock.autoAdvance = false
         setNativeContent {
@@ -80,8 +79,7 @@ class NativePageMotionRenderingTest {
         assertNativeInk(reference, pixels())
     }
 
-    @Test
-    fun replacementPageKeepsNativeHeaderOutsideNarrowLaunchRectangle() {
+    @Test fun replacementPageKeepsNativeHeaderOutsideNarrowLaunchRectangle() {
         rule.mainClock.autoAdvance = false
         setNativeContent { ProfileGroupOpeningPage(origin, "replacement") { NativePage() } }
         rule.mainClock.advanceTimeByFrame()
@@ -92,8 +90,7 @@ class NativePageMotionRenderingTest {
         assertNativeInk(pixels(), partial)
     }
 
-    @Test
-    fun measuredDialogKeepsNativeHeaderOutsideNarrowLaunchRectangle() {
+    @Test fun measuredDialogKeepsNativeHeaderOutsideNarrowLaunchRectangle() {
         dialog = true
         rule.mainClock.autoAdvance = false
         setNativeContent {

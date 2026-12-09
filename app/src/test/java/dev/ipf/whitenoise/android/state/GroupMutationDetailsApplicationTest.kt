@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -18,9 +16,7 @@ class GroupMutationDetailsApplicationTest {
     @Test
     fun publicAvatarReplacesEncryptedImageInLocalGroupState() {
         val original = group(admins = emptyList()).copy(imageHashHex = "ab".repeat(32))
-
         val updated = groupWithPublicAvatar(original, "https://blossom.example/avatar.jpg")
-
         assertEquals("https://blossom.example/avatar.jpg", updated.avatarUrl)
         assertNull(updated.imageHashHex)
     }
@@ -29,9 +25,7 @@ class GroupMutationDetailsApplicationTest {
     fun clearingPublicAvatarDoesNotInventAnEncryptedImageRemoval() {
         val encryptedHash = "ab".repeat(32)
         val original = group(admins = emptyList()).copy(imageHashHex = encryptedHash)
-
         val updated = groupWithPublicAvatar(original, null)
-
         assertNull(updated.avatarUrl)
         assertEquals(encryptedHash, updated.imageHashHex)
     }
@@ -40,14 +34,12 @@ class GroupMutationDetailsApplicationTest {
     fun publicAvatarPartialSuccessRetainsResidualEncryptedImageForLaterCleanup() {
         val encryptedHash = "ab".repeat(32)
         val original = group(admins = emptyList()).copy(imageHashHex = encryptedHash)
-
         val updated =
             groupWithPublicAvatar(
                 group = original,
                 avatarUrl = "https://blossom.example/avatar.jpg",
                 encryptedImageCleared = false,
             )
-
         assertEquals("https://blossom.example/avatar.jpg", updated.avatarUrl)
         assertEquals(encryptedHash, updated.imageHashHex)
     }
@@ -56,20 +48,15 @@ class GroupMutationDetailsApplicationTest {
     fun noSeedRefreshFailureTransitionsToFailedInsteadOfReady() {
         assertEquals(
             GroupRosterLoadState.FAILED,
-            reduceGroupRosterLoadState(
-                current = GroupRosterLoadState.LOADING,
-                event = GroupRosterRefreshEvent.FAILED,
-            ),
+            reduceGroupRosterLoadState(current = GroupRosterLoadState.LOADING, event = GroupRosterRefreshEvent.FAILED),
         )
     }
 
     @Test
     fun verifiedRosterSurvivesATransientRefreshFailure() {
         val tracker = GroupRosterLoadTracker(GroupRosterLoadState.READY)
-
         tracker.transition(GroupRosterRefreshEvent.STARTED)
         tracker.transition(GroupRosterRefreshEvent.FAILED)
-
         assertEquals(GroupRosterLoadState.READY, tracker.state)
     }
 
@@ -78,7 +65,6 @@ class GroupMutationDetailsApplicationTest {
         val tracker = GroupRosterLoadTracker(GroupRosterLoadState.FAILED)
         tracker.transition(GroupRosterRefreshEvent.STARTED)
         tracker.restoreAfterCancellation()
-
         assertEquals(GroupRosterLoadState.FAILED, tracker.state)
     }
 
@@ -88,7 +74,6 @@ class GroupMutationDetailsApplicationTest {
         tracker.transition(GroupRosterRefreshEvent.STARTED)
         tracker.transition(GroupRosterRefreshEvent.STARTED)
         tracker.restoreAfterCancellation()
-
         assertEquals(GroupRosterLoadState.FAILED, tracker.state)
     }
 
@@ -98,10 +83,8 @@ class GroupMutationDetailsApplicationTest {
         val refreshes = StalenessGuard()
         val first = refreshes.advance()
         val second = refreshes.advance()
-
         assertFalse(refreshes.isCurrent(first))
         assertTrue(refreshes.isCurrent(second))
-
         refreshes.advance()
         assertFalse(refreshes.isCurrent(second))
     }
@@ -110,7 +93,6 @@ class GroupMutationDetailsApplicationTest {
     fun delayedAuthoritativeRosterTransitionsFromLoadingToReady() {
         var state = GroupRosterLoadState.LOADING
         state = reduceGroupRosterLoadState(state, GroupRosterRefreshEvent.STARTED)
-
         val resolution =
             resolveAuthoritativeGroupRoster(
                 details =
@@ -125,7 +107,6 @@ class GroupMutationDetailsApplicationTest {
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertNull(resolution.invariant)
         assertEquals(listOf("alice", "bob"), resolution.applied.members.map { it.memberIdHex })
         state = reduceGroupRosterLoadState(state, GroupRosterRefreshEvent.SUCCEEDED)
@@ -144,7 +125,6 @@ class GroupMutationDetailsApplicationTest {
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertEquals(GroupRosterInvariant.EMPTY_JOINED_ROSTER, resolution.invariant)
         assertEquals(
             GroupRosterLoadState.INCONSISTENT,
@@ -164,13 +144,10 @@ class GroupMutationDetailsApplicationTest {
                         mlsState = testMlsState(memberCount = 1u),
                         group = group(admins = listOf("alice")),
                         members =
-                            listOf(
-                                member("bob", account = "bob", local = true, isAdmin = false, isSelf = false),
-                            ),
+                            listOf(member("bob", account = "bob", local = true, isAdmin = false, isSelf = false)),
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertEquals(GroupRosterInvariant.LOCAL_MEMBER_MISSING, resolution.invariant)
     }
 
@@ -190,7 +167,6 @@ class GroupMutationDetailsApplicationTest {
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertEquals(GroupRosterInvariant.MEMBER_COUNT_MISMATCH, resolution.invariant)
     }
 
@@ -210,7 +186,6 @@ class GroupMutationDetailsApplicationTest {
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertNull(resolution.invariant)
         assertEquals(1, resolution.applied.members.size)
         assertEquals(1, resolution.uniqueMemberCount)
@@ -224,22 +199,17 @@ class GroupMutationDetailsApplicationTest {
                     GroupDetailsFfi(
                         mlsState = testMlsState(memberCount = 0u),
                         group =
-                            group(
-                                admins = listOf("alice"),
-                                selfMembership = SelfMembershipFfi.LEFT,
-                            ),
+                            group(admins = listOf("alice"), selfMembership = SelfMembershipFfi.LEFT),
                         members = emptyList(),
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertNull(resolution.invariant)
     }
 
     @Test
     fun detailedProjectionIncludesRemoteAdminMemberWhenSameEpochChangeLands() {
         val authoritative = group(admins = listOf("alice", "bob", "carol"))
-
         val applied =
             applyAuthoritativeGroupDetails(
                 GroupDetailsFfi(
@@ -254,10 +224,7 @@ class GroupMutationDetailsApplicationTest {
                 ),
             )
 
-        // The detailed FFI result is already the engine-authoritative projection.
-        // This guards the part Android actually transforms locally: member rows
-        // must come from details.members, including remote/admin changes that were
-        // not part of any optimistic local admin subset.
+        // Member rows come from details.members, including remote changes outside any optimistic subset.
         assertEquals(
             listOf(
                 AppGroupMemberRecordFfi(memberIdHex = "alice", account = "alice", local = true),
@@ -278,7 +245,6 @@ class GroupMutationDetailsApplicationTest {
                     members = emptyList(),
                 ),
             )
-
         assertEquals(emptyList<AppGroupMemberRecordFfi>(), applied.members)
     }
 
@@ -296,11 +262,8 @@ class GroupMutationDetailsApplicationTest {
                         ),
                 ),
             )
-
         assertEquals(
-            listOf(
-                AppGroupMemberRecordFfi(memberIdHex = "alice", account = "alice-local", local = true),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = "alice", account = "alice-local", local = true)),
             applied.members,
         )
     }
@@ -319,7 +282,6 @@ class GroupMutationDetailsApplicationTest {
                         ),
                 ),
             )
-
         assertEquals(listOf("abc", ""), applied.members.map { it.memberIdHex })
         assertEquals(listOf(null, "ABC"), applied.members.map { it.account })
     }
@@ -341,18 +303,13 @@ class GroupMutationDetailsApplicationTest {
 
     @Test
     fun memberSnapshotReadyToCache_acceptsDmRosterWithSelf() {
-        val members =
-            listOf(
-                chatMember("alice", account = "alice", local = true),
-                chatMember("bob"),
-            )
+        val members = listOf(chatMember("alice", account = "alice", local = true), chatMember("bob"))
         assertTrue(memberSnapshotReadyToCache(members))
     }
 
     @Test
     fun memberSnapshotReadyToCache_givesFirstSelfOnlyDirectRosterOneGraceRetry() {
         val selfOnly = listOf(chatMember("alice", account = "alice", local = true))
-
         assertFalse(
             memberSnapshotReadyToCache(
                 members = selfOnly,
@@ -373,11 +330,7 @@ class GroupMutationDetailsApplicationTest {
 
     @Test
     fun memberSnapshotReadyToCache_acceptsNonEmptyRosterWithoutSelfForRemovalDetection() {
-        assertTrue(
-            memberSnapshotReadyToCache(
-                members = listOf(chatMember("bob")),
-            ),
-        )
+        assertTrue(memberSnapshotReadyToCache(members = listOf(chatMember("bob"))))
     }
 
     @Test
@@ -392,7 +345,6 @@ class GroupMutationDetailsApplicationTest {
                 memberCacheByGroup = mapOf("dm" to listOf(alice, bob)),
                 removedGroupIds = emptySet(),
             )
-
         val liveMembers = updated.memberCacheByGroup.getValue("dm")
         assertEquals(listOf(alice), liveMembers)
         assertFalse(
@@ -410,7 +362,6 @@ class GroupMutationDetailsApplicationTest {
     fun authoritativeChatListMembersTrackWhetherSelfIsStillPresent() {
         val alice = chatMember("alice", account = "alice", local = true)
         val bob = chatMember("bob", account = "bob")
-
         val removed =
             applyAuthoritativeChatListMembers(
                 groupIdHex = "group",
@@ -420,7 +371,6 @@ class GroupMutationDetailsApplicationTest {
                 removedGroupIds = emptySet(),
             )
         assertEquals(setOf("group"), removed.removedGroupIds)
-
         val restored =
             applyAuthoritativeChatListMembers(
                 groupIdHex = "group",
@@ -440,7 +390,6 @@ class GroupMutationDetailsApplicationTest {
                 initialMemberSnapshot = null,
                 activeAccountIdHex = "alice",
             )
-
         assertTrue(seed.seededMembershipKnown)
         assertFalse(seed.seededSelfMember)
         assertTrue(seed.membersVerified)
@@ -452,14 +401,12 @@ class GroupMutationDetailsApplicationTest {
     fun conversationSeedProjectedRemovalOverridesStaleSelfSnapshot() {
         val alice = chatMember("alice", account = "alice", local = true)
         val bob = chatMember("bob", account = "bob")
-
         val seed =
             conversationMembershipSeed(
                 initialGroup = group(admins = listOf("alice"), selfMembership = SelfMembershipFfi.LEFT),
                 initialMemberSnapshot = GroupMemberSnapshot(listOf(alice, bob)),
                 activeAccountIdHex = "alice",
             )
-
         assertTrue(seed.seededMembershipKnown)
         assertFalse(seed.seededSelfMember)
         assertTrue(seed.membersVerified)
@@ -471,14 +418,12 @@ class GroupMutationDetailsApplicationTest {
     fun conversationSeedConfirmsSelfMemberWithRoster() {
         val alice = chatMember("alice", account = "alice", local = true)
         val bob = chatMember("bob", account = "bob")
-
         val seed =
             conversationMembershipSeed(
                 initialGroup = group(admins = listOf("alice"), selfMembership = SelfMembershipFfi.MEMBER),
                 initialMemberSnapshot = GroupMemberSnapshot(listOf(alice, bob)),
                 activeAccountIdHex = "alice",
             )
-
         assertTrue(seed.seededMembershipKnown)
         assertTrue(seed.seededSelfMember)
         assertFalse(seed.membersVerified)
@@ -494,7 +439,6 @@ class GroupMutationDetailsApplicationTest {
                 initialMemberSnapshot = null,
                 activeAccountIdHex = "alice",
             )
-
         assertTrue(seed.seededMembershipKnown)
         assertTrue(seed.seededSelfMember)
         assertFalse(seed.membersVerified)
@@ -505,45 +449,23 @@ class GroupMutationDetailsApplicationTest {
     private fun group(
         admins: List<String>,
         selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
-    ) = AppGroupRecordFfi(
+    ) = stateBGroupRecord().copy(
         selfMembership = selfMembership,
         groupIdHex = "group",
         protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint",
         name = "Test Group",
         description = "A group",
         admins = admins,
-        relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "nostr",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia = encryptedMedia(),
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private fun chatMember(
         memberId: String,
         account: String? = null,
         local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberId,
-        account = account,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = memberId, account = account, local = local)
 
     private fun member(
         memberId: String,
@@ -562,13 +484,8 @@ class GroupMutationDetailsApplicationTest {
     )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
+        stateBEncryptedMedia().copy(
             version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
             defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 }

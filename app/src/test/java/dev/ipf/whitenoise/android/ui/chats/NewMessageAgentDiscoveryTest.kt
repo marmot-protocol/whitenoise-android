@@ -23,7 +23,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /** Exercises the production Home pencil entry and OS Back, rather than an injected navigation callback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewMessageAgentDiscoveryTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

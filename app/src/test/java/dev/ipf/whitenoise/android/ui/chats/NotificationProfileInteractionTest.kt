@@ -19,8 +19,9 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfileSchedule
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.NOTIFICATION_PROFILE_EDIT_LIST_TAG
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditActions
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditContent
@@ -41,11 +42,10 @@ import java.time.ZoneOffset
 
 /** Notification profile controls act on the moment of the tap and stay read-only while a write is in flight. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class NotificationProfileInteractionTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val sleep =
         NotificationProfile(
             id = "sleep",
@@ -56,22 +56,19 @@ class NotificationProfileInteractionTest {
             createdAtMs = 0L,
         )
 
-    @Test
-    fun durationsAreTimedWhenTappedNotWhenTheSheetWasDrawn() {
+    @Test fun durationsAreTimedWhenTappedNotWhenTheSheetWasDrawn() {
         var now = Instant.parse("2026-11-21T06:59:00Z").toEpochMilli()
         val turnedOn = mutableListOf<Long?>()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Column {
-                    NotificationProfileQuickSheetContent(
-                        profiles = listOf(sleep),
-                        active = null,
-                        selectedId = sleep.id,
-                        actions = NotificationProfileQuickActions({}, { _, until -> turnedOn += until }, {}),
-                        zone = ZoneOffset.UTC,
-                        tapClock = NotificationProfileTapClock(nowMs = { now }, zone = { ZoneOffset.UTC }),
-                    )
-                }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Column {
+                NotificationProfileQuickSheetContent(
+                    profiles = listOf(sleep),
+                    active = null,
+                    selectedId = sleep.id,
+                    actions = NotificationProfileQuickActions({}, { _, until -> turnedOn += until }, {}),
+                    zone = ZoneOffset.UTC,
+                    tapClock = NotificationProfileTapClock(nowMs = { now }, zone = { ZoneOffset.UTC }),
+                )
             }
         }
         // The sheet stays open across 07:00 before the user taps.
@@ -79,16 +76,12 @@ class NotificationProfileInteractionTest {
         composeRule.onNodeWithTag("notificationProfile.untilEnd").performClick()
         composeRule.onNodeWithTag("notificationProfile.forHour").performClick()
         composeRule.runOnIdle {
-            assertEquals(
-                listOf(Instant.parse("2026-11-22T07:00:00Z").toEpochMilli(), now + 3_600_000L),
-                turnedOn,
-            )
+            assertEquals(listOf(Instant.parse("2026-11-22T07:00:00Z").toEpochMilli(), now + 3_600_000L), turnedOn)
             assertTrue(turnedOn.all { it != null && it > now })
         }
     }
 
-    @Test
-    fun theDraftIsReadOnlyWhileASaveIsInFlight() {
+    @Test fun theDraftIsReadOnlyWhileASaveIsInFlight() {
         render(busy = true)
         listOf(
             "notification-profile.emoji",
@@ -109,16 +102,14 @@ class NotificationProfileInteractionTest {
         composeRule.onNodeWithTag("notification-profile.delete", useUnmergedTree = true).assertIsNotEnabled()
     }
 
-    @Test
-    fun theDraftIsEditableWhenNoWriteIsInFlight() {
+    @Test fun theDraftIsEditableWhenNoWriteIsInFlight() {
         render(busy = false)
         composeRule.onNodeWithTag("notification-profile.mentions").assertIsEnabled()
         composeRule.onNodeWithTag("notification-profile.day.MONDAY").performScrollTo().assertIsEnabled()
     }
 
     /** On a 360 dp screen each weekday owns its full target and a tap at its edge toggles only that day. */
-    @Test
-    fun weekdayTargetsStayIndependentOnANarrowScreen() {
+    @Test fun weekdayTargetsStayIndependentOnANarrowScreen() {
         val toggled = mutableListOf<DayOfWeek>()
         render(busy = false, onToggleDay = { toggled += it })
         for (day in DayOfWeek.entries) {
@@ -132,17 +123,10 @@ class NotificationProfileInteractionTest {
         composeRule.runOnIdle { assertEquals(DayOfWeek.entries.toList(), toggled) }
     }
 
-    @Test
-    fun theChatListButtonAppearsOnlyAfterTheUserOptsIn() {
+    @Test fun theChatListButtonAppearsOnlyAfterTheUserOptsIn() {
         val context = RuntimeEnvironment.getApplication()
         val app =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "account-a",
-            )
+            UiOtherFixtures.appState(context, "account-a", draftStore = DraftStore.forContext(context))
         try {
             val store = app.notificationProfiles
             composeRule.setContent { WhiteNoiseTheme(darkTheme = false) { NotificationProfileQuickAction(app) } }
@@ -180,13 +164,11 @@ class NotificationProfileInteractionTest {
                 error = null,
                 busy = busy,
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                NotificationProfileEditContent(
-                    form,
-                    NotificationProfileEditActions({}, {}, {}, {}, {}, {}, {}, onToggleDay, {}),
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            NotificationProfileEditContent(
+                form,
+                NotificationProfileEditActions({}, {}, {}, {}, {}, {}, {}, onToggleDay, {}),
+            )
         }
     }
 }

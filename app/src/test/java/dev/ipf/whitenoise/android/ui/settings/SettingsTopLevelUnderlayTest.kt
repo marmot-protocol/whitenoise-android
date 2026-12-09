@@ -110,7 +110,6 @@ class SettingsTopLevelUnderlayTest {
         rule.onNodeWithTag(FIELD).performClick()
         rule.waitForIdle()
         assertTrue("the chat list field holds focus before Settings opens", fieldFocused)
-
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag(AVATAR).performClick()
         repeat(OPEN_FRAMES) { step() }
@@ -147,7 +146,6 @@ class SettingsTopLevelUnderlayTest {
         var handled = false
         rule.runOnUiThread { handled = router.dispatch(HardwareShortcutCommand.GlobalSearch) }
         assertTrue("live Chats takes Ctrl+F", handled)
-
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag(AVATAR).performClick()
         repeat(OPEN_FRAMES) { step() }
@@ -156,7 +154,6 @@ class SettingsTopLevelUnderlayTest {
         assertFalse("the inert underlay does not take Ctrl+F", handled)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-
         assertEquals(1, searches)
     }
 
@@ -181,11 +178,9 @@ class SettingsTopLevelUnderlayTest {
         rule.onNodeWithTag(AVATAR).performClick()
         repeat(MID_OPEN_FRAMES) { step() }
         assertTrue("Settings ink shows mid-open", ink(frame()) > MID_OPEN_INK)
-
         update { section.value = 0 }
         repeat(2) { step() }
         assertTrue("the pictureless close draws no Settings ink", ink(frame()) < NO_INK)
-
         rule.onNodeWithTag(AVATAR).performClick()
         var drawn = ink(frame())
         repeat(REOPEN_FRAMES) {
@@ -329,8 +324,6 @@ private fun Chats(
                 .testTag("underlay.avatar")
                 .clickable(onClick = open),
             contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(40.dp).background(Color(0xFF2E7D32), CircleShape))
-        }
+        ) { Box(Modifier.size(40.dp).background(Color(0xFF2E7D32), CircleShape)) }
     }
 }

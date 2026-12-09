@@ -16,20 +16,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/**
- * Regression tests for the Group Info edit screen title.
- *
- * The edit screen previously rendered the bare generic "Edit" (R.string.edit)
- * in its TopAppBar, which is ambiguous navigation copy. The screen must use a
- * dedicated descriptive title (edit_group_info_title) in the default locale
- * and every shipped locale, and the editor frame must show it.
- */
+/** Regression tests for the Group Info edit screen title. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupEditScreenTitleTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val resDir =
         listOf(File("app/src/main/res"), File("src/main/res"))
             .firstOrNull(File::isDirectory) ?: error("Missing Android resources")
@@ -54,8 +46,7 @@ class GroupEditScreenTitleTest {
         return match?.groupValues?.get(1)?.trim()
     }
 
-    @Test
-    fun editScreenDedicatedTitleIsNotTheGenericEditLabel() {
+    @Test fun editScreenDedicatedTitleIsNotTheGenericEditLabel() {
         val defaultStrings = stringsFile("values")
         val title = stringValue(defaultStrings, "edit_group_info_title")
         val generic = stringValue(defaultStrings, "edit")
@@ -69,9 +60,7 @@ class GroupEditScreenTitleTest {
         )
     }
 
-    /** Edit screen delegates to its settings frame. */
-    @Test
-    fun editScreenDelegatesToItsSettingsFrame() {
+    @Test fun editScreenDelegatesToItsSettingsFrame() {
         val screenBody = functionBody("GroupEditScreen")
         assertTrue(
             "Group edit Back must settle crop recovery before leaving through GroupEditScaffold",
@@ -82,11 +71,9 @@ class GroupEditScreenTitleTest {
     }
 
     /** The editor frame shows the dedicated title and never the bare generic "Edit". */
-    @Test
-    fun groupEditFrameShowsTheDedicatedTitle() {
+    @Test fun groupEditFrameShowsTheDedicatedTitle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         composeRule.setContent { WhiteNoiseTheme { GroupEditScaffold(onBack = {}) } }
-
         composeRule.onNodeWithText(context.getString(R.string.edit_group_info_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.edit)).assertDoesNotExist()
     }

@@ -71,7 +71,9 @@ The optional `controller` sender mode configures only the generated group's loop
 
 The `controller-restart` mode force-stops only the isolated emulator fixture package between two instrumentation runs. Generated identities remain in a private fixture directory, then the second process verifies the restored native history and reads exact sent/received bytes ten times each while acquisition is unavailable. It asserts a different process id, keeps the HTTP ledger across both processes, and removes only its generated session after readback. The received reopen timing covers one read; the nine additional received and ten outgoing reads are correctness/bandwidth checks, not additional latency samples. No personal-device app or user data is stopped or cleared.
 
-The `controller-cancel` mode uses the same genuine send, then holds the received HTTP body without EOF. It requires native acknowledgement and a server-recorded disconnect within five seconds, ten ordinary terminal joins and a thirty-second quiet interval with no extra acquisition, followed by an explicit Retry returning exact bytes. The separate `cancellation_checker.py` also enforces measured Java/native memory and overall latency ceilings. Reports remain failed when any event, budget or retry proof is missing. This checks the shared Android cancellation adapter; platform job replacement and external handoff need their own qualification.
+The `controller-cancel` mode uses the same genuine send, then holds the received HTTP body without EOF. It requires native acknowledgement and a server-recorded disconnect within five seconds, ten ordinary terminal joins and a thirty-second quiet interval with no extra acquisition, followed by an explicit Retry returning exact bytes. The separate `cancellation_checker.py` also enforces measured Java/native memory and overall latency ceilings. Its retry result identifies a full restart or range resume from the
+server's response status, offset and written byte count. Reports remain failed when any event, budget
+or retry proof is missing. This checks the shared Android cancellation adapter; platform job replacement and external handoff need their own qualification.
 
 The `controller-resume` and `controller-resume-changed` modes send a generated
 4 MiB file through the shipping Android controller, hold the received ciphertext
@@ -287,6 +289,25 @@ The Pixel profile applies the existing 1500 ms cold / 150 ms retained-read /
 controller, held-cancellation and process-restart modes work with this explicit
 opt-in. A passing physical fixture does not qualify manual UI flows, real platform
 job lifetime or representative large-file performance.
+
+#### Exact ARM64 app and test APKs
+
+If an exact-source pair is unavailable, dispatch **Android Instrumented Tests**
+on the reviewed internal ref with its full source SHA. The build-only job uses
+the existing isolated Zapstore fixture identity, targets ARM64, and retains
+the app, test APK, MarmotKit lock and SHA-256 manifest in one artifact.
+
+```bash
+gh workflow run android-instrumented.yml --repo marmot-protocol/whitenoise-android \
+  --ref "$REVIEWED_REF" -f physical_fixture_sha="$REVIEWED_SHA"
+```
+
+Check the successful run's full source SHA, then verify `SHA256SUMS` and
+`source-sha.txt` in the downloaded artifact. The hosted debug signer is
+disposable. When it differs from the installed isolated fixture's signer,
+both APKs require the same authorized local fixture signer before an in-place
+update. Record the hosted and installed hashes separately. The install runner
+checks package names, signer parity and the final installed hashes.
 
 #### Physical received-APK gate
 

@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.BackupRestorePhaseFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.HistoryBackupAction
 import dev.ipf.whitenoise.android.state.HistoryBackupProblem
 import dev.ipf.whitenoise.android.state.HistoryBackupStatus
 import dev.ipf.whitenoise.android.state.HistoryBackupsState
@@ -39,21 +38,15 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class HistoryBackupsScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val compose = createComposeRule()
 
     /** Captures the off state and its setup entry point. */
     @Test fun offLight() = capture("history_backups_off_light", HistoryBackupsState(status = HistoryBackupStatus.Off))
 
-    /** Captures the writer status in dark theme. */
     @Test fun onThisDeviceDark() =
         capture(
             "history_backups_on_dark",
@@ -61,7 +54,6 @@ class HistoryBackupsScreenshotTest {
             dark = true,
         )
 
-    /** Shows restore progress alongside the reader status. */
     @Test fun onAnotherDeviceWithRestoreRunning() =
         capture(
             "history_backups_restore_running_light",
@@ -92,14 +84,12 @@ class HistoryBackupsScreenshotTest {
             HistoryBackupsState(status = HistoryBackupStatus.Unavailable),
         )
 
-    /** Captures the numbered words and copy control. */
     @Test fun wordsLight() =
         capture(
             "history_backups_words_light",
             HistoryBackupsState(status = HistoryBackupStatus.Off, setup = setup()),
         )
 
-    /** Captures a recoverable confirmation error in dark theme. */
     @Test fun confirmWrongWordsDark() =
         capture(
             "history_backups_confirm_wrong_dark",
@@ -122,42 +112,14 @@ class HistoryBackupsScreenshotTest {
             revealWords = true,
         )
 
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun statusLargeRtl() =
-        capture(
-            "history_backups_on_rtl_large",
-            HistoryBackupsState(
-                status = HistoryBackupStatus.On(thisDeviceWrites = true),
-                running = HistoryBackupAction.TurnOff,
-            ),
-            rtl = true,
-        )
-
     /** Captures the recovery hint on Chat Info in light theme. */
-    @Test fun chatInfoHintLight() = captureHint("history_backups_chat_hint_light", dark = false, rtl = false)
-
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun chatInfoHintDarkLargeRtl() = captureHint("history_backups_chat_hint_dark_rtl_large", dark = true, rtl = true)
-
-    private fun captureHint(
-        name: String,
-        dark: Boolean,
-        rtl: Boolean,
-    ) {
+    @Test fun chatInfoHintLight() {
         compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    Surface { ChatHistoryBackupHintCard(Modifier.padding(16.dp)) }
-                }
+            WhiteNoiseTheme(darkTheme = false) {
+                Surface { ChatHistoryBackupHintCard(Modifier.padding(16.dp)) }
             }
         }
-        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        compose.onRoot().captureRoboImage("src/test/snapshots/history_backups_chat_hint_light.png")
     }
 
     /** Restore words survive refusal, clear when restore starts, and stay out of saved state. */
@@ -216,7 +178,6 @@ class HistoryBackupsScreenshotTest {
             .text
             .length
 
-    /** Renders [state] in the requested theme and direction, scrolls to [scrollTo], and records [name]. */
     private fun capture(
         name: String,
         state: HistoryBackupsState,

@@ -215,6 +215,7 @@ class LocalNotificationHeadsUpFlagsTest {
         presenter =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 nowMillis = probe.nowMillis,
                 notificationPoster = probe.notificationPoster,
@@ -331,6 +332,7 @@ class LocalNotificationHeadsUpFlagsTest {
     private fun newPresenter(): LocalNotificationPresenter =
         LocalNotificationPresenter(
             context = context,
+            postPacer = unpacedPostPacer(),
             groupReconciliation = {},
             nowMillis = probe.nowMillis,
             notificationPoster = probe.notificationPoster,

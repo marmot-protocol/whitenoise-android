@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -40,25 +39,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.transcriptEdgeFade
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Real viewport masks, state changes and gestures for the shared scrolling containers. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w320dp-h480dp-mdpi")
-class ScrollEdgeFadeScreenshotTest {
-    @get:Rule val rule = createComposeRule()
+@Config(qualifiers = "w320dp-h480dp-mdpi")
+class ScrollEdgeFadeScreenshotTest : ShotsComposeV2Test() {
     private lateinit var list: LazyListState
     private lateinit var grid: LazyGridState
     private lateinit var column: ScrollState
@@ -71,63 +64,58 @@ class ScrollEdgeFadeScreenshotTest {
     private var background = Color.White
 
     /** A normal column fades both edges after a real touch scroll. */
-    @Test
-    fun columnLightTouchScroll() {
+    @Test fun columnLightTouchScroll() {
         render(Kind.Column)
-        rule.onNodeWithTag(VIEWPORT).performTouchInput { swipeUp(startY = 360f, endY = 200f, durationMillis = 1000) }
-        rule.waitForIdle()
+        composeRule
+            .onNodeWithTag(VIEWPORT)
+            .performTouchInput { swipeUp(startY = 360f, endY = 200f, durationMillis = 1000) }
+        composeRule.waitForIdle()
         assertTrue(column.value > 0)
         capture("column_light_touch", top = true, bottom = true)
     }
 
     /** Both grid edges work over a dark page without a light-coloured scrim. */
-    @Test
-    fun gridDarkMiddle() {
+    @Test fun gridDarkMiddle() {
         render(Kind.Grid, FixtureOptions(dark = true))
-        rule.runOnIdle { scope.launch { grid.scrollToItem(12) } }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { grid.scrollToItem(12) } }
+        composeRule.waitForIdle()
         capture("grid_dark_middle", top = true, bottom = true)
     }
 
     /** Large-font RTL lists keep physical vertical edge direction and AMOLED black behind the mask. */
-    @Test
-    fun listAmoledRtlLargeFont() {
+    @Test fun listAmoledRtlLargeFont() {
         render(Kind.List, FixtureOptions(dark = true, amoled = true, rtl = true, fontScale = 2f))
-        rule.runOnIdle { scope.launch { list.scrollToItem(10) } }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { list.scrollToItem(10) } }
+        composeRule.waitForIdle()
         capture("list_amoled_rtl_large", top = true, bottom = true)
     }
 
     /** Logical start of a reversed list is physical bottom, which stays readable. */
-    @Test
-    fun reversedListStart() {
+    @Test fun reversedListStart() {
         render(Kind.List, FixtureOptions(reverse = true))
         capture("list_reverse_start", top = true, bottom = false)
     }
 
     /** The first resting row is opaque at a normal start; the continuation cue is only below it. */
-    @Test
-    fun ordinaryListStart() {
+    @Test fun ordinaryListStart() {
         render(Kind.List)
         capture("list_start", top = false, bottom = true)
     }
 
     /** The final resting row becomes opaque as soon as the end is reached. */
-    @Test
-    fun ordinaryListEnd() {
+    @Test fun ordinaryListEnd() {
         render(Kind.List)
-        rule.runOnIdle { scope.launch { list.scrollToItem(39) } }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { list.scrollToItem(39) } }
+        composeRule.waitForIdle()
         capture("list_end", top = true, bottom = false)
     }
 
     /** A fitting grid has no fade band and needs no offscreen mask. */
-    @Test
-    fun fittingGrid() {
+    @Test fun fittingGrid() {
         rows.intValue = 4
         render(Kind.Grid)
-        rule.waitForIdle()
-        val node = rule.onNodeWithTag(VIEWPORT)
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(VIEWPORT)
         node.captureRoboImage("src/test/snapshots/scroll_edges_grid_fitting.png")
         val pixels = node.captureToImage().toPixelMap()
         assertEquals(Color.Cyan, pixels[COLUMN_X, 1])
@@ -136,90 +124,83 @@ class ScrollEdgeFadeScreenshotTest {
     }
 
     /** Removing overflowing rows clears obsolete fades and keeps the surviving content opaque. */
-    @Test
-    fun dynamicShrinkClearsFade() {
+    @Test fun dynamicShrinkClearsFade() {
         render(Kind.List)
-        rule.runOnIdle { scope.launch { list.scrollToItem(10) } }
-        rule.waitForIdle()
-        rule.runOnIdle { rows.intValue = 1 }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { list.scrollToItem(10) } }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { rows.intValue = 1 }
+        composeRule.waitForIdle()
         assertFalse(list.canScrollBackward || list.canScrollForward)
-        val node = rule.onNodeWithTag(VIEWPORT)
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(VIEWPORT)
         node.captureRoboImage("src/test/snapshots/scroll_edges_list_shrink.png")
         assertEquals(Color.Cyan, node.captureToImage().toPixelMap()[COLUMN_X, 1])
     }
 
     /** Grid reverse layout uses the same physical-edge policy as a reversed transcript/list. */
-    @Test
-    fun reversedGridStart() {
+    @Test fun reversedGridStart() {
         render(Kind.Grid, FixtureOptions(reverse = true))
         capture("grid_reverse_start", top = true, bottom = false)
     }
 
     /** Reversed eager columns keep their resting bottom edge opaque. */
-    @Test
-    fun reversedColumnStart() {
+    @Test fun reversedColumnStart() {
         render(Kind.Column, FixtureOptions(reverse = true))
         capture("column_reverse_start", top = true, bottom = false)
     }
 
     /** Focused editing can suppress masking without replacing scroll state or position. */
-    @Test
-    fun caretModeKeepsEditorContentOpaque() {
+    @Test fun caretModeKeepsEditorContentOpaque() {
         render(Kind.Column)
-        rule.runOnIdle { scope.launch { column.scrollTo(400) } }
-        rule.waitForIdle()
-        rule.runOnIdle { fadeEnabled.value = false }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { column.scrollTo(400) } }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { fadeEnabled.value = false }
+        composeRule.waitForIdle()
         capture("column_active_caret", top = false, bottom = false)
         assertEquals(400, column.value)
     }
 
     /** Replacing a navigation/profile viewport state cannot retain the previous screen's top fade. */
-    @Test
-    fun stateReplacementResetsPhysicalEdges() {
+    @Test fun stateReplacementResetsPhysicalEdges() {
         render(Kind.List)
-        rule.runOnIdle { scope.launch { list.scrollToItem(10) } }
-        rule.waitForIdle()
-        rule.runOnIdle { replacementList.value = LazyListState() }
-        rule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { list.scrollToItem(10) } }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { replacementList.value = LazyListState() }
+        composeRule.waitForIdle()
         capture("list_state_replaced", top = false, bottom = true)
         assertEquals(0, list.firstVisibleItemIndex)
     }
 
     /** A direction change resets edge ownership even when the caller retains its list state. */
-    @Test
-    fun directionChangeResetsPhysicalEdges() {
+    @Test fun directionChangeResetsPhysicalEdges() {
         render(Kind.List)
-        rule.runOnIdle { directionReversed.value = true }
-        rule.waitForIdle()
+        composeRule.runOnIdle { directionReversed.value = true }
+        composeRule.waitForIdle()
         capture("list_direction_changed", top = true, bottom = false)
     }
 
     /** Read-only/no-composer conversations still fade physical continuation edges once. */
-    @Test
-    fun transcriptWithoutComposerUsesOrdinaryReverseEdges() {
+    @Test fun transcriptWithoutComposerUsesOrdinaryReverseEdges() {
         render(Kind.Transcript)
         capture("transcript_no_composer", top = true, bottom = false)
     }
 
     /** Empty screens never paint a decorative fade over their background. */
-    @Test
-    fun emptyColumnHasNoMask() {
+    @Test fun emptyColumnHasNoMask() {
         rows.intValue = 0
         render(Kind.Column)
-        val node = rule.onNodeWithTag(VIEWPORT)
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(VIEWPORT)
         node.captureRoboImage("src/test/snapshots/scroll_edges_column_empty.png")
         assertEquals(background, node.captureToImage().toPixelMap()[COLUMN_X, 14])
     }
 
     /** Very short sheet/editor viewports retain an opaque middle rather than overlapping fades. */
-    @Test
-    fun smallViewportRetainsItsMiddle() {
+    @Test fun smallViewportRetainsItsMiddle() {
         render(Kind.Column, FixtureOptions(heightDp = 80))
-        rule.runOnIdle { scope.launch { column.scrollTo(400) } }
-        rule.waitForIdle()
-        val node = rule.onNodeWithTag(VIEWPORT)
+        composeRule.runOnIdle { scope.launch { column.scrollTo(400) } }
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(VIEWPORT)
         node.captureRoboImage("src/test/snapshots/scroll_edges_column_tiny.png")
         val pixels = node.captureToImage().toPixelMap()
         assertEquals(Color.Cyan, pixels[COLUMN_X, 40])
@@ -228,10 +209,9 @@ class ScrollEdgeFadeScreenshotTest {
     }
 
     /** Inspect lateral row shadows with and without an active viewport mask. */
-    @Test
-    fun elevatedRowsAtViewportSides() {
+    @Test fun elevatedRowsAtViewportSides() {
         val overflow = mutableStateOf(false)
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.size(320.dp, 480.dp).background(Color.White).testTag(VIEWPORT)) {
                     WhiteNoiseLazyColumn(
@@ -251,34 +231,33 @@ class ScrollEdgeFadeScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
-        rule.onNodeWithTag(VIEWPORT).captureRoboImage("src/test/snapshots/scroll_edges_side_shadows_fitting.png")
-        rule.runOnIdle { overflow.value = true }
-        rule.waitForIdle()
-        rule.onNodeWithTag(VIEWPORT).captureRoboImage("src/test/snapshots/scroll_edges_side_shadows_overflow.png")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(VIEWPORT).captureRoboImage("src/test/snapshots/scroll_edges_side_shadows_fitting.png")
+        composeRule.runOnIdle { overflow.value = true }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(VIEWPORT)
+            .captureRoboImage("src/test/snapshots/scroll_edges_side_shadows_overflow.png")
     }
 
     /** A measured column returning from a child paints its edge bands on the first frame. */
-    @Test
-    fun returningColumnKeepsFirstFrameBands() = assertReturningBands(Kind.Column)
+    @Test fun returningColumnKeepsFirstFrameBands() = assertReturningBands(Kind.Column)
 
     /** Default list motion follows the same restoration contract as ordinary scrolling columns. */
-    @Test
-    fun returningListKeepsFirstFrameBands() = assertReturningBands(Kind.List)
+    @Test fun returningListKeepsFirstFrameBands() = assertReturningBands(Kind.List)
 
     private fun assertReturningBands(kind: Kind) {
         render(kind)
-        rule.runOnIdle {
+        composeRule.runOnIdle {
             scope.launch {
                 if (kind == Kind.Column) column.scrollTo(240) else list.scrollToItem(10)
             }
         }
-        rule.waitForIdle()
-        val before = rule.onNodeWithTag(VIEWPORT).captureToImage().toPixelMap()
-        rule.runOnIdle { viewportMounted.value = false }
-        rule.waitForIdle()
-        rule.mainClock.autoAdvance = false
-        rule.runOnIdle {
+        val before = composeRule.onNodeWithTag(VIEWPORT).captureToImage().toPixelMap()
+        composeRule.runOnIdle { viewportMounted.value = false }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle {
             viewportMounted.value = true
             androidx.compose.runtime.snapshots.Snapshot
                 .sendApplyNotifications()
@@ -286,9 +265,8 @@ class ScrollEdgeFadeScreenshotTest {
         org.robolectric.Shadows
             .shadowOf(android.os.Looper.getMainLooper())
             .idle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        val returning = rule.onNodeWithTag(VIEWPORT).captureToImage().toPixelMap()
+        composeRule.mainClock.advanceTimeByFrame()
+        val returning = composeRule.onNodeWithTag(VIEWPORT).captureToImage().toPixelMap()
         for (y in 0 until before.height) {
             for (x in 0 until before.width) {
                 assertEquals("Returning $kind changed at $x,$y", before[x, y], returning[x, y])
@@ -302,7 +280,7 @@ class ScrollEdgeFadeScreenshotTest {
     ) {
         background = if (options.dark) Color.Black else Color.White
         directionReversed.value = options.reverse
-        rule.setContent {
+        composeRule.setContent {
             val initialList = rememberLazyListState()
             list = replacementList.value ?: initialList
             grid = rememberLazyGridState()
@@ -317,7 +295,7 @@ class ScrollEdgeFadeScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
+        composeRule.waitForIdle()
     }
 
     @androidx.compose.runtime.Composable
@@ -406,7 +384,8 @@ class ScrollEdgeFadeScreenshotTest {
         top: Boolean,
         bottom: Boolean,
     ) {
-        val node = rule.onNodeWithTag(VIEWPORT)
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(VIEWPORT)
         node.captureRoboImage("src/test/snapshots/scroll_edges_$name.png")
         val pixels = node.captureToImage().toPixelMap()
         assertEquals(Color.Cyan, pixels[COLUMN_X, 240])

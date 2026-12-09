@@ -38,11 +38,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w412dp-h780dp-mdpi")
 internal class HomePenComposerAlignmentScreenshotTest : DictationNavigationRenderFixture() {
-    @After
-    fun releaseVoiceFixture() = releasePreviewVoiceController()
+    @After fun releaseVoiceFixture() = releasePreviewVoiceController()
 
-    @Test
-    fun homePenAndBubbleKeepCompactBaselineAcrossComposerExpansion() {
+    @Test fun homePenAndBubbleKeepCompactBaselineAcrossComposerExpansion() {
         val fixture = render(withComposerMorph = true, configured = true)
         composeRule.runOnIdle {
             checkNotNull(fixture.toolbarState)
@@ -101,7 +99,6 @@ internal class HomePenComposerAlignmentScreenshotTest : DictationNavigationRende
         }
         captureAndReport("${phase}_composer", composer)
         composeRule.runOnIdle { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
-        composeRule.waitForIdle()
         val pen = composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
         val capsuleAfter = composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
         assertEquals("The pen width stays unchanged", 48f, pen.width, 1.1f)

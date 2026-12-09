@@ -12,7 +12,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,7 +30,7 @@ class ConversationHistorySearchAccountTest {
     /** A notification-pinned conversation scans its own account while another account is still active. */
     @Test
     fun scanUsesTheConversationAccountNotTheActiveOne() =
-        runBlocking {
+        runTest {
             val appState = testAppState()
             val readAccounts = mutableListOf<String>()
 
@@ -53,7 +53,7 @@ class ConversationHistorySearchAccountTest {
     /** Without a bound account the scan fails instead of falling back to the active account. */
     @Test
     fun scanWithoutABoundAccountFailsRatherThanUsingTheActiveOne() =
-        runBlocking {
+        runTest {
             val readAccounts = mutableListOf<String>()
 
             val result =
@@ -74,7 +74,7 @@ class ConversationHistorySearchAccountTest {
     /** Filter-only history scans advance paired cursors and intersect all constraints, excluding expiry. */
     @Test
     fun filterOnlyScanUsesPairedPagesAndIntersectsSenderDateAndContent() =
-        runBlocking {
+        runTest {
             val eligible = timelineRecord("eligible", 30uL, "see https://example.com")
             val expired = eligible.copy(messageIdHex = "expired", retentionExpiresAt = 1uL)
             val wrongSender = eligible.copy(messageIdHex = "other", sender = "other")
@@ -109,7 +109,7 @@ class ConversationHistorySearchAccountTest {
     /** A contradictory sender restriction yields no match instead of silently broadening the request. */
     @Test
     fun impossibleFilterDoesNotFallBackToUnfilteredHistory() =
-        runBlocking {
+        runTest {
             val row = timelineRecord("row", 30uL, "needle")
             val result =
                 searchConversationHistoryMatches(
@@ -125,7 +125,7 @@ class ConversationHistorySearchAccountTest {
     /** Conversation history keeps matches beyond the separate home preview-text scan limit. */
     @Test
     fun fullHistoryNeedleMatchesBeyondTheHomePreviewTextLimit() =
-        runBlocking {
+        runTest {
             val row = timelineRecord("long", 30uL, "a".repeat(5_000) + " needle")
             val result =
                 searchConversationHistoryMatches(
@@ -150,7 +150,7 @@ class ConversationHistorySearchAccountTest {
     /** By me in one chat sends the sender to MDK and steps only through the account's own messages, oldest first. */
     @Test
     fun byMeHistorySearchSendsTheSenderNativelyAndKeepsOnlyOwnMessages() =
-        runBlocking {
+        runTest {
             val self = "ab".repeat(32)
             val queries = mutableListOf<TimelineMessageQueryFfi>()
             val stamps = listOf("mine-old" to 10uL, "mine-new" to 30uL)
@@ -178,7 +178,7 @@ class ConversationHistorySearchAccountTest {
     /** A malformed saved sender key is not sent to MDK; the host check still applies it, so the scan completes. */
     @Test
     fun malformedSenderIsFilteredOnTheHostInsteadOfInMdk() =
-        runBlocking {
+        runTest {
             val queries = mutableListOf<TimelineMessageQueryFfi>()
             val matches =
                 searchConversationHistoryMatches(

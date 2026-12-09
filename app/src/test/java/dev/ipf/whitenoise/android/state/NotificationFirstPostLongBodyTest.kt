@@ -28,10 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
-/**
- * A long message body reaches the notification through the production resolver and formatter, cut only by the
- * per-message safety bound and never by the chat list's one-line preview budget (#1901).
- */
+/** #1901: a long body is cut only by the per-message bound, never by the chat list's preview budget. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationFirstPostLongBodyTest {
@@ -40,9 +37,7 @@ class NotificationFirstPostLongBodyTest {
     fun longBodyPostsWholeInsteadOfStoppingAtTheChatListBudget() =
         runBlocking {
             val body = LongBodies.plain(MARKDOWN_PREVIEW_MAX_LENGTH * 3)
-
             val posted = postedBody(body)
-
             assertEquals(body, posted)
         }
 
@@ -51,9 +46,7 @@ class NotificationFirstPostLongBodyTest {
     fun bodyPastTheSafetyBoundIsCutAtTheBound() =
         runBlocking {
             val body = LongBodies.plain(MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS + 500)
-
             val posted = postedBody(body)
-
             assertEquals(MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS, LongBodies.codePoints(posted))
             assertTrue(body.startsWith(posted))
         }
@@ -63,9 +56,7 @@ class NotificationFirstPostLongBodyTest {
     fun supplementaryCodePointsKeepTheFullBound() =
         runBlocking {
             val body = "🙂".repeat(MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS)
-
             val posted = postedBody(body)
-
             assertEquals(body, posted)
         }
 
@@ -80,7 +71,6 @@ class NotificationFirstPostLongBodyTest {
             val presenter = LocalNotificationPresenter(context, groupReconciliation = {}).also { it.ensureChannels() }
             val body = LongBodies.plain(MARKDOWN_PREVIEW_MAX_LENGTH * 3)
             val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
-
             val posted =
                 presenter.show(
                     notificationUpdate(isDm = true),
@@ -89,7 +79,6 @@ class NotificationFirstPostLongBodyTest {
                     senderAvatarBitmap = picture,
                     shortNpub = { "npub" },
                 )
-
             assertTrue(posted)
             val card =
                 manager.activeNotifications
@@ -110,16 +99,13 @@ class NotificationFirstPostLongBodyTest {
     /** Resolves [body] as a new message and returns the text the formatter would post. */
     private suspend fun postedBody(body: String): String {
         val context = RuntimeEnvironment.getApplication()
-        val fixture = NotificationBootstrapTestFixture(context = context, previewText = body)
-        try {
+        NotificationBootstrapTestFixture(context = context, previewText = body).use { fixture ->
             val content =
                 createNotificationContentResolutionServices(context = context, source = ParagraphReads)
                     .firstPost
                     .resolve(fixture.update, localOnly = true)
             val presentation = notificationContentPresentation(context, fixture.update, content) { "npub" }
             return checkNotNull(presentation.content).body
-        } finally {
-            fixture.close()
         }
     }
 
@@ -151,11 +137,7 @@ class NotificationFirstPostLongBodyTest {
 
         /** Returns [raw] as a single paragraph, the shape MDK gives plain prose. */
         override suspend fun parseMarkdown(raw: String): MarkdownDocumentFfi =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(raw)))),
-                blankLinesBefore = ByteArray(0),
-            )
+            stateBMarkdown().copy(blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(raw)))))
 
         /** No recipient identity, so no recipient subtext is resolved. */
         override fun recipientAccountIdHex(ref: String): String? = null

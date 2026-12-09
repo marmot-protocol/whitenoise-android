@@ -26,7 +26,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -70,7 +70,6 @@ class SettingsBorderlessRouteMotionTest {
         // Half grown: the container covers the row and the body around it, not yet the far corner.
         assertNotEquals(BLUE, growing.getPixel(180, 360))
         assertNotEquals(RED, growing.getPixel(350, 770))
-
         rule.runOnUiThread {
             depth.value = 0
             Snapshot.sendApplyNotifications()
@@ -105,7 +104,6 @@ class SettingsBorderlessRouteMotionTest {
         rule.mainClock.advanceTimeBy(SETTLE_MILLIS)
         step()
         assertEquals(RED, frame().getPixel(350, 770))
-
         rule.runOnUiThread {
             depth.value = 0
             Snapshot.sendApplyNotifications()
@@ -120,31 +118,29 @@ class SettingsBorderlessRouteMotionTest {
     }
 
     private fun host(depth: MutableState<Int>) {
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                SettingsRouteMotion(
-                    target = depth.value,
-                    depth = depth.value,
-                    ownerKey = "host",
-                    cardMorph = true,
-                ) { route ->
-                    if (route == 0) {
-                        val (origin, click) = rememberSettingsRouteClick({ depth.value = 1 })
-                        Box(Modifier.fillMaxSize().background(Color.Blue)) {
-                            Box(
-                                Modifier
-                                    .offset(y = 200.dp)
-                                    .fillMaxWidth()
-                                    .height(56.dp)
-                                    .then(origin)
-                                    .testTag(ROW)
-                                    .clickable { click() }
-                                    .background(Color.Green),
-                            )
-                        }
-                    } else {
-                        Box(Modifier.fillMaxSize().background(Color.Red))
+        rule.setUiOtherContent(darkTheme = false) {
+            SettingsRouteMotion(
+                target = depth.value,
+                depth = depth.value,
+                ownerKey = "host",
+                cardMorph = true,
+            ) { route ->
+                if (route == 0) {
+                    val (origin, click) = rememberSettingsRouteClick({ depth.value = 1 })
+                    Box(Modifier.fillMaxSize().background(Color.Blue)) {
+                        Box(
+                            Modifier
+                                .offset(y = 200.dp)
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .then(origin)
+                                .testTag(ROW)
+                                .clickable { click() }
+                                .background(Color.Green),
+                        )
                     }
+                } else {
+                    Box(Modifier.fillMaxSize().background(Color.Red))
                 }
             }
         }

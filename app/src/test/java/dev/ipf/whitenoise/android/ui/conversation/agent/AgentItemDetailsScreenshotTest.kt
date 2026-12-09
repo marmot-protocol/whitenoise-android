@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,28 +19,19 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemCut
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The agent item details Android used to drop: turn usage and starter, error retries, cut notes and notice reasons. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1800dp-mdpi")
-class AgentItemDetailsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h1800dp-mdpi")
+class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
     /** A finished turn names who started it and its token use; a failed one keeps its error line. */
-    @Test
-    fun turnsLight() {
+    @Test fun turnsLight() {
         show(dark = false) {
             AgentTurnLine(turn(started = "user", input = 12_345, output = 340), actions(), startedByName = "Alice")
             AgentTurnLine(turn(started = "agent", input = 987, output = null), actions())
@@ -58,8 +46,7 @@ class AgentItemDetailsScreenshotTest {
     }
 
     /** The turn details keep their order in the dark theme. */
-    @Test
-    fun turnsDark() {
+    @Test fun turnsDark() {
         show(dark = true) {
             AgentTurnLine(turn(started = "user", input = 12_345, output = 340), actions(), startedByName = "Alice")
         }
@@ -67,8 +54,7 @@ class AgentItemDetailsScreenshotTest {
     }
 
     /** A turn row keeps its cut note, and an error that only names its request still opens. */
-    @Test
-    fun turnCutNoteAndRequestOnlyError() {
+    @Test fun turnCutNoteAndRequestOnlyError() {
         show(dark = false) {
             AgentTurnLine(
                 turn(started = "user", input = null, output = null).copy(cuts = listOf(AgentItemCut("item", 70_000))),
@@ -83,16 +69,13 @@ class AgentItemDetailsScreenshotTest {
     private fun capture(name: String) = composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
 
     /** Retrying and final errors, a model change with its reason, and cut notes, opened. */
-    @Test
-    fun errorsAndNotesLight() = errorsAndNotes("agent_item_details_errors_light", dark = false)
+    @Test fun errorsAndNotesLight() = errorsAndNotes("agent_item_details_errors_light", dark = false)
 
     /** The same details in the dark theme. */
-    @Test
-    fun errorsAndNotesDark() = errorsAndNotes("agent_item_details_errors_dark", dark = true)
+    @Test fun errorsAndNotesDark() = errorsAndNotes("agent_item_details_errors_dark", dark = true)
 
     /** The details keep reading in right-to-left with a large font. */
-    @Test
-    fun errorsAndNotesAmoledRtlLarge() {
+    @Test fun errorsAndNotesAmoledRtlLarge() {
         errorsAndNotes("agent_item_details_errors_amoled_rtl_large", dark = true, rtlLarge = true)
     }
 
@@ -133,12 +116,10 @@ class AgentItemDetailsScreenshotTest {
     }
 
     /** Every refusal reason, and the two warning stand-ins, read in plain words. */
-    @Test
-    fun noticeReasonsLight() = reasons("agent_item_details_reasons_light", dark = false)
+    @Test fun noticeReasonsLight() = reasons("agent_item_details_reasons_light", dark = false)
 
     /** The same reasons in the dark theme. */
-    @Test
-    fun noticeReasonsDark() = reasons("agent_item_details_reasons_dark", dark = true)
+    @Test fun noticeReasonsDark() = reasons("agent_item_details_reasons_dark", dark = true)
 
     private fun reasons(
         name: String,
@@ -157,8 +138,7 @@ class AgentItemDetailsScreenshotTest {
     }
 
     /** The running bar above the composer shows only the working state, never who started the turn or its tokens. */
-    @Test
-    fun runningBarHidesTurnMeta() {
+    @Test fun runningBarHidesTurnMeta() {
         val running = turn(started = "user", input = 12_345, output = 340).copy(state = AgentItemState.Running)
         show(dark = false) { AgentRunningBarContent(null, listOf(AgentWorkingTurn(running, "Codex", actions()))) }
         composeRule.onNodeWithText("Working", substring = true).assertExists()
@@ -166,8 +146,7 @@ class AgentItemDetailsScreenshotTest {
     }
 
     /** An approval whose command was cut says so on the card, not only in the opened activity line. */
-    @Test
-    fun approvalCardNamesACutCommand() {
+    @Test fun approvalCardNamesACutCommand() {
         val body = AgentItemBody.Approval(emptyList(), null)
         val approval = item(body, AgentItemState.Waiting, "Run command", cuts = listOf(AgentItemCut("command", 90_000)))
         show(dark = false) { AgentApprovalCard(approval, actions()) }
@@ -181,12 +160,15 @@ class AgentItemDetailsScreenshotTest {
     ) {
         composeRule.setContent {
             val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = rtlLarge, fontScale = if (rtlLarge) LARGE_FONT else 1f) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
-                            content()
-                        }
+            ShotsTheme(
+                darkTheme = dark,
+                amoled = rtlLarge,
+                fontScale = if (rtlLarge) LARGE_FONT else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
+                        content()
                     }
                 }
             }

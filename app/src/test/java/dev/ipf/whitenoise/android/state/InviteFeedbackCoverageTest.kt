@@ -4,11 +4,7 @@ import dev.ipf.whitenoise.android.appModuleFile
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Invitation feedback reports MDK's acceptance of the invite commit, never the recipient's delivery. The add-member
- * results are owned by `AtomicAdminInviteTest` and the add-to-groups result by `ProfileGroupInviteWaitTest` and
- * `ProfileAddableGroupsTest`; this gate keeps any production path from reporting a fixed "sent" result.
- */
+/** #2238: a resolved event card on the first page draws on the conversation's first frame on any route. */
 class InviteFeedbackCoverageTest {
     /** No production source names a fixed "invite sent" string. */
     @Test
@@ -19,7 +15,6 @@ class InviteFeedbackCoverageTest {
                 .filter { it.isFile && it.extension == "kt" }
                 .flatMap { file -> SENT_INVITE_TITLE.findAll(file.readText()).map { "${file.name}: ${it.value}" } }
                 .toList()
-
         assertEquals(emptyList<String>(), offenders)
     }
 

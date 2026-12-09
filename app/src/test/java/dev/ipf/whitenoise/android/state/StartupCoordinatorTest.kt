@@ -18,7 +18,6 @@ class StartupCoordinatorTest {
         runTest {
             val coordinator = BootstrapRuntimeCoordinator<FakeAttachmentRuntime>()
             val runtime = FakeAttachmentRuntime()
-
             coordinator.open(
                 construct = { runtime },
                 configure = { opened ->
@@ -31,7 +30,6 @@ class StartupCoordinatorTest {
                 start = FakeAttachmentRuntime::start,
                 closeAfterFailure = {},
             )
-
             assertEquals(0, runtime.admittedAutomaticRequests)
             assertEquals(true, runtime.policy.automatic)
         }
@@ -44,7 +42,6 @@ class StartupCoordinatorTest {
             val native = StandardTestDispatcher(testScheduler, name = "native")
             val coordinator = BootstrapRuntimeCoordinator<Any>(nativeContext = native)
             val events = mutableListOf<String>()
-
             launch(caller) {
                 coordinator.open(
                     construct = {
@@ -58,7 +55,6 @@ class StartupCoordinatorTest {
                 )
             }
             advanceUntilIdle()
-
             assertEquals(listOf("configure", "caller work", "start"), events)
         }
 
@@ -76,16 +72,13 @@ class StartupCoordinatorTest {
                     phase = AppPhase.Ready
                 }
             }
-
             val first = coordinator.currentOrStart(start)
             if (!awaitBootstrapAttempt(first, timeoutMillis = 1L)) {
                 phase = AppPhase.Failed(ErrorPresentation(AppText.Plain("safe"), "operation=TEST"))
             }
             assertTrue(phase is AppPhase.Failed)
-
             phase = AppPhase.Bootstrapping
             val retry = coordinator.currentOrStart(start)
-
             assertSame(first, retry)
             assertEquals(1, starts)
             releaseBootstrap.complete(Unit)
@@ -108,7 +101,6 @@ class StartupCoordinatorTest {
             val configure: suspend (Any) -> Unit = { configurations += 1 }
             val start: suspend (Any) -> Unit = { starts += 1 }
             val closeAfterFailure: suspend (Any) -> Unit = { closes += 1 }
-
             var constructed: Any? = null
             val firstAttempt =
                 runCatching {
@@ -121,7 +113,6 @@ class StartupCoordinatorTest {
                     error("later bootstrap stage failed")
                 }
             val retry = coordinator.open(construct, configure, start, closeAfterFailure)
-
             assertTrue(firstAttempt.isFailure)
             assertSame(constructed, retry)
             assertEquals(1, constructions)
@@ -147,11 +138,8 @@ class StartupCoordinatorTest {
             }
             val start: suspend (Any) -> Unit = { starts += 1 }
             val closeAfterFailure: suspend (Any) -> Unit = { closed += it }
-
-            val firstAttempt =
-                runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
+            val firstAttempt = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
             val retry = coordinator.open(construct, configure, start, closeAfterFailure)
-
             assertTrue(firstAttempt.isFailure)
             assertEquals(2, constructed.size)
             assertSame(constructed[0], closed.single())
@@ -175,11 +163,8 @@ class StartupCoordinatorTest {
                 if (starts == 1) error("start failed")
             }
             val closeAfterFailure: suspend (Any) -> Unit = { closed += it }
-
-            val firstAttempt =
-                runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
+            val firstAttempt = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
             val retry = coordinator.open(construct, configure, start, closeAfterFailure)
-
             assertTrue(firstAttempt.isFailure)
             assertEquals(2, constructed.size)
             assertSame(constructed[0], closed.single())
@@ -212,12 +197,8 @@ class StartupCoordinatorTest {
                 closes += 1
                 throw cleanupFailure
             }
-
-            val firstAttempt =
-                runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
-            val retry =
-                runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
-
+            val firstAttempt = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
+            val retry = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
             assertSame(startupFailure, firstAttempt.exceptionOrNull())
             assertSame(startupFailure, retry.exceptionOrNull())
             assertEquals(cleanupFailure::class, startupFailure.suppressed.single()::class)

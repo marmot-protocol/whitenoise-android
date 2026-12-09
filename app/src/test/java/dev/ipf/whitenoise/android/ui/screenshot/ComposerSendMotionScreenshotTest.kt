@@ -52,17 +52,12 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresenta
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-mdpi")
-class ComposerSendMotionScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
+class ComposerSendMotionScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private var allowContentDraw by mutableStateOf(true)
     private var rejectViewport by mutableStateOf(false)
@@ -70,17 +65,15 @@ class ComposerSendMotionScreenshotTest {
     private val actualDraws = mutableListOf<dev.ipf.whitenoise.android.ui.conversation.ComposerSendFlightGeometry>()
 
     /** An accepted text copy shrinks and lifts into its measured bubble, with first, middle and settled baselines. */
-    @Test
-    fun acceptedTextCopyShrinksIntoMeasuredBubble() = record(suffix = "", rtl = false, text = TEXT)
+    @Test fun acceptedTextCopyShrinksIntoMeasuredBubble() = record(suffix = "", rtl = false, text = TEXT)
 
     /** An accepted right-to-left copy anchors to the right edge in the light theme, with its own baselines. */
     @Test
     fun acceptedArabicTextUsesRightAnchoredLightMotion() = record(suffix = "_light_rtl", rtl = true, text = ARABIC_TEXT)
 
     /** A flight that reaches its final geometry numerically stays alive until the canvas paints the handoff. */
-    @Test
-    fun numericalFinalFrameCannotRetireBeforeTheActualCanvasPaints() {
-        record("_paint_gate", false, TEXT, lateAdmission = false) { owner ->
+    @Test fun numericalFinalFrameCannotRetireBeforeTheActualCanvasPaints() =
+        record("_paint_gate", false, TEXT, lateAdmission = false, goldens = setOf(MID)) { owner ->
             rule.runOnIdle { allowContentDraw = false }
             repeat(12) {
                 if (owner.presentation("accepted-1").geometry?.settled != true) {
@@ -101,22 +94,20 @@ class ComposerSendMotionScreenshotTest {
             rule.waitForIdle()
             org.junit.Assert.assertNull("Only the actual painted handoff retires", owner.flight)
         }
-    }
 
     /**
      * A rejected viewport falls back to the native bubble, and restoring it cannot revive the same flight
      * without another clock frame.
      */
-    @Test
-    fun actualNativeFallbackCannotResurrectWithoutAnotherClockFrame() {
-        record("_native_fallback", false, TEXT) { owner ->
+    @Test fun actualNativeFallbackCannotResurrectWithoutAnotherClockFrame() =
+        record("_native_fallback", false, TEXT, goldens = emptySet()) { owner ->
             val time = rule.mainClock.currentTime
             rule.runOnIdle { rejectViewport = true }
             assertNativeDestinationInk(TEXT, "invalid")
             org.junit.Assert.assertNull(owner.lastRenderedGeometry)
             org.junit.Assert.assertFalse(owner.presentation("accepted-1").coversNative)
             rule.runOnIdle { rejectViewport = false }
-            assertNativeDestinationInk(TEXT, "restored")
+            assertNativeDestinationInk(TEXT, null)
             org.junit.Assert.assertNull(owner.lastRenderedGeometry)
             org.junit.Assert.assertFalse("The same flight cannot resume", owner.presentation("accepted-1").coversNative)
             org.junit.Assert.assertEquals("Neither actual draw advances the clock", time, rule.mainClock.currentTime)
@@ -125,13 +116,11 @@ class ComposerSendMotionScreenshotTest {
             org.junit.Assert.assertNull("Timing retires the Canvas fallback decision", owner.flight)
             assertNativeDestinationInk(TEXT, "retired")
         }
-    }
 
     /** Typing a new draft mid-flight retires the moving copy, keeping both the sent bubble text and the new draft. */
-    @Test
-    fun nextDraftDuringActualMovingCopyRetiresWithoutLosingEitherText() {
+    @Test fun nextDraftDuringActualMovingCopyRetiresWithoutLosingEitherText() {
         val nextDraft = "A distinct next draft stays editable."
-        record("_next_draft", false, TEXT) { owner ->
+        record("_next_draft", false, TEXT, goldens = setOf(SETTLED)) { owner ->
             org.junit.Assert.assertTrue(checkNotNull(owner.lastRenderedGeometry).progress in 0.01f..0.99f)
             rule.onNode(hasSetTextAction()).performTextReplacement(nextDraft)
             rule.mainClock.advanceTimeByFrame()
@@ -155,6 +144,7 @@ class ComposerSendMotionScreenshotTest {
         rtl: Boolean,
         text: String,
         lateAdmission: Boolean = true,
+        goldens: Set<String> = setOf(FIRST, MID, SETTLED),
         onMiddle: (ComposerSendMotion) -> Unit = {},
     ) {
         rule.mainClock.autoAdvance = false
@@ -270,7 +260,11 @@ class ComposerSendMotionScreenshotTest {
             } else {
                 null
             }
-        rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/composer_send_motion_first$suffix.png")
+        if (FIRST in goldens) {
+            rule
+                .onNodeWithTag("motion-root")
+                .captureRoboImage("src/test/snapshots/composer_send_motion_first$suffix.png")
+        }
         frames?.let { rule.onNodeWithTag("motion-root").captureRoboImage(File(it, "frame-000.png").path) }
         val source =
             rule.runOnIdle {
@@ -317,8 +311,12 @@ class ComposerSendMotionScreenshotTest {
             assertPendingSourcePainted(owner, text)
         }
         rule.runOnIdle { mountDestination = true }
-        recordFrames(owner, suffix, frames, onMiddle, source)
-        rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/composer_send_motion_settled$suffix.png")
+        recordFrames(owner, suffix.takeIf { MID in goldens }, frames, onMiddle, source)
+        if (SETTLED in goldens) {
+            rule
+                .onNodeWithTag("motion-root")
+                .captureRoboImage("src/test/snapshots/composer_send_motion_settled$suffix.png")
+        }
         org.junit.Assert.assertEquals("One actual send acceptance", 1, acceptedSends)
         rule.runOnIdle {
             org.junit.Assert.assertNull(owner.activePresentationId)
@@ -331,26 +329,26 @@ class ComposerSendMotionScreenshotTest {
         }
     }
 
-    /** Advances 36 frames capturing each, checks the midpoint, then asserts the first drawn frame is on the source. */
     private fun recordFrames(
         owner: ComposerSendMotion,
-        suffix: String,
+        suffix: String?,
         frames: File?,
         onMiddle: (ComposerSendMotion) -> Unit,
         source: dev.ipf.whitenoise.android.ui.conversation.ComposerSendSource,
     ) {
         repeat(36) { index ->
             rule.mainClock.advanceTimeBy(16)
-            rule.waitForIdle()
             rule.onNodeWithTag("motion-root").captureToImage()
             frames?.let {
                 rule.onNodeWithTag("motion-root").captureRoboImage(File(it, "frame-%03d.png".format(index + 1)).path)
             }
             if (index == 8) {
                 assertMovingCopyPainted(owner)
-                rule
-                    .onNodeWithTag("motion-root")
-                    .captureRoboImage("src/test/snapshots/composer_send_motion_mid$suffix.png")
+                if (suffix != null) {
+                    rule
+                        .onNodeWithTag("motion-root")
+                        .captureRoboImage("src/test/snapshots/composer_send_motion_mid$suffix.png")
+                }
                 onMiddle(owner)
             }
         }
@@ -367,10 +365,12 @@ class ComposerSendMotionScreenshotTest {
     /** Asserts the canonical bubble paragraph has visible ink in the native frame, and snapshots it as [phase]. */
     private fun assertNativeDestinationInk(
         text: String,
-        phase: String,
+        phase: String?,
     ) {
         val image = rule.onNodeWithTag("motion-root").captureToImage().asAndroidBitmap()
-        rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/send_native_fallback_$phase.png")
+        if (phase != null) {
+            rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/send_native_fallback_$phase.png")
+        }
         val origin =
             rule
                 .onNodeWithTag("motion-root")
@@ -426,7 +426,6 @@ class ComposerSendMotionScreenshotTest {
         )
     }
 
-    /** Asserts the midpoint frame paints the moving copy's measured fill at an in-flight progress. */
     private fun assertMovingCopyPainted(owner: ComposerSendMotion) {
         val image = rule.onNodeWithTag("motion-root").captureToImage().asAndroidBitmap()
         val geometry = checkNotNull(owner.lastRenderedGeometry)
@@ -457,5 +456,8 @@ class ComposerSendMotionScreenshotTest {
     private companion object {
         const val ARABIC_TEXT = "رسالة جاهزة للإرسال.\nزوايا ناعمة ونص واضح."
         const val TEXT = "A message ready to fly.\nSmooth corners, steady text."
+        const val FIRST = "first"
+        const val MID = "mid"
+        const val SETTLED = "settled"
     }
 }

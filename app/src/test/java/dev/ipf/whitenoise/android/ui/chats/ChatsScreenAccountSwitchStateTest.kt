@@ -12,19 +12,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -45,72 +41,53 @@ import org.robolectric.annotation.Config
  * keys — and it cannot observe a real device's fling settling.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatsScreenAccountSwitchStateTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** A shared group id must not let account B inherit where account A was reading. */
-    @Test
-    fun switchingAccountStartsTheNewListAtTheTopWithAnOverlappingGroupId() {
+    @Test fun switchingAccountStartsTheNewListAtTheTopWithAnOverlappingGroupId() {
         val fixture = renderScrolledAccountA(overlapping = true)
-
         fixture.switchToAccountB()
-
         composeRule.onNodeWithTag(rowTag(fixture.firstRowIdOfB)).assertExists()
     }
 
     /** Disjoint datasets must reset too: correctness cannot rest on a key coincidence. */
-    @Test
-    fun switchingAccountStartsTheNewListAtTheTopWithDisjointGroupIds() {
+    @Test fun switchingAccountStartsTheNewListAtTheTopWithDisjointGroupIds() {
         val fixture = renderScrolledAccountA(overlapping = false)
-
         fixture.switchToAccountB()
-
         composeRule.onNodeWithTag(rowTag(fixture.firstRowIdOfB)).assertExists()
     }
 
     /** The previous account's depth must not leave its jump-to-top affordance over a list at the top. */
-    @Test
-    fun switchingAccountClearsTheJumpToTopAffordance() {
+    @Test fun switchingAccountClearsTheJumpToTopAffordance() {
         val fixture = renderScrolledAccountA(overlapping = true)
         composeRule.onNodeWithContentDescription(context.getString(R.string.scroll_to_top)).assertExists()
-
         fixture.switchToAccountB()
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.scroll_to_top)).assertDoesNotExist()
     }
 
     /** Going back to A after B is another activation, so it starts at the top as well. */
-    @Test
-    fun returningToTheFirstAccountAlsoStartsAtTheTop() {
+    @Test fun returningToTheFirstAccountAlsoStartsAtTheTop() {
         val fixture = renderScrolledAccountA(overlapping = true)
         fixture.switchToAccountB()
         fixture.scrollTo(DEEP_INDEX)
-
         fixture.switchToAccountA()
-
         composeRule.onNodeWithTag(rowTag(fixture.firstRowIdOfA)).assertExists()
     }
 
     /** Recomposing without an account change is ordinary navigation and keeps the reader's place. */
-    @Test
-    fun recomposingTheSameAccountKeepsTheViewport() {
+    @Test fun recomposingTheSameAccountKeepsTheViewport() {
         val fixture = renderScrolledAccountA(overlapping = true)
-
         composeRule.runOnUiThread { fixture.repaint.value += 1 }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(rowTag(fixture.firstRowIdOfA)).assertDoesNotExist()
     }
 
     /** Viewport ownership separates accounts, runtimes and the active/archived lists from each other. */
-    @Test
-    fun viewportOwnershipSeparatesAccountRuntimeAndListVariant() {
+    @Test fun viewportOwnershipSeparatesAccountRuntimeAndListVariant() {
         val active = ChatListViewportOwner(accountRef = ACCOUNT_A, runtimeGeneration = 0, showArchived = false)
-
         assertEquals(active, ChatListViewportOwner(ACCOUNT_A, 0, false))
         assertNotEquals(active, ChatListViewportOwner(ACCOUNT_B, 0, false))
         assertNotEquals(active, ChatListViewportOwner(ACCOUNT_A, 1, false))
@@ -125,23 +102,19 @@ class ChatsScreenAccountSwitchStateTest {
         appState.attachChatsController(controllerA)
         val current = mutableStateOf(controllerA)
         val repaint = mutableStateOf(0)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    // Read so an unrelated recomposition is indistinguishable from a real one.
-                    repaint.value
-                    ChatsScreen(
-                        appState = appState,
-                        controller = current.value,
-                        onOpenSettings = {},
-                        onOpenGroup = { _, _, _, _ -> },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                // Read so an unrelated recomposition is indistinguishable from a real one.
+                repaint.value
+                ChatsScreen(
+                    appState = appState,
+                    controller = current.value,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                )
             }
         }
         composeRule.waitForIdle()
-
         val fixture =
             Fixture(
                 appState = appState,
@@ -250,25 +223,16 @@ class ChatsScreenAccountSwitchStateTest {
 
     /** Two signed-in accounts with quick switching on, which is the retained-frame path. */
     private fun testAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { accountIdHex(ACCOUNT_A) },
-            accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
-            activeAccountRef = ACCOUNT_A,
-        ).also { it.updateQuickAccountSwitching(true) }
+        UiOtherFixtures
+            .appState(
+                context,
+                ACCOUNT_A,
+                accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
+                accountIdHexResolver = { accountIdHex(ACCOUNT_A) },
+            ).also { it.updateQuickAccountSwitching(true) }
 
     /** One signed-in account summary. */
-    private fun account(accountRef: String) =
-        AccountSummaryFfi(
-            label = accountRef,
-            accountIdHex = accountIdHex(accountRef),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account(accountRef: String) = UiOtherFixtures.account(accountRef, accountIdHex(accountRef))
 
     /** A stable hex identity per account label. */
     private fun accountIdHex(accountRef: String) = if (accountRef == ACCOUNT_A) "a".repeat(64) else "b".repeat(64)
@@ -284,50 +248,13 @@ class ChatsScreenAccountSwitchStateTest {
         groupId: String,
         title: String,
         sortAt: ULong,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
-        title = title,
+    ) = UiOtherFixtures.chatListRow(groupId, title).copy(
         groupName = title,
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
         conversationCreatedAt = 1uL,
         activitySortAt = sortAt,
         updatedAt = sortAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        /** No persisted drafts participate in viewport ownership. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards writes; drafts are irrelevant to this suite. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_A = "account-a"

@@ -33,10 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/**
- * A dismissed reply preview leaves as an inert picture that plays its entrance in reverse. The live
- * content is gone from the first closing frame, and reduced motion removes it at once.
- */
+/** A dismissed reply preview leaves as an inert picture that plays its entrance in reverse. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w240dp-h200dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

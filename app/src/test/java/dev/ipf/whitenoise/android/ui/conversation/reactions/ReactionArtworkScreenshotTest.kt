@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
@@ -18,44 +17,32 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.ui.EmojiArt
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A peer's custom-emoji reaction draws the artwork its own reaction carries, the same shortcode on another reaction
  * draws that reaction's artwork, and a reaction with no artwork stays literal text, across themes.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
-class ReactionArtworkScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
+class ReactionArtworkScreenshotTest : ShotsComposeTest() {
     /** Two messages' `:party:` reactions keep their own artwork, and `:none:` stays text, light theme. */
-    @Test
-    fun eachReactionDrawsItsOwnArtworkLight() = capture(Theme.LIGHT)
+    @Test fun eachReactionDrawsItsOwnArtworkLight() = capture(Theme.LIGHT)
 
     /** The same pills in the dark theme. */
-    @Test
-    fun eachReactionDrawsItsOwnArtworkDark() = capture(Theme.DARK)
+    @Test fun eachReactionDrawsItsOwnArtworkDark() = capture(Theme.DARK)
 
     /** The same pills in the AMOLED theme. */
-    @Test
-    fun eachReactionDrawsItsOwnArtworkAmoled() = capture(Theme.AMOLED)
+    @Test fun eachReactionDrawsItsOwnArtworkAmoled() = capture(Theme.AMOLED)
 
     /** At 200% RTL text the artwork stays inside its pill. */
-    @Test
-    fun eachReactionDrawsItsOwnArtworkLargeRtl() = capture(Theme.LARGE_RTL)
+    @Test fun eachReactionDrawsItsOwnArtworkLargeRtl() = capture(Theme.LARGE_RTL)
 
     /** Only shortcode pills ask for artwork, each from its own reaction, and a Unicode emoji never asks. */
-    @Test
-    fun onlyShortcodeReactionsAskForArtwork() {
+    @Test fun onlyShortcodeReactionsAskForArtwork() {
         val asked = mutableListOf<String>()
         render(Theme.LIGHT) { asked += it }
         composeRule.waitForIdle()
@@ -122,7 +109,6 @@ class ReactionArtworkScreenshotTest {
         }
     }
 
-    /** Records the pills in [theme] as `reaction_artwork_<theme>.png`. */
     private fun capture(theme: Theme) {
         render(theme)
         composeRule.waitForIdle()

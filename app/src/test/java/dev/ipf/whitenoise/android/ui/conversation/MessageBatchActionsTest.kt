@@ -8,7 +8,7 @@ import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,7 +38,6 @@ class MessageBatchActionsTest {
     @Test
     fun submissionGuardRejectsRecompositionDoubleSubmitUntilCompletion() {
         val guard = BatchDeleteSubmissionGuard()
-
         assertTrue(guard.tryStart())
         assertFalse(guard.tryStart())
         guard.finish()
@@ -51,13 +50,11 @@ class MessageBatchActionsTest {
             listOf(
                 BatchMessageActionItem("m1", "alice", "Alice", "caption", null, canDeleteForEveryone = false),
             )
-
         val afterEligibilityLost =
             batchForwardSheetOpenForBodies(
                 currentlyOpen = true,
                 forwardBodies = batchForwardBodies(selectedRowsStillPresent),
             )
-
         assertFalse(afterEligibilityLost)
         assertFalse(
             batchForwardSheetOpenForBodies(
@@ -67,61 +64,33 @@ class MessageBatchActionsTest {
         )
     }
 
+    /** Copy keeps send order and prefixes senders only when more than one sender has copyable text. */
     @Test
-    fun copyKeepsSendOrderPrefixesMultipleSendersAndSkipsNonText() {
-        val selected =
-            listOf(
-                BatchMessageActionItem("m1", "alice", "Alice", "hi", "hi", canDeleteForEveryone = false),
-                BatchMessageActionItem("m2", "bob", "Bob", null, null, canDeleteForEveryone = false),
-                BatchMessageActionItem("m3", "bob", "Bob", "hey", "hey", canDeleteForEveryone = false),
-            )
-
-        assertEquals("Alice: hi\nBob: hey", batchCopyText(selected))
+    fun copyPrefixesSendersOnlyWhenSeveralSendersHaveCopyableText() {
+        listOf(
+            // Multiple senders keep send order, get prefixes and skip non-text rows.
+            listOf(textItem("m1", "alice", "hi", "hi"), textItem("m2", "bob"), textItem("m3", "bob", "hey", "hey")) to
+                "Alice: hi\nBob: hey",
+            // Other senders without copyable text do not force a prefix.
+            listOf(textItem("m1", "alice", "hello", "hello"), textItem("m2", "bob")) to "hello",
+            // Sender ids match case-insensitively, and copy trims while forward stays verbatim.
+            listOf(textItem("m1", "alice", " first ", "first"), textItem("m2", "ALICE", "second", "second")) to
+                "first\nsecond",
+        ).forEach { (selected, expected) -> assertEquals(expected, batchCopyText(selected)) }
     }
 
+    /** Any unsupported selected row disables forward; otherwise bodies stay verbatim, ordered and duplicated. */
     @Test
-    fun copyOmitsSenderPrefixWhenOtherSendersHaveNoCopyableText() {
-        val selected =
+    fun forwardBodiesAreAllOrNothingAndPreserveVerbatimTextTimelineOrderAndDuplicates() {
+        val unsupported =
             listOf(
-                BatchMessageActionItem("m1", "alice", "Alice", "hello", "hello", canDeleteForEveryone = false),
-                BatchMessageActionItem("m2", "bob", "Bob", null, null, canDeleteForEveryone = false),
+                textItem("m1", "alice", "one", " one "),
+                textItem("m2", "alice", "caption"),
+                textItem("m3", "alice", "one", "one"),
             )
-
-        assertEquals("hello", batchCopyText(selected))
-    }
-
-    @Test
-    fun copyOmitsSenderPrefixWhenEverySelectedMessageHasSameSender() {
-        val selected =
-            listOf(
-                BatchMessageActionItem("m1", "alice", "Alice", " first ", "first", canDeleteForEveryone = false),
-                BatchMessageActionItem("m2", "ALICE", "Alice", "second", "second", canDeleteForEveryone = false),
-            )
-
-        assertEquals("first\nsecond", batchCopyText(selected))
-    }
-
-    @Test
-    fun forwardBodiesDisableTheEntireBatchWhenAnySelectedMessageIsUnsupported() {
-        val selected =
-            listOf(
-                BatchMessageActionItem("m1", "alice", "Alice", "one", " one ", canDeleteForEveryone = false),
-                BatchMessageActionItem("m2", "alice", "Alice", "caption", null, canDeleteForEveryone = false),
-                BatchMessageActionItem("m3", "alice", "Alice", "one", "one", canDeleteForEveryone = false),
-            )
-
-        assertEquals(emptyList<String>(), batchForwardBodies(selected))
-    }
-
-    @Test
-    fun forwardBodiesPreserveVerbatimTextTimelineOrderAndDuplicates() {
-        val selected =
-            listOf(
-                BatchMessageActionItem("m1", "alice", "Alice", "one", " one ", canDeleteForEveryone = false),
-                BatchMessageActionItem("m2", "alice", "Alice", "one", "one", canDeleteForEveryone = false),
-            )
-
-        assertEquals(listOf(" one ", "one"), batchForwardBodies(selected))
+        assertEquals(emptyList<String>(), batchForwardBodies(unsupported))
+        val supported = listOf(textItem("m1", "alice", "one", " one "), textItem("m2", "alice", "one", "one"))
+        assertEquals(listOf(" one ", "one"), batchForwardBodies(supported))
     }
 
     @Test
@@ -147,7 +116,6 @@ class MessageBatchActionsTest {
                 actionItem("media", forwardPayload = media),
                 actionItem("file", forwardPayload = captionless),
             )
-
         assertEquals(listOf(text, media, captionless), batchForwardPayloads(selected))
         assertTrue(batchSelectionActionAvailability(selected, ComposerGate.COMPOSER).canForward)
     }
@@ -166,7 +134,6 @@ class MessageBatchActionsTest {
                 actionItem("media", forwardPayload = media),
                 actionItem("pending", blockedReason = ForwardBlockedReason.PendingAttachment),
             )
-
         assertTrue(batchForwardPayloads(selected).isEmpty())
         assertFalse(batchSelectionActionAvailability(selected, ComposerGate.COMPOSER).canForward)
     }
@@ -183,7 +150,6 @@ class MessageBatchActionsTest {
                 canDeleteForEveryone = false,
                 forwardBlockedReason = ForwardBlockedReason.Unsupported,
             )
-
         assertTrue(batchForwardPayloads(listOf(blocked)).isEmpty())
     }
 
@@ -191,7 +157,6 @@ class MessageBatchActionsTest {
     fun reconciliationRetainsSelectionsOutsideTheVisiblePaginationWindow() {
         val recent = selection("recent", recordedAt = 200uL, timelineOrder = 2uL)
         val older = selection("older", recordedAt = 100uL, timelineOrder = 1uL)
-
         val retained =
             reconcileBatchSelections(
                 selected = mapOf(recent.action.messageId to recent),
@@ -199,7 +164,6 @@ class MessageBatchActionsTest {
                 deletedMessageIds = emptySet(),
                 invalidVisibleMessageIds = emptySet(),
             )
-
         assertEquals(setOf("recent"), retained.keys)
         assertEquals(
             listOf("older", "recent"),
@@ -211,7 +175,6 @@ class MessageBatchActionsTest {
     fun reconciliationKeepsAnOffscreenPlaceholderAfterItsOverlayIdIsPruned() {
         val invalidVisible = selection("invalid-visible", recordedAt = 100uL, timelineOrder = 1uL)
         val deletedOffscreen = selection("deleted-offscreen", recordedAt = 200uL, timelineOrder = 2uL)
-
         val retained =
             reconcileBatchSelections(
                 selected =
@@ -223,7 +186,6 @@ class MessageBatchActionsTest {
                 deletedMessageIds = setOf(deletedOffscreen.action.messageId),
                 invalidVisibleMessageIds = setOf(invalidVisible.action.messageId),
             )
-
         val placeholder = retained.getValue(deletedOffscreen.action.messageId)
         assertEquals(1, retained.size)
         assertTrue(placeholder.action.deleted)
@@ -238,7 +200,6 @@ class MessageBatchActionsTest {
     @Test
     fun reconciliationRetainsOffscreenSelectionsWithoutCapEvictionBookkeeping() {
         val offscreen = selection("offscreen", recordedAt = 100uL, timelineOrder = 1uL)
-
         val retained =
             reconcileBatchSelections(
                 selected = mapOf(offscreen.action.messageId to offscreen),
@@ -246,7 +207,6 @@ class MessageBatchActionsTest {
                 deletedMessageIds = emptySet(),
                 invalidVisibleMessageIds = emptySet(),
             )
-
         assertEquals(mapOf(offscreen.action.messageId to offscreen), retained)
     }
 
@@ -260,7 +220,6 @@ class MessageBatchActionsTest {
                 BatchMessageActionItem("m2", "alice", "Alice", "two", "two", canDeleteForEveryone = false),
                 BatchMessageActionItem("m3", "carol", "Carol", null, null, canDeleteForEveryone = true),
             )
-
         val breakdown = batchDeleteBreakdown(selected)
         assertEquals(BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1), breakdown)
         assertTrue(breakdown.canOfferDeleteForEveryone)
@@ -273,7 +232,6 @@ class MessageBatchActionsTest {
                 BatchMessageActionItem("m1", "alice", "Alice", "one", "one", canDeleteForEveryone = false),
                 BatchMessageActionItem("m2", "bob", "Bob", "two", "two", canDeleteForEveryone = false),
             )
-
         val breakdown = batchDeleteBreakdown(selected)
         assertEquals(BatchDeleteBreakdown(deleteForEveryone = 0, hideLocally = 2), breakdown)
         assertFalse(breakdown.canOfferDeleteForEveryone)
@@ -281,7 +239,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun mixedDeleteOnlySendsLiveRecordsToTheProtocolCallback() =
-        runBlocking {
+        runTest {
             val live = selection("live", recordedAt = 100uL, timelineOrder = 1uL, canDeleteForEveryone = true)
             val placeholder =
                 selection(
@@ -319,7 +277,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun executeBatchDeleteEveryoneScopeRoutesByCapabilityAndAggregatesFailures() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("everyone-ok", recordedAt = 100uL, timelineOrder = 1uL, canDeleteForEveryone = true),
@@ -328,7 +286,6 @@ class MessageBatchActionsTest {
                 )
             val protocolDeletes = mutableListOf<String>()
             val localHides = mutableListOf<String>()
-
             val result =
                 executeBatchDelete(
                     attempts = batchDeleteAttempts(selections, BatchDeleteScope.EVERYONE),
@@ -345,7 +302,6 @@ class MessageBatchActionsTest {
                         Result.success(Unit)
                     },
                 )
-
             assertEquals(3, result.attempted)
             assertEquals(2, result.succeeded)
             assertEquals(listOf("everyone-fail"), result.failedAttempts.map { it.selection.action.messageId })
@@ -362,7 +318,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun executeBatchDeleteLocalOnlyScopeHidesEveryMessageAndPublishesNothing() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("mine", recordedAt = 100uL, timelineOrder = 1uL, canDeleteForEveryone = true),
@@ -370,7 +326,6 @@ class MessageBatchActionsTest {
                 )
             val protocolDeletes = mutableListOf<String>()
             val localHides = mutableListOf<String>()
-
             val result =
                 executeBatchDelete(
                     attempts = batchDeleteAttempts(selections, BatchDeleteScope.LOCAL_ONLY),
@@ -383,7 +338,6 @@ class MessageBatchActionsTest {
                         Result.success(Unit)
                     },
                 )
-
             assertEquals(2, result.attempted)
             assertEquals(2, result.succeeded)
             assertTrue(result.failures.isEmpty())
@@ -393,7 +347,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun retryStateRetainsOnlyFailuresAndRetryDoesNotRepeatSuccesses() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("group-ok", 100uL, 1uL, canDeleteForEveryone = true),
@@ -411,7 +365,6 @@ class MessageBatchActionsTest {
             val initialState = BatchDeleteRetryState.from(first)
             val retriedGroup = mutableListOf<String>()
             val retriedLocal = mutableListOf<String>()
-
             val retry =
                 executeBatchDelete(
                     attempts = initialState.failedAttempts,
@@ -425,7 +378,6 @@ class MessageBatchActionsTest {
                     },
                 )
             val finalState = initialState.afterRetry(retry)
-
             assertEquals(listOf("group-fail"), retriedGroup)
             assertEquals(listOf("local-fail"), retriedLocal)
             assertEquals(3, finalState.succeeded)
@@ -434,7 +386,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun totalFailureRetainsEveryAttemptAndReportsKinds() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("group", 100uL, 1uL, canDeleteForEveryone = true),
@@ -447,7 +399,6 @@ class MessageBatchActionsTest {
                     hideLocally = { Result.failure(IOException()) },
                 )
             val state = BatchDeleteRetryState.from(result)
-
             assertEquals(0, state.succeeded)
             assertEquals(2, state.failedAttempts.size)
             assertEquals(1, state.failedGroupDeletes)
@@ -456,16 +407,13 @@ class MessageBatchActionsTest {
 
     @Test
     fun cancellationEscapesWithoutBecomingAFailureOutcome() =
-        runBlocking {
+        runTest {
             val completed = mutableListOf<BatchDeleteOperationOutcome>()
             try {
                 executeBatchDelete(
                     attempts =
                         batchDeleteAttempts(
-                            listOf(
-                                selection("committed", 100uL, 1uL),
-                                selection("cancel", 200uL, 2uL),
-                            ),
+                            listOf(selection("committed", 100uL, 1uL), selection("cancel", 200uL, 2uL)),
                             BatchDeleteScope.LOCAL_ONLY,
                         ),
                     deleteForEveryone = { Result.success(Unit) },
@@ -486,7 +434,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun diagnosticReportIsBoundedAndContainsNoMessageDataOrRawFailure() =
-        runBlocking {
+        runTest {
             val fullId = "ab".repeat(32)
             val selection = selection(fullId, 100uL, 1uL, canDeleteForEveryone = true)
             val result =
@@ -495,9 +443,7 @@ class MessageBatchActionsTest {
                     deleteForEveryone = { Result.failure(IOException("secret body https://user:pass@example.com")) },
                     hideLocally = { Result.success(Unit) },
                 )
-
             val report = batchDeleteDiagnosticReport(BatchDeleteRetryState.from(result))
-
             assertTrue(report.length <= 600)
             assertTrue("operation=MESSAGE_BATCH_DELETE" in report)
             assertTrue("DELETE_FOR_EVERYONE.CONNECTIVITY=1" in report)
@@ -506,6 +452,20 @@ class MessageBatchActionsTest {
             assertFalse("user:pass" in report)
             assertFalse("IOException" in report)
         }
+
+    private fun textItem(
+        id: String,
+        senderId: String,
+        copy: String? = null,
+        forward: String? = null,
+    ) = BatchMessageActionItem(
+        id,
+        senderId,
+        senderId.lowercase().replaceFirstChar(Char::uppercase),
+        copy,
+        forward,
+        canDeleteForEveryone = false,
+    )
 
     private fun actionItem(
         id: String,

@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
@@ -21,37 +18,25 @@ import dev.ipf.whitenoise.android.core.agent.AgentApprovalChoice
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The display-only rights notes: an approval's waiting note and the agent menu's label and prompt note. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-xhdpi")
-class AgentRightsNotesScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h800dp-xhdpi")
+class AgentRightsNotesScreenshotTest : ShotsComposeV2Test() {
     /** The approval keeps its choices and says whom it waits for. */
-    @Test
-    fun approvalWaitingLight() = recordApproval(dark = false, LayoutDirection.Ltr, 1f, "light")
+    @Test fun approvalWaitingLight() = recordApproval(dark = false, LayoutDirection.Ltr, 1f, "light")
 
     /** The same card in the AMOLED theme. */
-    @Test
-    fun approvalWaitingDark() = recordApproval(dark = true, LayoutDirection.Ltr, 1f, "dark")
+    @Test fun approvalWaitingDark() = recordApproval(dark = true, LayoutDirection.Ltr, 1f, "dark")
 
     /** The note wraps in right-to-left at a large font. */
-    @Test
-    fun approvalWaitingRtlLarge() = recordApproval(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
+    @Test fun approvalWaitingRtlLarge() = recordApproval(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
 
     /** An approval no member may answer says so. */
-    @Test
-    fun approvalNobodyLight() {
+    @Test fun approvalNobodyLight() {
         setThemed(dark = false, LayoutDirection.Ltr, 1f) {
             AgentApprovalCard(
                 item = approval(),
@@ -64,16 +49,12 @@ class AgentRightsNotesScreenshotTest {
     }
 
     /** The menu header shows the owner's label and the prompt note. */
-    @Test
-    fun menuHeaderLight() = recordMenu(dark = false, LayoutDirection.Ltr, 1f, "light")
+    @Test fun menuHeaderLight() = recordMenu(dark = false, LayoutDirection.Ltr, 1f, "light")
 
-    /** The menu header in the AMOLED theme. */
-    @Test
-    fun menuHeaderDark() = recordMenu(dark = true, LayoutDirection.Ltr, 1f, "dark")
+    @Test fun menuHeaderDark() = recordMenu(dark = true, LayoutDirection.Ltr, 1f, "dark")
 
     /** The menu header in right-to-left at a large font. */
-    @Test
-    fun menuHeaderRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
+    @Test fun menuHeaderRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
 
     private fun recordApproval(
         dark: Boolean,
@@ -149,11 +130,9 @@ class AgentRightsNotesScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.width(360.dp)) { content() }
-                    }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.width(360.dp)) { content() }
                 }
             }
         }

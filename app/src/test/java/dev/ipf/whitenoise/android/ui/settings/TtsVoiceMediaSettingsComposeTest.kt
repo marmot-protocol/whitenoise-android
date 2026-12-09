@@ -36,7 +36,7 @@ import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
 import dev.ipf.whitenoise.android.ui.common.SpeechChoicePage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,26 +55,22 @@ import java.util.Locale
 class TtsVoiceMediaSettingsComposeTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     /** The switch states the active-media constraint beside its title, and the row toggles. */
-    @Test
-    fun mediaMixSwitchExplainsItsConstraintAndToggles() {
+    @Test fun mediaMixSwitchExplainsItsConstraintAndToggles() {
         var changed: Boolean? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("media_mix") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = app.getString(R.string.tts_media_mix_title),
-                            checked = false,
-                            onCheckedChange = { changed = it },
-                            subtitle = app.getString(R.string.tts_media_mix_subtitle),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_volume_up) },
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("media_mix") { context ->
+                    SettingsSwitch(
+                        context = context,
+                        title = app.getString(R.string.tts_media_mix_title),
+                        checked = false,
+                        onCheckedChange = { changed = it },
+                        subtitle = app.getString(R.string.tts_media_mix_subtitle),
+                        leading = { SettingsLeadingIcon(R.drawable.ic_volume_up) },
+                    )
                 }
             }
         }
@@ -84,21 +80,18 @@ class TtsVoiceMediaSettingsComposeTest {
     }
 
     /** The persisted enabled state reaches switch semantics. */
-    @Test
-    fun mediaMixSwitchReportsTheEnabledState() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("media_mix") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = app.getString(R.string.tts_media_mix_title),
-                            checked = true,
-                            onCheckedChange = {},
-                            subtitle = app.getString(R.string.tts_media_mix_subtitle),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_volume_up) },
-                        )
-                    }
+    @Test fun mediaMixSwitchReportsTheEnabledState() {
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("media_mix") { context ->
+                    SettingsSwitch(
+                        context = context,
+                        title = app.getString(R.string.tts_media_mix_title),
+                        checked = true,
+                        onCheckedChange = {},
+                        subtitle = app.getString(R.string.tts_media_mix_subtitle),
+                        leading = { SettingsLeadingIcon(R.drawable.ic_volume_up) },
+                    )
                 }
             }
         }
@@ -106,8 +99,7 @@ class TtsVoiceMediaSettingsComposeTest {
     }
 
     /** Tapping an available voice on the catalog page applies it once, after the page has closed back to its opener. */
-    @Test
-    fun availableVoiceAppliesAndClosesThePage() {
+    @Test fun availableVoiceAppliesAndClosesThePage() {
         var applied = 0
         val voice =
             TtsVoiceOption(
@@ -117,28 +109,24 @@ class TtsVoiceMediaSettingsComposeTest {
                 unavailableReason = null,
             )
         var open by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (open) {
-                    SpeechChoicePage(
-                        title = app.getString(R.string.tts_voice_title),
-                        choices =
-                            listOf(
-                                speechVoiceChoice(voice, Locale.US, selected = false) {
-                                    applied++
-                                    open = false
-                                },
-                            ),
-                        onDismiss = { open = false },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (open) {
+                SpeechChoicePage(
+                    title = app.getString(R.string.tts_voice_title),
+                    choices =
+                        listOf(
+                            speechVoiceChoice(voice, Locale.US, selected = false) {
+                                applied++
+                                open = false
+                            },
+                        ),
+                    onDismiss = { open = false },
+                )
             }
         }
         composeRule.mainClock.advanceTimeBy(PAGE_MOTION_MS)
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Local voice").assertIsSelectable().performClick()
         composeRule.mainClock.advanceTimeBy(PAGE_MOTION_MS)
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, applied) }
         composeRule.onNodeWithText("Local voice").assertDoesNotExist()
     }
@@ -148,58 +136,49 @@ class TtsVoiceMediaSettingsComposeTest {
      * the editor's Back and system Back both return to the rows, still scrolled to Custom, and nothing closes or
      * applies.
      */
-    @Test
-    fun keepOpenRowShowsItsEditorInPlaceAndBackReturnsToTheRows() {
+    @Test fun keepOpenRowShowsItsEditorInPlaceAndBackReturnsToTheRows() {
         var editing by mutableStateOf(false)
         var dismissed = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SpeechChoiceDialog(
-                    title = "Speech rate",
-                    choices =
-                        List(12) { SpeechChoice("Rate $it", selected = false) {} } +
-                            SpeechChoice("Custom", selected = false, keepOpen = true) { editing = true },
-                    onDismiss = { dismissed++ },
-                    editor =
-                        if (editing) {
-                            SpeechChoiceEditor(
-                                title = "Custom rate",
-                                onBack = { editing = false },
-                                content = { Text("rate field", Modifier.testTag("speech.custom_rate")) },
-                                confirm = {},
-                            )
-                        } else {
-                            null
-                        },
-                )
-            }
+        composeRule.setUiOtherContent {
+            SpeechChoiceDialog(
+                title = "Speech rate",
+                choices =
+                    List(12) { SpeechChoice("Rate $it", selected = false) {} } +
+                        SpeechChoice("Custom", selected = false, keepOpen = true) { editing = true },
+                onDismiss = { dismissed++ },
+                editor =
+                    if (editing) {
+                        SpeechChoiceEditor(
+                            title = "Custom rate",
+                            onBack = { editing = false },
+                            content = { Text("rate field", Modifier.testTag("speech.custom_rate")) },
+                            confirm = {},
+                        )
+                    } else {
+                        null
+                    },
+            )
         }
         composeRule.onNodeWithText("Custom").performScrollTo().performClick()
         composeRule.onNodeWithTag("speech.custom_rate").assertExists()
         composeRule.onNodeWithTag("speech.editor.back").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("speech.custom_rate").assertDoesNotExist()
         composeRule.onNodeWithText("Custom").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("speech.custom_rate").assertExists()
         Espresso.pressBack()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("speech.custom_rate").assertDoesNotExist()
         composeRule.onNodeWithText("Custom").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(0, dismissed) }
     }
 
     /** A selected choice below the fold opens scrolled into view, so a saved 3× or custom rate is visible (#4347). */
-    @Test
-    fun selectedChoiceBelowTheFoldOpensInView() {
+    @Test fun selectedChoiceBelowTheFoldOpensInView() {
         setRateRows(selectedIndex = 12)
         composeRule.onNodeWithText("Rate 12").assertIsDisplayed()
         composeRule.onNodeWithText("Rate 0").assertIsNotDisplayed()
     }
 
-    /** A selected choice already in view leaves the list at its top. */
-    @Test
-    fun selectedChoiceInViewLeavesTheListAtTheTop() {
+    @Test fun selectedChoiceInViewLeavesTheListAtTheTop() {
         setRateRows(selectedIndex = 1)
         composeRule.onNodeWithText("Rate 0").assertIsDisplayed()
         composeRule.onNodeWithText("Rate 1").assertIsDisplayed()
@@ -207,14 +186,12 @@ class TtsVoiceMediaSettingsComposeTest {
 
     /** Shows a speech dialog of fourteen rows, more than its height holds, with [selectedIndex] selected. */
     private fun setRateRows(selectedIndex: Int) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SpeechChoiceDialog(
-                    title = "Speech rate",
-                    choices = List(14) { SpeechChoice("Rate $it", selected = it == selectedIndex) {} },
-                    onDismiss = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            SpeechChoiceDialog(
+                title = "Speech rate",
+                choices = List(14) { SpeechChoice("Rate $it", selected = it == selectedIndex) {} },
+                onDismiss = {},
+            )
         }
         composeRule.waitForIdle()
     }
@@ -223,8 +200,7 @@ class TtsVoiceMediaSettingsComposeTest {
      * With no engine chosen in White Noise, no engine is attached, so no row is selected; Android's default engine
      * still says "System default" (#4348).
      */
-    @Test
-    fun unchosenEngineLeavesEveryRowUnselected() {
+    @Test fun unchosenEngineLeavesEveryRowUnselected() {
         setEngineRows(resolvedPackage = null)
         val unknown = app.getString(R.string.tts_settings_engine_unknown)
         composeRule.onNodeWithText("Vendor speech").assertIsNotSelected()
@@ -235,8 +211,7 @@ class TtsVoiceMediaSettingsComposeTest {
     }
 
     /** A chosen engine is the only selected row, and the default engine keeps its "System default" label. */
-    @Test
-    fun chosenEngineIsTheOnlySelectedRow() {
+    @Test fun chosenEngineIsTheOnlySelectedRow() {
         setEngineRows(resolvedPackage = LOCAL_ENGINE)
         val unknown = app.getString(R.string.tts_settings_engine_unknown)
         composeRule.onNodeWithText("Speech Services").assertIsSelected()
@@ -247,8 +222,7 @@ class TtsVoiceMediaSettingsComposeTest {
     }
 
     /** Read aloud asks for an engine only when engines are installed and none resolves. */
-    @Test
-    fun engineChoiceIsNeededOnlyWhenNoneResolves() {
+    @Test fun engineChoiceIsNeededOnlyWhenNoneResolves() {
         val choice =
             TtsEngineChoice(VENDOR_ENGINE, listOf(TtsEngineInfo(VENDOR_ENGINE, "Vendor speech", EngineTrust.Unknown)))
         assertTrue(needsSpeechEngineChoice(choice, resolvedPackage = null))
@@ -267,21 +241,18 @@ class TtsVoiceMediaSettingsComposeTest {
                         TtsEngineInfo(VENDOR_ENGINE, "Vendor speech", EngineTrust.Unknown),
                     ),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SpeechChoiceDialog(
-                    title = app.getString(R.string.tts_settings_engine_title),
-                    choices = speechEngineChoices(choice, resolvedPackage) {},
-                    onDismiss = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            SpeechChoiceDialog(
+                title = app.getString(R.string.tts_settings_engine_title),
+                choices = speechEngineChoices(choice, resolvedPackage) {},
+                onDismiss = {},
+            )
         }
         composeRule.waitForIdle()
     }
 
     /** A network-only voice announces its locale and reason and stays unselectable. */
-    @Test
-    fun unavailableVoiceNamesLocaleAndReasonAndCannotBeActivated() {
+    @Test fun unavailableVoiceNamesLocaleAndReasonAndCannotBeActivated() {
         var clicked = false
         val voice =
             TtsVoiceOption(
@@ -290,14 +261,12 @@ class TtsVoiceMediaSettingsComposeTest {
                 localeTag = "en-GB",
                 unavailableReason = TtsVoiceUnavailableReason.RequiresNetwork,
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SpeechChoicePage(
-                    title = app.getString(R.string.tts_voice_title),
-                    choices = listOf(speechVoiceChoice(voice, Locale.US, selected = false) { clicked = true }),
-                    onDismiss = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            SpeechChoicePage(
+                title = app.getString(R.string.tts_voice_title),
+                choices = listOf(speechVoiceChoice(voice, Locale.US, selected = false) { clicked = true }),
+                onDismiss = {},
+            )
         }
         val node = composeRule.onNodeWithText("Cloud voice")
         node.assertIsNotEnabled()

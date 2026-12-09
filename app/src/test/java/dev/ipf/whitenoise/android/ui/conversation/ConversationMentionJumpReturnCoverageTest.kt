@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -13,12 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * #4373: an unread-mention jump whose lookup loaded another window and then found nothing to show puts the reader
- * back on their row and offset, unless a drag, a newer jump or an account switch took navigation first. The
- * behavioural cases drive the production lookup, mention search, navigation owner and scroll coordinator over a
- * paged transcript; the source checks pin how the jump and the navigator wire them.
- */
+/** #4373: an empty mention-jump lookup returns the reader to their row unless navigation was taken first. */
 class ConversationMentionJumpReturnCoverageTest {
     @Test
     fun aLookupThatPagedAwayAndFailedReturnsTheReaderToTheirRowAndOffset() =
@@ -184,6 +176,79 @@ class ConversationMentionJumpReturnCoverageTest {
             assertEquals("a jump that put the reader back is done", null, returned.unreturnedBookmark())
         }
 
+    /** A reader in the oldest window reads [READER] and taps the jump; the read [boundary] sits in a later window. */
+    private class MentionJumpHarness(
+        private val boundary: String,
+        historySize: Int = HISTORY,
+        var newerPagesFail: Boolean = false,
+        private val onNewerPage: (MentionJumpHarness) -> Unit = {},
+        private val onReload: (MentionJumpHarness) -> Unit = {},
+        private val reloadPause: suspend () -> Unit = {},
+    ) {
+        val transcript = PagedTranscript(List(historySize) { "m$it" })
+        val writer = RecordingScrollWriter()
+        val navigationState = ConversationNavigationState(null, false, ConversationSurfaceState())
+        val navigation = navigationState.targetNavigation
+        var unavailableNotices = 0
+        private val coordinator =
+            ConversationScrollCoordinator(
+                writer = writer,
+                initialMode = ConversationScrollMode.ReadingHistory(READER, READER_OFFSET),
+            )
+        val readerListIndex: Int get() = requireNotNull(transcript.listIndexOf(READER))
+
+        var lastLookup: ConversationMentionLookup? = null
+            private set
+
+        suspend fun lookUp(unreturned: ConversationScrollBookmark? = null): ConversationMentionSearch {
+            val request = navigation.begin()
+            val lookup =
+                ConversationMentionLookup(
+                    ownsNavigation = request::isCurrent,
+                    bookmark = { coordinator.bookmark(readerAnchor()) },
+                    unavailable = { unavailableNotices++ },
+                    restoreReader = { before ->
+                        coordinator.restoreReaderAfterLanding(
+                            bookmark = before,
+                            ownsNavigation = request::isCurrent,
+                            resolveAnchorIndex = { saved -> saved.messageId?.let(transcript::listIndexOf) },
+                            rematerialize = { id ->
+                                onReload(this)
+                                reloadPause()
+                                transcript.loadAround(id)
+                            },
+                            returnToNewest = { error("the reader was reading history") },
+                        )
+                    },
+                    unreturned = unreturned,
+                ).also { lastLookup = it }
+            val search =
+                resolveFirstUnreadMention(
+                    readAnchorMessageId = boundary,
+                    firstUnreadMessageId = null,
+                    timeline = transcript::rows,
+                    mentionsActiveAccount = { false },
+                    loadMessage = { id -> lookup.load { transcript.loadAround(id) } },
+                    hasMoreAfter = transcript::hasMoreAfter,
+                    loadNewer = {
+                        onNewerPage(this)
+                        request.isCurrent() && lookup.load { !newerPagesFail && transcript.pageNewer() }
+                    },
+                    isCurrent = request::isCurrent,
+                )
+            if (request.isCurrent() && search !is ConversationMentionSearch.Found) lookup.failed()
+            return search
+        }
+
+        private fun readerAnchor() =
+            ConversationScrollAnchor(
+                listIndex = readerListIndex,
+                pixelOffset = READER_OFFSET,
+                itemId = "msg:$READER",
+                messageId = READER,
+            )
+    }
+
     @Test
     fun theMentionJumpRoutesEveryWindowLoadAndFailureThroughTheLookup() {
         val jump =
@@ -281,82 +346,6 @@ class ConversationMentionJumpReturnCoverageTest {
         )
     }
 
-    /**
-     * A reader in the oldest window of a [historySize]-row transcript, reading [READER] at [READER_OFFSET], taps the
-     * jump. The read [boundary] sits in a later window and no row mentions them.
-     */
-    private class MentionJumpHarness(
-        private val boundary: String,
-        historySize: Int = HISTORY,
-        var newerPagesFail: Boolean = false,
-        private val onNewerPage: (MentionJumpHarness) -> Unit = {},
-        private val onReload: (MentionJumpHarness) -> Unit = {},
-        private val reloadPause: suspend () -> Unit = {},
-    ) {
-        val transcript = PagedTranscript(List(historySize) { "m$it" })
-        val writer = RecordingScrollWriter()
-        val navigationState = ConversationNavigationState(null, false, ConversationSurfaceState())
-        val navigation = navigationState.targetNavigation
-        var unavailableNotices = 0
-        private val coordinator =
-            ConversationScrollCoordinator(
-                writer = writer,
-                initialMode = ConversationScrollMode.ReadingHistory(READER, READER_OFFSET),
-            )
-        val readerListIndex: Int get() = requireNotNull(transcript.listIndexOf(READER))
-
-        var lastLookup: ConversationMentionLookup? = null
-            private set
-
-        suspend fun lookUp(unreturned: ConversationScrollBookmark? = null): ConversationMentionSearch {
-            val request = navigation.begin()
-            val lookup =
-                ConversationMentionLookup(
-                    ownsNavigation = request::isCurrent,
-                    bookmark = { coordinator.bookmark(readerAnchor()) },
-                    unavailable = { unavailableNotices++ },
-                    restoreReader = { before ->
-                        coordinator.restoreReaderAfterLanding(
-                            bookmark = before,
-                            ownsNavigation = request::isCurrent,
-                            resolveAnchorIndex = { saved -> saved.messageId?.let(transcript::listIndexOf) },
-                            rematerialize = { id ->
-                                onReload(this)
-                                reloadPause()
-                                transcript.loadAround(id)
-                            },
-                            returnToNewest = { error("the reader was reading history") },
-                        )
-                    },
-                    unreturned = unreturned,
-                ).also { lastLookup = it }
-            val search =
-                resolveFirstUnreadMention(
-                    readAnchorMessageId = boundary,
-                    firstUnreadMessageId = null,
-                    timeline = transcript::rows,
-                    mentionsActiveAccount = { false },
-                    loadMessage = { id -> lookup.load { transcript.loadAround(id) } },
-                    hasMoreAfter = transcript::hasMoreAfter,
-                    loadNewer = {
-                        onNewerPage(this)
-                        request.isCurrent() && lookup.load { !newerPagesFail && transcript.pageNewer() }
-                    },
-                    isCurrent = request::isCurrent,
-                )
-            if (request.isCurrent() && search !is ConversationMentionSearch.Found) lookup.failed()
-            return search
-        }
-
-        private fun readerAnchor() =
-            ConversationScrollAnchor(
-                listIndex = readerListIndex,
-                pixelOffset = READER_OFFSET,
-                itemId = "msg:$READER",
-                messageId = READER,
-            )
-    }
-
     /** A bounded window of [WINDOW] rows over [ids], starting at [start]. */
     private class PagedTranscript(
         private val ids: List<String>,
@@ -428,33 +417,6 @@ class ConversationMentionJumpReturnCoverageTest {
         const val READER = "m4"
         const val READER_OFFSET = 48
 
-        fun message(id: String): TimelineMessage =
-            TimelineMessage(
-                id = "msg:$id",
-                record =
-                    AppMessageRecordFfi(
-                        invalidated = false,
-                        messageIdHex = id,
-                        direction = "received",
-                        groupIdHex = "group",
-                        sender = "peer",
-                        plaintext = "body-$id",
-                        contentTokens =
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks = emptyList(),
-                                blankLinesBefore = ByteArray(0),
-                            ),
-                        kind = 9uL,
-                        tags = emptyList(),
-                        sourceEpoch = null,
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
-                        recordedAt = 1uL,
-                        receivedAt = 1uL,
-                        sticker = null,
-                    ),
-                status = MessageStatus.Received,
-            )
+        fun message(id: String): TimelineMessage = ConversationCoreRecords.receivedRow(id, "body-$id", sender = "peer")
     }
 }

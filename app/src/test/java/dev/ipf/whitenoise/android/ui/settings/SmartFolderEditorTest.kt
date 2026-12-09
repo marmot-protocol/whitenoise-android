@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,10 +91,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithText("Agent").performClick()
         composeRule.onNodeWithTag("folder.conditionDone").assertIsEnabled().performClick()
         composeRule.waitForIdle()
-        assertEquals(
-            setOf("a".repeat(64)),
-            (root.value.children.single() as SmartFolderFilter.Condition).values,
-        )
+        assertEquals(setOf("a".repeat(64)), (root.value.children.single() as SmartFolderFilter.Condition).values)
     }
 
     /** Back from an unchanged People page just closes it and leaves the rule untouched. */
@@ -103,7 +101,6 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.add.").performClick()
         composeRule.onNodeWithTag("folder.addField.PARTICIPANTS").performClick()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(SMART_FOLDER_PEOPLE_PAGE_TAG).assertDoesNotExist()
         assertEquals(initial, root.value)
     }
@@ -117,7 +114,6 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithText("Agent").performClick()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
         composeRule.onNodeWithText(context.getString(R.string.folder_discard)).assertExists().performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(SMART_FOLDER_PEOPLE_PAGE_TAG).assertDoesNotExist()
         assertEquals(initial, root.value)
     }
@@ -139,17 +135,15 @@ class SmartFolderEditorTest {
 
     @Test fun allReadPresetIncludesActiveAcceptedScopeAndManualUnreadPredicate() {
         val root = mutableStateOf(SmartFolderFilter.Group())
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    SmartFolderRulePanel(
-                        SmartFolderPanelState(true, root.value),
-                        emptyList(),
-                        resolveKey = { null },
-                        onChange = { root.value = it },
-                        legacyControls = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                SmartFolderRulePanel(
+                    SmartFolderPanelState(true, root.value),
+                    emptyList(),
+                    resolveKey = { null },
+                    onChange = { root.value = it },
+                    legacyControls = {},
+                )
             }
         }
         composeRule.onNodeWithTag("folder.presets").performClick()
@@ -182,17 +176,15 @@ class SmartFolderEditorTest {
 
     @Test fun presetStartsDirectlyFromSimpleModeAndReplacementCanBeCancelled() {
         val root = mutableStateOf<SmartFolderFilter.Group?>(null)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    SmartFolderRulePanel(
-                        SmartFolderPanelState(root.value != null, root.value),
-                        emptyList(),
-                        resolveKey = { null },
-                        onChange = { root.value = it },
-                        legacyControls = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                SmartFolderRulePanel(
+                    SmartFolderPanelState(root.value != null, root.value),
+                    emptyList(),
+                    resolveKey = { null },
+                    onChange = { root.value = it },
+                    legacyControls = {},
+                )
             }
         }
         composeRule.onNodeWithTag("folder.presetRead").performClick()
@@ -212,17 +204,15 @@ class SmartFolderEditorTest {
 
     @Test fun replacingSavedFiltersRequiresConfirmationAndCancelKeepsTheOriginal() {
         val root = mutableStateOf<SmartFolderFilter.Group?>(null)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    SmartFolderRulePanel(
-                        SmartFolderPanelState(root.value != null, root.value, confirmSimpleReplacement = true),
-                        emptyList(),
-                        resolveKey = { null },
-                        onChange = { root.value = it },
-                        legacyControls = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                SmartFolderRulePanel(
+                    SmartFolderPanelState(root.value != null, root.value, confirmSimpleReplacement = true),
+                    emptyList(),
+                    resolveKey = { null },
+                    onChange = { root.value = it },
+                    legacyControls = {},
+                )
             }
         }
         composeRule.onNodeWithTag("folder.presets").performClick()
@@ -255,17 +245,14 @@ class SmartFolderEditorTest {
         assertTrue(root.value.children.isEmpty())
     }
 
-    @Test
-    fun filterSheetShowsAllChoicesWithoutExpandingAndKeepsCompactTouchTargets() {
+    @Test fun filterSheetShowsAllChoicesWithoutExpandingAndKeepsCompactTouchTargets() {
         render(SmartFolderFilter.Group())
         composeRule
             .onNodeWithTag("folder.add.")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .performClick()
         composeRule.mainClock.advanceTimeBy(1000L)
-        FolderField.entries.forEach {
-            composeRule.onNodeWithTag("folder.addField.${it.name}").assertIsDisplayed()
-        }
+        FolderField.entries.forEach { composeRule.onNodeWithTag("folder.addField.${it.name}").assertIsDisplayed() }
         val first = composeRule.onNodeWithTag("folder.addField.PARTICIPANTS").fetchSemanticsNode().boundsInRoot
         val next = composeRule.onNodeWithTag("folder.addField.UNREAD").fetchSemanticsNode().boundsInRoot
         assertTrue(first.height >= 48f)
@@ -410,7 +397,6 @@ class SmartFolderEditorTest {
         assertEquals(nested, root.value)
     }
 
-    /** A quick edit and the expanded Advanced section both survive saved-state restoration. */
     @Test fun quickDraftAndAdvancedDisclosureSurviveSavedStateRestoration() {
         val restoration = StateRestorationTester(composeRule)
         var current: SmartFolderFilter.Group? = null
@@ -471,7 +457,6 @@ class SmartFolderEditorTest {
         assertEquals(any, root.value)
     }
 
-    /** A pending legacy replacement prompt survives rotation and can still be cancelled without a change. */
     @Test fun pendingLegacyReplacementSurvivesRotationAndCanStillBeCancelled() {
         val restoration = StateRestorationTester(composeRule)
         var changes = 0
@@ -504,18 +489,16 @@ class SmartFolderEditorTest {
         legacy: Boolean = false,
     ): MutableState<SmartFolderFilter.Group?> {
         val state = mutableStateOf(initial)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SmartFolderRulePanel(
-                            SmartFolderPanelState(state.value != null, state.value, legacy),
-                            emptyList(),
-                            { null },
-                            onChange = { state.value = it },
-                            legacyControls = {},
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            Surface {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SmartFolderRulePanel(
+                        SmartFolderPanelState(state.value != null, state.value, legacy),
+                        emptyList(),
+                        { null },
+                        onChange = { state.value = it },
+                        legacyControls = {},
+                    )
                 }
             }
         }
@@ -527,27 +510,19 @@ class SmartFolderEditorTest {
         fontScale: Float = 1f,
     ): MutableState<SmartFolderFilter.Group> {
         val state = mutableStateOf(initial)
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                Surface {
-                    SmartFolderEditor(
-                        state.value,
-                        listOf(
-                            WhiteNoisePickerItem(
-                                "a".repeat(64),
-                                "Agent",
-                                "agent",
-                            ),
-                        ),
-                        resolveKey = {
-                            null
-                        },
-                        onChange = {
-                            state.value =
-                                it
-                        },
-                    )
-                }
+        composeRule.setUiOtherContent(fontScale = fontScale) {
+            Surface {
+                SmartFolderEditor(
+                    state.value,
+                    listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
+                    resolveKey = {
+                        null
+                    },
+                    onChange = {
+                        state.value =
+                            it
+                    },
+                )
             }
         }
         return state

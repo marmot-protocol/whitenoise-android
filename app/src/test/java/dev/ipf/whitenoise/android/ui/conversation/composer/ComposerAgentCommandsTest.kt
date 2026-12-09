@@ -36,7 +36,6 @@ class ComposerAgentCommandsTest {
         assertEquals(emptySet<ComposerShortcut>(), composerAgentCommandShortcuts(emptyList(), editing = false))
     }
 
-    /** A typed slash filters the list and closes it without matches or after the first word. */
     @Test
     fun typedSlashFiltersAndClosesWithoutMatchesOrAfterTheFirstWord() {
         val list = checkNotNull(composerAgentCommandList(listOf(claude), typed("/mo"), openedOver = null))
@@ -56,7 +55,6 @@ class ComposerAgentCommandsTest {
         assertEquals(listOf("Claude", "Codex"), list.matches.map { it.agentName })
     }
 
-    /** The shortcut types `/` on an empty draft and opens the list over existing text without changing it. */
     @Test
     fun shortcutInsertsSlashOnAnEmptyDraftAndOpensOverExistingTextWithoutChangingIt() {
         val state = ComposerAgentCommandState()
@@ -77,7 +75,6 @@ class ComposerAgentCommandsTest {
         assertNull(composerAgentCommandList(listOf(claude), typed("tidy up"), state.openedOver))
     }
 
-    /** The shortcut opens every command over an unmatched prefix, which a pick replaces. */
     @Test
     fun shortcutOpensEveryCommandOverAnUnmatchedPrefix() {
         val commands = listOf(claude)
@@ -105,14 +102,12 @@ class ComposerAgentCommandsTest {
         assertEquals("/model ", list.pick("/mo", codex, model, emptyList()).text)
     }
 
-    /** The shortcut is offered only with an agent and never while editing a message. */
     @Test
     fun shortcutIsOfferedOnlyWithAnAgentAndNeverWhileEditing() {
         assertEquals(setOf(ComposerShortcut.Commands), composerAgentCommandShortcuts(listOf(claude), editing = false))
         assertEquals(emptySet<ComposerShortcut>(), composerAgentCommandShortcuts(listOf(claude), editing = true))
     }
 
-    /** The shortcut is off by default and survives saved settings and their migration. */
     @Test
     fun shortcutIsOffByDefaultAndSurvivesSavedSettings() {
         assertFalse(ComposerShortcut.Commands in ComposerToolbarSettings().shortcuts)

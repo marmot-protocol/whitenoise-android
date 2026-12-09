@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.common.FOLLOWED_PERSON_BADGE_TEST_TAG
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,7 +35,7 @@ import org.robolectric.annotation.Config
 
 /** Real Material pointer/semantic behavior over the production presentation and already-merged recipient data. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1600dp-mdpi")
 class NewMessagePresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -82,14 +83,13 @@ class NewMessagePresentationTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "en-w360dp-h380dp-mdpi")
+    @Config(qualifiers = "en-w360dp-h380dp-mdpi")
     fun typedResultsFitInAShortViewportAndClearingRestoresShortcuts() {
         val query = TextFieldState("Ada")
         show(query = query, fontScale = 2f)
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.new_group)).assertDoesNotExist()
         composeRule.onNodeWithTag("new_message.agentSettings").assertDoesNotExist()
-
         composeRule.runOnIdle { query.clearText() }
         composeRule.onNodeWithText(context.getString(R.string.new_group)).assertIsDisplayed()
     }
@@ -104,9 +104,7 @@ class NewMessagePresentationTest {
     /** Material long-press opens the profile and does not also activate the chat tap callback. */
     @Test fun nativeLongPressAndTapAreIndependent() {
         show()
-        composeRule
-            .onNodeWithTag("creation.person.${person.accountIdHex}")
-            .performTouchInput { longClick() }
+        composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").performTouchInput { longClick() }
         assertEquals(listOf("profile"), calls)
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").performClick()
         assertEquals(listOf("profile", "person"), calls)
@@ -157,10 +155,7 @@ class NewMessagePresentationTest {
 
     /** Directory failure copy is not hidden just because the query also has address syntax. */
     @Test fun addressDirectoryFailureKeepsRowAndRetry() {
-        show(
-            query = TextFieldState("ada@example.com"),
-            search = RecipientUserSearchState(failed = true),
-        )
+        show(query = TextFieldState("ada@example.com"), search = RecipientUserSearchState(failed = true))
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
         composeRule.onNodeWithText(context.getString(R.string.user_search_failed)).assertExists()
         composeRule.onNodeWithTag("people.retry").performClick()
@@ -190,19 +185,17 @@ class NewMessagePresentationTest {
 
     /** An unresolved address offers a deliberate retry without implying it is a valid recipient. */
     @Test fun unresolvedAddressOffersRetry() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewMessageSearchFeedback(
-                    false,
-                    false,
-                    false,
-                    true,
-                    false,
-                    { calls += "retryAddress" },
-                    {},
-                    retryableIdentifier = true,
-                )
-            }
+        composeRule.setUiOtherContent {
+            NewMessageSearchFeedback(
+                false,
+                false,
+                false,
+                true,
+                false,
+                { calls += "retryAddress" },
+                {},
+                retryableIdentifier = true,
+            )
         }
         composeRule.onNodeWithTag("people.retry").performClick()
         assertEquals(listOf("retryAddress"), calls)
@@ -242,34 +235,32 @@ class NewMessagePresentationTest {
 
     /** Narrow large text keeps a recovery action reachable by scrolling, with a native minimum touch target. */
     @Test
-    @Config(sdk = [36], qualifiers = "en-w280dp-h480dp-mdpi")
+    @Config(qualifiers = "en-w280dp-h480dp-mdpi")
     fun largeTextRetryRemainsReachable() {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                NewMessageContent(
-                    queryState = TextFieldState("Ada"),
-                    people = emptyList(),
-                    search = RecipientUserSearchState(failed = true),
-                    resolvingIdentifier = false,
-                    connectQrEnabled = true,
-                    creatingHex = null,
-                    error = null,
-                    actions =
-                        NewMessageActions(
-                            back = {},
-                            newGroup = {},
-                            scanQr = {},
-                            invite = {},
-                            retrySearch = { calls += "retrySearch" },
-                            retryChat = {},
-                            pasteRejected = {},
-                            person = { _, _ -> },
-                            profile = { _, _ -> },
-                            copyError = {},
-                        ),
-                    isValidNpub = { true },
-                )
-            }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            NewMessageContent(
+                queryState = TextFieldState("Ada"),
+                people = emptyList(),
+                search = RecipientUserSearchState(failed = true),
+                resolvingIdentifier = false,
+                connectQrEnabled = true,
+                creatingHex = null,
+                error = null,
+                actions =
+                    NewMessageActions(
+                        back = {},
+                        newGroup = {},
+                        scanQr = {},
+                        invite = {},
+                        retrySearch = { calls += "retrySearch" },
+                        retryChat = {},
+                        pasteRejected = {},
+                        person = { _, _ -> },
+                        profile = { _, _ -> },
+                        copyError = {},
+                    ),
+                isValidNpub = { true },
+            )
         }
         val retry = composeRule.onNodeWithTag("people.retry").performScrollTo()
         val bounds = retry.fetchSemanticsNode().boundsInRoot
@@ -289,34 +280,32 @@ class NewMessagePresentationTest {
         fontScale: Float = 1f,
         inviteSharing: () -> Boolean = { false },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                NewMessageContent(
-                    query,
-                    people,
-                    search,
-                    resolving,
-                    true,
-                    creating,
-                    null,
-                    NewMessageActions(
-                        {},
-                        { calls += "group" },
-                        { calls += "scan" },
-                        { calls += "invite" },
-                        { calls += "retrySearch" },
-                        { calls += "retryChat" },
-                        {},
-                        { _, _ -> calls += "person" },
-                        { _, _ -> calls += "profile" },
-                        {},
-                        agentSettings = { calls += "agent" },
-                    ),
-                    isValidNpub = { true },
-                    identifierLookupFailed = lookupFailed,
-                    inviteShareInProgress = inviteSharing(),
-                )
-            }
+        composeRule.setUiOtherContent(fontScale = fontScale) {
+            NewMessageContent(
+                query,
+                people,
+                search,
+                resolving,
+                true,
+                creating,
+                null,
+                NewMessageActions(
+                    {},
+                    { calls += "group" },
+                    { calls += "scan" },
+                    { calls += "invite" },
+                    { calls += "retrySearch" },
+                    { calls += "retryChat" },
+                    {},
+                    { _, _ -> calls += "person" },
+                    { _, _ -> calls += "profile" },
+                    {},
+                    agentSettings = { calls += "agent" },
+                ),
+                isValidNpub = { true },
+                identifierLookupFailed = lookupFailed,
+                inviteShareInProgress = inviteSharing(),
+            )
         }
     }
 }

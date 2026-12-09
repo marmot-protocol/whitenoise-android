@@ -61,10 +61,7 @@ class AgentSelectorLoaderTest {
             job.cancel()
         }
 
-    /**
-     * One agent's failed read keeps the other agents' results and its own last good one, and only that agent is read
-     * again, after a delay that doubles while it keeps failing.
-     */
+    /** A failing agent keeps its last good read and alone is retried, with a doubling delay. */
     @Test
     fun failuresAreHandledPerAgent() =
         runTest {

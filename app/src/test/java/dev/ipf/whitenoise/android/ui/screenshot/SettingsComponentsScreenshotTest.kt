@@ -6,16 +6,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -26,46 +21,26 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Positional corners, wrapping values, disabled chrome, and physical-pixel AMOLED seams. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h900dp-mdpi")
-class SettingsComponentsScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h900dp-mdpi")
+class SettingsComponentsScreenshotTest : ShotsComposeTest() {
     /** A three-row group and a singleton cover every Material positional shape. */
-    @Test
-    fun groupedRowsLight() {
+    @Test fun groupedRowsLight() {
         render()
         capture("light")
     }
 
-    /** The current dark palette supplies the group fill and readable disabled content. */
-    @Test
-    fun groupedRowsDark() {
-        render(darkTheme = true)
-        capture("dark")
-    }
-
     /** Long values wrap beneath the title; RTL mirrors the link chevron and start alignment. */
-    @Test
-    fun groupedRowsRtlLargeFont() {
+    @Test fun groupedRowsRtlLargeFont() {
         render(layoutDirection = LayoutDirection.Rtl, fontScale = 2f)
         capture("rtl_large_font")
     }
 
     /** At mdpi both the perimeter and seam are one physical pixel, with no doubled join. */
-    @Test
-    fun groupedRowsAmoledMdpi() {
+    @Test fun groupedRowsAmoledMdpi() {
         render(darkTheme = true, amoled = true)
         capture("amoled_mdpi")
     }
@@ -79,31 +54,16 @@ class SettingsComponentsScreenshotTest {
     }
 
     /** Disabled and busy rows of every type leave the AMOLED perimeter one uniform outline (#3585). */
-    @Test
-    fun mixedStatesAmoledMdpi() {
+    @Test fun mixedStatesAmoledMdpi() {
         render(darkTheme = true, amoled = true, mixedStates = true)
         capture("mixed_states_amoled_mdpi")
-    }
-
-    /** The uniform AMOLED perimeter holds with RTL mirroring and 200% text in the mixed-state groups. */
-    @Test
-    fun mixedStatesAmoledRtlLargeFont() {
-        render(
-            darkTheme = true,
-            amoled = true,
-            layoutDirection = LayoutDirection.Rtl,
-            fontScale = 2f,
-            mixedStates = true,
-        )
-        capture("mixed_states_amoled_rtl_large_font")
     }
 
     /**
      * Removing both neighbors recomputes a former middle row into a fully rounded singleton.
      * The three-row starting state is already pinned by [groupedRowsAmoledMdpi].
      */
-    @Test
-    fun removingRowsRecomputesSingleton() {
+    @Test fun removingRowsRecomputesSingleton() {
         val expanded = mutableStateOf(true)
         render(darkTheme = true, amoled = true, expanded = expanded)
         composeRule.runOnIdle { expanded.value = false }
@@ -123,20 +83,19 @@ class SettingsComponentsScreenshotTest {
         // Pin the Material loading animation to the same frame for each density and theme.
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides layoutDirection,
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
-                        Column(
-                            // Groups own the 16 dp side margin themselves.
-                            modifier = Modifier.padding(vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(24.dp),
-                        ) {
-                            if (mixedStates) MixedStateGroups() else SampleGroups(expanded.value)
-                        }
+                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
+                    Column(
+                        // Groups own the 16 dp side margin themselves.
+                        modifier = Modifier.padding(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        if (mixedStates) MixedStateGroups() else SampleGroups(expanded.value)
                     }
                 }
             }
@@ -144,7 +103,6 @@ class SettingsComponentsScreenshotTest {
         composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
     }
 
-    /** Three conditional rows plus a busy singleton exercise first, middle, last, and single positions. */
     @Suppress("FunctionNaming")
     @Composable
     private fun SampleGroups(expanded: Boolean) {

@@ -35,18 +35,15 @@ class EmojiSetsControllerTest {
             val controller = EmojiSetsController(backend) { changes++ }
             controller.show(backend.set)
             val job = launch { controller.install() }
-
             runCurrent()
             assertEquals(0u, controller.state.progress?.completedEmoji)
             backend.install.report = EmojiSetInstallProgressFfi(1u, 2u, 100u)
             advanceTimeBy(200)
             runCurrent()
             assertEquals(1u, controller.state.progress?.completedEmoji)
-
             controller.cancelInstall()
             assertTrue(controller.state.cancelling)
             job.join()
-
             assertEquals(EmojiSetNotice.Cancelled, controller.state.notice)
             assertNull(controller.state.progress)
             assertEquals(previous, controller.state.preview?.installed)
@@ -68,11 +65,9 @@ class EmojiSetsControllerTest {
             runCurrent()
             assertTrue(controller.state.busy)
             assertEquals(0, backend.newInstallCalls)
-
             controller.close()
             metadataReady.complete(Unit)
             job.join()
-
             assertEquals(0, backend.newInstallCalls)
             assertTrue(backend.install.attempts.isEmpty())
             assertFalse(controller.state.busy)
@@ -89,9 +84,7 @@ class EmojiSetsControllerTest {
             val controller = EmojiSetsController(backend) { changes++ }
             backend.beforeNewInstall = controller::close
             controller.show(backend.set)
-
             controller.install()
-
             assertEquals(1, backend.newInstallCalls)
             assertEquals(1, backend.install.cancelCalls)
             assertTrue(backend.install.closed)
@@ -113,9 +106,7 @@ class EmojiSetsControllerTest {
             val newVersion = backend.set.copy(eventIdHex = "new")
             backend.set = newVersion
             backend.install.result.completeExceptionally(MarmotKitException.EmojiSetChanged("new"))
-
             controller.install()
-
             assertTrue(backend.install.attempts.isEmpty())
             assertEquals(newVersion, controller.state.preview)
             assertEquals(EmojiSetNotice.Changed, controller.state.notice)
@@ -133,11 +124,9 @@ class EmojiSetsControllerTest {
             controller.show(backend.set)
             val installed = backend.set.copy(installed = InstalledEmojiSetStateFfi("old", 0u, 0u, 1u, 100u, false))
             backend.install.result.complete(EmojiSetInstallResultFfi(installed, 1u, emptyList()))
-
             controller.install()
             assertEquals(installed, controller.state.preview)
             assertEquals(1, changes)
-
             controller.remove()
             assertNull(controller.state.preview?.installed)
             assertEquals(listOf(backend.set), controller.state.sets)
@@ -169,9 +158,7 @@ class EmojiSetsControllerTest {
             var changes = 0
             val controller = EmojiSetsController(backend) { changes++ }
             controller.show(backend.set)
-
             controller.install()
-
             assertEquals(listOf(backend.set.eventIdHex), backend.install.attempts)
             assertEquals(partial, controller.state.preview)
             assertEquals(1, controller.state.installedWithSkips)
@@ -196,9 +183,7 @@ class EmojiSetsControllerTest {
                     var changes = 0
                     val controller = EmojiSetsController(backend) { changes++ }
                     controller.show(set)
-
                     controller.install()
-
                     assertTrue(backend.install.attempts.isEmpty())
                     assertEquals(current, controller.state.preview)
                     assertEquals(0, backend.removals)
@@ -224,9 +209,7 @@ class EmojiSetsControllerTest {
             var changes = 0
             val controller = EmojiSetsController(backend) { changes++ }
             controller.show(backend.set)
-
             controller.install()
-
             assertEquals(listOf(backend.set.eventIdHex), backend.install.attempts)
             assertEquals(updated, controller.state.preview)
             assertEquals(1, changes)
@@ -240,7 +223,6 @@ class EmojiSetsControllerTest {
         val second = installedEmojiFixture("ship-it", "second")
         val long = installedEmojiFixture("a".repeat(64), "first")
         val builtin = installedEmojiFixture("marmot", "first")
-
         assertEquals(
             mapOf(":ship-it:" to first, ":${long.shortcode}:" to long),
             installedEmojiByCode(listOf(first, second, long, builtin)),
@@ -267,9 +249,7 @@ class EmojiSetsControllerTest {
             controller.show(partial)
             backend.set = complete
             backend.install.result.complete(EmojiSetInstallResultFfi(partial, 1u, emptyList()))
-
             controller.install()
-
             assertTrue(backend.install.attempts.isEmpty())
             assertEquals(complete, controller.state.preview)
             assertEquals(0, changes)
@@ -283,7 +263,6 @@ class EmojiSetsControllerTest {
             val relays = CompletableDeferred<Boolean>()
             backend.onDiscover = { relays.await() }
             val controller = EmojiSetsController(backend) {}
-
             val sync = async { controller.discoverInBackground() }
             runCurrent()
             assertTrue(controller.state.discovering)
@@ -292,7 +271,6 @@ class EmojiSetsControllerTest {
             assertEquals(1, backend.discoverCalls)
             controller.show(backend.set)
             assertEquals(backend.set, controller.state.preview)
-
             relays.complete(true)
             assertTrue(sync.await())
             assertFalse(controller.state.discovering)
@@ -322,7 +300,6 @@ class EmojiSetsControllerTest {
                     backend.onDiscover = outcome
                     val controller = EmojiSetsController(backend) {}
                     if (previewOpen) controller.show(backend.set)
-
                     assertFalse(controller.discoverInBackground())
                     assertEquals(if (previewOpen) null else notice, controller.state.notice)
                     assertFalse(controller.state.discovering)
@@ -341,7 +318,6 @@ class EmojiSetsControllerTest {
             val controller = EmojiSetsController(backend) {}
             controller.load()
             assertEquals(EmojiSetNotice.Error, controller.state.notice)
-
             backend.beforeSets = {}
             assertTrue(controller.discoverInBackground())
             assertNull(controller.state.notice)
@@ -359,13 +335,11 @@ class EmojiSetsControllerTest {
             val controller = EmojiSetsController(backend) {}
             val sync = launch { controller.discoverInBackground() }
             runCurrent()
-
             backend.beforeSets = {}
             controller.show(backend.set)
             controller.remove()
             staleRead.complete(Unit)
             sync.join()
-
             assertEquals(listOf(backend.set), controller.state.sets)
             assertNull(
                 controller.state.sets
@@ -385,19 +359,16 @@ class EmojiSetsControllerTest {
             val controller = EmojiSetsController(backend) {}
             val sync = launch { controller.discoverInBackground() }
             runCurrent()
-
             controller.show(backend.set)
             val removalRead = CompletableDeferred<Unit>()
             backend.beforeSets = { removalRead.await() }
             val removal = launch { controller.remove() }
             runCurrent()
-
             backend.beforeSets = { error("read failure") }
             relays.complete(true)
             sync.join()
             removalRead.complete(Unit)
             removal.join()
-
             assertNull(
                 controller.state.sets
                     .single()

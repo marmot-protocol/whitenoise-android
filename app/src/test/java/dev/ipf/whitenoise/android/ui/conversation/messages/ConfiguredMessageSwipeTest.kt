@@ -29,7 +29,6 @@ class ConfiguredMessageSwipeTest {
     private val readOnly = mutableStateOf(false)
     private val selecting = mutableStateOf(false)
 
-    /** Removes persisted gesture choices so every pointer fixture begins with the platform defaults. */
     @Before fun reset() {
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
@@ -245,7 +244,6 @@ class ConfiguredMessageSwipeTest {
         rule.waitForIdle()
     }
 
-    /** Selects the original production message row rather than a glyph or picker overlay. */
     private fun row() = rule.onNodeWithTag(SWIPE_TEST_HOST_TAG)
 
     /** Completes one physical horizontal pointer gesture against the original message row. */

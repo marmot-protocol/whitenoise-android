@@ -87,12 +87,12 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
             // A synthetic max-id cursor excludes every row in this wall-clock
             // second. Wait for the next second before asking MDK to build the
             // event so its random event id cannot sort below the lower bound.
-            val recoveryBoundary = notificationReplyRecoveryBoundary(System.currentTimeMillis())
+            val recoveryBoundary = notificationReplyRecoveryBoundary(NotificationReplySendClock.nowMillis())
             val plannedBoundary =
                 withContext(Dispatchers.IO) {
                     completionStore.plannedBoundary(recoveryScope, recoveryBoundary)
                 } ?: return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-            while (!notificationReplySendWindowReady(plannedBoundary, System.currentTimeMillis())) {
+            while (!notificationReplySendWindowReady(plannedBoundary, NotificationReplySendClock.nowMillis())) {
                 currentCoroutineContext().ensureActive()
                 delay(NOTIFICATION_REPLY_SEND_WINDOW_POLL_MILLIS)
             }
@@ -106,7 +106,7 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
                         refusal = NotificationReplySendOutcome.RetryableFailure
                         return@marmotIo null
                     }
-                    val inWindow = notificationReplySendWindowReady(persisted, System.currentTimeMillis())
+                    val inWindow = notificationReplySendWindowReady(persisted, NotificationReplySendClock.nowMillis())
                     if (!inWindow || !appLock.notificationActionsAllowed) {
                         refusal =
                             when {

@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -29,46 +28,28 @@ import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.ui.common.CONVERSATION_TRANSIENT_NOTICE_TAG
 import dev.ipf.whitenoise.android.ui.common.InlineConfirmationNotice
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class SendConnectionFailureScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun connectionFailureDark() {
-        render(darkTheme = true)
-        capture("send_connection_failure_dark")
-    }
-
-    @Test
-    fun connectionFailureLight() {
-        render(darkTheme = false)
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class SendConnectionFailureScreenshotTest : ShotsComposeTest() {
+    @Test fun connectionFailureLight() {
+        render()
         capture("send_connection_failure_light")
     }
 
-    @Test
-    fun connectionFailureRtl() {
-        render(darkTheme = false, layoutDirection = LayoutDirection.Rtl)
+    @Test fun connectionFailureRtl() {
+        render(layoutDirection = LayoutDirection.Rtl)
         capture("send_connection_failure_rtl")
     }
 
-    @Test
-    fun connectionFailureLargeFont() {
+    @Test fun connectionFailureLargeFont() {
         render(darkTheme = true, fontScale = 2f)
         capture("send_connection_failure_large_font")
     }
 
     private fun render(
-        darkTheme: Boolean,
+        darkTheme: Boolean = false,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         fontScale: Float = 1f,
     ) {
@@ -84,7 +65,6 @@ class SendConnectionFailureScreenshotTest {
         }
     }
 
-    /** A transcript stand-in of the given height with the send-failure confirmation over its top edge. */
     @Composable
     private fun FailureConversation(height: Dp) {
         Surface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {

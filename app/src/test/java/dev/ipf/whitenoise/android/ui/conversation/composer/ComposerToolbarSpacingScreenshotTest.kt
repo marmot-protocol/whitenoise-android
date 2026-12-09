@@ -22,7 +22,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -48,6 +47,7 @@ import dev.ipf.whitenoise.android.state.ComposerShortcutSide
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ComposerVoicePlacement
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -57,24 +57,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 private typealias ToolbarSession = ConversationDictationRecognitionSession
 
 private typealias ToolbarListener = ConversationDictationRecognitionListener
 
 /** Real composer controls use compact centers, nominal 48dp touches and physical left/right groups. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ComposerToolbarSpacingScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ComposerToolbarSpacingScreenshotTest : ShotsComposeTest() {
     private lateinit var transitionVoice: VoiceRecordingController
 
     /** The compact default two-account composer at 360dp keeps Message between the physical groups. */
@@ -158,7 +150,7 @@ class ComposerToolbarSpacingScreenshotTest {
     }
 
     /** The same row floor survives large RTL type; existing label truncation is separately reviewed. */
-    @Test fun lockedNarrowRtlLargeKeepRows() {
+    @Test fun lockedNarrowRtlLargeKeepRows() =
         render(
             ToolbarCase(
                 "narrow_rtl_large_transition",
@@ -169,9 +161,7 @@ class ComposerToolbarSpacingScreenshotTest {
                 crowded = true,
             ),
         )
-    }
 
-    /** Uses the real recording controller to verify the idle, active and locked geometry sequence. */
     private fun recordingTransition(
         name: String,
         rtl: Boolean,
@@ -179,8 +169,7 @@ class ComposerToolbarSpacingScreenshotTest {
     ) = render(ToolbarCase(name, 360, rtl = rtl, accounts = 1, voiceSide = side, transition = true))
 
     /** Adjacent full-size targets receive their own edge taps without dispatching to a neighbor. */
-    @Test
-    fun compactSlotsKeepExpandedTouchTargetsAndRouteAdjacentClicks() {
+    @Test fun compactSlotsKeepExpandedTouchTargetsAndRouteAdjacentClicks() {
         val clicks = intArrayOf(0, 0)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
@@ -234,7 +223,6 @@ class ComposerToolbarSpacingScreenshotTest {
         val crowded: Boolean = false,
     )
 
-    /** Renders the toolbar for the case, asserts its slot geometry and records the Roborazzi baseline. */
     private fun render(case: ToolbarCase) {
         val settings =
             if (case.crowded) {
@@ -287,7 +275,6 @@ class ComposerToolbarSpacingScreenshotTest {
         if (case.transition) assertRecordingTransition(case) else assertToolbarGeometry(case)
     }
 
-    /** Builds the voice and dictation controllers, locking the recording when asked, and hosts the toolbar. */
     @Composable
     private fun toolbarContent(
         case: ToolbarCase,
@@ -385,7 +372,6 @@ class ComposerToolbarSpacingScreenshotTest {
             recorderDispatcher = Dispatchers.Unconfined,
         )
 
-    /** Hosts the composer bar in a themed, fixed-width surface using the case's font scale and layout direction. */
     @Composable
     private fun toolbarSurface(
         case: ToolbarCase,
@@ -505,7 +491,6 @@ class ComposerToolbarSpacingScreenshotTest {
         }
     }
 
-    /** Configured controls have distinct 48 dp touch areas within each physical group. */
     private fun assertTargets(
         controls: List<androidx.compose.ui.geometry.Rect>,
         sign: Float,
@@ -525,7 +510,6 @@ class ComposerToolbarSpacingScreenshotTest {
         assertFootprints(controls)
     }
 
-    /** Asserts each toolbar action has a full-size touch area in both dimensions. */
     private fun assertFootprints(controls: List<androidx.compose.ui.geometry.Rect>) {
         controls.forEach {
             assertEquals("interaction width", 48f, it.width, 1f)
@@ -533,7 +517,6 @@ class ComposerToolbarSpacingScreenshotTest {
         }
     }
 
-    /** Returns the root bounds of the node with the given content description. */
     private fun bounds(description: String): androidx.compose.ui.geometry.Rect =
         composeRule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
 

@@ -14,7 +14,6 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -106,7 +105,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             val closed = CountDownLatch(1)
             stream.onFeedClosed(closed::countDown)
             assertTrue(stream.start())
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             return stream
         }
 
@@ -185,7 +184,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
         }
         try {
             assertTrue(stream.start())
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertEquals(listOf(ConversationDictationCallerAudioFailure.PipeFailed), failures)
             assertEquals(listOf("failure", "closed"), events)
             assertFalse(stream.fullyFed())
@@ -222,7 +221,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
         stream.onFeedClosed(closed::countDown)
         try {
             assertTrue(stream.start())
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertTrue(stream.fullyFed())
             assertTrue(failures.isEmpty())
             assertTrue(stream.acknowledge())
@@ -246,7 +245,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
                 ConversationDictationAudioPipeWriter { _, _, _, _ ->
                     worker.set(Thread.currentThread())
                     entered.countDown()
-                    check(cancelled.await(5, TimeUnit.SECONDS))
+                    cancelled.awaitSignal()
                     throw IOException("cancelled pipe")
                 },
             ) { 0L }
@@ -254,7 +253,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
         val stream = checkNotNull(capture.openProviderStream(failures::add))
         try {
             assertTrue(stream.start())
-            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            entered.awaitSignal()
             stream.cancel()
             cancelled.countDown()
             val feeder = checkNotNull(worker.get())
@@ -280,16 +279,16 @@ class ConversationDictationCallerAudioPipeFailureTest {
         with(FailureOrderFixture()) {
             try {
                 assertTrue(old.start())
-                assertTrue(readEntered.await(2, TimeUnit.SECONDS))
-                assertTrue(writeEntered.await(2, TimeUnit.SECONDS))
+                readEntered.awaitSignal()
+                writeEntered.awaitSignal()
                 if (captureFirst) {
                     failRead.countDown()
-                    assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
+                    captureClosed.awaitSignal()
                 }
                 failWrite.countDown()
-                assertTrue(feedClosed.await(2, TimeUnit.SECONDS))
+                feedClosed.awaitSignal()
                 failRead.countDown()
-                assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
+                captureClosed.awaitSignal()
                 val expected =
                     if (captureFirst) {
                         listOf(
@@ -343,14 +342,14 @@ class ConversationDictationCallerAudioPipeFailureTest {
                         waitForSamples: Boolean,
                     ): Int {
                         readEntered.countDown()
-                        check(failRead.await(5, TimeUnit.SECONDS))
+                        failRead.awaitSignal()
                         return -6
                     }
                 },
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, _ ->
                     writeEntered.countDown()
-                    check(failWrite.await(5, TimeUnit.SECONDS))
+                    failWrite.awaitSignal()
                     throw IOException("pipe disconnected")
                 },
             )

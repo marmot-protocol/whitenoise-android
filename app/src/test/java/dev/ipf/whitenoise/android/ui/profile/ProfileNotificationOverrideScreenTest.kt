@@ -16,6 +16,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverride
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Pure screen actions and published baselines cover the collapsed profile entry plus its dedicated settings page. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileNotificationOverrideScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -37,16 +38,14 @@ class ProfileNotificationOverrideScreenTest {
         val state = mutableStateOf(ProfileNotificationOverrideState())
         var systemClicks = 0
         var vibrationClicks = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileNotificationOverrideScreen(
-                    state.value,
-                    {},
-                    onMode = { state.value = state.value.copy(selection = state.value.selection.copy(mode = it)) },
-                    onSystemSettings = { systemClicks += 1 },
-                    onChooseVibration = { vibrationClicks += 1 },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileNotificationOverrideScreen(
+                state.value,
+                {},
+                onMode = { state.value = state.value.copy(selection = state.value.selection.copy(mode = it)) },
+                onSystemSettings = { systemClicks += 1 },
+                onChooseVibration = { vibrationClicks += 1 },
+            )
         }
         composeRule.onNodeWithTag("profile_notifications.mute").performClick()
         composeRule.onNodeWithText("Muted").assertIsDisplayed()
@@ -171,7 +170,6 @@ class ProfileNotificationOverrideScreenTest {
 
     /** Committed image evidence uses the real themed Compose tree. */
     private fun capture(name: String) {
-        composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

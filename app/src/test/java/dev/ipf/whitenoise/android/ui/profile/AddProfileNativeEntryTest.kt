@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signInTestAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +30,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /** Actual secure window and native import boundary behind the prototype Add profile navigation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileNativeEntryTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -153,13 +153,11 @@ class AddProfileNativeEntryTest {
 
     /** Models the real caller removing the window on dismissal; no native readiness or account is fabricated. */
     private fun show(app: WhiteNoiseAppState) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (shown.value) {
-                    AddIdentitySheet(app) {
-                        dismissals++
-                        shown.value = false
-                    }
+        composeRule.setUiOtherContent {
+            if (shown.value) {
+                AddIdentitySheet(app) {
+                    dismissals++
+                    shown.value = false
                 }
             }
         }

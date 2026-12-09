@@ -44,7 +44,6 @@ class DeviceLinkRequestPresentationCoverageTest {
     fun onlyTheNoticesReviewOpensARequest() {
         val queueOpeners = mainSourcesCalling(Regex("""\bqueue\.open\("""))
         val watcherOpeners = mainSourcesCalling(Regex("""\b(watcher|deviceLinkRequests)\.open\("""))
-
         assertEquals(setOf(REQUESTS), queueOpeners)
         assertEquals(setOf(NOTICE), watcherOpeners)
         val watcher =
@@ -59,7 +58,6 @@ class DeviceLinkRequestPresentationCoverageTest {
         val questions = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/AppQuestionHosts.kt")
         assertTrue("questionsBlocked || compromiseDue || alerts.devicesRequest != null" in questions)
         assertTrue("DeviceLinkRequestHost(appState, blocked = linkBlocked)" in questions)
-
         val route =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInDevicesRoute.kt")
                 .functionBody("SignInDevicesRequestEffect")

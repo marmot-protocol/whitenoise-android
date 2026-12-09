@@ -55,7 +55,6 @@ import org.robolectric.annotation.GraphicsMode
 class AnimatedProfileAvatarLayerTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val decoded = mutableListOf<FakeAnimation>()
     private val lifecycleOwner = TestLifecycleOwner()
 
@@ -70,54 +69,44 @@ class AnimatedProfileAvatarLayerTest {
     }
 
     /** A visible, started layer decodes once and starts its animation. */
-    @Test
-    fun startsWhenVisibleAndForeground() {
+    @Test fun startsWhenVisibleAndForeground() {
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         setLayer(animationsEnabled = { true })
-
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertExists()
         assertEquals(1, decoded.size)
         assertTrue(decoded.single().running)
     }
 
     /** With motion off the layer never decodes, leaving the static first frame alone. */
-    @Test
-    fun reducedMotionNeverStartsAnAnimation() {
+    @Test fun reducedMotionNeverStartsAnAnimation() {
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         setLayer(animationsEnabled = { false })
-
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
         assertTrue(decoded.isEmpty())
     }
 
     /** Turning motion off while mounted stops and detaches the running animation. */
-    @Test
-    fun liveReducedMotionChangeStopsTheMountedAnimation() {
+    @Test fun liveReducedMotionChangeStopsTheMountedAnimation() {
         var enabled by mutableStateOf(true)
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         setLayer(animationsEnabled = { enabled })
         val first = decoded.single()
-
         enabled = false
         composeRule.waitForIdle()
-
         assertFalse(first.running)
         assertNull(first.callback)
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
     }
 
     /** Backgrounding stops the owner; returning starts one fresh owner while the stale one stays stopped. */
-    @Test
-    fun backgroundStopsAndForegroundRestartsWithoutStaleOwners() {
+    @Test fun backgroundStopsAndForegroundRestartsWithoutStaleOwners() {
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         setLayer(animationsEnabled = { true })
         val first = decoded.single()
-
         composeRule.runOnIdle { lifecycleOwner.moveTo(Lifecycle.State.CREATED) }
         composeRule.waitForIdle()
         assertFalse(first.running)
         assertNull(first.callback)
-
         composeRule.runOnIdle { lifecycleOwner.moveTo(Lifecycle.State.RESUMED) }
         composeRule.waitForIdle()
         assertEquals(2, decoded.size)
@@ -126,17 +115,14 @@ class AnimatedProfileAvatarLayerTest {
     }
 
     /** A new source in the same visible slot stops the old owner and starts exactly one new one. */
-    @Test
-    fun replacingTheSourceInPlaceRestartsTheAnimation() {
+    @Test fun replacingTheSourceInPlaceRestartsTheAnimation() {
         var source by mutableStateOf(twoFrameGif())
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         composeRule.setContent { Harness { Layer(animationsEnabled = true, source = source) } }
         composeRule.waitForIdle()
         val first = decoded.single()
-
         source = twoFrameGif(width = 2, height = 2)
         composeRule.waitForIdle()
-
         assertEquals(2, decoded.size)
         assertFalse(first.running)
         assertNull(first.callback)
@@ -144,8 +130,7 @@ class AnimatedProfileAvatarLayerTest {
     }
 
     /** A decode still in flight when motion is turned off is cancelled and never publishes a drawable. */
-    @Test
-    fun pendingDecodeIsCancelledWhenMotionTurnsOff() {
+    @Test fun pendingDecodeIsCancelledWhenMotionTurnsOff() {
         val release = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
         var enabled by mutableStateOf(true)
@@ -157,33 +142,27 @@ class AnimatedProfileAvatarLayerTest {
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         composeRule.setContent { Harness { Layer(animationsEnabled = enabled, decoder = slowDecode) } }
         composeRule.waitUntil(DECODE_TIMEOUT_MS) { started.isCompleted }
-
         enabled = false
         composeRule.waitForIdle()
         release.complete(Unit)
         composeRule.waitForIdle()
-
         assertTrue(decoded.isEmpty())
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
     }
 
     /** Leaving composition stops the animation and clears its callback. */
-    @Test
-    fun disposalStopsTheAnimation() {
+    @Test fun disposalStopsTheAnimation() {
         var shown by mutableStateOf(true)
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         setLayer(animationsEnabled = { true }, shown = { shown })
         val first = decoded.single()
-
         shown = false
         composeRule.waitForIdle()
-
         assertFalse(first.running)
         assertNull(first.callback)
     }
 
-    @Test
-    fun decodeDeliveredImmediatelyBeforeRemovalIsClosedWithoutStarting() {
+    @Test fun decodeDeliveredImmediatelyBeforeRemovalIsClosedWithoutStarting() {
         var shown by mutableStateOf(true)
         val produced = FakeAnimation()
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
@@ -191,17 +170,14 @@ class AnimatedProfileAvatarLayerTest {
             shown = false
             produced
         }
-        composeRule.setContent {
-            Harness { if (shown) Layer(animationsEnabled = true, decoder = removeDuringDecode) }
-        }
+        composeRule.setContent { Harness { if (shown) Layer(animationsEnabled = true, decoder = removeDuringDecode) } }
         composeRule.waitForIdle()
         assertTrue(produced.closed)
         assertEquals(0, produced.starts)
     }
 
     /** Scrolling the avatar out of the viewport stops it even though it stays composed. */
-    @Test
-    fun scrollingOffScreenStopsTheAnimation() {
+    @Test fun scrollingOffScreenStopsTheAnimation() {
         lateinit var scope: CoroutineScope
         val scroll = ScrollState(0)
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
@@ -217,16 +193,13 @@ class AnimatedProfileAvatarLayerTest {
         composeRule.waitForIdle()
         val first = decoded.single()
         assertTrue(first.running)
-
         composeRule.runOnIdle { scope.launch { scroll.scrollTo(scroll.maxValue) } }
         composeRule.waitForIdle()
-
         assertFalse(first.running)
     }
 
     /** The real system setting is read live: a zero animator scale stops a mounted avatar. */
-    @Test
-    fun systemAnimatorScaleChangeIsObservedWhileMounted() {
+    @Test fun systemAnimatorScaleChangeIsObservedWhileMounted() {
         setAnimatorScale(1f)
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         lateinit var context: android.content.Context
@@ -237,41 +210,31 @@ class AnimatedProfileAvatarLayerTest {
         composeRule.waitForIdle()
         val first = decoded.single()
         assertTrue(first.running)
-
         composeRule.runOnIdle {
             setAnimatorScale(0f)
             val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
             context.contentResolver.notifyChange(scaleUri, null)
         }
         composeRule.waitForIdle()
-
         assertFalse(first.running)
     }
 
     /** Row avatars keep cached GIF and static pictures on their first frame. */
-    @Test
-    fun avatarRowsKeepOnlyFirstFrames() {
+    @Test fun avatarRowsKeepOnlyFirstFrames() {
         val firstFrame = ImageBitmap(4, 4)
         AvatarImageLoader.putCachedAnimated("https://profiles.example/animated", firstFrame, twoFrameGif())
         AvatarImageLoader.putCached("https://profiles.example/static", ImageBitmap(4, 4))
         lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
         var url by mutableStateOf("https://profiles.example/animated")
-        composeRule.setContent {
-            Harness { Avatar(title = "Alice", seed = "alice", size = 40.dp, pictureUrl = url) }
-        }
+        composeRule.setContent { Harness { Avatar(title = "Alice", seed = "alice", size = 40.dp, pictureUrl = url) } }
         // The real decoder runs off the main thread, outside the compose idling resource.
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
-
         url = "https://profiles.example/static"
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
     }
 
     /** A stored person-picture key does not grant animation intent to a row. */
-    @Test
-    fun storedPersonPictureKeyDoesNotAnimateInRows() {
+    @Test fun storedPersonPictureKeyDoesNotAnimateInRows() {
         val key = "marmot-avatar:owner:peer@1"
         val firstFrame = ImageBitmap(4, 4)
         AvatarImageLoader.putCachedAnimated(key, firstFrame, twoFrameGif())
@@ -282,18 +245,13 @@ class AnimatedProfileAvatarLayerTest {
                 Avatar(title = "Peer", seed = "peer", size = 40.dp, picture = firstFrame, animationKey = animationKey)
             }
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
-
         animationKey = key
-
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
     }
 
     /** Share and forward picker rows never animate a stored person picture automatically. */
-    @Test
-    fun pickerRowKeepsStoredPersonPictureStill() {
+    @Test fun pickerRowKeepsStoredPersonPictureStill() {
         val key = "marmot-avatar:owner:picker@1"
         val firstFrame = ImageBitmap(4, 4)
         AvatarImageLoader.putCachedAnimated(key, firstFrame, twoFrameGif())
@@ -310,14 +268,11 @@ class AnimatedProfileAvatarLayerTest {
                 )
             }
         }
-
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
     }
 
     /** The gate needs all three conditions at once. */
-    @Test
-    fun gateRequiresMotionVisibilityAndForeground() {
+    @Test fun gateRequiresMotionVisibilityAndForeground() {
         assertTrue(shouldAnimateProfileAvatar(animationsEnabled = true, visible = true, foreground = true))
         assertFalse(shouldAnimateProfileAvatar(animationsEnabled = false, visible = true, foreground = true))
         assertFalse(shouldAnimateProfileAvatar(animationsEnabled = true, visible = false, foreground = true))
@@ -329,9 +284,7 @@ class AnimatedProfileAvatarLayerTest {
         animationsEnabled: () -> Boolean,
         shown: () -> Boolean = { true },
     ) {
-        composeRule.setContent {
-            Harness { if (shown()) Layer(animationsEnabled()) }
-        }
+        composeRule.setContent { Harness { if (shown()) Layer(animationsEnabled()) } }
         composeRule.waitForIdle()
     }
 

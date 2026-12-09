@@ -47,89 +47,54 @@ class ShellNavigationTest {
     ): Triple<ShellNavigationState, String?, ShellNavigationTransition> {
         val event = ShellNavigationEvent.CreateCompleted(groupId, token)
         val transition = reduceShellNavigation(state, event)
-        return Triple(
-            transition.state,
-            applyShellSelection(selectedChat, event, transition),
-            transition,
-        )
+        return Triple(transition.state, applyShellSelection(selectedChat, event, transition), transition)
     }
 
-    @Test
-    fun createSubmittedThenNotificationOpenedThenCreateCompleted_keepsNotificationChat() {
+    @Test fun createSubmittedThenNotificationOpenedThenCreateCompleted_keepsNotificationChat() {
         val groupA = "group-a"
         val groupB = "group-b"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submitA = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submitA.state
         val (afterOpenState, afterOpen) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupB),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupB))
         state = afterOpenState
         selectedChat = afterOpen
-        val (_, _, completeA) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submitA.createRequestTokenMinted!!,
-            )
-
+        val (_, _, completeA) = completeCreate(state, selectedChat, groupA, submitA.createRequestTokenMinted!!)
         assertFalse(completeA.createOpenAccepted)
         assertEquals(groupB, selectedChat)
     }
 
-    @Test
-    fun uninterruptedCreateCompletion_opensCreatedGroup() {
+    @Test fun uninterruptedCreateCompletion_opensCreatedGroup() {
         val groupA = "group-a"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val (_, afterComplete, complete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submit.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submit.createRequestTokenMinted!!)
         selectedChat = afterComplete
-
         assertTrue(complete.createOpenAccepted)
         assertEquals(groupA, selectedChat)
     }
 
-    @Test
-    fun createFlowDismissedBeforeCompletion_doesNotOpenCreatedGroup() {
+    @Test fun createFlowDismissedBeforeCompletion_doesNotOpenCreatedGroup() {
         val groupA = "group-a"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         state = reduceShellNavigation(state, ShellNavigationEvent.CreateFlowSuperseded).state
         val (_, afterComplete, complete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submit.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submit.createRequestTokenMinted!!)
         selectedChat = afterComplete
-
         assertFalse(complete.createOpenAccepted)
         assertNull(selectedChat)
     }
 
-    @Test
-    fun accountSwitchBeforeCompletion_doesNotOpenCreatedGroup() {
+    @Test fun accountSwitchBeforeCompletion_doesNotOpenCreatedGroup() {
         val groupA = "group-a"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
@@ -139,33 +104,21 @@ class ShellNavigationTest {
         state = afterSwitchState
         selectedChat = afterSwitch
         val (_, afterComplete, complete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submit.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submit.createRequestTokenMinted!!)
         selectedChat = afterComplete
-
         assertFalse(complete.createOpenAccepted)
         assertNull(selectedChat)
     }
 
-    @Test
-    fun conversationBackBeforeCompletion_doesNotReopenCreatedGroup() {
+    @Test fun conversationBackBeforeCompletion_doesNotReopenCreatedGroup() {
         val groupA = "group-a"
         val groupB = "group-b"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val (afterOpenState, afterOpen) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupB),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupB))
         state = afterOpenState
         selectedChat = afterOpen
         val (afterBackState, afterBack) =
@@ -173,148 +126,92 @@ class ShellNavigationTest {
         state = afterBackState
         selectedChat = afterBack
         val (_, afterComplete, complete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submit.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submit.createRequestTokenMinted!!)
         selectedChat = afterComplete
-
         assertFalse(complete.createOpenAccepted)
         assertNull(selectedChat)
     }
 
-    @Test
-    fun repeatedNotificationTaps_keepLatestConversationWhenCreateCompletes() {
+    @Test fun repeatedNotificationTaps_keepLatestConversationWhenCreateCompletes() {
         val groupA = "group-a"
         val groupB = "group-b"
         val groupC = "group-c"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val (afterBState, afterB) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupB),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupB))
         state = afterBState
         selectedChat = afterB
         val (afterCState, afterC) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupC),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupC))
         state = afterCState
         selectedChat = afterC
         val (_, afterComplete, complete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submit.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submit.createRequestTokenMinted!!)
         selectedChat = afterComplete
-
         assertFalse(complete.createOpenAccepted)
         assertEquals(groupC, selectedChat)
     }
 
-    @Test
-    fun supersededCreateThenNewCreate_rejectsStaleCompletionAndAcceptsCurrent() {
+    @Test fun supersededCreateThenNewCreate_rejectsStaleCompletionAndAcceptsCurrent() {
         val groupA = "group-a"
         val groupB = "group-b"
         val groupC = "group-c"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submitA = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submitA.state
         val (afterOpenState, afterOpen) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupB),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupB))
         state = afterOpenState
         selectedChat = afterOpen
         val submitC = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submitC.state
-
         val (afterStaleState, afterStale, staleComplete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submitA.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submitA.createRequestTokenMinted!!)
         assertFalse(staleComplete.createOpenAccepted)
         assertEquals(groupB, afterStale)
         assertEquals(submitC.createRequestTokenMinted, staleComplete.state.pendingCreateRequestToken)
-
         val (_, afterCurrent, currentComplete) =
-            completeCreate(
-                afterStaleState,
-                afterStale,
-                groupC,
-                submitC.createRequestTokenMinted!!,
-            )
+            completeCreate(afterStaleState, afterStale, groupC, submitC.createRequestTokenMinted!!)
         selectedChat = afterCurrent
         assertTrue(currentComplete.createOpenAccepted)
         assertEquals(groupC, selectedChat)
     }
 
-    @Test
-    fun explicitOpenSameChatThenStaleCreateCompletion_rejectsWithoutSecondOpen() {
+    @Test fun explicitOpenSameChatThenStaleCreateCompletion_rejectsWithoutSecondOpen() {
         val groupA = "group-a"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val (afterOpenState, afterOpen) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupA),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupA))
         state = afterOpenState
         selectedChat = afterOpen
         val (_, afterComplete, complete) =
-            completeCreate(
-                state,
-                selectedChat,
-                groupA,
-                submit.createRequestTokenMinted!!,
-            )
+            completeCreate(state, selectedChat, groupA, submit.createRequestTokenMinted!!)
         selectedChat = afterComplete
-
         assertFalse(complete.createOpenAccepted)
         assertEquals(groupA, selectedChat)
     }
 
-    @Test
-    fun retryCompletionUsesOriginalSubmitToken() {
+    @Test fun retryCompletionUsesOriginalSubmitToken() {
         val groupA = "group-a"
         val groupB = "group-b"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val originalToken = submit.createRequestTokenMinted!!
-
         // Authoritative-read retry does not re-arm ownership.
         val (_, afterComplete, complete) =
             completeCreate(state, selectedChat, groupA, originalToken)
         selectedChat = afterComplete
         assertTrue(complete.createOpenAccepted)
         assertEquals(groupA, selectedChat)
-
         // A superseding explicit open invalidates the same token for a late retry.
         state = ShellNavigationState()
         selectedChat = null
@@ -322,11 +219,7 @@ class ShellNavigationTest {
         state = submitAfterFail.state
         val retryToken = submitAfterFail.createRequestTokenMinted!!
         val (afterOpenState, afterOpen) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupB),
-            )
+            reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupB))
         state = afterOpenState
         selectedChat = afterOpen
         val (_, afterLateRetry, lateRetry) =
@@ -336,48 +229,34 @@ class ShellNavigationTest {
         assertEquals(groupB, selectedChat)
     }
 
-    @Test
-    fun createSubmittedMintsMonotonicallyIncreasingTokens() {
+    @Test fun createSubmittedMintsMonotonicallyIncreasingTokens() {
         var state = ShellNavigationState()
         val first = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = first.state
         val second = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
-
         assertTrue(first.createRequestTokenMinted!! < second.createRequestTokenMinted!!)
         assertEquals(second.createRequestTokenMinted, second.state.pendingCreateRequestToken)
     }
 
-    @Test
-    fun restoredCreateOwnershipAcceptsAuthoritativeReadRetryCompletion() {
+    @Test fun restoredCreateOwnershipAcceptsAuthoritativeReadRetryCompletion() {
         val submitted = reduceShellNavigation(ShellNavigationState(), ShellNavigationEvent.CreateSubmitted)
         val requestToken = submitted.createRequestTokenMinted!!
         val saved = with(ShellNavigationStateSaver) { saveableScope.save(submitted.state) }!!
         val restored = ShellNavigationStateSaver.restore(saved)!!
-
         val completion =
-            reduceShellNavigation(
-                restored,
-                ShellNavigationEvent.CreateCompleted("created-group", requestToken),
-            )
-
+            reduceShellNavigation(restored, ShellNavigationEvent.CreateCompleted("created-group", requestToken))
         assertEquals(submitted.state, restored)
         assertTrue(completion.createOpenAccepted)
     }
 
-    @Test
-    fun restoredRevokedOwnershipStillRejectsStaleCompletion() {
+    @Test fun restoredRevokedOwnershipStillRejectsStaleCompletion() {
         val submitted = reduceShellNavigation(ShellNavigationState(), ShellNavigationEvent.CreateSubmitted)
         val requestToken = submitted.createRequestTokenMinted!!
         val revoked = reduceShellNavigation(submitted.state, ShellNavigationEvent.CreateFlowSuperseded).state
         val saved = with(ShellNavigationStateSaver) { saveableScope.save(revoked) }!!
         val restored = ShellNavigationStateSaver.restore(saved)!!
-
         val completion =
-            reduceShellNavigation(
-                restored,
-                ShellNavigationEvent.CreateCompleted("stale-group", requestToken),
-            )
-
+            reduceShellNavigation(restored, ShellNavigationEvent.CreateCompleted("stale-group", requestToken))
         assertEquals(revoked, restored)
         assertFalse(completion.createOpenAccepted)
     }

@@ -11,7 +11,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.share.ContactPreviewScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,21 +33,17 @@ import org.robolectric.annotation.GraphicsMode
 class SharePreviewDialogTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    @Test
-    fun contactPreviewShowsFieldsAndSendsOnlyOnConfirm() {
+    @Test fun contactPreviewShowsFieldsAndSendsOnlyOnConfirm() {
         var sent: SharedContact? = null
         var dismissed = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                ContactPreviewScreen(
-                    contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = "ada@example.org"),
-                    onDismiss = { dismissed = true },
-                    onSend = { sent = it },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            ContactPreviewScreen(
+                contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = "ada@example.org"),
+                onDismiss = { dismissed = true },
+                onSend = { sent = it },
+            )
         }
         composeRule.onNodeWithText("Ada Lovelace").assertIsDisplayed()
         composeRule.onNodeWithText("+1 555 0100").assertIsDisplayed()
@@ -60,17 +55,14 @@ class SharePreviewDialogTest {
         assertFalse(dismissed)
     }
 
-    @Test
-    fun deselectedFieldsAreDroppedFromTheSend() {
+    @Test fun deselectedFieldsAreDroppedFromTheSend() {
         var sent: SharedContact? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                ContactPreviewScreen(
-                    contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = "ada@example.org"),
-                    onDismiss = {},
-                    onSend = { sent = it },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            ContactPreviewScreen(
+                contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = "ada@example.org"),
+                onDismiss = {},
+                onSend = { sent = it },
+            )
         }
         // Untick the email row, then send — only the phone should ride along.
         composeRule.onNodeWithText("ada@example.org").performClick()
@@ -80,18 +72,15 @@ class SharePreviewDialogTest {
         assertNull(sent?.email)
     }
 
-    @Test
-    fun cancelNeverSends() {
+    @Test fun cancelNeverSends() {
         var sent: SharedContact? = null
         var dismissed = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                ContactPreviewScreen(
-                    contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = null),
-                    onDismiss = { dismissed = true },
-                    onSend = { sent = it },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            ContactPreviewScreen(
+                contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = null),
+                onDismiss = { dismissed = true },
+                onSend = { sent = it },
+            )
         }
         composeRule.onNodeWithContentDescription(app.getString(R.string.close)).performClick()
         composeRule.waitForIdle()
@@ -99,23 +88,18 @@ class SharePreviewDialogTest {
         assertNull(sent)
     }
 
-    @Test
-    fun deselectingEveryContactMethodDisablesSend() {
+    @Test fun deselectingEveryContactMethodDisablesSend() {
         var sent: SharedContact? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                ContactPreviewScreen(
-                    contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = "ada@example.org"),
-                    onDismiss = {},
-                    onSend = { sent = it },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            ContactPreviewScreen(
+                contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = "ada@example.org"),
+                onDismiss = {},
+                onSend = { sent = it },
+            )
         }
         composeRule.onNodeWithText("+1 555 0100").performClick()
         composeRule.onNodeWithText("ada@example.org").performClick()
-        composeRule
-            .onNodeWithContentDescription(app.getString(R.string.send))
-            .assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(app.getString(R.string.send)).assertIsNotEnabled()
         assertNull(sent)
     }
 }

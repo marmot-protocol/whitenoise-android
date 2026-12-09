@@ -54,7 +54,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.removePreparedVideoMetad
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -75,27 +75,12 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 
-/**
- * Invariant gate for #3376: every way a local video becomes an outgoing attachment hands MDK only bytes whose
- * private container metadata is gone, and a video that cannot be cleaned is refused instead of sent as-is.
- *
- * Three cases drive the real `ConversationMediaSender.sendStagedAttachments` against a controller that captures the
- * native upload requests. Two read the bytes of every request handed to MDK: the in-memory plaintext, and each
- * `sourcePath` while the upload holds it, which covers a staged large pick and legacy native visual and Files drafts.
- * The third proves that an unreadable container (a tagged MP4 with a trailer, reported as a generic file) produces no
- * upload request at all, fresh or as a legacy draft. The other cases check the reader and draft re-check that feed
- * that send:
- * - the visual picker in memory, as a native draft and staged to a file
- * - incoming shares imported into private files
- * - the Files picker, routed by content, in memory and staged
- * - prepared visual and Files drafts
- *
- * The in-app camera captures photos only, so recorded videos reach the app through these same paths. One source
- * check pins that the staged visual probe runs after the scrub, an order no JVM fixture can observe.
- */
+/** Gate for #3376: every local video reaches MDK without container metadata, or is refused if it cannot be cleaned. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VideoUploadMetadataCoverageTest {
+    private var fileSeq = 0
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val tagged = videoFixture("mp4-tagged.mp4")
     private val clean = tagged.copyOf().also { VideoMetadataScrubber.scrub(it) }
@@ -117,11 +102,7 @@ class VideoUploadMetadataCoverageTest {
         File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).deleteRecursively()
     }
 
-    /**
-     * Through the real send, the files MDK uploads from carry only scrubbed bytes: a large tagged pick staged to a
-     * file, and a tagged legacy native draft in the same album that the upload snapshots beside it. The native
-     * draft's own array is left untouched.
-     */
+    /** Uploaded files carry only scrubbed bytes for staged picks and legacy drafts; draft arrays are untouched. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun fileBackedSendHandsMdkOnlyScrubbedFiles() =
@@ -169,11 +150,7 @@ class VideoUploadMetadataCoverageTest {
             }
         }
 
-    /**
-     * Through the real send, the in-memory plaintext MDK uploads is scrubbed: a Photo Picker video, a Files pick whose
-     * MP4 content its provider reports as `application/octet-stream`, and a legacy native Files draft saved with its
-     * tags. The native draft's own array is left untouched.
-     */
+    /** Uploaded in-memory plaintext is scrubbed for picker, octet-stream Files and legacy draft videos. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun inMemorySendHandsMdkOnlyScrubbedBytes() =
@@ -215,30 +192,18 @@ class VideoUploadMetadataCoverageTest {
             }
         }
 
-    /**
-     * Through the real send, a tagged MP4 with a trailer reported as `application/octet-stream` never reaches MDK: as
-     * a fresh Files pick in memory, as a fresh Files pick staged to a file, and as a legacy native Files draft. The
-     * metadata refusal notice is shown, no snapshot is left behind, and the native draft's own array is untouched.
-     */
+    /** A tagged MP4 with a trailer never reaches MDK in any send path and leaves no snapshot behind. */
     @Test
     fun unreadableFilesPicksNeverReachMdk() = assertRefusedFilesPicksNeverReachMdk("trailer", taggedWithTrailer)
 
-    /**
-     * Through the real send, a recognised AVI and a recognised DV video reported as `application/octet-stream` never
-     * reach MDK, in memory, staged and as a legacy native Files draft, because their content proves video whatever
-     * type the provider reports.
-     */
+    /** Recognised AVI and DV videos reported as octet-stream never reach MDK in any send path. */
     @Test
     fun unsupportedVideoFilesPicksNeverReachMdk() {
         assertRefusedFilesPicksNeverReachMdk("avi", aviVideoBytes())
         assertRefusedFilesPicksNeverReachMdk("dv", dvShapedVideo())
     }
 
-    /**
-     * Sends [refused], reported as `application/octet-stream`, as a small Files pick, a staged Files pick and a legacy
-     * native Files draft in one real send. The send is rejected with the metadata refusal notice, MDK receives no
-     * upload request, no staged snapshot or temporary copy is left, and the native draft's own array is unchanged.
-     */
+    /** Sends [refused] through every Files path and asserts the refusal leaves no upload, copy or draft change. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun assertRefusedFilesPicksNeverReachMdk(
         label: String,
@@ -280,15 +245,8 @@ class VideoUploadMetadataCoverageTest {
             // skipped with a notice that names the refusal instead of reaching MDK.
             assertFalse("the $label collection is accepted", rejected.await())
             val skippedNotice = "1 attachment couldn't be prepared and wasn't sent."
-            for (round in 0 until SETTLE_ROUNDS) {
-                if (state.attachmentCollections.operations.value
-                        .isEmpty()
-                ) {
-                    break
-                }
-                testScheduler.advanceUntilIdle()
-                Thread.sleep(SETTLE_SLEEP_MS)
-            }
+            // The collection's journal runs on its own executor; runTest waits for its dispatch back.
+            state.attachmentCollections.operations.first { it.isEmpty() }
             assertTrue("no refused $label attachment reaches MDK: $uploads", uploads.isEmpty())
             assertEquals(AppText.Plain(skippedNotice), state.toast?.title)
             assertEquals(AppText.Resource(R.string.media_file_video_metadata_not_removable), state.toast?.detail)
@@ -305,7 +263,7 @@ class VideoUploadMetadataCoverageTest {
     /** Photo Picker videos read in memory, for a send or a native draft, carry only scrubbed bytes. */
     @Test
     fun visualPickerInMemoryAndDraftBytesAreScrubbed() =
-        runBlocking {
+        runTest {
             val uri = pick("picked.mp4", "video/mp4", tagged, declaredSize = tagged.size.toLong())
             val reader = reader()
 
@@ -322,7 +280,7 @@ class VideoUploadMetadataCoverageTest {
     /** A Photo Picker video too large for memory is staged to a file that is scrubbed before it is handed on. */
     @Test
     fun visualPickerFileBackedSnapshotIsScrubbed() =
-        runBlocking {
+        runTest {
             val uri = pick("large.mp4", "video/mp4", tagged, declaredSize = LARGE)
             val reader = reader()
 
@@ -333,21 +291,10 @@ class VideoUploadMetadataCoverageTest {
             source.close()
         }
 
-    /**
-     * Files picks are routed by content, in memory and staged alike. A video-branded video container is scrubbed
-     * whatever its type (even `application/octet-stream`), and refused when it cannot be (a tagged MP4 with a
-     * trailer), and a video-handler movie of unknown brand with a trailer is refused too. A container the scrubber
-     * cannot clean is refused whatever its type when its content proves video (AVI and DV, even reported as generic
-     * files, or an Ogg Theora reported as `audio/ogg`) or its streams cannot be read (a truncated WMA). TypeScript
-     * reported as `video/mp2t`, Ogg Vorbis and Opus and an audio-only WMA reported as audio or as generic files, an
-     * audio-only MP4, and a Canon CR3 raw photo and an AVIF sequence reported as generic files all arrive
-     * byte-for-byte. So do audio-only files with trailing bytes after a complete track list (an `.m4a` with a
-     * trailer or an ID3v1 tag, an audio WebM with stray bytes), which are refused only when reported as video. A
-     * HEIC still reported as a generic file goes to the image sanitizer (DocumentUploadPrivacyCoverageTest).
-     */
+    /** Files picks are routed by content, in memory and staged alike. */
     @Test
     fun filesPickerRoutesByContent() =
-        runBlocking {
+        runTest {
             val reader = reader()
             filesCases().forEachIndexed { index, case ->
                 listOf(false, true).forEach { staged ->
@@ -373,7 +320,7 @@ class VideoUploadMetadataCoverageTest {
     /** An incoming Android share is imported to a private file and read through the same scrubbing readers. */
     @Test
     fun incomingShareVideosAreScrubbed() =
-        runBlocking {
+        runTest {
             val files = PrivateShareFiles(context)
             val importer =
                 ShareFileImporter(
@@ -414,11 +361,7 @@ class VideoUploadMetadataCoverageTest {
             }
         }
 
-    /**
-     * Prepared drafts are re-checked before a send reuses them, without mutating the native draft's array: visual
-     * drafts by reported type (a legacy tagged video is scrubbed, a clean one and a photo are reused as-is, AVI and a
-     * video draft carrying a staged file are refused), and Files drafts by content like a fresh Files pick.
-     */
+    /** Prepared drafts are re-checked before reuse, by reported type for visual drafts and content for Files drafts. */
     @Test
     fun preparedDraftsAreScrubbedBeforeTheyAreReused() {
         val legacyNative = draft("legacy.mp4", "video/mp4", tagged.copyOf())
@@ -460,7 +403,7 @@ class VideoUploadMetadataCoverageTest {
     /** A video whose metadata cannot be removed is refused on every reader path, never sent with its own bytes. */
     @Test
     fun unremovableVideosAreRefusedOnEveryReaderPath() =
-        runBlocking {
+        runTest {
             val bytes = aviVideoBytes()
             val small = pick("old.mp4", "video/mp4", bytes, declaredSize = bytes.size.toLong())
             val large = pick("old-large.mp4", "video/mp4", bytes, declaredSize = LARGE)
@@ -480,22 +423,7 @@ class VideoUploadMetadataCoverageTest {
             assertTrue(File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).walk().none(File::isFile))
         }
 
-    /** The staged visual probe reads the snapshot only after the scrub succeeded inside staging. */
-    @Test
-    fun fileBackedProbeRunsOnTheScrubbedSnapshot() {
-        val fileBacked =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt")
-                .functionBody("readFileBackedVideo")
-        val scrub = fileBacked.indexOf("scrubVideoMetadata()")
-        assertTrue(scrub in 0 until fileBacked.indexOf("readVideoFileMetadata("))
-        assertTrue(fileBacked.contains("metadataRemoved &&"))
-    }
-
-    /**
-     * The Files routing table: what each pick's content and reported type must produce, null meaning refused. The
-     * audio-only MP4, Ogg and WMA files keep their tags, because imported audio keeps its original data, and so do
-     * audio-only files with trailing bytes after a complete track list unless they are reported as video.
-     */
+    /** The Files routing table: what each pick's content and reported type must produce, null meaning refused. */
     private fun filesCases(): List<FilesCase> {
         val typeScript = ascii("export const greeting: string = 'hello';\n")
         val shortTypeScript = ascii("let skipped = 0;\n")
@@ -549,6 +477,17 @@ class VideoUploadMetadataCoverageTest {
             FilesCase("IMG_0001.CR3", "application/octet-stream", cr3ShapedPhoto(), cr3ShapedPhoto()),
             FilesCase("sequence.avifs", "application/octet-stream", avifSequenceShaped(), avifSequenceShaped()),
         )
+    }
+
+    /** The staged visual probe reads the snapshot only after the scrub succeeded inside staging. */
+    @Test
+    fun fileBackedProbeRunsOnTheScrubbedSnapshot() {
+        val fileBacked =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt")
+                .functionBody("readFileBackedVideo")
+        val scrub = fileBacked.indexOf("scrubVideoMetadata()")
+        assertTrue(scrub in 0 until fileBacked.indexOf("readVideoFileMetadata("))
+        assertTrue(fileBacked.contains("metadataRemoved &&"))
     }
 
     /** Files left in this process's staging directory. */
@@ -638,7 +577,7 @@ class VideoUploadMetadataCoverageTest {
         bytes: ByteArray,
         declaredSize: Long,
     ): Uri {
-        val file = File(context.cacheDir, "provider-${System.nanoTime()}-$name").apply { writeBytes(bytes) }
+        val file = File(context.cacheDir, "provider-${fileSeq++}-$name").apply { writeBytes(bytes) }
         ScriptedPickProvider.picks[name] = ScriptedPick(file, mediaType, declaredSize)
         return Uri.parse("content://$AUTHORITY/$name")
     }
@@ -651,8 +590,6 @@ class VideoUploadMetadataCoverageTest {
         // The visual album, the fresh Files pick and the Files draft each upload as their own message.
         const val EXPECTED_IN_MEMORY_UPLOADS = 3
         val LIMITS = FileBackedSendLimits(perFileBytes = 64L * MIB, batchCiphertextBytes = 900L * MIB)
-        const val SETTLE_ROUNDS = 300
-        const val SETTLE_SLEEP_MS = 10L
         val PRIVATE =
             listOf("WNPrivateTitle", "WNPrivateAuthor", "WNPrivateComment", "WNPrivateVideoHandler", "Lavf", "libx264")
     }

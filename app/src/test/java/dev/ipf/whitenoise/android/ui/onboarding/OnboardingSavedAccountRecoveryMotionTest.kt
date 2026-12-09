@@ -12,7 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -37,12 +37,10 @@ class OnboardingSavedAccountRecoveryMotionTest {
     private fun show() {
         callback.value = { recovered += it }
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black))
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    OnboardingSavedAccountActions(accounts.value, reactivating.value, enabled.value, {}, callback.value)
-                }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                OnboardingSavedAccountActions(accounts.value, reactivating.value, enabled.value, {}, callback.value)
             }
         }
         rule.mainClock.advanceTimeBy(400)

@@ -22,8 +22,7 @@ import org.junit.Test
 /** Exercises ownership around the actual canonical lookup/create/read state machine. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewMessageSessionTest {
-    @Test
-    fun preparationCriticalPathIsMaximumOfParallelOperations() =
+    @Test fun preparationCriticalPathIsMaximumOfParallelOperations() =
         runTest {
             val preparation =
                 NewMessageRecipientPreparationCoordinator().prepare(
@@ -35,15 +34,12 @@ class NewMessageSessionTest {
                         NewMessageDirectChatResolution(null, true)
                     },
                 )
-
             advanceUntilIdle()
-
             assertEquals(5_000L, currentTime)
             assertTrue(preparation.directChatResolution().createRequired)
         }
 
-    @Test
-    fun stableRecipientStartsPrewarmAndLookupExactlyOnceInParallel() =
+    @Test fun stableRecipientStartsPrewarmAndLookupExactlyOnceInParallel() =
         runTest {
             val coordinator = NewMessageRecipientPreparationCoordinator()
             val key = preparationKey("target")
@@ -76,22 +72,19 @@ class NewMessageSessionTest {
                     prewarm = { error("stable key must not restart prewarm") },
                     lookup = { error("stable key must not restart lookup") },
                 )
-
             runCurrent()
             assertTrue(prewarmStarted.isCompleted)
             assertTrue(lookupStarted.isCompleted)
             assertSame(first, second)
             assertEquals(1, prewarms)
             assertEquals(1, lookups)
-
             releaseLookup.complete(Unit)
             assertTrue(first.directChatResolution().createRequired)
             releasePrewarm.complete(Unit)
             first.awaitCompletion()
         }
 
-    @Test
-    fun newChatProjectionRevisionDiscardsCompletedNegativeLookup() =
+    @Test fun newChatProjectionRevisionDiscardsCompletedNegativeLookup() =
         runTest {
             val coordinator = NewMessageRecipientPreparationCoordinator()
             val key = preparationKey("target")
@@ -109,8 +102,7 @@ class NewMessageSessionTest {
             assertEquals("canonical", fresh.directChatResolution().item?.id)
         }
 
-    @Test
-    fun failedPreparedLookupRetriesAuthoritativeLookupOnTap() =
+    @Test fun failedPreparedLookupRetriesAuthoritativeLookupOnTap() =
         runTest {
             val preparation =
                 NewMessageRecipientPreparationCoordinator().prepare(
@@ -130,8 +122,7 @@ class NewMessageSessionTest {
             assertEquals("canonical", result.item?.id)
         }
 
-    @Test
-    fun retryChatRechecksAfterPreparedAndFirstTapLookupsAreUncertain() =
+    @Test fun retryChatRechecksAfterPreparedAndFirstTapLookupsAreUncertain() =
         runTest {
             val preparation =
                 NewMessageRecipientPreparationCoordinator().prepare(
@@ -150,18 +141,15 @@ class NewMessageSessionTest {
                     NewMessageDirectChatResolution(item(), false)
                 }
             }
-
             val firstTap = preparedLookupOrFresh(preparation, fresh = authoritativeLookup)
             val retryTap = preparedLookupOrFresh(preparation, fresh = authoritativeLookup)
-
             assertFalse(firstTap.createRequired)
             assertNull(firstTap.item)
             assertEquals("canonical", retryTap.item?.id)
             assertEquals(2, freshLookups)
         }
 
-    @Test
-    fun projectionChangesWhilePreparedLookupAwaitsSoTapUsesFreshLookup() =
+    @Test fun projectionChangesWhilePreparedLookupAwaitsSoTapUsesFreshLookup() =
         runTest {
             val release = CompletableDeferred<Unit>()
             var revision = 0L
@@ -187,8 +175,7 @@ class NewMessageSessionTest {
             assertEquals("canonical", attempt.await().item?.id)
         }
 
-    @Test
-    fun canceledPreparationRetriesLookupWhileTapRemainsActive() =
+    @Test fun canceledPreparationRetriesLookupWhileTapRemainsActive() =
         runTest {
             val coordinator = NewMessageRecipientPreparationCoordinator()
             val preparation =
@@ -213,8 +200,7 @@ class NewMessageSessionTest {
             assertEquals(1, freshLookups)
         }
 
-    @Test
-    fun changedRecipientCancelsOldPreparationBeforeItsResultCanApply() =
+    @Test fun changedRecipientCancelsOldPreparationBeforeItsResultCanApply() =
         runTest {
             val coordinator = NewMessageRecipientPreparationCoordinator()
             val old =
@@ -233,7 +219,6 @@ class NewMessageSessionTest {
                     lookup = { NewMessageDirectChatResolution(item(), false) },
                 )
             runCurrent()
-
             assertTrue(runCatching { old.directChatResolution() }.exceptionOrNull() is CancellationException)
             assertEquals("canonical", current.directChatResolution().item?.id)
         }

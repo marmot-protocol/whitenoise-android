@@ -8,10 +8,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSheet
 import dev.ipf.whitenoise.android.ui.account.accountSelectorState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,22 +34,13 @@ class SettingsRowSeamRenderingTest {
     val composeRule = createComposeRule()
 
     /** The top edge of the first row paints the full outline, the pixel row it shares with the second is dimmed. */
-    @Test
-    fun amoledSeamBetweenRowsIsDimmerThanTheGroupOutline() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                SettingsGroup(modifier = Modifier.testTag("group")) {
-                    row("first") { context ->
-                        SettingsLink(
-                            context,
-                            "First",
-                            onClick = {},
-                            modifier = Modifier.testTag("first"),
-                            leading = null,
-                        )
-                    }
-                    row("second") { context -> SettingsLink(context, "Second", onClick = {}, leading = null) }
+    @Test fun amoledSeamBetweenRowsIsDimmerThanTheGroupOutline() {
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            SettingsGroup(modifier = Modifier.testTag("group")) {
+                row("first") { context ->
+                    SettingsLink(context, "First", onClick = {}, modifier = Modifier.testTag("first"), leading = null)
                 }
+                row("second") { context -> SettingsLink(context, "Second", onClick = {}, leading = null) }
             }
         }
         val group = composeRule.onNodeWithTag("group")
@@ -62,7 +53,6 @@ class SettingsRowSeamRenderingTest {
         val outline = pixels[x, outlineY]
         val seam = pixels[x, seamY]
         val fill = pixels[x, (outlineY + seamY) / 2]
-
         assertEquals(Color.White, outline)
         assertEquals(Color.Black, fill)
         assertTrue("seam $seam should be dimmer than the outline $outline", seam.red < outline.red)
@@ -70,8 +60,7 @@ class SettingsRowSeamRenderingTest {
     }
 
     /** Disabled and busy rows of every primitive keep the white perimeter and the same seams as enabled rows. */
-    @Test
-    fun amoledOutlineAndSeamsIgnoreDisabledAndBusyRows() {
+    @Test fun amoledOutlineAndSeamsIgnoreDisabledAndBusyRows() {
         setMixedStateGroup()
         val group = composeRule.onNodeWithTag("group")
         val groupBounds = group.fetchSemanticsNode().boundsInRoot
@@ -79,7 +68,6 @@ class SettingsRowSeamRenderingTest {
         val pixels = group.captureToImage().toPixelMap()
         val x = pixels.width / 2
         val enabledSeam = pixels[x, (rows[1].bottom - groupBounds.top).roundToInt() - 1]
-
         assertEquals("top outline", Color.White, pixels[x, (rows.first().top - groupBounds.top).roundToInt()])
         assertEquals("bottom outline", Color.White, pixels[x, (rows.last().bottom - groupBounds.top).roundToInt() - 1])
         rows.forEachIndexed { index, bounds ->
@@ -100,76 +88,71 @@ class SettingsRowSeamRenderingTest {
 
     /** A connected AMOLED group of a busy switch, an enabled link, a disabled action and a disabled choice. */
     private fun setMixedStateGroup() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                SettingsGroup(modifier = Modifier.testTag("group")) {
-                    row("switch") { context ->
-                        SettingsSwitch(
-                            context,
-                            "Busy switch",
-                            checked = true,
-                            onCheckedChange = {},
-                            modifier = Modifier.testTag("row0"),
-                            busy = true,
-                            leading = null,
-                        )
-                    }
-                    row("link") { context ->
-                        SettingsLink(
-                            context,
-                            "Enabled link",
-                            onClick = {},
-                            modifier = Modifier.testTag("row1"),
-                            leading = null,
-                        )
-                    }
-                    row("action") { context ->
-                        SettingsAction(
-                            context,
-                            "Transfer administration",
-                            onClick = {},
-                            modifier = Modifier.testTag("row2"),
-                            enabled = false,
-                            leading = null,
-                        )
-                    }
-                    row("choice") { context ->
-                        SettingsChoice(
-                            context,
-                            "Disabled choice",
-                            selected = false,
-                            onClick = {},
-                            modifier = Modifier.testTag("row3"),
-                            enabled = false,
-                        )
-                    }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            SettingsGroup(modifier = Modifier.testTag("group")) {
+                row("switch") { context ->
+                    SettingsSwitch(
+                        context,
+                        "Busy switch",
+                        checked = true,
+                        onCheckedChange = {},
+                        modifier = Modifier.testTag("row0"),
+                        busy = true,
+                        leading = null,
+                    )
+                }
+                row("link") { context ->
+                    SettingsLink(
+                        context,
+                        "Enabled link",
+                        onClick = {},
+                        modifier = Modifier.testTag("row1"),
+                        leading = null,
+                    )
+                }
+                row("action") { context ->
+                    SettingsAction(
+                        context,
+                        "Transfer administration",
+                        onClick = {},
+                        modifier = Modifier.testTag("row2"),
+                        enabled = false,
+                        leading = null,
+                    )
+                }
+                row("choice") { context ->
+                    SettingsChoice(
+                        context,
+                        "Disabled choice",
+                        selected = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("row3"),
+                        enabled = false,
+                    )
                 }
             }
         }
     }
 
     /** The profile switcher's row for an account mid-switch keeps the same white side edges as its siblings. */
-    @Test
-    fun amoledProfileSwitcherKeepsThePendingAccountRowOutline() {
+    @Test fun amoledProfileSwitcherKeepsThePendingAccountRowOutline() {
         val accounts =
-            listOf("a", "b", "c").map { AccountSummaryFfi(it, it.repeat(64), true, false, false, true, false) }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Surface(Modifier.testTag("switcher")) {
-                    ProfileSwitcherSheet(
-                        accountSelectorState(accounts, "a", false),
-                        displayName = { it },
-                        shortNpub = { "npub…$it" },
-                        avatarUrl = { null },
-                        unreadCountForAccount = { 0uL },
-                        hasUnreadForAccount = { false },
-                        onSelectProfile = {},
-                        onAddProfile = {},
-                        onSettings = {},
-                        npub = { "" },
-                        pendingLabel = "b",
-                    )
-                }
+            listOf("a", "b", "c").map { UiOtherFixtures.account(it, it.repeat(64)) }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            Surface(Modifier.testTag("switcher")) {
+                ProfileSwitcherSheet(
+                    accountSelectorState(accounts, "a", false),
+                    displayName = { it },
+                    shortNpub = { "npub…$it" },
+                    avatarUrl = { null },
+                    unreadCountForAccount = { 0uL },
+                    hasUnreadForAccount = { false },
+                    onSelectProfile = {},
+                    onAddProfile = {},
+                    onSettings = {},
+                    npub = { "" },
+                    pendingLabel = "b",
+                )
             }
         }
         val root = composeRule.onNodeWithTag("switcher").fetchSemanticsNode().boundsInRoot

@@ -34,13 +34,11 @@ import org.robolectric.annotation.GraphicsMode
 class PrivacyStorageExplanationsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var changes = 0
     private var retries = 0
 
-    @Test
-    fun previewChoiceHoldExplainsAndQuickClickSelects() {
+    @Test fun previewChoiceHoldExplainsAndQuickClickSelects() {
         render {
             NotificationPreviewControl(
                 state = NotificationPreviewControlState(mode = NotificationPreviewMode.NONE),
@@ -58,8 +56,7 @@ class PrivacyStorageExplanationsTest {
         assertEquals(0, changes)
     }
 
-    @Test
-    fun previewRetryHoldExplainsAndQuickClickRetries() {
+    @Test fun previewRetryHoldExplainsAndQuickClickRetries() {
         render {
             NotificationPreviewControl(
                 state = NotificationPreviewControlState(mode = NotificationPreviewMode.NONE, failed = true),
@@ -78,8 +75,7 @@ class PrivacyStorageExplanationsTest {
         assertEquals(0, changes)
     }
 
-    @Test
-    fun pushStorageRecoveryHoldExplainsAndQuickClickRetries() {
+    @Test fun pushStorageRecoveryHoldExplainsAndQuickClickRetries() {
         render {
             PushStorageRecoveryControl(
                 state = PushStorageRecovery.LegacyImportPending,
@@ -98,9 +94,7 @@ class PrivacyStorageExplanationsTest {
     }
 
     private fun render(content: @Composable () -> Unit) {
-        composeRule.setContent {
-            WhiteNoiseTheme { ExplanationHost { Surface { content() } } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ExplanationHost { Surface { content() } } } }
     }
 
     private fun assertSheet(body: Int) {

@@ -1,32 +1,42 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
+import dev.ipf.whitenoise.android.ui.navigation.settingsChain
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,7 +64,6 @@ class SupportScreenTest {
         composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
         assertEquals(emptyList<String>(), presented)
         load.complete(relayLists(emptyList(), listOf("wss://inbox.example.com")))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("support.start").assertIsEnabled().performClick()
         assertEquals(listOf(SupportContact.NPUB), presented)
         assertEquals(emptyList<ChatListItem>(), opened)
@@ -110,7 +119,6 @@ class SupportScreenTest {
         show(load = { if (it == "alice") old.await() else awaitCancellation() })
         composeRule.runOnIdle { owner.value = supportTestAccount(context, "bob") }
         old.complete(relayLists(emptyList(), listOf("wss://old.example.com")))
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
         assertEquals(emptyList<String>(), presented)
     }
@@ -150,19 +158,17 @@ class SupportScreenTest {
     @Test fun accountAndTeardownGatesDisableStart() {
         val hasAccount = mutableStateOf(false)
         val busy = mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SupportContent(
-                    hasAccount.value,
-                    false,
-                    SupportRelayState.Configured,
-                    busy.value,
-                    {},
-                    { presented.add("unexpected") },
-                    {},
-                    {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            SupportContent(
+                hasAccount.value,
+                false,
+                SupportRelayState.Configured,
+                busy.value,
+                {},
+                { presented.add("unexpected") },
+                {},
+                {},
+            )
         }
         composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
         composeRule.runOnIdle {
@@ -178,19 +184,103 @@ class SupportScreenTest {
         load: suspend (String) -> AccountRelayListsFfi?,
         existing: (String) -> ChatListItem? = { null },
     ) {
+        composeRule.setUiOtherContent {
+            SupportScreen(
+                owner.value,
+                {},
+                { opened.add(it) },
+                { relaysOpened++ },
+                load,
+                existingChat = existing,
+                presentProfile = { presented.add(it) },
+            )
+        }
+    }
+
+    /** Both toolbar backs return through Support and restore the original Settings home viewport. */
+    @Test fun recoveryReturnsThroughSupportToTheSameHubPosition() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appState = supportTestAccount(context, "alice")
+        val support = context.getString(R.string.chat_with_support)
+        val hub = context.getString(R.string.settings_help_support)
+        var current: SettingsDetail? = null
         composeRule.setContent {
+            var stack by remember { mutableStateOf(settingsChain(null)) }
+            var viewport by remember { mutableStateOf(SettingsHomeViewport.Top) }
             WhiteNoiseTheme {
-                SupportScreen(
-                    owner.value,
+                SettingsScreen(
+                    appState,
                     {},
-                    { opened.add(it) },
-                    { relaysOpened++ },
-                    load,
-                    existingChat = existing,
-                    presentProfile = { presented.add(it) },
+                    {},
+                    {},
+                    stack,
+                    onStackChange = {
+                        stack = it
+                        current = it.last().detail
+                    },
+                    homeViewport = viewport,
+                    onHomeViewportChange = { viewport = it },
                 )
             }
         }
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(hub))
+        val original = composeRule.onNodeWithText(hub).fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithText(hub).performClick()
+        assertEquals(SettingsDetail.HelpSupport, current)
+        composeRule.onNodeWithText(support).performClick()
+        assertEquals(SettingsDetail.Support, current)
+        // The relays row is only emitted once the support relay state has left
+        // Loading, which resolves asynchronously after the screen opens. Wait for
+        // the row itself rather than racing that resolution.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("support.relays").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("support.relays").performScrollTo().performClick()
+        assertEquals(SettingsDetail.SupportRelays, current)
+        val back = context.getString(R.string.back)
+        composeRule.onNodeWithContentDescription(back).performClick()
+        assertEquals(SettingsDetail.Support, current)
+        composeRule.onNodeWithContentDescription(back).performClick()
+        assertEquals(SettingsDetail.HelpSupport, current)
+        composeRule.onNodeWithContentDescription(back).performClick()
+        assertNull(current)
+        composeRule.waitForIdle()
+        val restored = composeRule.onNodeWithText(hub).fetchSemanticsNode().boundsInRoot
+        assertTrue("expected $original but was $restored", kotlin.math.abs(original.top - restored.top) <= 1f)
+    }
+
+    /** Developer opened from Help & support returns there, and Licenses and a notice page Back through About. */
+    @Test fun pagesReturnToThePageThatOpenedThem() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appState = supportTestAccount(context, "alice")
+        composeRule.runOnUiThread { appState.updateDeveloperMode(true) }
+        var stack by mutableStateOf(settingsChain(SettingsDetail.HelpSupport))
+        composeRule.setUiOtherContent {
+            SettingsScreen(
+                appState,
+                {},
+                {},
+                {},
+                stack,
+                onStackChange = { stack = it },
+                homeViewport = SettingsHomeViewport.Top,
+                onHomeViewportChange = {},
+            )
+        }
+        val back = context.getString(R.string.back)
+        val developerTools = context.getString(R.string.developer_tools)
+        composeRule.onNodeWithText(developerTools).performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(SettingsDetail.Developer, stack.last().detail) }
+        composeRule.onNodeWithContentDescription(back).performClick()
+        composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.HelpSupport), stack) }
+        composeRule.runOnIdle { stack = settingsChain(SettingsDetail.About) }
+        composeRule.onNodeWithTag("about.licenses").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.Licenses), stack) }
+        composeRule.runOnIdle { stack = stack + ShellRoute.Settings(SettingsDetail.LicenseNotice, "missing") }
+        // A notice this build does not bundle returns to the list, then Back leaves the list for About.
+        composeRule.waitUntil(5_000) { stack.last().detail == SettingsDetail.Licenses }
+        composeRule.onNodeWithContentDescription(back).performClick()
+        composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.About), stack) }
     }
 }
 
@@ -199,66 +289,20 @@ internal fun supportTestAccount(
     context: Context,
     label: String,
 ): WhiteNoiseAppState =
-    WhiteNoiseAppState(
-        context = context,
+    UiOtherFixtures.appState(
+        context,
+        label,
+        accounts = listOf(UiOtherFixtures.account(label, if (label == "alice") "a".repeat(64) else "b".repeat(64))),
         draftStore = DraftStore.forContext(context),
-        accountIdHexResolver = { null },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = label,
-                    accountIdHex = if (label == "alice") "a".repeat(64) else "b".repeat(64),
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
-        activeAccountRef = label,
     )
 
 /** A local canonical-DM fixture for navigation identity assertions; no message content or native publication. */
 private fun supportChat(): ChatListItem =
     ChatListItem(
         group =
-            AppGroupRecordFfi(
-                selfMembership = SelfMembershipFfi.MEMBER,
-                groupIdHex = "support-group",
-                protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-                profilePresent = false,
+            UiOtherFixtures.groupRecord("support-group", "support-nostr").copy(
                 endpoint = "support-endpoint",
-                name = "",
-                description = "",
-                admins = emptyList(),
-                relays = emptyList(),
-                nostrGroupIdHex = "support-nostr",
-                avatarUrl = null,
-                avatarDim = null,
-                avatarThumbhash = null,
-                imageHashHex = null,
-                encryptedMedia =
-                    AppGroupEncryptedMediaComponentFfi(
-                        componentId = 0x8008u,
-                        component = "marmot.group.encrypted-media.v1",
-                        required = true,
-                        version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-                        mediaFormat = "encrypted-media-v1",
-                        allowedLocatorKinds = listOf("blossom-v1"),
-                        defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://example.invalid")),
-                    ),
-                archived = false,
-                pendingConfirmation = false,
-                unrecoverable = false,
-                welcomerAccountIdHex = null,
-                viaWelcomeMessageIdHex = null,
-                disappearingMessageSecs = 0uL,
-                leaveRequestPending = false,
-                leaveRequestedAtMs = null,
-                leaveBlocked = false,
-                disbanding = false,
-                disbanded = false,
-                disbandRequest = null,
+                encryptedMedia = UiOtherFixtures.encryptedMedia("https://example.invalid"),
             ),
         latest = null,
         otherMemberAccount = "c".repeat(64),

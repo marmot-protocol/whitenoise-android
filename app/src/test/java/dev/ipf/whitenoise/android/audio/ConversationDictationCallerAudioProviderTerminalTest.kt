@@ -12,7 +12,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -41,7 +40,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                         target: ShortArray,
                         waitForSamples: Boolean,
                     ): Int {
-                        releaseRead.await(5, TimeUnit.SECONDS)
+                        releaseRead.awaitSignal()
                         return 0
                     }
                 },
@@ -54,14 +53,13 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             assertTrue(stream.start())
             val closed = CountDownLatch(1)
             stream.endFeedAfterProviderTerminal(closed::countDown)
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertTrue(failures.isEmpty())
             assertNull(stream.chunkId())
             assertNull(stream.requestVersion())
             assertFalse(stream.fullyFed())
 
             assertTrue(buffer.append(PCM, PCM.size, hasSpeech = true))
-            Thread.sleep(FEEDER_POLLS_MILLIS)
             assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
             assertTrue(failures.isEmpty())
         } finally {
@@ -97,14 +95,14 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val stream = checkNotNull(capture.openProviderStream(failures::add))
         try {
             assertTrue(stream.start())
-            assertTrue(stalled.await(2, TimeUnit.SECONDS))
+            stalled.awaitSignal()
             val failuresAtClose = AtomicReference<List<ConversationDictationCallerAudioFailure>>()
             val closed = CountDownLatch(1)
             stream.endFeedAfterProviderTerminal {
                 failuresAtClose.set(failures.toList())
                 closed.countDown()
             }
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             val feeder = checkNotNull(worker.get())
             feeder.join(2_000L)
             assertFalse(feeder.isAlive)
@@ -134,12 +132,12 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             val fed = CountDownLatch(1)
             stream.onFeedClosed(fed::countDown)
             assertTrue(stream.start())
-            assertTrue(fed.await(2, TimeUnit.SECONDS))
+            fed.awaitSignal()
             assertTrue(stream.fullyFed())
 
             val closed = CountDownLatch(1)
             stream.endFeedAfterProviderTerminal(closed::countDown)
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertTrue(stream.fullyFed())
             assertNotNull(stream.request())
             assertEquals(1L, stream.chunkId())
@@ -174,7 +172,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 ConversationDictationAudioPipeWriter { _, _, _, length ->
                     if (context == null || length == context.trailingBytes) {
                         inWrite.countDown()
-                        terminalSent.await(2, TimeUnit.SECONDS)
+                        terminalSent.awaitSignal()
                     }
                     length
                 },
@@ -183,7 +181,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val stream = checkNotNull(capture.openProviderStream(failures::add, context))
         try {
             assertTrue(stream.start())
-            assertTrue(inWrite.await(2, TimeUnit.SECONDS))
+            inWrite.awaitSignal()
             val failuresAtClose = AtomicReference<List<ConversationDictationCallerAudioFailure>>()
             val closed = CountDownLatch(1)
             stream.endFeedAfterProviderTerminal {
@@ -191,7 +189,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 closed.countDown()
             }
             terminalSent.countDown()
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             val pipeFailed = listOf(ConversationDictationCallerAudioFailure.PipeFailed)
             assertEquals(pipeFailed, failuresAtClose.get())
             assertEquals(pipeFailed, failures.toList())
@@ -218,7 +216,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, _ ->
                     inWrite.countDown()
-                    terminalSent.await(2, TimeUnit.SECONDS)
+                    terminalSent.awaitSignal()
                     0
                 },
             )
@@ -226,11 +224,11 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val stream = checkNotNull(capture.openProviderStream(failures::add))
         try {
             assertTrue(stream.start())
-            assertTrue(inWrite.await(2, TimeUnit.SECONDS))
+            inWrite.awaitSignal()
             val closed = CountDownLatch(1)
             stream.endFeedAfterProviderTerminal { closed.countDown() }
             terminalSent.countDown()
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertEquals(emptyList<ConversationDictationCallerAudioFailure>(), failures.toList())
             assertFalse(stream.fullyFed())
             assertNull(stream.chunkId())
@@ -257,7 +255,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                     accounted.set(buffer.hasPending || stream.chunkId() != null)
                     closed.countDown()
                 }
-                assertTrue(closed.await(2, TimeUnit.SECONDS))
+                closed.awaitSignal()
                 assertEquals(true, accounted.get())
                 assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
             } finally {
@@ -299,9 +297,6 @@ class ConversationDictationCallerAudioProviderTerminalTest {
 
     private companion object {
         val PCM = byteArrayOf(1, 2, 3, 4)
-
-        /** Several 10 ms feeder polls: long enough for a still-running feeder to claim queued audio. */
-        const val FEEDER_POLLS_MILLIS = 100L
 
         const val RACE_ATTEMPTS = 200
     }

@@ -45,6 +45,7 @@ class LocalNotificationPresenterAlertBudgetTest {
         presenter =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 nowMillis = { now },
                 alertBudget = NotificationAlertBudget(catchUpWindow),

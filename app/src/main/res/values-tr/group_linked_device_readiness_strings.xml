@@ -4,4 +4,9 @@
     <string name="group_linked_devices_block_update">Bir cihazda uygulamanın güncellenmesi gerekiyor.</string>
     <string name="group_linked_devices_block_rejoin">Bir cihazın bu sohbete yeniden katılması gerekiyor.</string>
     <string name="group_linked_devices_block_limit">Bu hesabın bu sohbette çok fazla bağlı cihazı var.</string>
+    <string name="group_account_devices_waiting_for">Bekleniyor: %1$s.</string>
+    <plurals name="group_account_devices_waiting_others">
+        <item quantity="one">%d kişi daha</item>
+        <item quantity="other">%d kişi daha</item>
+    </plurals>
 </resources>

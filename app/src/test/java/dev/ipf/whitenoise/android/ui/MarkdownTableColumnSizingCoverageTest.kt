@@ -60,24 +60,19 @@ class MarkdownTableColumnSizingCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** A real message bubble gives the short ID column its text width and the paragraph column the rest. */
-    @Test
-    fun messageBubbleGivesTheShortColumnItsTextWidthAndTheLongColumnTheRest() {
+    @Test fun messageBubbleGivesTheShortColumnItsTextWidthAndTheLongColumnTheRest() {
         val fixture =
             swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = false, media = false)
         val record = fixture.item.record.copy(plaintext = ID_DESCRIPTION_SOURCE, contentTokens = idDescriptionDoc())
         val surface = fixture.copy(item = fixture.item.copy(record = record, projected = null))
         composeRule.setContent { SwipeTestBubbleHost(surface = surface, collapseLongMessages = false) }
         composeRule.waitForIdle()
-
         assertShortColumnYieldsToTheLongColumn()
     }
 
     /** A wider header, a wider later body cell, ragged and empty rows all share one column model. */
-    @Test
-    fun headerAndEveryRowShareOneColumnModelAcrossRaggedRows() {
+    @Test fun headerAndEveryRowShareOneColumnModelAcrossRaggedRows() {
         renderBody(raggedTable(), width = 320.dp)
-
         val columns =
             listOf(
                 listOf("Identifier", "x1", "x2", "x3"),
@@ -103,10 +98,8 @@ class MarkdownTableColumnSizingCoverageTest {
     }
 
     /** Large RTL text, inline styling and an unbroken token stay inside a narrow host and mirror columns. */
-    @Test
-    fun narrowLargeRtlTableStaysInsideItsHost() {
+    @Test fun narrowLargeRtlTableStaysInsideItsHost() {
         renderBody(inlineTable(), width = 160.dp, fontScale = 2f, rtl = true)
-
         val host = composeRule.onNodeWithTag(HOST_TAG).fetchSemanticsNode().boundsInRoot
         listOf("Key", "Notes", "id", "emphasis", "link", UNBROKEN).forEach { text ->
             val cell = bounds(text)
@@ -119,26 +112,21 @@ class MarkdownTableColumnSizingCoverageTest {
     }
 
     /** Narrowing and restoring the host returns the exact same allocation, with no width oscillation. */
-    @Test
-    fun repeatedLayoutSettlesOnTheSameWidths() {
+    @Test fun repeatedLayoutSettlesOnTheSameWidths() {
         var width by mutableStateOf(300.dp)
         renderBody(idDescriptionDoc().blocks.single(), widthProvider = { width })
         val original = TRACKED.map(::bounds)
-
         composeRule.runOnIdle { width = 200.dp }
         composeRule.waitForIdle()
         val narrowed = TRACKED.map(::bounds)
         composeRule.runOnIdle { width = 300.dp }
         composeRule.waitForIdle()
-        composeRule.waitForIdle()
-
         assertTrue(narrowed[1].width < original[1].width)
         assertEquals(original, TRACKED.map(::bounds))
     }
 
     /** Changing the width keeps the composed table to the bounded window and never composes hidden content. */
-    @Test
-    fun widthChangesOnlyComposeTheBoundedVisibleWindow() {
+    @Test fun widthChangesOnlyComposeTheBoundedVisibleWindow() {
         var width by mutableStateOf(320.dp)
         val columns = MARKDOWN_MAX_TABLE_COLUMNS + 3
         val table =
@@ -150,10 +138,8 @@ class MarkdownTableColumnSizingCoverageTest {
         renderBody(table, widthProvider = { width })
         val visibleBody = MARKDOWN_MAX_TABLE_CELLS - MARKDOWN_MAX_TABLE_COLUMNS
         assertVisibleCells(visibleBody)
-
         composeRule.runOnIdle { width = 180.dp }
         composeRule.waitForIdle()
-
         assertVisibleCells(visibleBody)
         val lastRow = visibleBody / MARKDOWN_MAX_TABLE_COLUMNS
         composeRule.onNodeWithText("cell-$lastRow-${visibleBody % MARKDOWN_MAX_TABLE_COLUMNS}").assertDoesNotExist()
@@ -161,33 +147,27 @@ class MarkdownTableColumnSizingCoverageTest {
     }
 
     /** Selection and speech consumers receive the reflowed layout and its new coordinates. */
-    @Test
-    fun selectionAndSpeechReceiveFreshGeometryAfterReflow() {
+    @Test fun selectionAndSpeechReceiveFreshGeometryAfterReflow() {
         var width by mutableStateOf(320.dp)
         val selection = mutableMapOf<String, Pair<TextLayoutResult, LayoutCoordinates>>()
         val speech = mutableMapOf<String, Pair<TextLayoutResult, LayoutCoordinates>>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MarkdownMessageBody(
-                    document = MarkdownDocumentFfi(idDescriptionDoc().blocks, false, byteArrayOf()),
-                    modifier = Modifier.width(width),
-                    onSelectableTextLayoutChanged = { _, layout, coordinates ->
-                        if (layout != null && coordinates != null) {
-                            selection[layout.layoutInput.text.text] = layout to coordinates
-                        }
-                    },
-                    ttsSentenceLayoutReporter = { _, text, layout, coordinates ->
-                        if (layout != null && coordinates != null) speech[text] = layout to coordinates
-                    },
-                )
-            }
+        composeRule.setUiOtherContent {
+            MarkdownMessageBody(
+                document = MarkdownDocumentFfi(idDescriptionDoc().blocks, false, byteArrayOf()),
+                modifier = Modifier.width(width),
+                onSelectableTextLayoutChanged = { _, layout, coordinates ->
+                    if (layout != null && coordinates != null) {
+                        selection[layout.layoutInput.text.text] = layout to coordinates
+                    }
+                },
+                ttsSentenceLayoutReporter = { _, text, layout, coordinates ->
+                    if (layout != null && coordinates != null) speech[text] = layout to coordinates
+                },
+            )
         }
         composeRule.waitForIdle()
         val wideLines = selection.getValue(DESCRIPTION_A).first.lineCount
-
         composeRule.runOnIdle { width = 200.dp }
-        composeRule.waitForIdle()
-
         composeRule.runOnIdle {
             listOf(selection, speech).forEach { reports ->
                 val (layout, coordinates) = reports.getValue(DESCRIPTION_A)
@@ -201,18 +181,15 @@ class MarkdownTableColumnSizingCoverageTest {
     }
 
     /** A quoted table's intrinsic height covers every wrapped row, so the following block starts below it. */
-    @Test
-    fun blockQuotedTablesReportTheirFullStackedHeight() {
+    @Test fun blockQuotedTablesReportTheirFullStackedHeight() {
         renderDocument(quotedTablesDoc(), Modifier.width(260.dp))
-
         assertBlockFollowsCells("After the wide quote", listOf("ID", "Q1", "Q2", DESCRIPTION_A, DESCRIPTION_B))
         assertBlockFollowsCells("After the short quote", listOf("K", "V", "k1", "v1"))
         assertTrue(textLayout(DESCRIPTION_A).lineCount > 1)
     }
 
     /** A width-hugging bubble column sizes to a short table's demand with every cell inside it. */
-    @Test
-    fun intrinsicWidthHostHugsAShortTable() {
+    @Test fun intrinsicWidthHostHugsAShortTable() {
         renderDocument(
             MarkdownDocumentFfi(listOf(shortTable()), false, byteArrayOf()),
             Modifier.widthIn(max = 260.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
@@ -227,8 +204,7 @@ class MarkdownTableColumnSizingCoverageTest {
     }
 
     /** A width-hugging bubble column clamps a wide table to the bubble and keeps wrapped cells inside it. */
-    @Test
-    fun intrinsicWidthHostClampsAWideTable() {
+    @Test fun intrinsicWidthHostClampsAWideTable() {
         renderDocument(idDescriptionDoc(), Modifier.widthIn(max = 260.dp).boundedIntrinsicWidth(IntrinsicSize.Max))
         val host = composeRule.onNodeWithTag(HOST_TAG).fetchSemanticsNode().boundsInRoot
         assertEquals(260f, host.width, EDGE_TOLERANCE)
@@ -236,13 +212,8 @@ class MarkdownTableColumnSizingCoverageTest {
         assertTrue(textLayout(DESCRIPTION_A).lineCount > 1)
     }
 
-    /**
-     * A reply-style bubble that hugs its content measures the table without a width bound. A cell whose
-     * natural one-line width exceeds what Compose can pack must still clamp to the bubble instead of
-     * throwing while the table packs fixed column widths.
-     */
-    @Test
-    fun intrinsicWidthHostSurvivesACellWiderThanComposeCanPack() {
+    /** A reply-style bubble that hugs its content measures the table without a width bound. */
+    @Test fun intrinsicWidthHostSurvivesACellWiderThanComposeCanPack() {
         val huge = "long ".repeat(LONG_CELL_WORDS).trim()
         val document =
             MarkdownDocumentFfi(
@@ -257,15 +228,13 @@ class MarkdownTableColumnSizingCoverageTest {
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                Column(
-                    Modifier
-                        .widthIn(max = 260.dp)
-                        .boundedIntrinsicWidth(IntrinsicSize.Max)
-                        .testTag(HOST_TAG),
-                ) { MarkdownMessageBody(document = document) }
-            }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            Column(
+                Modifier
+                    .widthIn(max = 260.dp)
+                    .boundedIntrinsicWidth(IntrinsicSize.Max)
+                    .testTag(HOST_TAG),
+            ) { MarkdownMessageBody(document = document) }
         }
         composeRule.waitForIdle()
         val host = composeRule.onNodeWithTag(HOST_TAG).fetchSemanticsNode().boundsInRoot
@@ -303,10 +272,8 @@ class MarkdownTableColumnSizingCoverageTest {
         document: MarkdownDocumentFfi,
         hostModifier: Modifier,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column(hostModifier.testTag(HOST_TAG)) { MarkdownMessageBody(document = document) }
-            }
+        composeRule.setUiOtherContent {
+            Column(hostModifier.testTag(HOST_TAG)) { MarkdownMessageBody(document = document) }
         }
         composeRule.waitForIdle()
     }

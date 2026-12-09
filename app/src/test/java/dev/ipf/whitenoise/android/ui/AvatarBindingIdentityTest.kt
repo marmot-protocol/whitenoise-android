@@ -23,18 +23,15 @@ class AvatarBindingIdentityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun groupMemberRowsKeepRememberedStateWithMemberIdentityAfterReorder() {
+    @Test fun groupMemberRowsKeepRememberedStateWithMemberIdentityAfterReorder() {
         val alice = member("alice")
         val bob = member("bob")
         val carol = member("carol")
         val members = mutableStateOf(listOf(alice, bob, carol))
-
         composeRule.setContent {
             Column {
                 GroupMemberIdentityRows(members.value) { _, member ->
                     val rememberedMemberId = remember { member.memberIdHex }
-
                     Text(
                         text = "${member.memberIdHex}:$rememberedMemberId",
                         modifier = Modifier.testTag(member.memberIdHex),
@@ -42,14 +39,10 @@ class AvatarBindingIdentityTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag("alice").assertTextEquals("alice:alice")
         composeRule.onNodeWithTag("bob").assertTextEquals("bob:bob")
         composeRule.onNodeWithTag("carol").assertTextEquals("carol:carol")
-
         members.value = listOf(carol, bob, alice)
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("carol").assertTextEquals("carol:carol")
         composeRule.onNodeWithTag("bob").assertTextEquals("bob:bob")
         composeRule.onNodeWithTag("alice").assertTextEquals("alice:alice")

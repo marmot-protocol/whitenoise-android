@@ -6,8 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TtsAutoReadPresentationTest {
-    @Test
-    fun settingLabelResReflectsOverrideAndInheritedGlobal() {
+    @Test fun settingLabelResReflectsOverrideAndInheritedGlobal() {
         assertEquals(
             R.string.tts_auto_read_use_default_off,
             ttsAutoReadSettingLabelRes(null, globalDefaultEnabled = false),

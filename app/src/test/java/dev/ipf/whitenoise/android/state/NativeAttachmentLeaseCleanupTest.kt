@@ -58,10 +58,7 @@ class NativeAttachmentLeaseCleanupTest {
                     NativeAttachmentLocalAccess(
                         cacheRoot = root,
                         queryAssets = {
-                            listOf(
-                                AttachmentLocalAssetFfi("first", 3u),
-                                AttachmentLocalAssetFfi("second", 3u),
-                            )
+                            listOf(AttachmentLocalAssetFfi("first", 3u), AttachmentLocalAssetFfi("second", 3u))
                         },
                         readAsset = { reference, _, _ ->
                             if (reference == "second") throw IOException("second asset unavailable")

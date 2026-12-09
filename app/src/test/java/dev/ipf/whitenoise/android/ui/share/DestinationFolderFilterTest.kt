@@ -19,7 +19,7 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -36,16 +36,13 @@ class DestinationFolderFilterTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Folder/search changes preserve a hidden forward recipient and review reveals it before confirmation. */
-    @Test
-    fun forwardFiltersPreserveAndRevealHiddenSelections() = verifyFilterSelection(share = false)
+    @Test fun forwardFiltersPreserveAndRevealHiddenSelections() = verifyFilterSelection(share = false)
 
     /** System sharing uses the same browsing semantics without staging when a filter is tapped. */
-    @Test
-    fun shareFiltersPreserveAndRevealHiddenSelections() = verifyFilterSelection(share = true)
+    @Test fun shareFiltersPreserveAndRevealHiddenSelections() = verifyFilterSelection(share = true)
 
     /** Selected review reveals recipients hidden by an active search without changing the selection. */
-    @Test
-    fun forwardSelectedReviewClearsAnUnrelatedSearch() {
+    @Test fun forwardSelectedReviewClearsAnUnrelatedSearch() {
         val state = state()
         folder(state, setOf(GROUP_B))
         var committed = emptyList<String>()
@@ -55,9 +52,7 @@ class DestinationFolderFilterTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("Bob")
         composeRule.onNodeWithText("Alice").assertDoesNotExist()
         composeRule.onNode(hasText("Bob") and !hasSetTextAction()).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag("destination.filters")
-            .performScrollToNode(hasTestTag("destination.filter.selected"))
+        composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag("destination.filter.selected"))
         composeRule.onNodeWithTag("destination.filter.selected").performClick()
         composeRule.onNodeWithText("Alice").assertIsSelected()
         composeRule.onNodeWithText("Bob").assertDoesNotExist()
@@ -67,16 +62,13 @@ class DestinationFolderFilterTest {
     }
 
     /** Forward folder membership, rename and deletion update in the mounted picker. */
-    @Test
-    fun forwardFolderUpdatesAndDeletionAreLive() = verifyFolderUpdates(share = false)
+    @Test fun forwardFolderUpdatesAndDeletionAreLive() = verifyFolderUpdates(share = false)
 
     /** System-share folder membership, rename and deletion update without reopening the picker. */
-    @Test
-    fun shareFolderUpdatesAndDeletionAreLive() = verifyFolderUpdates(share = true)
+    @Test fun shareFolderUpdatesAndDeletionAreLive() = verifyFolderUpdates(share = true)
 
     /** Accounts with no saved folders do not gain a redundant browsing row in either picker. */
-    @Test
-    fun noSavedFoldersLeaveShareDestinationsUsable() {
+    @Test fun noSavedFoldersLeaveShareDestinationsUsable() {
         val state = state()
         val store = state.chatFolderPreferences
         store.foldersFor(ACCOUNT_REF).forEach { store.deleteFolder(ACCOUNT_REF, it.id) }
@@ -106,9 +98,7 @@ class DestinationFolderFilterTest {
         composeRule.onNode(hasSetTextAction()).performTextClearance()
         composeRule.onNodeWithTag("destination.filter.${folder.id}").assertIsSelected()
         composeRule.onNodeWithText("Bob").assertIsDisplayed()
-        composeRule
-            .onNodeWithTag("destination.filters")
-            .performScrollToNode(hasTestTag("destination.filter.selected"))
+        composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag("destination.filter.selected"))
         composeRule.onNodeWithTag("destination.filter.selected").performClick()
         composeRule.onNodeWithText("Alice").assertIsSelected()
         composeRule.onNodeWithText("Bob").assertDoesNotExist()
@@ -151,14 +141,7 @@ class DestinationFolderFilterTest {
     private fun state(): WhiteNoiseAppState {
         val state = emptyAppState(profiles = mutableMapOf(PEER_A to profile("Alice"), PEER_B to profile("Bob")))
         val snapshot =
-            AccountSwitchLocalSnapshot(
-                ACCOUNT_REF,
-                ACCOUNT_HEX,
-                emptyList(),
-                emptyList(),
-                emptyList(),
-                emptyList(),
-            )
+            AccountSwitchLocalSnapshot(ACCOUNT_REF, ACCOUNT_HEX, emptyList(), emptyList(), emptyList(), emptyList())
         val controller =
             ChatsController(
                 appState = state,
@@ -189,32 +172,30 @@ class DestinationFolderFilterTest {
         share: Boolean,
         onCommit: (List<String>) -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (share) {
-                    ShareChatPickerFullScreenContent(
-                        appState = state,
-                        payload = SharePayload("Fixture", emptyList(), "text/plain"),
-                        onDismiss = {},
-                        onStage = { _, ids ->
-                            onCommit(ids)
-                            true
-                        },
-                    )
-                } else {
-                    ForwardMessagePickerContent(
-                        appState = state,
-                        messageCount = 1,
-                        attachmentCount = 0,
-                        originGroupIdHex = "ff".repeat(32),
-                        sourceAccountRef = ACCOUNT_REF,
-                        onDismiss = {},
-                        onForward = { _, ids ->
-                            onCommit(ids)
-                            true
-                        },
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (share) {
+                ShareChatPickerFullScreenContent(
+                    appState = state,
+                    payload = SharePayload("Fixture", emptyList(), "text/plain"),
+                    onDismiss = {},
+                    onStage = { _, ids ->
+                        onCommit(ids)
+                        true
+                    },
+                )
+            } else {
+                ForwardMessagePickerContent(
+                    appState = state,
+                    messageCount = 1,
+                    attachmentCount = 0,
+                    originGroupIdHex = "ff".repeat(32),
+                    sourceAccountRef = ACCOUNT_REF,
+                    onDismiss = {},
+                    onForward = { _, ids ->
+                        onCommit(ids)
+                        true
+                    },
+                )
             }
         }
     }

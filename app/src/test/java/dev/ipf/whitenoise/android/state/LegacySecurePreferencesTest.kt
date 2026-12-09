@@ -37,11 +37,7 @@ class LegacySecurePreferencesTest {
                 edit().putString(LAST_UNLOCKED_AT_KEY, "12345").commit()
             }
         }
-
-        assertEquals(
-            mapOf(LAST_UNLOCKED_AT_KEY to "12345"),
-            LegacySecurePreferences.read(context, FILE_NAME, opener),
-        )
+        assertEquals(mapOf(LAST_UNLOCKED_AT_KEY to "12345"), LegacySecurePreferences.read(context, FILE_NAME, opener))
     }
 
     @Test
@@ -52,19 +48,13 @@ class LegacySecurePreferencesTest {
                 edit().putLong(LAST_UNLOCKED_AT_KEY, 9_876L).commit()
             }
         }
-
-        assertEquals(
-            mapOf(LAST_UNLOCKED_AT_KEY to "9876"),
-            LegacySecurePreferences.read(context, FILE_NAME, opener),
-        )
+        assertEquals(mapOf(LAST_UNLOCKED_AT_KEY to "9876"), LegacySecurePreferences.read(context, FILE_NAME, opener))
     }
 
     @Test
     fun readDoesNotReturnEntriesWhenLegacyPayloadIsCorrupted() {
         legacyPrefsFile().writeText("corrupt legacy payload")
-
         val result = runCatching { LegacySecurePreferences.read(context, FILE_NAME) }
-
         assertTrue(result.isFailure || result.getOrNull() == null)
     }
 

@@ -11,7 +11,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -31,14 +30,14 @@ class ConversationDictationCallerAudioReplayTest {
         assertTrue(buffer.append(quietTail, quietTail.size, hasSpeech = true))
         val closed = CountDownLatch(1)
         capture.forceFinish(closed::countDown)
-        assertTrue(closed.await(2, TimeUnit.SECONDS))
+        closed.awaitSignal()
         try {
             repeat(4) { index ->
                 val stream = checkNotNull(capture.openProviderStream())
                 val fed = CountDownLatch(1)
                 stream.onFeedClosed(fed::countDown)
                 assertTrue(stream.start())
-                assertTrue(fed.await(2, TimeUnit.SECONDS))
+                fed.awaitSignal()
                 assertTrue(stream.fullyFed())
                 assertNotNull(stream.acknowledge("part ${index + 1}"))
                 stream.closeProviderEnd()
@@ -48,7 +47,7 @@ class ConversationDictationCallerAudioReplayTest {
             val firstFeed = CountDownLatch(1)
             isolated.onFeedClosed(firstFeed::countDown)
             assertTrue(isolated.start())
-            assertTrue(firstFeed.await(2, TimeUnit.SECONDS))
+            firstFeed.awaitSignal()
             assertArrayEquals(quietTail, writes.single())
             assertTrue(isolated.retryWithContext())
             isolated.closeProviderEnd()
@@ -58,7 +57,7 @@ class ConversationDictationCallerAudioReplayTest {
             val replayFed = CountDownLatch(1)
             replay.onFeedClosed(replayFed::countDown)
             assertTrue(replay.start())
-            assertTrue(replayFed.await(2, TimeUnit.SECONDS))
+            replayFed.awaitSignal()
             assertEquals(2, writes.size)
             assertArrayEquals(ByteArray(320_000) { 4 }, writes[0])
             assertArrayEquals(quietTail, writes[1])

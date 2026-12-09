@@ -7,14 +7,10 @@ import org.junit.Test
 import java.io.File
 
 class MessageBubbleReplyPreviewMentionResolverCoverageTest {
-    @Test
-    fun timelineReplyPreviewMentionResolverIsStableUntilProfilePresentationChanges() {
+    @Test fun timelineReplyPreviewMentionResolverIsStableUntilProfilePresentationChanges() {
         val body = messageBubbleSource().readText().functionBody("MessageBubble")
         val replyPreviewCall =
-            body
-                .substringAfter("val replyPreviewCard:")
-                .substringBefore("if (hasMedia)")
-
+            body.substringAfter("val replyPreviewCard:").substringBefore("if (hasMedia)")
         assertFalse(
             "timeline reply preview must not pass a fresh mentionDisplayName lambda every recomposition",
             Regex("""mentionDisplayName\s*=\s*\{\s*appState\.mentionDisplayName\(it\)\s*}""")

@@ -4,58 +4,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ProfileSheetContactEditorCoverageTest {
-    private val addLabel = "Add nickname & notes"
-    private val notesLabel = "Notes"
-
-    @Test
-    fun rowValueShowsNicknameWhenSet() {
-        assertEquals(
-            "Alice",
-            profileSheetContactPrivateDetailsRowValue(
-                contactNickname = "Alice",
-                contactNotes = null,
-                addNicknameAndNotesLabel = addLabel,
-                notesLabel = notesLabel,
-            ),
-        )
-    }
-
-    @Test
-    fun rowValueShowsNicknameWhenNotesAlsoSet() {
-        assertEquals(
-            "Alice",
-            profileSheetContactPrivateDetailsRowValue(
-                contactNickname = "Alice",
-                contactNotes = "private note",
-                addNicknameAndNotesLabel = addLabel,
-                notesLabel = notesLabel,
-            ),
-        )
-    }
-
-    @Test
-    fun rowValueShowsEmptyFallbackWhenNeitherNicknameNorNotesSet() {
-        assertEquals(
-            addLabel,
-            profileSheetContactPrivateDetailsRowValue(
-                contactNickname = null,
-                contactNotes = null,
-                addNicknameAndNotesLabel = addLabel,
-                notesLabel = notesLabel,
-            ),
-        )
-    }
-
-    @Test
-    fun rowValueShowsNotesLabelForNoteOnlyState() {
-        assertEquals(
-            notesLabel,
-            profileSheetContactPrivateDetailsRowValue(
-                contactNickname = null,
-                contactNotes = "remember to ask about vacation",
-                addNicknameAndNotesLabel = addLabel,
-                notesLabel = notesLabel,
-            ),
-        )
+    /** The contact row shows the nickname, else a notes label, else the add prompt. */
+    @Test fun rowValuePrefersNicknameThenNotesLabelThenTheAddPrompt() {
+        val addLabel = "Add nickname & notes"
+        val notesLabel = "Notes"
+        listOf(
+            Triple("nickname only", "Alice" to null, "Alice"),
+            Triple("nickname with notes", "Alice" to "private note", "Alice"),
+            Triple("neither", null to null, addLabel),
+            Triple("notes only", null to "remember to ask about vacation", notesLabel),
+        ).forEach { (case, details, expected) ->
+            assertEquals(
+                case,
+                expected,
+                profileSheetContactPrivateDetailsRowValue(
+                    contactNickname = details.first,
+                    contactNotes = details.second,
+                    addNicknameAndNotesLabel = addLabel,
+                    notesLabel = notesLabel,
+                ),
+            )
+        }
     }
 }

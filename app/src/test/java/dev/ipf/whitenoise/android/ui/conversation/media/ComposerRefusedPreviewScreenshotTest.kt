@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -22,22 +21,16 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.media.AnimationSourceFixtures.gif
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** The staged preview of a GIF that content admission refuses: a filename card with a working include checkbox. */
 @OptIn(ExperimentalFoundationApi::class)
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
-class ComposerRefusedPreviewScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
+class ComposerRefusedPreviewScreenshotTest : ShotsComposeV2Test() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Renders the preview pager for a GIF declaring an over-limit canvas, then captures it once the card shows. */
@@ -81,20 +74,16 @@ class ComposerRefusedPreviewScreenshotTest {
         composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Captures the card at 200% text in a right-to-left layout. */
     private fun captureLargeTextRtl(name: String) = capture(name, fontScale = 2f, direction = LayoutDirection.Rtl)
 
     /** Light theme: the refused source shows its filename card where a spinner used to stay forever. */
-    @Test
-    fun refusedGifPreviewLight() = capture("composer_refused_preview_light")
+    @Test fun refusedGifPreviewLight() = capture("composer_refused_preview_light")
 
     /** Dark theme keeps the card and the include checkbox legible. */
-    @Test
-    fun refusedGifPreviewDark() = capture("composer_refused_preview_dark", dark = true)
+    @Test fun refusedGifPreviewDark() = capture("composer_refused_preview_dark", dark = true)
 
     /** Large text in RTL keeps the card centered and the checkbox at the mirrored corner. */
-    @Test
-    fun refusedGifPreviewLargeTextRtl() = captureLargeTextRtl("composer_refused_preview_large_rtl")
+    @Test fun refusedGifPreviewLargeTextRtl() = captureLargeTextRtl("composer_refused_preview_large_rtl")
 
     private companion object {
         const val ROOT_TAG = "composer-refused-preview"

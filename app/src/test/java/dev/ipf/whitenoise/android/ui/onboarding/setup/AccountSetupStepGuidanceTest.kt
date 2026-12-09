@@ -94,10 +94,7 @@ class AccountSetupStepGuidanceTest {
             listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS to true, OnboardingActionFfi.EDIT_RELAYS to false),
             state.decisionButtons(),
         )
-        assertEquals(
-            AccountSetupStepGuidance(null, R.string.setup_next_review),
-            state.stepGuidance(),
-        )
+        assertEquals(AccountSetupStepGuidance(null, R.string.setup_next_review), state.stepGuidance())
     }
 
     /** Removing unusable relays is pinned when MDK offers it, without a second button opening the same preview. */

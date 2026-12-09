@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrigger
@@ -36,11 +35,9 @@ class RecoveryTraceRecordingTest {
         runBlocking {
             val sectionsDuringCatchUp = Collections.synchronizedList(mutableListOf<Set<String>>())
             val state = appState { sectionsDuringCatchUp += openRecoverySections() }
-
             completeWithMainLooper { state.catchUpAccounts() }
             completeWithMainLooper { state.launchCatchUpAccounts().await() }
             completeWithMainLooper { state.pushWakeRecovery.catchUpAfterNetworkReconnect() }
-
             assertEquals(
                 listOf(
                     setOf(RecoveryTraceSection.catchUp(PerformanceTrigger.EXPLICIT)),
@@ -76,10 +73,8 @@ class RecoveryTraceRecordingTest {
                             traceRecorder = { _, _, _, _, _, _, _ -> },
                         ),
                 )
-
             coordinator.noteNetworkRestored(1L)
             advanceUntilIdle()
-
             assertEquals(setOf(RecoveryTraceSection.NETWORK_RECOVERY_ATTEMPT), sectionsDuringCatchUp)
             assertTrue(openRecoverySections().isEmpty())
         }
@@ -123,17 +118,7 @@ class RecoveryTraceRecordingTest {
             draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
             accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ConversationTimelineTestIds.ACCOUNT_REF,
-                        accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ConversationTimelineTestIds.ACCOUNT_REF, ConversationTimelineTestIds.ACCOUNT_ID)),
             activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
             initialMarmotRuntime =
                 AppMarmotRuntime(

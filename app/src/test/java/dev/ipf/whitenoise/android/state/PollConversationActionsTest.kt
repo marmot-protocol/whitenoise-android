@@ -164,7 +164,6 @@ class PollConversationActionsTest {
                         )
                     },
                 )
-
             assertNull(controller(state).submitPollSelection(MESSAGE_ID, listOf("native-option")))
             assertEquals(1, attempts)
             val report = requireNotNull(state.toast?.diagnosticReport)
@@ -203,10 +202,7 @@ class PollConversationActionsTest {
     fun preservesPendingAndUnknownNativeOutcomes() =
         runTest {
             val dispositions =
-                listOf(
-                    SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                    SendAcceptDispositionFfi.COMPLETION_UNKNOWN,
-                )
+                listOf(SendAcceptDispositionFfi.ACCEPTED_PENDING, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
             for (disposition in dispositions) {
                 val controller = controller(appState(native { _, _ -> summary(disposition) }))
                 assertEquals(disposition, controller.submitPollSelection(MESSAGE_ID, listOf("native-option")))

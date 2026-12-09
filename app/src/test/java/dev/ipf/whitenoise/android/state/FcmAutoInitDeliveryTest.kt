@@ -32,13 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * Firebase auto-init is off in the manifest (#4081). A sync for accounts already on Push turns it on right
- * before it reads an FCM token. A new Push selection reads its token with auto-init still off and turns it on
- * only once its cutover commits. It goes off when every account leaves native push, a change fails or the
- * last account is removed. A device that only uses the persistent connection never turns it on and never
- * reads a token.
- */
+/** #4081: auto-init turns on only after a committed Push cutover and off when no account remains on native push. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class FcmAutoInitDeliveryTest {
@@ -61,10 +55,7 @@ class FcmAutoInitDeliveryTest {
         NotificationStreamForegroundService.stop(context)
     }
 
-    /**
-     * A first Push selection reads its token with auto-init still off and turns auto-init on only once every
-     * account's registration has committed, so a provisional selection never starts the SDK's background sync.
-     */
+    /** A first Push selection reads its token with auto-init off and enables it once every registration commits. */
     @Test
     fun fcmSelectionEnablesAutoInitOnlyAfterRegistration() =
         runBlocking {
@@ -73,29 +64,23 @@ class FcmAutoInitDeliveryTest {
             val writesAtTokenRead = CopyOnWriteArrayList<List<Boolean>>()
             val writesAtUpsert = CopyOnWriteArrayList<List<Boolean>>()
             val recordUpsert: (String) -> Unit = { writesAtUpsert += platform.autoInitWrites.toList() }
-            val fixture =
-                fixture(platform, nativeEnabled = false, onUpsert = recordUpsert) {
-                    writesAtTokenRead += platform.autoInitWrites.toList()
-                    TOKEN
-                }
-            try {
+            fixture(platform, nativeEnabled = false, onUpsert = recordUpsert) {
+                writesAtTokenRead += platform.autoInitWrites.toList()
+                TOKEN
+            }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertTrue(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 assertTrue("the selection must read a token", writesAtTokenRead.isNotEmpty())
                 writesAtTokenRead.forEach { writes -> assertFalse("on before the read: $writes", true in writes) }
                 assertTrue("the selection must register", writesAtUpsert.isNotEmpty())
                 writesAtUpsert.forEach { writes -> assertFalse("on before registration: $writes", true in writes) }
                 assertEquals(true, platform.autoInitWrites.last())
                 assertEquals(setOf(ACCOUNT_A, ACCOUNT_B), fixture.upsertedPushRegistrations.toSet())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -114,13 +99,11 @@ class FcmAutoInitDeliveryTest {
                 }
             try {
                 fixture.bootstrap()
-
                 assertTrue(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 assertEquals(setOf(ACCOUNT_A, ACCOUNT_B), fixture.upsertedPushRegistrations.toSet())
                 assertEquals(true, platform.autoInitWrites.last())
             } finally {
@@ -128,31 +111,23 @@ class FcmAutoInitDeliveryTest {
             }
         }
 
-    /**
-     * A Push selection whose token read fails, as it would offline, never turns auto-init on, so no SDK
-     * background sync is left to retry registration when the network returns.
-     */
+    /** A Push selection whose token read fails never turns auto-init on. */
     @Test
     fun failedTokenReadNeverEnablesAutoInit() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, true)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, nativeEnabled = false) { null }
-            try {
+            fixture(platform, nativeEnabled = false) { null }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertFalse(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 val writes = platform.autoInitWrites.toList()
                 assertFalse("a failed selection must never turn auto-init on: $writes", true in writes)
                 assertTrue(fixture.upsertedPushRegistrations.isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -162,24 +137,22 @@ class FcmAutoInitDeliveryTest {
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, true)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                fixture(platform, nativeEnabled = false, onUpsert = { error("registration failed") }) { TOKEN }
-            try {
+            fixture(
+                platform,
+                nativeEnabled = false,
+                onUpsert = { error("registration failed") },
+            ) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertFalse(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertFalse(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
                 val writes = platform.autoInitWrites.toList()
                 assertFalse("a failed registration must never turn auto-init on: $writes", true in writes)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -205,13 +178,11 @@ class FcmAutoInitDeliveryTest {
                 // A rotated token forces a fresh registration, which now fails.
                 token = "rotated-token"
                 failUpserts = true
-
                 assertFalse(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
                 assertFalse("existing Push accounts must keep auto-init", false in platform.autoInitWrites)
@@ -228,26 +199,20 @@ class FcmAutoInitDeliveryTest {
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, true)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                fixture(platform, nativeEnabled = false) {
-                    // Models a concurrent no-Push sync whose `false` lands while the selection reads its token.
-                    platform.setFcmAutoInitEnabled(false)
-                    TOKEN
-                }
-            try {
+            fixture(platform, nativeEnabled = false) {
+                // Models a concurrent no-Push sync whose `false` lands while the selection reads its token.
+                platform.setFcmAutoInitEnabled(false)
+                TOKEN
+            }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertTrue(
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                     },
                 )
-
                 assertEquals(listOf(false, true), platform.autoInitWrites.take(2))
                 assertEquals(true, platform.autoInitWrites.last())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -256,19 +221,14 @@ class FcmAutoInitDeliveryTest {
     fun lastAccountRemovalTurnsAutoInitOff() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, nativeEnabled = true) { TOKEN }
-            try {
+            fixture(platform, nativeEnabled = true) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 store.setToken(TOKEN)
                 platform.autoInitWrites.clear()
-
                 fixture.appState.notificationDelivery.forgetFcmTokenAfterLastAccount()
-
                 assertEquals(listOf(false), platform.autoInitWrites)
                 assertNull(store.lastToken())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -278,24 +238,18 @@ class FcmAutoInitDeliveryTest {
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
             val writesAtTokenRead = CopyOnWriteArrayList<List<Boolean>>()
-            val fixture =
-                fixture(platform, nativeEnabled = true) {
-                    writesAtTokenRead += platform.autoInitWrites.toList()
-                    TOKEN
-                }
-            try {
+            fixture(platform, nativeEnabled = true) {
+                writesAtTokenRead += platform.autoInitWrites.toList()
+                TOKEN
+            }.use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(ACCOUNT_B, nativeEnabled = true))
                 platform.autoInitWrites.clear()
                 writesAtTokenRead.clear()
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertEquals(listOf(listOf(true)), writesAtTokenRead)
                 assertEquals(listOf(true), platform.autoInitWrites)
                 assertTrue(fixture.upsertedPushRegistrations.containsAll(listOf(ACCOUNT_A, ACCOUNT_B)))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -305,12 +259,10 @@ class FcmAutoInitDeliveryTest {
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
             val tokenReads = CopyOnWriteArrayList<Unit>()
-            val fixture =
-                fixture(platform, nativeEnabled = true) {
-                    tokenReads += Unit
-                    TOKEN
-                }
-            try {
+            fixture(platform, nativeEnabled = true) {
+                tokenReads += Unit
+                TOKEN
+            }.use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(ACCOUNT_B, nativeEnabled = true))
                 platform.autoInitWrites.clear()
@@ -320,16 +272,12 @@ class FcmAutoInitDeliveryTest {
                 val acknowledgement =
                     fixture.beginNativePushFallbackRuntimeAcknowledgement(platform.starts.last())
                         ?: error("Local service acknowledgement was not accepted")
-
                 assertTrue(fixture.runWithMainLooperPumping { result.await().also { acknowledgement.join() } })
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertFalse(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
                 assertFalse("leaving native push must never enable auto-init", true in platform.autoInitWrites)
                 assertEquals(false, platform.autoInitWrites.lastOrNull())
                 assertTrue("leaving native push must not read a token", tokenReads.isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -340,23 +288,17 @@ class FcmAutoInitDeliveryTest {
             BackgroundConnectionPreferences.setEnabledDurably(context, true)
             val platform = RecordingNativePushFallbackPlatform(context)
             val tokenReads = CopyOnWriteArrayList<Unit>()
-            val fixture =
-                fixture(platform, nativeEnabled = false) {
-                    tokenReads += Unit
-                    TOKEN
-                }
-            try {
+            fixture(platform, nativeEnabled = false) {
+                tokenReads += Unit
+                TOKEN
+            }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 val writes = platform.autoInitWrites.distinct()
                 assertEquals("a sync with no Push account turns auto-init off", listOf(false), writes)
                 assertTrue("persistent delivery must not read a token", tokenReads.isEmpty())
                 assertTrue(fixture.upsertedPushRegistrations.isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -383,22 +325,16 @@ class FcmAutoInitDeliveryTest {
         val tokenReads = CopyOnWriteArrayList<Unit>()
         val unavailable = NativePushCapability.GooglePlayServicesUnavailable
         // The fallback service is never acknowledged here, so a Push account stays on native push.
-        val fixture =
-            fixture(platform, nativeEnabled = nativeEnabled, capability = unavailable) {
-                tokenReads += Unit
-                TOKEN
-            }
-        try {
+        fixture(platform, nativeEnabled = nativeEnabled, capability = unavailable) {
+            tokenReads += Unit
+            TOKEN
+        }.use { fixture ->
             fixture.bootstrap()
             platform.autoInitWrites.clear()
-
             fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
-
             assertEquals(nativeEnabled, fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
             assertWrites(platform.autoInitWrites.toList())
             assertTrue(tokenReads.isEmpty())
-        } finally {
-            fixture.close()
         }
     }
 
@@ -423,22 +359,16 @@ class FcmAutoInitDeliveryTest {
     ) = runBlocking {
         val platform = RecordingNativePushFallbackPlatform(context)
         val tokenReads = CopyOnWriteArrayList<Unit>()
-        val fixture =
-            fixture(platform, nativeEnabled = nativeEnabled) {
-                tokenReads += Unit
-                TOKEN
-            }
-        try {
+        fixture(platform, nativeEnabled = nativeEnabled) {
+            tokenReads += Unit
+            TOKEN
+        }.use { fixture ->
             fixture.bootstrap()
             platform.autoInitWrites.clear()
             shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-
             assertFalse(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
             assertWrites(platform.autoInitWrites.toList())
             assertTrue(tokenReads.isEmpty())
-        } finally {
-            fixture.close()
         }
     }
 
@@ -465,11 +395,9 @@ class FcmAutoInitDeliveryTest {
                 assertTrue(PushTokenStore.create(context).recordPendingDisable(ACCOUNT_B))
                 platform.autoInitWrites.clear()
                 cancelOnDisable.set(true)
-
                 val job = launch { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 syncJob.set(job)
                 fixture.runWithMainLooperPumping { job.join() }
-
                 assertTrue("the sync must have been cancelled", job.isCancelled)
                 assertFalse(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
                 assertEquals(listOf(false), platform.autoInitWrites.distinct())
@@ -499,9 +427,7 @@ class FcmAutoInitDeliveryTest {
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
                 failReads = true
-
                 assertFalse(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertTrue(platform.autoInitWrites.isEmpty())
                 assertTrue(tokenReads.isEmpty())
             } finally {

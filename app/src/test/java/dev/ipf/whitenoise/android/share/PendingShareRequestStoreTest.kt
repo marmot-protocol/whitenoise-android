@@ -34,11 +34,6 @@ import javax.crypto.spec.SecretKeySpec
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PendingShareRequestStoreTest {
-    @get:org.junit.Rule
-    val fileProviderStrategyCacheRule =
-        dev.ipf.whitenoise.android
-            .FileProviderStrategyCacheRule()
-
     private lateinit var dir: File
     private val keyProvider =
         DiskByteCacheKeyProvider {

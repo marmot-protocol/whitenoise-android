@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  * beside or above the shell. Each surface is shown first, so its absence under the lock is the lock's doing.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellAppLockPrivacyContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -32,7 +32,6 @@ class ShellAppLockPrivacyContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val app = MountedContractApp(composeRule)
 
     /** Releases the process-wide player so one test's session cannot reach the next. */
@@ -42,53 +41,44 @@ class ShellAppLockPrivacyContractTest {
     }
 
     /** The chat list and its rows are replaced by the lock screen, and return when it lifts. */
-    @Test
-    fun theChatListIsReplacedByTheLockScreen() {
+    @Test fun theChatListIsReplacedByTheLockScreen() {
         app.withMountedApp { fixture, _ ->
             val row = "chat.row.${fixture.target.groupIdHex}"
             assertTrue(app.shown(row))
             assertTrue(app.reads(fixture.target.title))
             assertFalse(app.shown(MountedContractApp.LOCK_SCREEN_TAG))
-
             app.lock(fixture.appState)
             assertTrue(app.shown(MountedContractApp.LOCK_SCREEN_TAG))
             assertFalse("no chat row may be composed under the lock", app.shown(row))
             assertFalse(app.reads(fixture.target.title))
-
             app.unlock(fixture.appState)
             assertTrue(app.shown(row))
         }
     }
 
     /** A finished wipe's report, which is drawn by the root above the shell, is not composed under the lock. */
-    @Test
-    fun theWipeReportIsNotComposedUnderTheLock() {
+    @Test fun theWipeReportIsNotComposedUnderTheLock() {
         app.withMountedApp { fixture, _ ->
             val failure = WipeFailureItem(subject = null, reason = WIPE_FAILURE)
             val stage = WipeStageReport(WipeStage.entries.first(), completedCount = null, failures = listOf(failure))
             composeRule.runOnIdle { fixture.appState.pendingWipeReport = WipeReport(listOf(stage)) }
             app.awaitCondition { app.reads(WIPE_FAILURE) }
-
             app.lock(fixture.appState)
             assertFalse("the wipe report may not be composed under the lock", app.reads(WIPE_FAILURE))
-
             app.unlock(fixture.appState)
             app.awaitCondition { app.reads(WIPE_FAILURE) }
         }
     }
 
     /** The player bar, which names the chat a voice message came from, is not composed under the lock. */
-    @Test
-    fun thePlayerBarIsNotComposedUnderTheLock() {
+    @Test fun thePlayerBarIsNotComposedUnderTheLock() {
         app.withMountedApp { fixture, _ ->
             composeRule.runOnIdle { startVoiceSession() }
             app.awaitCondition { app.shown(VOICE_BAR_TAG) }
             assertTrue(app.reads(VOICE_SOURCE_TITLE))
-
             app.lock(fixture.appState)
             assertFalse("the player bar may not be composed under the lock", app.shown(VOICE_BAR_TAG))
             assertFalse(app.reads(VOICE_SOURCE_TITLE))
-
             app.unlock(fixture.appState)
             assertTrue(app.shown(VOICE_BAR_TAG))
         }

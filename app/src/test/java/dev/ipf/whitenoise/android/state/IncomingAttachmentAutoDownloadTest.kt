@@ -10,7 +10,6 @@ import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
@@ -44,11 +43,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Receipt-side scheduling for every attachment type (#3308): an incoming message queues durable automatic
- * downloads for each slot its receiving account's policy allows on the live network, from the notification
- * pipeline and with the conversation never opened.
- */
+/** #3308: incoming messages queue durable automatic downloads per allowed slot, without opening the chat. */
 @RunWith(RobolectricTestRunner::class)
 // Keep native SQLite on the suite SDK when this fixture shares a JVM with screenshot tests.
 @Config(sdk = [36])
@@ -57,10 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class IncomingAttachmentAutoDownloadTest {
     private lateinit var context: Application
 
-    /**
-     * Each test observes real WorkManager enqueues through the test driver; constraints keep work queued. The
-     * narrowed-network registry is volatile here, since the test JVM has no Android Keystore.
-     */
+    /** Observes real WorkManager enqueues; the narrowed-network registry is volatile without a Keystore. */
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
@@ -77,17 +69,12 @@ class IncomingAttachmentAutoDownloadTest {
         AutomaticAttachmentNetworkWaits.installForTest(null)
     }
 
-    /**
-     * An image received on metered mobile under the default settings waits for an unmetered network. Turning on
-     * metered image downloads widens that same queued work to a network the new policy allows, with no new receipt
-     * and no Wi-Fi, and the worker's live admission then allows it on the metered network.
-     */
+    /** Enabling metered images widens the same queued work to the metered network without a new receipt. */
     @Test
     fun widerPolicyWidensWaitingWorkWithoutANewReceipt() =
         runBlocking {
             persistMatrix(ACCOUNT_A, MediaAutoDownloadMatrix.DEFAULT)
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 val metered = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
                 setNetwork(fixture.appState, metered)
@@ -98,7 +85,6 @@ class IncomingAttachmentAutoDownloadTest {
                 assertEquals(NetworkType.UNMETERED, queued.constraints.requiredNetworkType)
                 val policy = { fixture.appState.automaticAttachmentPolicy(ACCOUNT_A) }
                 assertEquals(AutomaticAttachmentHold.Network, policy().hold(MediaAutoDownloadType.Image))
-
                 fixture.runWithMainLooperPumping {
                     fixture.appState.setMediaAutoDownload(
                         MediaAutoDownloadType.Image,
@@ -116,8 +102,6 @@ class IncomingAttachmentAutoDownloadTest {
                 assertEquals("the same queued work widens", queued.id, widened.id)
                 assertEquals(WorkInfo.State.ENQUEUED, widened.state)
                 assertNull("admitted on the metered network", policy().hold(MediaAutoDownloadType.Image))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -126,19 +110,15 @@ class IncomingAttachmentAutoDownloadTest {
     fun everyEnabledTypeIsQueuedFromTheReceiptWithoutAWholeGroupScan() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(fixture.update) }
-
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue("queued=${expected.map(::queued)}", awaitQueued(expected))
                 assertEquals(0, queued(request(0, message = OTHER_MESSAGE)))
                 assertEquals("receipt scanned the whole group", 0, fixture.listMediaCalls.get())
                 assertTrue(fixture.attachmentHistoryPageCalls.get() <= RECEIPT_ATTACHMENT_PAGE_BUDGET)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -147,15 +127,11 @@ class IncomingAttachmentAutoDownloadTest {
     fun mutedConversationStillFollowsMediaPolicy() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = true)
-            try {
+            fixture(history = mixedHistory(), muted = true).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(fixture.update) }
-
                 assertTrue(awaitQueued(targetSlots().map { request(it.index) }))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -164,8 +140,7 @@ class IncomingAttachmentAutoDownloadTest {
     fun duplicateReceiptsJoinOneDurableIdentity() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 repeat(3) {
@@ -174,19 +149,13 @@ class IncomingAttachmentAutoDownloadTest {
                     }
                 }
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue(awaitQueued(expected))
                 expected.forEach { assertEquals(1, workInfos(it).size) }
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A receipt whose durable enqueue failed releases its claim, so the other source's duplicate receipt looks the
-     * message up again and queues its slots instead of finding it already handled.
-     */
+    /** A failed durable enqueue releases its claim so a duplicate receipt queues the slots again. */
     @Test
     fun aFailedEnqueueLetsADuplicateReceiptScheduleAgain() =
         runBlocking {
@@ -199,11 +168,9 @@ class IncomingAttachmentAutoDownloadTest {
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val expected = targetSlots().map { request(it.index) }
                 expected.forEach { assertEquals("nothing queued", 0, queued(it)) }
-
                 AttachmentDownloadWorker.uniqueWorkEnqueuer =
                     { manager, name, work -> manager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, work) }
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 assertTrue(awaitQueued(expected))
             } finally {
                 AttachmentDownloadWorker.uniqueWorkEnqueuer =
@@ -212,59 +179,42 @@ class IncomingAttachmentAutoDownloadTest {
             }
         }
 
-    /**
-     * A muted chat's media is scheduled although MDK sends no notification update for it: MarmotKit 0.13.0 drops
-     * ordinary traffic in a muted chat from the notification stream, so the receipt arrives only as the runtime's
-     * message event, which is all this test delivers.
-     */
+    /** A muted chat's media is scheduled from the runtime event, since MDK sends no notification update for it. */
     @Test
     fun mutedChatMediaIsScheduledFromTheRuntimeEventWithoutANotification() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = true)
-            try {
+            fixture(history = mixedHistory(), muted = true).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
-
                 fixture.emitRuntimeEvent(receivedChatMessage())
-
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue(
                     "queued=${expected.map(::queued)}",
                     fixture.runWithMainLooperPumping { awaitQueued(expected) },
                 )
                 assertEquals("no notification update was delivered", 0, fixture.consumedUpdateCount())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * With the account's local notifications off, MDK delivers no notification update for any message, so an
-     * unmuted chat's media is scheduled from the runtime event as a muted chat's is.
-     */
+    /** With notifications off, an unmuted chat's media is scheduled from the runtime event as well. */
     @Test
     fun notificationsOffMediaIsScheduledFromTheRuntimeEvent() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = false)
-            try {
+            fixture(history = mixedHistory(), muted = false).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
                 assertTrue("notifications turned off", fixture.appState.setLocalNotificationsEnabled(false))
-
                 fixture.emitRuntimeEvent(receivedChatMessage())
-
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue(
                     "queued=${expected.map(::queued)}",
                     fixture.runWithMainLooperPumping { awaitQueued(expected) },
                 )
                 assertEquals("no notification update was delivered", 0, fixture.consumedUpdateCount())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -273,41 +223,31 @@ class IncomingAttachmentAutoDownloadTest {
     fun aFailedEventStreamOpenIsRetried() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = true)
-            try {
+            fixture(history = mixedHistory(), muted = true).use { fixture ->
                 fixture.failEventSubscriptionNumber.set(2)
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
-
                 fixture.awaitRuntimeEventSubscription()
                 fixture.emitRuntimeEvent(receivedChatMessage())
-
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue(
                     "queued=${expected.map(::queued)}",
                     fixture.runWithMainLooperPumping { awaitQueued(expected) },
                 )
                 assertEquals("the failed receipt open was consumed", 0, fixture.failEventSubscriptionNumber.get())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * The receipt event subscription is opened before the runtime starts and is the one the receipt loop reads, so
-     * a muted message delivered between start and the listener's subscriptions still reaches a receipt scheduler.
-     */
+    /** The receipt subscription opens before the runtime starts, so early muted messages still reach scheduling. */
     @Test
     fun theReceiptSubscriptionOpensBeforeTheRuntimeStarts() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = true)
-            try {
+            fixture(history = mixedHistory(), muted = true).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
-
                 fixture.emitRuntimeEvent(receivedChatMessage())
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue(
@@ -316,35 +256,25 @@ class IncomingAttachmentAutoDownloadTest {
                 )
                 assertEquals("both subscriptions opened before start", 2, fixture.eventsSubscriptionsBeforeStart.get())
                 assertEquals("the receipt loop reused its startup subscription", 2, fixture.eventsSubscriptions.get())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A chat unmuted after MDK suppressed its message is still scheduled: the runtime event schedules every received
-     * chat message, rather than inferring the earlier notification outcome from the settings as they are now.
-     */
+    /** A chat unmuted after MDK suppressed its message is still scheduled from the runtime event. */
     @Test
     fun aMessageSuppressedBeforeAnUnmuteIsStillScheduled() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = false)
-            try {
+            fixture(history = mixedHistory(), muted = false).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
-
                 fixture.emitRuntimeEvent(receivedChatMessage())
-
                 val expected = targetSlots().map { request(it.index) }
                 assertTrue(
                     "queued=${expected.map(::queued)}",
                     fixture.runWithMainLooperPumping { awaitQueued(expected) },
                 )
                 assertEquals("no notification update was delivered", 0, fixture.consumedUpdateCount())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -353,17 +283,14 @@ class IncomingAttachmentAutoDownloadTest {
     fun bothReceiptSourcesLookUpAMessageOnce() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), muted = false)
-            try {
+            fixture(history = mixedHistory(), muted = false).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
-
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val pagesAfterNotification = fixture.attachmentHistoryPageCalls.get()
                 fixture.emitRuntimeEvent(receivedChatMessage(fixture.update.messageIdHex!!))
                 fixture.runWithMainLooperPumping { delay(300L) }
-
                 assertTrue("the notification looked the message up", pagesAfterNotification > 0)
                 assertEquals(
                     "the event did not look it up again",
@@ -371,15 +298,10 @@ class IncomingAttachmentAutoDownloadTest {
                     fixture.attachmentHistoryPageCalls.get(),
                 )
                 targetSlots().forEach { assertEquals(1, workInfos(request(it.index)).size) }
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A receipt that held a type does not stand as settled: once the policy allows that type, a later receipt for
-     * the same message looks it up again and queues the held slot, as the controlled fixture's replay does.
-     */
+    /** A held type is queued by a later receipt for the same message once the policy allows it. */
     @Test
     fun aHeldTypeIsQueuedByALaterReceiptOnceThePolicyAllowsIt() =
         runBlocking {
@@ -390,21 +312,15 @@ class IncomingAttachmentAutoDownloadTest {
                     on = true,
                 )
             persistMatrix(ACCOUNT_A, imagesOnly)
-            val fixture = fixture(history = mixedHistory(), muted = false)
-            try {
+            fixture(history = mixedHistory(), muted = false).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
-
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 assertEquals(1, queued(request(IMAGE_INDEX)))
                 assertEquals("video held by policy", 0, queued(request(VIDEO_INDEX)))
-
                 persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 assertEquals("the replayed receipt queues the held video", 1, queued(request(VIDEO_INDEX)))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -421,34 +337,26 @@ class IncomingAttachmentAutoDownloadTest {
                     on = true,
                 ),
             )
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 val received = fixture.update.forAccount(ACCOUNT_B)
                 fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(received) }
-
                 val document = request(FILE_INDEX, account = ACCOUNT_B)
                 assertTrue(awaitQueued(listOf(document)))
                 targetSlots()
                     .filter { it.index != FILE_INDEX }
                     .forEach { assertEquals(0, queued(request(it.index, account = ACCOUNT_B))) }
                 targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A type no network enables queues nothing, a type the live network refuses still queues and waits for a
-     * network it is allowed on, and a settings change applies to the next receipt.
-     */
+    /** Disabled types queue nothing, refused types wait for an allowed network, settings apply to the next receipt. */
     @Test
     fun disabledTypesAreNotQueuedAndRefusedOnesWaitForTheirNetwork() =
         runBlocking {
             persistMatrix(ACCOUNT_A, MediaAutoDownloadMatrix.DEFAULT)
-            val fixture = fixture(history = mixedHistory() + mixedHistory(message = SECOND_MESSAGE))
-            try {
+            fixture(history = mixedHistory() + mixedHistory(message = SECOND_MESSAGE)).use { fixture ->
                 fixture.bootstrap()
                 // The defaults allow nothing on metered mobile data, and enable documents on no network at all.
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
@@ -471,8 +379,6 @@ class IncomingAttachmentAutoDownloadTest {
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(next)
                 assertEquals(0, queued(request(IMAGE_INDEX, message = SECOND_MESSAGE)))
                 assertEquals(1, queued(request(AUDIO_INDEX, message = SECOND_MESSAGE)))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -491,12 +397,10 @@ class IncomingAttachmentAutoDownloadTest {
                     ) + MediaAutoDownloadNetwork.entries.map { MediaAutoDownloadType.Audio to it },
                 )
             persistMatrix(ACCOUNT_A, matrix)
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 val expected =
                     mapOf(
                         IMAGE_INDEX to NetworkType.NOT_ROAMING,
@@ -509,8 +413,6 @@ class IncomingAttachmentAutoDownloadTest {
                     assertEquals("slot $index", network, constraints.requiredNetworkType)
                     assertTrue("slot $index", constraints.requiresStorageNotLow())
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -520,15 +422,12 @@ class IncomingAttachmentAutoDownloadTest {
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
             persistMatrix(ACCOUNT_B, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory(), signedOutB = true)
-            try {
+            fixture(history = mixedHistory(), signedOutB = true).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update.forAccount(ACCOUNT_B))
-
                 fixture.appState.stopAutomaticAttachmentDownloads()
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 targetSlots().forEach {
                     assertEquals(0, queued(request(it.index)))
                     assertEquals(0, queued(request(it.index, account = ACCOUNT_B)))
@@ -539,8 +438,6 @@ class IncomingAttachmentAutoDownloadTest {
                     listOf("reason=signed_out", "reason=paused"),
                     skipped.map { it.substringAfter("attachment_receipt_skipped ") },
                 )
-            } finally {
-                fixture.close()
             }
         }
 
@@ -549,16 +446,12 @@ class IncomingAttachmentAutoDownloadTest {
     fun unvalidatedNetworkQueuesWorkThatWaits() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi), validated = false)
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 targetSlots().forEach { assertEquals(1, queued(request(it.index))) }
                 assertTrue(receiptLogs().any { "queued=4 waiting=4 held=0" in it })
-            } finally {
-                fixture.close()
             }
         }
 
@@ -566,19 +459,15 @@ class IncomingAttachmentAutoDownloadTest {
     @Test
     fun unknownReceivingAccountQueuesEverySlotForTheWorker() =
         runBlocking {
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update.forAccount(ACCOUNT_C))
-
                 targetSlots().forEach {
                     val request = request(it.index, account = ACCOUNT_C)
                     assertEquals(1, queued(request))
                     assertEquals(NetworkType.CONNECTED, constraints(request).requiredNetworkType)
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -587,17 +476,13 @@ class IncomingAttachmentAutoDownloadTest {
     fun cancelledAttachmentIsNotQueuedAgain() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 intents(fixture.appState).suppressAutomatic(request(IMAGE_INDEX))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 assertEquals(0, queued(request(IMAGE_INDEX)))
                 listOf(VIDEO_INDEX, AUDIO_INDEX, FILE_INDEX).forEach { assertEquals(1, queued(request(it))) }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -610,17 +495,13 @@ class IncomingAttachmentAutoDownloadTest {
                 (0 until RECEIPT_ATTACHMENT_PAGE_LIMIT.toInt() * 2).map { index ->
                     entry("%064x".format(index + 1_000), 0, AttachmentCategoryFfi.IMAGE)
                 }
-            val fixture = fixture(history = older)
-            try {
+            fixture(history = older).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 val text = fixture.update.copy(messageIdHex = TEXT_MESSAGE, timestampMs = DAY_LATER_MILLIS)
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(text)
-
                 assertEquals(1, fixture.attachmentHistoryPageCalls.get())
                 assertTrue("a text receipt logged scheduling", receiptLogs().isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -633,39 +514,28 @@ class IncomingAttachmentAutoDownloadTest {
                 (0 until RECEIPT_ATTACHMENT_PAGE_LIMIT.toInt()).map { index ->
                     entry("%064x".format(index + 1_000), 0, AttachmentCategoryFfi.IMAGE)
                 }
-            val fixture = fixture(history = newer + mixedHistory(), historyRestarts = 1)
-            try {
+            fixture(history = newer + mixedHistory(), historyRestarts = 1).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 targetSlots().forEach { assertEquals(1, queued(request(it.index))) }
                 assertEquals(4, fixture.attachmentHistoryPageCalls.get())
                 // The restarted read counts its own pages: the page read before the restart is not spent.
                 assertTrue(receiptLogs().any { "pages=2 end=passed" in it })
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * The restarted read gets the whole page budget again: a target on its last permitted page is queued, even
-     * though a page was already read before the restart.
-     */
+    /** The restarted read gets the full page budget again, so a target on its last permitted page is queued. */
     @Test
     fun theRestartedReadReachesItsLastPermittedPage() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = newerPages(2) + mixedHistory(), historyRestarts = 1)
-            try {
+            fixture(history = newerPages(2) + mixedHistory(), historyRestarts = 1).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 targetSlots().forEach { assertEquals(1, queued(request(it.index))) }
                 assertTrue(receiptLogs().any { "pages=3 end=passed" in it })
-            } finally {
-                fixture.close()
             }
         }
 
@@ -674,16 +544,12 @@ class IncomingAttachmentAutoDownloadTest {
     fun theRestartedReadStopsAtItsBudget() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = newerPages(3) + mixedHistory(), historyRestarts = 1)
-            try {
+            fixture(history = newerPages(3) + mixedHistory(), historyRestarts = 1).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
                 assertTrue(receiptLogs().any { "pages=3 end=exhausted" in it })
-            } finally {
-                fixture.close()
             }
         }
 
@@ -698,12 +564,10 @@ class IncomingAttachmentAutoDownloadTest {
     fun receiptLogsCarryNoAttachmentIdentity() =
         runBlocking {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
-            val fixture = fixture(history = mixedHistory())
-            try {
+            fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 val logs = receiptLogs()
                 assertTrue(logs.toString(), logs.any { "attachment_receipt_scheduled queued=4 waiting=0 held=0" in it })
                 logs.forEach { line ->
@@ -711,8 +575,6 @@ class IncomingAttachmentAutoDownloadTest {
                         assertFalse("log line leaked an identity: $line", identity in line)
                     }
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -725,17 +587,13 @@ class IncomingAttachmentAutoDownloadTest {
                 (0 until RECEIPT_ATTACHMENT_PAGE_LIMIT.toInt() * RECEIPT_ATTACHMENT_PAGE_BUDGET).map { index ->
                     entry("%064x".format(index + 1_000), 0, AttachmentCategoryFfi.IMAGE)
                 }
-            val fixture = fixture(history = newer + mixedHistory())
-            try {
+            fixture(history = newer + mixedHistory()).use { fixture ->
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
-
                 assertEquals(RECEIPT_ATTACHMENT_PAGE_BUDGET, fixture.attachmentHistoryPageCalls.get())
                 targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
                 assertEquals(0, fixture.listMediaCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -762,7 +620,6 @@ class IncomingAttachmentAutoDownloadTest {
                     entry(MESSAGE, 9, AttachmentCategoryFfi.IMAGE).copy(attachment = rejectedOutcome()),
                 )
         val planned = incomingAttachments(ACCOUNT_A, GROUP, MESSAGE.uppercase(), history)
-
         assertEquals(targetSlots().map { request(it.index) }, planned.map { it.request })
         assertEquals(targetSlots().map { it.type }, planned.map { it.type })
     }
@@ -773,7 +630,6 @@ class IncomingAttachmentAutoDownloadTest {
         val history = mixedHistory()
         val run = history.take(targetSlots().size)
         val older = history.drop(targetSlots().size)
-
         assertEquals(true to ReceiptLookupEnd.Passed, history.receiptPageEnd(MESSAGE, false, 0L))
         assertEquals(true to null, run.receiptPageEnd(MESSAGE, false, 0L))
         assertEquals(true to ReceiptLookupEnd.Passed, older.receiptPageEnd(MESSAGE, true, 0L))
@@ -782,10 +638,7 @@ class IncomingAttachmentAutoDownloadTest {
         assertEquals("a seen run is never stale", true to null, run.receiptPageEnd(MESSAGE, false, 2L))
     }
 
-    /**
-     * Builds the bootstrap fixture with two local accounts, either of which can be the receiver; [onMuteRead] runs
-     * on every chat mute read.
-     */
+    /** Builds the bootstrap fixture with two receiving accounts; [onMuteRead] runs on every chat mute read. */
     private fun fixture(
         history: List<AttachmentEntryFfi>,
         muted: Boolean = false,
@@ -928,7 +781,6 @@ class IncomingAttachmentAutoDownloadTest {
             ),
         )
 
-    /** Waits until [counter] reaches at least [atLeast]. */
     private suspend fun awaitCount(
         counter: AtomicInteger,
         atLeast: Int,
@@ -993,19 +845,10 @@ class IncomingAttachmentAutoDownloadTest {
             receiver = NotificationUserFfi(account, account, null),
         )
 
-    /** A local account summary that can receive notifications. */
     private fun account(
         label: String,
         signedOut: Boolean = false,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = label,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = signedOut,
-        running = !signedOut,
-        unlinked = false,
-    )
+    ) = stateBAccount(label, label).copy(signedOut = signedOut, running = !signedOut)
 
     /** One target slot with its MDK category and the policy row it should land in. */
     private data class Slot(

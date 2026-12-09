@@ -1,12 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,7 +27,6 @@ class BubbleMediaTest {
                     ),
                 pendingAttachments = emptyList(),
             )
-
         assertEquals(listOf(1, 4), media.images.map { it.index })
         assertEquals(listOf(2), media.audio.map { it.index })
         assertEquals(listOf(0), media.videos.map { it.index })
@@ -52,7 +50,6 @@ class BubbleMediaTest {
                     ),
                 pendingAttachments = emptyList(),
             )
-
         assertEquals(listOf(0), media.images.map { it.index })
         assertEquals(listOf(2), media.files.map { it.index })
         assertEquals(listOf(1), media.rejected.map { it.index })
@@ -65,10 +62,6 @@ class BubbleMediaTest {
         assertTrue(media.hasConfirmedMedia)
     }
 
-    /**
-     * A large audio file sent from its staged file has nothing to play until it is published, so it is left to the
-     * pending file card, while a small one held in memory stays pending audio.
-     */
     @Test
     fun stagedFileAudioIsLeftToThePendingFileCard() {
         val file = File.createTempFile("staged-audio", ".part")
@@ -76,21 +69,18 @@ class BubbleMediaTest {
             val staged =
                 PendingAttachment(ByteArray(0), "audio/mpeg", "song.mp3", sourceFile = StagedUploadSource(file, 8L))
             val media = bubbleMedia(emptyList(), listOf(staged, pending("voice.ogg", "audio/ogg")))
-
             assertEquals(listOf(1), media.pendingAudio.map { it.index })
         } finally {
             file.delete()
         }
     }
 
-    /** A document and a large audio file sent from its staged file are general file cards, other media are not. */
     @Test
     fun stagedFileAudioCountsAsAGeneralFileCard() {
         val file = File.createTempFile("staged-audio", ".part")
         try {
             val staged =
                 PendingAttachment(ByteArray(0), "audio/mpeg", "song.mp3", sourceFile = StagedUploadSource(file, 8L))
-
             assertTrue(isPendingGeneralFile(staged))
             assertTrue(isPendingGeneralFile(pending("notes.pdf", "application/pdf")))
             assertFalse(isPendingGeneralFile(pending("voice.ogg", "audio/ogg")))
@@ -114,7 +104,6 @@ class BubbleMediaTest {
                         pending("notes.pdf", "application/pdf"),
                     ),
             )
-
         assertEquals(listOf(0), media.pendingAudio.map { it.index })
         assertEquals(listOf(1, 2), media.pendingVisuals.map { it.index })
         assertEquals("clip.mp4", media.pendingVisuals[0].value.fileName)
@@ -125,45 +114,15 @@ class BubbleMediaTest {
 
     @Test
     fun fileCardOwnsFooterWhenNoVisualOverlayExists() {
-        assertTrue(
-            fileCardOwnsFooter(
-                deleted = false,
-                fileCount = 1,
-                visualOwnsFooter = false,
-            ),
-        )
-        assertTrue(
-            fileCardOwnsFooter(
-                deleted = false,
-                fileCount = 3,
-                visualOwnsFooter = false,
-            ),
-        )
+        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = false))
+        assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 3, visualOwnsFooter = false))
     }
 
     @Test
     fun fileCardDoesNotDuplicateAnotherFooterOwner() {
-        assertFalse(
-            fileCardOwnsFooter(
-                deleted = true,
-                fileCount = 1,
-                visualOwnsFooter = false,
-            ),
-        )
-        assertFalse(
-            fileCardOwnsFooter(
-                deleted = false,
-                fileCount = 0,
-                visualOwnsFooter = false,
-            ),
-        )
-        assertFalse(
-            fileCardOwnsFooter(
-                deleted = false,
-                fileCount = 1,
-                visualOwnsFooter = true,
-            ),
-        )
+        assertFalse(fileCardOwnsFooter(deleted = true, fileCount = 1, visualOwnsFooter = false))
+        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 0, visualOwnsFooter = false))
+        assertFalse(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = true))
     }
 
     @Test
@@ -210,7 +169,6 @@ class BubbleMediaTest {
         )
     }
 
-    /** Mixed visual/file messages must select the final file card as their sole footer owner. */
     @Test
     fun mixedVisualAndFileGroupDelegatesExactlyOneFooterToTheFileCard() {
         val visualOwnsFooter =
@@ -221,13 +179,7 @@ class BubbleMediaTest {
                 fileCount = 1,
                 hasCaption = false,
             )
-        val fileOwnsFooter =
-            fileCardOwnsFooter(
-                deleted = false,
-                fileCount = 1,
-                visualOwnsFooter = visualOwnsFooter,
-            )
-
+        val fileOwnsFooter = fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = visualOwnsFooter)
         assertFalse(visualOwnsFooter)
         assertTrue(fileOwnsFooter)
         assertEquals(1, listOf(visualOwnsFooter, fileOwnsFooter).count { it })
@@ -245,18 +197,11 @@ class BubbleMediaTest {
                 hasCaption = true,
             )
         val fileOwnsFooter =
-            fileCardOwnsFooter(
-                deleted = false,
-                fileCount = 2,
-                visualOwnsFooter = visualOwnsFooter,
-                hasCaption = true,
-            )
-
+            fileCardOwnsFooter(deleted = false, fileCount = 2, visualOwnsFooter = visualOwnsFooter, hasCaption = true)
         assertFalse(visualOwnsFooter)
         assertFalse(fileOwnsFooter)
     }
 
-    /** Without a caption the last file card keeps the footer; with one, the caption takes it. */
     @Test
     fun captionedFileHandsTheFooterToItsCaption() {
         assertTrue(fileCardOwnsFooter(deleted = false, fileCount = 1, visualOwnsFooter = false, hasCaption = false))
@@ -277,7 +222,6 @@ class BubbleMediaTest {
         )
     }
 
-    /** Confirmed, audio, and visual media each suppress the generic pending-file renderer. */
     @Test
     fun pendingFilePlaceholderNeverDuplicatesAnotherMediaRenderer() {
         assertFalse(
@@ -312,17 +256,13 @@ class BubbleMediaTest {
     private fun reference(
         fileName: String,
         mediaType: String,
-    ) = MediaAttachmentReferenceFfi(
-        locators = emptyList(),
+    ) = attachmentReference(
         ciphertextSha256 = "",
         plaintextSha256 = "",
         nonceHex = "",
         fileName = fileName,
         mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
         sourceEpoch = 7uL,
-        dim = null,
-        thumbhash = null,
     )
 
     private fun pending(
