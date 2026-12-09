@@ -89,7 +89,7 @@ class EntityPickerSheetTerminalTest {
         rule.runOnIdle { assertEquals("person", selection.value) }
     }
 
-    // Keep the complete retained-window sequence together.
+    /** Taps [action], then checks rows ignore input during the hide and the matching callback runs once. */
     @Suppress("LongMethod")
     private fun verifyTerminal(action: String) {
         val shown = mutableStateOf(true)

@@ -132,6 +132,7 @@ internal fun ChatFolderPickerSheet(
         WhiteNoiseSheetHeader(stringResource(R.string.chat_list_action_add_to_folder), onClose = close)
         Column(
             Modifier
+                .weight(1f, fill = false)
                 .heightIn(max = FolderPickerMaxHeight)
                 .fadingVerticalScroll(rememberScrollState()),
         ) {

@@ -261,6 +261,7 @@ class ProfileAddToGroupsFlowTest {
     @Test
     fun promotionFailureCanReopenCancelAndRetryFreshReview() = failedMutationCanReopenReview(promoting = true)
 
+    /** A failed add or promotion keeps the user in the flow and lets them reopen a fresh review. */
     private fun failedMutationCanReopenReview(promoting: Boolean) {
         val appState = testAppState()
         val busy = mutableStateOf(false)

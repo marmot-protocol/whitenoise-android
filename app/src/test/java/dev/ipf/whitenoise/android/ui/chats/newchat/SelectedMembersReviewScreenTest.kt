@@ -67,6 +67,7 @@ class SelectedMembersReviewScreenTest {
         composeRule.onNodeWithText("Camille Example").assertIsDisplayed()
     }
 
+    /** Review rows show each person's full identity and a large remove target. */
     @Test
     fun reviewShowsFullIdentityRowsAndLargeRemoveActions() {
         val removed = mutableListOf<RecipientSearch.Candidate>()
@@ -132,6 +133,7 @@ class SelectedMembersReviewScreenTest {
         assertEquals(false, removed)
     }
 
+    /** Invite roles start as Member and only the recipient the user picks changes role. */
     @Test
     fun inviteRolesDefaultToMemberAndChangeOnlyTheExplicitlyChosenRecipient() {
         val roles = mutableStateListOf<String>()

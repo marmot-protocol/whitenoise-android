@@ -115,21 +115,21 @@ internal fun ProfileAddToGroupsContent(
         remember(groups, groupTitleCopy) {
             groups.map { it to chatListItemDisplayTitle(it, appState, groupTitleCopy) }
         }
+    val selectedGroups = groups.filter { selected.contains(it.group.groupIdHex) }
     var showSelectedFilter by rememberSelectedFilterState(
         appState.activeAccountRef,
         appState.runtimeGeneration,
         target.accountIdHex,
-        selectedCount = selected.size,
+        selectedCount = selectedGroups.size,
     )
     // Selected (N) narrows the list to the picked groups; an emptied selection returns to the whole list.
-    val showingSelected = showSelectedFilter && selected.isNotEmpty()
+    val showingSelected = showSelectedFilter && selectedGroups.isNotEmpty()
     val onlyIds = selected.toSet().takeIf { showingSelected }
     val filteredGroups = remember(titledGroups, query, onlyIds) { profileGroupRows(titledGroups, query, onlyIds) }
     LaunchedEffect(groups) {
         val availableGroupIds = groups.mapTo(mutableSetOf()) { it.group.groupIdHex }
         selected.removeAll { it !in availableGroupIds }
     }
-    val selectedGroups = groups.filter { selected.contains(it.group.groupIdHex) }
     PreparedGroupAvatarContent(
         appState,
         filteredGroups.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.first.selectedAvatarAsset },
@@ -172,7 +172,7 @@ internal fun ProfileAddToGroupsContent(
                                 modifier = Modifier.padding(horizontal = Dimens.spaceLg),
                             )
                             WhiteNoiseSelectedFilter(
-                                selectedCount = selected.size,
+                                selectedCount = selectedGroups.size,
                                 showingSelected = showingSelected,
                                 onShowSelected = { showSelectedFilter = it },
                                 tagPrefix = "profile.add_groups.filter",
