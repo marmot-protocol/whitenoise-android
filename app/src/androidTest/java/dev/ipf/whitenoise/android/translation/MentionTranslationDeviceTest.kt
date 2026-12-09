@@ -35,10 +35,17 @@ class MentionTranslationDeviceTest {
         ): String = inner.translate(text, source, target).also { calls += text to it }
     }
 
+    private val spanPattern =
+        Regex(
+            "(?:@|nostr:)$npub|https://example\\.com/a\\?b=1|`git status`|:party_blob:",
+        )
+
     private fun report(
         key: String,
         value: String,
-    ) = InstrumentationRegistry.getInstrumentation().sendStatus(REPORT_STATUS, Bundle().apply { putString("mention.$key", value) })
+    ) = InstrumentationRegistry
+        .getInstrumentation()
+        .sendStatus(REPORT_STATUS, Bundle().apply { putString("mention.$key", value) })
 
     private fun run(
         text: String,
@@ -49,7 +56,9 @@ class MentionTranslationDeviceTest {
             runBlocking {
                 translateWithPrivacyGate(Recording(OfflineTranslatorClient(context), calls), text, "en", target)
             }
-        calls.forEachIndexed { i, (sent, got) -> report("$target.${text.hashCode()}.call$i", "sent=[$sent] got=[$got]") }
+        calls.forEachIndexed { i, (sent, got) ->
+            report("$target.${text.hashCode()}.call$i", "sent=[$sent] got=[$got]")
+        }
         report("$target.${text.hashCode()}.final", out)
         return out
     }
@@ -65,7 +74,7 @@ class MentionTranslationDeviceTest {
         for (target in listOf("es", "de")) {
             for (text in cases) {
                 val out = run(text, target)
-                val protectedSpans = Regex("(?:@|nostr:)$npub|https://example\\.com/a\\?b=1|`git status`|:party_blob:").findAll(text).map { it.value }.toList()
+                val protectedSpans = spanPattern.findAll(text).map { it.value }.toList()
                 var cursor = 0
                 for (span in protectedSpans) {
                     val at = out.indexOf(span, cursor)

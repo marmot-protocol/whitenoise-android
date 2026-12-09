@@ -14,7 +14,10 @@ class ProtectedTranslationSpansTest {
 
     @Test
     fun mentionSurvivesAnEngineThatReordersAroundIt() {
-        val out = run("Hello @$npub, how are you?") { "Bonjour ${it.substringAfter("Hello ").substringBefore(",")}, ça va ?" }
+        val out =
+            run("Hello @$npub, how are you?") {
+                "Bonjour ${it.substringAfter("Hello ").substringBefore(",")}, ça va ?"
+            }
         assertEquals("Bonjour @$npub, ça va ?", out)
     }
 

@@ -73,10 +73,18 @@ internal suspend fun translateKeepingProtectedSpans(
     translate: suspend (String) -> String,
 ): String {
     val protected = protectTranslationSpans(text)
-    if (protected.spans.isEmpty()) return translate(text)
-    if (protected.hasNoTranslatableText) return text
-    protected.restore(translate(protected.masked))?.let { return it }
-    return buildString {
+    return when {
+        protected.spans.isEmpty() -> translate(text)
+        protected.hasNoTranslatableText -> text
+        else -> protected.restore(translate(protected.masked)) ?: translateAroundSpans(text, translate)
+    }
+}
+
+private suspend fun translateAroundSpans(
+    text: String,
+    translate: suspend (String) -> String,
+): String =
+    buildString {
         var cursor = 0
         for (match in PROTECTED_SPAN.findAll(text)) {
             append(translatePiece(text.substring(cursor, match.range.first), translate))
@@ -85,7 +93,6 @@ internal suspend fun translateKeepingProtectedSpans(
         }
         append(translatePiece(text.substring(cursor), translate))
     }
-}
 
 /** Translates the words in one piece and keeps its surrounding whitespace, so spans stay where they were. */
 private suspend fun translatePiece(
