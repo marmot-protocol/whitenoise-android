@@ -36,7 +36,6 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.share.activeAccountInvite
@@ -388,14 +387,7 @@ internal fun ProfileSheet(
         }
     val groupTitleCopy = rememberGroupTitleCopy()
     val sharedRows =
-        remember(shared.groups, groupTitleCopy) {
-            shared.groups.map {
-                PersonSharedGroupRow(
-                    it.group.groupIdHex,
-                    chatListItemDisplayTitle(it, appState, groupTitleCopy),
-                )
-            }
-        }
+        remember(shared.groups, groupTitleCopy) { shared.groups.toSharedGroupRows(appState, groupTitleCopy) }
     val sharedItems = remember(shared.groups) { shared.groups.associateBy { it.group.groupIdHex } }
     LaunchedEffect(hex, shared.unresolvedGroupIds) {
         if (owner.canAct() && shared.unresolvedGroupIds.isNotEmpty()) {

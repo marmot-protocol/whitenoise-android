@@ -178,6 +178,7 @@ if [[ "$apk_count" != 1 ]]; then
   exit 1
 fi
 apk_source="$(find "$apk_source_dir" -maxdepth 1 -type f -name 'whitenoise-production-v8a-release-*.apk' -print)"
+python3 "$repo_dir/.github/scripts/check-apk-size-budget.py" "$apk_source" --flavor production
 if [[ ! -f "$aab_source" ]]; then
   echo "error: missing Play App Bundle: $aab_source" >&2
   exit 1

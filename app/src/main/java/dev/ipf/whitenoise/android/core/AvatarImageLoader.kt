@@ -306,7 +306,7 @@ object AvatarImageLoader {
                         // remains held until the socket returns.
                         val fetchResult =
                             runCatching {
-                                fetchGate.withPermit(fetchLane) {
+                                fetchGate.withPermit(fetchLane, request.domain) {
                                     if (skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)) {
                                         AvatarImageFetchResult.Unavailable
                                     } else {

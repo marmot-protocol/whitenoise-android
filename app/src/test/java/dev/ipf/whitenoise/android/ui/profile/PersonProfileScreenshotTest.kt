@@ -12,11 +12,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
+import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
@@ -153,7 +155,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
                 PersonGroupsInCommonContent(
-                    rows = listOf(PersonSharedGroupRow("friends", "Friends")),
+                    rows = listOf(sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight", true))),
                     unresolved = false,
                     onBack = {},
                     onOpen = {},
@@ -162,6 +164,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                     removeLabel = { "Remove River from ${it.title}" },
                     onRemove = {},
                     canRemove = { true },
+                    appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
                 )
             }
         }
@@ -271,7 +274,15 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
     ) {
         composeRule.setContent {
             WhiteNoiseTheme {
-                PersonGroupsInCommonContent(data, unresolved, {}, {}, {}, {})
+                PersonGroupsInCommonContent(
+                    data,
+                    unresolved,
+                    {},
+                    {},
+                    {},
+                    {},
+                    appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
+                )
             }
         }
         capture(name)
@@ -286,9 +297,9 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
 
     private val rows =
         listOf(
-            PersonSharedGroupRow("friends", "Friends"),
-            PersonSharedGroupRow("design", "Design"),
-            PersonSharedGroupRow("local", "Local community"),
+            sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight", unread = true)),
+            sharedGroupRow(sharedGroupChat("design", "Design", "New icons are in the shared folder")),
+            sharedGroupRow(sharedGroupChat("local", "Local community", "Market moves to Saturday this week")),
         )
 
     /** The followed-people list with the shown person on it when [followed], and empty otherwise. */

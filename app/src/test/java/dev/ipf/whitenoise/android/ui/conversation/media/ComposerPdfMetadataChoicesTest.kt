@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.net.Uri
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataField
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
@@ -120,6 +122,60 @@ class ComposerPdfMetadataChoicesTest {
         choices.confirm()
         assertEquals(1, cancelled)
         assertNull(choices.decision)
+    }
+
+    /** A dialog opened for picker bytes cannot authorize a native body that arrived at the same URI. */
+    @Test
+    fun chooserConsentDoesNotFollowTheUriToADifferentDraftBody() {
+        val attachment =
+            MessageDraftAttachmentFfi(
+                id = "new",
+                fileName = "signed.pdf",
+                mediaType = "application/pdf",
+                plaintext = ByteArray(0),
+                dim = null,
+                thumbhash = null,
+                durationSeconds = null,
+                waveformSamples = emptyList(),
+            )
+        val prepared = DraftPreparedPhoto(attachment, "new-digest", storedBytes = 4096L)
+        var consent = emptySet<Uri>()
+        choices.confirmThen(listOf(signed), { error("cancelled") }) { consent = it }
+        choices.confirm()
+
+        assertEquals(setOf(signed), consent)
+        assertTrue(choices.consentMatchesPreparedDocuments(consent, emptyMap()))
+        assertFalse(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to prepared)))
+
+        val inspected = checkNotNull(choices.state(signed))
+        choices.record(signed, inspected.copy(preparedDocument = prepared))
+        val restored = prepared.copy(restoredFromNative = true)
+        assertTrue(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to restored)))
+        val resized = restored.copy(storedBytes = 4097L)
+        assertFalse(choices.consentMatchesPreparedDocuments(consent, mapOf(signed to resized)))
+    }
+
+    /** An unreadable draft reports the blocked send and can be retried after inspection succeeds. */
+    @Test
+    fun aSendWithUnavailableInspectionReportsTheFailureAndRequestsAnotherRead() {
+        var unavailableNotices = 0
+        val pending = ComposerPdfMetadataChoices(onInspectionUnavailable = { unavailableNotices++ })
+        var cancelled = 0
+        var sent = 0
+
+        pending.reading(cleaned)
+        pending.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        pending.record(cleaned, ComposerPdfState("invoice.pdf", null))
+        assertEquals(1, cancelled)
+        assertEquals(0, sent)
+        assertEquals(1, unavailableNotices)
+        assertEquals(1, pending.inspectionRetry)
+
+        pending.record(cleaned, ComposerPdfState("invoice.pdf", PdfMetadataResult.Clean))
+        pending.confirmThen(listOf(cleaned), { cancelled++ }) { sent++ }
+        assertEquals(1, cancelled)
+        assertEquals(1, sent)
+        assertEquals(1, unavailableNotices)
     }
 
     @Test

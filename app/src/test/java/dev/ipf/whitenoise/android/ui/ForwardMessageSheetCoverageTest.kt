@@ -101,6 +101,22 @@ class ForwardMessageSheetCoverageTest {
         )
     }
 
+    /** Groups in common lists chats too, so its rows are the chat list's own row, fed the profile's chat items. */
+    @Test
+    fun groupsInCommonDrawsTheChatListRow() {
+        val content = sourceFile("ui/profile/PersonGroupsInCommonContent.kt").readText()
+        assertTrue("ChatRow(" in content.functionBody("SharedGroupChatRow"))
+        val mapped = "PersonSharedGroupRow(it.group.groupIdHex, chatListItemDisplayTitle(it, appState, copy), it)"
+        assertTrue(mapped in content)
+        assertTrue("toSharedGroupRows(appState" in sourceFile("ui/profile/ProfileSheet.kt").readText())
+        assertTrue(
+            "appState = appState" in
+                sourceFile("ui/profile/PersonGroupsMembershipContent.kt")
+                    .readText()
+                    .functionBody("PersonGroupsMembershipContent"),
+        )
+    }
+
     /** Account and chat identifiers must never enter the plain saved-state Bundle. */
     @Test fun forwardPickerStateStaysOutOfTheSavedStateBundle() {
         assertFalse("rememberSaveable" in forwardPickerSource().readText())

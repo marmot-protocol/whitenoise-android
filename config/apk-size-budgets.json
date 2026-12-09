@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "budgets": {
+    "staging": {
+      "max_apk_bytes": 71303168,
+      "growth_percent": 10,
+      "purpose": "Catch growth in the signed staging arm64 APK before artifact upload and internal distribution. This is not a measured Marmot transport limit.",
+      "baseline": {
+        "apk_bytes": 64365733,
+        "apk": "whitenoise-staging-v8a-release-2026-12-08-a8b9076.apk",
+        "source_sha": "a8b907620db15aa5cb151fea3ea4c572f67a7888",
+        "run_url": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/48078603001",
+        "run_attempt": 1,
+        "report_artifact_id": 16176871988,
+        "report_artifact": "apk-size-staging-2033-a8b907620db15aa5cb151fea3ea4c572f67a7888",
+        "marmotkit_tag": "marmotkit-v0.22.0-rc.1",
+        "marmotkit_archive_sha256": "2c5c7f44b37fc5f8d398bec6f7ca4074b5e73220e539f6d8d1170ae3a71a0e55"
+      }
+    },
+    "production": {
+      "max_apk_bytes": 121634816,
+      "growth_percent": 10,
+      "purpose": "Catch download-size growth in the signed production arm64 direct APK before release-bundle upload. Play AAB and installed size are outside this budget.",
+      "baseline": {
+        "apk_bytes": 109961996,
+        "apk": "whitenoise-android-2026.12.7-arm64-v8a.apk",
+        "apk_sha256": "e1123fa9a56af9e77c94d418c81aad079499120c6736f98e682e9bc8423bf10f",
+        "source_sha": "9540ef6c2db8d19c6fee1cded4c44b9bae7be830",
+        "run_url": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956",
+        "run_attempt": 1,
+        "report_artifact_id": 16058082409,
+        "report_artifact": "apk-size-production-9540ef6c2db8d19c6fee1cded4c44b9bae7be830-47810178956-1",
+        "bundle_url": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956/artifacts/16058630208",
+        "marmotkit_tag": "marmotkit-v0.22.0",
+        "marmotkit_archive_sha256": "bc28708518196ece4dbcde53f783e587dc82ee50efefeb4df3f1bbb42e584e6b"
+      }
+    }
+  }
+}
