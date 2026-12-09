@@ -19,7 +19,10 @@ internal data class NotificationPostDecision(
     val style: NotificationStyleChoice,
     val actions: List<NotificationActionKind>,
     val historyCap: Int,
-)
+) {
+    /** A channel that cannot make sound must not take the audible alert budget from a later message. */
+    val cannotAlert: Boolean get() = importance == ChannelImportance.LOW
+}
 
 internal sealed class NotificationStyleChoice {
     object Plain : NotificationStyleChoice()
