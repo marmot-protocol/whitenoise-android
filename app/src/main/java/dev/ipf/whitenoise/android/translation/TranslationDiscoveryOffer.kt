@@ -43,7 +43,9 @@ internal fun TranslationDiscoveryOffer(
         offer =
             routeActive &&
             preferences.discoveryOfferPending() &&
-            withContext(Dispatchers.IO) { runCatching { discoverOfflineTranslator(context.applicationContext) }.isSuccess }
+            withContext(Dispatchers.IO) {
+                runCatching { discoverOfflineTranslator(context.applicationContext) }.isSuccess
+            }
     }
     if (offer) {
         ConfirmDialog(

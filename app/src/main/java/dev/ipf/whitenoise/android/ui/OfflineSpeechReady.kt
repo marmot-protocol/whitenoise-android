@@ -23,5 +23,7 @@ internal fun rememberOfflineSpeechReady(): Boolean {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return remember(context, refresh) { runCatching { context.packageManager.offlineSpeechReadyForAttachments() }.getOrDefault(false) }
+    return remember(context, refresh) {
+        runCatching { context.packageManager.offlineSpeechReadyForAttachments() }.getOrDefault(false)
+    }
 }

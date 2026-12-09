@@ -419,10 +419,10 @@ class ConversationDictationPersistentControlTest {
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
-                context.getString(R.string.dictation_provider_unavailable),
+                context.getString(R.string.dictation_provider_missing),
             ),
         )
-        composeRule.onNodeWithText(context.getString(R.string.dictation_provider_unavailable)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.dictation_provider_missing)).assertIsDisplayed()
         composeRule.onAllNodesWithText(context.getString(R.string.dictation_network_error)).assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Open the speech service").assertIsDisplayed()
     }
@@ -436,7 +436,7 @@ class ConversationDictationPersistentControlTest {
         render(fixture, embedded = true)
 
         val status =
-            ApplicationProvider.getApplicationContext<Context>().getString(R.string.dictation_provider_unavailable)
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.dictation_provider_missing)
         composeRule.onAllNodesWithText(status, useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithTag("composer-dictation-shell-control").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),

@@ -37,9 +37,8 @@ internal class TranslationPreferences(
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             // The composer's outgoing language and the provider notice never change incoming translations, so
             // saving them must not clear the renditions already shown in the chat.
-            if (key != PROVIDER_NOTICE_VERSION && key != DISCOVERY_OFFER_ANSWERED && key?.endsWith(OUTGOING_SUFFIX) != true) {
-                revision.value += 1
-            }
+            val silent = key == PROVIDER_NOTICE_VERSION || key == DISCOVERY_OFFER_ANSWERED
+            if (!silent && key?.endsWith(OUTGOING_SUFFIX) != true) revision.value += 1
         }
 
     init {
@@ -185,9 +184,10 @@ internal class TranslationPreferences(
      * The offer never enables translation by itself.
      */
     fun discoveryOfferPending(): Boolean =
-        !preferences.contains("global") && !runCatching { preferences.getBoolean(DISCOVERY_OFFER_ANSWERED, false) }.getOrDefault(true)
+        !preferences.contains("global") &&
+            !runCatching { preferences.getBoolean(DISCOVERY_OFFER_ANSWERED, false) }.getOrDefault(true)
 
-    /** Records the answer so the offer never repeats; [enable] turns automatic translation on and accepts the provider notice. */
+    /** Records the answer so the offer never repeats; [enable] turns translation on and accepts the notice. */
     fun answerDiscoveryOffer(enable: Boolean) {
         val edit = preferences.edit().putBoolean(DISCOVERY_OFFER_ANSWERED, true)
         if (enable) edit.putBoolean("global", true).putInt(PROVIDER_NOTICE_VERSION, CURRENT_PRIVACY_NOTICE)

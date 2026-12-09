@@ -7646,6 +7646,12 @@
         }
       ],
       "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationDiscoveryOffer.kt",
+      "symbol": "TranslationDiscoveryOffer",
+      "bindings": [],
+      "remaining": "The one-time offer needs a fresh install with Offline Translator present; SET-033 covers it manually."
     }
   ]
 }

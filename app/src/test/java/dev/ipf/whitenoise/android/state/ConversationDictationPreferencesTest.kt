@@ -46,7 +46,7 @@ class ConversationDictationPreferencesTest {
         assertTrue(ConversationDictationPreferences(context, preferences()).current().pauseOtherAudio)
     }
 
-    /** Voice-message transcription starts unset so verified offline speech can supply the default, and a choice persists. */
+    /** Voice-message transcription starts unset so verified offline speech can supply the default. */
     @Test
     fun transcribeVoiceMessagesStartsUnsetAndAnExplicitChoicePersists() {
         val original = ConversationDictationPreferences(context, preferences())

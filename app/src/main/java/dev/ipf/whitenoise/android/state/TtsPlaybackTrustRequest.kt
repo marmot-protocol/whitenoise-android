@@ -58,7 +58,7 @@ internal class TtsPlaybackTrustConsent(
                 approvedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
         )
 
-    /** A connection attributed to a signer-verified on-device engine keeps text on the device, so it needs no consent. */
+    /** A connection to a signer-verified on-device engine keeps text on the device, so it needs no consent. */
     private fun TtsEngineHandle.isCurrentVerifiedLocal(): Boolean =
         trust == EngineTrust.Local && connectedPackageVerified && providerRouteIsCurrent()
 
