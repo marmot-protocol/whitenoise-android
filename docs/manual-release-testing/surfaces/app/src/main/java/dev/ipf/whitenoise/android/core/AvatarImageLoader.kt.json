@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-055"
         ]
+      },
+      {
+        "surface": "Stored avatars carry the worker domain into fetch admission",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/AvatarImageLoader.kt",
+        "anchor": "fetchGate.withPermit(fetchLane, request.domain)",
+        "test_ids": [
+          "CHL-048"
+        ]
       }
     ]
   },

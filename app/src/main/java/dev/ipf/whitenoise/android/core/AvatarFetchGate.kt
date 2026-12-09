@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import kotlinx.coroutines.sync.Semaphore
 import java.util.LinkedHashMap
 
@@ -39,16 +40,30 @@ internal class AvatarFetchGate(
 
     // Local decoding has its own bounded capacity; offline socket waits cannot starve it.
     private val stored = Semaphore(2)
+    private val singleUseStored = Semaphore(1)
 
+    /** Admits one request to its fetch lane without spending a stored permit waiting for a single-use slot. */
     suspend fun <T> withPermit(
         lane: AvatarFetchLane,
+        domain: MediaTrustDomain = MediaTrustDomain.Unique,
         block: suspend () -> T,
     ): T =
         when (lane) {
             AvatarFetchLane.REGULAR -> regular.withPermit(block)
             AvatarFetchLane.NOTIFICATION -> notification.withPermit(block)
-            AvatarFetchLane.STORED -> stored.withPermit(block)
+            AvatarFetchLane.STORED -> withStoredPermit(domain, block)
             AvatarFetchLane.PREWARM_ADMITTED -> block()
+        }
+
+    /** A second single-use decode waits outside the shared permits for the decoder's serialized worker lane. */
+    private suspend fun <T> withStoredPermit(
+        domain: MediaTrustDomain,
+        block: suspend () -> T,
+    ): T =
+        if (domain == MediaTrustDomain.Unique) {
+            singleUseStored.withPermit { stored.withPermit(block) }
+        } else {
+            stored.withPermit(block)
         }
 
     suspend fun <T> withPreWarmAdmission(block: suspend () -> T): T = regular.withPermit(block)
