@@ -149,8 +149,10 @@ internal fun ChatFolderPickerSheet(
                     count = folders.size,
                     tag = "chat.folderChoice.${folder.id}",
                     onToggle = {
-                        failed = false
-                        session.choose(folder.id, state != ToggleableState.On)
+                        if (live()) {
+                            failed = false
+                            session.choose(folder.id, state != ToggleableState.On)
+                        }
                     },
                 )
             }

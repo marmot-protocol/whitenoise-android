@@ -13,7 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
@@ -416,6 +419,38 @@ class ProfileAddToGroupsFlowTest {
         }
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("profile.add_groups.action").assertIsNotEnabled()
+    }
+
+    /** Searching from Selected returns to All so unpicked groups can be found; choosing Selected clears the search. */
+    @Test
+    fun searchLeavesSelectedAndSelectedClearsSearch() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ProfileAddToGroupsScreen(
+                    appState = testAppState(),
+                    target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                    state =
+                        ProfileGroupPickerState(
+                            listOf(groupItem("garden", "Garden club"), groupItem("book", "Book club")),
+                            emptySet(),
+                            ProfileGroupPickerLoadState.READY,
+                        ),
+                    busy = false,
+                    onClose = {},
+                    onRetry = {},
+                    onAdd = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Garden club").performClick()
+        composeRule.onNodeWithTag("profile.add_groups.filter.selected").performClick()
+        composeRule.onNodeWithText("Book club").assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Book")
+        composeRule.onNodeWithText("Book club").assertExists()
+        composeRule.onNodeWithTag("profile.add_groups.filter.all").assertIsSelected()
+        composeRule.onNodeWithTag("profile.add_groups.filter.selected").performClick()
+        composeRule.onNodeWithText("Garden club").assertExists()
+        composeRule.onNodeWithText("Book club").assertDoesNotExist()
     }
 
     /** Checks that the production screen keeps its list bounded and its action reachable. */

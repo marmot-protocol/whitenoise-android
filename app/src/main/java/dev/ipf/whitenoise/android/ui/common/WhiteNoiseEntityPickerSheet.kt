@@ -66,7 +66,7 @@ fun WhiteNoiseEntityPickerSheet(
 ) {
     var query by rememberSaveable(title) { mutableStateOf("") }
     val selectedCount = if (multiple && onSelect != null) items.count { it.id in selectedIds } else 0
-    var showingSelected by rememberSelectedFilterState(title, selectedCount = selectedCount)
+    var showingSelected by rememberSelectedFilterState(title, selectedCount = selectedCount, query = query)
     // An emptied selection falls back to the whole list.
     val narrowed = showingSelected && selectedCount > 0
     val visible = entityPickerRows(items, query, selectedIds.takeIf { narrowed })
@@ -117,7 +117,10 @@ fun WhiteNoiseEntityPickerSheet(
                             vertical = WhiteNoiseSpacing.Related,
                         ).testTag(searchTag),
             )
-            WhiteNoiseSelectedFilter(selectedCount, narrowed, { showingSelected = it })
+            WhiteNoiseSelectedFilter(selectedCount, narrowed, { show ->
+                if (show) query = ""
+                showingSelected = show
+            })
             WhiteNoiseEntityPickerList(visible, selectedIds, multiple, onSelect, terminal, rowTagPrefix, appState)
             if (onDone != null) {
                 WhiteNoiseButton(

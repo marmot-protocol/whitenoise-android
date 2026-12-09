@@ -121,6 +121,7 @@ internal fun ProfileAddToGroupsContent(
         appState.runtimeGeneration,
         target.accountIdHex,
         selectedCount = selectedGroups.size,
+        query = query,
     )
     // Selected (N) narrows the list to the picked groups; an emptied selection returns to the whole list.
     val showingSelected = showSelectedFilter && selectedGroups.isNotEmpty()
@@ -174,7 +175,10 @@ internal fun ProfileAddToGroupsContent(
                             WhiteNoiseSelectedFilter(
                                 selectedCount = selectedGroups.size,
                                 showingSelected = showingSelected,
-                                onShowSelected = { showSelectedFilter = it },
+                                onShowSelected = { show ->
+                                    if (show) query = ""
+                                    showSelectedFilter = show
+                                },
                                 tagPrefix = "profile.add_groups.filter",
                             )
                         }

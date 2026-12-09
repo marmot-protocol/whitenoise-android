@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -34,6 +35,35 @@ class EntityPickerSheetTerminalTest {
     @Test fun doneRejectsRetainedRowActionWhileTheSheetHides() = verifyTerminal("Done")
 
     @Test fun closeRejectsRetainedRowActionWhileTheSheetHides() = verifyTerminal("Close")
+
+    /** Searching from Selected returns to All so unpicked chats can be found; choosing Selected clears the search. */
+    @Test
+    fun searchLeavesSelectedAndSelectedClearsSearch() {
+        rule.setContent {
+            WhiteNoiseTheme {
+                WhiteNoiseEntityPickerSheet(
+                    title = "Included chats",
+                    items =
+                        listOf(
+                            WhiteNoisePickerItem("garden", "Garden planning"),
+                            WhiteNoisePickerItem("book", "Book club"),
+                        ),
+                    selectedIds = setOf("garden"),
+                    multiple = true,
+                    onSelect = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("selection.filter.selected").performClick()
+        rule.onNodeWithText("Book club").assertDoesNotExist()
+        rule.onNodeWithTag("entity.search").performClick().performTextInput("Book")
+        rule.onNodeWithText("Book club").assertExists()
+        rule.onNodeWithTag("selection.filter.all").assertIsSelected()
+        rule.onNodeWithTag("selection.filter.selected").performClick()
+        rule.onNodeWithText("Garden planning").assertExists()
+        rule.onNodeWithText("Book club").assertDoesNotExist()
+    }
 
     @Test
     fun filteredRowsKeepTheirSelectionAndDisabledState() {

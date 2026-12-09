@@ -111,8 +111,8 @@ internal fun WhiteNoiseSelectedFilter(
 
 /**
  * On/off state of [WhiteNoiseSelectedFilter], kept across recreation and reset by [keys]. It turns off when the
- * selection empties, so a later pick stays in All, and when [query] gains text, so typing shows search results. Leave
- * [query] null where the search already narrows within the Selected view.
+ * selection empties, so a later pick stays in All, and when [query] gains text, so typing shows search results. Callers
+ * clear their query when switching to Selected.
  */
 @Composable
 internal fun rememberSelectedFilterState(
