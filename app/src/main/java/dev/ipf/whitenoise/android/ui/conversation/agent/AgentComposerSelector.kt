@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
@@ -47,6 +47,8 @@ import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
+import dev.ipf.whitenoise.android.ui.settings.StillPulse
+import dev.ipf.whitenoise.android.ui.settings.rememberTilePulse
 import kotlin.math.roundToInt
 
 /**
@@ -234,17 +236,9 @@ internal fun AgentSelectorButton(
                     .background(if (expanded) openTint else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                if (entry.status == AgentStatus.Working) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(AgentRingSize),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        strokeWidth = 2.dp,
-                        trackColor = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    AgentLabAvatar(entry, AgentRingedAvatarSize)
-                } else {
-                    AgentLabAvatar(entry, AgentAvatarSize)
-                }
+                // A working agent breathes like a loading tile instead of spinning a ring; still with animations off.
+                val pulse = if (entry.status == AgentStatus.Working) rememberTilePulse() else StillPulse
+                AgentLabAvatar(entry, AgentAvatarSize, Modifier.graphicsLayer { alpha = pulse.value })
             }
             if (entry.status == AgentStatus.WaitingForYou) {
                 Badge(Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp))
@@ -278,8 +272,6 @@ private val AgentStatus?.selectorDescription: Int
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 private const val OPEN_STATE_ALPHA = 0.08f
 private val AgentButtonSize = 40.dp
-private val AgentRingSize = 34.dp
-private val AgentRingedAvatarSize = 26.dp
 private val AgentAvatarSize = 28.dp
 
 /** The small @ on the button's corner while the viewer's messages go to the shown agent. */
