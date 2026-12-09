@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelectio
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlotListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
+import dev.ipf.whitenoise.android.ui.conversation.media.consentMatchesPreparedDocuments
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import java.util.concurrent.atomic.AtomicReference

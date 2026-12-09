@@ -92,12 +92,6 @@ internal class ComposerPdfMetadataChoices(
 
     fun keepsOriginal(uri: Uri): Boolean = uri in keepMetadata
 
-    /** Rejects a Keep or Send as is decision if the shelf now holds a different prepared attachment at the URI. */
-    fun consentMatchesPreparedDocuments(
-        consent: Set<Uri>,
-        prepared: Map<Uri, DraftPreparedPhoto>,
-    ): Boolean = consent.all { uri -> states[uri]?.let { it.preparedDocument === prepared[uri] } == true }
-
     fun toggleKeepMetadata(uri: Uri) {
         if (states[uri]?.metadata !is PdfMetadataResult.Removable || uri in reading) return
         keepMetadata = if (uri in keepMetadata) keepMetadata - uri else keepMetadata + uri
@@ -156,6 +150,12 @@ internal class ComposerPdfMetadataChoices(
         queued?.onCancel?.invoke()
     }
 }
+
+/** Rejects a Keep or Send as is decision if the shelf now holds a different prepared attachment at the URI. */
+internal fun ComposerPdfMetadataChoices.consentMatchesPreparedDocuments(
+    consent: Set<Uri>,
+    prepared: Map<Uri, DraftPreparedPhoto>,
+): Boolean = consent.all { uri -> state(uri)?.let { it.preparedDocument === prepared[uri] } == true }
 
 /** The question for [undecided] PDFs, whose read states are [pending]. */
 private fun decisionFor(
