@@ -226,6 +226,30 @@ class SelectableMessageProjectionTest {
         }
     }
 
+    /**
+     * An edit changes a row's entry without a new row instance, so only a new projector, which the screen makes when
+     * `editsByTarget` changes (pinned by `FreshSweepCoverageTest`), re-projects it.
+     */
+    @Test
+    fun aSharedInputChangeNeedsANewProjector() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val timeline = controller.timeline
+            val projector = SelectableMessageProjector(eligibilityNowSeconds = 0uL)
+            projector.project(timeline, controller)
+            controller.editsByTarget = mapOf(VALID to EditState(latestText = EDITED, count = 1, versions = emptyList()))
+
+            val reused = projector.project(timeline, controller)
+            val renewed = SelectableMessageProjector(eligibilityNowSeconds = 0uL).project(timeline, controller)
+
+            assertEquals("the old projector reuses the row's entry", TEXT, reused.getValue(VALID).action.copyableText)
+            assertEquals(EDITED, renewed.getValue(VALID).action.copyableText)
+            assertEquals(projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL), renewed)
+        }
+    }
+
     /** The text forward payload a message in the fixture group carries. */
     private fun textPayload(
         messageId: String,

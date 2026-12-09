@@ -29,6 +29,7 @@ internal fun messageFooterLabelColor(
     throw NoSuchElementException("No gray reaches $MINIMUM_CONTRAST:1 against the footer background")
 }
 
+/** Whether [gray] reaches the minimum contrast ratio against a [background] of that relative luminance. */
 private fun readable(
     background: Float,
     gray: Int,
