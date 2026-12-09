@@ -22,7 +22,10 @@ internal enum class StoredPdfRead {
 /** Lends a private copy of a selected native PDF for one inspection or thumbnail operation. */
 internal fun interface StoredComposerPdf {
     /** Runs [use] only when the native draft can still provide [document]'s PDF bytes. */
-    suspend fun withFile(document: DraftPreparedPhoto, use: suspend (File) -> Unit): StoredPdfRead
+    suspend fun withFile(
+        document: DraftPreparedPhoto,
+        use: suspend (File) -> Unit,
+    ): StoredPdfRead
 }
 
 /** What the composer learned about one staged document, with null [metadata] on a failed native read. */
