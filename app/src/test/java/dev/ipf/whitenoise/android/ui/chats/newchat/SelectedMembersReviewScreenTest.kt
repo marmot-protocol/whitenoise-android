@@ -42,6 +42,7 @@ class SelectedMembersReviewScreenTest {
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    /** A member's name on the review screen replaces its placeholder once their profile resolves. */
     @Test
     fun reviewNameSwitchesOffTheFrozenPlaceholderWhenTheProfileResolves() {
         val state = appState()
@@ -120,6 +121,7 @@ class SelectedMembersReviewScreenTest {
         assertEquals(false, removed)
     }
 
+    /** Invite roles start as Member and only the recipient the user picks changes role. */
     @Test fun inviteRolesDefaultToMemberAndChangeOnlyTheExplicitlyChosenRecipient() {
         val roles = mutableStateListOf<String>()
         var submitted = emptySet<String>()

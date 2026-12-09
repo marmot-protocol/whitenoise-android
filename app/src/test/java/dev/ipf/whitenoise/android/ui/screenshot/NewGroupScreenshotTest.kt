@@ -32,7 +32,7 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun addressFailedLight() = picker("new_group_address_failed_light.png", addressFailed = true)
 
-    /** Large RTL chips and field retain scrolling and native directionality. */
+    /** Large RTL selected rows and field retain scrolling and native directionality. */
     @Test fun selectedLargeRtl() = picker("new_group_selected_large_rtl.png", selected = true, largeRtl = true)
 
     /** The group name and selected identities lead the default form. */

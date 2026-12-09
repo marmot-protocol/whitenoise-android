@@ -28,7 +28,7 @@ name: notification-profiles-emoji-people
     id: "notification-profile.peopleSearch"
 - assertVisible: "Allowed people"
 - tapOn: "Maestro Bob"
-- tapOn: "Done( \\(\\d+\\))?"
+- tapOn: "Done \\(1\\)"
 - assertNotVisible:
     id: "notification-profile.peopleSearch"
 - assertVisible: ".*1 person.*"
