@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -35,7 +36,35 @@ class EntityPickerSheetTerminalTest {
 
     @Test fun closeRejectsRetainedRowActionWhileTheSheetHides() = verifyTerminal("Close")
 
-    @Test fun filteredRowsKeepTheirSelectionAndDisabledState() {
+    /** Searching from Selected returns to All so unpicked chats can be found; choosing Selected clears the search. */
+    @Test
+    fun searchLeavesSelectedAndSelectedClearsSearch() {
+        rule.setUiOtherContent {
+            WhiteNoiseEntityPickerSheet(
+                title = "Included chats",
+                items =
+                    listOf(
+                        WhiteNoisePickerItem("garden", "Garden planning"),
+                        WhiteNoisePickerItem("book", "Book club"),
+                    ),
+                selectedIds = setOf("garden"),
+                multiple = true,
+                onSelect = {},
+                onDismiss = {},
+            )
+        }
+        rule.onNodeWithTag("selection.filter.selected").performClick()
+        rule.onNodeWithText("Book club").assertDoesNotExist()
+        rule.onNodeWithTag("entity.search").performClick().performTextInput("Book")
+        rule.onNodeWithText("Book club").assertExists()
+        rule.onNodeWithTag("selection.filter.all").assertIsSelected()
+        rule.onNodeWithTag("selection.filter.selected").performClick()
+        rule.onNodeWithText("Garden planning").assertExists()
+        rule.onNodeWithText("Book club").assertDoesNotExist()
+    }
+
+    @Test
+    fun filteredRowsKeepTheirSelectionAndDisabledState() {
         val selected = mutableStateOf(setOf("garden"))
         rule.setUiOtherContent(darkTheme = true, amoled = true) {
             WhiteNoiseEntityPickerSheet(
@@ -83,7 +112,7 @@ class EntityPickerSheetTerminalTest {
         rule.runOnIdle { assertEquals("person", selection.value) }
     }
 
-    // Keep the complete retained-window sequence together.
+    /** Taps [action], then checks rows ignore input during the hide and the matching callback runs once. */
     @Suppress("LongMethod")
     private fun verifyTerminal(action: String) {
         val shown = mutableStateOf(true)
@@ -118,7 +147,7 @@ class EntityPickerSheetTerminalTest {
                 .action!!
         rule.mainClock.autoAdvance = false
         if (action == "Done") {
-            rule.onNodeWithText("Done").performClick()
+            rule.onNodeWithText("Done", substring = true).performClick()
         } else {
             rule.onNodeWithTag("sheet.header").assertExists()
             rule

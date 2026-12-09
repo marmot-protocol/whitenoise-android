@@ -61,14 +61,6 @@
         ]
       },
       {
-        "surface": "SelectionIndicator",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ChatFlowComponents.kt",
-        "anchor": "fun SelectionIndicator(",
-        "test_ids": [
-          "NCH-001"
-        ]
-      },
-      {
         "surface": "SettingsActionRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ChatFlowComponents.kt",
         "anchor": "fun SettingsActionRow(",

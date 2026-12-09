@@ -3,11 +3,13 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -23,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -35,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
@@ -66,6 +70,9 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  * [nativeDestination] registers the card as an outlined destination of the settings card morph.
  * [role] overrides the clickable row's role, such as [Role.RadioButton] for a single choice; by default the row is a
  * button, or a checkbox when it has a [selectionState].
+ * [selectionIndicator] draws the shared selection checkbox at the row's start, before the avatar. It follows a
+ * multi-select [selectionState] by default; a single choice that overrides [role] shows none, and a row whose
+ * [modifier] already owns its toggle semantics passes the state here alone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,6 +105,7 @@ internal fun PersonRow(
     avatarDomain: MediaTrustDomain = MediaTrustDomain.Unique,
     nativeDestination: String? = null,
     role: Role? = null,
+    selectionIndicator: ToggleableState? = selectionState?.takeIf { role == null }?.let(::ToggleableState),
 ) {
     val followed = isFollowedPerson(isFollowed, followedAccount)
     val followedStateDescription = if (followed) stringResource(R.string.user_search_you_follow) else null
@@ -116,7 +124,7 @@ internal fun PersonRow(
             .let { if (segmented) it.amoledSurfaceBorder(shapes.shape) else it }
             .recipientRelationshipSemantics(followedStateDescription, selectionState)
     val leading: @Composable () -> Unit = {
-        Box(Modifier.size(WhiteNoiseSizes.AvatarPicker)) {
+        PersonRowLeading(selectionIndicator, enabled, followed) {
             Avatar(
                 title = title,
                 seed = avatarSeed,
@@ -127,7 +135,6 @@ internal fun PersonRow(
                 groupAnimation = groupAnimation,
                 pictureDomain = avatarDomain,
             )
-            if (followed) FollowedPersonBadge(Modifier.align(Alignment.BottomEnd))
         }
     }
     val headline: @Composable () -> Unit = {
@@ -193,8 +200,7 @@ internal fun PersonRow(
                 enabled = enabled,
                 shapes = shapes,
                 colors = colors,
-                modifier =
-                    rowModifier.semantics { this.role = clickRole },
+                modifier = rowModifier.semantics { this.role = clickRole },
                 leadingContent = leading,
                 supportingContent = supporting,
                 trailingContent = trailing,
@@ -203,6 +209,27 @@ internal fun PersonRow(
         }
         // Connected rows are separated by the list gap, not a drawn line.
         if (segmented && index < count - 1) Spacer(Modifier.height(WhiteNoiseListItemDefaults.segmentedGap))
+    }
+}
+
+/** The shared selection checkbox, when the row has one, then the [avatar] with its followed badge. */
+@Suppress("FunctionNaming")
+@Composable
+private fun PersonRowLeading(
+    selectionIndicator: ToggleableState?,
+    enabled: Boolean,
+    followed: Boolean,
+    avatar: @Composable () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (selectionIndicator != null) {
+            WhiteNoiseSelectionCheckbox(selectionIndicator, enabled = enabled)
+            Spacer(Modifier.width(Dimens.spaceSm))
+        }
+        Box(Modifier.size(WhiteNoiseSizes.AvatarPicker)) {
+            avatar()
+            if (followed) FollowedPersonBadge(Modifier.align(Alignment.BottomEnd))
+        }
     }
 }
 

@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.chats.newchat.CONTACT_PICKER_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
@@ -107,7 +109,9 @@ class GroupInviteRetrySelectionTest {
             composeRule.runOnIdle { reply.complete(Unit) }
             awaitController { !controller.mutationInFlight }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
-            composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
+            composeRule
+                .onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG)
+                .performClick()
             composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
             awaitController { calls.size == 2 && !controller.mutationInFlight }
@@ -159,7 +163,9 @@ class GroupInviteRetrySelectionTest {
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
             awaitController { !fixture.controller.mutationInFlight }
             composeRule.runOnIdle { detailsOpen.value = true }
-            composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
+            composeRule
+                .onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG)
+                .performClick()
             val adminLabel = context.getString(R.string.admin)
             composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
@@ -257,9 +263,9 @@ class GroupInviteRetrySelectionTest {
                 assertEquals(2, fixture.controller.members.size)
             }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-                .assertDoesNotExist()
+            // A cleared selection shows no Selected filter and leaves Confirm unavailable.
+            composeRule.onNodeWithTag("contact_picker.filter.selected").assertDoesNotExist()
+            composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).assertIsNotEnabled()
             assertEquals(listOf(listOf(PEER) to listOf(PEER)), fixture.calls)
         } finally {
             fixture.reply.complete(Unit)
@@ -347,7 +353,7 @@ class GroupInviteRetrySelectionTest {
         peerName: String,
     ) {
         composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         val adminLabel = context.getString(R.string.admin)
         composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
         composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
@@ -368,7 +374,7 @@ class GroupInviteRetrySelectionTest {
     /** Selects the named candidate and marks the retained invitation role as admin. */
     private fun selectAdmin(publicPeerName: String) {
         composeRule.onNode(hasSetTextAction()).performTextInput(PEER)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithTag("group.members.review.dialog").assertExists()
         composeRule
             .onAllNodes(hasText("Retry peer") and hasAnyAncestor(hasTestTag("group.members.review.dialog")))

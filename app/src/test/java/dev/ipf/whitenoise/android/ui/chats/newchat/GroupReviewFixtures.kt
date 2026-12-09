@@ -91,7 +91,7 @@ internal fun ComposeContentTestRule.showGroupMembersReview(
             }
         }
     }
-    onNodeWithContentDescription("Review selected members").performClick()
+    onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
 }
 
 private fun groupReviewMember(rtl: Boolean): RecipientSearch.Candidate {

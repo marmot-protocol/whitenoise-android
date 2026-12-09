@@ -124,7 +124,7 @@ class GlobalSearchFilterInteractionTest {
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTER_DIALOG_TAG).assertExists()
         composeRule.onNodeWithTag(globalSearchFilterOptionTag("f1")).performClick()
         composeRule.runOnIdle { assertEquals(setOf("f1"), stateHolder.value.folderFilters) }
-        composeRule.onNodeWithText(context.getString(R.string.done)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.done), substring = true).performClick()
         composeRule.runOnIdle { assertFalse(stateHolder.value.filterSheetOpen) }
     }
 

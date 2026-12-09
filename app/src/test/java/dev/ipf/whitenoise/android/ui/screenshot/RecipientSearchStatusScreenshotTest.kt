@@ -27,7 +27,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientUserSearchState
-import dev.ipf.whitenoise.android.ui.chats.newchat.SelectionIndicator
 import dev.ipf.whitenoise.android.ui.chats.newchat.aggregateRecipientSearchUpdates
 import dev.ipf.whitenoise.android.ui.common.FOLLOWED_PERSON_BADGE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -151,7 +150,6 @@ class RecipientSearchStatusScreenshotTest : ShotsComposeV2Test() {
                                 avatarUrl = null,
                                 isFollowed = true,
                                 selectionState = true,
-                                trailing = { SelectionIndicator(selected = true) },
                             )
                             PersonRow(
                                 title = "Katherine Johnson",
@@ -159,7 +157,6 @@ class RecipientSearchStatusScreenshotTest : ShotsComposeV2Test() {
                                 avatarSeed = "katherine",
                                 avatarUrl = null,
                                 selectionState = false,
-                                trailing = { SelectionIndicator(selected = false) },
                             )
                         }
                     }

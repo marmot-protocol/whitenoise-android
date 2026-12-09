@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.ui.chats.newchat.CONTACT_PICKER_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
@@ -145,7 +146,8 @@ class LargeGroupInviteWarningUiTest {
                 reviewDescription = LARGE_GROUP_WARNING,
             )
         }
-        composeRule.onNodeWithContentDescription("Review selected members").performClick()
+
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithText(LARGE_GROUP_WARNING).assertIsDisplayed()
         composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
         composeRule.onNodeWithTag(SECOND_DIALOG_TAG).assertDoesNotExist()
@@ -169,7 +171,8 @@ class LargeGroupInviteWarningUiTest {
                 reviewDescription = LARGE_GROUP_WARNING,
             )
         }
-        composeRule.onNodeWithContentDescription("Review selected members").performClick()
+
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithTag("group.members.review.dialog").assertIsDisplayed()
         composeRule.runOnIdle { selected += bob }
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
@@ -197,7 +200,8 @@ class LargeGroupInviteWarningUiTest {
                 },
             )
         }
-        composeRule.onNodeWithContentDescription("Review selected members").performClick()
+
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithContentDescription("Admin, Alice").performClick()
         composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
         composeRule.runOnIdle { assertEquals(setOf(alice.accountIdHex), submitted) }
@@ -220,7 +224,8 @@ class LargeGroupInviteWarningUiTest {
                 reviewDescription = description,
             )
         }
-        composeRule.onNodeWithContentDescription("Review selected members").performClick()
+
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithText(LARGE_GROUP_WARNING).assertIsDisplayed()
         composeRule.runOnIdle { description = null }
         composeRule.onNodeWithText(LARGE_GROUP_WARNING).assertDoesNotExist()
@@ -265,7 +270,7 @@ class LargeGroupInviteWarningUiTest {
         }
         composeRule.runOnIdle { surfaceState.showDetails.value = true }
         composeRule.runOnIdle { selection += RecipientSearch.Candidate("new-a", "Alice", "npub1alice") }
-        composeRule.onNodeWithContentDescription("Review selected members").performClick()
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.runOnIdle { assertTrue(reviewOpen.value) }
         assertWarningAndReviewDisplayed()
         restoration.emulateSavedInstanceStateRestore()

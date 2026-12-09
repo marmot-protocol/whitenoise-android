@@ -1064,7 +1064,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Seçili</string>
     <string name="review_selection">Seçimi gözden geçir</string>
-    <string name="review_selected_members">Seçilen üyeleri gözden geçir</string>
     <string name="remove_member_named">%1$s adlı üyeyi kaldır</string>
     <string name="select">Seç</string>
     <plurals name="batch_delete_title">
@@ -2383,10 +2382,8 @@
     <string name="group_photo_emoji">Emojiden oluştur</string>
     <string name="group_create_solo">Diğer üyeler olmadan oluşturun</string>
     <string name="group_continue">Devam</string>
-    <string name="group_selected_people">Seçilen kişiler</string>
     <string name="group_photo_label">Grup fotoğrafı</string>
     <string name="group_photo_reselect">Bu taslak geri yüklendi. Devam etmek için fotoğrafı yeniden seçin veya kaldırın.</string>
-    <string name="group_review_people">Seçili kişileri incele</string>
 
     <string name="person_profile_title">Kullanıcı profili</string>
     <string name="person_groups_in_common">Ortak gruplar</string>
@@ -2571,7 +2568,8 @@
     <string name="profile_notification_precedence">Önce sohbeti sessize alma ve yalnızca bahsetmeler kuralları uygulanır. Ardından bu kişinin sessize alma veya özel Android ayarları gelir. Varsayılanları kullanmak sohbet ve genel ayarları geri getirir. Mevcut bildirimler özgün kanallarını korur.</string>
     <string name="profile_notification_channel_name">%1$s · Sohbetler genelinde bildirimler</string>
     <string name="destination_filter_all">Tüm sohbetler</string>
-    <string name="destination_filter_selected">Seçilenleri incele (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Seçilenler (%1$d)</string>
     <string name="destination_filter_label">Sohbetleri filtrele</string>
     <string name="forward_select_by_folder">Klasöre göre seç</string>
     <string name="destination_filter_incomplete">Bazı sohbetler eksik olabilir. Tekrar deneyin veya Tüm sohbetler seçeneğini seçin.</string>

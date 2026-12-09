@@ -1045,7 +1045,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">已選取</string>
     <string name="review_selection">檢查所選成員</string>
-    <string name="review_selected_members">查看已選成員</string>
     <string name="remove_member_named">移除 %1$s</string>
     <string name="select">選取</string>
     <plurals name="batch_delete_title">
@@ -2336,10 +2335,8 @@
     <string name="group_photo_emoji">用表情建立</string>
     <string name="group_create_solo">建立無其它成員</string>
     <string name="group_continue">繼續</string>
-    <string name="group_selected_people">選定人員</string>
     <string name="group_photo_label">組合照片</string>
     <string name="group_photo_reselect">還原草稿後，請重新選擇照片，或移除照片以繼續。</string>
-    <string name="group_review_people">檢視已選人員</string>
 
     <string name="person_profile_title">使用者配置</string>
     <string name="person_groups_in_common">共同群體</string>
@@ -2521,7 +2518,8 @@
     <string name="profile_notification_precedence">先套用聊天靜音和僅提及規則，再套用此人的靜音或自訂 Android 設定。使用預設設定會恢復聊天和全域設定。現有通知保留原來的管道。</string>
     <string name="profile_notification_channel_name">%1$s · 跨聊天通知</string>
     <string name="destination_filter_all">所有聊天</string>
-    <string name="destination_filter_selected">查看已選（%1$d）</string>
+    <string name="selection_confirm_with_count">%1$s（%2$d）</string>
+    <string name="destination_filter_selected">已選（%1$d）</string>
     <string name="destination_filter_label">篩選聊天</string>
     <string name="forward_select_by_folder">按資料夾選取</string>
     <string name="destination_filter_incomplete">部分聊天可能缺漏。請重試或選擇所有聊天。</string>

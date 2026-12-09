@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import android.content.Context
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
@@ -78,16 +79,57 @@ class NewGroupPresentationTest {
         assertEquals(1, selections)
     }
 
-    /** The selected chip removes the referenced person, preserving the separate full review capability. */
-    @Test fun selectedChipAndReviewDispatchCorrectCallbacks() {
-        var removed: RecipientSearch.Candidate? = null
-        var reviews = 0
-        picker(listOf(person), listOf(person), toggle = { removed = it }, review = { reviews++ })
-        composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").assertIsSelected()
-        composeRule.onNodeWithTag("new_group.selected.${person.candidate.accountIdHex}").performClick()
-        assertEquals(person.candidate, removed)
-        composeRule.onNodeWithTag("new_group.review").performClick()
-        assertEquals(1, reviews)
+    /** Selected (N) lists only the picked people, and unchecking one there dispatches the same toggle. */
+    @Test fun selectedFilterListsOnlyPickedPeople() {
+        val other = GroupCreationPerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
+        var toggled: RecipientSearch.Candidate? = null
+        picker(listOf(person, other), listOf(person), toggle = { toggled = it })
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertIsDisplayed()
+        composeRule.onNodeWithTag("new_group.continue").assertTextContains("(1)", substring = true)
+        composeRule.onNodeWithTag("new_group.filter.selected").performClick()
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("new_group.person.${person.candidate.accountIdHex}")
+            .assertIsSelected()
+            .performClick()
+        assertEquals(person.candidate, toggled)
+        composeRule.onNodeWithTag("new_group.filter.all").performClick()
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertIsDisplayed()
+    }
+
+    /** Emptying the selection from Selected (N) returns to All for good, so the next pick keeps the whole list. */
+    @Test fun emptiedSelectionReturnsToAllForTheNextPick() {
+        val other = GroupCreationPerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
+        val people = listOf(person, other)
+        val selected = mutableStateListOf(person)
+        val query = TextFieldState()
+        val toggle = { candidate: RecipientSearch.Candidate ->
+            val picked = people.first { it.candidate == candidate }
+            if (!selected.remove(picked)) selected.add(picked)
+        }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NewGroupRecipientContent(
+                    query,
+                    people,
+                    selected.toList(),
+                    false,
+                    false,
+                    false,
+                    NewGroupRecipientActions({}, {}, {}, {}, {}, { toggle(it) }, { _, _ -> }),
+                    isValidNpub = { true },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("new_group.filter.selected").performClick()
+        composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").performClick()
+        composeRule.onNodeWithTag("new_group.filter.all").assertDoesNotExist()
+        composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").performClick()
+        composeRule.onNodeWithTag("new_group.filter.all").assertIsSelected()
+        composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").assertIsDisplayed()
+        composeRule.onNodeWithTag("new_group.filter.selected").performClick()
+        query.edit { replace(0, length, "Gr") }
+        composeRule.onNodeWithTag("new_group.filter.all").assertIsSelected()
     }
 
     /** Partial network discovery keeps real available rows and exposes a retry action. */
@@ -341,7 +383,6 @@ class NewGroupPresentationTest {
         selected: List<GroupCreationPerson>,
         incomplete: Boolean = false,
         confirm: () -> Unit = {},
-        review: () -> Unit = {},
         retry: () -> Unit = {},
         toggle: (RecipientSearch.Candidate) -> Unit = {},
         profile: (RecipientSearch.Candidate) -> Unit = {},
@@ -356,7 +397,7 @@ class NewGroupPresentationTest {
                 false,
                 false,
                 incomplete,
-                NewGroupRecipientActions({}, confirm, review, {}, {}, retry, toggle, { candidate, origin ->
+                NewGroupRecipientActions({}, confirm, {}, {}, retry, toggle, { candidate, origin ->
                     profile(candidate)
                     profileOrigin(origin)
                 }),

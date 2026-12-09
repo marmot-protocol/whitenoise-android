@@ -6,7 +6,7 @@
       {
         "surface": "Custom emoji authored labels: MentionPicker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
-        "anchor": "EmojiLabel(",
+        "anchor": "PersonRow(",
         "test_ids": [
           "MSG-037"
         ]

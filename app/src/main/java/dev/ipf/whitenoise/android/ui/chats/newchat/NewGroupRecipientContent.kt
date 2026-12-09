@@ -3,19 +3,18 @@
 
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
@@ -27,15 +26,17 @@ import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
+import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 
-/** Existing picker capabilities, including selected-member review and profile long-press. */
+/** Existing picker capabilities, including profile long-press. */
 internal data class NewGroupRecipientActions(
     val back: () -> Unit,
     val confirm: () -> Unit,
-    val review: () -> Unit,
     val scan: () -> Unit,
     val pasteRejected: () -> Unit,
     val retry: () -> Unit,
@@ -58,6 +59,9 @@ internal fun NewGroupRecipientContent(
     addressLookupFailed: Boolean = false,
     startingAs: StartingAccount? = null,
 ) {
+    // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
+    var showSelectedFilter by rememberSelectedFilterState(selectedCount = selected.size, query = query.text.toString())
+    val showingSelected = showSelectedFilter && selected.isNotEmpty()
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.new_group),
@@ -65,7 +69,11 @@ internal fun NewGroupRecipientContent(
         modifier = Modifier.imePadding().testTag("new_group.screen"),
         bottomBar = {
             GroupCreationBottomAction(
-                stringResource(if (selected.isEmpty()) R.string.group_create_solo else R.string.group_continue),
+                if (selected.isEmpty()) {
+                    stringResource(R.string.group_create_solo)
+                } else {
+                    selectionConfirmLabel(stringResource(R.string.group_continue), selected.size)
+                },
                 enabled = true,
                 onClick = actions.confirm,
                 tag = "new_group.continue",
@@ -88,26 +96,19 @@ internal fun NewGroupRecipientContent(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("new_group.search"),
                     )
                 }
-                if (selected.isNotEmpty()) {
-                    item { SettingsSection(stringResource(R.string.group_selected_people)) }
-                    item {
-                        LazyRow(
-                            Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(selected, key = { it.candidate.accountIdHex }) { person ->
-                                GroupSelectedPerson(person) { actions.toggle(person.candidate) }
-                            }
-                        }
-                    }
-                    item {
-                        TextButton(actions.review, Modifier.padding(horizontal = 16.dp).testTag("new_group.review")) {
-                            Text(stringResource(R.string.group_review_people))
-                        }
-                    }
+                item {
+                    WhiteNoiseSelectedFilter(
+                        selectedCount = selected.size,
+                        showingSelected = showingSelected,
+                        onShowSelected = { query.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
+                        tagPrefix = "new_group.filter",
+                    )
                 }
                 item { SettingsSection(stringResource(R.string.new_message_people)) }
+                if (showingSelected) {
+                    newGroupPersonRows(selected, selected, actions)
+                    return@WhiteNoiseLazyColumn
+                }
                 if (addressLookupFailed) item { RecipientAddressLookupFeedback(false, actions.retry) }
                 if (searching) item { UserSearchStatusRow(R.string.user_search_searching, showProgress = true) }
                 if (failed || incomplete) {
@@ -135,18 +136,26 @@ internal fun NewGroupRecipientContent(
                         )
                     }
                 }
-                itemsIndexed(people, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
-                    GroupCreationPersonRow(
-                        person,
-                        index,
-                        people.size,
-                        selected =
-                            selected.any { it.candidate.accountIdHex.equals(person.candidate.accountIdHex, true) },
-                        onClick = { actions.toggle(person.candidate) },
-                        onLongClick = { origin -> actions.profile(person.candidate, origin) },
-                    )
-                }
+                newGroupPersonRows(people, selected, actions)
             }
         }
+    }
+}
+
+/** One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. */
+private fun LazyListScope.newGroupPersonRows(
+    people: List<GroupCreationPerson>,
+    selected: List<GroupCreationPerson>,
+    actions: NewGroupRecipientActions,
+) {
+    itemsIndexed(people, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
+        GroupCreationPersonRow(
+            person,
+            index,
+            people.size,
+            selected = selected.any { it.candidate.accountIdHex.equals(person.candidate.accountIdHex, true) },
+            onClick = { actions.toggle(person.candidate) },
+            onLongClick = { origin -> actions.profile(person.candidate, origin) },
+        )
     }
 }

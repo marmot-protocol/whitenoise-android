@@ -1066,7 +1066,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Selezionato</string>
     <string name="review_selection">Rivedi selezione</string>
-    <string name="review_selected_members">Rivedi membri selezionati</string>
     <string name="remove_member_named">Rimuovi %1$s</string>
     <string name="select">Seleziona</string>
     <plurals name="batch_delete_title">
@@ -2391,10 +2390,8 @@
     <string name="group_photo_emoji">Crea da emoji</string>
     <string name="group_create_solo">Crea senza altri membri</string>
     <string name="group_continue">Continua</string>
-    <string name="group_selected_people">Persone selezionate</string>
     <string name="group_photo_label">Foto del gruppo</string>
     <string name="group_photo_reselect">Scegli di nuovo la foto dopo il ripristino della bozza oppure rimuovila per continuare.</string>
-    <string name="group_review_people">Rivedi le persone selezionate</string>
 
     <string name="person_profile_title">Profilo utente</string>
     <string name="person_groups_in_common">Gruppi in comune</string>
@@ -2579,7 +2576,8 @@
     <string name="profile_notification_precedence">Si applicano prima le regole del silenziamento della chat e delle sole menzioni. Seguono il silenziamento o le impostazioni Android personalizzate di questa persona. Le impostazioni predefinite ripristinano quelle della chat e globali. Le notifiche esistenti mantengono il canale originale.</string>
     <string name="profile_notification_channel_name">%1$s · Notifiche tra le chat</string>
     <string name="destination_filter_all">Tutte le chat</string>
-    <string name="destination_filter_selected">Controlla selezione (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Selezionati (%1$d)</string>
     <string name="destination_filter_label">Filtra chat</string>
     <string name="forward_select_by_folder">Seleziona per cartella</string>
     <string name="destination_filter_incomplete">Alcune chat potrebbero mancare. Riprova o scegli Tutte le chat.</string>

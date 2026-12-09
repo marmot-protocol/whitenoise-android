@@ -19,8 +19,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.account.startingAccount
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
@@ -72,7 +70,6 @@ private fun NewGroupRecipientAccountScreen(
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var retry by remember { mutableIntStateOf(0) }
-    var reviewing by remember { mutableStateOf(false) }
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
     val resolution = rememberRecipientResolution(query, appState, retry)
@@ -135,7 +132,6 @@ private fun NewGroupRecipientAccountScreen(
             selected.add(candidate)
             queryState.replaceRecipientText("")
         }
-        if (selected.isEmpty()) reviewing = false
     }
 
     /** Leaves the picker through [callback] after disposing the owner and the scanner. */
@@ -148,59 +144,44 @@ private fun NewGroupRecipientAccountScreen(
 
     BackHandler {
         if (owner.isCurrent()) {
-            if (reviewing) reviewing = false else leave(onBack)
+            leave(onBack)
         }
     }
-    if (reviewing) {
-        SelectedMembersReviewScreen(
-            selected,
-            appState,
-            busy = false,
-            startingAs = startingAccount(appState, account, runtime),
-            onBack = { if (owner.isCurrent()) reviewing = false },
-            onRemove = ::toggle,
-            onConfirm = { leave(onConfirm) },
-            confirmIcon = Icons.AutoMirrored.Filled.ArrowForward,
-            confirmLabel = stringResource(R.string.group_continue),
-        )
-    } else {
-        NewGroupRecipientContent(
-            queryState,
-            matches.map { person(it, addressFallback) },
-            selected.map { person(it) },
-            startingAs = startingAccount(appState, account, runtime),
-            searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
-            failed = search.failed,
-            incomplete = search.isIncomplete,
-            actions =
-                NewGroupRecipientActions(
-                    back = { leave(onBack) },
-                    confirm = { leave(onConfirm) },
-                    review = { if (owner.isCurrent() && selected.isNotEmpty()) reviewing = true },
-                    scan = { if (owner.isCurrent()) scannerSession = ++nextScannerSession },
-                    pasteRejected = {
-                        if (owner.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
-                    },
-                    retry = { if (owner.isCurrent()) retry++ },
-                    toggle = ::toggle,
-                    profile = { candidate, origin ->
-                        if (owner.isCurrent()) {
-                            if (candidate.searchProfile != null) {
-                                appState.presentDiscoveredProfile(
-                                    candidate.npub,
-                                    candidate.searchProfile,
-                                    origin = origin,
-                                )
-                            } else {
-                                appState.presentProfile(candidate.npub, origin = origin)
-                            }
+    NewGroupRecipientContent(
+        queryState,
+        matches.map { person(it, addressFallback) },
+        selected.map { person(it) },
+        startingAs = startingAccount(appState, account, runtime),
+        searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
+        failed = search.failed,
+        incomplete = search.isIncomplete,
+        actions =
+            NewGroupRecipientActions(
+                back = { leave(onBack) },
+                confirm = { leave(onConfirm) },
+                scan = { if (owner.isCurrent()) scannerSession = ++nextScannerSession },
+                pasteRejected = {
+                    if (owner.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
+                },
+                retry = { if (owner.isCurrent()) retry++ },
+                toggle = ::toggle,
+                profile = { candidate, origin ->
+                    if (owner.isCurrent()) {
+                        if (candidate.searchProfile != null) {
+                            appState.presentDiscoveredProfile(
+                                candidate.npub,
+                                candidate.searchProfile,
+                                origin = origin,
+                            )
+                        } else {
+                            appState.presentProfile(candidate.npub, origin = origin)
                         }
-                    },
-                ),
-            isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null },
-            addressLookupFailed = recipientAddressLookupFailed(query, resolution.state),
-        )
-    }
+                    }
+                },
+            ),
+        isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null },
+        addressLookupFailed = recipientAddressLookupFailed(query, resolution.state),
+    )
     scannerSession?.takeIf { owner.isCurrent() }?.let { token ->
         scannerContent(
             { if (scannerSession == token) scannerSession = null },

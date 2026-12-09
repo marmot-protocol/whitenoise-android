@@ -1,0 +1,104 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+  "legacy_sha256": "921901189e656c80fb963ca0f359a4bc1e055c8c4bd447b93a042158c80b3b2e",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Authored emoji label: ChatFolderPickerSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037"
+        ]
+      },
+      {
+        "surface": "ChatFolderPickerSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "fun ChatFolderPickerSheet(",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "ChatFolderSaveError",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "fun ChatFolderSaveError(",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "R.string.done",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.done",
+        "test_ids": [
+          "FLD-002",
+          "NCH-014"
+        ]
+      },
+      {
+        "surface": "ChatFolderChoiceRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "fun ChatFolderChoiceRow(",
+        "test_ids": [
+          "FLD-002",
+          "NCH-014"
+        ]
+      },
+      {
+        "surface": "Add to folder sheet close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "WhiteNoiseSheetHeader(",
+        "test_ids": [
+          "FLD-002"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_folder_included_by_rule",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.chat_folder_included_by_rule",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "R.string.chat_folder_new",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.chat_folder_new",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "R.string.chat_list_action_add_to_folder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.chat_list_action_add_to_folder",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "R.string.folder_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.folder_save_failed",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "Scroll boundaries: ChatFolderPickerSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
+        "anchor": ".fadingVerticalScroll(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -6226,7 +6226,7 @@
           },
           "scope": "Production picker opens the real destination/member review dialog; Cancel and Back preserve selection, then exact bounded confirmation is checked. Controlled destination; no native invitation or admin-role mutation credit.",
           "opened_by": {
-            "text": "Fixture next"
+            "text": "Fixture next \\(1\\)"
           },
           "entry_assertion": {
             "id": "group.members.review.dialog"

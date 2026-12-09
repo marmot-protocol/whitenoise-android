@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -9,17 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -31,9 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
@@ -44,15 +37,17 @@ import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionConfirmBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
-import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
@@ -61,8 +56,10 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.floatingControlFabElevation
 import java.util.Locale
+
+/** The pinned confirm button, which opens the review step where the flow has one. */
+internal const val CONTACT_PICKER_CONFIRM_TAG = "contact_picker.confirm"
 
 /**
  * Multi-select people picker shared by a conversation's Share user flow and the group
@@ -188,6 +185,14 @@ internal fun ContactPickerScreen(
         }
     val selectedHexes = selected.map { it.accountIdHex.lowercase(Locale.ROOT) }.toSet()
     val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
+    // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
+    var showSelectedFilter by rememberSelectedFilterState(
+        appState.activeAccountRef,
+        appState.runtimeGeneration,
+        selectedCount = selected.size,
+        query = query,
+    )
+    val showingSelected = showSelectedFilter && selected.isNotEmpty()
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -217,26 +222,15 @@ internal fun ContactPickerScreen(
                 onBack = onBack,
                 navigation = navigation,
                 navigationEnabled = backEnabled,
-                titleContent = {
-                    Column {
-                        Text(title)
-                        if (selected.isNotEmpty()) {
-                            Text(
-                                pluralStringResource(
-                                    R.plurals.selected_members_count,
-                                    selected.size,
-                                    selected.size,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(
+        bottomBar = {
+            WhiteNoiseSelectionConfirmBar(
+                label = confirmLabel,
+                count = selected.size,
+                enabled = canConfirm,
+                busy = busy,
+                icon = confirmIcon,
                 onClick = {
                     if (canConfirm) {
                         if (onInitialAdminChange != null || reviewGroup != null) {
@@ -246,34 +240,12 @@ internal fun ContactPickerScreen(
                         }
                     }
                 },
-                // Registered so the floating dictation capsule stacks above Next instead of covering it.
-                modifier =
+                // The outer performance selector wins in benchmark builds; other builds keep the stable tag.
+                buttonModifier =
                     Modifier
-                        .floatingDictationAnchor()
-                        .performanceTestTag(PerformanceTestTags.CONTACT_PICKER_NEXT),
-                containerColor =
-                    if (canConfirm) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                contentColor =
-                    if (canConfirm) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                    },
-                elevation = floatingControlFabElevation(),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        confirmIcon,
-                        contentDescription = confirmLabel,
-                    )
-                }
-            }
+                        .performanceTestTag(PerformanceTestTags.CONTACT_PICKER_NEXT)
+                        .testTag(CONTACT_PICKER_CONFIRM_TAG),
+            )
         },
     ) { padding ->
         Column(
@@ -291,21 +263,23 @@ internal fun ContactPickerScreen(
                 onScanQr = { showScanner = true },
                 modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm),
             )
-            AnimatedVisibility(visible = selected.isNotEmpty()) {
-                SelectedMemberSummary(
-                    members = selected,
-                    appState = appState,
-                    onClick = { if (!busy) reviewingSelection = true },
-                    enabled = !busy,
-                )
-            }
+            WhiteNoiseSelectedFilter(
+                selectedCount = selected.size,
+                showingSelected = showingSelected,
+                onShowSelected = { queryState.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
+                tagPrefix = "contact_picker.filter",
+            )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
             val listState = rememberLazyListState()
             WhiteNoiseLazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().trackWhiteNoiseHeader(listState),
                 state = listState,
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(bottom = Dimens.spaceXl),
             ) {
+                if (showingSelected) {
+                    contactPickerSelectedRows(appState, selected.toList(), busy, ::toggle)
+                    return@WhiteNoiseLazyColumn
+                }
                 if (recipientAddressLookupFailed(query, resolution.state)) {
                     item { RecipientAddressLookupFeedback(busy) { searchRetry++ } }
                 }
@@ -367,15 +341,13 @@ internal fun ContactPickerScreen(
                             avatarUrl = appState.contactAvatarSource(resolvedAccountIdHex),
                             followedAccount = resolvedAccountIdHex,
                             readyAccount = resolvedAccountIdHex,
+                            selectionState = isSelected || alreadyMember,
                             enabled = !busy && !alreadyMember,
                             onClick = { toggle(candidate) },
                             onLongClick = profileClick,
                             publicKey = keys.publicKey,
                             publicKeyInTitle = keys.inTitle,
                             publicKeyCopyEnabled = !busy,
-                            trailing = {
-                                SelectionIndicator(selected = isSelected, dimmed = alreadyMember)
-                            },
                             avatarDomain = AvatarImageLoader.publicProfiles(),
                         )
                     }
@@ -401,18 +373,7 @@ internal fun ContactPickerScreen(
                             !addressQuery && !candidate.isFollowing && candidate.searchProfile == null
                         val candidateNpub = appState.npubForDisplay(candidate.accountIdHex)
                         val keys = candidateKeyPlacement(candidate.displayName, candidateNpub, subtitleIsKey)
-                        val (profileModifier, profileClick) =
-                            rememberMeasuredControlClick { origin ->
-                                if (candidate.searchProfile != null) {
-                                    appState.presentDiscoveredProfile(
-                                        candidate.npub,
-                                        candidate.searchProfile,
-                                        origin = origin,
-                                    )
-                                } else {
-                                    appState.presentProfile(candidate.npub, origin = origin)
-                                }
-                            }
+                        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         PersonRow(
                             modifier = profileModifier,
                             index = index,
@@ -440,7 +401,6 @@ internal fun ContactPickerScreen(
                             enabled = !busy,
                             onClick = { toggle(candidate) },
                             onLongClick = profileClick,
-                            trailing = { SelectionIndicator(selected = isSelected) },
                             avatarDomain = AvatarImageLoader.publicProfiles(),
                         )
                     }
@@ -508,4 +468,53 @@ internal fun candidateKeyPlacement(
         inTitle = inTitle,
         showKeySubtitle = keySubtitle && !inTitle,
     )
+}
+
+/** The Selected (N) view: every picked person, checked, so a tap unchecks them in place. */
+private fun LazyListScope.contactPickerSelectedRows(
+    appState: WhiteNoiseAppState,
+    members: List<RecipientSearch.Candidate>,
+    busy: Boolean,
+    onToggle: (RecipientSearch.Candidate) -> Unit,
+) {
+    itemsIndexed(members, key = { _, member -> member.accountIdHex }) { index, member ->
+        val hex = member.accountIdHex
+        val npub = appState.npubForDisplay(hex)
+        val name = selectedMemberDisplayName(member, appState)
+        val keys = candidateKeyPlacement(name, npub, keySubtitle = true)
+        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
+        PersonRow(
+            modifier = profileModifier,
+            index = index,
+            count = members.size,
+            title = name,
+            subtitle = appState.shortNpub(hex).takeIf { it.isNotBlank() && keys.showKeySubtitle },
+            publicKey = keys.publicKey,
+            publicKeyInTitle = keys.inTitle,
+            avatarSeed = hex,
+            avatarUrl =
+                appState.contactAvatarSource(hex) ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture),
+            followedAccount = hex,
+            readyAccount = hex,
+            selectionState = true,
+            enabled = !busy,
+            onClick = { onToggle(member) },
+            onLongClick = profileClick,
+            publicKeyCopyEnabled = !busy,
+            avatarDomain = AvatarImageLoader.publicProfiles(),
+        )
+    }
+}
+
+/** Long press that opens [candidate]'s profile, measured from the row so the profile opens from it. */
+@Composable
+private fun rememberCandidateProfileClick(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+) = rememberMeasuredControlClick { origin ->
+    if (candidate.searchProfile != null) {
+        appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
+    } else {
+        appState.presentProfile(candidate.npub, origin = origin)
+    }
 }

@@ -1,0 +1,170 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.chats.ChatFolderPill
+import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+
+/**
+ * The one selection mark of every multi-select list, drawn at the start of the row before its avatar or icon. The
+ * row owns the toggle semantics, so this checkbox is decorative and never a second focus stop or touch target.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WhiteNoiseSelectionCheckbox(
+    state: ToggleableState,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tag: String? = null,
+) {
+    TriStateCheckbox(
+        state = state,
+        onClick = null,
+        enabled = enabled,
+        modifier = modifier.size(SelectionCheckboxSize).clearAndSetSemantics { tag?.let { testTag = it } },
+    )
+}
+
+/** Two-state form of [WhiteNoiseSelectionCheckbox]. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WhiteNoiseSelectionCheckbox(
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tag: String? = null,
+) {
+    Checkbox(
+        checked = checked,
+        onCheckedChange = null,
+        enabled = enabled,
+        modifier = modifier.size(SelectionCheckboxSize).clearAndSetSemantics { tag?.let { testTag = it } },
+    )
+}
+
+/**
+ * All / Selected (N) filter of a multi-select list. Selected narrows the list to what is picked so each choice can be
+ * reviewed and unchecked in place; it replaces summary cards and picked-item chips. Nothing shows until something is
+ * selected, and the caller returns to All when the selection empties.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WhiteNoiseSelectedFilter(
+    selectedCount: Int,
+    showingSelected: Boolean,
+    onShowSelected: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    tagPrefix: String = "selection.filter",
+) {
+    if (selectedCount == 0) return
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceXs),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatFolderPill(
+            stringResource(R.string.chat_list_filter_all),
+            !showingSelected,
+            "$tagPrefix.all",
+            { onShowSelected(false) },
+            labelMaxWidth = 140.dp,
+        )
+        ChatFolderPill(
+            stringResource(R.string.destination_filter_selected, selectedCount),
+            showingSelected,
+            "$tagPrefix.selected",
+            { onShowSelected(true) },
+            labelMaxWidth = 180.dp,
+        )
+    }
+}
+
+/**
+ * On/off state of [WhiteNoiseSelectedFilter], kept across recreation and reset by [keys]. It turns off when the
+ * selection empties, so a later pick stays in All, and when [query] gains text, so typing shows search results. Callers
+ * clear their query when switching to Selected.
+ */
+@Composable
+internal fun rememberSelectedFilterState(
+    vararg keys: Any?,
+    selectedCount: Int,
+    query: String? = null,
+): MutableState<Boolean> {
+    val showing = rememberSaveable(*keys) { mutableStateOf(false) }
+    val empty = selectedCount == 0
+    LaunchedEffect(empty) { if (empty) showing.value = false }
+    LaunchedEffect(query) { if (!query.isNullOrBlank()) showing.value = false }
+    return showing
+}
+
+/** "[label] (N)" once something is selected, else [label] alone. */
+@Composable
+internal fun selectionConfirmLabel(
+    label: String,
+    count: Int,
+): String = if (count > 0) stringResource(R.string.selection_confirm_with_count, label, count) else label
+
+/**
+ * The pinned full-width confirm button of a multi-select list, above the keyboard and navigation bar, with an optional
+ * leading [icon]. Its label carries the selected count, so no separate counter or summary is needed.
+ */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun WhiteNoiseSelectionConfirmBar(
+    label: String,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    icon: ImageVector? = null,
+    buttonModifier: Modifier = Modifier,
+) {
+    StickyFormActionBar(modifier.floatingDictationFooter()) {
+        WhiteNoiseButton(
+            onClick = onClick,
+            enabled = enabled,
+            loading = busy,
+            loadingLabel = label,
+            modifier = buttonModifier.fillMaxWidth(),
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            }
+            Text(selectionConfirmLabel(label, count))
+        }
+    }
+}
+
+private val SelectionCheckboxSize = 24.dp

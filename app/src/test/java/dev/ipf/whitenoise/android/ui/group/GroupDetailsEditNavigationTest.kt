@@ -25,6 +25,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -171,7 +173,7 @@ class GroupDetailsEditNavigationTest {
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("chat_info.add_people").assertDoesNotExist()
         composeRule.onNodeWithTag(LARGE_GROUP_INVITE_WARNING_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.add_member)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.add_member)).onFirst().assertIsDisplayed()
     }
 
     /** Auto-open uses only the parent route; later manual entries keep their own movement and Back owner. */
@@ -204,7 +206,7 @@ class GroupDetailsEditNavigationTest {
             // A real role update retires the automatic picker without disposing this details owner.
             applyGroupStateWhilePaused(fixture.controller, detailsGroup(admin = false))
             composeRule.mainClock.advanceTimeBy(240)
-            composeRule.onNodeWithText(context.getString(R.string.add_member)).assertDoesNotExist()
+            composeRule.onAllNodesWithText(context.getString(R.string.add_member)).assertCountEquals(0)
             composeRule.onNodeWithTag("chat_info.add_people").assertDoesNotExist()
             applyGroupStateWhilePaused(fixture.controller, detailsGroup())
             composeRule.mainClock.advanceTimeBy(240)
@@ -227,10 +229,14 @@ class GroupDetailsEditNavigationTest {
         }
     }
 
-    /** Returns the left edge of the add-member title in root coordinates, to detect horizontal picker movement. */
+    /**
+     * Returns the left edge of the add-member title in root coordinates, to detect horizontal picker movement. The
+     * title is the first of the two nodes carrying this text; the other is the pinned Add members button.
+     */
     private fun addMembersTitleLeft(): Float =
         composeRule
-            .onNodeWithText(context.getString(R.string.add_member))
+            .onAllNodesWithText(context.getString(R.string.add_member))
+            .onFirst()
             .fetchSemanticsNode()
             .boundsInRoot.left
 

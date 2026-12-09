@@ -1,0 +1,58 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "WhiteNoiseSelectionCheckbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "fun WhiteNoiseSelectionCheckbox(",
+        "test_ids": [
+          "NCH-014"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseSelectedFilter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "fun WhiteNoiseSelectedFilter(",
+        "test_ids": [
+          "NCH-014",
+          "NCH-002"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseSelectionConfirmBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "fun WhiteNoiseSelectionConfirmBar(",
+        "test_ids": [
+          "NCH-014"
+        ]
+      },
+      {
+        "surface": "R.string.chat_list_filter_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "R.string.chat_list_filter_all",
+        "test_ids": [
+          "NCH-014"
+        ]
+      },
+      {
+        "surface": "R.string.destination_filter_selected",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "R.string.destination_filter_selected",
+        "test_ids": [
+          "NCH-014"
+        ]
+      },
+      {
+        "surface": "R.string.selection_confirm_with_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "R.string.selection_confirm_with_count",
+        "test_ids": [
+          "NCH-014"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,13 +1,13 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -64,8 +65,11 @@ fun WhiteNoiseEntityPickerSheet(
     appState: WhiteNoiseAppState? = null,
 ) {
     var query by rememberSaveable(title) { mutableStateOf("") }
-    val needle = query.trim()
-    val visible = if (needle.isEmpty()) items else items.filter { it.title.contains(needle, ignoreCase = true) }
+    val selectedCount = if (multiple && onSelect != null) items.count { it.id in selectedIds } else 0
+    var showingSelected by rememberSelectedFilterState(title, selectedCount = selectedCount, query = query)
+    // An emptied selection falls back to the whole list.
+    val narrowed = showingSelected && selectedCount > 0
+    val visible = entityPickerRows(items, query, selectedIds.takeIf { narrowed })
     val windowHeightPx = LocalWindowInfo.current.containerSize.height
     val maxHeight = with(LocalDensity.current) { (windowHeightPx * SHEET_HEIGHT_SHARE).toDp() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -113,42 +117,73 @@ fun WhiteNoiseEntityPickerSheet(
                             vertical = WhiteNoiseSpacing.Related,
                         ).testTag(searchTag),
             )
-            WhiteNoiseLazyColumn(
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxWidth()
-                        .testTag("entity.list")
-                        .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
-                contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
-            ) {
-                if (visible.isEmpty()) item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
-                itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->
-                    WhiteNoiseEntityPickerItemRow(
-                        item = item,
-                        index = index,
-                        count = visible.size,
-                        checked = item.id in selectedIds,
-                        multiple = multiple,
-                        onSelect =
-                            onSelect?.let { select ->
-                                { id ->
-                                    if (terminal.acceptsInput) {
-                                        if (multiple) select(id) else terminal.close(id, select)
-                                    }
-                                }
-                            },
-                        tag = "$rowTagPrefix.${item.id}",
-                        appState = appState,
-                    )
-                }
-            }
+            WhiteNoiseSelectedFilter(selectedCount, narrowed, { show ->
+                if (show) query = ""
+                showingSelected = show
+            })
+            WhiteNoiseEntityPickerList(visible, selectedIds, multiple, onSelect, terminal, rowTagPrefix, appState)
             if (onDone != null) {
                 WhiteNoiseButton(
                     onClick = { terminal.close(onDone) },
                     modifier = Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin),
-                ) { Text(stringResource(R.string.done)) }
+                ) { Text(selectionConfirmLabel(stringResource(R.string.done), selectedCount)) }
             }
+        }
+    }
+}
+
+/** [items] whose title contains [query], limited to [onlyIds] while the Selected filter narrows the list. */
+private fun entityPickerRows(
+    items: List<WhiteNoisePickerItem>,
+    query: String,
+    onlyIds: Set<String>?,
+): List<WhiteNoisePickerItem> {
+    val needle = query.trim()
+    return items.filter {
+        (onlyIds == null || it.id in onlyIds) && (needle.isEmpty() || it.title.contains(needle, ignoreCase = true))
+    }
+}
+
+/** The scrolling rows of the sheet; a single choice closes the sheet before it reports the chosen id. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun ColumnScope.WhiteNoiseEntityPickerList(
+    visible: List<WhiteNoisePickerItem>,
+    selectedIds: Set<String>,
+    multiple: Boolean,
+    onSelect: ((String) -> Unit)?,
+    terminal: SheetTerminalMotion,
+    rowTagPrefix: String,
+    appState: WhiteNoiseAppState?,
+) {
+    WhiteNoiseLazyColumn(
+        modifier =
+            Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .testTag("entity.list")
+                .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
+        contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
+    ) {
+        if (visible.isEmpty()) item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
+        itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->
+            WhiteNoiseEntityPickerItemRow(
+                item = item,
+                index = index,
+                count = visible.size,
+                checked = item.id in selectedIds,
+                multiple = multiple,
+                onSelect =
+                    onSelect?.let { select ->
+                        { id ->
+                            if (terminal.acceptsInput) {
+                                if (multiple) select(id) else terminal.close(id, select)
+                            }
+                        }
+                    },
+                tag = "$rowTagPrefix.${item.id}",
+                appState = appState,
+            )
         }
     }
 }
@@ -184,8 +219,8 @@ private fun WhiteNoiseEntityPickerItemRow(
 }
 
 /**
- * One full-width row with an avatar, title and, for multi-select, a checkbox. Shared by this sheet and by pages that
- * list people inline, such as the smart-folder people filter, so both rows read and toggle alike.
+ * One full-width row with, for multi-select, a leading checkbox, then an avatar and title. Shared by this sheet and by
+ * pages that list people inline, such as the smart-folder people filter, so both rows read and toggle alike.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -219,19 +254,8 @@ internal fun WhiteNoisePickerRow(
         avatarUrl = item.avatarUrl,
         avatarDomain = MediaTrustDomain.Unique,
         modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
-        trailing =
-            if (multiple && onSelect != null) {
-                {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = null,
-                        enabled = item.enabled,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                }
-            } else {
-                null
-            },
+        enabled = item.enabled,
+        selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
     )
 }
 

@@ -1066,7 +1066,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Seleccionado</string>
     <string name="review_selection">Revisar selección</string>
-    <string name="review_selected_members">Revisar miembros seleccionados</string>
     <string name="remove_member_named">Eliminar a %1$s</string>
     <string name="select">Seleccionar</string>
     <plurals name="batch_delete_title">
@@ -2391,10 +2390,8 @@
     <string name="group_photo_emoji">Crear a partir de emoji</string>
     <string name="group_create_solo">Crear sin otros miembros</string>
     <string name="group_continue">Continuar</string>
-    <string name="group_selected_people">Personas seleccionadas</string>
     <string name="group_photo_label">Foto del grupo</string>
     <string name="group_photo_reselect">Vuelve a elegir la foto tras restaurar este borrador, o elimínala para continuar.</string>
-    <string name="group_review_people">Revisar personas seleccionadas</string>
 
     <string name="person_profile_title">Perfil de usuario</string>
     <string name="person_groups_in_common">Grupos en común</string>
@@ -2579,7 +2576,8 @@
     <string name="profile_notification_precedence">Primero se aplican las reglas de silencio del chat y de solo menciones. Después, el silencio o los ajustes personalizados de Android de esta persona. Usar valores predeterminados restaura los ajustes del chat y globales. Las notificaciones existentes conservan su canal original.</string>
     <string name="profile_notification_channel_name">%1$s · Notificaciones entre chats</string>
     <string name="destination_filter_all">Todos los chats</string>
-    <string name="destination_filter_selected">Revisar selección (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Seleccionados (%1$d)</string>
     <string name="destination_filter_label">Filtrar chats</string>
     <string name="forward_select_by_folder">Seleccionar por carpeta</string>
     <string name="destination_filter_incomplete">Es posible que falten algunos chats. Reintenta o elige Todos los chats.</string>

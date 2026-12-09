@@ -688,14 +688,6 @@
         }
       ]
     },
-    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/BlockedUsersScreen.kt": {
-      "controls": [
-        {
-          "declaration": "user.publicKey",
-          "excluded": "Individual blocked identities are private user data. Blocked users management remains indexed."
-        }
-      ]
-    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt": {
       "controls": [
         {

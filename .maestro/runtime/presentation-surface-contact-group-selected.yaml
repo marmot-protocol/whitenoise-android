@@ -4,7 +4,7 @@ name: presentation-surface-contact-group-selected
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: "Fixture contacts"
 - assertVisible: "Maestro Bob"
-- tapOn: "Fixture next"
+- tapOn: "Fixture next \\(1\\)"
 - assertVisible:
     id: "group.members.review.dialog"
 - assertVisible:
@@ -21,14 +21,14 @@ name: presentation-surface-contact-group-selected
     id: "group.members.review.dialog"
 - assertVisible: "Fixture contacts"
 - assertVisible: "Maestro Bob"
-- tapOn: "Fixture next"
+- tapOn: "Fixture next \\(1\\)"
 - assertVisible:
     id: "group.members.review.dialog"
 - back
 - assertNotVisible:
     id: "group.members.review.dialog"
 - assertVisible: "Fixture contacts"
-- tapOn: "Fixture next"
+- tapOn: "Fixture next \\(1\\)"
 - assertVisible:
     id: "group.members.review.dialog"
 - tapOn:

@@ -53,8 +53,11 @@ import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
+import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Shield
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -112,20 +115,22 @@ internal fun ProfileAddToGroupsContent(
         remember(groups, groupTitleCopy) {
             groups.map { it to chatListItemDisplayTitle(it, appState, groupTitleCopy) }
         }
-    val filteredGroups =
-        remember(titledGroups, query) {
-            val needle = query.trim()
-            if (needle.isEmpty()) {
-                titledGroups
-            } else {
-                titledGroups.filter { (_, title) -> title.contains(needle, ignoreCase = true) }
-            }
-        }
+    val selectedGroups = groups.filter { selected.contains(it.group.groupIdHex) }
+    var showSelectedFilter by rememberSelectedFilterState(
+        appState.activeAccountRef,
+        appState.runtimeGeneration,
+        target.accountIdHex,
+        selectedCount = selectedGroups.size,
+        query = query,
+    )
+    // Selected (N) narrows the list to the picked groups; an emptied selection returns to the whole list.
+    val showingSelected = showSelectedFilter && selectedGroups.isNotEmpty()
+    val onlyIds = selected.toSet().takeIf { showingSelected }
+    val filteredGroups = remember(titledGroups, query, onlyIds) { profileGroupRows(titledGroups, query, onlyIds) }
     LaunchedEffect(groups) {
         val availableGroupIds = groups.mapTo(mutableSetOf()) { it.group.groupIdHex }
         selected.removeAll { it !in availableGroupIds }
     }
-    val selectedGroups = groups.filter { selected.contains(it.group.groupIdHex) }
     PreparedGroupAvatarContent(
         appState,
         filteredGroups.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.first.selectedAvatarAsset },
@@ -165,8 +170,16 @@ internal fun ProfileAddToGroupsContent(
                                 value = query,
                                 onValueChange = { query = it },
                                 placeholder = stringResource(R.string.forward_search_chats),
-                                modifier =
-                                    Modifier.padding(horizontal = Dimens.spaceLg).padding(bottom = Dimens.spaceMd),
+                                modifier = Modifier.padding(horizontal = Dimens.spaceLg),
+                            )
+                            WhiteNoiseSelectedFilter(
+                                selectedCount = selectedGroups.size,
+                                showingSelected = showingSelected,
+                                onShowSelected = { show ->
+                                    if (show) query = ""
+                                    showSelectedFilter = show
+                                },
+                                tagPrefix = "profile.add_groups.filter",
                             )
                         }
                     }
@@ -189,28 +202,13 @@ internal fun ProfileAddToGroupsContent(
                     )
                 }
             }
-            if (groups.isEmpty() && state.loadState == ProfileGroupPickerLoadState.READY) {
-                TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    Text(stringResource(R.string.close))
-                }
-            } else if (groups.isNotEmpty()) {
-                Button(
-                    onClick = { confirmSelection = selectedGroups },
-                    enabled = selectedGroups.isNotEmpty() && !busy,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("profile.add_groups.action"),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
-                            strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
-                        )
-                    } else {
-                        Icon(painterResource(R.drawable.ic_add), contentDescription = null)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.profile_add_to_groups_confirm_label))
-                }
-            }
+            ProfileAddToGroupsAction(
+                state.loadState,
+                groups.isEmpty(),
+                selectedGroups.size,
+                busy,
+                onClose,
+            ) { confirmSelection = selectedGroups }
         }
     }
 
@@ -238,6 +236,59 @@ internal fun ProfileAddToGroupsContent(
             },
             onDismiss = { confirmSelection = null },
         )
+    }
+}
+
+/** [titledGroups] whose title contains [query], limited to [onlyIds] while the Selected filter narrows the list. */
+private fun profileGroupRows(
+    titledGroups: List<Pair<ChatListItem, String>>,
+    query: String,
+    onlyIds: Set<String>?,
+): List<Pair<ChatListItem, String>> {
+    val needle = query.trim()
+    return titledGroups.filter { (item, title) ->
+        (onlyIds == null || item.group.groupIdHex in onlyIds) &&
+            (needle.isEmpty() || title.contains(needle, ignoreCase = true))
+    }
+}
+
+/** Close when there is nothing to add to, otherwise the pinned Add to groups button carrying the selected count. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun ProfileAddToGroupsAction(
+    loadState: ProfileGroupPickerLoadState,
+    noGroups: Boolean,
+    selectedCount: Int,
+    busy: Boolean,
+    onClose: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    if (noGroups && loadState == ProfileGroupPickerLoadState.READY) {
+        TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Text(stringResource(R.string.close))
+        }
+    } else if (!noGroups) {
+        Button(
+            onClick = onConfirm,
+            enabled = selectedCount > 0 && !busy,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("profile.add_groups.action"),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                    strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                )
+            } else {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                selectionConfirmLabel(
+                    stringResource(R.string.profile_add_to_groups_confirm_label),
+                    selectedCount,
+                ),
+            )
+        }
     }
 }
 

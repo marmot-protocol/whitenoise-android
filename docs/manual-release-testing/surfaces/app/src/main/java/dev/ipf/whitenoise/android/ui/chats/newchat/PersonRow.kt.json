@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "PersonRowLeading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
+        "anchor": "fun PersonRowLeading(",
+        "test_ids": [
+          "NCH-001"
+        ]
+      },
+      {
         "surface": "PersonRow Ready to chat icon",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
         "anchor": "NameWithReadyToChat(ready, titleStyle)",

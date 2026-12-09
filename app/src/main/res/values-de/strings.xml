@@ -1064,7 +1064,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Ausgewählt</string>
     <string name="review_selection">Auswahl überprüfen</string>
-    <string name="review_selected_members">Ausgewählte Mitglieder überprüfen</string>
     <string name="remove_member_named">%1$s entfernen</string>
     <string name="select">Auswählen</string>
     <plurals name="batch_delete_title">
@@ -2405,10 +2404,8 @@
     <string name="group_photo_emoji">Aus Emoji erstellen</string>
     <string name="group_create_solo">Ohne weitere Mitglieder erstellen</string>
     <string name="group_continue">Weiter</string>
-    <string name="group_selected_people">Ausgewählte Personen</string>
     <string name="group_photo_label">Gruppenfoto</string>
     <string name="group_photo_reselect">Wähle das Foto nach dem Wiederherstellen dieses Entwurfs erneut aus oder entferne es, um fortzufahren.</string>
-    <string name="group_review_people">Ausgewählte Personen prüfen</string>
 
     <string name="person_profile_title">Nutzerprofil</string>
     <string name="person_groups_in_common">Gemeinsame Gruppen</string>
@@ -2593,7 +2590,8 @@
     <string name="profile_notification_precedence">Zuerst gelten die Chat-Regeln für Stummschaltung und Erwähnungen. Danach folgen Stummschaltung oder eigene Android-Einstellungen dieser Person. Standard stellt die Chat- und globalen Einstellungen wieder her. Bestehende Benachrichtigungen behalten ihren ursprünglichen Kanal.</string>
     <string name="profile_notification_channel_name">%1$s · Benachrichtigungen in allen Chats</string>
     <string name="destination_filter_all">Alle Chats</string>
-    <string name="destination_filter_selected">Auswahl prüfen (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Ausgewählt (%1$d)</string>
     <string name="destination_filter_label">Chats filtern</string>
     <string name="forward_select_by_folder">Nach Ordner auswählen</string>
     <string name="destination_filter_incomplete">Einige Chats fehlen möglicherweise. Erneut versuchen oder alle Chats wählen.</string>

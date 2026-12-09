@@ -13,7 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
@@ -222,6 +225,7 @@ class ProfileAddToGroupsFlowTest {
     /** A failed cross-group promotion does not retain a consumed review ticket. */
     @Test fun promotionFailureCanReopenCancelAndRetryFreshReview() = failedMutationCanReopenReview(promoting = true)
 
+    /** A failed add or promotion keeps the user in the flow and lets them reopen a fresh review. */
     private fun failedMutationCanReopenReview(promoting: Boolean) {
         val appState = testAppState()
         val busy = mutableStateOf(false)
@@ -265,16 +269,16 @@ class ProfileAddToGroupsFlowTest {
         }
         composeRule.onNodeWithText("Friends").performClick()
         val action = app.getString(if (promoting) R.string.make_admin else R.string.profile_add_to_groups_confirm_label)
-        composeRule.onNode(hasText(action) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(action, substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithTag("selected_members_confirm").performClick()
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         assertEquals(1, submissions)
         // The native operation failed without changing the selected group; the caller releases busy.
         composeRule.runOnIdle { busy.value = false }
-        composeRule.onNode(hasText(action) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(action, substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithText(app.getString(R.string.cancel)).performClick()
         composeRule.runOnIdle { assertEquals(1, submissions) }
-        composeRule.onNode(hasText(action) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(action, substring = true) and hasClickAction()).performClick()
         composeRule.onNodeWithTag("selected_members_confirm").performClick()
         composeRule.runOnIdle { assertEquals(2, submissions) }
     }
@@ -362,6 +366,38 @@ class ProfileAddToGroupsFlowTest {
         composeRule.runOnIdle { recipient.value = RecipientSearch.Candidate("c".repeat(64), "Bob", "npub1bob") }
         composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("profile.add_groups.action").assertIsNotEnabled()
+    }
+
+    /** Searching from Selected returns to All so unpicked groups can be found; choosing Selected clears the search. */
+    @Test
+    fun searchLeavesSelectedAndSelectedClearsSearch() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ProfileAddToGroupsScreen(
+                    appState = testAppState(),
+                    target = RecipientSearch.Candidate(TARGET_HEX, "Alice", TARGET_NPROFILE),
+                    state =
+                        ProfileGroupPickerState(
+                            listOf(groupItem("garden", "Garden club"), groupItem("book", "Book club")),
+                            emptySet(),
+                            ProfileGroupPickerLoadState.READY,
+                        ),
+                    busy = false,
+                    onClose = {},
+                    onRetry = {},
+                    onAdd = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Garden club").performClick()
+        composeRule.onNodeWithTag("profile.add_groups.filter.selected").performClick()
+        composeRule.onNodeWithText("Book club").assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Book")
+        composeRule.onNodeWithText("Book club").assertExists()
+        composeRule.onNodeWithTag("profile.add_groups.filter.all").assertIsSelected()
+        composeRule.onNodeWithTag("profile.add_groups.filter.selected").performClick()
+        composeRule.onNodeWithText("Garden club").assertExists()
+        composeRule.onNodeWithText("Book club").assertDoesNotExist()
     }
 
     /** Checks that the production screen keeps its list bounded and its action reachable. */

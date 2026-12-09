@@ -42,44 +42,30 @@ class SelectedMembersReviewScreenTest {
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    @Test fun summaryOpensReviewWithoutChangingTheSelection() {
-        var opens = 0
+    /** A member's name on the review screen replaces its placeholder once their profile resolves. */
+    @Test
+    fun reviewNameSwitchesOffTheFrozenPlaceholderWhenTheProfileResolves() {
         val state = appState()
         composeRule.setUiOtherContent {
-            SelectedMemberSummary(members = members, appState = state, onClick = { opens += 1 })
-        }
-        composeRule.onNodeWithText(members.joinToString { member -> member.displayName }).assertIsDisplayed()
-        composeRule
-            .onNodeWithText(context.resources.getQuantityString(R.plurals.selected_members_count, 2, 2))
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
-        assertEquals(1, opens)
-        assertEquals(2, members.size)
-    }
-
-    @Test fun summaryNameSwitchesOffTheFrozenPlaceholderWhenTheProfileResolves() {
-        val state = appState()
-        composeRule.setUiOtherContent {
-            SelectedMemberSummary(members = listOf(frozenPlaceholderMember), appState = state, onClick = {})
+            SelectedMembersReviewScreen(
+                members = listOf(frozenPlaceholderMember),
+                appState = state,
+                busy = false,
+                onBack = {},
+                onRemove = {},
+                onConfirm = {},
+                confirmIcon = Icons.Default.Check,
+                confirmLabel = context.getString(R.string.add_member),
+            )
         }
         composeRule.onNodeWithText(frozenPlaceholderMember.displayName).assertIsDisplayed()
         state.setContactNickname(frozenPlaceholderMember.accountIdHex, "Camille Example")
         composeRule.onNodeWithText("Camille Example").assertIsDisplayed()
     }
 
-    @Test fun busySummaryCannotOpenReview() {
-        var opens = 0
-        composeRule.setUiOtherContent {
-            SelectedMemberSummary(members = members, appState = appState(), onClick = { opens += 1 }, enabled = false)
-        }
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.review_selected_members))
-            .assertIsNotEnabled()
-            .performClick()
-        assertEquals(0, opens)
-    }
-
-    @Test fun reviewShowsFullIdentityRowsAndLargeRemoveActions() {
+    /** Review rows show each person's full identity and a large remove target. */
+    @Test
+    fun reviewShowsFullIdentityRowsAndLargeRemoveActions() {
         val removed = mutableListOf<RecipientSearch.Candidate>()
         var confirmed = false
         val state = appState()
@@ -104,7 +90,8 @@ class SelectedMembersReviewScreenTest {
                 ).performClick()
         }
         assertEquals(members, removed)
-        composeRule.onNodeWithText(context.getString(R.string.send)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.send), substring = true).performClick()
         assertEquals(true, confirmed)
     }
 
@@ -134,6 +121,7 @@ class SelectedMembersReviewScreenTest {
         assertEquals(false, removed)
     }
 
+    /** Invite roles start as Member and only the recipient the user picks changes role. */
     @Test fun inviteRolesDefaultToMemberAndChangeOnlyTheExplicitlyChosenRecipient() {
         val roles = mutableStateListOf<String>()
         var submitted = emptySet<String>()
@@ -175,7 +163,7 @@ class SelectedMembersReviewScreenTest {
             .assertIsOff()
         assertEquals(0, removed)
         assertEquals(0, confirmed)
-        composeRule.onNodeWithText(context.getString(R.string.add_member)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.add_member), substring = true).performClick()
         assertEquals(setOf(members.first().accountIdHex), submitted)
         val removeLabel = context.getString(R.string.remove_member_named, members.first().displayName)
         composeRule.onNodeWithContentDescription(removeLabel).performClick()
