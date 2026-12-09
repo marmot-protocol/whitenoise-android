@@ -16,7 +16,7 @@ packaging or release-bundle verification.
 | Build | Measured APK bytes | Growth allowance | Budget bytes | Budget |
 | --- | ---: | ---: | ---: | ---: |
 | Staging | 64,365,733 | 10% | 71,303,168 | 68 MiB |
-| Production | 90,005,179 | 10% | 99,614,720 | 95 MiB |
+| Production | 109,961,996 | 10% | 121,634,816 | 116 MiB |
 
 Each limit is the baseline plus 10%, rounded **up** to a whole MiB (1,048,576
 bytes). The allowance permits modest dependency and code growth while making a
@@ -30,16 +30,16 @@ The bases come from successful signed builds and their component reports:
   Report artifact `apk-size-staging-2033-a8b907620db15aa5cb151fea3ea4c572f67a7888`,
   ID `16176871988`, `staging.json` field `apk_bytes`.
   MarmotKit `0.22.0-rc.1`; its archive digest is recorded in the budget configuration.
-- **Production:** [run 44113676298, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/44113676298),
-  November 17, 2026, source `045fd9be34aa05de3347a9337622c6a671a8a703`.
-  Report artifact `apk-size-production-045fd9be34aa05de3347a9337622c6a671a8a703-44113676298-1`,
-  ID `14343532482`, `production.json` field `apk_bytes`.
-  The same byte count and APK digest appear in the
-  [published release manifest](https://github.com/marmot-protocol/whitenoise-android/releases/download/android-v2026.11.17/release-manifest.json).
-  This is the latest successful production build available when these budgets
-  were introduced, using MarmotKit `0.17.0`. It is not a measurement of current
-  `develop`. Check the next signed production candidate against the budget before
-  qualifying it for distribution.
+- **Production:** [run 47810178956, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956),
+  December 7, 2026, source `9540ef6c2db8d19c6fee1cded4c44b9bae7be830`.
+  Report artifact `apk-size-production-9540ef6c2db8d19c6fee1cded4c44b9bae7be830-47810178956-1`,
+  ID `16058082409`, `production.json` field `apk_bytes`.
+  The signed production APK was built, verified and uploaded in
+  [bundle artifact `16058630208`](https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956/artifacts/16058630208).
+  MarmotKit `0.22.0`; its archive digest is recorded in the budget configuration.
+  This is build evidence, not a claim that the release was publicly distributed
+  or a measurement of current `develop`. Check the next signed production
+  candidate against the budget before qualifying it for distribution.
 
 These APKs have different sources and native dependencies. Their sizes establish
 independent baselines; comparing them does not demonstrate a size reduction.
