@@ -75,6 +75,7 @@ class EmojiSetPickerScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(emojiPickerCategoryTestTag(BuiltinEmojiSet.WhiteNoise)).assertExists()
     }
 
+    /** Renders the picker, waits until its sets and built-in categories load, and records golden [name]. */
     private fun capture(
         name: String,
         rtl: Boolean = false,
@@ -113,8 +114,10 @@ class EmojiSetPickerScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    /** Waits until the section header for [tab] is composed. */
     private fun waitForHeader(tab: EmojiPickerTab) = waitForTag(emojiPickerHeaderTestTag(tab))
 
+    /** Waits up to 5 s for a node tagged [tag]; the picker loads its sets and categories asynchronously. */
     private fun waitForTag(tag: String) {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()

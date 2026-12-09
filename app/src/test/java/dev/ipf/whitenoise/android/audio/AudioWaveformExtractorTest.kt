@@ -31,6 +31,7 @@ class AudioWaveformExtractorTest {
         }
     }
 
+    /** The cache key stats the file, so decode must compute it inside its IO hop, never on the caller's thread. */
     @Test
     fun decodeComputesFileStatCacheKeyOnIoDispatcher() {
         val source =
@@ -40,10 +41,14 @@ class AudioWaveformExtractorTest {
             ).firstOrNull { it.exists() }?.readText()
                 ?: error("Missing AudioWaveformExtractor.kt source file")
         val decode = source.kotlinFunctionBody("decode")
+        val ioHop = decode.indexOf("withContext(Dispatchers.IO)")
+        val cacheKey = decode.indexOf("val cacheKey = waveformCacheKey(file)")
 
+        assertTrue("decode must hop to Dispatchers.IO", ioHop >= 0)
+        assertTrue("decode must compute the cache key", cacheKey >= 0)
         assertTrue(
             "waveformCacheKey(file) calls file.length()/lastModified(), so decode must compute it inside Dispatchers.IO",
-            decode.indexOf("withContext(Dispatchers.IO)") < decode.indexOf("val cacheKey = waveformCacheKey(file)"),
+            ioHop < cacheKey,
         )
     }
 
