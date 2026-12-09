@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 
 /** How many of a sender's newest messages in a chat are read to see whether it has sent an agent item. */
@@ -22,6 +22,7 @@ private const val MAX_REMEMBERED_SENDERS = 256
  */
 internal class AgentSenderClassifier(
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val onAgent: (account: String, group: String, sender: String) -> Unit = { _, _, _ -> },
 ) {
     private val agents = LinkedHashSet<String>()
     private val checkedAt = LinkedHashMap<String, Long>()
@@ -48,6 +49,7 @@ internal class AgentSenderClassifier(
         synchronized(this) {
             if (found) {
                 agents += key
+                onAgent(account, group, sender)
                 checkedAt.remove(key)
             } else {
                 checkedAt[key] = now
@@ -71,26 +73,24 @@ internal fun hasAgentItems(
             .copy(sender = sender),
     ).messages.any { it.agentItem != null && !it.deleted && it.invalidationStatus == null }
 
-private val agentSenders = AgentSenderClassifier()
+private val agentSenders = AgentSenderClassifier(onAgent = AgentSenderRegistry::remember)
 
 /**
- * Marks a plain chat message from an AI agent as agent traffic, so it is posted on the quiet Agent replies channel.
- * MDK classifies only its legacy agent activity events; an agent's final answer arrives as an ordinary message. A
- * reaction, a message from the user or a failed read keeps MDK's own class, so nothing is hidden by mistake.
+ * Remembers the sender of a plain chat message when it is an AI agent, so the message is posted on the quiet Agent
+ * replies channel. MDK classifies only its legacy agent events; an agent's final answer arrives as an ordinary
+ * message. A reaction, a message from the user or a failed read leaves the routing alone, so nothing is hidden by
+ * mistake.
  */
-internal suspend fun WhiteNoiseAppState.withAgentTrafficClass(update: NotificationUpdateFfi): NotificationUpdateFfi {
+internal suspend fun WhiteNoiseAppState.rememberAgentSender(update: NotificationUpdateFfi) {
     val sender = update.sender.accountIdHex.trim()
     val plainMessage =
         update.trigger == NotificationTriggerFfi.NEW_MESSAGE &&
-            update.trafficClass == NotificationTrafficClassFfi.STANDARD &&
             !update.isFromSelf &&
             !LocalNotificationFormatter.isReaction(update)
-    if (!plainMessage || sender.isEmpty()) return update
-    val agent =
-        agentSenders.isAgent(update.accountRef, update.groupIdHex, sender) {
-            runCatchingCancellable {
-                marmotIo { hasAgentItems(update.groupIdHex, sender) { timelineMessages(update.accountRef, it) } }
-            }.getOrNull()
-        }
-    return if (agent) update.copy(trafficClass = NotificationTrafficClassFfi.AGENT_ACTIVITY) else update
+    if (!plainMessage || sender.isEmpty()) return
+    agentSenders.isAgent(update.accountRef, update.groupIdHex, sender) {
+        runCatchingCancellable {
+            marmotIo { hasAgentItems(update.groupIdHex, sender) { timelineMessages(update.accountRef, it) } }
+        }.getOrNull()
+    }
 }

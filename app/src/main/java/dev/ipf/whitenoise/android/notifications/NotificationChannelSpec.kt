@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.notifications
 
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 
@@ -162,8 +161,8 @@ enum class NotificationChannelSpec(
                         // Mentions take precedence over the DM/group split: a
                         // mention is the highest-signal message, on its own channel.
                         update.isMention -> MENTIONS
-                        // The host marks agent senders on intake; a mention still alerts as a mention.
-                        update.trafficClass == NotificationTrafficClassFfi.AGENT_ACTIVITY -> AGENT_REPLIES
+                        // The host remembers agent senders on intake; a mention still alerts as a mention.
+                        AgentSenderRegistry.isAgent(update) -> AGENT_REPLIES
                         update.isDm -> DIRECT_MESSAGES
                         else -> GROUP_MESSAGES
                     }
