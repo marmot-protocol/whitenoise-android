@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -144,7 +145,7 @@ class ForwardMenuHandoffTest {
                 )
             }
         }
-        if (media) drawMediaSource(sourceView)
+        if (media) awaitMediaAction(sourceView, "Forward")
         composeRule
             .onNodeWithText("Forward")
             .assertIsDisplayed()
@@ -173,7 +174,7 @@ class ForwardMenuHandoffTest {
                 item = item.copy(status = MessageStatus.Received)
                 menuOpen = true
             }
-            drawMediaSource(sourceView)
+            awaitMediaAction(sourceView, "Copy")
             composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertExists()
             pickerClose.assertDoesNotExist()
             composeRule.onNodeWithText("Copy").performClick()
@@ -185,18 +186,22 @@ class ForwardMenuHandoffTest {
         composeRule.runOnIdle { assertEquals(0, restorations) }
     }
 
-    /** Draws the source view so a newly opened media menu has a captured layer. */
-    private fun drawMediaSource(sourceView: View) {
-        // Each menu opening creates a source layer, which idle synchronization alone does not draw.
-        composeRule.runOnIdle {
-            val bitmap = Bitmap.createBitmap(sourceView.width, sourceView.height, Bitmap.Config.ARGB_8888)
-            try {
-                sourceView.draw(Canvas(bitmap))
-            } finally {
-                bitmap.recycle()
+    /** Draws the source through the natural and compact passes before using its menu. */
+    private fun awaitMediaAction(
+        sourceView: View,
+        label: String,
+    ) {
+        composeRule.waitUntil(5_000) {
+            composeRule.runOnIdle {
+                val bitmap = Bitmap.createBitmap(sourceView.width, sourceView.height, Bitmap.Config.ARGB_8888)
+                try {
+                    sourceView.draw(Canvas(bitmap))
+                } finally {
+                    bitmap.recycle()
+                }
             }
+            composeRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.waitForIdle()
     }
 
     /** Builds a synthetic PDF attachment reference for the media eligibility scenario. */

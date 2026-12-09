@@ -5,19 +5,13 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.rememberSplineBasedDecay
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,20 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,63 +42,36 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiGlyph
-import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionSourceBounds
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
-import dev.ipf.whitenoise.android.ui.emojiPlainLabel
-import dev.ipf.whitenoise.android.ui.theme.InteractionStateOpacity
+import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
+import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.Typography
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
-import dev.ipf.whitenoise.android.ui.theme.outlineSelectionColor
 import kotlinx.coroutines.launch
-import kotlin.math.ceil
 import kotlin.math.roundToInt
-
-/**
- * Gives the overlay the whole popup window rather than a window cut to its own content.
- *
- * The stack used to be its own window, sized to what it drew, so where it sat was a window
- * position and nothing inside the overlay could change it. Handing it the window instead makes
- * the resting place a layout decision, which is what lets the stack travel through the frame.
- */
-internal object FocusedMessageOverlayFrameProvider : PopupPositionProvider {
-    /** The overlay always starts at the window origin; the stack positions itself within it. */
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset = IntOffset.Zero
-}
 
 /** The lifted stack's vertical travel: where it sits now, and whether a gesture has claimed it. */
 @Stable
@@ -190,29 +151,15 @@ private fun Modifier.focusedStackDrag(
     )
 }
 
-private const val FOCUSED_BACKDROP_ALPHA = 0.88f
-private const val FOCUSED_MORE_DISC_ALPHA = 0.08f
-private val FocusedStackMaximumWidth = 560.dp
+internal val FocusedStackMaximumWidth = 560.dp
 private val FocusedOverlayShadowSafeInset = 8.dp
-private val FocusedReactionRailInset = 4.dp
 
 // Two rows of 48dp targets: the rail height the overlay's 200dp preview budget was sized around.
 private val FocusedReactionRailBudget = 108.dp
 
 // A frame shorter than this, such as one the keyboard has shortened, keeps the 100% rail.
 private val FocusedReactionGrowthFrameHeight = 480.dp
-private val FocusedReactionSizingStep = 2.dp
-
-// The requested quick-reaction layout: at most two rows of buttons (#3279).
-private const val FOCUSED_REACTION_MAX_ROWS = 2
-private val FocusedReactionItemSpacing = 4.dp
-private val FocusedReactionTargetSize = 48.dp
-private val FocusedReactionStateLayerSize = 40.dp
-private val FocusedReactionSelectedFillSize = 36.dp
-private val FocusedReactionEmojiSize = 28.dp
-private val FocusedMoreIconSize = 24.dp
 internal const val FOCUSED_ACTION_MENU_SCROLL_TEST_TAG = "focused-action-menu-scroll"
-internal const val FOCUSED_REACTION_RAIL_TEST_TAG = "focused-reaction-rail"
 
 /** Reaction rail, inert message preview and commands in the full-height frame after the host hides IME. */
 @Composable
@@ -234,6 +181,7 @@ internal fun FocusedMessageActions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onMoreReactions: () -> Unit,
     onDismiss: () -> Unit,
+    liftSource: FocusedMessageSource? = null,
 ) {
     val title = stringResource(R.string.message_actions)
     val close = stringResource(R.string.close)
@@ -242,18 +190,19 @@ internal fun FocusedMessageActions(
     var measured by rememberSaveable { mutableStateOf(false) }
     // Back from the full action set returns to the first level instead of closing the menu (#4077).
     val showingAllActions = rememberSaveable { mutableStateOf(false) }
+    val lift = rememberFocusedMessageLift(liftSource)
+    val popupMotion = rememberFocusedMessagePopupMotion(lift, onDismiss)
+    FocusedMessageBackdropLease(lift, popupMotion.presence)
     KeyboardSafePopup(
         expanded = true,
         onDismissRequest = onDismiss,
         consumeBack = showingAllActions::collapseFullActionSet,
         popupPositionProvider = FocusedMessageOverlayFrameProvider,
         animateWindowContent = false,
-        scrimModifier =
-            Modifier.background(
-                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = FOCUSED_BACKDROP_ALPHA),
-            ),
+        scrimModifier = focusedMessageScrim(lift),
+        surfaceMotion = popupMotion,
+        guardContentInput = false,
     ) {
-        val popupMotion = this
         val currentOnDismiss by rememberUpdatedState(popupMotion.dismiss)
         val currentInitiatingHold by rememberUpdatedState(initiatingHoldActive)
         val terminalActions =
@@ -316,27 +265,29 @@ internal fun FocusedMessageActions(
             val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             focusedMessageImeDismissEffect(imeVisible, onDismiss)
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
+            PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
+            val stackDrawable = stackVisible && lift.ready
+            val controlsVisible = stackDrawable && popupMotion.acceptsInput
             Column(
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .heightIn(max = maxHeight)
-                        .then(popupMotion.modifier())
                         .offset { IntOffset(0, travel.offset.value.roundToInt()) }
                         .onSizeChanged {
                             measured = it.width > 0 && it.height > 0
                             stackHeightPx = it.height
-                        }.focusedStackAlpha(stackVisible)
+                        }.focusedStackAlpha(stackDrawable)
                         // Children consume their own taps first, so a tap that reaches the column
                         // landed on empty stack space or its padding and dismisses like the scrim.
                         .focusedDismissOnTap(
                             initiatingHoldActive = { currentInitiatingHold },
                             onDismiss = { currentOnDismiss() },
                         ).padding(horizontal = FocusedStackHorizontalPadding, vertical = FocusedOverlayShadowSafeInset)
-                        .focusedStackInputGuard(stackVisible)
+                        .focusedStackInputGuard(controlsVisible)
                         .semantics {
-                            if (stackVisible) {
+                            if (controlsVisible) {
                                 paneTitle = title
                                 customActions =
                                     listOf(
@@ -353,63 +304,31 @@ internal fun FocusedMessageActions(
                 // The rail and the lifted message keep the centred 560dp column they were designed in;
                 // only the action panel below may widen into the rest of the window.
                 if (canReact) {
-                    Box(Modifier.focusedColumnSlot(railWidth, railWidth, mine)) {
-                        FocusedReactionRail(
-                            quickReactions = quickReactions,
-                            sizing = reactionSizing,
-                            selectedReactions = selectedReactions,
-                            onReact = { emoji ->
-                                if (popupMotion.acceptsInput) {
-                                    // The native flight replaces its source in this frame,
-                                    // rather than after a faded gap.
-                                    popupMotion.close {}
-                                    onReact(emoji)
-                                }
-                            },
-                            onReactionOrigin = { emoji, bounds ->
-                                if (popupMotion.acceptsInput) onReactionOrigin?.invoke(emoji, bounds)
-                            },
-                            onMoreReactions = { popupMotion.close(onMoreReactions) },
-                        )
-                    }
+                    FocusedMenuReactions(
+                        modifier = Modifier.focusedColumnSlot(railWidth, railWidth, mine),
+                        motion = popupMotion,
+                        quickReactions = quickReactions,
+                        sizing = reactionSizing,
+                        selectedReactions = selectedReactions,
+                        onReact = onReact,
+                        onReactionOrigin = onReactionOrigin,
+                        onMoreReactions = onMoreReactions,
+                    )
                 }
                 if (preview != null) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .focusedColumnSlot(railWidth, railWidth, mine)
-                                // The tag precedes clearAndSetSemantics, which wipes semantics set after it.
-                                .testTag("message-actions-preview")
-                                // A five-line text excerpt with a reply/footer can be as tall as
-                                // media at large font sizes. Bound either preview so the action
-                                // scroller retains a tappable viewport above the keyboard.
-                                .heightIn(max = previewHeightLimit)
-                                .clipToBounds()
-                                // Where the lifted message sits inside the stack is what the stack is
-                                // placed by, so the message lands on the bubble it was lifted from.
-                                .onPlaced {
-                                    previewCenterInStackPx =
-                                        it.positionInParent().y.roundToInt() + it.size.height / 2
-                                }.focusedStackDrag(travel, initiatingHoldActive)
-                                .clearAndSetSemantics {
-                                    contentDescription = previewDescription
-                                    // The same dismissal the tap performs, reachable without one: a
-                                    // screen reader could describe the lifted message but not leave it.
-                                    onClick(close) {
-                                        currentOnDismiss()
-                                        true
-                                    }
-                                }
-                                // The lifted message is a picture of what is being acted on, not a
-                                // control. Tapping it used to be swallowed, which made the overlay feel
-                                // as though it dismissed only in some places; it dismisses like the
-                                // scrim, and the actions beside it consume their own taps first.
-                                .focusedDismissOnTap(
-                                    initiatingHoldActive = { currentInitiatingHold },
-                                    onDismiss = { currentOnDismiss() },
-                                    awaitRelease = true,
-                                ),
-                    ) { preview() }
+                    FocusedLiftedMessage(
+                        modifier = Modifier.zIndex(1f).focusedColumnSlot(railWidth, railWidth, mine),
+                        lift = lift,
+                        presence = popupMotion.presence,
+                        heightLimit = previewHeightLimit,
+                        drag = Modifier.focusedStackDrag(travel, initiatingHoldActive),
+                        description = previewDescription,
+                        dismissLabel = close,
+                        holdActive = { currentInitiatingHold },
+                        onDismiss = { currentOnDismiss() },
+                        onCenterMeasured = { previewCenterInStackPx = it },
+                        preview = preview,
+                    )
                 }
                 // When the frame is short, only the action rows overflow, inside the menu's own surface, so its
                 // outline and shadow stay whole (#4100). Scrolling the whole stack would move the lifted message
@@ -421,6 +340,7 @@ internal fun FocusedMessageActions(
                             // Labels that need more than the column may use the whole padded window, so a
                             // wide window never wraps an action the 560dp column could not hold (#3587).
                             .focusedColumnSlot(railWidth, actionPanelMaximumWidth, mine, actionTouchX)
+                            .graphicsLayer { alpha = popupMotion.presence.value }
                             .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
                 ) {
                     FocusedActionMenu(
@@ -435,300 +355,113 @@ internal fun FocusedMessageActions(
     }
 }
 
-/**
- * Balances the reaction rail over as few rows as the width allows, so every configured choice keeps
- * at least its [targetSize] instead of being pushed past a scrolling edge that announces nothing.
- *
- * A width that fits everything keeps the single row the rail has always been. Otherwise the items
- * are spread evenly — six reactions plus the full picker become 4 and 3 rather than 6 and a lone
- * trailing button. A larger app text size grows [targetSize], so fewer fit on each row.
- */
-internal fun focusedReactionItemsPerRow(
-    itemCount: Int,
-    availableWidth: Dp,
-    targetSize: Dp = FocusedReactionTargetSize,
-): Int {
-    if (itemCount <= 1) return itemCount.coerceAtLeast(1)
-    val step = targetSize + FocusedReactionItemSpacing
-    val fitting = ((availableWidth + FocusedReactionItemSpacing) / step).toInt().coerceAtLeast(1)
-    // A width that holds everything leaves one row, and the even split then returns every item.
-    val rows = ceil(itemCount.toFloat() / fitting).toInt()
-    return ceil(itemCount.toFloat() / rows).toInt()
-}
-
-/**
- * Sizes for the reaction rail at the current text size. At 100% they are the 28dp emoji, 48dp target, 40dp
- * state layer, 36dp selected disc and 24dp picker icon, and a larger app or system text size grows each of
- * them by the same amount as the emoji, so the space around every glyph stays compact (#3279).
- */
-@Immutable
-internal data class FocusedReactionSizing(
-    val emoji: Dp,
-    val target: Dp,
-    val stateLayer: Dp,
-    val selectedFill: Dp,
-    val moreIcon: Dp,
-) {
-    /** The rail's height for [itemCount] targets wrapped across [availableWidth], including its inset. */
-    fun railHeight(
-        itemCount: Int,
-        availableWidth: Dp,
-    ): Dp {
-        val rows = rows(itemCount, availableWidth)
-        return target * rows + FocusedReactionItemSpacing * (rows - 1) + FocusedReactionRailInset * 2
-    }
-
-    /** How many rows [itemCount] targets wrap into across a rail [availableWidth] wide, including its inset. */
-    fun rows(
-        itemCount: Int,
-        availableWidth: Dp,
-    ): Int {
-        val perRow = focusedReactionItemsPerRow(itemCount, availableWidth - FocusedReactionRailInset * 2, target)
-        return ceil(itemCount.toFloat() / perRow).toInt().coerceAtLeast(1)
-    }
-
-    /** Whether [itemCount] targets fit [railWidth] in at most two rows and within [maxRailHeight]. */
-    fun fits(
-        itemCount: Int,
-        railWidth: Dp,
-        maxRailHeight: Dp,
-    ): Boolean =
-        rows(itemCount, railWidth) <= FOCUSED_REACTION_MAX_ROWS &&
-            railHeight(itemCount, railWidth) <= maxRailHeight
-
-    companion object {
-        /** Sizing for an emoji drawn at [emoji], never smaller than the 100% sizes or larger than double them. */
-        fun forEmoji(emoji: Dp): FocusedReactionSizing {
-            val clamped = emoji.coerceIn(FocusedReactionEmojiSize, FocusedReactionEmojiSize * 2)
-            val growth = clamped - FocusedReactionEmojiSize
-            return FocusedReactionSizing(
-                emoji = clamped,
-                target = FocusedReactionTargetSize + growth,
-                stateLayer = FocusedReactionStateLayerSize + growth,
-                selectedFill = FocusedReactionSelectedFillSize + growth,
-                moreIcon = FocusedMoreIconSize + growth,
-            )
-        }
-
-        /**
-         * The largest sizing up to [emoji] whose rail of [itemCount] targets across [railWidth] keeps to two rows
-         * and stays within [maxRailHeight] (#3279). A larger text size grows the targets only while every choice
-         * still fits on two rows. It never goes below the 100% sizes, so every target keeps at least 48dp.
-         */
-        fun fitting(
-            emoji: Dp,
-            itemCount: Int,
-            railWidth: Dp,
-            maxRailHeight: Dp,
-        ): FocusedReactionSizing {
-            var sizing = forEmoji(emoji)
-            while (sizing.emoji > FocusedReactionEmojiSize && !sizing.fits(itemCount, railWidth, maxRailHeight)) {
-                sizing = forEmoji(sizing.emoji - FocusedReactionSizingStep)
-            }
-            return sizing
-        }
-    }
-}
-
-/**
- * Quick reactions on the menu-group surface, sized by [FocusedReactionSizing] from the app's text size.
- * The rail wraps rather than scrolling horizontally, because a sixth configured reaction used to sit
- * beyond the viewport at the compact 360dp width with no affordance that it was there at all.
- * It spans the stack's full width (#3279). Every row, the last included, divides that width into equal
- * targets with compact gaps, so each button is wider than its glyph instead of floating in empty space.
- * A rail that fits on one row caps each button at twice its height, so a sparse rail stays a centered
- * cluster of compact buttons rather than two far-apart glyphs. Once the choices wrap, every row fills.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Reveals the reaction rail independently of the travelling bubble. */
 @Composable
 @Suppress("LongParameterList")
-private fun FocusedReactionRail(
+private fun FocusedMenuReactions(
+    modifier: Modifier,
+    motion: PopupSurfaceMotion,
     quickReactions: List<String>,
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
     onReact: (String) -> Unit,
+    onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
-    onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag(FOCUSED_REACTION_RAIL_TEST_TAG),
-        border = amoledOutlineBorder(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MenuDefaults.groupStandardContainerColor,
-        tonalElevation = MenuDefaults.TonalElevation,
-        shadowElevation = MenuDefaults.ShadowElevation,
-    ) {
-        BoxWithConstraints(modifier = Modifier.padding(FocusedReactionRailInset)) {
-            // The full picker travels with the reactions, so it wraps with them instead of
-            // competing with them for one row's worth of width.
-            val perRow = focusedReactionItemsPerRow(quickReactions.size + 1, maxWidth, sizing.target)
-            val wraps = quickReactions.size + 1 > perRow
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(FocusedReactionItemSpacing, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(FocusedReactionItemSpacing),
-                maxItemsInEachRow = perRow,
-            ) {
-                // A fixed weighted width would ignore the cap, so a single-row target fills its share up to it.
-                val cell =
-                    if (wraps) {
-                        Modifier.weight(1f)
-                    } else {
-                        Modifier.weight(1f, fill = false).widthIn(max = sizing.target * 2).fillMaxWidth()
-                    }
-                quickReactions.forEach { emoji ->
-                    var reactionBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-                    FocusedReactionTarget(
-                        emoji = emoji,
-                        selected = emoji in selectedReactions,
-                        sizing = sizing,
-                        modifier = cell,
-                        onGlyphBounds = { reactionBounds = it },
-                        onClick = {
-                            reactionBounds?.let { onReactionOrigin?.invoke(emoji, it) }
-                            onReact(emoji)
-                        },
-                    )
+    Box(modifier.graphicsLayer { alpha = motion.presence.value }) {
+        FocusedReactionRail(
+            quickReactions = quickReactions,
+            sizing = sizing,
+            selectedReactions = selectedReactions,
+            onReact = { emoji ->
+                if (motion.acceptsInput) {
+                    // Keep the immediate handoff to the reaction flight.
+                    motion.close {}
+                    onReact(emoji)
                 }
-                FocusedMoreReactionsTarget(sizing = sizing, modifier = cell, onClick = onMoreReactions)
-            }
-        }
+            },
+            onReactionOrigin = { emoji, bounds ->
+                if (motion.acceptsInput) onReactionOrigin?.invoke(emoji, bounds)
+            },
+            onMoreReactions = { motion.close(onMoreReactions) },
+        )
     }
 }
 
-/** One quick-reaction emoji target, as wide as its share of the row and [sizing]'s target tall. */
+/** Measures the preview for placement and makes the resting bubble a draggable, dismissible picture. */
 @Composable
 @Suppress("LongParameterList")
-private fun FocusedReactionTarget(
-    emoji: String,
-    selected: Boolean,
-    sizing: FocusedReactionSizing,
+private fun FocusedLiftedMessage(
     modifier: Modifier,
-    onGlyphBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onClick: () -> Unit,
+    lift: FocusedMessageLift,
+    presence: State<Float>,
+    heightLimit: Dp,
+    drag: Modifier,
+    description: String,
+    dismissLabel: String,
+    holdActive: () -> Boolean,
+    onDismiss: () -> Unit,
+    onCenterMeasured: (Int) -> Unit,
+    preview: @Composable () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val description = emojiPlainLabel(emoji)
     Box(
         modifier =
             modifier
-                .height(sizing.target)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
-                ).semantics {
-                    this.selected = selected
+                .testTag("message-actions-preview")
+                // Preserve a tappable action viewport even when the excerpt could be very tall.
+                .heightIn(max = heightLimit)
+                .onPlaced { onCenterMeasured(it.positionInParent().y.roundToInt() + it.size.height / 2) }
+                .focusedLiftPreview(lift, presence)
+                .then(drag)
+                .clearAndSetSemantics {
                     contentDescription = description
-                }.testTag("$MESSAGE_ACTION_REACTION_TEST_TAG:$emoji"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(sizing.stateLayer)
-                    .clip(CircleShape)
-                    .background(
-                        if (pressed) {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = InteractionStateOpacity.PRESSED_OR_FOCUSED)
-                        } else {
-                            Color.Transparent
-                        },
-                    ).indication(interactionSource, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                modifier = Modifier.size(sizing.selectedFill),
-                shape = CircleShape,
-                color =
-                    if (selected) {
-                        outlineSelectionColor(MaterialTheme.colorScheme.primaryContainer)
-                    } else {
-                        Color.Transparent
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    MeasuredReactionGlyph(emoji, sizing.emoji, onGlyphBounds)
-                }
-            }
-        }
+                    onClick(dismissLabel) {
+                        onDismiss()
+                        true
+                    }
+                }.focusedDismissOnTap(
+                    initiatingHoldActive = holdActive,
+                    onDismiss = onDismiss,
+                    awaitRelease = true,
+                ),
+    ) { Box(Modifier.clipToBounds(), content = { preview() }) }
+}
+
+/** Releases the transcript's draw ownership if the menu closes or the row leaves the composition. */
+@Composable
+private fun rememberFocusedMessageLift(source: FocusedMessageSource?): FocusedMessageLift {
+    val motion = rememberSystemAnimationsEnabled()
+    val lift = remember(source, motion) { FocusedMessageLift(source, motion) }
+    DisposableEffect(lift) { onDispose { source?.routeDrawingToOverlay(false) } }
+    return lift
+}
+
+/** Waits for the real content bounds before starting a lift. */
+@Composable
+internal fun PrepareFocusedLift(
+    lift: FocusedMessageLift,
+    stackVisible: Boolean,
+    hasPreview: Boolean,
+) {
+    val canPresent = stackVisible && (!hasPreview || lift.source == null || lift.target != null)
+    LaunchedEffect(lift, canPresent) {
+        if (canPresent) lift.present()
     }
 }
 
-/**
- * Reports the rendered glyph square, including already-decoded custom artwork.
- * The target already announces the reaction's name, so the glyph adds no second one (#3292).
- */
+/** Uses the same transition for the backdrop, preview and controls, starting once the preview can draw. */
 @Composable
-private fun MeasuredReactionGlyph(
-    emoji: String,
-    size: Dp,
-    onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-) {
-    val artwork =
-        dev.ipf.whitenoise.android.ui.EmojiShortcodes.art(
-            emoji,
-            dev.ipf.whitenoise.android.ui.LocalCustomEmoji.current,
-            emptyMap(),
-        )
-    val missingArtwork = emoji.startsWith(":") && emoji.endsWith(":") && artwork == null
-    EmojiGlyph(
-        emoji,
-        size = size,
-        modifier =
-            Modifier
-                .clearAndSetSemantics {}
-                .reactionSourceBounds { bounds ->
-                    onBounds(if (missingArtwork) androidx.compose.ui.geometry.Rect.Zero else bounds)
-                },
+internal fun rememberFocusedMessagePopupMotion(
+    lift: FocusedMessageLift,
+    onDismiss: () -> Unit,
+): PopupSurfaceMotion =
+    rememberPopupSurfaceMotion(
+        expanded = true,
+        onDismiss = {
+            lift.source?.routeDrawingToOverlay(false)
+            onDismiss()
+        },
+        presentationReady = lift.ready,
+        onCloseStart = lift::dismiss,
+        awaitExitFrame = lift::awaitTranscriptDraw,
     )
-}
-
-/** Opens the full emoji picker, sized like the reaction targets beside it. */
-@Composable
-private fun FocusedMoreReactionsTarget(
-    sizing: FocusedReactionSizing,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    val moreReactions = stringResource(R.string.open_emoji_picker)
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    Box(
-        modifier =
-            modifier
-                .height(sizing.target)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
-                ).semantics { contentDescription = moreReactions },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(sizing.stateLayer)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = FOCUSED_MORE_DISC_ALPHA))
-                    .background(
-                        if (pressed) {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = InteractionStateOpacity.PRESSED_OR_FOCUSED)
-                        } else {
-                            Color.Transparent
-                        },
-                    ).indication(interactionSource, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more_horiz),
-                contentDescription = null,
-                modifier = Modifier.size(sizing.moreIcon),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
