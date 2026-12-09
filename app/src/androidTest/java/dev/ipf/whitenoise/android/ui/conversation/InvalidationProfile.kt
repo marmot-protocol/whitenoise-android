@@ -46,10 +46,14 @@ internal class InvalidationProfile(
                 scope: RecomposeScope,
                 value: Any,
             ) {
-                val unnamed = synchronized(lock) { value in stateNames && stateNames[value] == null }
+                // Claim the name before anything else runs, so no nested read of the same state re-enters here.
+                val unnamed =
+                    synchronized(lock) {
+                        (value in stateNames && stateNames[value] == null).also { if (it) stateNames[value] = "read@?" }
+                    }
                 if (!unnamed) return
                 val reader = Thread.currentThread().stackTrace.firstOrNull { it.className.startsWith(APP) }
-                synchronized(lock) { stateNames[value] = "read@" + (reader?.short() ?: "?") + " " + value.kind() }
+                synchronized(lock) { stateNames[value] = "read@" + (reader?.short() ?: "?") }
             }
 
             override fun onScopeExit(scope: RecomposeScope) = Unit
@@ -95,7 +99,8 @@ internal class InvalidationProfile(
     ) {
         var type: Class<*>? = holder.javaClass
         while (type != null && type != Any::class.java) {
-            type.declaredFields.forEach { field ->
+            // A field typed by a class the shrinker removed makes the whole listing throw.
+            runCatching { type.declaredFields }.getOrDefault(emptyArray()).forEach { field ->
                 if (Modifier.isStatic(field.modifiers)) return@forEach
                 val value =
                     runCatching {
@@ -123,7 +128,7 @@ internal class InvalidationProfile(
         synchronized(lock) {
             val rows =
                 counts.entries.sortedByDescending { it.value }.take(top).joinToString(" | ") { (key, count) ->
-                    "$count ${scopeNames[key.first] ?: "?"} <= ${stateNames[key.second] ?: key.second.kind()}"
+                    "$count ${scopeNames[key.first] ?: "?"} <= ${stateNames[key.second] ?: "?"} ${key.second.kind()}"
                 }
             listOf("invalidations=${counts.values.sum()}", "pairs=$rows")
         }
@@ -132,7 +137,7 @@ internal class InvalidationProfile(
 
     private fun Any.kind(): String =
         when (this) {
-            is State<*> -> "${javaClass.simpleName}<${value?.javaClass?.simpleName}>"
+            is State<*> -> "${javaClass.simpleName}<${runCatching { value?.javaClass?.simpleName }.getOrNull()}>"
             else -> javaClass.simpleName
         }
 }
