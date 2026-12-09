@@ -48,15 +48,17 @@ used Android source `41c67cb4b0688e72f42686311725168d90107464`, MarmotKit
 `0.23.0-rc.1` (MDK `fa4920b2e62d11bc9a0f214602d224510b6d8dd3`) and installed
 app SHA-256 `cc5c37f5256d817152f310456dda046b0c2596a930bf26ed3b6fd3fe53d413d5`.
 The Pixel 9a ran API 37. An isolated Android 16 emulator with the same app
-sent the small Retry cases to the Pixel. The PR records the source and
+sent the Retry cases to the Pixel. The PR records the source and
 recipient digests for each case.
 
 | Case | Observed result |
 | --- | --- |
 | Normal Remove, 4,038 B and 34,607,216 B incremental PDFs | The recipient saved both. The private markers were gone from raw and decoded historical objects. The rendered pages, text, bookmarks and annotations matched their sources. |
+| Normal Keep, 34,607,216 B incremental PDF | The recipient saved all bytes with the original SHA-256. |
 | Mixed selection | Keep sent an exact copy of the chosen PDF. The other PDF kept its render, text and filled form value after removing author, title and embedded JPEG camera and GPS metadata. |
 | Signed and protected originals | Cancel kept the batch staged without an outgoing message. Explicit **Send as is** gave exact recipient copies. The saved signed PDF's CMS signature verified, and the protected PDF stayed encrypted. |
-| Small Remove and Keep Retry | Each upload failed with a temporary connection fault on the isolated emulator app. The recipient had no matching file before its Retry. Each explicit Retry produced one matching recipient message without repicking. Remove yielded the verified cleaned bytes, and Keep matched the original SHA-256. |
+| Small and file-backed Remove and Keep Retry | A temporary connection fault for the isolated emulator app produced **Upload failed** for each file. Each explicit Retry produced one matching recipient message without repicking. Remove yielded the verified cleaned bytes, and Keep matched the original SHA-256. |
+| Small PDF restored with default removal | The sender picked the PDF before force-stop and sent it from the restored shelf. The recipient saved the verified cleaned payload. |
 
 The small PDF set to **Keep metadata** before a force-stop did restore on the
 Pixel. Its card changed from **Sends with metadata** to **Metadata removed on
@@ -69,18 +71,21 @@ This is a failed Keep persistence case with an actual recipient Save.
 
 In an earlier Pixel file-backed default-removal run, the caption restored
 after force-stop but the attachment was absent during the observation window.
-The recipient had no file to save from that run.
+The follow-up run restored a small PDF and the caption after both cards had
+shown default removal before force-stop. The file-backed PDF stayed absent.
+On the current APK in the emulator, the file-backed PDF set to Keep also
+disappeared from the shelf after restart while its caption restored. No
+file-backed draft reached recipient Save.
 
-## Current acceptance
+## Remaining acceptance
 
 | Case | Recipient Save and source evidence still required |
 | --- | --- |
-| Normal send | File-backed Keep. Compare the recipient and original hashes. |
-| Restored draft | Complete both size classes with the default set before stop. Persist Keep for the exact native draft attachment and verify the recipient saves original bytes after restore in both size classes. |
-| Recoverable upload failure | Complete both file-backed choices after a prepublication failure and one explicit Retry. |
+| Restored file-backed PDF | Restore the file-backed selection with each choice, send without repicking and verify the corresponding saved payload. |
+| Restored small PDF with Keep | Persist Keep for the exact native draft attachment and verify the recipient saves the original bytes. |
 
 The removal acceptance check compares page count and render, searchable text,
 tags, outline, links, form values, annotations and attachments where present.
-Embedded JPEG metadata and PDF/A identification have separate assertions. Office and other
-generic formats await a product scope decision before any preparation coverage
-can be claimed.
+Embedded JPEG metadata and PDF/A identification have separate assertions.
+Office and other generic formats await a product scope decision before any
+preparation coverage can be claimed.
