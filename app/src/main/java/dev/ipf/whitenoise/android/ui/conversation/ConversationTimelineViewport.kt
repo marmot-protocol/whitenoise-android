@@ -367,6 +367,7 @@ private class TimelineReadingExposureNode(
         refresh()
     }
 
+    /** Reads the band, and observes it, as soon as the row joins the list. */
     override fun onAttach() = refresh()
 
     /** A reused row starts unplaced and exposed, as a freshly composed one did. */
@@ -389,6 +390,7 @@ private class TimelineReadingExposureNode(
     /** The band moved, so the row's exposure may have changed without the row moving. */
     override fun onObservedReadsChanged() = refresh()
 
+    /** Re-reads the band under observation, so a later band change calls [onObservedReadsChanged], and re-exposes. */
     private fun refresh() {
         if (!isAttached) return
         var band: Rect? = null
@@ -419,12 +421,14 @@ private class HiddenRowSemanticsNode :
             if (isAttached) invalidateSemantics()
         }
 
+    /** Drops the row's own semantics while hidden, as `clearAndSetSemantics` does. */
     override val shouldClearDescendantSemantics: Boolean
         get() = hidden
 
     /** Delegating does not invalidate semantics, so the node refreshes them when it joins the row. */
     override fun onAttach() = invalidateSemantics()
 
+    /** Marks the hidden row as hidden from accessibility services. */
     override fun SemanticsPropertyReceiver.applySemantics() {
         if (hidden) hideFromAccessibility()
     }
