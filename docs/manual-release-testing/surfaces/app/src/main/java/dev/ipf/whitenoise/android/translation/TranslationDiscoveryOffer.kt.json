@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "TranslationDiscoveryOfferDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationDiscoveryOffer.kt",
+        "anchor": "fun TranslationDiscoveryOfferDialog(",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
         "surface": "R.string.translation_offer_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationDiscoveryOffer.kt",
         "anchor": "R.string.translation_offer_title",

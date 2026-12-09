@@ -7653,6 +7653,13 @@
       "bindings": [],
       "remaining": "The one-time offer needs a fresh install with Offline Translator present; SET-033 covers it manually.",
       "second_device": ["SET-033"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationDiscoveryOffer.kt",
+      "symbol": "TranslationDiscoveryOfferDialog",
+      "bindings": [],
+      "remaining": "The one-time offer needs a fresh install with Offline Translator present; SET-033 covers it manually and a Roborazzi baseline covers the dialog.",
+      "second_device": ["SET-033"]
     }
   ]
 }
