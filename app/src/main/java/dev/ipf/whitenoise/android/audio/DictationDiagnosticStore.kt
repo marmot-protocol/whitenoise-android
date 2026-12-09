@@ -41,7 +41,7 @@ internal class DictationDiagnosticStore(
                 .put("process", process)
                 .put("sequence", ++sequence)
                 .put("time_ms", nowMillis())
-                .put("app_revision", buildRevision.takeIf { it.matches(Regex("[a-f0-9]{7,40}")) } ?: "unknown")
+                .put("app_revision", buildRevision.takeIf(APP_REVISION_PATTERN::matches) ?: "unknown")
                 .toString() + "\n"
         val bytes = record.toByteArray(Charsets.UTF_8)
         if (bytes.size > maxBytes) throw IOException("Diagnostic record exceeds limit")
@@ -81,7 +81,7 @@ internal class DictationDiagnosticStore(
                 .put("expired_files_in_process", expiredFiles)
                 .put("invalid_files_in_process", invalidFiles)
                 .put("process", process)
-                .put("app_revision", buildRevision.takeIf { it.matches(Regex("[a-f0-9]{7,40}")) } ?: "unknown")
+                .put("app_revision", buildRevision.takeIf(APP_REVISION_PATTERN::matches) ?: "unknown")
         return buildMap {
             files.forEach { put(it.name, it.readBytes()) }
             put("$filePrefix-manifest.json", metadata.put("files", files.size).toString().toByteArray(Charsets.UTF_8))
@@ -106,7 +106,7 @@ internal class DictationDiagnosticStore(
                     .put("snapshot_failure", reason)
                     .put("files", 0)
                     .put("process", process)
-                    .put("app_revision", buildRevision.takeIf { it.matches(Regex("[a-f0-9]{7,40}")) } ?: "unknown")
+                    .put("app_revision", buildRevision.takeIf(APP_REVISION_PATTERN::matches) ?: "unknown")
                     .toString()
                     .toByteArray(Charsets.UTF_8),
         )
@@ -164,5 +164,9 @@ internal class DictationDiagnosticStore(
                 }
             }
         }
+    }
+
+    private companion object {
+        val APP_REVISION_PATTERN = Regex("[a-f0-9]{7,40}")
     }
 }

@@ -62,6 +62,7 @@ import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
+import dev.ipf.whitenoise.android.ui.hasEmojiInlineContent
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -491,11 +492,23 @@ internal fun ChatRowPreviewLine(
                     )
                 }.orEmpty()
         }
-    val emojiContent = EmojiShortcodes.content()
+    val annotated = remember(text) { EmojiShortcodes.annotate(text) }
+    val needsInlineContent = hasEmojiInlineContent(annotated)
+    val emojiContent = if (needsInlineContent) EmojiShortcodes.content() else emptyMap()
+    val effectiveInlineContent =
+        if (!needsInlineContent) {
+            emptyMap()
+        } else if (inlineContent.isEmpty()) {
+            emojiContent
+        } else {
+            remember(emojiContent, inlineContent) { emojiContent + inlineContent }
+        }
+    val baseStyle = LocalTextStyle.current
+    val previewStyle = remember(baseStyle) { baseStyle.copy(textDirection = TextDirection.Content) }
     MarkdownTimestampText(
-        text = remember(text) { EmojiShortcodes.annotate(text) },
-        inlineContent = remember(emojiContent, inlineContent) { emojiContent + inlineContent },
-        style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+        text = annotated,
+        inlineContent = effectiveInlineContent,
+        style = previewStyle,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         fontStyle = fontStyle,

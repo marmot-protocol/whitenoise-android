@@ -74,6 +74,7 @@ private val HEX_IDENTIFIER = Regex("[0-9a-fA-F]{64,}")
 private val BECH32_IDENTIFIER = Regex("\\b(npub1|nsec1|nprofile1|note1|nevent1)[0-9a-z]+")
 private val URL_OR_PATH = Regex("https?://\\S+|/data/\\S*")
 private val FIELD_TOKENS = Regex("\\b(details?|group|message|filename|path|report|error|reason)=")
+private val COLLAPSE_WHITESPACE = Regex("\\s+")
 
 /**
  * Strips every identifier and error-text shape release logs must never carry: 64-hex ids, bech32 keys,
@@ -88,7 +89,7 @@ internal fun redactForReleaseLog(text: String): String =
         .replace(FIELD_TOKENS) { "${it.groupValues[1]}:" }
         .replace("Caused by:", "cause:")
         .replace("Exception", "Exc")
-        .replace(Regex("\\s+"), " ")
+        .replace(COLLAPSE_WHITESPACE, " ")
         .trim()
         .take(RELEASE_LOG_NOTE_LIMIT)
 

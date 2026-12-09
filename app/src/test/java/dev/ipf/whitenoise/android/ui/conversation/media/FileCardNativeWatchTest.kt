@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
+import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -60,8 +61,10 @@ class FileCardNativeWatchTest {
         assertFalse(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Document))
         // A card's native reads need its row's source event, which a projected timeline row carries.
         val row = projectedTimelineMessage(timelineAppMessage(request(0).messageIdHex))
-        controller.timelineRecords[request(0).messageIdHex] =
-            requireNotNull(row.projected).copy(sourceMessageIdHex = qualifiedRequest(0).sourceMessageIdHex)
+        controller.putTimelineRecord(
+            request(0).messageIdHex,
+            requireNotNull(row.projected).copy(sourceMessageIdHex = qualifiedRequest(0).sourceMessageIdHex),
+        )
     }
 
     /** Cancels fixture transfers and removes its private temporary cache. */

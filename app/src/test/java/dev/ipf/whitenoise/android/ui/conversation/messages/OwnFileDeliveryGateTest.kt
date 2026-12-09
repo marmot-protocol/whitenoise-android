@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
@@ -81,7 +82,7 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
     @Test
     fun deliveryKnownOnlyToTheRecordMapIsNotHeld() {
         val delivered = ownFileRow()
-        controller.timelineRecords[delivered.record.messageIdHex] = requireNotNull(delivered.projected)
+        controller.putTimelineRecord(delivered.record.messageIdHex, requireNotNull(delivered.projected))
         composeRule.setContent { WhiteNoiseTheme { FileMessage(undelivered(delivered)) } }
         awaitOneFetch()
     }
@@ -106,8 +107,10 @@ class OwnFileDeliveryGateTest : MessageBubbleFileAttachmentFixtures() {
     @Test
     fun recipientConfirmationKnownOnlyToTheRecordMapIsNotHeld() {
         val delivered = ownFileRow()
-        controller.timelineRecords[delivered.record.messageIdHex] =
-            requireNotNull(delivered.projected).copy(sourceMessageIdHex = null, recipientConfirmed = true)
+        controller.putTimelineRecord(
+            delivered.record.messageIdHex,
+            requireNotNull(delivered.projected).copy(sourceMessageIdHex = null, recipientConfirmed = true),
+        )
         composeRule.setContent { WhiteNoiseTheme { FileMessage(undelivered(delivered)) } }
         awaitOneFetch()
     }

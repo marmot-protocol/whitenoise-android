@@ -352,6 +352,12 @@ class StalenessGuardCoverageTest {
                 // One admitted timeline subscription consumes and publishes its ordered windows serially.
                 "ConversationController.kt:runTimelineSubscriptionPipeline" to
                     "single-owner ordered subscription pipeline",
+                // One admitted group-state subscription publishes updates serially under teardown check.
+                "ConversationController.kt:runGroupStateSubscriptionLoop" to
+                    "single-owner ordered group-state subscription loop",
+                // Runs only inside bind()'s active attempt and checks isActiveBindEpoch(epoch) per event.
+                "ChatsController.kt:receiveLiveGroupUpdates" to
+                    "bind-epoch-checked live group stream consumer",
                 // Handle identity is compared under the subscription monitor before clearing.
                 "ConversationTimelineSession.kt:closeTimeline" to "identity-checked handle teardown",
                 // Delete rollback is conditional on its optimistic tombstone and the commit is group-serialized.

@@ -112,6 +112,15 @@
         "test_ids": [
           "CHL-015"
         ]
+      },
+      {
+        "surface": "Concurrent chat-list and group subscription opens with validated-row publication before group snapshot completion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
+        "anchor": "subscriptionOwner.install(subscriptionAttempt)",
+        "test_ids": [
+          "INT-012",
+          "CHL-015"
+        ]
       }
     ]
   },

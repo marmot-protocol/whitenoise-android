@@ -53,6 +53,10 @@ object CodeSpeech {
                 "|\\S",
         )
 
+    private val anyChar = Regex(".")
+    private val camelLowerUpper = Regex("([a-z])([A-Z])")
+    private val camelUpperWord = Regex("([A-Z])([A-Z][a-z])")
+
     fun narrate(
         source: String,
         leafId: String,
@@ -71,7 +75,7 @@ object CodeSpeech {
             if (indent > indentation) builder.add("Indent. ")
             if (indent < indentation) builder.add("Dedent. ")
             indentation = indent
-            val matches = if (context.mode == SpeechMode.LiteralCode) Regex(".").findAll(line) else tokens.findAll(line)
+            val matches = if (context.mode == SpeechMode.LiteralCode) anyChar.findAll(line) else tokens.findAll(line)
             for (match in matches) {
                 val token = match.value
                 val text = tokenWords(token, context)
@@ -108,10 +112,8 @@ object CodeSpeech {
             token in symbols -> symbols.getValue(token)
             else ->
                 token
-                    .replace(
-                        Regex("([a-z])([A-Z])"),
-                        "$1 $2",
-                    ).replace(Regex("([A-Z])([A-Z][a-z])"), "$1 $2")
+                    .replace(camelLowerUpper, "$1 $2")
+                    .replace(camelUpperWord, "$1 $2")
                     .replace('_', ' ')
         }
 }

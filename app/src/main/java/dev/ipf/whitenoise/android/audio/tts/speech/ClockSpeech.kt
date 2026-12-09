@@ -10,11 +10,17 @@ internal object ClockSpeech {
     private const val TWO_DIGIT_MINUTE = 10
     private const val MAX_FRACTION_DIGITS = 9
 
+    private val zonePattern = Regex("(Z|[+-][0-9]{2}:[0-9]{2})$")
+    private val clockPattern =
+        Regex("([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\\.([0-9]+))?)?(?: ?([ap])\\.m\\.| ?([AP])M)?")
+    private val durationPattern = Regex("PT(?:([0-9]{1,6})H)?(?:([0-9]{1,6})M)?(?:([0-9]{1,6})S)?")
+    private val durationUnits = listOf("hour", "minute", "second")
+
     fun dateTime(
         day: String,
         time: String,
     ): String? {
-        val zone = Regex("(Z|[+-][0-9]{2}:[0-9]{2})$").find(time)
+        val zone = zonePattern.find(time)
         val body = if (zone == null) time else time.substring(0, zone.range.first)
         val reading = clock(body, false) ?: return null
         return zoneWords(zone?.value)?.let { "$day at $reading$it" }
@@ -46,11 +52,7 @@ internal object ClockSpeech {
         token: String,
         duration: Boolean,
     ): String? {
-        val match =
-            Regex(
-                "([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\\.([0-9]+))?)?(?: ?([ap])\\.m\\.| ?([AP])M)?",
-            ).matchEntire(token)
-                ?: return null
+        val match = clockPattern.matchEntire(token) ?: return null
         val hour = match.groupValues[1].toInt()
         val minute = match.groupValues[2].toInt()
         val seconds = match.groupValues[3].toIntOrNull()
@@ -123,13 +125,13 @@ internal object ClockSpeech {
     // Numeric indices refer to the fixed capture groups in this grammar.
     @Suppress("MagicNumber")
     fun duration(token: String): String? {
-        val match = Regex("PT(?:([0-9]{1,6})H)?(?:([0-9]{1,6})M)?(?:([0-9]{1,6})S)?").matchEntire(token) ?: return null
+        val match = durationPattern.matchEntire(token) ?: return null
         return (1..3)
             .mapNotNull { index ->
                 match.groupValues[index].toLongOrNull()?.let { n ->
                     "${EnglishNumbers.cardinal(
                         n,
-                    )} ${listOf("hour", "minute", "second")[index - 1]}${if (n == 1L) "" else "s"}"
+                    )} ${durationUnits[index - 1]}${if (n == 1L) "" else "s"}"
                 }
             }.joinToString(" ")
             .takeIf { it.isNotEmpty() }

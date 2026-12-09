@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import java.text.Normalizer
 import java.util.Locale
@@ -38,13 +40,60 @@ internal data class SettingsSearchEligibility(
             (!entry.pushRequired || pushAvailable)
 }
 
+private val COMBINING_MARKS = Regex("\\p{M}+")
+private val WHITESPACE = Regex("\\s+")
+private const val ASCII_UPPER_BOUND = 0x80
+private const val ASCII_CASE_OFFSET = 32
+
 internal fun normalizeSettingsQuery(value: String): String =
-    Normalizer
-        .normalize(value, Normalizer.Form.NFD)
-        .replace("\\p{M}+".toRegex(), "")
-        .lowercase(Locale.ROOT)
-        .trim()
-        .replace("\\s+".toRegex(), " ")
+    when {
+        value.isEmpty() -> ""
+        isAsciiString(value) -> normalizeAsciiSettingsQuery(value)
+        else ->
+            Normalizer
+                .normalize(value, Normalizer.Form.NFD)
+                .replace(COMBINING_MARKS, "")
+                .lowercase(Locale.ROOT)
+                .trim()
+                .replace(WHITESPACE, " ")
+    }
+
+private fun isAsciiString(value: String): Boolean {
+    for (i in 0 until value.length) {
+        if (value[i].code >= ASCII_UPPER_BOUND) return false
+    }
+    return true
+}
+
+private fun isAsciiRegexWhitespace(ch: Char): Boolean =
+    when (ch) {
+        ' ', '\t', '\n', '\r', '\u000B', '\u000C' -> true
+        else -> false
+    }
+
+private fun normalizeAsciiSettingsQuery(value: String): String {
+    val len = value.length
+    var start = 0
+    while (start < len && value[start].isWhitespace()) start++
+    var end = len
+    while (end > start && value[end - 1].isWhitespace()) end--
+    if (start == end) return ""
+    val sb = StringBuilder(end - start)
+    var inWhitespace = false
+    for (i in start until end) {
+        val ch = value[i]
+        if (isAsciiRegexWhitespace(ch)) {
+            if (!inWhitespace) {
+                sb.append(' ')
+                inWhitespace = true
+            }
+        } else {
+            inWhitespace = false
+            sb.append(if (ch in 'A'..'Z') (ch.code + ASCII_CASE_OFFSET).toChar() else ch)
+        }
+    }
+    return sb.toString()
+}
 
 internal const val SETTINGS_SEARCH_MAX_QUERY = 160
 
@@ -57,6 +106,7 @@ internal class SettingsSearchDocument(
     aliases: String,
 ) {
     internal val normalizedTitle = normalizeSettingsQuery(title)
+    internal val normalizedTitleWords = if (normalizedTitle.isEmpty()) emptyList() else normalizedTitle.split(' ')
     internal val normalizedAliases = aliases.split('|').map(::normalizeSettingsQuery).filter(String::isNotEmpty)
     internal val fields =
         listOf(normalizedTitle, normalizeSettingsQuery(summary), normalizeSettingsQuery(category)) + normalizedAliases
@@ -106,8 +156,8 @@ internal fun searchSettings(
                 when {
                     title == phrase || phrase in document.normalizedAliases -> 0
                     title.startsWith(phrase) -> 1
-                    title.split(' ').any { it.startsWith(phrase) } -> 2
-                    tokens.all { token -> title.split(' ').any { it.startsWith(token) } } -> 3
+                    document.normalizedTitleWords.any { it.startsWith(phrase) } -> 2
+                    tokens.all { token -> document.normalizedTitleWords.any { it.startsWith(token) } } -> 3
                     phrase in title -> 4
                     tokens.all { it in title } -> 5
                     else -> 6
@@ -124,3 +174,29 @@ internal fun searchSettings(
             ),
         ).map { it.document }
 }
+
+@Composable
+internal fun rememberDeferredSettingsCatalog(active: Boolean): List<SettingsSearchEntry> =
+    remember(active) { if (active) settingsSearchCatalog() else emptyList() }
+
+internal fun prepareSettingsSearchIfOpen(
+    searchOpen: Boolean,
+    entries: List<SettingsSearchEntry>,
+    eligibility: SettingsSearchEligibility,
+    resolveString: (Int) -> String,
+): List<SettingsSearchDocument> =
+    if (searchOpen) {
+        prepareSettingsSearch(entries, eligibility, resolveString)
+    } else {
+        emptyList()
+    }
+
+@Composable
+internal fun rememberSettingsSearchResults(
+    searchOpen: Boolean,
+    documents: List<SettingsSearchDocument>,
+    query: String,
+): List<SettingsSearchDocument> =
+    remember(searchOpen, documents, query) {
+        if (searchOpen) searchSettings(documents, query) else emptyList()
+    }

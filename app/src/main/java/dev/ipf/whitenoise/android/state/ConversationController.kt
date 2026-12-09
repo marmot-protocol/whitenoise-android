@@ -750,17 +750,17 @@ class ConversationController(
 
     internal val mediaUploadSessionEpoch = appState.mediaUploadSessionEpoch()
     internal val messageById = linkedMapOf<String, AppMessageRecordFfi>()
-    internal val timelineRecords = linkedMapOf<String, TimelineMessageRecordFfi>()
+    internal val timelineRecordIndex = TimelineRecordIndex()
+    internal val timelineRecords: Map<String, TimelineMessageRecordFfi> get() = timelineRecordIndex.records
 
     /** Whether [messageIdHex] is an authoritative row of the current window rather than a local optimistic id. */
-    internal fun retainsTimelineRecord(messageIdHex: String): Boolean = timelineRecords.containsKey(messageIdHex)
+    internal fun retainsTimelineRecord(messageIdHex: String): Boolean = messageIdHex in timelineRecords
 
     internal val timelineItemsById = linkedMapOf<String, TimelineMessage>()
-    internal val timelineOrder = mutableListOf<String>()
+    internal val timelineOrder = linkedSetOf<String>()
 
     // Last loaded rows and their display order; same immutable rows always sort the same.
     internal var displayOrderMemo: Pair<List<TimelineMessage>, List<TimelineMessage>>? = null
-
     internal val authoritativeTimelineOrderByMessageId = linkedMapOf<String, ULong>()
     internal val optimisticMessages = appState.optimisticMessages(conversationAccountRef, initialGroup.groupIdHex)
     internal val optimisticSendPhases =
@@ -1405,7 +1405,7 @@ class ConversationController(
             false
         } else {
             pendingProjectionsAwaitingBridge.remove(confirmedId)
-            timelineRecords[confirmedId] = projected
+            putTimelineRecord(confirmedId, projected)
             projectedMessageIds.add(confirmedId)
             val projectedAction = TimelineProjector.toAppMessageRecord(projected)
             messageById[confirmedId] = projectedAction
@@ -2925,7 +2925,7 @@ class ConversationController(
     /** Removes one projection and every controller-owned index keyed to it. */
     internal fun removeProjectedRecord(messageIdHex: String) {
         val itemId = "msg:$messageIdHex"
-        timelineRecords.remove(messageIdHex)
+        removeTimelineRecord(messageIdHex)
         authoritativeTimelineOrderByMessageId.remove(messageIdHex)
         projectedMessageIds.remove(messageIdHex)
         localTimelineOrderOverrides.remove(messageIdHex)

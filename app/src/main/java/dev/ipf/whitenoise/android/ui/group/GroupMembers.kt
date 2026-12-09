@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,7 @@ import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
@@ -189,14 +191,13 @@ internal fun TransferAdminSheet(
                 filtered.isEmpty() ->
                     WhiteNoiseEmptyState(stringResource(R.string.no_matches))
                 else ->
-                    Column(
+                    WhiteNoiseLazyColumn(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = WhiteNoiseSheetInset - WhiteNoiseSpacing.CompactScreenMargin)
-                            .heightIn(max = 360.dp)
-                            .fadingVerticalScroll(rememberScrollState()),
+                            .heightIn(max = 360.dp),
                     ) {
-                        GroupMemberIdentityRows(filtered) { index, member ->
+                        itemsIndexed(filtered, key = { _, member -> member.memberIdHex }) { index, member ->
                             val memberName = controller.memberDisplayName(member)
                             val keys =
                                 personKeyPlacement(

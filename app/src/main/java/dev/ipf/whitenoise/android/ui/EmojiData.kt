@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import org.json.JSONArray
 import java.util.Locale
 
@@ -17,12 +18,29 @@ data class EmojiEntry(
         when {
             normalizedName == normalizedQuery -> 0
             normalizedName.startsWith(normalizedQuery) -> 1
-            normalizedKeywords.any { it == normalizedQuery } -> 2
-            normalizedKeywords.any { it.startsWith(normalizedQuery) } -> 3
+            else -> keywordOrSubstringRank(normalizedQuery)
+        }
+
+    private fun keywordOrSubstringRank(normalizedQuery: String): Int? {
+        var keywordBest = Int.MAX_VALUE
+        for (i in 0 until normalizedKeywords.size) {
+            val kw = normalizedKeywords[i]
+            val idx = kw.indexOf(normalizedQuery)
+            if (idx == 0) {
+                val rank = if (kw.length == normalizedQuery.length) 2 else 3
+                if (rank < keywordBest) keywordBest = rank
+                if (keywordBest == 2) break
+            } else if (idx > 0 && keywordBest > 5) {
+                keywordBest = 5
+            }
+        }
+        return when {
+            keywordBest <= 3 -> keywordBest
             normalizedName.contains(normalizedQuery) -> 4
-            normalizedKeywords.any { it.contains(normalizedQuery) } -> 5
+            keywordBest == 5 -> 5
             else -> null
         }
+    }
 }
 
 // Bundled Unicode set at assets/emoji.json plus the built-in artwork: categorized for browsing
@@ -30,26 +48,60 @@ data class EmojiEntry(
 object EmojiData {
     const val GroupCount = 9
     private const val SearchResultLimit = 96
+    private const val SearchRankBuckets = 6
     private const val SymbolsGroup = 7
 
     @Volatile private var cache: List<EmojiEntry>? = null
 
-    /** Refreshes built-in spoken search names from this context while reusing parsed Unicode metadata. */
-    fun load(context: Context): List<EmojiEntry> =
-        load {
-            context.applicationContext.assets
-                .open("emoji.json")
-                .bufferedReader()
-                .use { it.readText() }
-        }.map { entry ->
-            val name = EmojiShortcodes.builtinName(entry.emoji)
-            if (name == null) {
-                entry
-            } else {
-                val spoken = context.getString(name)
-                entry.copy(name = spoken, keywords = entry.keywords + entry.name + spoken)
+    @Volatile private var localizedCache: Pair<String, List<EmojiEntry>>? = null
+
+    /** Returns cached localized emoji for [context]'s current locale list without disk IO, or null if cold. */
+    internal fun cachedOrNull(context: Context): List<EmojiEntry>? {
+        val localeKey = localeCacheKey(context.resources.configuration)
+        return localizedCache?.takeIf { it.first == localeKey }?.second
+    }
+
+    /** Refreshes built-in spoken search names from a configuration snapshot while reusing parsed Unicode data. */
+    fun load(context: Context): List<EmojiEntry> {
+        val configSnapshot = Configuration(context.resources.configuration)
+        val localeKey = localeCacheKey(configSnapshot)
+        val cached = localizedCache?.takeIf { it.first == localeKey }?.second
+        return cached ?: loadLocalized(context, configSnapshot, localeKey)
+    }
+
+    private fun loadLocalized(
+        context: Context,
+        configSnapshot: Configuration,
+        localeKey: String,
+    ): List<EmojiEntry> {
+        val base =
+            load {
+                context.applicationContext.assets
+                    .open("emoji.json")
+                    .bufferedReader()
+                    .use { it.readText() }
             }
+        if (base.isEmpty()) return emptyList()
+        val localizedContext = context.createConfigurationContext(configSnapshot) ?: context
+        return synchronized(this) {
+            localizedCache?.takeIf { it.first == localeKey }?.second
+                ?: base
+                    .map { entry ->
+                        val name = EmojiShortcodes.builtinName(entry.emoji)
+                        if (name == null) {
+                            entry
+                        } else {
+                            val spoken = localizedContext.getString(name)
+                            entry.copy(name = spoken, keywords = entry.keywords + entry.name + spoken)
+                        }
+                    }.also { localizedCache = localeKey to it }
         }
+    }
+
+    private fun localeCacheKey(configuration: Configuration): String {
+        val tags = configuration.locales.toLanguageTags()
+        return tags.ifEmpty { Locale.getDefault().toLanguageTag() }
+    }
 
     internal fun load(readEmojiJson: () -> String): List<EmojiEntry> {
         cache?.let { return it }
@@ -100,16 +152,44 @@ object EmojiData {
         query: String,
         limit: Int = SearchResultLimit,
     ): List<EmojiEntry> {
-        if (limit <= 0) return emptyList()
         val normalizedQuery = query.trim().lowercase(Locale.ROOT)
-        if (normalizedQuery.isEmpty()) return emptyList()
-        return all
-            .asSequence()
-            .mapIndexedNotNull { sourceIndex, entry ->
-                entry.matchRank(normalizedQuery)?.let { rank -> Triple(rank, sourceIndex, entry) }
-            }.sortedWith(compareBy({ it.first }, { it.second }))
-            .take(limit)
-            .map { it.third }
-            .toList()
+        if (limit <= 0 || normalizedQuery.isEmpty()) return emptyList()
+        val buckets = collectSearchBuckets(all, normalizedQuery, limit)
+        return drainSearchBuckets(buckets, minOf(limit, all.size))
+    }
+
+    private fun collectSearchBuckets(
+        all: List<EmojiEntry>,
+        normalizedQuery: String,
+        limit: Int,
+    ): Array<ArrayList<EmojiEntry>?> {
+        val buckets = arrayOfNulls<ArrayList<EmojiEntry>>(SearchRankBuckets)
+        for (entry in all) {
+            val rank = entry.matchRank(normalizedQuery)
+            if (rank != null) {
+                val bucket = buckets[rank] ?: ArrayList<EmojiEntry>().also { buckets[rank] = it }
+                if (bucket.size < limit) {
+                    bucket.add(entry)
+                    if (rank == 0 && bucket.size >= limit) break
+                }
+            }
+        }
+        return buckets
+    }
+
+    private fun drainSearchBuckets(
+        buckets: Array<ArrayList<EmojiEntry>?>,
+        limit: Int,
+    ): List<EmojiEntry> {
+        val results = ArrayList<EmojiEntry>(limit)
+        for (bucket in buckets) {
+            if (bucket != null) {
+                for (entry in bucket) {
+                    results.add(entry)
+                    if (results.size >= limit) return results
+                }
+            }
+        }
+        return results
     }
 }

@@ -28,16 +28,50 @@ internal class ChatListSubscriptionOwner {
 
     /** A captured attempt closes once even when teardown and bind-finally both retire it. */
     class Attempt {
-        var windows: ChatListWindowSet? = null
-        var chats: ChatsSubscriptionHandle? = null
+        @Volatile var windows: ChatListWindowSet? = null
+            private set
+
+        @Volatile var chats: ChatsSubscriptionHandle? = null
+            private set
         private var closed = false
+
+        /** Attaches the opened chat-list window set, or closes it immediately if this attempt already closed. */
+        @Synchronized
+        fun attachWindows(stream: ChatListWindowSet): Boolean {
+            if (closed) {
+                closeQuietly { stream.close() }
+                return false
+            }
+            windows = stream
+            return true
+        }
+
+        /** Attaches the opened chats subscription handle, or closes it immediately if this attempt already closed. */
+        @Synchronized
+        fun attachChats(stream: ChatsSubscriptionHandle): Boolean {
+            if (closed) {
+                closeQuietly { stream.close() }
+                return false
+            }
+            chats = stream
+            return true
+        }
 
         @Synchronized
         fun close() {
             if (closed) return
             closed = true
-            runCatching { windows?.close() }
-            runCatching { chats?.close() }
+            closeQuietly { windows?.close() }
+            closeQuietly { chats?.close() }
+        }
+
+        @Suppress("TooGenericExceptionCaught")
+        private fun closeQuietly(action: () -> Unit) {
+            try {
+                action()
+            } catch (_: Throwable) {
+                // Closing a retired subscription handle is best-effort cleanup.
+            }
         }
     }
 }

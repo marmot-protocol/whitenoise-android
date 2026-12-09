@@ -13,7 +13,7 @@ class ChatListSubscriptionOwnerTest {
         val owner = ChatListSubscriptionOwner()
         var closes = 0
         val attempt = ChatListSubscriptionOwner.Attempt()
-        attempt.chats =
+        attempt.attachChats(
             object : ChatsSubscriptionHandle {
                 override fun snapshot(): List<AppGroupRecordFfi> = emptyList()
 
@@ -22,7 +22,8 @@ class ChatListSubscriptionOwnerTest {
                 override fun close() {
                     closes += 1
                 }
-            }
+            },
+        )
         owner.install(attempt)
         val job = Job()
         owner.bindJob = job
@@ -51,7 +52,7 @@ class ChatListSubscriptionOwnerTest {
     fun aFailingCloseDoesNotRepeatOrMaskTheOtherHandleCleanup() {
         var closes = 0
         val attempt = ChatListSubscriptionOwner.Attempt()
-        attempt.chats =
+        attempt.attachChats(
             object : ChatsSubscriptionHandle {
                 override fun snapshot(): List<AppGroupRecordFfi> = emptyList()
 
@@ -61,9 +62,31 @@ class ChatListSubscriptionOwnerTest {
                     closes += 1
                     error("close failed")
                 }
-            }
+            },
+        )
         attempt.close()
         attempt.close()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun attachingToClosedAttemptImmediatelyClosesLateHandle() {
+        var closes = 0
+        val attempt = ChatListSubscriptionOwner.Attempt()
+        attempt.close()
+        val attached =
+            attempt.attachChats(
+                object : ChatsSubscriptionHandle {
+                    override fun snapshot(): List<AppGroupRecordFfi> = emptyList()
+
+                    override suspend fun next(): AppGroupRecordFfi? = null
+
+                    override fun close() {
+                        closes += 1
+                    }
+                },
+            )
+        assertEquals(false, attached)
         assertEquals(1, closes)
     }
 }

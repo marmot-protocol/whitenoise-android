@@ -131,15 +131,39 @@ object SpokenForms {
         return builder.build()
     }
 
+    private val versionPattern = Regex("v?[0-9]+(?:\\.[0-9]+){2,}")
+    private val calendarRejectPattern =
+        Regex(
+            "[0-9]{4}-.*|[0-9]+[/.][0-9]+[/.][0-9]+|(?:$MONTHS) .*|" +
+                "[0-9]+ (?:$MONTHS) .*|.*T[0-9].*",
+        )
+    private val scientificPattern = Regex("[0-9.]+e[+-]?[0-9]+")
+    private val durationPrecedingPattern = Regex("(?i)duration: *$")
+    private val ratioPrecedingPattern = Regex("(?i)ratio:? *$")
+    private val ordinalPattern = Regex("([0-9]+)(st|nd|rd|th)")
+    private val measurePattern = Regex("($NUM(?:[–-]$NUM)?½?) ?($unitPattern)")
+    private val currencyCodePattern = Regex("[A-Z]{3} .*|.* [A-Z]{3}")
+    private val lengthPrecedingPattern = Regex("(?i)length: *$")
+    private val lengthOnlyUnits = setOf("m", "in")
+
+    /** Fast check avoiding numeric regex evaluation for plain-word tokens without ASCII digits. */
+    private fun hasAsciiDigit(token: String): Boolean {
+        for (i in 0 until token.length) {
+            if (token[i] in '0'..'9') return true
+        }
+        return false
+    }
+
     private fun recognize(
         token: String,
         context: SpeechContext,
         preceding: String,
     ): String? =
         when {
+            !hasAsciiDigit(token) -> null
             token.startsWith("http") -> null
             token.startsWith("PT") -> ClockSpeech.duration(token)
-            Regex("v?[0-9]+(?:\\.[0-9]+){2,}").matches(token) -> version(token)
+            versionPattern.matches(token) -> version(token)
             else -> recognizeCalendarOrNumber(token, context, preceding)
         }
 
@@ -155,12 +179,9 @@ object SpokenForms {
         val calendar = CalendarSpeech.recognize(token, context)
         return when {
             calendar != null -> calendar
-            Regex(
-                "[0-9]{4}-.*|[0-9]+[/.][0-9]+[/.][0-9]+|(?:$MONTHS) .*|" +
-                    "[0-9]+ (?:$MONTHS) .*|.*T[0-9].*",
-            ).matches(token) -> null
+            calendarRejectPattern.matches(token) -> null
             ':' in token -> clockOrRatio(token, context, preceding)
-            Regex("[0-9.]+e[+-]?[0-9]+").matches(token) -> scientific(token, context)
+            scientificPattern.matches(token) -> scientific(token, context)
             else -> recognizeQuantity(token, context, preceding)
         }
     }
@@ -172,12 +193,12 @@ object SpokenForms {
     ): String? {
         val duration =
             context.semanticHint == SpeechSemanticHint.Duration ||
-                Regex("(?i)duration: *$").containsMatchIn(preceding)
+                durationPrecedingPattern.containsMatchIn(preceding)
         val parts = token.split(':')
         val values = parts.map(String::toLongOrNull)
         val ratio =
             if (
-                Regex("(?i)ratio:? *$").containsMatchIn(preceding) &&
+                ratioPrecedingPattern.containsMatchIn(preceding) &&
                 parts.size == 2 &&
                 values.all { it != null }
             ) {
@@ -207,8 +228,8 @@ object SpokenForms {
         preceding: String,
     ): String? {
         val money = MoneySpeech.recognize(token, context)
-        val ordinal = Regex("([0-9]+)(st|nd|rd|th)").matchEntire(token)
-        val measure = Regex("($NUM(?:[–-]$NUM)?½?) ?($unitPattern)").matchEntire(token)
+        val ordinal = ordinalPattern.matchEntire(token)
+        val measure = measurePattern.matchEntire(token)
         return when {
             money != null -> money
             isCurrency(token) -> null
@@ -226,7 +247,7 @@ object SpokenForms {
 
     private fun isCurrency(token: String): Boolean =
         token.any { it in "$£€¥" } ||
-            Regex("[A-Z]{3} .*|.* [A-Z]{3}").matches(token) &&
+            currencyCodePattern.matches(token) &&
             !token.endsWith(" BTC")
 
     private fun measure(
@@ -236,7 +257,7 @@ object SpokenForms {
     ): String? {
         val value = match.groupValues[1]
         val unit = match.groupValues[2]
-        if (unit in setOf("m", "in") && !Regex("(?i)length: *$").containsMatchIn(preceding)) return null
+        if (unit in lengthOnlyUnits && !lengthPrecedingPattern.containsMatchIn(preceding)) return null
         return measureValue(value, context)?.let { spoken ->
             val names = units.getValue(unit)
             val amount = if (value.startsWith('−')) spoken.replaceFirst("negative", "minus") else spoken

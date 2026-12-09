@@ -408,9 +408,6 @@ internal fun FloatingDictationLayout(
                 rootLeft = it.positionInWindow().x
             },
     ) { constraints ->
-        // Insets are read while measuring, so a keyboard frame remeasures the shell without recomposing it.
-        val statusBarTop = statusBars.getTop(this)
-        val fallbackInset = maxOf(ime.getBottom(this), navigationBars.getBottom(this))
         val bubble =
             subcompose("control", controlSlot)
                 .single()
@@ -430,7 +427,10 @@ internal fun FloatingDictationLayout(
                             },
                     ),
                 ).takeIf { it.width > 0 && it.height > 0 }
-        val safeTop = (statusBarTop - rootTop).roundToInt().coerceAtLeast(0)
+        // Only read window insets while a floating/inline dictation capsule is visible so keyboard
+        // animation frames never re-measure the whole shell when dictation is idle.
+        val safeTop = if (bubble != null) (statusBars.getTop(this) - rootTop).roundToInt().coerceAtLeast(0) else 0
+        val fallbackInset = if (bubble != null) maxOf(ime.getBottom(this), navigationBars.getBottom(this)) else 0
         val capsuleHeight = bubble?.height ?: 0
         val capsuleSlot = if (capsuleHeight == 0) 0 else capsuleHeight + FloatingControlGap.roundToPx()
         val handingBack = inlineControl && controlMotion?.active == true && !controlMotion.entranceActive

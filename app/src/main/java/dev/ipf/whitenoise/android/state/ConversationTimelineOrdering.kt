@@ -156,7 +156,7 @@ internal fun timelineMessageIdsExceedingLiveCap(
     protectedIds: Set<String>,
     maxLiveItems: Int,
 ): List<String> {
-    if (maxLiveItems < 0) return emptyList()
+    if (maxLiveItems < 0 || items.size <= maxLiveItems) return emptyList()
     val live =
         items.filter {
             val id = it.projectedMessageIdHex()

@@ -32,7 +32,11 @@ import dev.ipf.whitenoise.android.ui.medialibrary.AccountAttachmentReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -43,6 +47,7 @@ private const val MILLIS_PER_SECOND = 1_000L
 private const val LIBRARY_OBSERVER_RETRY_MS = 5_000L
 private const val LIBRARY_CHAT_LOOKUP_ATTEMPTS = 3
 private const val LIBRARY_CHAT_LOOKUP_RETRY_MS = 1_000L
+private const val SEARCH_CHAT_RESOLVE_CONCURRENCY = 6
 
 /**
  * What the Files & media library lists (#2000). [groups] is null for every chat, and empty when the
@@ -323,7 +328,15 @@ internal fun rememberSearchChats(
             val pending = outside - resolved.keys
             if (pending.isEmpty()) return@LaunchedEffect
             if (attempt > 0) delay(LIBRARY_CHAT_LOOKUP_RETRY_MS)
-            for (group in pending) controller.resolveChatListActionItem(group, owner)?.let { resolved[group] = it }
+            val gate = Semaphore(SEARCH_CHAT_RESOLVE_CONCURRENCY)
+            coroutineScope {
+                pending.forEach { group ->
+                    launch {
+                        val item = gate.withPermit { controller.resolveChatListActionItem(group, owner) }
+                        if (item != null) resolved[group] = item
+                    }
+                }
+            }
         }
     }
     return remember(window, known, resolved.size) { window + resolved.filterKeys { it !in known }.values }

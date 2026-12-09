@@ -60,7 +60,7 @@ class DisappearingExpiryOrderControllerTest {
                 val edited = first.copy(plaintext = "edited last read")
                 val trigger = TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED
                 controller.applyTimelineChanges(listOf(TimelineMessageChangeFfi.Upsert(trigger, edited)))
-                assertEquals(listOf("msg:$SECOND", "msg:$THIRD", "msg:$FIRST"), controller.timelineOrder)
+                assertEquals(listOf("msg:$SECOND", "msg:$THIRD", "msg:$FIRST"), controller.timelineOrder.toList())
                 assertEquals(listOf(FIRST, SECOND, THIRD), timelineMessageIds(controller))
                 assertFalse(checkNotNull(controller.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
                 assertTrue(checkNotNull(controller.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
@@ -107,7 +107,7 @@ class DisappearingExpiryOrderControllerTest {
                         .blocks
                         .isEmpty(),
                 )
-                assertEquals(listOf("msg:$SECOND", "msg:$FIRST", "msg:$THIRD"), mounted.timelineOrder)
+                assertEquals(listOf("msg:$SECOND", "msg:$FIRST", "msg:$THIRD"), mounted.timelineOrder.toList())
                 assertEquals(listOf(FIRST, SECOND, THIRD), timelineMessageIds(mounted))
                 assertFalse(checkNotNull(mounted.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
                 assertTrue(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
@@ -136,7 +136,7 @@ class DisappearingExpiryOrderControllerTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-                assertEquals(listOf("msg:$SECOND", "msg:$THIRD", "msg:$FIRST"), controller.timelineOrder)
+                assertEquals(listOf("msg:$SECOND", "msg:$THIRD", "msg:$FIRST"), controller.timelineOrder.toList())
                 assertEquals(listOf(SECOND, THIRD), timelineMessageIds(controller))
                 assertTrue(controller.isRetainedRowGone(FIRST))
                 assertFalse(controller.isRetainedRowGone(THIRD))
@@ -175,7 +175,10 @@ class DisappearingExpiryOrderControllerTest {
                     replaceWindow = false,
                     updatePagination = true,
                 )
-                assertEquals(listOf("msg:$THIRD", "msg:$FOURTH", "msg:$FIRST", "msg:$SECOND"), mounted.timelineOrder)
+                assertEquals(
+                    listOf("msg:$THIRD", "msg:$FOURTH", "msg:$FIRST", "msg:$SECOND"),
+                    mounted.timelineOrder.toList(),
+                )
                 mounted.markReadUpTo(SECOND)
                 assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[FIRST])
                 assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[SECOND])

@@ -9,11 +9,21 @@ internal fun sortChatListItems(
     items: List<ChatListItem>,
     draftedAtSeconds: (ChatListItem) -> ULong? = { null },
 ): List<ChatListItem> {
-    val draftedAtById = items.associate { item -> item.id to draftedAtSeconds(item) }
-    val recencyTiesWithDraft =
-        items
-            .filter { item -> chatListItemRecencyComesFromDraft(item, draftedAtById[item.id]) }
-            .mapTo(mutableSetOf()) { item -> chatListItemRecencyTie(item, draftedAtById[item.id]) }
+    val size = items.size
+    if (size <= 1) return items.toList()
+    val draftedAt = LongArray(size) { NO_DRAFT_TIMESTAMP }
+    var recencyTiesWithDraft: MutableSet<ChatListItemRecencyTie>? = null
+    for (i in 0 until size) {
+        val item = items[i]
+        val draft = draftedAtSeconds(item)
+        if (draft != null) {
+            draftedAt[i] = draft.toLong()
+            if (chatListItemRecencyComesFromDraft(item, draft)) {
+                val ties = recencyTiesWithDraft ?: HashSet<ChatListItemRecencyTie>().also { recencyTiesWithDraft = it }
+                ties.add(chatListItemRecencyTie(item, draft))
+            }
+        }
+    }
     // Every key but the title is derived once per row rather than per
     // comparison. The recency key needs the draft timestamp, and the sequence
     // key needs a `ChatListItemRecencyTie` plus a set lookup to decide whether
@@ -21,11 +31,21 @@ internal fun sortChatListItems(
     // them O(n log n) times and allocated a tie record on each one. The title
     // key stays lazy because it is memoized on the row and rows with distinct
     // recency never reach it.
-    return items
-        .map { item -> chatListSortEntry(item, draftedAtById[item.id], recencyTiesWithDraft) }
-        .sortedWith(CHAT_LIST_SORT_ENTRY_COMPARATOR)
-        .map(ChatListSortEntry::item)
+    val entries =
+        Array(size) { i ->
+            val rawDraft = draftedAt[i]
+            val draft = if (rawDraft == NO_DRAFT_TIMESTAMP) null else rawDraft.toULong()
+            chatListSortEntry(items[i], draft, recencyTiesWithDraft)
+        }
+    entries.sortWith(CHAT_LIST_SORT_ENTRY_COMPARATOR)
+    val sorted = ArrayList<ChatListItem>(size)
+    for (entry in entries) {
+        sorted.add(entry.item)
+    }
+    return sorted
 }
+
+private const val NO_DRAFT_TIMESTAMP = Long.MIN_VALUE
 
 /**
  * One row's precomputed sort keys. Field order matches the comparator so the
@@ -44,24 +64,30 @@ private class ChatListSortEntry(
 private fun chatListSortEntry(
     item: ChatListItem,
     draftedAt: ULong?,
-    recencyTiesWithDraft: Set<ChatListItemRecencyTie>,
+    recencyTiesWithDraft: Set<ChatListItemRecencyTie>?,
 ): ChatListSortEntry {
-    val recencyTie = chatListItemRecencyTie(item, draftedAt)
+    val pinned = item.pinned()
+    val pinnedPosition = item.pinnedPosition()
+    val pendingConfirmation = item.group.pendingConfirmation
+    val recency = chatListItemDraftSortAt(item.latestAt, draftedAt)
+    val tiedWithDraft =
+        recencyTiesWithDraft != null &&
+            ChatListItemRecencyTie(
+                pendingConfirmation = pendingConfirmation,
+                pinned = pinned,
+                pinnedPosition = pinnedPosition,
+                recency = recency,
+            ) in recencyTiesWithDraft
     return ChatListSortEntry(
         item = item,
-        pinned = recencyTie.pinned,
-        pinnedPosition = recencyTie.pinnedPosition?.toLong() ?: Long.MAX_VALUE,
-        pendingConfirmation = item.group.pendingConfirmation,
-        recency = recencyTie.recency,
+        pinned = pinned,
+        pinnedPosition = pinnedPosition?.toLong() ?: Long.MAX_VALUE,
+        pendingConfirmation = pendingConfirmation,
+        recency = recency,
         // A draft-supplied or absent recency drops arrival order, so the whole
         // tie falls through to the stable title key instead of mixing
         // unrelated message sequences.
-        sequence =
-            if (recencyTie.recency == 0uL || recencyTie in recencyTiesWithDraft) {
-                0uL
-            } else {
-                item.activitySequence
-            },
+        sequence = if (recency == 0uL || tiedWithDraft) 0uL else item.activitySequence,
     )
 }
 

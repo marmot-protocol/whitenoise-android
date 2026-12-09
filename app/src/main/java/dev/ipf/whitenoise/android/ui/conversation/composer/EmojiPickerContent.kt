@@ -23,13 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -38,10 +36,8 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiArtImage
 import dev.ipf.whitenoise.android.ui.EmojiData
-import dev.ipf.whitenoise.android.ui.EmojiEntry
 import dev.ipf.whitenoise.android.ui.EmojiPickerTab
 import dev.ipf.whitenoise.android.ui.EmojiSection
-import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.LocalHiddenBuiltinEmojiSets
 import dev.ipf.whitenoise.android.ui.common.AppDivider
@@ -110,21 +106,13 @@ private fun rememberEmojiPickerModel(
     recentEmojis: List<String>,
     purpose: EmojiPickerPurpose,
 ): EmojiPickerModel {
-    val context = LocalContext.current
-    val loadedEntries by produceState(initialValue = emptyList<EmojiEntry>(), context, purpose) {
-        value =
-            withContext(Dispatchers.IO) {
-                val loaded = EmojiData.load(context)
-                if (purpose == EmojiPickerPurpose.GROUP_IMAGE) {
-                    loaded.filter { !EmojiShortcodes.isShortcode(it.emoji) }
-                } else {
-                    loaded
-                }
-            }
-    }
+    val loadedEntries = rememberLoadedEmojiEntries(purpose)
     // Removed pre-installed sets leave the picker and search; their emoji still render in messages.
     val hidden = LocalHiddenBuiltinEmojiSets.current
-    val entries = remember(loadedEntries, hidden) { loadedEntries.filterNot { hidden.hides(it.emoji) } }
+    val entries =
+        remember(loadedEntries, hidden) {
+            if (hidden.isEmpty()) loadedEntries else loadedEntries.filterNot { hidden.hides(it.emoji) }
+        }
     // Group images are drawn from a system-font glyph, so artwork emoji cannot become one.
     val customEmoji = LocalCustomEmoji.current
     val pickerSets = remember(customEmoji, purpose, hidden) { emojiPickerSets(customEmoji, purpose, hidden) }
