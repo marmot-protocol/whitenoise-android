@@ -18,19 +18,19 @@ private const val TAGGED_DRAFT_ID_PREFIX = "tagged-caption-"
  * probes existing receipts, including when artwork no longer exists. No draft text is journaled.
  */
 internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
-    account: String,
-    group: String,
+    capture: DraftSendClearToken?,
     text: String,
     token: String?,
     replyTarget: String?,
 ): SendSummaryFfi? {
-    val bridge = composerDraftExpansionBridge
-    val pending = bridge.sentPresentation.pendingCaptionFor(account, group) ?: return null
-    val source = pending.text.trim()
-    bridge.flushText(account, group)
+    val draft = capture?.takeIf { it.recoveryDraft?.textFieldValue?.text?.isNotBlank() == true } ?: return null
+    val source = draft.recoveryDraft?.textFieldValue?.text.orEmpty().trim()
+    val account = draft.accountRef
+    val group = draft.groupIdHex
+    composerDraftExpansionBridge.flushText(account, group)
     return withStoredDraftAdmission(account, group) {
         val saved = marmotIo { selectedMessageDraft(account, group).draft }
-        val current = messageDraftRepository.coordinated.isTextCurrent(account, group, pending.generation)
+        val current = messageDraftRepository.coordinated.isTextCurrent(account, group, draft.generation)
         if (!current) return@withStoredDraftAdmission null
         // Recovery may have cleared the selected save after the editor captured it for this tap.
         val matchingSave =
@@ -45,19 +45,13 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
 
 /** Checks ownership before looking up artwork that might have been changed or removed since acceptance. */
 internal suspend fun ConversationController.recoverTaggedComposerDraft(
-    account: String,
+    capture: DraftSendClearToken?,
     text: String,
     replyTarget: String?,
 ): SendSummaryFfi? {
     val canRecover = textPublisher == null && customEmojiSender == null && Nip30Emoji.shortcodesIn(text).isNotEmpty()
     if (!canRecover) return null
-    return appState.recoverOrRecordTaggedComposerDraft(
-        account,
-        group.groupIdHex,
-        text,
-        token = null,
-        replyTarget = replyTarget,
-    )
+    return appState.recoverOrRecordTaggedComposerDraft(capture, text, token = null, replyTarget = replyTarget)
 }
 
 /** Finds the same saved draft even if the editor that started the original send was stopped. */
@@ -177,9 +171,6 @@ internal suspend fun ConversationController.publishTaggedComposerText(
     publishLock: EmojiPublishLock,
 ): SendSummaryFfi {
     val groupId = group.groupIdHex
-    val recovered = appState.recoverOrRecordTaggedComposerDraft(account, groupId, text, token, replyTarget)
-    ensureCurrent()
-    if (recovered != null) return publishLock { recovered }
     return appState
         .marmotIo(MarmotTraceSection.TEXT_SEND) {
             sendTextWithCustomEmoji(
@@ -205,11 +196,24 @@ internal data class ComposerSendInput(
 
 /** An accepted draft does not need to look up, upload or resolve its artwork again. */
 internal suspend fun ConversationController.composerInput(
-    account: String,
+    optimisticKey: String,
+    capture: DraftSendClearToken?,
     text: String,
     replyTarget: String?,
+    token: String,
     artwork: SendEmojiArtwork,
 ): ComposerSendInput {
-    val recovered = recoverTaggedComposerDraft(account, text, replyTarget)
-    return ComposerSendInput(recovered, if (recovered == null) artwork.resolve() else emptyList())
+    requireOptimisticSendNotCancelled(optimisticKey)
+    return untilSendCancelled(optimisticKey) {
+        val recovered = recoverTaggedComposerDraft(capture, text, replyTarget)
+        if (recovered != null) return@untilSendCancelled ComposerSendInput(recovered, emptyList())
+        val resolved = artwork.resolve()
+        val admission =
+            if (resolved.isNotEmpty() && customEmojiSender == null) {
+                appState.recoverOrRecordTaggedComposerDraft(capture, text, token, replyTarget)
+            } else {
+                null
+            }
+        ComposerSendInput(admission, resolved)
+    }
 }

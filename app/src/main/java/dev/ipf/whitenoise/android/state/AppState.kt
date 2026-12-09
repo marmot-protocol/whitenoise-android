@@ -1941,6 +1941,7 @@ class WhiteNoiseAppState private constructor(
         var durablyAccepted = false
         controller.send(
             text = text,
+            draftCapture = pendingClear,
             onPresentationAccepted = onPresentationAccepted,
             onAccepted = {
                 accepted = true

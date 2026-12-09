@@ -1569,12 +1569,13 @@ class ConversationController(
      * pre-edit draft via the `editingMessageId` LaunchedEffect, not by clearing.
      * Set [consumeReply] to false for a separate picker send that must retain the composer's pending reply.
      */
-    suspend fun send(
+    internal suspend fun send(
         text: String,
         onAccepted: () -> Unit = {},
         onTerminalFailure: () -> Unit = {},
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
+        draftCapture: DraftSendClearToken? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()
@@ -1590,8 +1591,7 @@ class ConversationController(
 
         // WNPerf assigns an opaque process-local operation id only while the
         // user has explicitly enabled the bounded diagnostic session.
-        val trace = PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND)
-        sendTrace(trace, PerformancePhase.ACCEPTED, elapsedMs = 0L, result = PerformanceResult.PENDING)
+        val trace = beginComposerTextSendTrace()
         // Each first send mints its client token here; a manual retry reuses the failed row's token.
         val tempId = UUID.randomUUID().toString()
         outboundVisibleHostAttempts.register(tempId, outboundVisibleAttempt)
@@ -1622,7 +1622,7 @@ class ConversationController(
                     val admission =
                         async(start = CoroutineStart.UNDISPATCHED) {
                             runCatchingCancellable {
-                                publishTextWithRetry(replyTarget, account, trimmed, trace, tempId, row.key)
+                                publishTextWithRetry(replyTarget, account, trimmed, trace, tempId, row.key, draftCapture)
                                     .also { completeDurableAcceptance(row.key) }
                             }
                         }

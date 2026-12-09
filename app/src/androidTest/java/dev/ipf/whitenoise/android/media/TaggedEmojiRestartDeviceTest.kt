@@ -112,12 +112,19 @@ class TaggedEmojiRestartDeviceTest {
                 val token = UUID.randomUUID().toString()
                 withContext(Dispatchers.Main.immediate) {
                     val state = harness.state
+                    state.setDraft(sender.label, group, TextFieldValue("Earlier draft :fixture:"))
+                    val earlier = state.captureDraftForSend(sender.label, group)
                     state.setDraft(sender.label, group, TextFieldValue(case.draft))
                     state.composerDraftExpansionBridge.flushText(sender.label, group)
-                    state.hideDraftForSend(sender.label, group)
+                    val capture = state.hideDraftForSend(sender.label, group)
+                    val stale =
+                        state.recoverOrRecordTaggedComposerDraft(earlier, case.caption, token, replyTarget = null)
+                    assertNull(stale)
+                    val oldRecords = state.attachmentCollections.operations.value.values
+                    assertTrue(oldRecords.none { it.sentCaption?.clientToken == token })
                     val replyTarget = parent.takeIf { case == EmojiSendCase.REPLY }
                     val recorded =
-                        state.recoverOrRecordTaggedComposerDraft(sender.label, group, case.caption, token, replyTarget)
+                        state.recoverOrRecordTaggedComposerDraft(capture, case.caption, token, replyTarget)
                     assertNull(recorded)
                     val records = state.attachmentCollections.operations.value.values
                     assertTrue(records.any { it.sentCaption?.clientToken == token })
@@ -163,15 +170,14 @@ class TaggedEmojiRestartDeviceTest {
                         state.restoreCollectionOperations(sender.label, group, readable = { false })
                         val capture = state.hideDraftForSend(sender.label, group)
                         if (case == EmojiSendCase.REPLY) {
-                            state.checkDifferentReplyTarget(sender.label, group, case.caption, expectedId)
+                            state.checkDifferentReplyTarget(capture, case.caption, expectedId)
                         }
                         val beforeArtwork =
-                            harness.controller.recoverTaggedComposerDraft(sender.label, case.caption, null)
+                            harness.controller.recoverTaggedComposerDraft(capture, case.caption, null)
                         assertEquals(listOf(expectedId), beforeArtwork?.messageIds)
                         val result =
                             state.recoverOrRecordTaggedComposerDraft(
-                                sender.label,
-                                group,
+                                capture,
                                 case.caption,
                                 retryToken,
                                 replyTarget = null,
@@ -218,13 +224,12 @@ class TaggedEmojiRestartDeviceTest {
 
     /** A new selection is its own send intent even when the saved caption still matches. */
     private suspend fun WhiteNoiseAppState.checkDifferentReplyTarget(
-        account: String,
-        group: String,
+        capture: DraftSendClearToken,
         caption: String,
         differentTarget: String,
     ) {
         val token = UUID.randomUUID().toString()
-        assertNull(recoverOrRecordTaggedComposerDraft(account, group, caption, token, differentTarget))
+        assertNull(recoverOrRecordTaggedComposerDraft(capture, caption, token, differentTarget))
         val records = attachmentCollections.operations.value.values
         val pending = records.single { it.sentCaption?.clientToken == token }
         assertEquals(differentTarget, pending.sentCaption?.replyTarget)

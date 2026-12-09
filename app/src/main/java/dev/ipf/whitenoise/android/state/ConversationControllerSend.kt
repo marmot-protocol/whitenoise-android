@@ -8,7 +8,9 @@ import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
+import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
@@ -323,6 +325,12 @@ private suspend fun ConversationController.publishComposerTextOnce(
     }
 }
 
+/** Starts tracing at the point the composer accepts a tap. */
+internal fun ConversationController.beginComposerTextSendTrace(): PerformanceTrace? =
+    PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND).also { trace ->
+        sendTrace(trace, PerformancePhase.ACCEPTED, elapsedMs = 0L, result = PerformanceResult.PENDING)
+    }
+
 /**
  * Admits one logical text/reply token to native durable ownership. Proven
  * pre-admission connectivity failures reuse the token; interrupted admission
@@ -338,6 +346,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
     trace: PerformanceTrace?,
     clientToken: String,
     optimisticKey: String,
+    draftCapture: DraftSendClearToken? = null,
     retrying: Boolean = false,
 ): dev.ipf.marmotkit.SendSummaryFfi =
     appState.withConversationTextSendOrder(account, group.groupIdHex) {
@@ -351,9 +360,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
             retryableFailure = { isRetryableComposerSend(artwork.value, it) },
             onTransientFailure = { attempt, _ -> logSendRetry(trace, clientToken, attempt) },
         ) { attempt ->
-            // A cancel wakes the retry wait, so check it before a lookup that may fail again and retry forever.
-            requireOptimisticSendNotCancelled(optimisticKey)
-            val input = untilSendCancelled(optimisticKey) { composerInput(account, trimmed, replyTarget, artwork) }
+            val input = composerInput(optimisticKey, draftCapture, trimmed, replyTarget, clientToken, artwork)
             // Serialize only this commit-producing FFI attempt. Releasing the
             // commit lock before retry backoff keeps reactions and other
             // mutations usable; the outer text-order lock keeps later text
