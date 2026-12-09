@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -89,9 +90,37 @@ internal fun PersonGroupsInCommonContent(
     groupAnimation: @Composable (String) -> GroupAvatarAnimation? = { null },
     appState: WhiteNoiseAppState? = null,
 ) {
+    // The overflow offers the single destructive membership action, only where this person can be removed.
     val menu: (@Composable (PersonSharedGroupRow) -> Unit)? =
         if (onRemove != null && removeLabel != null) {
-            { group -> if (canRemove(group.id)) SharedGroupRemoveMenu(group, removeLabel(group), busy, onRemove) }
+            { group ->
+                var expanded by remember(group.id) { mutableStateOf(false) }
+                val label = removeLabel(group)
+                if (canRemove(group.id)) {
+                    Box {
+                        IconButton(
+                            onClick = { expanded = true },
+                            enabled = !busy,
+                            modifier = Modifier.testTag("groups_in_common.menu.${group.id}"),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = emojiPlainText(label))
+                        }
+                        WhiteNoiseDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            items =
+                                listOf(
+                                    WhiteNoiseMenuItem(
+                                        label = label,
+                                        onClick = { onRemove(group.id) },
+                                        destructive = true,
+                                        emojiLabel = true,
+                                    ),
+                                ),
+                        )
+                    }
+                }
+            }
         } else {
             null
         }
@@ -118,44 +147,7 @@ internal fun PersonGroupsInCommonContent(
             Modifier.fillMaxSize().testTag("groups_in_common.list"),
             contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Section),
         ) {
-            if (linkRows.isNotEmpty() || (rows.isEmpty() && !unresolved)) {
-                item("groups") {
-                    SettingsGroup {
-                        if (rows.isEmpty() && !unresolved) {
-                            row("empty") { context ->
-                                SettingsGroupPanel(context) {
-                                    Text(
-                                        stringResource(R.string.person_no_groups_in_common),
-                                        Modifier.padding(16.dp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        linkRows.forEach { group ->
-                            row(group.id) { context ->
-                                SettingsLink(
-                                    context,
-                                    group.title,
-                                    onClick = { onOpen(group.id) },
-                                    modifier = Modifier.testTag("groups_in_common.group.${group.id}"),
-                                    leading = {
-                                        Avatar(
-                                            group.title,
-                                            group.id,
-                                            48.dp,
-                                            picture = avatar(group.id),
-                                            groupAnimation = groupAnimation(group.id),
-                                        )
-                                    },
-                                    trailing =
-                                        menu?.takeIf { canRemove(group.id) }?.let { { it(group) } },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            sharedGroupLinks(rows.isEmpty() && !unresolved, linkRows, onOpen, avatar, groupAnimation, canRemove, menu)
             if (appState != null) {
                 items(chatRows, key = { "chat:${it.id}" }) { group ->
                     SharedGroupChatRow(appState, group, checkNotNull(group.chat), onOpen, menu)
@@ -248,36 +240,52 @@ private fun SharedGroupChatRow(
     }
 }
 
-/** Overflow menu offering the single destructive membership action for [group]. */
-@Suppress("FunctionNaming")
-@Composable
-private fun SharedGroupRemoveMenu(
-    group: PersonSharedGroupRow,
-    label: String,
-    busy: Boolean,
-    onRemove: (String) -> Unit,
+/** Settings-link rows for shared groups whose chat row is not known, with the empty state when there are none. */
+@Suppress("LongParameterList")
+private fun LazyListScope.sharedGroupLinks(
+    empty: Boolean,
+    linkRows: List<PersonSharedGroupRow>,
+    onOpen: (String) -> Unit,
+    avatar: @Composable (String) -> ImageBitmap?,
+    groupAnimation: @Composable (String) -> GroupAvatarAnimation?,
+    canRemove: (String) -> Boolean,
+    menu: (@Composable (PersonSharedGroupRow) -> Unit)?,
 ) {
-    var expanded by remember(group.id) { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            enabled = !busy,
-            modifier = Modifier.testTag("groups_in_common.menu.${group.id}"),
-        ) {
-            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = emojiPlainText(label))
+    if (linkRows.isEmpty() && !empty) return
+    item("groups") {
+        SettingsGroup {
+            if (empty) {
+                row("empty") { context ->
+                    SettingsGroupPanel(context) {
+                        Text(
+                            stringResource(R.string.person_no_groups_in_common),
+                            Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            linkRows.forEach { group ->
+                row(group.id) { context ->
+                    SettingsLink(
+                        context,
+                        group.title,
+                        onClick = { onOpen(group.id) },
+                        modifier = Modifier.testTag("groups_in_common.group.${group.id}"),
+                        leading = {
+                            Avatar(
+                                group.title,
+                                group.id,
+                                48.dp,
+                                picture = avatar(group.id),
+                                groupAnimation = groupAnimation(group.id),
+                            )
+                        },
+                        trailing =
+                            menu?.takeIf { canRemove(group.id) }?.let { { it(group) } },
+                    )
+                }
+            }
         }
-        WhiteNoiseDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            items =
-                listOf(
-                    WhiteNoiseMenuItem(
-                        label = label,
-                        onClick = { onRemove(group.id) },
-                        destructive = true,
-                        emojiLabel = true,
-                    ),
-                ),
-        )
     }
 }
