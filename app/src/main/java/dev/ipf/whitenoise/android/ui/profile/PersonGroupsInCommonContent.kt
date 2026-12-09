@@ -69,8 +69,7 @@ internal data class PersonSharedGroupRow(
 internal fun List<ChatListItem>.toSharedGroupRows(
     appState: WhiteNoiseAppState,
     copy: GroupTitleCopy,
-): List<PersonSharedGroupRow> =
-    map { PersonSharedGroupRow(it.group.groupIdHex, chatListItemDisplayTitle(it, appState, copy), it) }
+): List<PersonSharedGroupRow> = map { PersonSharedGroupRow(it.group.groupIdHex, chatListItemDisplayTitle(it, appState, copy), it) }
 
 /** Existing Groups in Common destination, preserving unresolved roster evidence and the existing add-group callback. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")

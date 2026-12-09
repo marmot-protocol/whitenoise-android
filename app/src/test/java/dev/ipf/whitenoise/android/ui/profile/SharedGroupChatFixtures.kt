@@ -28,5 +28,4 @@ internal fun sharedGroupChat(
 }
 
 /** [chat] as the profile's shared-group row, titled like the chat list. */
-internal fun sharedGroupRow(chat: ChatListItem): PersonSharedGroupRow =
-    PersonSharedGroupRow(chat.id, checkNotNull(chat.projection).title, chat)
+internal fun sharedGroupRow(chat: ChatListItem): PersonSharedGroupRow = PersonSharedGroupRow(chat.id, checkNotNull(chat.projection).title, chat)

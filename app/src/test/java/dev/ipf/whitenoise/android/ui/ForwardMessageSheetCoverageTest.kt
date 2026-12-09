@@ -110,7 +110,8 @@ class ForwardMessageSheetCoverageTest {
         assertTrue("toSharedGroupRows(appState" in sourceFile("ui/profile/ProfileSheet.kt").readText())
         assertTrue(
             "appState = appState" in
-                sourceFile("ui/profile/PersonGroupsMembershipContent.kt").readText()
+                sourceFile("ui/profile/PersonGroupsMembershipContent.kt")
+                    .readText()
                     .functionBody("PersonGroupsMembershipContent"),
         )
     }
