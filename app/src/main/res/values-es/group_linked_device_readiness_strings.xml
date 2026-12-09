@@ -4,4 +4,10 @@
     <string name="group_linked_devices_block_update">Un dispositivo necesita actualizar la app.</string>
     <string name="group_linked_devices_block_rejoin">Un dispositivo debe volver a unirse a este chat.</string>
     <string name="group_linked_devices_block_limit">Esta cuenta tiene demasiados dispositivos vinculados en este chat.</string>
+    <string name="group_account_devices_waiting_for">Esperando a %1$s.</string>
+    <plurals name="group_account_devices_waiting_others">
+        <item quantity="one">%d persona más</item>
+        <item quantity="other">%d personas más</item>
+        <item quantity="many">%d personas más</item>
+    </plurals>
 </resources>

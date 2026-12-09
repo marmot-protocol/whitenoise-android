@@ -4,4 +4,10 @@
     <string name="group_linked_devices_block_update">Un appareil doit mettre l’application à jour.</string>
     <string name="group_linked_devices_block_rejoin">Un appareil doit rejoindre à nouveau cette discussion.</string>
     <string name="group_linked_devices_block_limit">Ce compte a trop d’appareils associés dans cette discussion.</string>
+    <string name="group_account_devices_waiting_for">En attente : %1$s.</string>
+    <plurals name="group_account_devices_waiting_others">
+        <item quantity="one">%d autre personne</item>
+        <item quantity="other">%d autres personnes</item>
+        <item quantity="many">%d autres personnes</item>
+    </plurals>
 </resources>

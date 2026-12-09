@@ -292,7 +292,7 @@ class MaestroWorkflowTest(unittest.TestCase):
         expression = expression.replace('&&', ' and ').replace('||', ' or ').replace('!inputs.', 'not inputs.').replace('!startsWith', 'not startsWith')
         lanes = SimpleNamespace(outputs=SimpleNamespace(attachment_fixture='true', connected='true'))
         context = {'github': SimpleNamespace(event_name=event),
-                     'inputs': SimpleNamespace(maestro_pilot=selected, maestro_suite='onboarding',
+                     'inputs': SimpleNamespace(physical_fixture_sha='', maestro_pilot=selected, maestro_suite='onboarding',
                          media_trace_target=trace_target, media_sandbox_api=media_api,
                          review_demo_e2e=review_demo, document_provider_matrix=document_matrix,
                          responsiveness_only=responsiveness, media_sandbox_only=media_sandbox,

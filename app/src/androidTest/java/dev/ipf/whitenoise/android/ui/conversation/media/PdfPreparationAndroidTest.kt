@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
@@ -27,6 +28,12 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.Base64
 
+private data class PdfFixture(
+    val uri: Uri,
+    val source: File,
+    val original: ByteArray,
+)
+
 /** Exercises real PDF bytes through the private-share content provider and production document preparation. */
 @RunWith(AndroidJUnit4::class)
 @PullRequestDeviceSmoke
@@ -40,25 +47,75 @@ class PdfPreparationAndroidTest {
             val state = withContext(Dispatchers.Main.immediate) { preparationState(context) }
             val reader = ConversationAttachmentReader(state, context)
             val shares = PrivateShareFiles(context)
+            val fixtures = mutableListOf<PdfFixture>()
             try {
-                for (name in listOf("ghostscript", "form-photo")) {
-                    val original =
-                        instrumentation.context.assets.open("pdf-preparation/$name.pdf.b64").use {
-                            Base64.getMimeDecoder().decode(it.readBytes())
-                        }
-                    val (uri, source) = shares.newFile()
-                    try {
-                        source.writeBytes(original)
-                        shares.finish(uri, "$name.pdf", "application/pdf", original.size.toLong())
-                        verifyPreparation(reader, uri, source, original)
-                    } finally {
-                        check(shares.delete(uri))
-                    }
+                for (name in listOf("ghostscript", "form-photo", "incremental")) {
+                    val fixture = stageFixture(shares, instrumentation.context.assets, name)
+                    fixtures.add(fixture)
+                    verifyPreparation(reader, fixture.uri, fixture.source, fixture.original)
                 }
+                verifyMixedPreparation(reader, fixtures[1], fixtures[2])
             } finally {
-                state.mutationsScope.cancel()
+                try {
+                    val deletions = fixtures.map { shares.delete(it.uri) }
+                    check(deletions.all { it })
+                } finally {
+                    state.mutationsScope.cancel()
+                }
             }
         }
+
+    /** Stages a named synthetic PDF behind the production content provider. */
+    private fun stageFixture(
+        shares: PrivateShareFiles,
+        assets: AssetManager,
+        name: String,
+    ): PdfFixture {
+        val input = assets.open("pdf-preparation/$name.pdf.b64")
+        val decoder = Base64.getMimeDecoder()
+        val original = input.use { decoder.decode(it.readBytes()) }
+        val (uri, source) = shares.newFile()
+        try {
+            source.writeBytes(original)
+            shares.finish(uri, "$name.pdf", "application/pdf", original.size.toLong())
+            return PdfFixture(uri, source, original)
+        } catch (error: Exception) {
+            shares.delete(uri)
+            throw error
+        }
+    }
+
+    /** A batch keeps only the explicitly selected PDF, even when both payloads are private staged files. */
+    private suspend fun verifyMixedPreparation(
+        reader: ConversationAttachmentReader,
+        keep: PdfFixture,
+        clean: PdfFixture,
+    ) {
+        for (fileBacked in listOf(false, true)) {
+            val outcome =
+                reader.readPickedDocuments(
+                    listOf(clean.uri, keep.uri),
+                    bytesBudget = if (fileBacked) 1L else clean.original.size.toLong() + keep.original.size,
+                    allowFileBacked = fileBacked,
+                    keepPdfMetadata = setOf(keep.uri),
+                )
+            val staged = outcome.attachments.mapNotNull { it.sourceFile }
+            try {
+                assertTrue(outcome.failures.isEmpty())
+                assertEquals(2, outcome.attachments.size)
+                assertEquals(if (fileBacked) 2 else 0, staged.size)
+                val (cleaned, kept) = outcome.attachments
+                val cleanedBytes = cleaned.sourceFile?.file?.readBytes() ?: cleaned.plaintextBytes
+                verifyCleaned(clean.source, clean.original, cleanedBytes)
+                assertArrayEquals(keep.original, kept.sourceFile?.file?.readBytes() ?: kept.plaintextBytes)
+                assertArrayEquals(clean.original, clean.source.readBytes())
+                assertArrayEquals(keep.original, keep.source.readBytes())
+            } finally {
+                staged.forEach { it.close() }
+            }
+            staged.forEach { assertFalse(it.file.exists()) }
+        }
+    }
 
     /** Tests both choices independently, through memory and actual staged-file reads. */
     private suspend fun verifyPreparation(
