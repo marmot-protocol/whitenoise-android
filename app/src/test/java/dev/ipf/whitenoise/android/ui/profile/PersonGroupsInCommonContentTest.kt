@@ -1,12 +1,16 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -47,6 +51,30 @@ class PersonGroupsInCommonContentTest {
         assertEquals(1, adds)
     }
 
+    /** A shared group reads like the chat list: title, last message, timestamp and unread count, and opens on tap. */
+    @Test fun sharedGroupUsesTheChatListRow() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val opened = mutableListOf<String>()
+        composeRule.setUiOtherContent {
+            PersonGroupsInCommonContent(
+                rows =
+                    listOf(sharedGroupRow(sharedGroupChat("book-club", "Book club", "Chapter six tonight", true))),
+                unresolved = false,
+                onBack = {},
+                onOpen = opened::add,
+                onAdd = {},
+                onRetry = {},
+                appState = ChatRowPortFixtures.state(context),
+            )
+        }
+        composeRule.onNodeWithText("Book club").assertIsDisplayed()
+        composeRule.onNodeWithText("Chapter six tonight", substring = true).assertIsDisplayed()
+        val unread = context.resources.getQuantityString(R.plurals.unread_messages_count, 3, 3)
+        composeRule.onAllNodesWithContentDescription(unread, useUnmergedTree = true).onFirst().assertExists()
+        composeRule.onNodeWithTag("groups_in_common.group.book-club").performClick()
+        assertEquals(listOf("book-club"), opened)
+    }
+
     /** Failed or pending roster evidence has Retry and cannot claim there are no shared groups. */
     @Test fun unresolvedRosterRetainsRetryWithoutClaimingEmpty() {
         var retries = 0
@@ -63,7 +91,7 @@ class PersonGroupsInCommonContentTest {
         val removals = mutableListOf<String>()
         composeRule.setUiOtherContent {
             PersonGroupsInCommonContent(
-                rows = listOf(PersonSharedGroupRow("friends", "Friends")),
+                rows = listOf(sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight"))),
                 unresolved = false,
                 onBack = {},
                 onOpen = { opens++ },
@@ -72,6 +100,7 @@ class PersonGroupsInCommonContentTest {
                 removeLabel = { "Remove River from ${it.title}" },
                 onRemove = removals::add,
                 canRemove = { true },
+                appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
             )
         }
         composeRule.onNodeWithTag("groups_in_common.menu.friends").performClick()
@@ -87,7 +116,7 @@ class PersonGroupsInCommonContentTest {
         var opens = 0
         composeRule.setUiOtherContent {
             PersonGroupsInCommonContent(
-                rows = listOf(PersonSharedGroupRow("friends", "Friends")),
+                rows = listOf(sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight"))),
                 unresolved = false,
                 onBack = {},
                 onOpen = { opens++ },
@@ -96,6 +125,7 @@ class PersonGroupsInCommonContentTest {
                 removeLabel = { "Remove River from ${it.title}" },
                 onRemove = {},
                 canRemove = { false },
+                appState = ChatRowPortFixtures.state(ApplicationProvider.getApplicationContext()),
             )
         }
         composeRule.onNodeWithTag("groups_in_common.menu.friends").assertDoesNotExist()
