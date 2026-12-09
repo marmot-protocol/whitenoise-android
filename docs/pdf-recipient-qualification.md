@@ -41,18 +41,46 @@ file was absent from the shelf. This run failed at draft restoration, before
 the selected policy could be checked or the file sent. Both source file
 hashes matched before and after the session.
 
+## Pixel 9a recipient Save
+
+The [qualification APK](https://github.com/marmot-protocol/whitenoise-android/actions/runs/48176222391)
+used Android source `41c67cb4b0688e72f42686311725168d90107464`, MarmotKit
+`0.23.0-rc.1` (MDK `fa4920b2e62d11bc9a0f214602d224510b6d8dd3`) and installed
+app SHA-256 `cc5c37f5256d817152f310456dda046b0c2596a930bf26ed3b6fd3fe53d413d5`.
+The Pixel 9a ran API 37. An isolated Android 16 emulator with the same app
+sent the small Retry cases to the Pixel. The PR records the source and
+recipient digests for each case.
+
+| Case | Observed result |
+| --- | --- |
+| Normal Remove, 4,038 B and 34,607,216 B incremental PDFs | The recipient saved both. The private markers were gone from raw and decoded historical objects. The rendered pages, text, bookmarks and annotations matched their sources. |
+| Mixed selection | Keep sent an exact copy of the chosen PDF. The other PDF kept its render, text and filled form value after removing author, title and embedded JPEG camera and GPS metadata. |
+| Signed and protected originals | Cancel kept the batch staged without an outgoing message. Explicit **Send as is** gave exact recipient copies. The saved signed PDF's CMS signature verified, and the protected PDF stayed encrypted. |
+| Small Remove and Keep Retry | Each upload failed with a temporary connection fault on the isolated emulator app. The recipient had no matching file before its Retry. Each explicit Retry produced one matching recipient message without repicking. Remove yielded the verified cleaned bytes, and Keep matched the original SHA-256. |
+
+The small PDF set to **Keep metadata** before a force-stop did restore on the
+Pixel. Its card changed from **Sends with metadata** to **Metadata removed on
+send**. Sending as restored gave the recipient the same cleaned bytes as the
+normal Remove case, SHA-256
+`d0399f20feedf3366dc1f0a1de27cdf64f1e19c3e2284c7127c34fb1b0a84983`. The
+source SHA-256 stayed
+`995b2de37c9b35cb7fe6e602f28dbf0a8bae0144ea4cf89b6edc75a25ec467f3`.
+This is a failed Keep persistence case with an actual recipient Save.
+
+In an earlier Pixel file-backed default-removal run, the caption restored
+after force-stop but the attachment was absent during the observation window.
+The recipient had no file to save from that run.
+
 ## Current acceptance
 
 | Case | Recipient Save and source evidence still required |
 | --- | --- |
-| Normal send | Small and file-backed PDFs with each choice. Check exact original hashes for Keep metadata, historical markers and preserved capabilities for removal, and unchanged source hashes for both. |
-| Restored draft | Set each choice before stopping the isolated sender. Reopen the chat and send without repicking. Current policy restores original draft bytes and defaults to removal. Keep metadata persistence is open. |
-| Recoverable upload failure | Fail before publication, tap Retry without repicking, and observe exactly one publication. Verify each choice against the recipient's saved bytes. |
-| Mixed send | Give each PDF a different choice and verify the saved bytes independently, including a historical revision. |
-| Signed and protected PDFs | Verify Cancel publishes nothing. Explicit Send as is must preserve entire originals. Use a verifiably signed file when checking that the signature remains valid. |
+| Normal send | File-backed Keep. Compare the recipient and original hashes. |
+| Restored draft | Complete both size classes with the default set before stop. Persist Keep for the exact native draft attachment and verify the recipient saves original bytes after restore in both size classes. |
+| Recoverable upload failure | Complete both file-backed choices after a prepublication failure and one explicit Retry. |
 
-The removal check compares page count and render, searchable text, tags, outline,
-links, form values, annotations and attachments where present. Embedded JPEG
-metadata and PDF/A identification have separate assertions. Office and other
+The removal acceptance check compares page count and render, searchable text,
+tags, outline, links, form values, annotations and attachments where present.
+Embedded JPEG metadata and PDF/A identification have separate assertions. Office and other
 generic formats await a product scope decision before any preparation coverage
 can be claimed.
