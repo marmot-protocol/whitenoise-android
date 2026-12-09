@@ -48,7 +48,11 @@ internal class AgentSenderClassifier(
         return found ?: false
     }
 
-    private fun keyOf(account: String, group: String, sender: String) = "$account|$group|${sender.lowercase()}"
+    private fun keyOf(
+        account: String,
+        group: String,
+        sender: String,
+    ) = "$account|$group|${sender.lowercase()}"
 
     private fun record(
         account: String,

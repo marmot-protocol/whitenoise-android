@@ -11,17 +11,26 @@ internal object AgentSenderRegistry {
     private const val MAX_ENTRIES = 256
     private val agents = LinkedHashSet<String>()
 
-    private fun key(account: String, group: String, sender: String) = "$account|$group|${sender.trim().lowercase()}"
+    private fun key(
+        account: String,
+        group: String,
+        sender: String,
+    ) = "$account|$group|${sender.trim().lowercase()}"
 
-    fun remember(account: String, group: String, sender: String) {
+    fun remember(
+        account: String,
+        group: String,
+        sender: String,
+    ) {
         synchronized(this) {
             agents += key(account, group, sender)
             while (agents.size > MAX_ENTRIES) agents.remove(agents.first())
         }
     }
 
-    fun isAgent(update: NotificationUpdateFfi): Boolean =
-        synchronized(this) { key(update.accountRef, update.groupIdHex, update.sender.accountIdHex) in agents }
+    fun isAgent(update: NotificationUpdateFfi): Boolean = synchronized(this) {
+        key(update.accountRef, update.groupIdHex, update.sender.accountIdHex) in agents
+    }
 
     fun clearForTest() = synchronized(this) { agents.clear() }
 }
