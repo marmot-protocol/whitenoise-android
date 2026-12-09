@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelectio
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlotListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
+import dev.ipf.whitenoise.android.ui.conversation.media.consentMatchesPreparedDocuments
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import java.util.concurrent.atomic.AtomicReference
@@ -216,8 +217,10 @@ internal class ConversationStagedAttachments(
         onCaptionSettled: () -> Unit = {},
     ) {
         val documents = pendingDocumentUris
-        owner.mediaSender.pdfChoices.confirmThen(documents, { onResult(false) }) { consent ->
-            if (pendingDocumentUris != documents) {
+        val choices = owner.mediaSender.pdfChoices
+        choices.confirmThen(documents, { onResult(false) }) { consent ->
+            val consentIsCurrent = choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
+            if (pendingDocumentUris != documents || !consentIsCurrent) {
                 onResult(false)
             } else {
                 sendWithCaption(caption, onResult, onCaptionSettled, consent)
