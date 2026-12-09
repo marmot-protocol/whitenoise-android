@@ -136,7 +136,8 @@ class ConversationDictationPreferencesTest {
             )
         val preferences = ConversationDictationPreferences(context, preferences())
         preferences.setProviderSelection(saved)
-        val updated = saved.copy(versionCode = 2, activity = null, keyboard = ComponentName("org.speech", "org.speech.Ime"))
+        val ime = ComponentName("org.speech", "org.speech.Ime")
+        val updated = saved.copy(versionCode = 2, activity = null, keyboard = ime)
 
         assertEquals(updated, reconcileSavedDictationProvider(preferences, listOf(updated)))
         assertEquals(updated, preferences.current().providerSelection)
