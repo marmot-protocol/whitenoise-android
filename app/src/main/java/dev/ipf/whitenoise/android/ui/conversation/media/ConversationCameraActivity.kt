@@ -17,6 +17,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,7 +37,16 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.RuntimePolicyHooks
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.applyRecentsScreenshotPolicy
+import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
+import dev.ipf.whitenoise.android.state.AppLockController
+import dev.ipf.whitenoise.android.state.ChatScreenshotPreferences
+import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
+import dev.ipf.whitenoise.android.ui.common.retainSecureFlag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
  * The in-app camera a conversation opens for its Camera action: a phone-style camera that takes a photo or, after
@@ -43,37 +54,145 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
  * through [CaptureConversationMedia]; closing it returns nothing, and a recording in progress is discarded.
  */
 class ConversationCameraActivity : ComponentActivity() {
-    /** Shows the camera over its reserved outputs, or finishes at once when the launch carried none. */
+    private var secureFlagRetained = false
+
+    /** Keeps the camera preview hidden until foreground App Lock admission is confirmed. */
+    internal var cameraAdmitted by mutableStateOf(false)
+        private set
+
+    /** Shows the camera over its reserved outputs, or finishes at once when locked or the launch carried none. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyCameraWindowSecurity()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setResult(Activity.RESULT_CANCELED)
+        if (shouldBlockForAppLock(requireForegroundAdmission = false)) {
+            finish()
+            return
+        }
         val outputs = CaptureConversationMedia.outputs(intent)
         if (outputs == null) {
             finish()
             return
         }
+        cameraAdmitted = !shouldBlockForAppLock(requireForegroundAdmission = true)
         setContent {
             WhiteNoiseTheme(darkTheme = true) {
-                ConversationCameraScreen(
-                    outputs = outputs,
-                    onCaptured = { kind ->
-                        setResult(Activity.RESULT_OK, CaptureConversationMedia.result(kind))
-                        finish()
-                    },
-                    onClose = ::finish,
-                    onUnavailable = {
-                        Toast.makeText(this, R.string.camera_unavailable, Toast.LENGTH_SHORT).show()
-                        finish()
-                    },
-                    onCaptureFailed = {
-                        Toast.makeText(this, R.string.camera_capture_failed, Toast.LENGTH_SHORT).show()
-                    },
-                )
+                if (cameraAdmitted) {
+                    ConversationCameraScreen(
+                        outputs = outputs,
+                        onCaptured = { kind ->
+                            setResult(Activity.RESULT_OK, CaptureConversationMedia.result(kind))
+                            finish()
+                        },
+                        onClose = ::finish,
+                        onUnavailable = {
+                            Toast.makeText(this, R.string.camera_unavailable, Toast.LENGTH_SHORT).show()
+                            finish()
+                        },
+                        onCaptureFailed = {
+                            Toast.makeText(this, R.string.camera_capture_failed, Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize().background(ComposeColor.Black))
+                }
             }
+        }
+    }
+
+    /** Re-checks App Lock and device lock on resume after post-start foreground admission runs. */
+    override fun onResume() {
+        super.onResume()
+        applyCameraWindowSecurity()
+        if (shouldBlockForAppLock(requireForegroundAdmission = true)) {
+            cameraAdmitted = false
+            finish()
+            return
+        }
+        cameraAdmitted = true
+    }
+
+    /** Finishes when leaving foreground (except on config changes) so returning routes through MainActivity. */
+    override fun onStop() {
+        if (!isChangingConfigurations && !isFinishing) finish()
+        super.onStop()
+    }
+
+    /** Releases the window's FLAG_SECURE reference held for the camera's lifetime. */
+    override fun onDestroy() {
+        releaseCameraWindowSecurity()
+        super.onDestroy()
+    }
+
+    /** Matches MainActivity's Recents snapshot and FLAG_SECURE policy for App Lock and chat screenshots. */
+    private fun applyCameraWindowSecurity() {
+        val appLockRequired = isAppLockRequired()
+        val allowChatScreenshots = areChatScreenshotsAllowed()
+        applyRecentsScreenshotPolicy(appLockRequired = appLockRequired)
+        val requireSecureFlag = appLockRequired || !allowChatScreenshots
+        if (requireSecureFlag && !secureFlagRetained) {
+            window.retainSecureFlag()
+            secureFlagRetained = true
+        } else if (!requireSecureFlag && secureFlagRetained) {
+            window.releaseSecureFlag()
+            secureFlagRetained = false
+        }
+    }
+
+    /** Releases any FLAG_SECURE reference held for the camera's lifetime. */
+    private fun releaseCameraWindowSecurity() {
+        if (secureFlagRetained) {
+            window.releaseSecureFlag()
+            secureFlagRetained = false
+        }
+    }
+
+    /** Returns whether App Lock is enabled, failing closed from preferences on a cold restore. */
+    private fun isAppLockRequired(): Boolean {
+        val appState = (application as? WhiteNoiseApplication)?.initializedAppState()
+        return appState?.appLock?.required ?: RuntimePolicyHooks.allowThreadDiskReads {
+            getSharedPreferences("whitenoise", MODE_PRIVATE)
+                .getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false)
+        }
+    }
+
+    /** Returns whether chat screenshots are permitted, reading preferences on a cold restore. */
+    private fun areChatScreenshotsAllowed(): Boolean {
+        val appState = (application as? WhiteNoiseApplication)?.initializedAppState()
+        return appState?.allowChatScreenshotsInChats ?: RuntimePolicyHooks.allowThreadDiskReads {
+            ChatScreenshotPreferences.readAllowChatScreenshots(this)
+        }
+    }
+
+    /**
+     * Fails closed when the device is locked, App Lock is covering/deciding, or a cold restore needs App Lock.
+     * Requiring foreground admission is deferred to [onResume] so unhandled configuration changes can restore
+     * foreground evaluation through `onActivityPostStarted` before the camera decides whether to finish.
+     */
+    private fun shouldBlockForAppLock(requireForegroundAdmission: Boolean): Boolean {
+        val appState = (application as? WhiteNoiseApplication)?.initializedAppState()
+        return when {
+            isNotificationDeviceLocked(this) -> true
+            appState != null -> {
+                val appLock = appState.appLock
+                appLock.screenVisible ||
+                    appLock.evaluationPending ||
+                    (
+                        requireForegroundAdmission &&
+                            appLock.required &&
+                            appLock.credentialAvailable &&
+                            !appLock.foregroundWorkAllowed
+                    )
+            }
+            else ->
+                RuntimePolicyHooks.allowThreadDiskReads {
+                    getSharedPreferences("whitenoise", MODE_PRIVATE)
+                        .getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false)
+                }
         }
     }
 }

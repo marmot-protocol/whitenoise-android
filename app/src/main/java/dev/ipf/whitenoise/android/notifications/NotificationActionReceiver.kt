@@ -52,13 +52,26 @@ class NotificationActionReceiver : BroadcastReceiver() {
         deviceLocked: () -> Boolean = { isNotificationDeviceLocked(appContext) },
         dispatchAction: suspend () -> Unit = {
             when {
-                action.kind != NotificationActionKind.REPLY && deviceLocked() -> {
-                    withContext(Dispatchers.Main.immediate) {
-                        Toast
-                            .makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG)
-                            .show()
+                deviceLocked() ->
+                    when (action.kind) {
+                        NotificationActionKind.REPLY ->
+                            surfaceNotificationReplyFailure(
+                                appContext,
+                                action,
+                                R.string.notification_action_unlock_required,
+                            )
+                        NotificationActionKind.REACT,
+                        NotificationActionKind.MARK_READ,
+                        ->
+                            withContext(Dispatchers.Main.immediate) {
+                                Toast
+                                    .makeText(
+                                        appContext,
+                                        R.string.notification_action_unlock_required,
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                            }
                     }
-                }
                 action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
                 action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
                 else -> enqueueMarkReadAction(appContext, action)
@@ -185,10 +198,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Checks App Lock admission before queueing the background mark-read worker. */
     private suspend fun enqueueMarkReadAction(
         appContext: Context,
         action: NotificationAction,
     ) {
+        val application = appContext as? WhiteNoiseApplication ?: return
+        val notificationActionsAllowed =
+            withContext(Dispatchers.Main.immediate) {
+                application.appState.appLock.notificationActionsAllowed
+            }
+        if (!notificationActionsAllowed) {
+            withContext(Dispatchers.Main.immediate) {
+                Toast.makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val enqueued =
             withContext(Dispatchers.IO) {
                 NotificationMarkReadWorker.enqueue(appContext, action)

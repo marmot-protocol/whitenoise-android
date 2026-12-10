@@ -54,7 +54,14 @@ internal class AppLockController(
     val foregroundWorkAllowed: Boolean
         get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending
 
-    /** Notification admission re-evaluates the monotonic deadline from the runtime's IO dispatcher. */
+    /**
+     * Notification App Lock admission re-evaluated from the runtime's IO dispatcher.
+     *
+     * Device-lock admission belongs at action entry in `NotificationActionReceiver` and
+     * `ConversationDictationForegroundService`, not in this execution-time getter, so
+     * already-admitted background workers still deliver while the device is locked when
+     * App Lock is off.
+     */
     val notificationActionsAllowed: Boolean
         get() =
             notificationActionsAllowed(

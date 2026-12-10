@@ -95,6 +95,7 @@ internal class NotificationInteractionFactory(
             .setAuthenticationRequired(true)
             .build()
 
+    /** Builds the conversation direct-reply action with optional inline reactions and lock-screen authentication. */
     fun replyNotificationAction(
         actionTarget: NotificationActionTarget,
         reactionChoices: List<String>,
@@ -121,6 +122,8 @@ internal class NotificationInteractionFactory(
             .setAllowGeneratedReplies(false)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
+            // On Android 12 and later a locked device must unlock before direct reply runs.
+            .setAuthenticationRequired(true)
             .build()
     }
 

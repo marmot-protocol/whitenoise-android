@@ -1,16 +1,31 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.NotificationReplySendClock
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,12 +37,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Quick reactions and Mark read never run from a locked device: the Mark read
- * action asks Android to unlock first, and the receiver refuses both actions
- * while the device is locked without queueing any work.
+ * Direct reply, quick reactions and Mark read never run from a locked device:
+ * the Reply and Mark read actions ask Android to unlock first, and the receiver
+ * refuses all three actions while the device is locked without queueing work.
+ * Once admitted while unlocked with App Lock off, background reply and reaction
+ * workers still execute even if the device locks before delivery runs.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
@@ -52,6 +71,21 @@ class NotificationActionLockCoverageTest {
             NotificationInteractionFactory(application, NotificationTapTokens.create(application))
                 .markReadNotificationAction(
                     NotificationActionTarget(action.target, action.notificationTag, action.notificationId),
+                )
+
+        assertTrue(built.isAuthenticationRequired)
+    }
+
+    /** Direct reply must also ask Android to unlock a locked device before running. */
+    @Test
+    fun replyActionRequiresAuthenticationOnLockedDevices() {
+        val action = testNotificationAction(NotificationActionKind.REPLY)
+
+        val built =
+            NotificationInteractionFactory(application, NotificationTapTokens.create(application))
+                .replyNotificationAction(
+                    NotificationActionTarget(action.target, action.notificationTag, action.notificationId),
+                    reactionChoices = listOf("👍"),
                 )
 
         assertTrue(built.isAuthenticationRequired)
@@ -89,6 +123,42 @@ class NotificationActionLockCoverageTest {
         )
     }
 
+    /** Direct reply from a locked device enqueues nothing and clears the shade spinner with the unlock notice. */
+    @Test
+    fun lockedDeviceRefusesDirectReplyWithoutQueueingWorkAndClearsSpinner() {
+        val action = testNotificationAction(NotificationActionKind.REPLY)
+        val manager = application.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("reply-lock-test", "Test", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        manager.notify(action.notificationTag, action.notificationId, repliableCard(action))
+        try {
+            run(NotificationActionKind.REPLY, deviceLocked = true, replyText = "secret from lockscreen")
+
+            assertEquals(0, receiverWorkCount())
+            val notice = application.getString(R.string.notification_action_unlock_required)
+            assertEquals(notice, ShadowToast.getTextOfLatestToast())
+            val updated =
+                manager.activeNotifications
+                    .single { it.tag == action.notificationTag && it.id == action.notificationId }
+                    .notification
+            val history =
+                updated.extras
+                    .getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)
+                    ?.map(CharSequence::toString)
+            assertEquals(listOf(notice), history)
+        } finally {
+            manager.cancelAll()
+        }
+    }
+
+    @Test
+    fun unlockedDeviceQueuesDirectReply() {
+        run(NotificationActionKind.REPLY, deviceLocked = false, replyText = "hello unlocked")
+
+        assertEquals(1, replyWorkCount())
+    }
+
     @Test
     fun unlockedDeviceQueuesMarkRead() {
         val action = run(NotificationActionKind.MARK_READ, deviceLocked = false)
@@ -104,10 +174,117 @@ class NotificationActionLockCoverageTest {
         assertEquals(1, unfinishedUniqueWork(NotificationReactionWorker.notificationReactionWorkName(action)))
     }
 
+    /** Already-admitted reply and reaction workers still deliver while the device is locked when App Lock is off. */
+    @Test
+    fun admittedReplyAndReactionWorkersStillDeliverWhileDeviceLockedWhenAppLockIsOff() =
+        runTest {
+            val cipher = seedNotificationReplyCipherForTests()
+            val keyguard = shadowOf(application.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+            NotificationReplyDismissTiming.retryDelayMillis = 1L
+            NotificationReplyDismissTiming.settleMillis = 1L
+            val sendClock = AtomicLong(System.currentTimeMillis())
+            NotificationReplySendClock.nowMillis = { sendClock.addAndGet(1_000L) }
+            val fixture = workerDeliveryFixture()
+            val workerContext = NotificationWorkerTestApplication(application, fixture.appState)
+            try {
+                fixture.bootstrap()
+                assertFalse(fixture.appState.appLock.required)
+                keyguard.setIsDeviceLocked(false)
+
+                val replyAction = run(NotificationActionKind.REPLY, deviceLocked = false, replyText = "queued reply")
+                val reactAction = run(NotificationActionKind.REACT, deviceLocked = false, reaction = "👍")
+                assertEquals(1, replyWorkCount())
+                val reactWorkName = NotificationReactionWorker.notificationReactionWorkName(reactAction)
+                assertEquals(1, unfinishedUniqueWork(reactWorkName))
+
+                keyguard.setIsDeviceLocked(true)
+                assertTrue(isNotificationDeviceLocked(application))
+                assertTrue(fixture.appState.appLock.notificationActionsAllowed)
+
+                val replyWorker = buildReplyWorker(workerContext, cipher, replyAction, "queued reply")
+                val reactWorker = buildReactionWorker(workerContext, cipher, reactAction, "👍")
+                assertEquals(ListenableWorker.Result.success(), pumpingMainLooper { replyWorker.doWork() })
+                assertEquals(ListenableWorker.Result.success(), pumpingMainLooper { reactWorker.doWork() })
+                assertEquals(1, fixture.sendTextCalls.get())
+                assertEquals(1, fixture.reactToMessageCalls.get())
+            } finally {
+                keyguard.setIsDeviceLocked(false)
+                NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
+                NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
+                NotificationReplySendClock.nowMillis = System::currentTimeMillis
+                fixture.close()
+            }
+        }
+
+    private fun workerDeliveryFixture(): NotificationBootstrapTestFixture {
+        val sent =
+            SendSummaryFfi(
+                published = 1u,
+                messageIds = listOf("ab".repeat(32)),
+                acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
+                maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
+            )
+        return NotificationBootstrapTestFixture(
+            context = application,
+            accounts =
+                listOf(
+                    AccountSummaryFfi(
+                        label = "account-a",
+                        accountIdHex = "aa".repeat(32),
+                        localSigning = true,
+                        externalSigning = false,
+                        signedOut = false,
+                        running = true,
+                        unlinked = false,
+                    ),
+                ),
+            onSendText = { _, _, _ -> sent },
+            onReactToMessage = { sent },
+        )
+    }
+
+    private fun buildReplyWorker(
+        workerContext: NotificationWorkerTestApplication,
+        cipher: NotificationReplyCipher,
+        action: NotificationAction,
+        text: String,
+    ): NotificationReplyWorker {
+        val workId = UUID.randomUUID()
+        return TestListenableWorkerBuilder
+            .from<NotificationReplyWorker>(workerContext, NotificationReplyWorker::class.java)
+            .setId(workId)
+            .setInputData(
+                NotificationReplyWorker.notificationReplyInputData(
+                    action = action,
+                    encryptedReply = cipher.encrypt(text, workId, action),
+                ),
+            ).build()
+    }
+
+    private fun buildReactionWorker(
+        workerContext: NotificationWorkerTestApplication,
+        cipher: NotificationReplyCipher,
+        action: NotificationAction,
+        reaction: String,
+    ): NotificationReactionWorker {
+        val workId = UUID.randomUUID()
+        return TestListenableWorkerBuilder
+            .from<NotificationReactionWorker>(workerContext, NotificationReactionWorker::class.java)
+            .setId(workId)
+            .setInputData(
+                NotificationReactionWorker.reactionInputData(
+                    action = action,
+                    encryptedReaction = cipher.encrypt(reaction, workId, action),
+                    actionStartedAtMs = System.currentTimeMillis(),
+                ),
+            ).build()
+    }
+
     private fun run(
         kind: NotificationActionKind,
         deviceLocked: Boolean,
         reaction: String? = null,
+        replyText: String? = null,
     ): NotificationAction {
         val action = testNotificationAction(kind)
         val intent = Intent()
@@ -123,6 +300,14 @@ class NotificationActionLockCoverageTest {
                 arrayOf(RemoteInput.Builder(key).build()),
                 intent,
                 Bundle().apply { putCharSequence(key, reaction) },
+            )
+        }
+        if (replyText != null) {
+            val key = NotificationActions.KEY_TEXT_REPLY
+            RemoteInput.addResultsToIntent(
+                arrayOf(RemoteInput.Builder(key).build()),
+                intent,
+                Bundle().apply { putCharSequence(key, replyText) },
             )
         }
         val finishes = AtomicInteger(0)
@@ -142,6 +327,46 @@ class NotificationActionLockCoverageTest {
         return action
     }
 
+    private fun repliableCard(action: NotificationAction): Notification {
+        val style =
+            NotificationCompat
+                .MessagingStyle(Person.Builder().setName("Me").build())
+                .addMessage("hello", 1_000L, Person.Builder().setName("Alice").build())
+        val replyAction =
+            NotificationCompat.Action
+                .Builder(
+                    android.R.drawable.ic_menu_send,
+                    "Reply",
+                    PendingIntent.getBroadcast(
+                        application,
+                        0,
+                        Intent("test.reply"),
+                        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                ).addRemoteInput(RemoteInput.Builder(NotificationActions.KEY_TEXT_REPLY).build())
+                .build()
+        return NotificationCompat
+            .Builder(application, "reply-lock-test")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(style)
+            .addAction(replyAction)
+            .addExtras(
+                Bundle().apply {
+                    putString(
+                        LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX,
+                        action.target.messageIdHex,
+                    )
+                },
+            ).build()
+    }
+
+    private fun replyWorkCount(): Int =
+        WorkManager
+            .getInstance(application)
+            .getWorkInfosByTag(NotificationReplyWorker::class.java.name)
+            .get()
+            .size
+
     private fun unfinishedUniqueWork(name: String): Int =
         WorkManager
             .getInstance(application)
@@ -153,6 +378,7 @@ class NotificationActionLockCoverageTest {
         listOf(
             NotificationMarkReadWorker::class.java.name,
             NotificationReactionWorker::class.java.name,
+            NotificationReplyWorker::class.java.name,
         ).sumOf { tag ->
             WorkManager
                 .getInstance(application)

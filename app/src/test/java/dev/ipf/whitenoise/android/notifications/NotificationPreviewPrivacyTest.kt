@@ -327,12 +327,14 @@ class NotificationPreviewPrivacyTest {
         assertEquals(context.getString(R.string.app_name), published.longLabel)
     }
 
-    /** Only Mark read survives a hidden preview, drawn with the same open envelope as the rich card (#3566). */
+    /** Only Mark read survives a hidden preview, drawn with the shared envelope and auth required (#3566, #4997). */
     private fun assertSafeActions(card: Notification) {
         val markRead = NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ
         assertTrue(card.actions.orEmpty().all { it.semanticAction == markRead })
         repeat(NotificationCompat.getActionCount(card)) { index ->
-            assertEquals(R.drawable.ic_mark_read, NotificationCompat.getAction(card, index)?.iconCompat?.resId)
+            val action = NotificationCompat.getAction(card, index)
+            assertEquals(R.drawable.ic_mark_read, action?.iconCompat?.resId)
+            assertTrue(action?.isAuthenticationRequired == true)
         }
     }
 
@@ -522,7 +524,7 @@ class NotificationPreviewPrivacyTest {
         }
     }
 
-    /** A Name-only card becomes local-only as soon as outgoing reply history is posted. */
+    /** Under Name-only, outgoing reply history stays local-only and masks the reply plaintext. */
     @Test
     fun completingANameOnlyReplyKeepsTheReplyHistoryOnTheOriginatingDevice() =
         runBlocking {
@@ -540,12 +542,45 @@ class NotificationPreviewPrivacyTest {
             val original = manager.activeNotifications.single { it.tag != UserEventNotificationGroup.SUMMARY_TAG }
 
             assertFalse(original.notification.flags and Notification.FLAG_LOCAL_ONLY != 0)
-            assertTrue(presenter.markDirectReplyHandled(original.tag, original.id, "Local reply"))
+            assertTrue(presenter.markDirectReplyHandled(original.tag, original.id, "Local reply", "msg-a"))
 
             val completed = manager.activeNotifications.single { it.tag == original.tag }.notification
             assertTrue(completed.flags and Notification.FLAG_LOCAL_ONLY != 0)
             val history = completed.extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)
-            assertEquals(listOf("Local reply"), history?.map(CharSequence::toString))
+            assertEquals(
+                listOf(context.getString(R.string.message_status_sent)),
+                history?.map(CharSequence::toString),
+            )
+            assertFalse(history?.any { it.toString().contains("Local reply") } == true)
+        }
+
+    /** A handled direct reply cannot stamp history onto a newer message generation on the same card. */
+    @Test
+    fun handledDirectReplyDoesNotBleedOntoNewerMessageGeneration() =
+        runBlocking {
+            assertTrue(
+                NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.FULL, scrub = { true }),
+            )
+            val presenter =
+                LocalNotificationPresenter(
+                    context,
+                    groupReconciliation = {},
+                    postPacer = unpacedPostPacer(),
+                )
+            presenter.ensureChannels()
+            assertTrue(presenter.show(update().copy(messageIdHex = "msg-a"), shortNpub = { "Private sender" }))
+            val original = manager.activeNotifications.single { it.tag != UserEventNotificationGroup.SUMMARY_TAG }
+            assertTrue(
+                presenter.show(
+                    update().copy(messageIdHex = "msg-b", previewText = "Newer message"),
+                    shortNpub = { "Private sender" },
+                ),
+            )
+
+            assertFalse(presenter.markDirectReplyHandled(original.tag, original.id, "Old reply", "msg-a"))
+
+            val live = manager.activeNotifications.single { it.tag == original.tag }.notification
+            assertNull(live.extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY))
         }
 
     /** Name-only cards keep who wrote, but neither the message nor the reacted-to text reaches the tray. */
