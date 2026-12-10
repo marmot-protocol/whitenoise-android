@@ -414,13 +414,6 @@ internal fun ComposerBar(
         }
     }
 
-    /** Finishes an active height drag by animating cleanly to [result]'s settled state and target height. */
-    fun finishHeightDrag(result: Pair<ComposerExpansionState, Float>) {
-        composerHeightDragActive = false
-        composerHeightDragState = null
-        transitionComposerExpansion(result.first, targetHeightPx = result.second)
-    }
-
     /** Starts a discrete height animation without serializing pointer-rate deltas. */
     fun transitionComposerExpansion(
         next: ComposerExpansionState,
@@ -432,6 +425,13 @@ internal fun ComposerBar(
             composerHeightTransitionEpoch += 1
         }
         if (stateChanged) publishComposerExpansion(next)
+    }
+
+    /** Finishes an active height drag by animating cleanly to [result]'s settled state and target height. */
+    fun finishHeightDrag(result: Pair<ComposerExpansionState, Float>) {
+        composerHeightDragActive = false
+        composerHeightDragState = null
+        transitionComposerExpansion(result.first, targetHeightPx = result.second)
     }
     // Field state is a TextFieldValue (not a bare String) so the caret can
     // be positioned at the end of the prefilled body on edit-entry, and so
