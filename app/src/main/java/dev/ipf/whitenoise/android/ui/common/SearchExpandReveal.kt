@@ -244,7 +244,7 @@ internal fun Modifier.searchExpandReveal(
         val bubble = searchExpandBubble(size.width, size.height, p, layoutDirection)
         val path = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(size.height / 2f))) }
         val alpha = if (resumedFrom != null) (p / SEARCH_COLLAPSE_FADE).coerceIn(0f, 1f) else 1f
-        clipPath(path) { drawRevealContent(alpha) }
+        clipPath(path) { this@drawWithContent.drawRevealContent(alpha) }
     }
 }
 
