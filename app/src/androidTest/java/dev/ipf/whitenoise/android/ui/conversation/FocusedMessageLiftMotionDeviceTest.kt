@@ -61,8 +61,8 @@ class FocusedMessageLiftMotionDeviceTest {
             val more = checkNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
             SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val preview = device.wait(Until.findObject(By.res("message-actions-preview")), TIMEOUT_MS)
-            assertNotNull("lifted preview should expose its test tag", preview)
+            val preview = device.wait(Until.findObject(By.descContains("width stays locked")), TIMEOUT_MS)
+            assertNotNull("lifted preview should expose its content description", preview)
             val previewWidthDp = checkNotNull(preview).visibleBounds.width() / density
             val maxBubbleDp = sourceWidthDp + BUBBLE_HORIZONTAL_PADDING_DP + WIDTH_TOLERANCE_DP
             assertTrue(
