@@ -106,6 +106,14 @@
         "test_ids": [
           "MSG-004"
         ]
+      },
+      {
+        "surface": "Focused non-media text previews keep transcript bubble width without horizontal reflow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "val previewMaxWidth =",
+        "test_ids": [
+          "MSG-004"
+        ]
       }
     ]
   },

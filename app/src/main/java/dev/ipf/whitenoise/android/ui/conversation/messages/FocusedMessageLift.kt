@@ -285,9 +285,9 @@ private fun ContentDrawScope.drawFocusedPicture(
     val clip = frame.clip.translate(-destination.topLeft)
     clipRect(clip.left, clip.top, clip.right, clip.bottom) {
         if (frame.roundClip) {
-            drawCompactingRoundedBubble(source, bounds, frame, containerStyle)
+            this@drawFocusedPicture.drawCompactingRoundedBubble(source, bounds, frame, containerStyle)
         } else {
-            drawLiftContent(source, bounds, frame)
+            this@drawFocusedPicture.drawLiftContent(source, bounds, frame)
         }
     }
 }
@@ -309,7 +309,7 @@ private fun ContentDrawScope.drawCompactingRoundedBubble(
         drawPath(shapePath, containerStyle.fillColor)
     }
     clipPath(shapePath) {
-        drawLiftContent(source, bounds, frame)
+        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame)
     }
     if (containerStyle != null && containerStyle.borderColor.isSpecified && containerStyle.borderWidth > 0.dp) {
         val strokePx = containerStyle.borderWidth.toPx()
