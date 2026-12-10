@@ -80,16 +80,16 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         gh = '''
         gh() {
           case "$1:$2" in
-            issue:list) jq -r "${@: -1}" <<< "$CLOSED" ;;
             api:--paginate)
               if [[ "$3" != --slurp || "$#" != 4 ]]; then
                 printf 'gh --slurp requires raw JSON output\n' >&2
                 return 1
               fi
               if [[ "$4" == *'/comments' ]]; then
-                printf '%s\n' "$COMMENTS"
+                issue_path=${4%/comments}
+                jq -c --arg number "${issue_path##*/}" '.[$number] // [[]]' <<< "$COMMENTS"
               else
-                printf '%s\n' "$OPEN"
+                printf '%s\n' "$INCIDENTS"
               fi ;;
             api:repos/*/actions/workflows/*) printf '%s\n' "$GREEN" ;;
             api:repos/*/git/ref/heads/develop) printf '%s\n' "$TIP" ;;
@@ -108,10 +108,15 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         sha, earlier = 'a' * 40, 'b' * 40
         title = f'Android CI failed on develop at {sha}'
         run_url = 'https://github.com/example/repo/actions/runs/901/attempts/2'
-        issue = {'number': 72, 'user': {'login': 'github-actions[bot]'},
+        issue = {'number': 72, 'state': 'open', 'user': {'login': 'github-actions[bot]'},
                  'assignees': [{'login': 'triage-owner'}], 'body': f'<!-- android-develop-ci-incident:{earlier} -->'}
-        closed = {'number': 72, 'title': title, 'author': {'login': 'app/github-actions'},
+        closed = {'number': 73, 'state': 'closed', 'title': title, 'user': issue['user'],
                   'body': f'<!-- android-develop-ci-incident:{sha} -->'}
+        archived = {**closed, 'number': 74, 'body': f'<!-- android-develop-ci-incident:{earlier} -->'}
+        recorded = f'Failing run: {run_url}'
+        unassigned = {**issue, 'assignees': []}
+        other_open = {**issue, 'number': 71}
+        recorded_closed = {**closed, 'body': f'{closed["body"]}\n\n{recorded}'}
         for event, conclusion, opened, historical, comments, action in (
             ('push', 'failure', [], [], [], 'create'),
             ('schedule', 'timed_out', [], [], [], 'create'),
@@ -119,11 +124,16 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             ('schedule', 'failure', [issue], [], [], 'comment'),
             ('push', 'failure', [issue], [], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
             ('push', 'failure', [], [closed], [], 'reopen'),
-            ('push', 'failure', [], [{**closed, 'body': f'{closed["body"]}\n\nFailing run: {run_url}'}], [], 'skip'),
+            ('push', 'failure', [], [recorded_closed], [], 'skip'),
+            ('push', 'failure', [unassigned], [recorded_closed], [], 'skip'),
             ('push', 'failure', [], [closed], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
-            ('push', 'failure', [{**issue, 'assignees': []}], [], [], 'reopen'),
+            ('push', 'failure', [unassigned], [archived], {'74': [[{**issue, 'body': recorded}]]}, 'skip'),
+            ('push', 'failure', [unassigned], [], [], 'assign_and_comment'),
+            ('push', 'failure', [{**unassigned, 'body': f'{unassigned["body"]}\n\n{recorded}'}], [], [], 'assign_only'),
+            ('push', 'failure', [unassigned], [], [{**issue, 'body': recorded}], 'assign_only'),
+            ('push', 'failure', [other_open, unassigned], [], {'72': [[{**issue, 'body': recorded}]]}, 'assign_only'),
             ('push', 'failure', [{**issue, 'user': {'login': 'contributor'}}],
-             [{**closed, 'author': {'login': 'contributor'}}], [], 'create'),
+             [{**closed, 'user': {'login': 'contributor'}}], [], 'create'),
             ('push', 'cancelled', [], [], [], 'skip'),
             ('pull_request', 'failure', [], [], [], 'skip'),
             ('push', 'failure', [], [closed], [], 'newer_same_sha'),
@@ -132,8 +142,10 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             with self.subTest(event=event, conclusion=conclusion, action=action, opened=opened):
                 tip = 'c' * 40 if action == 'green_descendant' else sha
                 green = sha if action == 'newer_same_sha' else tip if action == 'green_descendant' else earlier
-                env = {**os.environ, 'OPEN': json.dumps([opened]), 'CLOSED': json.dumps(historical),
-                       'COMMENTS': json.dumps([comments]), 'GREEN': f'{green}\t2026-12-10T10:05:00Z\t902\t1',
+                if isinstance(comments, list):
+                    comments = {str((opened or historical)[0]['number']): [comments]} if comments else {}
+                env = {**os.environ, 'INCIDENTS': json.dumps([opened, historical]),
+                       'COMMENTS': json.dumps(comments), 'GREEN': f'{green}\t2026-12-10T10:05:00Z\t902\t1',
                        'TIP': tip, 'FAILED_UPDATED_AT': '2026-12-10T10:00:00Z',
                        'FAILED_SHA': sha, 'FAILED_RUN_ID': '901', 'FAILED_BRANCH': 'develop',
                        'FAILED_EVENT': event, 'FAILED_CONCLUSION': conclusion, 'FAILED_ATTEMPT': '2',
@@ -144,17 +156,24 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                 if action in {'skip', 'newer_same_sha', 'green_descendant'}:
                     self.assertEqual(result.stderr, '')
                     continue
+                if action in {'assign_only', 'assign_and_comment'}:
+                    self.assertIn('POST\nrepos/example/repo/issues/72/assignees\n-f\nassignees[]=ci-owner', result.stderr)
+                    self.assertNotIn('state=open', result.stderr)
+                    if action == 'assign_only':
+                        self.assertNotIn('/comments', result.stderr)
+                        continue
                 self.assertIn(run_url, result.stderr)
                 self.assertIn(f'/compare/{earlier}...{sha}', result.stderr)
                 if action == 'create':
                     self.assertIn(f'POST\nrepos/example/repo/issues\n-f\ntitle={title}', result.stderr)
                     self.assertIn('assignees[]=ci-owner', result.stderr)
                 else:
-                    self.assertIn('POST\nrepos/example/repo/issues/72/comments\n-f\nbody=', result.stderr)
+                    number = closed['number'] if action == 'reopen' else issue['number']
+                    self.assertIn(f'POST\nrepos/example/repo/issues/{number}/comments\n-f\nbody=', result.stderr)
                     if action == 'reopen':
-                        self.assertIn('PATCH\nrepos/example/repo/issues/72\n-f\nstate=open\n-f\nassignees[]=ci-owner',
+                        self.assertIn(f'PATCH\nrepos/example/repo/issues/{number}\n-f\nstate=open\n-f\nassignees[]=ci-owner',
                                       result.stderr)
-                    else:
+                    elif action == 'comment':
                         self.assertNotIn('PATCH', result.stderr)
                         self.assertIn('@triage-owner', result.stderr)
 

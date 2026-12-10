@@ -22,6 +22,10 @@ AGGREGATE_DEPENDENCIES = {
 AGGREGATE_MATRIX_PREFIXES = (
     'Build contracts (', 'Compile test sources (', 'Android lint (', 'Unit tests and screenshots (',
 )
+FULL_UNIT_SHARDS = {
+    f'Unit tests and screenshots ({flavor}, shard {shard})'
+    for flavor in ('Play', 'Zapstore') for shard in range(4)
+}
 
 
 class PendingAndroidCi(ValueError):
@@ -73,11 +77,13 @@ def run_jobs(run):
 
 def failed_before_cancellation(jobs):
     """Separate a failed job from the aggregate's expected failure after cancellation."""
-    cancelled_dependency = any(
-        job.get('conclusion') == 'cancelled' and
-        (job['name'] in AGGREGATE_DEPENDENCIES or job['name'].startswith(AGGREGATE_MATRIX_PREFIXES))
-        for job in jobs
-    )
+    dependencies = [
+        job for job in jobs
+        if job['name'] in AGGREGATE_DEPENDENCIES or job['name'].startswith(AGGREGATE_MATRIX_PREFIXES)
+    ]
+    cancelled_dependency = any(job.get('conclusion') == 'cancelled' for job in dependencies)
+    if any(job.get('conclusion') not in {'success', 'skipped', 'cancelled'} for job in dependencies):
+        return True
     return any(job.get('conclusion') in {'failure', 'timed_out', 'startup_failure', 'action_required'}
                and (job.get('name') != REQUIRED_JOB or not cancelled_dependency) for job in jobs)
 
@@ -97,10 +103,19 @@ def decisive_attempt(run, branch, source):
                 raise ValueError(f'Past CI attempt {attempt} is incomplete in run {run_id}')
             continue
         conclusion = candidate.get('conclusion')
+        jobs = None
+        if conclusion == 'success' and branch == 'master' and candidate.get('event') == 'push':
+            # A push that reused merge-group validation cannot give that older
+            # evidence a new timestamp. Its exact merge-group run stands on its own.
+            jobs = run_jobs(candidate)
+            passed = {job['name'] for job in jobs
+                      if job.get('status') == 'completed' and job.get('conclusion') == 'success'}
+            if not FULL_UNIT_SHARDS <= passed:
+                continue
         if conclusion != 'cancelled':
-            return candidate, conclusion
+            return candidate, conclusion, jobs
         if failed_before_cancellation(run_jobs(candidate)):
-            return candidate, 'failed before cancellation'
+            return candidate, 'failed before cancellation', None
     return None
 
 
@@ -115,12 +130,12 @@ def require_green(branch, source):
     ]
     if not evidence:
         raise PendingAndroidCi(f'No completed full Android CI result for {branch} at {source}')
-    run, conclusion = max(evidence, key=lambda result: (result[0]['updated_at'], result[0]['id']))
+    run, conclusion, jobs = max(evidence, key=lambda result: (result[0]['updated_at'], result[0]['id']))
     if conclusion == 'failed before cancellation':
         raise ValueError(f'Full Android CI run {run["id"]} attempt {run["run_attempt"]} {conclusion} for {source}')
     if conclusion != 'success':
         raise ValueError(f'Full Android CI run {run["id"]} is {conclusion} for {source} (attempt {run["run_attempt"]})')
-    required = [job for job in run_jobs(run) if job.get('name') == REQUIRED_JOB]
+    required = [job for job in (run_jobs(run) if jobs is None else jobs) if job.get('name') == REQUIRED_JOB]
     if (len(required) != 1 or required[0].get('status') != 'completed'
             or required[0].get('conclusion') != 'success'):
         raise ValueError(f'Android CI run {run["id"]} has no passing required aggregate for {source}')

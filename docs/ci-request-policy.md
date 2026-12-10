@@ -145,8 +145,9 @@ use the release candidate's actual `develop` base. Production signing requires
 the passing full Android CI result for the exact `master` release commit, which
 can come from its merge group. A completed failure stops qualification until a
 newer passing result replaces it. Starting or cancelling a retry does not clear
-an earlier failure. When no result is available, staging and production wait
-up to one hour before the signing job starts.
+an earlier failure. A master push that reuses merge-group CI relies on that
+merge group's original result. When no result is available, staging and
+production wait up to one hour before the signing job starts.
 
 After retargeting a PR, push a synchronization update or reopen it to trigger
 Android CI. Verify the new base before merging.

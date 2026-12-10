@@ -94,33 +94,41 @@ jobs:
           run_url="https://github.com/$GITHUB_REPOSITORY/actions/runs/$FAILED_RUN_ID/attempts/$FAILED_ATTEMPT"
           # An open bot-owned incident survives subsequent merges. Later PR authors
           # may have inherited a red branch, including after a cancelled first run.
-          active=$(gh api --paginate --slurp "$repo/issues?state=open&per_page=100" | jq -c '
+          incidents=$(gh api --paginate --slurp "$repo/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100" | jq -c '
             [.[][] | select(.pull_request == null and .user.login == "github-actions[bot]" and
               ((.body // "") | test("^<!-- android-develop-ci-incident:[0-9a-f]{40} -->"))) ]
-            | sort_by(.number) | .[0] // null')
+            | sort_by(.state != "open", .number)')
+          active=$(jq -c '[.[] | select(.state == "open")][0] // null' <<< "$incidents")
           active_issue=$(jq -r '.number // empty' <<< "$active")
           owner=$(jq -r '.assignees[0].login // empty' <<< "$active")
-          active_body=$(jq -r '.body // empty' <<< "$active")
-          existing=$active_issue
-          if [[ -z "$existing" ]]; then
-            historical=$(CI_INCIDENT_TITLE="$title" CI_INCIDENT_MARKER="$marker" \
-              gh issue list --repo "$GITHUB_REPOSITORY" --state all \
-              --search "in:title \"$title\"" --limit 30 --json title,number,author,body --jq '
-                [.[] | select(.title == env.CI_INCIDENT_TITLE and
-                  (.author.login == "app/github-actions" or .author.login == "github-actions[bot]") and
-                  ((.body // "") | startswith(env.CI_INCIDENT_MARKER)))] | sort_by(.number) | .[0] // null')
-            existing=$(jq -r '.number // empty' <<< "$historical")
-            active_body=$(jq -r '.body // empty' <<< "$historical")
-          fi
+          historical_issue=$(jq -r --arg marker "$marker" '
+            [.[] | select(.state == "closed" and (.body | startswith($marker)))][0].number // empty
+          ' <<< "$incidents")
+          existing=${active_issue:-$historical_issue}
+          recorded=false
 
-          if [[ -n "$existing" ]]; then
-            [[ "$existing" =~ ^[1-9][0-9]*$ ]]
-            observed=$(gh api --paginate --slurp "$repo/issues/$existing/comments" | jq -r '
+          # An older incident can record failures for several commits. Search
+          # by run and attempt even when that incident's title names another SHA.
+          candidates=$(jq -c '.[]' <<< "$incidents")
+          while IFS= read -r candidate; do
+            [[ -n "$candidate" ]] || continue
+            incident=$(jq -r '.number' <<< "$candidate")
+            [[ "$incident" =~ ^[1-9][0-9]*$ ]]
+            incident_body=$(jq -r '.body' <<< "$candidate")
+            observed=$(gh api --paginate --slurp "$repo/issues/$incident/comments" | jq -r '
               [.[][] | select(.user.login == "github-actions[bot]") | .body] | join("\n")')
-            if grep -Fxq "Failing run: $run_url" <<< "$observed"$'\n'"$active_body"; then
-              exit 0
+            if grep -Fxq "Failing run: $run_url" <<< "$observed"$'\n'"$incident_body"; then
+              # A replay can repair ownership of its open incident without reposting.
+              [[ $(jq -r '.state' <<< "$candidate") == open &&
+                 -z $(jq -r '.assignees[0].login // empty' <<< "$candidate") ]] || exit 0
+              active_issue=$incident
+              existing=$incident
+              owner=''
+              recorded=true
+              break
             fi
-          fi
+          done <<< "$candidates"
+          assignees=$owner
           if [[ -z "$owner" ]]; then
             owner=$CI_OWNER
             if [[ ! "$owner" =~ ^[A-Za-z0-9][A-Za-z0-9-]+$ ]] ||
@@ -139,19 +147,22 @@ jobs:
             "Full Android CI ($FAILED_EVENT) failed on develop at $FAILED_SHA." \
             "Failing run: $run_url"$'\n\n'"$comparison" \
             "@$owner, inspect the failed jobs and fix forward with fresh full CI. Open a revert PR if a verified fix cannot land promptly. Close this issue after a full develop run passes on the repair commit.")
-          if [[ -n "$active_issue" && $(jq -r '.assignees | length' <<< "$active") != 0 ]]; then
-            assignees=$owner
-          elif [[ -n "$existing" ]]; then
-            assignees=$(gh api -X PATCH "$repo/issues/$existing" -f state=open \
-              -f "assignees[]=$owner" --jq '.assignees[].login')
-          else
-            assignees=$(gh api -X POST "$repo/issues" -f title="$title" \
-              -f body="$marker"$'\n\n'"$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+          if [[ -z "$assignees" ]]; then
+            if [[ -n "$active_issue" ]]; then
+              assignees=$(gh api -X POST "$repo/issues/$active_issue/assignees" \
+                -f "assignees[]=$owner" --jq '.assignees[].login')
+            elif [[ -n "$existing" ]]; then
+              assignees=$(gh api -X PATCH "$repo/issues/$existing" -f state=open \
+                -f "assignees[]=$owner" --jq '.assignees[].login')
+            else
+              assignees=$(gh api -X POST "$repo/issues" -f title="$title" \
+                -f body="$marker"$'\n\n'"$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+            fi
           fi
           if ! grep -Fxiq -- "$owner" <<< "$assignees"; then
             printf '::error::GitHub did not assign the develop CI incident to %s.\n' "$owner" >&2
             exit 1
           fi
-          if [[ -n "$existing" ]]; then
+          if [[ -n "$existing" && "$recorded" == false ]]; then
             gh api --silent -X POST "$repo/issues/$existing/comments" -f body="$body"
           fi

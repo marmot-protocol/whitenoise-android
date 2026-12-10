@@ -87,6 +87,51 @@ class GreenAndroidCiTest(unittest.TestCase):
                 {'name': ci.REQUIRED_JOB, 'conclusion': 'failure'}]
         self.assertTrue(ci.failed_before_cancellation(jobs))
 
+    def test_neutral_dependency_cannot_be_excused_by_another_cancelled_dependency(self):
+        """The aggregate can fail for a substantive reason even when a dependency was cancelled."""
+        jobs = [{'name': 'Android lint (Play)', 'conclusion': 'cancelled'},
+                {'name': 'Build contracts (tooling)', 'conclusion': 'neutral'},
+                {'name': ci.REQUIRED_JOB, 'conclusion': 'failure'}]
+        self.assertTrue(ci.failed_before_cancellation(jobs))
+
+    def test_reused_master_push_does_not_supersede_newer_full_failure(self):
+        """A green push without executed unit suites cannot refresh its older queue proof."""
+        queue = full_run(event='merge_group', head_branch='gh-readonly-queue/master/pr-1-fixture')
+        red = full_run(id=9, event='workflow_dispatch', head_branch='master', conclusion='failure',
+                       updated_at='2026-12-10T09:10:00Z')
+        reused = full_run(id=10, run_attempt=1, head_branch='master', updated_at='2026-12-10T09:20:00Z')
+        passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+        reused_jobs = [passed, {'name': 'Unit tests and screenshots (Play, shard 0)', 'conclusion': 'skipped'}]
+        with patch.object(ci, 'collection', side_effect=[[queue, red, reused], reused_jobs, [passed]]):
+            with self.assertRaisesRegex(ValueError, 'run 9 is failure'):
+                ci.require_green('master', SHA)
+        with patch.object(ci, 'collection', side_effect=[[queue, reused], reused_jobs, [passed]]):
+            self.assertEqual(ci.require_green('master', SHA), queue['id'])
+
+    def test_master_push_with_executed_tests_can_supersede_an_older_failure(self):
+        """A master push that ran both full unit suites provides fresh evidence."""
+        red = full_run(id=9, event='workflow_dispatch', head_branch='master', conclusion='failure',
+                       updated_at='2026-12-10T09:10:00Z')
+        push = full_run(id=10, run_attempt=1, head_branch='master', updated_at='2026-12-10T09:20:00Z')
+        passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+        jobs = [passed, *({**passed, 'name': f'Unit tests and screenshots ({flavor}, shard {shard})'}
+                          for flavor in ('Play', 'Zapstore') for shard in range(4))]
+        with patch.object(ci, 'collection', side_effect=[[red, push], jobs]):
+            self.assertEqual(ci.require_green('master', SHA), push['id'])
+
+    def test_reused_master_retry_does_not_erase_its_prior_full_failure(self):
+        """A successful reuse retry leaves the earlier independent failure decisive."""
+        queue = full_run(event='merge_group', head_branch='gh-readonly-queue/master/pr-1-fixture')
+        failed = full_run(id=9, run_attempt=1, head_branch='master', conclusion='failure',
+                          updated_at='2026-12-10T09:10:00Z')
+        reused = {**failed, 'run_attempt': 2, 'conclusion': 'success', 'updated_at': '2026-12-10T09:20:00Z'}
+        jobs = [{'name': ci.REQUIRED_JOB, 'conclusion': 'success', 'status': 'completed'}]
+        with patch.object(ci, 'collection', side_effect=[[queue, reused], jobs]), \
+                patch.object(ci, 'api', return_value=failed) as api:
+            with self.assertRaisesRegex(ValueError, r'run 9 is failure.*attempt 1'):
+                ci.require_green('master', SHA)
+            api.assert_called_once_with('actions/runs/9/attempts/1')
+
     def test_pending_or_cancelled_retry_cannot_restore_old_green(self):
         """Read the previous decisive attempt when a rerun hides the run's red result."""
         green = full_run(run_attempt=1)

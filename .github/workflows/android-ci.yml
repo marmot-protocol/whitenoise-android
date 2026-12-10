@@ -1372,7 +1372,10 @@ jobs:
           test_filters=()
           touched_filters=()
           if [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "$CI_FULL_MATRIX" == true ]]; then
-            extra_tasks+=(:app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin)
+            extra_tasks+=(
+              :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
+              :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
+            )
           fi
           if [[ "$CI_PRECHECK" == true ]]; then
             mapfile -t test_filters < <(python3 scripts/check_screenshot_baseline_owners.py --gradle-test-args)

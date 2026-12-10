@@ -1418,7 +1418,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn(':app:compileDevPlayDebugAndroidTestKotlin', self.secondary)
         suite = self.named_step(self.tests_job, 'Unit tests')
         self.assertIn('if [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "$CI_FULL_MATRIX" == true ]]; then', suite)
-        self.assertIn('extra_tasks+=(:app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin)', suite)
+        for compiler in ('Kotlin', 'JavaWithJavac'):
+            self.assertIn(':app:compileDev${{ matrix.flavor }}DebugAndroidTest' + compiler, suite)
         self.assertIn('./gradlew "${extra_tasks[@]}" :app:testDev', suite)
         self.assertIn(':benchmark:compileDevZapstoreBenchmarkReleaseKotlin', tooling)
         self.assertIn(':benchmark:assembleDevZapstoreBenchmarkRelease', tooling)
@@ -1547,11 +1548,14 @@ class AndroidCiGateTest(unittest.TestCase):
                 if precheck == 'true' and job == self.tests_job and flavor == 'Play':
                     continue
                 arguments = self.run_recorded_step(job, step_name, flavor, precheck, full)
-                owners.extend(argument for argument in arguments if argument.endswith('AndroidTestKotlin'))
+                owners.extend(argument for argument in arguments
+                              if argument.endswith(('AndroidTestKotlin', 'AndroidTestJavaWithJavac')))
             expected = ([] if precheck == 'true' else
                         [':app:compileDevZapstoreDebugAndroidTestKotlin'] if full == 'false' else
                         [':app:compileDevZapstoreDebugAndroidTestKotlin',
-                         ':app:compileDevPlayDebugAndroidTestKotlin'])
+                         ':app:compileDevZapstoreDebugAndroidTestJavaWithJavac',
+                         ':app:compileDevPlayDebugAndroidTestKotlin',
+                         ':app:compileDevPlayDebugAndroidTestJavaWithJavac'])
             self.assertEqual(owners, expected, (precheck, full))
 
     def test_missing_or_extra_dependency_evidence_blocks(self):
