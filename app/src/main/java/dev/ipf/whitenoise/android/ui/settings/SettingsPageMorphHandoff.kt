@@ -16,8 +16,14 @@ import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 
 internal const val CONTENT_HANDOFF_FRACTION = 0.5f
 
-/** Linear clock time over which the outgoing body fades out before the handoff and the incoming one in after it. */
-private const val CONTENT_HANDOFF_FADE = 0.1f
+/** Linear clock time over which the outgoing body fades out before the handoff. */
+private const val CONTENT_HANDOFF_OUTGOING_FADE = 0.1f
+
+/** Linear clock time over which the incoming body fades in after the handoff. */
+private const val CONTENT_HANDOFF_INCOMING_FADE = 0.16f
+
+/** Eased geometry span over which an external-contour opening body fades in after the handoff. */
+private const val EXTERNAL_HANDOFF_FADE = 0.25f
 
 /** Clock time at which [easing] reaches the geometry handoff. */
 private fun handoffTime(easing: Easing): Float {
@@ -45,7 +51,14 @@ internal fun settingsPageHandoffAlpha(
 ): Float {
     val handoff = if (opening) OpenHandoffTime else CloseHandoffTime
     val offset = if (incoming) time - handoff else handoff - time
-    return (offset / CONTENT_HANDOFF_FADE).coerceIn(0f, 1f)
+    val fade = if (incoming) CONTENT_HANDOFF_INCOMING_FADE else CONTENT_HANDOFF_OUTGOING_FADE
+    return (offset / fade).coerceIn(0f, 1f)
+}
+
+/** Smoothly fades an external-contour opening body in after the geometry handoff. */
+internal fun settingsExternalHandoffAlpha(presence: Float): Float {
+    val offset = presence - CONTENT_HANDOFF_FRACTION
+    return (offset / EXTERNAL_HANDOFF_FADE).coerceIn(0f, 1f)
 }
 
 /**
@@ -68,6 +81,7 @@ internal fun ContentDrawScope.drawNativeLiveBody(
     clipPath(header) {
         clipPath(mask, ClipOp.Difference) { this@drawNativeLiveBody.drawContent() }
     }
+    if (bodyAlpha <= 0f) return
     val body = Path().apply { op(live, header, PathOperation.Difference) }
     clipPath(body) {
         clipPath(mask, ClipOp.Difference) {
@@ -75,6 +89,31 @@ internal fun ContentDrawScope.drawNativeLiveBody(
             this@drawNativeLiveBody.drawContent()
             drawIntoCanvas { it.restore() }
         }
+    }
+}
+
+/** Draws an external-contour opening page's fixed header and smoothly fading incoming body. */
+@Suppress("LongParameterList")
+internal fun ContentDrawScope.drawExternalLiveBody(
+    bodyCoverage: Path,
+    bodyMask: Path,
+    interiors: Path,
+    unoutlinedBodyMask: Path,
+    mask: Path,
+    presence: Float,
+) {
+    val bodyAlpha = settingsExternalHandoffAlpha(presence)
+    val showBody = bodyAlpha > 0f
+    val live =
+        Rect(Offset.Zero, size).nativeLiveBodyMask(
+            bodyCoverage,
+            bodyMask,
+            interiors,
+            unoutlinedBodyMask.takeIf { showBody },
+            showBody,
+        )
+    drawNativeLiveBody(live, mask, bodyAlpha) {
+        Rect(Offset.Zero, size).nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, null, false)
     }
 }
 

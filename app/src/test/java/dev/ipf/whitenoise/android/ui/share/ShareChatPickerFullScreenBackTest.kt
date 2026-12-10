@@ -9,6 +9,8 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +29,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -206,6 +209,59 @@ class ShareChatPickerFullScreenBackTest {
         callback.onBackCancelled()
         assertEquals(0f, progress, 0.01f)
         assertFalse(committed)
+    }
+
+    @Test fun committedInnerPredictiveBackResetsScaleWithoutDisposing() {
+        var innerStepOpen by mutableStateOf(true)
+        composeRule.setUiOtherContent(darkTheme = true) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                ShareChatPickerBackAwareScreen(
+                    overlayBack = false,
+                    onBackCommit = { if (innerStepOpen) innerStepOpen = false },
+                ) {
+                    Text(shareToLabel)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val initialWidth = screenTitleWidth()
+        val dispatcher = screenOnBackPressedDispatcher()
+        composeRule.runOnIdle {
+            dispatcher.dispatchOnBackStarted(predictiveBackEvent(progress = 0f))
+            dispatcher.dispatchOnBackProgressed(predictiveBackEvent(progress = 0.6f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Predictive back scales down before commit", screenTitleWidth() < initialWidth * 0.98f)
+        composeRule.runOnIdle { dispatcher.onBackPressed() }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.waitForIdle()
+        assertFalse("Inner step was dismissed", innerStepOpen)
+        composeRule.onNodeWithText(shareToLabel).assertIsDisplayed()
+        assertEquals("Scale must reset to 1.0 when picker stays mounted", initialWidth, screenTitleWidth(), 1f)
+    }
+
+    @Test fun predictiveBackProgressIsIgnoredWhenAnimationsAreDisabled() {
+        composeRule.setUiOtherContent(darkTheme = true) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                ShareChatPickerBackAwareScreen(overlayBack = false, onBackCommit = {}) {
+                    Text(shareToLabel)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val initialWidth = screenTitleWidth()
+        val dispatcher = screenOnBackPressedDispatcher()
+        composeRule.runOnIdle {
+            dispatcher.dispatchOnBackStarted(predictiveBackEvent(progress = 0f))
+            dispatcher.dispatchOnBackProgressed(predictiveBackEvent(progress = 0.8f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Reduced motion must not scale on predictive back progress",
+            initialWidth,
+            screenTitleWidth(),
+            0.5f,
+        )
     }
 
     private fun mountSharePicker(modal: Boolean = true): PickerTracker {

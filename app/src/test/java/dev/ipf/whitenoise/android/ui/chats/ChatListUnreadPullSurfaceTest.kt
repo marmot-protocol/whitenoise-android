@@ -285,6 +285,29 @@ class ChatListUnreadPullSurfaceTest {
         }
     }
 
+    @Test fun dismissingUnreadFilterSpringsRowsBackAndRemovesPillAfterSettle() {
+        val unread = mutableStateOf(true)
+        rule.setUiOtherContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(unread.value, true, true, { true }, { unread.value = it }) {
+                    PinnedRows(unread.value)
+                }
+            }
+        }
+        rule.waitForIdle()
+        val activeTop = top("row.0")
+        assertTrue("Active filter pushes rows below pill", activeTop > top("chats.unread_surface"))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { unread.value = false }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue("Rows are still springing back smoothly", top("row.0") > top("chats.unread_surface"))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(top("chats.unread_surface"), top("row.0"), 0.5f)
+        rule.onNodeWithTag("chats.unread_filter").assertDoesNotExist()
+    }
+
     private companion object {
         const val BOUNDARY_FRAMES = 30
     }

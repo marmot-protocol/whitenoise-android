@@ -20,12 +20,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.util.lerp
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -51,10 +53,25 @@ internal fun ShareChatPickerBackAwareScreen(
     val predictiveBackProgress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val motion = rememberSystemAnimationsEnabled()
-    val onProgress: (Float) -> Unit = { scope.launch { predictiveBackProgress.snapTo(it) } }
+    val onProgress: (Float) -> Unit = { progress ->
+        if (motion) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { predictiveBackProgress.snapTo(progress) }
+        }
+    }
     val onCancel: () -> Unit = {
         scope.launch {
             predictiveBackProgress.animateTo(0f, if (motion) tween(PREDICTIVE_BACK_CANCEL_MILLIS) else snap())
+        }
+    }
+    val onCommit: () -> Unit = {
+        onBackCommit()
+        scope.launch {
+            // If Back only dismissed an inner layer (e.g. account sheet), the picker stays mounted;
+            // waiting one frame lets a full dismissal cancel this scope before resetting scale.
+            withFrameNanos {}
+            if (predictiveBackProgress.value != 0f) {
+                predictiveBackProgress.animateTo(0f, if (motion) tween(PREDICTIVE_BACK_CANCEL_MILLIS) else snap())
+            }
         }
     }
 
@@ -67,14 +84,14 @@ internal fun ShareChatPickerBackAwareScreen(
         if (overlayBack && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ShareChatPickerOverlayBackHandler(
                 onProgress = onProgress,
-                onCommit = onBackCommit,
+                onCommit = onCommit,
                 onCancel = onCancel,
                 registrar = overlayBackRegistrar,
             )
         } else {
             ShareChatPickerPredictiveBackHandler(
                 onProgress = onProgress,
-                onCommit = onBackCommit,
+                onCommit = onCommit,
                 onCancel = onCancel,
             )
         }

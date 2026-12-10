@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.LocalSettingsRouteLayerLive
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphCard
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphColors
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphResume
@@ -73,6 +75,25 @@ private class SettingsMotionHistory<T>(
     /** The last top-level leg's direction and the Settings ink it continued from, for the next reversal. */
     var opening = true
     var resume: SurfaceMorphResume? = null
+
+    @Suppress("LongParameterList")
+    fun record(
+        target: T,
+        depth: Int,
+        progress: Animatable<Float, AnimationVector1D>,
+        containerLeg: Boolean,
+        pictureless: Boolean,
+        opening: Boolean,
+        resume: SurfaceMorphResume?,
+    ) {
+        this.target = target
+        this.depth = depth
+        this.progress = progress
+        this.containerLeg = containerLeg
+        this.pictureless = pictureless
+        this.opening = opening
+        this.resume = resume
+    }
 }
 
 /**
@@ -100,12 +121,7 @@ internal fun <T> SettingsRouteMotion(
 ) {
     if (!contentVisible) return
     val parent = LocalSettingsCardMorph.current
-    val morph =
-        if (cardMorph) {
-            remember(ownerKey, parent) { SettingsCardMorph(fullScreen = true, parent = parent) }
-        } else {
-            null
-        }
+    val morph = if (cardMorph) remember(ownerKey, parent) { SettingsCardMorph(true, parent) } else null
     val motion = animationsEnabled && !suppressMotion
     val history = remember(ownerKey) { SettingsMotionHistory(target, depth) }
     val previousDepth = remember(ownerKey, target) { history.depth }
@@ -114,7 +130,9 @@ internal fun <T> SettingsRouteMotion(
     SideEffect {
         history.target = target
         history.depth = depth
+        morph?.recordRouteSnapshot = topLevelBubble && depth == 1 && animationsEnabled
     }
+    ObserveSettingsChildBusy(parent, morph, depth)
     // The top-level pair moves only the Home pen into the lowest visible Settings group.
     val topLevelPair = topLevelBubble && morph?.page != null && usesSettingsBubble(previousDepth, depth)
     // Read before the mounted Settings page clears the leaving groups.
@@ -130,8 +148,7 @@ internal fun <T> SettingsRouteMotion(
             ownerKey,
             motion && !topLevelPair,
             forward,
-            captureContent =
-                !topLevelBubble || depth > 0,
+            captureContent = !topLevelBubble || depth > 0,
         )
     val hostModifier =
         Modifier.fillMaxSize().then(morphHost).then(
@@ -150,6 +167,7 @@ internal fun <T> SettingsRouteMotion(
                         onSettled = { opened.value = true },
                         cards = { if (forward) morph?.page?.bubbleCards().orEmpty() else leavingCards },
                         handoff = morph?.topLevel,
+                        morph = morph,
                     ),
             ),
         )
@@ -208,6 +226,7 @@ private fun <T> SettingsTopLevelRouteLayers(
                 Box(layerModifier.settingsRouteFocusLayer(live) { focused.value = it }) {
                     CompositionLocalProvider(
                         LocalSettingsCardMorph provides morph,
+                        LocalSettingsRouteLayerLive provides live,
                         LocalOnBackPressedDispatcherOwner provides (back?.takeIf { live } ?: inertBack),
                     ) {
                         content(layer)
@@ -215,6 +234,23 @@ private fun <T> SettingsTopLevelRouteLayers(
                 }
             }
         }
+    }
+}
+
+/** Reports nested subscreen or active child morph state to an enclosing top-level route host. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ObserveSettingsChildBusy(
+    parent: SettingsCardMorph?,
+    morph: SettingsCardMorph?,
+    depth: Int,
+) {
+    if (parent == null) return
+    val currentDepth = rememberUpdatedState(depth)
+    DisposableEffect(parent, morph) {
+        val read = { currentDepth.value > 0 || morph?.blocksPointerInput == true }
+        parent.childBusy = read
+        onDispose { if (parent.childBusy === read) parent.childBusy = null }
     }
 }
 
@@ -226,7 +262,19 @@ internal class SettingsContainerRouteHooks(
     val onSettled: () -> Unit = {},
     val cards: () -> List<SurfaceMorphCard> = { emptyList() },
     val handoff: SettingsTopLevelHandoff? = null,
+    val morph: SettingsCardMorph? = null,
 )
+
+private fun settingsSnapshotPolicy(
+    recording: () -> Boolean,
+    morph: SettingsCardMorph?,
+): SettingsSnapshotPolicy =
+    SettingsSnapshotPolicy(
+        recording = recording,
+        busy = { morph?.childBusy?.invoke() == true || morph?.blocksPointerInput == true },
+        peekInputs = { morph?.page?.peekCaptureInputs() },
+        atRest = { inputs -> morph?.page?.capturesAtRest(inputs) != false },
+    )
 
 /**
  * A single destination draw layer for route hosts with existing early-return rendering. The
@@ -284,22 +332,19 @@ internal fun <T> rememberRouteMotionModifier(
                 SurfaceMorphResume(presence, ink)
             }
         }
+    val pictureless = bubble && !opening && closingPicture[0] == null
     SideEffect {
-        history.target = target
-        history.depth = depth
-        history.progress = progress
-        history.containerLeg = bubble
-        history.pictureless = bubble && !opening && closingPicture[0] == null
-        history.opening = opening
-        history.resume = resume
+        history.record(target, depth, progress, bubble, pictureless, opening, resume)
     }
     LaunchedEffect(progress) {
+        if (depth == 1) frame.settled = false
         runRouteMotion(progress, motion, opening)
         closingPicture[0] = null
         hooks.onSettled()
         // A kept Settings frame is only valid while top-level Settings stays shown.
-        if (depth != 1) frame.picture = null
+        if (depth != 1) frame.invalidate()
     }
+    val snapshotPolicy = remember(recording, hooks.morph) { settingsSnapshotPolicy(recording, hooks.morph) }
     val travel = with(LocalDensity.current) { SettingsRouteSlideTravel.toPx() }
     // Draw the themed backplate outside the translated child layer. Moving a whole opaque page
     // otherwise exposes the Activity window behind its vacated edge, including in AMOLED mode.
@@ -328,14 +373,14 @@ internal fun <T> rememberRouteMotionModifier(
                 snapshot = frame.takeIf { animationsEnabled },
                 closingPicture = { closingPicture[0].takeIf { geometryCurrent() } },
                 landing = landing,
-                recording = recording,
+                snapshotPolicy = snapshotPolicy,
                 resume = resume,
             )
     }
     val recorder =
         if (topLevelBubble && depth == 1 && animationsEnabled) {
             // Refresh the close frame after deeper routes return without the bubble motion.
-            trackHost.recordSettingsCard(frame) { progress.value >= 1f && recording() }
+            trackHost.recordSettingsCard(frame, { progress.value >= 1f }, snapshotPolicy)
         } else {
             Modifier
         }

@@ -50,7 +50,50 @@ internal fun usesSettingsBubble(
 /** Last settled Settings frame, kept per route host so closing can shrink it over live Chats. */
 internal class SettingsCardSnapshot {
     var picture: Picture? = null
+    var settled: Boolean = false
+    var width: Int = 0
+    var height: Int = 0
+    var captureInputs: Any? = null
+
+    fun invalidate() {
+        picture = null
+        settled = false
+        width = 0
+        height = 0
+        captureInputs = null
+    }
+
+    fun needsSettledCapture(
+        width: Int,
+        height: Int,
+        inputs: Any?,
+        atRest: Boolean,
+    ): Boolean {
+        if (width <= 0 || height <= 0) return false
+        if (picture == null || !settled || this.width != width || this.height != height) return true
+        return captureInputs != inputs && atRest
+    }
+
+    fun markCaptured(
+        width: Int,
+        height: Int,
+        inputs: Any?,
+        settled: Boolean,
+    ) {
+        this.width = width
+        this.height = height
+        this.captureInputs = inputs
+        this.settled = settled
+    }
 }
+
+/** Decides when a settled Settings frame needs a fresh close snapshot without double-drawing at rest. */
+internal class SettingsSnapshotPolicy(
+    val recording: () -> Boolean = { true },
+    val busy: () -> Boolean = { false },
+    val peekInputs: () -> Any? = { null },
+    val atRest: (Any?) -> Boolean = { true },
+)
 
 private const val MIN_SHRINK_FROM = 0.001f
 
@@ -137,6 +180,24 @@ private fun DrawScope.drawBorderlessContainer(
     )
 }
 
+/** Draws the content and refreshes [snapshot] only when settled, permitted, and stale. */
+private fun ContentDrawScope.drawAndRecordIfNeeded(
+    snapshot: SettingsCardSnapshot,
+    policy: SettingsSnapshotPolicy,
+) {
+    val width = ceil(size.width).toInt()
+    val height = ceil(size.height).toInt()
+    val allowed = policy.recording() && !policy.busy()
+    val inputs = if (allowed) policy.peekInputs() else null
+    val atRest = if (allowed) policy.atRest(inputs) else false
+    if (allowed && snapshot.needsSettledCapture(width, height, inputs, atRest)) {
+        drawAndRecord(snapshot)
+        snapshot.markCaptured(width, height, inputs, settled = true)
+    } else {
+        drawContent()
+    }
+}
+
 /** Draws the content and keeps a copy of the frame for the next close. */
 private fun ContentDrawScope.drawAndRecord(snapshot: SettingsCardSnapshot) {
     val picture = snapshot.picture ?: Picture().also { snapshot.picture = it }
@@ -166,7 +227,8 @@ internal fun ContentDrawScope.drawAndRecord(picture: Picture) {
 internal fun Modifier.recordSettingsCard(
     snapshot: SettingsCardSnapshot,
     settled: () -> Boolean,
-): Modifier = drawWithContent { if (settled()) drawAndRecord(snapshot) else drawContent() }
+    policy: SettingsSnapshotPolicy = SettingsSnapshotPolicy(),
+): Modifier = drawWithContent { if (settled()) drawAndRecordIfNeeded(snapshot, policy) else drawContent() }
 
 /**
  * The live Settings page fades around its one moving pen contour. Back reverses the outline over
@@ -182,17 +244,17 @@ internal fun Modifier.settingsBubbleMotion(
     snapshot: SettingsCardSnapshot?,
     closingPicture: () -> Picture? = { snapshot?.picture },
     landing: () -> SurfaceMorphGeometry? = { null },
-    recording: () -> Boolean = { true },
+    snapshotPolicy: SettingsSnapshotPolicy = SettingsSnapshotPolicy(),
     resume: SurfaceMorphResume? = null,
 ): Modifier =
     if (opening) {
         drawWithContent {
             if (!animating()) {
-                if (snapshot != null && recording()) drawAndRecord(snapshot) else drawContent()
+                if (snapshot != null) drawAndRecordIfNeeded(snapshot, snapshotPolicy) else drawContent()
                 return@drawWithContent
             }
             // A Back during the open closes with this first permitted frame.
-            if (snapshot != null && snapshot.picture == null && recording()) record(snapshot)
+            if (snapshot != null && snapshot.picture == null && snapshotPolicy.recording()) record(snapshot)
             val presence = progress().coerceIn(0f, 1f)
             drawRect(colors.backplate, alpha = surfaceMorphUnderlayCover(presence))
             val ink = surfaceMorphInk(presence, opening = true, resume)
@@ -226,4 +288,5 @@ private fun ContentDrawScope.record(snapshot: SettingsCardSnapshot) {
     } finally {
         picture.endRecording()
     }
+    snapshot.markCaptured(width, height, inputs = null, settled = false)
 }

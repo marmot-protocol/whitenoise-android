@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,9 +18,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,9 +47,14 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 private const val UNREAD_PULL_TRACKING_RESISTANCE = 0.8f
 private const val UNREAD_PULL_EXTRA_RESISTANCE = 0.7f
+private const val UNREAD_PULL_RETURN_STIFFNESS = 500f
+private const val UNREAD_PILL_DISMISS_EPSILON = 0.5f
+private val DEFAULT_UNREAD_PILL_HEIGHT = 48.dp
 
 /** The pointer viewport stays stationary while the body follows the resisted pull. */
 @Composable
@@ -59,19 +68,28 @@ internal fun ChatListUnreadPullSurface(
     status: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var pillHeight by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val threshold = with(density) { 72.dp.toPx() }
+    val defaultPillHeight = with(density) { DEFAULT_UNREAD_PILL_HEIGHT.toPx() }
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val active = unreadOnly && actionsAvailable
+    var measuredPillHeight by remember { mutableFloatStateOf(0f) }
+    val effectivePillHeight = if (measuredPillHeight > 0f) measuredPillHeight else defaultPillHeight
+    val restOffset = if (active) effectivePillHeight else 0f
+    var dragging by remember { mutableStateOf(false) }
+    val offset = remember { Animatable(restOffset) }
+    LaunchedEffect(dragging, restOffset) {
+        if (!dragging) {
+            offset.animateTo(restOffset, spring(dampingRatio = 1f, stiffness = UNREAD_PULL_RETURN_STIFFNESS))
+        }
+    }
+    var pillShown by remember { mutableStateOf(active) }
+    val pillExiting by remember(offset) { derivedStateOf { offset.value > UNREAD_PILL_DISMISS_EPSILON } }
+    val showPill = active || (pillShown && pillExiting)
+    SideEffect { pillShown = showPill }
     val bodyLabel = stringResource(R.string.chats)
     val actionLabel = stringResource(if (unreadOnly) R.string.pull_unread_show_all else R.string.pull_unread_only)
-    val offset =
-        animateFloatAsState(
-            targetValue = (if (active) pillHeight else 0f) + unreadPullDisplacement(progress, threshold),
-            animationSpec = if (progress > 0f) snap() else spring(dampingRatio = 1f, stiffness = 500f),
-            label = "unread pull return",
-        )
     Box(
         Modifier
             .fillMaxSize()
@@ -94,7 +112,15 @@ internal fun ChatListUnreadPullSurface(
                 atTop = atTop,
                 thresholdPx = threshold,
                 scopeKey = unreadOnly,
-                onDistance = { progress = it },
+                onDistance = { distance ->
+                    if (distance > 0f) {
+                        if (!dragging) dragging = true
+                        val target = restOffset + unreadPullDisplacement(distance, threshold)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target) }
+                    } else if (dragging) {
+                        dragging = false
+                    }
+                },
                 onThreshold = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                 onActivate = { onUnreadOnlyChange(!unreadOnly) },
             ),
@@ -104,7 +130,7 @@ internal fun ChatListUnreadPullSurface(
             Modifier
                 .fillMaxSize()
                 .layout { measurable, constraints ->
-                    val rest = if (active) pillHeight.toInt() else 0
+                    val rest = if (active) effectivePillHeight.toInt() else 0
                     val child =
                         measurable.measure(
                             constraints.copy(
@@ -116,49 +142,78 @@ internal fun ChatListUnreadPullSurface(
                 }.graphicsLayer { translationY = offset.value.coerceAtLeast(0f) },
             content = content,
         )
-        if (active) {
-            Column(
-                Modifier.fillMaxWidth().onSizeChanged { pillHeight = it.height.toFloat() },
-                horizontalAlignment = Alignment.CenterHorizontally,
+        if (showPill) {
+            UnreadFilterPillHeader(
+                active = active,
+                actionLabel = actionLabel,
+                effectivePillHeight = effectivePillHeight,
+                offset = { offset.value },
+                onHeightMeasured = { measuredPillHeight = it },
+                onClear = { onUnreadOnlyChange(false) },
+                status = status,
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun UnreadFilterPillHeader(
+    active: Boolean,
+    actionLabel: String,
+    effectivePillHeight: Float,
+    offset: () -> Float,
+    onHeightMeasured: (Float) -> Unit,
+    onClear: () -> Unit,
+    status: @Composable () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { onHeightMeasured(it.height.toFloat()) }
+            .graphicsLayer {
+                val current = offset()
+                alpha = if (effectivePillHeight > 0f) (current / effectivePillHeight).coerceIn(0f, 1f) else 1f
+                translationY = (current - effectivePillHeight).coerceAtMost(0f)
+            }.then(if (active) Modifier else Modifier.clearAndSetSemantics {}),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val press = remember { MutableInteractionSource() }
+        val targetModifier =
+            if (active) {
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .testTag("chats.unread_filter")
+                    .shapedTouchTarget(press, onClickLabel = actionLabel, onClick = onClear)
+                    .padding(vertical = 8.dp)
+            } else {
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            }
+        Box(targetModifier, contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    // The outline is drawn outside the highlight's clip, so it keeps its full width.
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)
+                    .shapedPressFeedback(press, CircleShape)
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val press = remember { MutableInteractionSource() }
-                Box(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .testTag("chats.unread_filter")
-                        .shapedTouchTarget(
-                            press,
-                            onClickLabel = actionLabel,
-                            onClick = { onUnreadOnlyChange(false) },
-                        ).padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        Modifier
-                            // The outline is drawn outside the highlight's clip, so it keeps its full width.
-                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)
-                            .shapedPressFeedback(press, CircleShape)
-                            .heightIn(min = 32.dp)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.pull_unread_filtered),
-                            Modifier.weight(1f, fill = false),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        Text(
-                            "×",
-                            Modifier.padding(start = 8.dp).clearAndSetSemantics { },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-                status()
+                Text(
+                    stringResource(R.string.pull_unread_filtered),
+                    Modifier.weight(1f, fill = false),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    "×",
+                    Modifier.padding(start = 8.dp).clearAndSetSemantics { },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
+        status()
     }
 }
 

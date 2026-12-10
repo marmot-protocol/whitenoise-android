@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,8 @@ import dev.ipf.whitenoise.android.ui.common.drawNativePage
 import dev.ipf.whitenoise.android.ui.common.measuredPageBounds
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.nativePageBodyPresence
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** One visibility clock owns both drawing and outgoing-slot disposal. */
 internal interface ConversationRouteTransition<T> {
@@ -74,10 +77,12 @@ private class RetainedConversationRoute<T>(
     override val targetState get() = target.value
     override val currentState get() =
         if (contentKey(settledState) == contentKey(targetState)) targetState else settledState
-    override val isRunning get() =
+    private val running by derivedStateOf {
         progress.isRunning ||
             contentKey(settledState) != contentKey(targetState) ||
             progress.value != if (targetState == null) 0f else 1f
+    }
+    override val isRunning get() = running
 
     fun retainLatestPayload() {
         val latest = targetState
@@ -92,17 +97,29 @@ private class RetainedConversationRoute<T>(
     ) {
         retainedStates = (retainedStates + destination).distinctBy(contentKey)
         val end = if (destination == null) 0f else 1f
-        if (suppressMotion) {
+        val remaining = abs(end - progress.value).coerceIn(0f, 1f)
+        val alreadySettled =
+            remaining == 0f &&
+                retainedStates.size == 1 &&
+                contentKey(settledState) == contentKey(destination)
+        if (suppressMotion || alreadySettled) {
             progress.snapTo(end)
         } else {
-            progress.animateTo(
-                end,
+            val scaledFraction = if (remaining > 0f) remaining else 1f
+            val baseDuration =
                 if (destination == null) {
-                    SurfaceMotion.Close.spec()
+                    SurfaceMotion.Close.durationMillis
                 } else {
-                    conversationRouteAnimationSpec
-                },
-            )
+                    CONVERSATION_ROUTE_TRANSITION_MILLIS
+                }
+            val easing =
+                if (destination == null) {
+                    SurfaceMotion.Close.easing
+                } else {
+                    ConversationRouteEasing
+                }
+            val durationMillis = (baseDuration * scaledFraction).roundToInt().coerceAtLeast(1)
+            progress.animateTo(end, tween(durationMillis = durationMillis, easing = easing))
         }
         // Cancellation never reaches this point: an interrupted route keeps its live slots.
         val latest = targetState
@@ -159,12 +176,7 @@ internal fun <T> ConversationRouteAnimatedContent(
         }
     }
     val containerMorph =
-        !suppressMotion &&
-            !replacingConversation &&
-            source != null &&
-            !source.isEmpty &&
-            !hostBounds.isEmpty &&
-            source.overlaps(hostBounds)
+        ConversationRouteMotionHelpers.canMorph(transition, suppressMotion, replacingConversation, source, hostBounds)
     val nativeBodies = remember(transition) { androidx.compose.runtime.mutableStateMapOf<Any?, NativePageBody>() }
     val separatedChrome = LocalComposerFabHandoff.current?.morphSurface == true
     val nativePresentation = separatedChrome || containerMorph
@@ -180,7 +192,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                 .fillMaxSize()
                 .onGloballyPositioned { hostBounds = it.motionBoundsOnScreen(view) }
                 .drawWithContent {
-                    if (containerMorph) {
+                    if (containerMorph && conversationVisibility.value > 0f) {
                         drawMeasuredPage(
                             measuredPageBounds(checkNotNull(source), hostBounds, conversationVisibility.value)
                                 .translate(-hostBounds.topLeft),
@@ -193,11 +205,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val unsettled =
-                                transition.isRunning ||
-                                    transition.currentState != transition.targetState ||
-                                    conversationVisibility.value < 1f
-                            if (containerMorph && unsettled) {
+                            if (containerMorph && ConversationRouteMotionHelpers.isUnsettled(transition, contentKey)) {
                                 event.changes.forEach { it.consume() }
                             }
                         }
@@ -221,6 +229,7 @@ internal fun <T> ConversationRouteAnimatedContent(
             }
         routes.forEach { retained ->
             val route = if (contentKey(retained) == targetKey) transition.targetState else retained
+            val isOwner = route == null || contentKey(route) == headerOwnerKey
             key(transition, contentKey(route)) {
                 val nativeBody = remember { NativePageBody() }
                 SideEffect { nativeBodies[contentKey(route)] = nativeBody }
@@ -237,19 +246,22 @@ internal fun <T> ConversationRouteAnimatedContent(
                             } else {
                                 val body = nativeBody.bounds?.translate(-hostBounds.topLeft)
                                 val targetBody = nativeBodies[targetKey]?.bounds?.translate(-hostBounds.topLeft)
+                                val visibility = conversationVisibility.value
+                                val bodyPresence =
+                                    if (isOwner) nativePageBodyPresence(visibility, route != null) else 0f
                                 drawNativePage(
                                     body = body,
                                     chrome = contentKey(route) == targetKey,
-                                    bodyPresence = nativePageBodyPresence(conversationVisibility.value, route != null),
+                                    bodyPresence = bodyPresence,
                                     bodyLimit = targetBody,
                                     header =
                                         conversationRouteHeaderMotion(
                                             header = nativeBody.header?.translate(-hostBounds.topLeft),
                                             body = body,
-                                            visibility = conversationVisibility.value,
+                                            visibility = visibility,
                                             conversationRoute = route != null,
                                             current = contentKey(route) == targetKey,
-                                            owner = route == null || contentKey(route) == headerOwnerKey,
+                                            owner = isOwner,
                                             direct = suppressMotion,
                                             travelPx = headerTravelPx,
                                         ),
@@ -259,11 +271,13 @@ internal fun <T> ConversationRouteAnimatedContent(
                             val progress = conversationVisibility.value
                             val conversationRoute = route != null
                             alpha =
-                                if (nativePresentation) {
-                                    1f
-                                } else {
-                                    conversationRouteLayerAlpha(progress, conversationRoute, suppressMotion)
-                                }
+                                ConversationRouteMotionHelpers.ownerAlpha(
+                                    progress,
+                                    conversationRoute,
+                                    nativePresentation,
+                                    isOwner,
+                                    suppressMotion,
+                                )
                             translationX =
                                 (if (nativePresentation) 0f else travelPx) *
                                 routeForwardDirection *
@@ -295,12 +309,47 @@ internal fun <T> ConversationRouteAnimatedContent(
  */
 internal val ConversationRouteEasing = AppMotionOpenEasing
 
-/** Visibility and slot retention must finish on the same immutable timing specification. */
-private val conversationRouteAnimationSpec =
-    tween<Float>(
-        durationMillis = CONVERSATION_ROUTE_TRANSITION_MILLIS,
-        easing = ConversationRouteEasing,
-    )
+private object ConversationRouteMotionHelpers {
+    fun <T> canMorph(
+        transition: ConversationRouteTransition<T>,
+        suppressMotion: Boolean,
+        replacingConversation: Boolean,
+        source: Rect?,
+        hostBounds: Rect,
+    ): Boolean {
+        val activeRoute = transition.targetState != null || transition.currentState != null || transition.isRunning
+        return activeRoute &&
+            !suppressMotion &&
+            !replacingConversation &&
+            source != null &&
+            !source.isEmpty &&
+            !hostBounds.isEmpty &&
+            source.overlaps(hostBounds)
+    }
+
+    fun <T> isUnsettled(
+        transition: ConversationRouteTransition<T>,
+        contentKey: (T) -> Any?,
+    ): Boolean {
+        val expectedVisibility = if (transition.targetState == null) 0f else 1f
+        return transition.isRunning ||
+            contentKey(transition.currentState) != contentKey(transition.targetState) ||
+            transition.visibility.value != expectedVisibility
+    }
+
+    fun ownerAlpha(
+        progress: Float,
+        conversationRoute: Boolean,
+        nativePresentation: Boolean,
+        isOwner: Boolean,
+        suppressMotion: Boolean,
+    ): Float =
+        when {
+            nativePresentation -> 1f
+            !isOwner -> 0f
+            else -> conversationRouteLayerAlpha(progress, conversationRoute, suppressMotion)
+        }
+}
 
 /** Resolves one route layer's alpha from the shared intrinsic conversation visibility. */
 internal fun conversationRouteLayerAlpha(

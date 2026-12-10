@@ -1138,6 +1138,54 @@ class SettingsPageMorphHostTest {
             assertTrue(child.recording)
         }
     }
+
+    @Test fun externalMorphWaitsForContoursAtZeroAndFadesBodySmoothlyAfterHandoff() {
+        val page = SettingsPageMorph()
+        val host = Rect(0f, 0f, 360f, 780f)
+        val source = Rect(20f, 100f, 340f, 220f)
+        val destination = Rect(40f, 300f, 320f, 460f)
+        val sourceContour = outlinedContour(source, host)
+        val presence = mutableStateOf(0f)
+        val reportContours = mutableStateOf(false)
+        val group = Any()
+        rule.setContent {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (reportContours.value) page.reportOutlinedDestination(group, destination)
+                        with(page) { drawExternal(sourceContour, host, presence.value, Color.Black) }
+                    }.drawWithContent {
+                        drawRect(Color.Black)
+                        drawRect(Color.Green, Offset(100f, 30f), Size(20f, 10f))
+                        drawRect(Color.Blue, destination.topLeft, destination.size)
+                    },
+            )
+        }
+        val beforeContours = rule.onRoot().captureToImage().toPixelMap()
+        assertEquals(
+            "must not flash settled body at presence 0 before contours arrive",
+            0f,
+            beforeContours[100, 350].blue,
+            0.01f,
+        )
+        rule.runOnIdle {
+            reportContours.value = true
+            presence.value = 0.5f
+        }
+        val atHandoff = rule.onRoot().captureToImage().toPixelMap()
+        assertTrue("header stays opaque at handoff", atHandoff[110, 35].green > 0.99f)
+        assertTrue("body has not hard-popped at handoff", atHandoff[100, 350].blue < 0.05f)
+        rule.runOnIdle { presence.value = 0.625f }
+        val midFade = rule.onRoot().captureToImage().toPixelMap()
+        assertTrue(
+            "body fades in gradually after handoff: ${midFade[100, 350].blue}",
+            midFade[100, 350].blue in 0.2f..0.8f,
+        )
+        rule.runOnIdle { presence.value = 0.8f }
+        val fullFade = rule.onRoot().captureToImage().toPixelMap()
+        assertTrue("body reaches full opacity", fullFade[100, 350].blue > 0.95f)
+    }
 }
 
 internal fun reportUnoutlinedBody(

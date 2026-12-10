@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +79,9 @@ internal class SettingsCardMorph(
     private var gather: Rect? = null
     private var secureHolds by mutableIntStateOf(0)
     var captureContent by mutableStateOf(true)
+    internal var recordRouteSnapshot by mutableStateOf(false)
+    internal var childBusy: (() -> Boolean)? = null
+    private val drawScratch = SettingsMorphDrawScratch()
 
     /** The top-level Settings frame a host's container closes with; purged by every secure hold. */
     internal val routeSnapshot = SettingsCardSnapshot()
@@ -191,7 +193,7 @@ internal class SettingsCardMorph(
         val releaseParent = parent?.holdSecure()
         from = from.map { SettingsMorphCard(it.bounds, null) }
         pictures.clear()
-        routeSnapshot.picture = null
+        routeSnapshot.invalidate()
         page?.clearPictures()
         return {
             secureHolds--
@@ -279,7 +281,9 @@ internal class SettingsCardMorph(
             drawSettingsMorphBubble(local, colors, alpha * handover)
             val card = if (fan) null else from.getOrNull(index)
             val picture = card?.picture
-            if (picture != null) drawSettingsMorphPicture(picture, card.bounds, local, alpha * pictureAlpha)
+            if (picture != null) {
+                drawSettingsMorphPicture(picture, card.bounds, local, alpha * pictureAlpha, drawScratch)
+            }
         }
         if (!leavingOver) drawContent()
     }
@@ -410,9 +414,7 @@ internal fun <T> rememberSettingsCardMorphHost(
     // Native control borders do not opt borderless settings themes into contour motion.
     val contourTheme = morph?.page == null || isAmoledSurfaceTheme()
     val animateContours = motion && contourTheme
-    // Only a contour transition replays the settled frame, so borderless themes never record it. Motion is not part
-    // of this: a leg entered without motion must still record for the next leave.
-    morph?.captureContent = captureContent && contourTheme
+    val shouldCapture = captureContent && contourTheme
     DisposableEffect(morph, ownerKey) {
         val releaseChild = morph?.observeChildContours()
         onDispose {
@@ -427,7 +429,7 @@ internal fun <T> rememberSettingsCardMorphHost(
     val lastTarget = remember(morph, ownerKey) { arrayOf<Any?>(NoRouteTarget) }
     val lastLeg = remember(morph, ownerKey) { BorderlessContainerLeg() }
     // A route change while a container is still moving reverses it from its drawn bounds into the same origin.
-    val inFlight = remember(morph, ownerKey, target) { lastLeg.takeIf { it.moving } }
+    val inFlight = remember(morph, ownerKey, target) { lastLeg.takeIf { it.canResume(target, forward) } }
     // Read before the page consumes the click's measured origin.
     val borderlessOrigin =
         remember(morph, ownerKey, target) {
@@ -450,9 +452,12 @@ internal fun <T> rememberSettingsCardMorphHost(
             )
         }
     androidx.compose.runtime.SideEffect {
+        // Only a contour transition replays the settled frame, so borderless themes never record it.
+        morph?.captureContent = shouldCapture
         lastTarget[0] = target
         lastLeg.progress = borderlessProgress
         lastLeg.origin = borderlessOrigin
+        if (!resume.shrinking) lastLeg.route = target
         lastLeg.shrinking = resume.shrinking
     }
     LaunchedEffect(borderlessProgress) {
@@ -478,7 +483,8 @@ internal fun <T> rememberSettingsCardMorphHost(
     val clock: () -> Float = remember(morphProgress) { { morphProgress.value } }
     morph?.time = clock
     LaunchedEffect(morphProgress) {
-        if (morphing && morph?.page != null) {
+        if (!morphing) return@LaunchedEffect
+        if (morph?.page != null) {
             androidx.compose.runtime.withFrameNanos { }
             if (morph.time !== clock || !morph.page.admitDestination()) {
                 morphProgress.snapTo(1f)
@@ -501,12 +507,7 @@ internal fun <T> rememberSettingsCardMorphHost(
         morph.page?.pendingOrigin = null
         morph.page?.pendingEndpoint = null
     }
-    val colors =
-        SettingsMorphColors(
-            backplate = MaterialTheme.colorScheme.surfaceContainerLow,
-            fill = MaterialTheme.colorScheme.surfaceContainerLowest,
-            outline = if (isAmoledSurfaceTheme()) MaterialTheme.colorScheme.outline else Color.Unspecified,
-        )
+    val colors = settingsMorphColors()
     val view = LocalView.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val edge = (if (forward) 1f else -1f) * (if (rtl) -1f else 1f)
@@ -528,28 +529,17 @@ internal fun <T> rememberSettingsCardMorphHost(
             Modifier
         }
     val containerMoving by remember(borderlessProgress) { derivedStateOf { borderlessProgress.value < 1f } }
+    val blocksSemantics by remember(morph, morphProgress) { derivedStateOf { morph.blocksPointerInput } }
     return morphing to
         Modifier
             .settingsCardMorphHost(morph, colors, view)
             // Only a growing container clips live controls; a slide keeps them whole and usable.
             .settingsTransitionInputGate(borderlessOrigin != null && containerMoving)
-            .then(if (morph.blocksPointerInput) Modifier.clearAndSetSemantics {} else Modifier)
+            .then(if (blocksSemantics) Modifier.clearAndSetSemantics {} else Modifier)
             .then(borderlessMotion)
 }
 
 private object NoRouteTarget
-
-/** The last borderless container leg: its clock, the origin it grows from or shrinks into, and its direction. */
-private class BorderlessContainerLeg {
-    var progress: Animatable<Float, *>? = null
-    var origin: Rect? = null
-    var shrinking = false
-
-    /** How grown the container is drawn now. */
-    val presence: Float get() = (progress?.value ?: 1f).let { if (shrinking) 1f - it else it }
-
-    val moving: Boolean get() = origin != null && (progress?.value ?: 1f) < 1f
-}
 
 /**
  * Draws the travelling cards with the route, fades an arriving route's non-card content in as one layer

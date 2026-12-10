@@ -3,19 +3,29 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import kotlin.math.roundToInt
 
-/** Only the measured leading strip moves; the real row owns selection semantics from the first frame. */
+private const val SELECTION_STRIP_MILLIS = 160
+private const val SELECTION_STRIP_MIN_SCALE = 0.85f
+private val SELECTION_INDICATOR_SIZE = 24.dp
+private val SELECTION_INDICATOR_GAP = 8.dp
+
+/** Keeps settled strip width during entry/exit so visible chat rows never reflow text per frame. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ChatRowSelectionStrip(
@@ -27,23 +37,29 @@ internal fun ChatRowSelectionStrip(
     val progress =
         animateFloatAsState(
             target,
-            if (animationsEnabled) tween(160) else snap(),
+            if (animationsEnabled) tween(SELECTION_STRIP_MILLIS) else snap(),
             label = "chat selection strip",
         )
-    // Ordinary rows compose no checkbox; an exiting strip stays until its width reaches zero.
+    // Ordinary rows compose no checkbox; an exiting strip stays until its draw transition settles.
     val exiting by remember(progress) { derivedStateOf { progress.value > 0f } }
     if (!selectionMode && !exiting) return
-    Layout(
-        content = { ChatRowSelectionIndicator(selected) },
-        modifier = Modifier.clipToBounds(),
-    ) { measurables, constraints ->
-        val indicatorSize = 24.dp.roundToPx()
-        val fullWidth = indicatorSize + 8.dp.roundToPx()
-        val indicator = measurables.single().measure(Constraints.fixed(indicatorSize, indicatorSize))
-        val fraction = if (animationsEnabled) progress.value else target
-        val width = (fullWidth * fraction).roundToInt().coerceIn(0, constraints.maxWidth)
-        layout(width, indicator.height) {
-            indicator.placeRelative(width - fullWidth, 0)
-        }
+    val layoutSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
+    val travelPx = with(LocalDensity.current) { (SELECTION_INDICATOR_SIZE + SELECTION_INDICATOR_GAP).toPx() }
+    Box(
+        modifier =
+            Modifier
+                .clipToBounds()
+                .padding(end = SELECTION_INDICATOR_GAP)
+                .size(SELECTION_INDICATOR_SIZE)
+                .graphicsLayer {
+                    val fraction = if (animationsEnabled) progress.value else target
+                    val scale = lerp(SELECTION_STRIP_MIN_SCALE, 1f, fraction)
+                    alpha = fraction
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = layoutSign * travelPx * (1f - fraction)
+                },
+    ) {
+        ChatRowSelectionIndicator(selected)
     }
 }

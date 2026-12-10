@@ -8,8 +8,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.LifecycleOwner
@@ -61,6 +60,9 @@ internal fun android.view.Window.releaseSecureFlag() {
     }
 }
 
+/** False only on an inert top-level route underlay (e.g. Chats behind an opening Settings page). */
+internal val LocalSettingsRouteLayerLive = compositionLocalOf { true }
+
 /**
  * Applies or clears `FLAG_SECURE` on the host activity window for the duration
  * of this composition. `FLAG_SECURE` blocks the OS Recents/overview thumbnail,
@@ -72,15 +74,15 @@ internal fun android.view.Window.releaseSecureFlag() {
 internal fun WindowSecureFlag(enabled: Boolean = true) {
     val context = LocalContext.current
     // A route morph never keeps a picture of protected cards past the flag's release.
-    val morph = LocalSettingsCardMorph.current
-    DisposableEffect(context, enabled, morph) {
+    // An inert top-level underlay still retains FLAG_SECURE on the Activity window,
+    // without blocking the live unprotected Settings layer from recording its close frame.
+    val morph = LocalSettingsCardMorph.current.takeIf { LocalSettingsRouteLayerLive.current }
+    DisposableEffect(context, enabled) {
         val window = context.activity()?.window
-        val releaseMorph = if (enabled) morph?.holdSecure() else null
         if (enabled) {
             window?.retainSecureFlag()
         }
         onDispose {
-            releaseMorph?.invoke()
             // No symmetric restore for enabled=false: this is the shared
             // activity window, so each secure surface must assert the flag for
             // itself instead of resurrecting stale state when a permissive
@@ -89,6 +91,10 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
                 window?.releaseSecureFlag()
             }
         }
+    }
+    DisposableEffect(enabled, morph) {
+        val releaseMorph = if (enabled) morph?.holdSecure() else null
+        onDispose { releaseMorph?.invoke() }
     }
 }
 
