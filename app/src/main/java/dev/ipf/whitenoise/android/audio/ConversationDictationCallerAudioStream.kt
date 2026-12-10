@@ -235,17 +235,21 @@ internal class ConversationDictationCallerAudioStream(
             Thread.currentThread().interrupt()
             settle(requeue = true)
         } catch (failure: ErrnoException) {
-            // A provider may close its read descriptor as it reports the empty terminal.
-            // Only an already registered empty result can retain a silent claim; unrelated write faults requeue.
-            if (failure.errno != OsConstants.EPIPE || !retainSilentTerminalClaim()) {
-                reportFeedFailure(failure.javaClass.simpleName)
-            }
+            handleWriteErrno(failure)
         } catch (failure: IOException) {
             reportFeedFailure(failure.javaClass.simpleName)
         } catch (_: RuntimeException) {
             reportFeedFailure("RuntimeException")
         } finally {
             closePipe()
+        }
+    }
+
+    private fun handleWriteErrno(failure: ErrnoException) {
+        // A provider may close its read descriptor as it reports the empty terminal.
+        // Only an already registered empty result can retain a silent claim; unrelated write faults requeue.
+        if (failure.errno != OsConstants.EPIPE || !retainSilentTerminalClaim()) {
+            reportFeedFailure(failure.javaClass.simpleName)
         }
     }
 
