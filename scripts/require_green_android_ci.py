@@ -11,17 +11,43 @@ import time
 REPOSITORY = 'marmot-protocol/whitenoise-android'
 WORKFLOW = '.github/workflows/android-ci.yml'
 REQUIRED_JOB = 'Compile, test, ktlint, detekt, Android lint'
+AGGREGATE_DEPENDENCIES = {
+    'Classify complete PR changes',
+    'Validate tooling and documentation contracts',
+    'Verify real ZSP v2 publishing contract',
+    'Compose compiler metrics and stability reports',
+    'Screenshot ownership and coverage',
+    'Compile and flavor-check Play',
+}
+AGGREGATE_MATRIX_PREFIXES = (
+    'Build contracts (', 'Compile test sources (', 'Android lint (', 'Unit tests and screenshots (',
+)
 
 
 class PendingAndroidCi(ValueError):
-    """No completed, non-cancelled result is available for the exact commit."""
+    """Exact-commit CI evidence is temporarily unavailable."""
 
 
-def api(path):
+def api(path, *, paginate=False):
     """Read GitHub evidence using the workflow token or the local gh session."""
-    return json.loads(subprocess.check_output(
-        ['gh', 'api', f'repos/{REPOSITORY}/{path}'], timeout=30,
-    ))
+    flags = ['--paginate', '--slurp'] if paginate else []
+    try:
+        output = subprocess.check_output(
+            ['gh', 'api', *flags, f'repos/{REPOSITORY}/{path}'], stderr=subprocess.PIPE, timeout=30,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise PendingAndroidCi('GitHub CI evidence request timed out') from error
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or b'').decode(errors='replace').strip()
+        if re.search(r'HTTP (429|5[0-9]{2})\b|i/o timeout|TLS handshake timeout|connection reset', detail, re.I):
+            raise PendingAndroidCi(f'GitHub CI evidence temporarily unavailable: {detail}') from error
+        raise ValueError(f'GitHub rejected the CI evidence request: {detail}') from error
+    return json.loads(output)
+
+
+def collection(path, key):
+    """Collect every page of runs or jobs without combining gh's slurp and jq flags."""
+    return [item for page in api(path, paginate=True) for item in page[key]]
 
 
 def full_run_for_source(run, branch, source):
@@ -42,37 +68,63 @@ def run_jobs(run):
     run_id, attempt = run['id'], run['run_attempt']
     if any(type(number) is not int or number < 1 for number in (run_id, attempt)):
         raise ValueError('Invalid CI run or attempt identifier')
-    return api(f'actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100')['jobs']
+    return collection(f'actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100', 'jobs')
 
 
 def failed_before_cancellation(jobs):
     """Separate a failed job from the aggregate's expected failure after cancellation."""
-    cancelled_jobs = any(job.get('conclusion') == 'cancelled' for job in jobs)
+    cancelled_dependency = any(
+        job.get('conclusion') == 'cancelled' and
+        (job['name'] in AGGREGATE_DEPENDENCIES or job['name'].startswith(AGGREGATE_MATRIX_PREFIXES))
+        for job in jobs
+    )
     return any(job.get('conclusion') in {'failure', 'timed_out', 'startup_failure', 'action_required'}
-               and (job.get('name') != REQUIRED_JOB or not cancelled_jobs) for job in jobs)
+               and (job.get('name') != REQUIRED_JOB or not cancelled_dependency) for job in jobs)
+
+
+def decisive_attempt(run, branch, source):
+    """Recover the newest substantive attempt, including a failure before an unfinished rerun."""
+    run_id, number = run['id'], run['run_attempt']
+    if any(type(value) is not int or value < 1 for value in (run_id, number)):
+        raise ValueError('Invalid CI run or attempt identifier')
+    for attempt in range(number, 0, -1):
+        candidate = run if attempt == number else api(f'actions/runs/{run_id}/attempts/{attempt}')
+        if (candidate.get('id') != run_id or candidate.get('run_attempt') != attempt
+                or not full_run_for_source(candidate, branch, source)):
+            raise ValueError(f'GitHub returned a mismatched CI attempt for run {run_id}')
+        if candidate.get('status') != 'completed':
+            if attempt != number:
+                raise ValueError(f'Past CI attempt {attempt} is incomplete in run {run_id}')
+            continue
+        conclusion = candidate.get('conclusion')
+        if conclusion != 'cancelled':
+            return candidate, conclusion
+        if failed_before_cancellation(run_jobs(candidate)):
+            return candidate, 'failed before cancellation'
+    return None
 
 
 def require_green(branch, source):
     """Require the latest decisive full run for the source and its successful aggregate."""
     if branch not in {'develop', 'master'} or not re.fullmatch(r'[0-9a-f]{40}', source or ''):
         raise ValueError('Require develop or master and a full source commit SHA')
-    runs = api(f'actions/workflows/android-ci.yml/runs?head_sha={source}&status=completed&per_page=100')
-    eligible = [run for run in runs['workflow_runs']
-                if run.get('status') == 'completed' and full_run_for_source(run, branch, source)]
-    for run in sorted(eligible, key=lambda item: (item['updated_at'], item['id']), reverse=True):
-        conclusion = run.get('conclusion')
-        if conclusion == 'cancelled':
-            if failed_before_cancellation(run_jobs(run)):
-                raise ValueError(f'Full Android CI run {run["id"]} failed before cancellation for {source}')
-            continue
-        if conclusion != 'success':
-            raise ValueError(f'Full Android CI run {run["id"]} is {conclusion} for {source}')
-        required = [job for job in run_jobs(run) if job.get('name') == REQUIRED_JOB]
-        if (len(required) != 1 or required[0].get('status') != 'completed'
-                or required[0].get('conclusion') != 'success'):
-            raise ValueError(f'Android CI run {run["id"]} has no passing required aggregate for {source}')
-        return run['id']
-    raise PendingAndroidCi(f'No completed full Android CI result for {branch} at {source}')
+    runs = collection(f'actions/workflows/android-ci.yml/runs?head_sha={source}&per_page=100', 'workflow_runs')
+    evidence = [
+        attempt for run in runs if full_run_for_source(run, branch, source)
+        if (attempt := decisive_attempt(run, branch, source)) is not None
+    ]
+    if not evidence:
+        raise PendingAndroidCi(f'No completed full Android CI result for {branch} at {source}')
+    run, conclusion = max(evidence, key=lambda result: (result[0]['updated_at'], result[0]['id']))
+    if conclusion == 'failed before cancellation':
+        raise ValueError(f'Full Android CI run {run["id"]} attempt {run["run_attempt"]} {conclusion} for {source}')
+    if conclusion != 'success':
+        raise ValueError(f'Full Android CI run {run["id"]} is {conclusion} for {source} (attempt {run["run_attempt"]})')
+    required = [job for job in run_jobs(run) if job.get('name') == REQUIRED_JOB]
+    if (len(required) != 1 or required[0].get('status') != 'completed'
+            or required[0].get('conclusion') != 'success'):
+        raise ValueError(f'Android CI run {run["id"]} has no passing required aggregate for {source}')
+    return run['id']
 
 
 def wait_for_green(branch, source, wait_seconds):

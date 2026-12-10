@@ -17,7 +17,8 @@ jobs:
       github.event.workflow_run.head_branch == 'develop' &&
       github.event.workflow_run.path == '.github/workflows/android-ci.yml' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out' ||
+       github.event.workflow_run.conclusion == 'startup_failure')
     concurrency:
       group: android-develop-ci-failure
       queue: max
@@ -47,7 +48,7 @@ jobs:
           [[ "$FAILED_BRANCH" == develop && "$FAILED_WORKFLOW" == .github/workflows/android-ci.yml &&
              "$FAILED_REPOSITORY" == "$GITHUB_REPOSITORY" &&
              ( "$FAILED_EVENT" == push || "$FAILED_EVENT" == schedule ) &&
-             ( "$FAILED_CONCLUSION" == failure || "$FAILED_CONCLUSION" == timed_out ) &&
+             ( "$FAILED_CONCLUSION" == failure || "$FAILED_CONCLUSION" == timed_out || "$FAILED_CONCLUSION" == startup_failure ) &&
              "$FAILED_SHA" =~ ^[0-9a-f]{40}$ && "$FAILED_RUN_ID" =~ ^[1-9][0-9]*$ &&
              "$FAILED_ATTEMPT" =~ ^[1-9][0-9]*$ &&
              "$FAILED_UPDATED_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || exit 0
@@ -93,7 +94,7 @@ jobs:
           run_url="https://github.com/$GITHUB_REPOSITORY/actions/runs/$FAILED_RUN_ID/attempts/$FAILED_ATTEMPT"
           # An open bot-owned incident survives subsequent merges. Later PR authors
           # may have inherited a red branch, including after a cancelled first run.
-          active=$(gh api --paginate --slurp "$repo/issues?state=open&per_page=100" --jq '
+          active=$(gh api --paginate --slurp "$repo/issues?state=open&per_page=100" | jq -c '
             [.[][] | select(.pull_request == null and .user.login == "github-actions[bot]" and
               ((.body // "") | test("^<!-- android-develop-ci-incident:[0-9a-f]{40} -->"))) ]
             | sort_by(.number) | .[0] // null')
@@ -102,19 +103,21 @@ jobs:
           active_body=$(jq -r '.body // empty' <<< "$active")
           existing=$active_issue
           if [[ -z "$existing" ]]; then
-            existing=$(CI_INCIDENT_TITLE="$title" CI_INCIDENT_MARKER="$marker" \
+            historical=$(CI_INCIDENT_TITLE="$title" CI_INCIDENT_MARKER="$marker" \
               gh issue list --repo "$GITHUB_REPOSITORY" --state all \
               --search "in:title \"$title\"" --limit 30 --json title,number,author,body --jq '
                 [.[] | select(.title == env.CI_INCIDENT_TITLE and
                   (.author.login == "app/github-actions" or .author.login == "github-actions[bot]") and
-                  ((.body // "") | startswith(env.CI_INCIDENT_MARKER)))] | sort_by(.number) | .[0].number // empty')
+                  ((.body // "") | startswith(env.CI_INCIDENT_MARKER)))] | sort_by(.number) | .[0] // null')
+            existing=$(jq -r '.number // empty' <<< "$historical")
+            active_body=$(jq -r '.body // empty' <<< "$historical")
           fi
 
           if [[ -n "$existing" ]]; then
             [[ "$existing" =~ ^[1-9][0-9]*$ ]]
-            observed=$(gh api --paginate --slurp "$repo/issues/$existing/comments" --jq '
+            observed=$(gh api --paginate --slurp "$repo/issues/$existing/comments" | jq -r '
               [.[][] | select(.user.login == "github-actions[bot]") | .body] | join("\n")')
-            if [[ -n "$owner" ]] && grep -Fxq "Failing run: $run_url" <<< "$observed"$'\n'"$active_body"; then
+            if grep -Fxq "Failing run: $run_url" <<< "$observed"$'\n'"$active_body"; then
               exit 0
             fi
           fi

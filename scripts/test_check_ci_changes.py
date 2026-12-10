@@ -127,6 +127,7 @@ class CiChangesTest(unittest.TestCase):
             ('pull_request', [], entry('app/src/test/java/example/state/PendingSendDraftPresentationTest.kt'),
              'precheck'),
             ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
+            ('pull_request', [], entry('app/src/androidTestPlay/java/example/DeviceTest.kt'), 'full'),
             ('pull_request', [], entry('app/src/test/snapshots/screen.png'), 'precheck'),
             ('pull_request', [], entry('README.md'), 'compile-pr'),
             ('pull_request', ['ci:full'], ordinary, 'full'),

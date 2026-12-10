@@ -64,6 +64,8 @@ The existing required aggregate check remains
 The serial authorization below is not active. The live ruleset requires only
 the Android aggregate check, and the policy's serial configuration (one entry
 built at a time) no longer matches the queue. The text records the design.
+Its squash configuration belongs to that inactive policy. The live queue uses
+regular merge commits as described above.
 
 `scripts/whitenoise_android_serial_queue.py` is the pure policy used by the
 external watchdog. It computes the next action; the adapter supplies

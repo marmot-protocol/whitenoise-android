@@ -14,6 +14,7 @@ import unittest
 from scripts.check_fuzz_pr_triggers import pr_paths
 from scripts.check_screenshot_baseline_owners import gradle_test_args, touched_class_args
 from scripts.check_runtime_listener_coverage import OWNER, check_coverage
+from scripts.require_green_android_ci import AGGREGATE_DEPENDENCIES, AGGREGATE_MATRIX_PREFIXES
 from scripts.select_instrumented_lanes import matches
 
 
@@ -175,6 +176,19 @@ class AndroidCiGateTest(unittest.TestCase):
         for chunk in self.gate.split('\n      - name: ')[1:]:
             name = chunk.split('\n', 1)[0]
             self.assertEqual('continue-on-error: true' in chunk, name in proof_steps, name)
+
+    def test_release_qualification_uses_only_aggregate_dependencies_for_cancellation(self):
+        """Keep the cancelled-job allowance aligned with the real aggregate's needs."""
+        names, matrix_prefixes = set(), set()
+        for job in self.dependencies:
+            header = self.job_block(self.workflow, job).split('    steps:', 1)[0]
+            name = re.search(r'^    name: (.+)$', header, re.MULTILINE)[1]
+            if '${{' in name:
+                matrix_prefixes.add(name.partition('${{')[0])
+            else:
+                names.add(name)
+        self.assertEqual(names, AGGREGATE_DEPENDENCIES)
+        self.assertEqual(matrix_prefixes, set(AGGREGATE_MATRIX_PREFIXES))
 
     def test_inventory_reporting_cannot_weaken_or_fail_security_enforcement(self):
         """Exports and comparisons cannot fail a lane or weaken its preceding floor gate."""
@@ -1132,8 +1146,7 @@ class AndroidCiGateTest(unittest.TestCase):
             concurrency = workflow.split('\nconcurrency:\n', 1)[1].split('\n\n', 1)[0]
             self.assertIn('${{ github.event_name }}-', concurrency)
             self.assertIn('  pull_request:\n    branches: [master, develop]', events)
-            edited = ', edited' if filename == 'android-ci.yml' else ''
-            self.assertIn(f'    types: [opened, synchronize, reopened, ready_for_review{edited}]\n', events)
+            self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', events)
 
     def test_drafts_defer_only_heavy_lanes(self):
         """Marking a draft ready re-runs CI; drafts keep primary lint/tests/style."""
@@ -1326,7 +1339,7 @@ class AndroidCiGateTest(unittest.TestCase):
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
         self.assertIn('issues: read', self.changes)
         self.assertNotIn('issues: write', self.changes)
-        self.assertIn('    types: [opened, synchronize, reopened, ready_for_review, edited]\n', self.workflow)
+        self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', self.workflow)
         for body, status, expected in [('[[]]', '0', []),
                                        ('[[{"name":"ci:full"}]]', '0', ['ci:full']),
                                        ('not-json', '0', None), ('', '1', None)]:
@@ -1362,14 +1375,14 @@ class AndroidCiGateTest(unittest.TestCase):
             for language in ('Kotlin', 'JavaWithJavac'):
                 self.assertIn(':app:compileDev${{ matrix.flavor }}Debug' + source + language, step)
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        for precheck, android_test in (('true', True), ('false', False)):
+        for precheck, compile_pr, android_test in (('true', 'false', True), ('false', 'true', True), ('false', 'false', False)):
             with tempfile.TemporaryDirectory() as directory:
                 wrapper = Path(directory) / 'gradlew'
                 wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
                 wrapper.chmod(0o755)
                 result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
                     cwd=directory, capture_output=True, text=True,
-                    env={**os.environ, 'CI_PRECHECK': precheck, 'RUNNER_TEMP': directory})
+                    env={**os.environ, 'CI_PRECHECK': precheck, 'CI_COMPILE_PR': compile_pr, 'RUNNER_TEMP': directory})
                 self.assertEqual(result.returncode, 0, result.stderr)
                 tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
                 self.assertEqual(len(tasks), 6 if android_test else 4, precheck)

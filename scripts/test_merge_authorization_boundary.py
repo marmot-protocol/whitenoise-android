@@ -82,10 +82,14 @@ class AuthorizationBoundaryTest(unittest.TestCase):
           case "$1:$2" in
             issue:list) jq -r "${@: -1}" <<< "$CLOSED" ;;
             api:--paginate)
+              if [[ "$3" != --slurp || "$#" != 4 ]]; then
+                printf 'gh --slurp requires raw JSON output\n' >&2
+                return 1
+              fi
               if [[ "$4" == *'/comments' ]]; then
-                jq -r "${@: -1}" <<< "$COMMENTS"
+                printf '%s\n' "$COMMENTS"
               else
-                jq -r "${@: -1}" <<< "$OPEN"
+                printf '%s\n' "$OPEN"
               fi ;;
             api:repos/*/actions/workflows/*) printf '%s\n' "$GREEN" ;;
             api:repos/*/git/ref/heads/develop) printf '%s\n' "$TIP" ;;
@@ -111,9 +115,12 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         for event, conclusion, opened, historical, comments, action in (
             ('push', 'failure', [], [], [], 'create'),
             ('schedule', 'timed_out', [], [], [], 'create'),
+            ('push', 'startup_failure', [], [], [], 'create'),
             ('schedule', 'failure', [issue], [], [], 'comment'),
             ('push', 'failure', [issue], [], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
             ('push', 'failure', [], [closed], [], 'reopen'),
+            ('push', 'failure', [], [{**closed, 'body': f'{closed["body"]}\n\nFailing run: {run_url}'}], [], 'skip'),
+            ('push', 'failure', [], [closed], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
             ('push', 'failure', [{**issue, 'assignees': []}], [], [], 'reopen'),
             ('push', 'failure', [{**issue, 'user': {'login': 'contributor'}}],
              [{**closed, 'author': {'login': 'contributor'}}], [], 'create'),

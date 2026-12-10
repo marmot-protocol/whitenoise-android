@@ -108,9 +108,10 @@ See `INT-010` in the combined manual checklist.
 ## Queue-gated PR feedback and full integration
 
 Ordinary PRs into `develop` run repository contracts, ktlint, source-only
-detekt, and Kotlin and Java compilation for both distributions' app and unit-test
-sources. Unit test execution, Android lint and release packaging run in the
-full matrix after merge. Docs-only changes run the tooling and documentation
+detekt, and Kotlin and Java compilation for both distributions' app, unit-test,
+and instrumented-test sources. Unit tests and Android lint run in the full
+matrix after merge. Shipping R8 builds run on full PRs and master merge groups.
+Docs-only changes run the tooling and documentation
 checks. Set the repository variable `ANDROID_DEVELOP_CI_MODE=full` to run the
 full matrix before merging every `develop` PR. Clear it or set it to
 `compile` to restore the lighter policy. Unrecognized values select full CI.
@@ -142,12 +143,13 @@ Staging signing and Stable promotion require a successful full Android CI
 result for the exact selected `develop` commit. A new Stable promotion must
 use the release candidate's actual `develop` base. Production signing requires
 the passing full Android CI result for the exact `master` release commit, which
-can come from its merge group. A cancellation without a failed job preserves
-earlier evidence for that commit. A completed failure or a job that fails
-before cancellation stops qualification. When a result is pending, the
-production build waits up to one hour before requesting signing approval.
+can come from its merge group. A completed failure stops qualification until a
+newer passing result replaces it. Starting or cancelling a retry does not clear
+an earlier failure. When no result is available, staging and production wait
+up to one hour before the signing job starts.
 
-Retargeting a PR triggers fresh Android CI. Check its new base before merging.
+After retargeting a PR, push a synchronization update or reopen it to trigger
+Android CI. Verify the new base before merging.
 The required Android CI workflow validates the Stable MarmotKit pin for
 `master` PRs, merge groups, and branch pushes even when it can reuse a
 result. The hosted production build checks the pin before accessing signing

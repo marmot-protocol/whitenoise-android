@@ -88,7 +88,7 @@ distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
 `-PciTestForks=3` when appropriate for their machine.
 
-Ordinary `develop` PRs compile Play and Zapstore app and unit-test sources
+Ordinary `develop` PRs compile Play and Zapstore app, unit-test and instrumented-test sources
 and run static checks. Visual changes use the precheck,
 including hosted Zapstore screenshot verification. The same precheck serves
 eligible `master` PRs with `ANDROID_CI_MODE=merge-queue`. The full matrix runs on

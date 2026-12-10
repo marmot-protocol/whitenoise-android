@@ -158,7 +158,7 @@ def tooling_regressions_diff(raw):
     if raw is None or supplemental_campaigns_diff(raw):
         return True
     fields = raw.split(b'\0')
-    return any(fields[index].decode('utf-8').startswith('app/src/androidTest/')
+    return any(fields[index].startswith(b'app/src/androidTest')
                for index in range(1, len(fields) - 1, 2))
 
 

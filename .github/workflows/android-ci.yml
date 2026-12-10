@@ -29,7 +29,7 @@ name: Android CI
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
   push:
@@ -53,13 +53,11 @@ on:
 # run identity so two attempts for the same integration remain independent.
 # Develop pushes are scoped to a commit. Supersede Android Develop CI handles
 # cancellation separately after confirming the current tip and commit ancestry.
-# A metadata edit can refresh a check but never displaces active source validation.
 concurrency:
   group: >-
     android-ci-${{ github.workflow }}-${{ github.event_name }}-${{
       (github.event_name == 'merge_group' && github.run_id) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha) ||
-      (github.event.action == 'edited' && !github.event.changes.base && format('{0}-metadata', github.ref)) ||
       github.ref }}
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
@@ -1067,6 +1065,7 @@ jobs:
         timeout-minutes: 25
         env:
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
+          CI_COMPILE_PR: ${{ needs.changes.outputs.ci_mode == 'compile-pr' }}
         run: |
           tasks=(
             :app:compileDev${{ matrix.flavor }}DebugKotlin
@@ -1074,7 +1073,7 @@ jobs:
             :app:compileDev${{ matrix.flavor }}DebugUnitTestKotlin
             :app:compileDev${{ matrix.flavor }}DebugUnitTestJavaWithJavac
           )
-          if [[ "$CI_PRECHECK" == true ]]; then
+          if [[ "$CI_PRECHECK" == true || "$CI_COMPILE_PR" == true ]]; then
             tasks+=(
               :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
               :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
