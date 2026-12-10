@@ -135,9 +135,10 @@ class InvitationAccountSwitchDeviceTest {
         /** Reports a configured inbox for New Message; the native invitation still uses only the fixture relay. */
         override fun accountRelayLists(accountRef: String): AccountRelayListsFfi {
             val lists = native.accountRelayLists(accountRef)
-            val inbox = lists.inbox.relays.map { url ->
-                if (url.trimEnd('/') == fixtureRelay.trimEnd('/')) "wss://inbox.example.com" else url
-            }
+            val inbox =
+                lists.inbox.relays.map { url ->
+                    if (url.trimEnd('/') == fixtureRelay.trimEnd('/')) "wss://inbox.example.com" else url
+                }
             return lists.copy(inbox = lists.inbox.copy(relays = inbox))
         }
 
