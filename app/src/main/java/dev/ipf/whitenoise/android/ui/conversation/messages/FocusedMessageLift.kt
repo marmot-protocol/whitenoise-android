@@ -215,7 +215,8 @@ private data class FocusedLiftExit(
             start.copy(opacity = start.opacity * remaining)
         } else {
             val compactingText = !isMedia && boundsSizeDiffers(end.full, start.bounds)
-            if (!compactingText || remaining <= 0f || (remaining >= 1f && start.showPreview)) {
+            val settledStart = remaining >= 1f && start.showPreview
+            if (!compactingText || remaining <= 0f || settledStart) {
                 val bounds = lerp(end.full, start.bounds, remaining)
                 val clip = lerp(end.visible, start.clip, remaining)
                 val showingPreview = start.showPreview && remaining >= 1f
