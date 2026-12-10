@@ -2,20 +2,20 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -28,88 +28,83 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_ACTION_DISCLOSURE_TEST_TAG
-import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
-import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Real-device verification of focused-message lift geometry and disclosure motion on AMOLED.
- * Runs in the real conversation window against hardware RenderNode layers so width preservation,
- * compacting rounded fade-through, and More/Fewer action disclosure can be inspected on hardware.
+ * Clockless real-device verification of focused-message lift, More/Fewer disclosure, and tall
+ * message compaction on AMOLED. Uses ActivityScenarioRule + UiDevice (no ComposeTestRule clock)
+ * so every transition runs at native 60 fps wall-clock timing on hardware.
  */
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class FocusedMessageLiftMotionDeviceTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<BackOptInFixtureActivity>()
-
-    @Before
-    @Suppress("DEPRECATION")
-    fun configureWindow() {
-        composeRule.runOnUiThread {
-            composeRule.activity.enableEdgeToEdge()
-            composeRule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-    }
+    val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
     @Test
     fun longPressPreservesTextWidthAndAnimatesDisclosureAndCompaction() {
-        val controller = renderConversation()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val (controller, density) = renderConversation()
         try {
-            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            pauseForInspection()
+            val multiline =
+                checkNotNull(device.wait(Until.findObject(By.textContains("width stays locked")), TIMEOUT_MS))
+            val sourceWidthDp = multiline.visibleBounds.width() / density
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val multilineNode =
-                composeRule.onNodeWithText("width stays locked", substring = true, useUnmergedTree = true)
-            val sourceWidth = multilineNode.getBoundsInRoot().width
-            multilineNode.performTouchInput { longClick() }
-            composeRule.waitUntil(TIMEOUT_MS) { menuNodes() == 1 }
-            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
-            pauseForInspection()
+            longPress(device, multiline.visibleBounds)
+            val more = checkNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val previewWidth =
-                composeRule
-                    .onNodeWithTag("message-actions-preview", useUnmergedTree = true)
-                    .getBoundsInRoot()
-                    .width
-            // sourceWidth measures the inner text node; the outer bubble adds 12.dp horizontal padding on each side.
-            val maxBubbleWidthDp = sourceWidth.value + BUBBLE_HORIZONTAL_PADDING_DP + WIDTH_TOLERANCE_DP
+            val preview = device.wait(Until.findObject(By.res("message-actions-preview")), TIMEOUT_MS)
+            assertNotNull("lifted preview should expose its test tag", preview)
+            val previewWidthDp = checkNotNull(preview).visibleBounds.width() / density
+            val maxBubbleDp = sourceWidthDp + BUBBLE_HORIZONTAL_PADDING_DP + WIDTH_TOLERANCE_DP
             assertTrue(
-                "lifted preview ($previewWidth) must preserve source bubble width (<= $maxBubbleWidthDp.dp)",
-                previewWidth.value <= maxBubbleWidthDp,
+                "lifted preview ($previewWidthDp dp) must keep source bubble width (<= $maxBubbleDp dp)",
+                previewWidthDp <= maxBubbleDp,
             )
 
-            composeRule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG, useUnmergedTree = true).performClick()
-            pauseForInspection()
-            composeRule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG, useUnmergedTree = true).performClick()
-            pauseForInspection()
+            more.click()
+            val fewer = checkNotNull(device.wait(Until.findObject(By.text("Fewer actions")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
+
+            fewer.click()
+            assertNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
             device.pressBack()
-            composeRule.waitUntil(TIMEOUT_MS) { menuNodes() == 0 }
-            pauseForInspection()
+            assertTrue(device.wait(Until.gone(By.text("More actions")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            composeRule
-                .onNodeWithText("Line one of a longer outgoing", substring = true, useUnmergedTree = true)
-                .performTouchInput { longClick() }
-            composeRule.waitUntil(TIMEOUT_MS) { menuNodes() == 1 }
-            pauseForInspection()
+            val tall = checkNotNull(device.wait(Until.findObject(By.textContains("Line one of a longer")), TIMEOUT_MS))
+            longPress(device, tall.visibleBounds)
+            assertNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
             device.pressBack()
-            composeRule.waitUntil(TIMEOUT_MS) { menuNodes() == 0 }
-            pauseForInspection()
+            assertTrue(device.wait(Until.gone(By.text("More actions")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
         } finally {
-            composeRule.runOnUiThread { controller.onCleared() }
+            scenario.scenario.onActivity { controller.onCleared() }
         }
     }
 
-    private fun renderConversation(): ConversationController {
+    private fun longPress(
+        device: UiDevice,
+        bounds: android.graphics.Rect,
+    ) {
+        device.swipe(bounds.centerX(), bounds.centerY(), bounds.centerX(), bounds.centerY(), LONG_PRESS_STEPS)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Suppress("DEPRECATION")
+    private fun renderConversation(): Pair<ConversationController, Float> {
         val records = fixtureRecords()
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
@@ -123,7 +118,11 @@ class FocusedMessageLiftMotionDeviceTest {
                 initialMemberSnapshot = members,
                 startOnConstruction = false,
             )
-        composeRule.runOnUiThread {
+        var density = 1f
+        scenario.scenario.onActivity { activity ->
+            activity.enableEdgeToEdge()
+            activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            density = activity.resources.displayMetrics.density
             runBlocking {
                 controller.applyTimelinePage(
                     page = timelinePage(*records.toTypedArray()),
@@ -132,28 +131,28 @@ class FocusedMessageLiftMotionDeviceTest {
                 )
             }
             controller.markAuthoritativeTimelinePublishedForTest()
-        }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                ConversationScreen(
-                    appState = appState,
-                    chat = ChatListItem(group, null, null, 1, memberSnapshot = members),
-                    controller = controller,
-                    onBack = {},
-                    surfaceState = ConversationSurfaceState(),
-                    restoredScrollSnapshot =
-                        ConversationScrollSnapshot(
-                            firstVisibleItemIndex = 0,
-                            firstVisibleItemScrollOffset = 0,
-                            anchorItemId = "msg:${records.last().messageIdHex}",
-                            anchorMessageIdHex = records.last().messageIdHex,
-                        ),
-                )
+            activity.setContent {
+                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                        ConversationScreen(
+                            appState = appState,
+                            chat = ChatListItem(group, null, null, 1, memberSnapshot = members),
+                            controller = controller,
+                            onBack = {},
+                            surfaceState = ConversationSurfaceState(),
+                            restoredScrollSnapshot =
+                                ConversationScrollSnapshot(
+                                    firstVisibleItemIndex = 0,
+                                    firstVisibleItemScrollOffset = 0,
+                                    anchorItemId = "msg:${records.last().messageIdHex}",
+                                    anchorMessageIdHex = records.last().messageIdHex,
+                                ),
+                        )
+                    }
+                }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
-        return controller
+        return controller to density
     }
 
     private fun fixtureRecords() =
@@ -183,20 +182,10 @@ class FocusedMessageLiftMotionDeviceTest {
                 .copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
         )
 
-    private fun menuNodes(): Int =
-        composeRule
-            .onAllNodesWithTag(MESSAGE_ACTION_MENU_TEST_TAG, useUnmergedTree = true)
-            .fetchSemanticsNodes()
-            .size
-
-    private fun pauseForInspection() {
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
-        composeRule.waitForIdle()
-    }
-
     private companion object {
         const val TIMEOUT_MS = 10_000L
-        const val INSPECTION_PAUSE_MS = 850L
+        const val INSPECTION_PAUSE_MS = 950L
+        const val LONG_PRESS_STEPS = 80
         const val BUBBLE_HORIZONTAL_PADDING_DP = 24f
         const val WIDTH_TOLERANCE_DP = 4f
     }
