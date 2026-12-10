@@ -378,7 +378,11 @@ private fun ConversationDictationPrimaryAction(
                 VoiceSendingIndicator(
                     size = 20.dp,
                     strokeWidth = 2.dp,
-                    modifier = Modifier.semantics { contentDescription = status },
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = status
+                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                        },
                     color = MaterialTheme.colorScheme.primary,
                 )
             }

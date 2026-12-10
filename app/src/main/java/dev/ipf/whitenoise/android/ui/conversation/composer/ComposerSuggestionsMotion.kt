@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -253,7 +255,7 @@ internal fun ComposerSuggestionReveal(
 }
 
 private fun Modifier.composerSuggestionRevealLayout(progress: () -> Float): Modifier =
-    layout { measurable, constraints ->
+    clipToBounds().layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         val p = progress().coerceIn(0f, 1f)
         if (p >= 1f) {
@@ -269,12 +271,6 @@ private fun Modifier.composerSuggestionRevealLayout(progress: () -> Float): Modi
                     transformOrigin = SuggestionRevealOrigin
                 }
             }
-        }
-    }.drawWithContent {
-        if (progress() < 1f) {
-            clipRect { this@drawWithContent.drawContent() }
-        } else {
-            drawContent()
         }
     }
 
@@ -297,11 +293,12 @@ private fun Modifier.composerSuggestionRecordLayer(state: ComposerSuggestionReve
     }
 
 private fun Modifier.composerSuggestionExitGhost(state: ComposerSuggestionRevealState): Modifier =
-    layout { _, constraints ->
+    layout { measurable, constraints ->
         val p = state.exitProgressValue.coerceIn(0f, 1f)
         val width = state.widthPx.coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = (state.heightPx * p).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(width, height) {}
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(width, height) { placeable.place(0, 0) }
     }.drawBehind {
         if (!state.captured) return@drawBehind
         val p = state.exitProgressValue.coerceIn(0f, 1f)

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -55,10 +56,15 @@ class ComposerAccessoryExitTest {
 
     @Test fun dismissStartsExitingSynchronouslyAndRapidReReplyPreservesNextExit() {
         render(motion = true, dark = false)
+        val livePixels = composeRule.onRoot().captureToImage().toPixelMap()
         close()
-        // Frame 0 already renders the exit ghost at full progress before exit frames advance.
+        // Frame 0 draws the full-progress exit ghost matching the live reply without a blank gap.
         assertTrue(exit.exiting)
         assertEquals(1f, exit.progressValue, 0.001f)
+        val ghostPixels = composeRule.onRoot().captureToImage().toPixelMap()
+        val cx = livePixels.width / 2
+        val cy = livePixels.height / 2
+        assertEquals(livePixels[cx, cy], ghostPixels[cx, cy])
         composeRule.runOnIdle { present.value = true }
         composeRule.waitForIdle()
         advanceFrames(FRAME_MILLIS)
