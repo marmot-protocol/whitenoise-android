@@ -139,7 +139,9 @@ private fun AgentActivityDetailsReveal(
         ) {
             AgentActivityDetails(
                 item,
-                detailsModifier.animateContentSize(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)),
+                Modifier
+                    .animateContentSize(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing))
+                    .then(detailsModifier),
             )
         }
     } else if (expanded) {
