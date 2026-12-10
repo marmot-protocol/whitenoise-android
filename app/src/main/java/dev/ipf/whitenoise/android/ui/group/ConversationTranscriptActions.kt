@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 internal fun ConversationTranscriptActions(
     shareInFlight: Boolean,
     saveInFlight: Boolean,
-    sharePending: Boolean,
     accountAvailable: Boolean,
     onShare: () -> Unit,
     onSave: () -> Unit,
@@ -42,7 +41,7 @@ internal fun ConversationTranscriptActions(
         icon = ImageVector.vectorResource(R.drawable.ic_download),
         title = stringResource(R.string.save_conversation_transcript),
         modifier = Modifier.testTag("chat_info.save_transcript"),
-        enabled = !shareInFlight && !sharePending && !saveInFlight && accountAvailable,
+        enabled = !shareInFlight && !saveInFlight && accountAvailable,
         inProgress = saveInFlight,
         onClick = onSave,
     )
