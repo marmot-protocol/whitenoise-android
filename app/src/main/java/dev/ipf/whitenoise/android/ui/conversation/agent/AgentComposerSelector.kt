@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -47,7 +48,6 @@ import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
-import dev.ipf.whitenoise.android.ui.settings.AGENT_PULSE_MILLIS
 import dev.ipf.whitenoise.android.ui.settings.StillPulse
 import dev.ipf.whitenoise.android.ui.settings.rememberTilePulse
 import kotlin.math.roundToInt
@@ -239,7 +239,11 @@ internal fun AgentSelectorButton(
             ) {
                 // A working agent breathes slowly instead of spinning a ring; still with animations off.
                 val pulse =
-                    if (entry.status == AgentStatus.Working) rememberTilePulse(AGENT_PULSE_MILLIS) else StillPulse
+                    if (entry.status == AgentStatus.Working) {
+                        rememberTilePulse(AGENT_PULSE_MILLIS, FastOutSlowInEasing)
+                    } else {
+                        StillPulse
+                    }
                 AgentLabAvatar(entry, AgentAvatarSize, Modifier.graphicsLayer { alpha = pulse.value })
             }
             if (entry.status == AgentStatus.WaitingForYou) {
@@ -272,6 +276,10 @@ private val AgentStatus?.selectorDescription: Int
         }
 
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
+
+/** The working agent breathes slower than loading tiles; a fast pulse reads as agitation. */
+private const val AGENT_PULSE_MILLIS = 2000
+
 private const val OPEN_STATE_ALPHA = 0.08f
 private val AgentButtonSize = 40.dp
 private val AgentAvatarSize = 28.dp

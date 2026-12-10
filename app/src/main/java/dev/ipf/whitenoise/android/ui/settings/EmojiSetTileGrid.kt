@@ -3,6 +3,7 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -60,9 +61,6 @@ private val TileGap = 8.dp
 private const val TILE_ART_FRACTION = 0.72f
 private const val PULSE_LOW_ALPHA = 0.35f
 private const val PULSE_MILLIS = 800
-
-/** The agent working indicator breathes slower than loading tiles; a fast pulse reads as agitation. */
-internal const val AGENT_PULSE_MILLIS = 2000
 
 /** How many tiles fit across the screen margins at [TileMinSize]. */
 internal fun gridColumns(width: Dp): Int {
@@ -182,13 +180,16 @@ private fun EmojiSetTileContent(
 
 /** One pulse shared by every loading tile, so they breathe together; it holds still when animations are off. */
 @Composable
-internal fun rememberTilePulse(periodMillis: Int = PULSE_MILLIS): State<Float> =
+internal fun rememberTilePulse(
+    periodMillis: Int = PULSE_MILLIS,
+    easing: Easing = LinearEasing,
+): State<Float> =
     if (rememberSystemAnimationsEnabled()) {
         rememberInfiniteTransition(label = "emoji-tile")
             .animateFloat(
                 initialValue = 1f,
                 targetValue = PULSE_LOW_ALPHA,
-                animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Reverse),
+                animationSpec = infiniteRepeatable(tween(periodMillis, easing = easing), RepeatMode.Reverse),
                 label = "emoji-tile-alpha",
             )
     } else {
