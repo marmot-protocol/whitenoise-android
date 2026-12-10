@@ -331,6 +331,7 @@ internal fun FocusedMessageActions(
                     actions = terminalActions,
                     showingAll = showingAllActions.value,
                     onShowingAllChange = { showingAllActions.value = it },
+                    scrollState = rememberScrollState(),
                 )
             }
         }
@@ -344,13 +345,14 @@ private fun FocusedActionMenuSlot(
     actions: List<FocusedMessageAction>,
     showingAll: Boolean,
     onShowingAllChange: (Boolean) -> Unit,
+    scrollState: androidx.compose.foundation.ScrollState,
 ) {
     Box(modifier = modifier) {
         FocusedActionMenu(
             actions = actions,
             showingAll = showingAll,
             onShowingAllChange = onShowingAllChange,
-            scrollState = rememberScrollState(),
+            scrollState = scrollState,
         )
     }
 }
