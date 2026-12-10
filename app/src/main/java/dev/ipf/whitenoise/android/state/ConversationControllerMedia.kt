@@ -207,9 +207,9 @@ internal suspend fun ConversationController.performMediaUpload(
                                             "${retained.attachments.size} attachments",
                                     )
                                 }
-                            }.also { retained.uploadedReferences = it }
+                            }.also { retained.holdUploadedReferences(it, uploadedMediaRelease(account)) }
                     }
-            // Stop before publication after a discard; an unreferenced Blossom blob is inert.
+            // Stop before publication after a discard, which gives the upload's MDK staging back (#4900).
             if (discardedDuringRetry.remove(key)) {
                 discardOptimisticSend(key, tempId, OptimisticSendDiscard.DISCARDED_IN_FLIGHT)
                 trimCancelledSendTombstones()
