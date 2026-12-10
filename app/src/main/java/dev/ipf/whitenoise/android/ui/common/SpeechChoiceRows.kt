@@ -155,7 +155,8 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                     .fillMaxWidth()
                     .heightIn(max = listHeight)
                     .fadingVerticalScroll(choicesScroll)
-                    .selectableGroup(),
+                    .selectableGroup()
+                    .testTag("speech.choice.list"),
             ) {
                 choices.forEachIndexed { index, choice ->
                     // The box's parent is the list content, so its position is the row's place in the list.

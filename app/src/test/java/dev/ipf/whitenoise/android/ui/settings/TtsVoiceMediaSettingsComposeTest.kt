@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -19,11 +22,17 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelectable
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
@@ -309,13 +318,35 @@ class TtsVoiceMediaSettingsComposeTest {
                     )
                 }
             }
-            composeRule.mainClock.advanceTimeByFrame()
+            var firstVisibleHeight: Dp? = null
+            repeat(12) {
+                composeRule.mainClock.advanceTimeByFrame()
+                if (firstVisibleHeight == null &&
+                    hasDrawnPixels(composeRule.onNode(isDialog()).captureToImage().asAndroidBitmap())
+                ) {
+                    firstVisibleHeight =
+                        composeRule.onNodeWithTag("speech.choice.list").getUnclippedBoundsInRoot().height
+                }
+            }
             composeRule.mainClock.advanceTimeBy(400)
             composeRule.waitForIdle()
+            val settledHeight = composeRule.onNodeWithTag("speech.choice.list").getUnclippedBoundsInRoot().height
+            val observed = checkNotNull(firstVisibleHeight) { "SpeechChoiceDialog never drew visible pixels" }
+            assertEquals("First visible dialog frame must already use capped height", settledHeight, observed)
+            assertTrue("Long list height must stay capped under 400dp (got $settledHeight)", settledHeight <= 400.dp)
             composeRule.onNodeWithText("Voice 1").assertIsDisplayed()
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    private fun hasDrawnPixels(bitmap: Bitmap): Boolean {
+        for (y in 0 until bitmap.height step 2) {
+            for (x in 0 until bitmap.width step 2) {
+                if (AndroidColor.alpha(bitmap.getPixel(x, y)) > 0) return true
+            }
+        }
+        return false
     }
 }
 

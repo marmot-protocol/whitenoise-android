@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Date
@@ -77,29 +79,16 @@ internal fun SelectAuditLogExportDialog(
         ownerKey = owner,
         onExport = { selectedPaths ->
             if (!exporting) {
-                exporting = true
-                scope.launch {
-                    var closingWithStage = false
-                    try {
-                        val staged = runCatchingCancellable { appState.stageSelectedAuditLogs(selectedPaths) }
-                        if (owner == Triple(appState, appState.activeAccountRef, appState.runtimeGeneration)) {
-                            staged
-                                .onSuccess { file ->
-                                    closingWithStage = true
-                                    close {
-                                        exporting = false
-                                        if (owner ==
-                                            Triple(appState, appState.activeAccountRef, appState.runtimeGeneration)
-                                        ) {
-                                            onStaged(file)
-                                        }
-                                    }
-                                }.onFailure { result = Result.failure(it) }
-                        }
-                    } finally {
-                        if (!closingWithStage) exporting = false
-                    }
-                }
+                launchAuditLogExportStage(
+                    scope = scope,
+                    setExporting = { exporting = it },
+                    isOwnerCurrent = {
+                        owner == Triple(appState, appState.activeAccountRef, appState.runtimeGeneration)
+                    },
+                    stage = { appState.stageSelectedAuditLogs(selectedPaths) },
+                    onFailure = { result = Result.failure(it) },
+                    onStaged = onStaged,
+                )
             }
         },
         onRetry = {
@@ -155,7 +144,9 @@ internal fun AuditLogPickerDialog(
                         selected.isNotEmpty() && !exporting && acceptsInput,
                 ) {
                     if (exporting) {
-                        LoadingIndicator(modifier = Modifier.size(AuditLogPickerProgressSize))
+                        LoadingIndicator(
+                            modifier = Modifier.size(AuditLogPickerProgressSize).testTag(AUDIT_EXPORT_SPINNER_TAG),
+                        )
                         Spacer(Modifier.width(WhiteNoiseSpacing.Related))
                     }
                     Text(stringResource(R.string.export))
@@ -254,5 +245,36 @@ private fun AuditLogPickerRow(
     )
 }
 
+/** Runs export staging and keeps the busy spinner up until the dialog exit finishes. */
+internal fun PopupSurfaceMotion.launchAuditLogExportStage(
+    scope: CoroutineScope,
+    setExporting: (Boolean) -> Unit,
+    isOwnerCurrent: () -> Boolean,
+    stage: suspend () -> File,
+    onFailure: (Throwable) -> Unit,
+    onStaged: (File) -> Unit,
+) {
+    setExporting(true)
+    scope.launch {
+        var closingWithStage = false
+        try {
+            val staged = runCatchingCancellable { stage() }
+            if (isOwnerCurrent()) {
+                staged
+                    .onSuccess { file ->
+                        closingWithStage = true
+                        close {
+                            if (isOwnerCurrent()) onStaged(file)
+                            setExporting(false)
+                        }
+                    }.onFailure(onFailure)
+            }
+        } finally {
+            if (!closingWithStage) setExporting(false)
+        }
+    }
+}
+
+internal const val AUDIT_EXPORT_SPINNER_TAG = "audit.export.spinner"
 private val AuditLogPickerMaxHeight = 320.dp
 private val AuditLogPickerProgressSize = 16.dp

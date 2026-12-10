@@ -13,11 +13,13 @@ import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** A pending prune confirmation belongs to the exact protocol timer it was raised against. */
 @RunWith(RobolectricTestRunner::class)
@@ -68,13 +70,34 @@ class DisappearingTimerEditorStaleConfirmTest {
             }
         }
         composeRule.waitForIdle()
-        val initialTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
-        composeRule.onNodeWithTag(disappearingPresetTag(300L)).performClick()
-        composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
-        val restoredTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
-        assertEquals("Preset grid top must remain stable across confirm open/close", initialTop, restoredTop)
-        assertNull(applied)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            val initialTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+            composeRule.onNodeWithTag(disappearingPresetTag(300L)).performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            val firstOpenFrameTop =
+                composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+            val openDelta = abs((firstOpenFrameTop - initialTop).value)
+            assertTrue("Opening confirm jumped preset grid on frame 1 (delta=$openDelta)", openDelta < 8f)
+            composeRule.mainClock.advanceTimeBy(400)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertIsDisplayed()
+            composeRule.onNodeWithText("Cancel").performClick()
+            var previousTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+            repeat(24) {
+                composeRule.mainClock.advanceTimeByFrame()
+                val nextTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+                val closeDelta = abs((nextTop - previousTop).value)
+                assertTrue("Closing confirm jumped preset grid in one frame (delta=$closeDelta)", closeDelta < 8f)
+                previousTop = nextTop
+            }
+            composeRule.mainClock.advanceTimeBy(200)
+            composeRule.waitForIdle()
+            val restoredTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+            assertEquals("Preset grid top must remain stable across confirm open/close", initialTop, restoredTop)
+            assertNull(applied)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }
