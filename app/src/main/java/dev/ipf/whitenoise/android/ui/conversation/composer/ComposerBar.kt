@@ -1652,14 +1652,15 @@ internal fun ComposerBar(
                                 onBottomInputChanged()
                             },
                             onHeightDragCancelled = {
-                                finishHeightDrag(
-                                    restoreComposerHeightWithTarget(
-                                        currentComposerExpansion(),
+                                val current = currentComposerExpansion()
+                                val targetPx =
+                                    composerHeightPx(
+                                        current,
                                         resolvedAutomaticHeightPx(),
                                         minimumManualComposerHeightPx,
                                         with(density) { liveMaximumComposerHeight().toPx() },
-                                    ),
-                                )
+                                    )
+                                finishHeightDrag(current to targetPx)
                             },
                             overlayBackRegistrar = overlayBackRegistrar,
                             inputContentVisible = !voicePhase.showsStrip && !voiceReviewActive,

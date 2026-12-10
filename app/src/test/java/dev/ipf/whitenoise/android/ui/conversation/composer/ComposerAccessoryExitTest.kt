@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,12 +55,13 @@ class ComposerAccessoryExitTest {
 
     @Test fun dismissStartsExitingSynchronouslyAndRapidReReplyPreservesNextExit() {
         render(motion = true, dark = false)
-        composeRule.runOnIdle { present.value = false }
-        composeRule.waitForIdle()
-        // Frame 0 already renders the exit ghost before any animation frame advances.
+        close()
+        // Frame 0 already renders the exit ghost at full progress before exit frames advance.
         assertTrue(exit.exiting)
+        assertEquals(1f, exit.progressValue, 0.001f)
         composeRule.runOnIdle { present.value = true }
         composeRule.waitForIdle()
+        advanceFrames(FRAME_MILLIS)
         assertFalse(exit.exiting)
         composeRule.onRoot().captureToImage()
         close()

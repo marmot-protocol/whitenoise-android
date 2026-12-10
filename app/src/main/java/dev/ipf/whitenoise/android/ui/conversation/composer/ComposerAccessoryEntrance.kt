@@ -110,6 +110,9 @@ internal class ComposerAccessoryExit(
     val exiting: Boolean
         get() = session?.let { !it.done } == true
 
+    internal val canReplayExit: Boolean
+        get() = lastPresent && captured && heightPx > 0
+
     internal val progressValue: Float
         get() = session?.progress?.value ?: 1f
 
@@ -139,9 +142,10 @@ internal fun rememberComposerAccessoryExit(
 ): ComposerAccessoryExit {
     val layer = rememberGraphicsLayer()
     val exit = remember(layer) { ComposerAccessoryExit(layer) }
+    val previousSession = exit.session
     val session =
         remember(exit, present, motionEnabled) {
-            if (!present && exit.lastPresent && motionEnabled && exit.captured && exit.heightPx > 0) {
+            if (!present && motionEnabled && exit.canReplayExit) {
                 val start = Snapshot.withoutReadObservation { exit.entranceProgress() }.coerceIn(0f, 1f)
                 ComposerAccessoryExitSession(startProgress = start)
             } else {
@@ -150,6 +154,7 @@ internal fun rememberComposerAccessoryExit(
         }
     exit.session = session
     SideEffect {
+        if (previousSession !== session) previousSession?.done = true
         exit.lastPresent = present
         if (!present && session == null) exit.clear()
     }

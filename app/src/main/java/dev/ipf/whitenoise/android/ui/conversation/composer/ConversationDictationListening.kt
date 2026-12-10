@@ -53,7 +53,6 @@ private const val DICTATION_LISTENING_BAR_MIN_HEIGHT_DP = 6f
 private const val DICTATION_LISTENING_BAR_HEIGHT_RANGE_DP = 8f
 private const val DICTATION_PULSE_FADE_MILLIS = 120
 private const val DICTATION_LISTENING_CYCLE_MILLIS = 900
-private val DICTATION_STATIC_BAR_LEVELS = floatArrayOf(0.45f, 0.9f, 0.45f)
 
 /**
  * The one place that names the continue command's glyph, so it can be swapped without touching
@@ -185,15 +184,10 @@ private fun ConversationDictationListeningIndicator() {
             barWidth * DICTATION_LISTENING_BAR_COUNT +
                 barSpacing * (DICTATION_LISTENING_BAR_COUNT - 1)
         val firstBarLeft = (size.width - totalWidth) / 2f
-        val livePhase = phaseState?.value
+        val phase = phaseState?.value ?: 0f
         repeat(DICTATION_LISTENING_BAR_COUNT) { index ->
-            val level =
-                if (livePhase != null) {
-                    val phaseOffset = index / DICTATION_LISTENING_BAR_COUNT.toFloat()
-                    ((sin((livePhase + phaseOffset) * 2f * PI) + 1f) / 2f).toFloat()
-                } else {
-                    DICTATION_STATIC_BAR_LEVELS[index]
-                }
+            val phaseOffset = index / DICTATION_LISTENING_BAR_COUNT.toFloat()
+            val level = ((sin((phase + phaseOffset) * 2f * PI) + 1f) / 2f).toFloat()
             val barHeight =
                 (
                     DICTATION_LISTENING_BAR_MIN_HEIGHT_DP +

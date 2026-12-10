@@ -74,13 +74,6 @@ internal fun composerHeightAnimationDurationMillis(
         COMPOSER_EXPANSION_ANIMATION_MILLIS
     }
 
-private fun normalizedMaximumHeight(maximumHeightPx: Float): Float = maximumHeightPx.coerceAtLeast(0f)
-
-private fun normalizedMinimumHeight(
-    minimumHeightPx: Float,
-    maximumHeightPx: Float,
-): Float = minimumHeightPx.coerceIn(0f, normalizedMaximumHeight(maximumHeightPx))
-
 /**
  * Resolves the visible composer height. Automatic mode follows the text field;
  * manual and full-screen modes stay inside the live safe viewport.
@@ -91,9 +84,9 @@ internal fun composerHeightPx(
     minimumManualHeightPx: Float,
     maximumHeightPx: Float,
 ): Float {
-    val maximum = normalizedMaximumHeight(maximumHeightPx)
-    val automatic = normalizedMinimumHeight(automaticHeightPx, maximum)
-    val manualMinimum = normalizedMinimumHeight(minimumManualHeightPx, maximum)
+    val maximum = maximumHeightPx.coerceAtLeast(0f)
+    val automatic = automaticHeightPx.coerceIn(0f, maximum)
+    val manualMinimum = minimumManualHeightPx.coerceIn(0f, maximum)
     return when (state.mode) {
         ComposerExpansionMode.Automatic -> automatic
         ComposerExpansionMode.Manual -> state.manualHeightPx?.coerceIn(manualMinimum, maximum) ?: automatic
@@ -109,9 +102,9 @@ internal fun dragComposerHeight(
     minimumManualHeightPx: Float,
     maximumHeightPx: Float,
 ): ComposerExpansionState {
-    val maximum = normalizedMaximumHeight(maximumHeightPx)
-    val minimum = normalizedMinimumHeight(minimumManualHeightPx, maximum)
-    val dragMinimum = minOf(minimum, normalizedMinimumHeight(automaticHeightPx, maximum))
+    val maximum = maximumHeightPx.coerceAtLeast(0f)
+    val minimum = minimumManualHeightPx.coerceIn(0f, maximum)
+    val dragMinimum = minOf(minimum, automaticHeightPx.coerceIn(0f, maximum))
     // An already compact automatic row cannot shrink further; do not grow it just to enter Manual.
     val alreadyCompact = automaticHeightPx <= minimum + COMPOSER_HEIGHT_ROUNDING_TOLERANCE_PX
     if (state.mode == ComposerExpansionMode.Automatic && alreadyCompact && dragDeltaYPx >= 0f) {
@@ -143,9 +136,9 @@ internal fun settleComposerHeight(
     maximumHeightPx: Float,
     deadbandPx: Float,
 ): ComposerExpansionState {
-    val maximum = normalizedMaximumHeight(maximumHeightPx)
-    val automatic = normalizedMinimumHeight(automaticHeightPx, maximum)
-    val minimum = normalizedMinimumHeight(minimumManualHeightPx, maximum)
+    val maximum = maximumHeightPx.coerceAtLeast(0f)
+    val automatic = automaticHeightPx.coerceIn(0f, maximum)
+    val minimum = minimumManualHeightPx.coerceIn(0f, maximum)
     val height =
         composerHeightPx(
             state = state,
@@ -217,15 +210,4 @@ internal fun settleComposerHeightWithTarget(
         )
     val targetPx = composerHeightPx(settled, automaticHeightPx, minimumManualHeightPx, maximumHeightPx)
     return settled to targetPx
-}
-
-/** Resolves the restored expansion state and its target pixel height after a cancelled height drag. */
-internal fun restoreComposerHeightWithTarget(
-    current: ComposerExpansionState,
-    automaticHeightPx: Float,
-    minimumManualHeightPx: Float,
-    maximumHeightPx: Float,
-): Pair<ComposerExpansionState, Float> {
-    val targetPx = composerHeightPx(current, automaticHeightPx, minimumManualHeightPx, maximumHeightPx)
-    return current to targetPx
 }

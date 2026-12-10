@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -32,16 +33,19 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal const val COMPOSER_SUGGESTION_OPEN_MILLIS = 240
 internal const val COMPOSER_SUGGESTION_CLOSE_MILLIS = 180
 internal const val COMPOSER_SUGGESTION_FILTER_RESIZE_MILLIS = 180
-internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 600L
+internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 180L
+private const val NANOS_PER_MILLI = 1_000_000L
 private const val COMPOSER_SUGGESTION_START_SCALE = 0.97f
 private const val COMMANDS_PENDING_IME_MAX_SHARE = 0.45f
 private const val CENTER_PIVOT_FRACTION = 0.5f
+
+// Never let a pending IME guess push the composer below regular-height headroom into compact inline mode.
+private val CommandsPendingImeMinRemainingHeight = 360.dp
 
 private val SuggestionRevealOrigin = TransformOrigin(CENTER_PIVOT_FRACTION, 1f)
 
@@ -70,7 +74,9 @@ internal fun composerPendingCommandsImeInset(
     boundedHeight: Dp,
 ): Dp =
     if (commandsImePending && targetImePaneHeight <= 0.dp) {
-        minOf(expectedKeyboardHeight, boundedHeight * COMMANDS_PENDING_IME_MAX_SHARE).coerceAtLeast(0.dp)
+        val maxShare = boundedHeight * COMMANDS_PENDING_IME_MAX_SHARE
+        val headroom = (boundedHeight - CommandsPendingImeMinRemainingHeight).coerceAtLeast(0.dp)
+        minOf(expectedKeyboardHeight, maxShare, headroom).coerceAtLeast(0.dp)
     } else {
         0.dp
     }
@@ -100,7 +106,12 @@ internal fun rememberComposerCommandsImePending(
             pending.value = false
             return@LaunchedEffect
         }
-        delay(COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS)
+        val startNanos = withFrameNanos { it }
+        val timeoutNanos = COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS * NANOS_PER_MILLI
+        var elapsedNanos = 0L
+        while (elapsedNanos < timeoutNanos) {
+            elapsedNanos = withFrameNanos { it } - startNanos
+        }
         pending.value = false
     }
     return pending
@@ -133,23 +144,33 @@ internal class ComposerSuggestionRevealState(
     val exiting: Boolean
         get() = exitSession?.let { !it.done } == true
 
+    internal val canReplayExit: Boolean
+        get() = lastPresent && captured && heightPx > 0
+
     internal val enterProgressValue: Float
         get() = enter.value
 
     internal val exitProgressValue: Float
         get() = exitSession?.progress?.value ?: 0f
 
+    internal fun nextEnterAnim(
+        present: Boolean,
+        motionEnabled: Boolean,
+    ): Animatable<Float, *>? {
+        if (!present) return null
+        val start =
+            when {
+                !motionEnabled -> 1f
+                exiting -> Snapshot.withoutReadObservation { exitProgressValue }.coerceIn(0f, 1f)
+                !lastPresent -> 0f
+                else -> Snapshot.withoutReadObservation { enterProgressValue }.coerceIn(0f, 1f)
+            }
+        return Animatable(start)
+    }
+
     internal fun clearIfCurrent(expected: ComposerSuggestionExitSession) {
         if (exitSession !== expected) return
         expected.done = true
-        captured = false
-        widthPx = 0
-        heightPx = 0
-    }
-
-    internal fun clear() {
-        exitSession?.done = true
-        exitSession = null
         captured = false
         widthPx = 0
         heightPx = 0
@@ -163,24 +184,11 @@ internal fun rememberComposerSuggestionRevealState(
 ): ComposerSuggestionRevealState {
     val layer = rememberGraphicsLayer()
     val state = remember(layer) { ComposerSuggestionRevealState(layer) }
-    val enterAnim =
-        remember(state, present, motionEnabled) {
-            if (present) {
-                val start =
-                    when {
-                        !motionEnabled -> 1f
-                        state.exiting -> Snapshot.withoutReadObservation { state.exitProgressValue }.coerceIn(0f, 1f)
-                        !state.lastPresent -> 0f
-                        else -> Snapshot.withoutReadObservation { state.enterProgressValue }.coerceIn(0f, 1f)
-                    }
-                Animatable(start)
-            } else {
-                null
-            }
-        }
+    val previousExit = state.exitSession
+    val enterAnim = remember(state, present, motionEnabled) { state.nextEnterAnim(present, motionEnabled) }
     val exitSession =
         remember(state, present, motionEnabled) {
-            if (!present && state.lastPresent && motionEnabled && state.captured && state.heightPx > 0) {
+            if (!present && motionEnabled && state.canReplayExit) {
                 val start = Snapshot.withoutReadObservation { state.enterProgressValue }.coerceIn(0f, 1f)
                 ComposerSuggestionExitSession(startProgress = start)
             } else {
@@ -190,8 +198,13 @@ internal fun rememberComposerSuggestionRevealState(
     if (enterAnim != null) state.enter = enterAnim
     state.exitSession = exitSession
     SideEffect {
+        if (previousExit !== exitSession) previousExit?.done = true
         state.lastPresent = present
-        if (!present && exitSession == null) state.clear()
+        if (!present && exitSession == null) {
+            state.captured = false
+            state.widthPx = 0
+            state.heightPx = 0
+        }
     }
     LaunchedEffect(state, enterAnim) {
         if (enterAnim != null && enterAnim.value < 1f) {

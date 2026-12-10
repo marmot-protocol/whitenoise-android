@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -212,26 +211,20 @@ internal fun ConversationDictationCompactActions(
                     stateDescription = status
                 },
     ) {
-        Crossfade(
-            targetState = state.hasActiveRecognitionActions,
-            animationSpec = voiceTween(open = false),
-            label = "dictation actions mode",
-        ) { activeRecognition ->
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
-                if (activeRecognition) {
-                    ConversationDictationActiveActions(controller, facts, actionColors)
-                } else {
-                    ConversationDictationPrimaryAction(
-                        state = state,
-                        controller = controller,
-                        status = status,
-                    )
-                    ConversationDictationDismissAction(state, controller)
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            if (state.hasActiveRecognitionActions) {
+                ConversationDictationActiveActions(controller, facts, actionColors)
+            } else {
+                ConversationDictationPrimaryAction(
+                    state = state,
+                    controller = controller,
+                    status = status,
+                )
+                ConversationDictationDismissAction(state, controller)
             }
         }
     }
@@ -281,7 +274,7 @@ private fun ConversationDictationActiveActions(
     ConversationDictationSendAction(controller, facts, actionColors)
 }
 
-/** Sends the dictated transcript and crossfades smoothly into a reduced-motion-aware ring while sending. */
+/** Sends the dictated transcript and renders a reduced-motion-aware ring while sending. */
 @Composable
 private fun ConversationDictationSendAction(
     controller: ConversationDictationController,
@@ -290,53 +283,46 @@ private fun ConversationDictationSendAction(
 ) {
     val sendLabel = stringResource(R.string.send)
     val sendExplanation = composerExplanation(R.string.send, R.string.explanation_conversation_dictation_send)
-    val sending = facts.processingDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
-    Crossfade(
-        targetState = sending,
-        animationSpec = voiceTween(open = false),
-        label = "dictation send action",
-    ) { isSending ->
-        if (isSending) {
-            SlotIconButton(
-                onClick = settleControlMorph(controller::send),
-                enabled = facts.completionActionsEnabled,
-                modifier =
-                    Modifier
-                        .width(ComposerShortcutPitch)
-                        .height(ComposerShortcutTarget)
-                        .explainOnLongPress(sendExplanation)
-                        .semantics {
-                            contentDescription = sendLabel
-                            selected = true
-                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                        },
-            ) {
-                VoiceSendingIndicator(
-                    size = 22.dp,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.testTag(DICTATION_PROGRESS_TAG).clearAndSetSemantics {},
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        } else {
-            // The same disc the composer sends with: sending a dictation is sending a message, and the
-            // two should not look like different actions.
-            ComposerActionDisc(
-                onClick = settleControlMorph(controller::send),
-                containerColor = actionColors.container,
-                contentColor = actionColors.content,
-                description = sendLabel,
-                icon = R.drawable.ic_arrow_upward,
-                enabled = facts.completionActionsEnabled,
-                modifier = Modifier.explainOnLongPress(sendExplanation).semantics { selected = false },
-                // Keep commands adjacent while retaining Material minimum touch expansion.
-                width = ComposerShortcutPitch,
+    if (facts.processingDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
+        SlotIconButton(
+            onClick = settleControlMorph(controller::send),
+            enabled = facts.completionActionsEnabled,
+            modifier =
+                Modifier
+                    .width(ComposerShortcutPitch)
+                    .height(ComposerShortcutTarget)
+                    .explainOnLongPress(sendExplanation)
+                    .semantics {
+                        contentDescription = sendLabel
+                        selected = true
+                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    },
+        ) {
+            VoiceSendingIndicator(
+                size = 22.dp,
+                strokeWidth = 2.dp,
+                modifier = Modifier.testTag(DICTATION_PROGRESS_TAG).clearAndSetSemantics {},
+                color = MaterialTheme.colorScheme.primary,
             )
         }
+    } else {
+        // The same disc the composer sends with: sending a dictation is sending a message, and the
+        // two should not look like different actions.
+        ComposerActionDisc(
+            onClick = settleControlMorph(controller::send),
+            containerColor = actionColors.container,
+            contentColor = actionColors.content,
+            description = sendLabel,
+            icon = R.drawable.ic_arrow_upward,
+            enabled = facts.completionActionsEnabled,
+            modifier = Modifier.explainOnLongPress(sendExplanation).semantics { selected = false },
+            // Keep commands adjacent while retaining Material minimum touch expansion.
+            width = ComposerShortcutPitch,
+        )
     }
 }
 
-/** Pastes the owned transcript and crossfades into progress while that completion action is processing. */
+/** Pastes the owned transcript and shows progress while that completion action is processing. */
 @Composable
 private fun ConversationDictationPasteAction(
     controller: ConversationDictationController,
@@ -362,21 +348,15 @@ private fun ConversationDictationPasteAction(
                     if (pasting) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 },
     ) {
-        Crossfade(
-            targetState = pasting,
-            animationSpec = voiceTween(open = false),
-            label = "dictation paste action",
-        ) { isPasting ->
-            if (isPasting) {
-                VoiceSendingIndicator(
-                    size = 22.dp,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.testTag(DICTATION_PROGRESS_TAG).clearAndSetSemantics {},
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                Icon(painterResource(R.drawable.ic_content_paste), contentDescription = null)
-            }
+        if (pasting) {
+            VoiceSendingIndicator(
+                size = 22.dp,
+                strokeWidth = 2.dp,
+                modifier = Modifier.testTag(DICTATION_PROGRESS_TAG).clearAndSetSemantics {},
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            Icon(painterResource(R.drawable.ic_content_paste), contentDescription = null)
         }
     }
 }

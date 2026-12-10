@@ -30,9 +30,10 @@ internal const val DICTATION_CONTROL_EXIT_MILLIS = APP_MOTION_CLOSE_MILLIS
 /** The capsule stays fully opaque while it starts shrinking, then fades over the remaining travel. */
 private const val DICTATION_CONTROL_EXIT_FADE_START = 0.4f
 
-/** The owner seen on the previous applied frame; only used to detect a fresh floating capsule. */
+/** The owner and session seen on the previous applied frame; prevents lock/unlock from replaying entry. */
 private class PreviousDictationOwner {
     var owner: ConversationDictationControlOwner? = null
+    var lastShownSessionId: Long? = null
 }
 
 /** The last floating capsule frame's inputs, painted by the exit; never read as session truth. */
@@ -77,11 +78,14 @@ internal fun DictationControlExit(
     var entering by remember { mutableStateOf(false) }
     val entrance = remember(entering) { Animatable(1f) }
     // A capsule that appears with no launcher or composer to morph out of grows out of the same
-    // corner it shrinks into on exit. The first appearing frame is already drawn collapsed.
+    // corner it shrinks into on exit. Unlocking an already-shown session must not replay that entry.
+    val freshHiddenSession =
+        previousOwner.owner == ConversationDictationControlOwner.Hidden &&
+            (state.sessionId == null || state.sessionId != previousOwner.lastShownSessionId)
     val startsEntrance =
         motionAllowed &&
             owner == ConversationDictationControlOwner.Persistent &&
-            previousOwner.owner == ConversationDictationControlOwner.Hidden &&
+            freshHiddenSession &&
             !morphActive()
     var exiting by remember { mutableStateOf<ExitingDictationFrame?>(null) }
     val progress = remember(exiting) { Animatable(0f) }
@@ -101,6 +105,11 @@ internal fun DictationControlExit(
             FloatingDictationFrame(state, facts).takeIf { owner == ConversationDictationControlOwner.Persistent }
         if (startsEntrance) entering = true
         if (owner != ConversationDictationControlOwner.Persistent || !motionAllowed) entering = false
+        if (owner != ConversationDictationControlOwner.Hidden) {
+            previousOwner.lastShownSessionId = state.sessionId
+        } else if (state.sessionId == null) {
+            previousOwner.lastShownSessionId = null
+        }
         previousOwner.owner = owner
     }
     LaunchedEffect(entering, entrance) {

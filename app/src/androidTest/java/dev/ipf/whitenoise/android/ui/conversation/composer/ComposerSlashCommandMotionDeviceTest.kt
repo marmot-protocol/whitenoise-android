@@ -71,27 +71,39 @@ class ComposerSlashCommandMotionDeviceTest {
 
     @Test
     fun slashCommandButtonOpensKeyboardAndPaletteSmoothly() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val toolbar =
-            ComposerToolbarSettings(
-                listOf(ComposerShortcut.More, ComposerShortcut.Emoji, ComposerShortcut.Commands),
-            )
-        context
-            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .putString("composer_toolbar_v1", toolbar.encode())
-            .commit()
+        renderSlashComposer()
+        pauseForInspection()
 
-        val group = conversationTimelineTestGroup()
-        val scripted =
-            ScriptedConversationLiveSubscriptions(
-                listOf(ScriptedConversationTimelineSubscription(emptyTimelinePage())),
-                group,
-            )
-        val appState = conversationTimelineTestAppState(scripted.subscriptions)
+        val shortcutTag = "composer.shortcut.${ComposerShortcut.Commands.id}"
+        composeRule.onNodeWithTag(shortcutTag).assertIsDisplayed().performClick()
+        composeRule.waitUntil(TIMEOUT_MS) { imeVisible() && paletteCount() == 1 }
+        assertTrue("keyboard should open alongside slash command palette", imeVisible())
+        pauseForInspection()
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("co")
+        pauseForInspection()
+
+        composeRule.onNodeWithTag("composer.agent_command.compact").performClick()
+        composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 0 }
+        pauseForInspection()
+
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.pressBack()
+        composeRule.waitUntil(TIMEOUT_MS) { !imeVisible() }
+        pauseForInspection()
+
+        composeRule.onNodeWithTag(shortcutTag).performClick()
+        composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 1 }
+        pauseForInspection()
+
+        composeRule.onNodeWithTag(shortcutTag).performClick()
+        composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 0 }
+        pauseForInspection()
+    }
+
+    private fun renderSlashComposer() {
+        val appState = createSlashComposerAppState()
         var draft = TextFieldValue("")
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -131,34 +143,30 @@ class ComposerSlashCommandMotionDeviceTest {
             }
         }
         composeRule.waitForIdle()
-        pauseForInspection()
-
-        val shortcutTag = "composer.shortcut.${ComposerShortcut.Commands.id}"
-        composeRule.onNodeWithTag(shortcutTag).assertIsDisplayed().performClick()
-        composeRule.waitUntil(TIMEOUT_MS) { imeVisible() && paletteCount() == 1 }
-        assertTrue("keyboard should open alongside slash command palette", imeVisible())
-        pauseForInspection()
-
-        composeRule.onNode(hasSetTextAction()).performTextInput("co")
-        pauseForInspection()
-
-        composeRule.onNodeWithTag("composer.agent_command.compact").performClick()
-        composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 0 }
-        pauseForInspection()
-
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.pressBack()
-        composeRule.waitUntil(TIMEOUT_MS) { !imeVisible() }
-        pauseForInspection()
-
-        composeRule.onNodeWithTag(shortcutTag).performClick()
-        composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 1 }
-        pauseForInspection()
-
-        composeRule.onNodeWithTag(shortcutTag).performClick()
-        composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 0 }
-        pauseForInspection()
     }
+
+    private fun createSlashComposerAppState() =
+        run {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val toolbar =
+                ComposerToolbarSettings(
+                    listOf(ComposerShortcut.More, ComposerShortcut.Emoji, ComposerShortcut.Commands),
+                )
+            context
+                .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .putString("composer_toolbar_v1", toolbar.encode())
+                .commit()
+
+            val group = conversationTimelineTestGroup()
+            val scripted =
+                ScriptedConversationLiveSubscriptions(
+                    listOf(ScriptedConversationTimelineSubscription(emptyTimelinePage())),
+                    group,
+                )
+            conversationTimelineTestAppState(scripted.subscriptions)
+        }
 
     private fun paletteCount(): Int =
         composeRule

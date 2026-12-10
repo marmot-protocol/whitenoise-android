@@ -68,7 +68,16 @@ class ComposerVoiceDictationMotionCoverageTest {
                 expectedKeyboardHeight = 320.dp,
                 boundedHeight = 400.dp,
             )
-        assertEquals(180.dp, shortWindow)
+        assertEquals(40.dp, shortWindow)
+
+        val compactWindow =
+            composerPendingCommandsImeInset(
+                commandsImePending = true,
+                targetImePaneHeight = 0.dp,
+                expectedKeyboardHeight = 280.dp,
+                boundedHeight = 320.dp,
+            )
+        assertEquals(0.dp, compactWindow)
 
         val arrived =
             composerPendingCommandsImeInset(
@@ -92,7 +101,7 @@ class ComposerVoiceDictationMotionCoverageTest {
         assertEquals(24.dp, insetWithoutImePadding)
     }
 
-    /** Tapping `/` returns true when opening the command palette and false when toggling it closed over existing text. */
+    /** Tapping `/` returns true when opening the palette and false when toggling closed over text. */
     @Test fun commandsShortcutDistinguishesOpeningFromTogglingClosed() {
         val state = ComposerAgentCommandState()
         var applied: TextFieldValue? = null
@@ -158,7 +167,7 @@ class ComposerVoiceDictationMotionCoverageTest {
         }
     }
 
-    /** Synchronous Frame-0 exits, GraphicsLayer capture, and token guards keep reply/dictation/suggestion motion gap-free. */
+    /** Synchronous Frame-0 exits, GraphicsLayer capture, and token guards keep motion gap-free. */
     @Test fun motionOwnersPreserveSynchronousExitHotPathAndReducedMotionContracts() {
         val accessory = source("ui/conversation/composer/ComposerAccessoryEntrance.kt")
         assertTrue("reply exit must use rememberGraphicsLayer", "rememberGraphicsLayer()" in accessory)
@@ -166,8 +175,14 @@ class ComposerVoiceDictationMotionCoverageTest {
         assertFalse("reply exit must not use Picture double-draw", "android.graphics.Picture" in accessory)
 
         val dictationExit = source("ui/navigation/DictationControlExit.kt").functionBody("DictationControlExit")
-        assertTrue("entrance must start collapsed at 1f synchronously", "remember(entering) { Animatable(1f) }" in dictationExit)
-        assertTrue("2nd+ exits must start at 0f synchronously", "remember(exiting) { Animatable(0f) }" in dictationExit)
+        assertTrue(
+            "entrance must start collapsed at 1f synchronously",
+            "remember(entering) { Animatable(1f) }" in dictationExit,
+        )
+        assertTrue(
+            "2nd+ exits must start at 0f synchronously",
+            "remember(exiting) { Animatable(0f) }" in dictationExit,
+        )
 
         val anchor = source("ui/navigation/FloatingDictationAnchor.kt")
         assertTrue("footer token must key only on anchor", "val token = remember(anchor) { Any() }" in anchor)
@@ -187,35 +202,49 @@ class ComposerVoiceDictationMotionCoverageTest {
         )
         val listening = source("ui/conversation/composer/ConversationDictationListening.kt")
         val indicator = listening.functionBody("ConversationDictationListeningIndicator")
-        assertTrue("listening indicator must honor system animations", "rememberSystemAnimationsEnabled()" in indicator)
+        assertTrue(
+            "listening indicator must honor system animations",
+            "rememberSystemAnimationsEnabled()" in indicator,
+        )
 
         val slotLayout = source("ui/conversation/composer/ComposerToolbarSlotLayout.kt")
         assertTrue("slot snapTo must launch UNDISPATCHED", "CoroutineStart.UNDISPATCHED" in slotLayout)
         assertTrue("toolbar slot height must cover active glides", "glidingBottom" in slotLayout)
+    }
 
+    /** Composer voice review gating, suggestion reveal, and emoji pane handoff stay glitch-free. */
+    @Test fun composerAndSuggestionMotionPreserveHotPathContracts() {
         val composerBar = source("ui/conversation/composer/ComposerBar.kt")
-        assertTrue("composer must gate chrome on active voice review slot", "val voiceReviewActive = voiceReviewSlot != null" in composerBar)
+        assertTrue(
+            "composer must gate chrome on active voice review slot",
+            "val voiceReviewActive = voiceReviewSlot != null" in composerBar,
+        )
 
         val draftContent = source("ui/conversation/composer/ComposerDraftContent.kt")
-        assertTrue("suggestions must animate through ComposerSuggestionReveal", "ComposerSuggestionReveal(" in draftContent)
+        assertTrue(
+            "suggestions must animate through ComposerSuggestionReveal",
+            "ComposerSuggestionReveal(" in draftContent,
+        )
         val suggestionsMotion = source("ui/conversation/composer/ComposerSuggestionsMotion.kt")
         assertTrue("suggestion exit must guard clear with token", "clearIfCurrent(" in suggestionsMotion)
+        val emojiPaneHeight = source("ui/conversation/composer/ComposerEmojiPaneHeight.kt")
         assertTrue(
             "emoji pane handoff must snap to 0dp when keyboard already covers it",
-            "currentImePaneHeight() >= heightAnim.value" in source("ui/conversation/composer/ComposerEmojiPaneHeight.kt"),
+            "currentImePaneHeight() >= heightAnim.value" in emojiPaneHeight,
         )
     }
 
-    /** Sanity check that deadband helper never loses precision across Manual drag bounds. */
+    /** Sanity check that cancelling a manual drag restores its exact clamped manual pixel height. */
     @Test fun restoreComposerHeightMatchesCurrentModeTarget() {
-        val (restored, target) =
-            restoreComposerHeightWithTarget(
-                current = ComposerExpansionState(ComposerExpansionMode.Manual, 250f),
+        val current = ComposerExpansionState(ComposerExpansionMode.Manual, 250f)
+        val target =
+            composerHeightPx(
+                state = current,
                 automaticHeightPx = 96f,
                 minimumManualHeightPx = 96f,
                 maximumHeightPx = 600f,
             )
-        assertEquals(ComposerExpansionMode.Manual, restored.mode)
+        assertEquals(ComposerExpansionMode.Manual, current.mode)
         assertTrue(abs(target - 250f) < 0.01f)
     }
 

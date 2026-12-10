@@ -144,30 +144,16 @@ internal fun rememberVoiceRecordingSlot(
 ): (@Composable BoxScope.() -> Unit)? {
     val memory = remember { VoiceSlotMemory() }
     // A fresh token per cancel or review hand-off so each outgoing strip animates cleanly.
-    val exitToken =
-        remember(phase) {
-            when {
-                phase == VoiceComposerPhase.Idle && memory.phase.showsStrip -> RecordingSlotExitToken(slide = true)
-                phase.showsReview && memory.phase.showsStrip -> RecordingSlotExitToken(slide = false)
-                else -> null
-            }
-        }
+    val exitToken = remember(phase) { recordingStripExitToken(phase, memory.phase) }
     val takeGeneration =
         remember(phase.capturing) {
             if (phase.capturing && !memory.phase.capturing) memory.takeGeneration + 1 else memory.takeGeneration
         }
     // While a hold lasts, the lock hint floats above the microphone, so the strip keeps to the side of it.
-    val aboveActions =
-        when (phase) {
-            VoiceComposerPhase.Locked -> true
-            VoiceComposerPhase.Holding -> false
-            VoiceComposerPhase.Paused -> recorder?.locked == true
-            else -> memory.aboveActions
-        }
+    val aboveActions = recordingStripAboveActions(phase, recorder, memory.aboveActions)
     val liveAtStart = actionRow.horizontal == Alignment.Start
-    val effectiveActionsWidth = if (phase.showsStrip) actionsWidth else memory.actionsWidth
-    val effectiveAtStart = if (phase.showsStrip) liveAtStart else memory.atStart
-    val effectiveExpanded = if (phase.showsStrip) expandedControlLayout else memory.expandedControlLayout
+    val (reservedStart, reservedEnd) =
+        recordingStripInsets(phase, actionsWidth, liveAtStart, expandedControlLayout, memory)
     SideEffect {
         memory.recordStripState(phase, aboveActions, takeGeneration, actionsWidth, liveAtStart, expandedControlLayout)
     }
@@ -179,9 +165,8 @@ internal fun rememberVoiceRecordingSlot(
         {
             val pointerShield = if (blockPointers) Modifier.swallowPointers(recordingController) else Modifier
             RecordingStripPlacement(
-                reservedStart = if (effectiveAtStart) effectiveActionsWidth + 4.dp else 0.dp,
-                reservedEnd =
-                    if (effectiveAtStart) 0.dp else effectiveActionsWidth + if (effectiveExpanded) 4.dp else 12.dp,
+                reservedStart = reservedStart,
+                reservedEnd = reservedEnd,
                 actionRow = actionRow.takeIf { aboveActions },
                 shield = pointerShield,
             ) {
@@ -196,6 +181,43 @@ internal fun rememberVoiceRecordingSlot(
             }
         }
     }
+}
+
+private fun recordingStripExitToken(
+    phase: VoiceComposerPhase,
+    previous: VoiceComposerPhase,
+): RecordingSlotExitToken? =
+    when {
+        phase == VoiceComposerPhase.Idle && previous.showsStrip -> RecordingSlotExitToken(slide = true)
+        phase.showsReview && previous.showsStrip -> RecordingSlotExitToken(slide = false)
+        else -> null
+    }
+
+private fun recordingStripAboveActions(
+    phase: VoiceComposerPhase,
+    recorder: VoiceRecordingController?,
+    previous: Boolean,
+): Boolean =
+    when (phase) {
+        VoiceComposerPhase.Locked -> true
+        VoiceComposerPhase.Holding -> false
+        VoiceComposerPhase.Paused -> recorder?.locked == true
+        else -> previous
+    }
+
+private fun recordingStripInsets(
+    phase: VoiceComposerPhase,
+    actionsWidth: Dp,
+    liveAtStart: Boolean,
+    expandedControlLayout: Boolean,
+    memory: VoiceSlotMemory,
+): Pair<Dp, Dp> {
+    val width = if (phase.showsStrip) actionsWidth else memory.actionsWidth
+    val atStart = if (phase.showsStrip) liveAtStart else memory.atStart
+    val expanded = if (phase.showsStrip) expandedControlLayout else memory.expandedControlLayout
+    val start = if (atStart) width + 4.dp else 0.dp
+    val end = if (atStart) 0.dp else width + if (expanded) 4.dp else 12.dp
+    return start to end
 }
 
 /**
