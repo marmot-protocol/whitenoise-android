@@ -78,6 +78,15 @@ internal class MediaViewerThumbnailRegistry {
         androidx.compose.runtime.mutableStateMapOf<ConversationMediaViewerAttachmentId, List<Thumbnail>>()
 
     private var overflowed by mutableStateOf(false)
+    private var activeTravelOwner by mutableStateOf<(() -> ConversationMediaViewerAttachmentId?)?>(null)
+
+    /** Publishes the currently travelling attachment id for draw-phase hiding without triggering recomposition. */
+    internal fun bindActiveTravel(owner: (() -> ConversationMediaViewerAttachmentId?)?) {
+        activeTravelOwner = owner
+    }
+
+    /** True during draw when the viewer owns [id]'s pixels so the underlying tile does not ghost behind the scrim. */
+    internal fun isTraveling(id: ConversationMediaViewerAttachmentId): Boolean = activeTravelOwner?.invoke() == id
 
     /**
      * Adds a drawn thumbnail for [id], keeping duplicates so resolution can refuse ambiguous origins. Reaching the
@@ -219,7 +228,7 @@ internal fun Modifier.mediaViewerThumbnail(
         .drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
             if (!thumbnail.ready) thumbnail.ready = true
-            drawLayer(layer)
+            if (!registry.isTraveling(id)) drawLayer(layer)
         }
 }
 
@@ -307,6 +316,20 @@ internal fun MediaViewerMotion(
     }
     val motionDraw = remember(hasVideoSurface) { MediaViewerMotionDraw(hasVideoSurface) }
     val travelProgress = remember(enabled, closing, progress) { { if (enabled || closing) progress.value else 1f } }
+    val currentTravelId =
+        remember(enabled, closing, opening, selected, progress, readThumbnail) {
+            {
+                if (enabled && progress.value < 1f && readThumbnail() != null) {
+                    if (closing) selected else opening
+                } else {
+                    null
+                }
+            }
+        }
+    DisposableEffect(registry, currentTravelId) {
+        registry?.bindActiveTravel(currentTravelId)
+        onDispose { registry?.bindActiveTravel(null) }
+    }
     val bodyModifier =
         remember(motionDraw, enabled, readThumbnail) {
             motionDraw.body(Modifier) {
