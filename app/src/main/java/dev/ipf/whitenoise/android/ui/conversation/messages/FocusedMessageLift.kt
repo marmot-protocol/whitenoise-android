@@ -61,8 +61,6 @@ internal class FocusedMessageLift(
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
         private set
-    var firstFrameDrawn by mutableStateOf(false)
-        private set
     var motionStarted by mutableStateOf(false)
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
@@ -79,20 +77,13 @@ internal class FocusedMessageLift(
         if (!motionEnabled) motionStarted = true
     }
 
-    /** Records that the popup window has rendered its resting frame so the lift clock starts warm. */
-    fun onFirstFrameDrawn() {
-        if (!firstFrameDrawn) firstFrameDrawn = true
-    }
-
-    /** Starts the shared transition clock once the popup's first resting frame is on screen. */
+    /** Starts the shared transition clock once the popup's first resting frame has committed. */
     suspend fun startMotionAfterFirstDraw() {
         if (motionStarted) return
         if (motionEnabled) {
             // Let the popup window draw and commit frame 0 (surface + fonts) before the clock ticks.
-            withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
-                snapshotFlow { firstFrameDrawn }.first { it }
-                withFrameNanos {}
-            }
+            withFrameNanos {}
+            withFrameNanos {}
         }
         motionStarted = true
     }
@@ -305,7 +296,6 @@ internal fun Modifier.focusedLiftPreview(
         val landingBounds = landing?.bounds
         val frame = lift.frame(destination, progress, landingBounds)
         drawFocusedPicture(source, destination, frame, lift.containerStyle)
-        lift.onFirstFrameDrawn()
         if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
         if (source != null) {
