@@ -104,13 +104,14 @@ internal class FocusedActionReveal(
     fun Grid(
         columnWidths: List<Dp>,
         lastMayPair: Boolean,
+        showingAll: Boolean = true,
         content: @Composable LookaheadScope.() -> Unit,
     ) {
         LookaheadScope {
             val scope = this
             Layout(
                 content = { scope.content() },
-                modifier = Modifier.animateContentSize(open(), alignment = Alignment.TopStart),
+                modifier = Modifier.animateContentSize(if (showingAll) open() else close(), alignment = Alignment.TopStart),
             ) { measurables, _ ->
                 val columns = columnWidths.size
                 val gap = messageActionColumnGap.roundToPx()

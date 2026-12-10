@@ -333,7 +333,8 @@ internal fun Modifier.localReactionOverlay(state: LocalReactionMotion): Modifier
             val alpha = if (target.glyph) 1f - reactionGlyphHandoff(p) else reactionOverflowAlpha(p)
             val chrome =
                 target.chrome?.takeIf {
-                    it.recorded &&
+                    p < 1f &&
+                        it.recorded &&
                         it.sequence == current.sequence &&
                         it.bounds?.let { bounds -> state.canFly(source, bounds) } == true
                 }
@@ -442,7 +443,7 @@ internal fun Modifier.localReactionChrome(
         val targetVisible = target?.let { it.glyph && state.canFly(source, it.bounds) } == true
         val chromeVisible = bounds?.let { state.canFly(source, it) } == true
         val geometryVisible = sourceVisible && targetVisible && chromeVisible
-        if (current && geometryVisible) {
+        if (current && geometryVisible && state.progress.value < 1f) {
             // The glyph already has its own flight alpha. Keep measuring/recording the real
             // surface, but do not park a second outline at the destination while it travels.
             layer.record { this@drawWithContent.drawContent() }
@@ -504,7 +505,7 @@ private fun Modifier.measuredReactionTarget(
     val measuring = selected && state.enabled && state.effect?.emoji == emoji
     DisposableEffect(state, emoji, measuring) { onDispose { state.targets.remove(emoji) } }
     if (!measuring) return this
-    var screenBounds by remember(state, emoji) { mutableStateOf<Rect?>(null) }
+    val screenBounds = remember(state, emoji) { arrayOfNulls<Rect>(1) }
     val layout = textLayout?.invoke()
 
     fun publish(
@@ -525,9 +526,9 @@ private fun Modifier.measuredReactionTarget(
     }
     // Layout results may change without moving the Text, and window bounds may
     // change without re-laying out its glyphs. Either callback republishes one target.
-    SideEffect { publish(screenBounds, layout) }
+    SideEffect { publish(screenBounds[0], layout) }
     return reactionSourceBounds(requireFullyVisible = !allowHostClipping) {
-        screenBounds = it
+        screenBounds[0] = it
         publish(it, textLayout?.invoke())
     }
 }

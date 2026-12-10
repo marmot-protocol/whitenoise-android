@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -43,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -59,7 +60,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,6 +153,10 @@ private fun Modifier.focusedStackDrag(
 
 internal val FocusedStackMaximumWidth = 560.dp
 private val FocusedOverlayShadowSafeInset = 8.dp
+private const val FOCUSED_CHROME_INITIAL_SCALE = 0.92f
+private const val FOCUSED_CHROME_PIVOT_START = 0.15f
+private const val FOCUSED_CHROME_PIVOT_END = 0.85f
+private val FocusedChromeTravel = 8.dp
 
 // Two rows of 48dp targets: the rail height the overlay's 200dp preview budget was sized around.
 private val FocusedReactionRailBudget = 108.dp
@@ -182,6 +186,7 @@ internal fun FocusedMessageActions(
     onMoreReactions: () -> Unit,
     onDismiss: () -> Unit,
     liftSource: FocusedMessageSource? = null,
+    liftContainerStyle: FocusedLiftContainerStyle? = null,
 ) {
     val title = stringResource(R.string.message_actions)
     val close = stringResource(R.string.close)
@@ -190,7 +195,7 @@ internal fun FocusedMessageActions(
     var measured by rememberSaveable { mutableStateOf(false) }
     // Back from the full action set returns to the first level instead of closing the menu (#4077).
     val showingAllActions = rememberSaveable { mutableStateOf(false) }
-    val lift = rememberFocusedMessageLift(liftSource)
+    val lift = rememberFocusedMessageLift(liftSource, liftContainerStyle)
     val popupMotion = rememberFocusedMessagePopupMotion(lift, onDismiss)
     FocusedMessageBackdropLease(lift, popupMotion.presence)
     KeyboardSafePopup(
@@ -254,6 +259,15 @@ internal fun FocusedMessageActions(
             val previewHeightLimit = (maxHeight - 200.dp - railGrowth.coerceAtLeast(0.dp)).coerceAtLeast(48.dp)
             var stackHeightPx by remember { mutableIntStateOf(0) }
             var previewCenterInStackPx by remember { mutableStateOf<Int?>(null) }
+            val sourceWidthPx = remember(liftSource) { liftSource?.naturalWidthPx ?: 0 }
+            val liveSourceWidthPx = liftSource?.naturalWidthPx?.takeIf { it > 0 } ?: sourceWidthPx
+            val previewMaxWidth =
+                if (liveSourceWidthPx > 0 && liftSource?.isMedia != true) {
+                    minOf(with(density) { liveSourceWidthPx.toDp() }, railWidth)
+                } else {
+                    railWidth
+                }
+            val anchorCenterPx = sourceBounds?.center?.y ?: touchY?.roundToInt()
             val travel =
                 rememberFocusedStackTravel(
                     frameHeightPx = constraints.maxHeight,
@@ -274,8 +288,26 @@ internal fun FocusedMessageActions(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .heightIn(max = maxHeight)
-                        .offset { IntOffset(0, travel.offset.value.roundToInt()) }
-                        .onSizeChanged {
+                        .layout { measurable, incoming ->
+                            val placeable = measurable.measure(incoming)
+                            val measuredHeight = placeable.height
+                            val y =
+                                if (!travel.moved && measuredHeight > 0) {
+                                    focusedStackRestingOffset(
+                                        frameHeightPx = constraints.maxHeight,
+                                        stackHeightPx = measuredHeight,
+                                        anchorCenterPx = anchorCenterPx,
+                                        topInsetPx = topInsetPx,
+                                        previewCenterInStackPx = previewCenterInStackPx ?: (measuredHeight / 2),
+                                    )
+                                } else {
+                                    val range = focusedStackTravelRange(constraints.maxHeight, measuredHeight)
+                                    travel.offset.value.coerceIn(range.start, range.endInclusive)
+                                }
+                            layout(placeable.width, measuredHeight) {
+                                placeable.placeRelative(0, y.roundToInt())
+                            }
+                        }.onSizeChanged {
                             measured = it.width > 0 && it.height > 0
                             stackHeightPx = it.height
                         }.focusedStackAlpha(stackDrawable)
@@ -307,6 +339,7 @@ internal fun FocusedMessageActions(
                     FocusedMenuReactions(
                         modifier = Modifier.focusedColumnSlot(railWidth, railWidth, mine),
                         motion = popupMotion,
+                        mine = mine,
                         quickReactions = quickReactions,
                         sizing = reactionSizing,
                         selectedReactions = selectedReactions,
@@ -317,7 +350,7 @@ internal fun FocusedMessageActions(
                 }
                 if (preview != null) {
                     FocusedLiftedMessage(
-                        modifier = Modifier.zIndex(1f).focusedColumnSlot(railWidth, railWidth, mine),
+                        modifier = Modifier.zIndex(1f).focusedColumnSlot(railWidth, previewMaxWidth, mine),
                         lift = lift,
                         presence = popupMotion.presence,
                         heightLimit = previewHeightLimit,
@@ -340,7 +373,7 @@ internal fun FocusedMessageActions(
                             // Labels that need more than the column may use the whole padded window, so a
                             // wide window never wraps an action the 560dp column could not hold (#3587).
                             .focusedColumnSlot(railWidth, actionPanelMaximumWidth, mine, actionTouchX)
-                            .graphicsLayer { alpha = popupMotion.presence.value }
+                            .focusedChromeMotion(popupMotion.presence, mine = mine, aboveBubble = false)
                             .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
                 ) {
                     FocusedActionMenu(
@@ -355,12 +388,13 @@ internal fun FocusedMessageActions(
     }
 }
 
-/** Reveals the reaction rail independently of the travelling bubble. */
+/** Reveals the reaction rail anchored toward the travelling bubble. */
 @Composable
 @Suppress("LongParameterList")
 private fun FocusedMenuReactions(
     modifier: Modifier,
     motion: PopupSurfaceMotion,
+    mine: Boolean,
     quickReactions: List<String>,
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
@@ -368,7 +402,7 @@ private fun FocusedMenuReactions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
-    Box(modifier.graphicsLayer { alpha = motion.presence.value }) {
+    Box(modifier.focusedChromeMotion(motion.presence, mine = mine, aboveBubble = true)) {
         FocusedReactionRail(
             quickReactions = quickReactions,
             sizing = sizing,
@@ -387,6 +421,25 @@ private fun FocusedMenuReactions(
         )
     }
 }
+
+/** Emerges the reaction rail and action panel gently from the lifted bubble on the shared clock. */
+private fun Modifier.focusedChromeMotion(
+    presence: State<Float>,
+    mine: Boolean,
+    aboveBubble: Boolean,
+): Modifier =
+    graphicsLayer {
+        val p = presence.value
+        alpha = p
+        val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
+        scaleX = scale
+        scaleY = scale
+        val travel = FocusedChromeTravel.toPx() * (1f - p)
+        translationY = if (aboveBubble) travel else -travel
+        val pivotX = if (mine) FOCUSED_CHROME_PIVOT_END else FOCUSED_CHROME_PIVOT_START
+        val pivotY = if (aboveBubble) 1f else 0f
+        transformOrigin = TransformOrigin(pivotX, pivotY)
+    }
 
 /** Measures the preview for placement and makes the resting bubble a draggable, dismissible picture. */
 @Composable
@@ -429,9 +482,12 @@ private fun FocusedLiftedMessage(
 
 /** Releases the transcript's draw ownership if the menu closes or the row leaves the composition. */
 @Composable
-private fun rememberFocusedMessageLift(source: FocusedMessageSource?): FocusedMessageLift {
+private fun rememberFocusedMessageLift(
+    source: FocusedMessageSource?,
+    containerStyle: FocusedLiftContainerStyle? = null,
+): FocusedMessageLift {
     val motion = rememberSystemAnimationsEnabled()
-    val lift = remember(source, motion) { FocusedMessageLift(source, motion) }
+    val lift = remember(source, motion, containerStyle) { FocusedMessageLift(source, motion, containerStyle) }
     DisposableEffect(lift) { onDispose { source?.routeDrawingToOverlay(false) } }
     return lift
 }

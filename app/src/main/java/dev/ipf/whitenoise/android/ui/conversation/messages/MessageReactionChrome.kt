@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -25,8 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
@@ -35,6 +37,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
 
@@ -123,39 +126,55 @@ internal fun ColumnScope.MessageReactionSummary(
     val displayTallies = if (targetVisible) tallies else lastTallies
     if (!targetVisible && resolvedVisibilityState.isIdle && localMotion?.effect?.origin == null) {
         // Most bubbles have no reactions: the settled hidden host skips the transition; a first reaction starts it.
-        Box(reactionHostModifier(mine, reactionChipPadding, Modifier, 0f).messageRowChrome(rowOwnsSemantics))
+        Box(reactionHostModifier(mine, reactionChipPadding, Modifier) { 0f }.messageRowChrome(rowOwnsSemantics))
         return
     }
+    val motionEnabled = rememberSystemAnimationsEnabled()
     val transition = rememberTransition(resolvedVisibilityState, label = "messageReactionHost")
-    val hostAlpha by
+    val hostAlpha =
         transition.animateFloat(
-            transitionSpec = { tween(durationMillis = REACTION_HOST_FADE_DURATION_MILLIS) },
+            transitionSpec = {
+                if (motionEnabled) tween(durationMillis = REACTION_HOST_FADE_DURATION_MILLIS) else snap()
+            },
             label = "messageReactionHostAlpha",
         ) { if (it) 1f else 0f }
-    val hostScale by
+    val hostScale =
         transition.animateFloat(
-            transitionSpec = { tween(durationMillis = REACTION_HOST_SCALE_DURATION_MILLIS) },
+            transitionSpec = {
+                if (motionEnabled) tween(durationMillis = REACTION_HOST_SCALE_DURATION_MILLIS) else snap()
+            },
             label = "messageReactionHostScale",
         ) { if (it) 1f else 0.92f }
-    val hostSizeFraction by
+    val hostSizeFraction =
         transition.animateFloat(
-            transitionSpec = { tween(durationMillis = REACTION_HOST_SIZE_DURATION_MILLIS) },
+            transitionSpec = {
+                if (motionEnabled) tween(durationMillis = REACTION_HOST_SIZE_DURATION_MILLIS) else snap()
+            },
             label = "messageReactionHostSize",
         ) { if (it) 1f else 0f }
     val hostAnimating = transition.currentState != transition.targetState || transition.isRunning
     val flying = localMotion?.effect?.origin != null
     val hostGraphicsModifier =
-        if (hostAnimating) reactionHostGraphics(flying, { hostAlpha }, { hostScale }) else Modifier
-    // The attached pill starts 8.5dp above this host. Keep its destination whole during
-    // handoff; ordinary enter/exit transitions retain their existing clipping and size motion.
-    val hostClipModifier = if (hostAnimating && !flying) Modifier.clipToBounds() else Modifier
+        if (hostAnimating) reactionHostGraphics(flying, { hostAlpha.value }, { hostScale.value }) else Modifier
+    // The attached pill starts 8.5dp above this host, overlapping the bubble edge. Preserve that
+    // upward overlap during enter/exit transitions so the top border and emoji are never sliced off.
+    val hostClipModifier =
+        if (hostAnimating && !flying) {
+            Modifier.drawWithContent {
+                clipRect(top = -REACTION_ROW_OVERLAP.toPx()) {
+                    this@drawWithContent.drawContent()
+                }
+            }
+        } else {
+            Modifier
+        }
     Box(
         modifier =
             reactionHostModifier(
                 mine = mine,
                 padding = reactionChipPadding,
                 clipModifier = hostClipModifier,
-                sizeFraction = hostSizeFraction,
+                sizeFraction = { hostSizeFraction.value },
             ).messageRowChrome(
                 rowOwnsSemantics,
                 description =
@@ -205,7 +224,7 @@ private fun ColumnScope.reactionHostModifier(
     mine: Boolean,
     padding: PaddingValues,
     clipModifier: Modifier,
-    sizeFraction: Float,
+    sizeFraction: () -> Float,
 ): Modifier =
     Modifier
         .align(if (mine) Alignment.Start else Alignment.End)
@@ -219,7 +238,7 @@ private fun ColumnScope.reactionHostModifier(
             // last message, the composer — away from the reacted bubble by more than the chips show.
             val visibleHeight = placeable.height - REACTION_ROW_TRAILING_SLOP.roundToPx()
             val expandedHeight = (visibleHeight - overlap).coerceAtLeast(0)
-            val height = (expandedHeight * sizeFraction).roundToInt()
+            val height = (expandedHeight * sizeFraction()).roundToInt()
             layout(
                 width = placeable.width,
                 height = height,

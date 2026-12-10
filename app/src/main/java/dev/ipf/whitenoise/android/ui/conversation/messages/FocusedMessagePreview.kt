@@ -37,6 +37,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -185,7 +186,9 @@ internal fun FocusedTextMessagePreview(
         }
     val excerptStyle = MaterialTheme.typography.bodyLarge
     val sender: (@Composable () -> Unit)? =
-        senderName?.let { name -> { EmojiLabel(name, style = MaterialTheme.typography.labelMedium) } }
+        senderName?.let { name ->
+            { EmojiLabel(name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
+        }
     val main: @Composable (Boolean) -> Unit = { compact ->
         BubbleFooterLayout(
             footer = footer,

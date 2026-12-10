@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.isOwnReplySender
 import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /**
  * The bubble's action menu with the focused copy of the message it previews. Non-restartable, so every value
@@ -256,6 +259,26 @@ internal fun MessageBubbleActionMenuHost(
             },
         previewReady = focused.previewReady,
         liftSource = focused.liftSource,
+        liftContainerStyle =
+            if (!focused.hasMedia && focused.visiblePoll == null && focused.stickerRef == null) {
+                val amoled = isAmoledSurfaceTheme()
+                val border =
+                    messageBubbleBorder(
+                        highlighted = false,
+                        mine = mine,
+                        persistedFailure = focused.bubblePresentation.suppressBorder,
+                        customBorderArgb = focused.bubblePresentation.borderOverrideArgb,
+                        mentionAccentArgb =
+                            focused.bubblePresentation.mentionAccentArgb.takeIf { focused.mentionedSelf && amoled },
+                    )
+                FocusedLiftContainerStyle(
+                    fillColor = colorFromArgb(focused.bubblePresentation.backgroundArgb),
+                    borderColor = (border?.brush as? SolidColor)?.value ?: Color.Unspecified,
+                    borderWidth = border?.width ?: 0.dp,
+                )
+            } else {
+                null
+            },
         preview = {
             MessageBubbleFocusedPreview(
                 controller = controller,

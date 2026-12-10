@@ -209,6 +209,122 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(movedDuringClear, pictureBounds())
     }
 
+    /** A text bubble keeps its transcript width in the focused overlay so text never widens or reflows. */
+    @Test
+    fun textPreviewKeepsSourceWidthAndCompactingHeightUsesRoundedFadeThrough() {
+        var capturedSource: FocusedMessageSource? = null
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    val press = remember { MessageBubblePressState() }
+                    val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
+                    capturedSource = capture.source
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        Box(
+                            Modifier
+                                .offset(x = 40.dp, y = 260.dp)
+                                .size(220.dp, 160.dp)
+                                .then(capture.anchorModifier)
+                                .background(Color.Magenta),
+                        )
+                        FocusedMessageActions(
+                            sourceBounds = IntRect(40, 260, 260, 420),
+                            touchY = 340f,
+                            mine = false,
+                            actions = listOf(replyAction()),
+                            quickReactions = listOf("👍", "❤️"),
+                            canReact = true,
+                            selectedReactions = emptySet(),
+                            previewDescription = "Compacting message",
+                            previewReady = true,
+                            liftSource = capture.source,
+                            preview = {
+                                Box(
+                                    Modifier
+                                        .size(320.dp, 84.dp)
+                                        .background(Color.Blue),
+                                )
+                            },
+                            onReact = {},
+                            onMoreReactions = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val sourceWidth = checkNotNull(capturedSource?.bounds()).full.width
+        val previewWidth =
+            composeRule
+                .onNodeWithTag("message-actions-preview")
+                .fetchSemanticsNode()
+                .size.width
+                .toFloat()
+        assertEquals("source width should be 220px at mdpi", 220f, sourceWidth, 1f)
+        assertEquals(
+            "preview must match transcript bubble width instead of expanding to rail width",
+            220f,
+            previewWidth,
+            1f,
+        )
+    }
+
+    /** A height-compacting text lift fades through cleanly with rounded clipping and zero overlap. */
+    @Test
+    fun compactingHeightLiftFadesThroughWithoutHardSnap() {
+        var openCapture: FocusedMessageSource? = null
+        var openLift: FocusedMessageLift? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                val press = remember { MessageBubblePressState() }
+                val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
+                openCapture = capture.source
+                openLift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled = true) }
+                Box(Modifier.size(300.dp, 400.dp)) {
+                    Box(
+                        Modifier
+                            .offset(x = 20.dp, y = 180.dp)
+                            .size(200.dp, 160.dp)
+                            .then(capture.anchorModifier)
+                            .background(Color.Magenta),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val measuredLift = checkNotNull(openLift)
+        checkNotNull(openCapture)
+        val destination =
+            androidx.compose.ui.geometry
+                .Rect(16f, 120f, 216f, 200f)
+        measuredLift.target = destination
+        measuredLift.present()
+
+        val early = measuredLift.frame(destination, 0.25f)
+        assertTrue("compacting text lift enables rounded clipping", early.roundClip)
+        assertFalse("early frame still draws transcript source", early.showPreview)
+        assertTrue("early frame fades source out smoothly (${early.opacity})", early.opacity in 0.1f..0.9f)
+
+        val mid = measuredLift.frame(destination, 0.45f)
+        assertTrue("midpoint switches cleanly to preview at zero opacity", mid.showPreview)
+        assertEquals("midpoint opacity reaches zero before swapping layouts", 0f, mid.opacity, 0.01f)
+
+        val late = measuredLift.frame(destination, 0.7f)
+        assertTrue("late frame draws preview", late.showPreview)
+        assertTrue("late frame fades preview in smoothly (${late.opacity})", late.opacity in 0.2f..0.95f)
+
+        val settled = measuredLift.frame(destination, 1f)
+        assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
+
+        measuredLift.dismiss(1f)
+        val exitEarly = measuredLift.frame(destination, 0.7f)
+        assertTrue("exit fades preview out before swapping back", exitEarly.showPreview && exitEarly.opacity in 0.2f..0.9f)
+        val exitLate = measuredLift.frame(destination, 0.35f)
+        assertFalse("exit switches back to source after preview fades out", exitLate.showPreview)
+        assertTrue("exit fades source back in smoothly (${exitLate.opacity})", exitLate.opacity in 0.1f..0.95f)
+    }
+
     /** Let the popup's first real draw hand off ownership before sampling a settled menu. */
     private fun openSettledPreview() {
         composeRule.runOnIdle { previewReady = true }
