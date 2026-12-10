@@ -147,7 +147,7 @@ object ConversationTranscriptExport {
             }
     }
 
-    /** Stages a private transcript, expiring old copies and evicting them sooner if space is needed for another export. */
+    /** Stages a private transcript and applies expiry and cache size limits to older copies. */
     fun writeTemporaryFile(
         cacheDir: File,
         prefixes: FilePrefixes,

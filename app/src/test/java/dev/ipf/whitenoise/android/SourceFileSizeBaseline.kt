@@ -68,7 +68,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt" to 734,
         "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt" to 2387,
         "dev/ipf/whitenoise/android/ui/conversation/messages/TtsPassageHighlight.kt" to 635,
-        "dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt" to 1027,
+        "dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt" to 909,
         "dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt" to 797,
         "dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt" to 643,
         "dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt" to 856,
