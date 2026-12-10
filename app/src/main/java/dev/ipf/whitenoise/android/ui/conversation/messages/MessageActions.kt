@@ -178,7 +178,7 @@ internal fun MessageActionMenu(
                 supportingLabel =
                     explainedForwardBlock
                         ?.takeIf { kind == MessageActionKind.Forward }
-                        ?.let(::forwardBlockedReasonLabel),
+                        ?.let { forwardBlockedReasonLabel(it) },
                 enabled = kind != MessageActionKind.Forward || canForward,
                 onClickAt =
                     when (kind) {

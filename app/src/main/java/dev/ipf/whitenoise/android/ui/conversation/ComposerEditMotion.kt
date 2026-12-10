@@ -160,7 +160,7 @@ internal class ComposerEditMotion {
     }
 
     @Composable
-    fun Overlay(sendMotion: ComposerSendMotion) {
+    fun DrawFlight(sendMotion: ComposerSendMotion) {
         val active = flight
         if (active == null || !enabled) return
         val progress = remember(active) { Animatable(0f) }
@@ -292,7 +292,7 @@ internal fun ComposerMotionHost(
     ComposerSendMotionHost(motion, motionEnabled, settingsMotion) {
         CompositionLocalProvider(LocalComposerEditMotion provides editMotion) {
             content()
-            editMotion.Overlay(motion)
+            editMotion.DrawFlight(motion)
         }
     }
 }
