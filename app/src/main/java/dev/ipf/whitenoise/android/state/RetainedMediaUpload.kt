@@ -25,7 +25,8 @@ internal enum class RetainedDraftHandling {
  * The whole album is one unit: all attachments succeed/fail together, retry
  * re-runs the whole upload, discard drops them all. `uploadedReferences`
  * caches the per-attachment Blossom result so a publish-only failure retries
- * the publish without re-uploading every blob.
+ * the publish without re-uploading every blob, and a send that ends without MDK
+ * admitting them gives back their MDK staging (#4900).
  */
 @Suppress("TooManyFunctions") // The send's sole source owner: every swap or release of its files goes through here.
 internal class RetainedMediaUpload(
@@ -42,6 +43,14 @@ internal class RetainedMediaUpload(
     var attachments: List<PendingAttachment> by mutableStateOf(attachments)
         private set
     var uploadedReferences: List<MediaAttachmentReferenceFfi>? = null
+        private set
+
+    // Gives back the MDK staging of [uploadedReferences] until a message admits them. MDK otherwise keeps each one
+    // staged for seven days, and 256 of them block every further upload of the account (#4900).
+    private var uploadedReferenceRelease: ((List<MediaAttachmentReferenceFfi>) -> Unit)? = null
+
+    // Whether [releaseSource] ended this send, so an upload that returns afterwards is never admitted.
+    private var ended = false
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
 
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
@@ -117,9 +126,42 @@ internal class RetainedMediaUpload(
         transferCancel?.invoke()
     }
 
-    /** Forgets the uploaded references when MDK refused them for a stale epoch (mdk#2891), so a retry uploads again. */
+    /**
+     * Keeps [references], this send's upload, for a publish-only Retry, with [release], which gives back their MDK
+     * staging if the send ends without a message admitting them. A send that already ended, such as one cancelled
+     * while its upload ran, gives them back at once.
+     */
+    fun holdUploadedReferences(
+        references: List<MediaAttachmentReferenceFfi>,
+        release: (List<MediaAttachmentReferenceFfi>) -> Unit,
+    ) {
+        uploadedReferences = references
+        uploadedReferenceRelease = release
+        if (ended) releaseUnadmittedUpload()
+    }
+
+    /** MDK admitted this send, so its message owns the uploaded references' staging from now on. */
+    fun markUploadAdmitted() {
+        uploadedReferenceRelease = null
+    }
+
+    /**
+     * Forgets the uploaded references when MDK refused them for a stale epoch (mdk#2891), so a retry uploads again,
+     * and gives back their staging, which no message can admit now.
+     */
     fun forgetUploadAfter(failure: Throwable) {
-        if (isStaleMediaReferenceEpoch(failure)) uploadedReferences = null
+        if (isStaleMediaReferenceEpoch(failure)) {
+            releaseUnadmittedUpload()
+            uploadedReferences = null
+        }
+    }
+
+    /** Gives back, once, the staging of an upload no message admitted, whether by a separate admission or with it. */
+    private fun releaseUnadmittedUpload() {
+        val release = uploadedReferenceRelease ?: return
+        uploadedReferenceRelease = null
+        val references = uploadedReferences
+        if (references != null && localAcceptance == null && !acceptedPending) release(references)
     }
 
     /** Whether the user's Cancel is waiting to be settled, without consuming it. */
@@ -200,14 +242,16 @@ internal class RetainedMediaUpload(
      * Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on
      * the main thread can delete them elsewhere; a native snapshot still reading one keeps it until its
-     * own lease closes.
+     * own lease closes. An upload no message admitted gives back its MDK staging.
      */
     fun releaseSource(closeStaged: (StagedUploadSource) -> Unit = StagedUploadSource::closeQuietly) {
         val release = sourceRelease
         sourceRelease = null
+        ended = true
         try {
             release?.invoke()
         } finally {
+            releaseUnadmittedUpload()
             releaseStagedSources(closeStaged)
         }
     }
