@@ -17,7 +17,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
-import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
@@ -40,7 +40,7 @@ internal fun AddIdentitySheet(
     startSigningIn: Boolean = false,
     onDismiss: () -> Unit,
 ) {
-    WindowSecureFlag()
+    SecureSecretSurface()
     val context = LocalContext.current
     val dismiss by rememberUpdatedState(onDismiss)
     val activeAtOpen = remember(appState) { appState.activeAccountRef }

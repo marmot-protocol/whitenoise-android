@@ -92,13 +92,54 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
     }
 }
 
+private class SecretSurfaceState(
+    var count: Int,
+    val previousAutofill: Int,
+)
+
+private val secretSurfaceRefCounts = java.util.WeakHashMap<View, SecretSurfaceState>()
+
+/** Reference-counts autofill exclusion and API 34+ accessibility-data-sensitive protection on this host view. */
+private fun View.retainSecretSurfaceProtection() {
+    synchronized(secretSurfaceRefCounts) {
+        val existing = secretSurfaceRefCounts[this]
+        if (existing != null) {
+            existing.count += 1
+            return
+        }
+        secretSurfaceRefCounts[this] = SecretSurfaceState(count = 1, previousAutofill = importantForAutofill)
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        // Android has no getter for the mode; nothing else in the app sets it, so AUTO is the value to restore.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        }
+    }
+}
+
+/** Releases one secret-surface protection hold and restores prior autofill/accessibility modes on the last hold. */
+private fun View.releaseSecretSurfaceProtection() {
+    synchronized(secretSurfaceRefCounts) {
+        val existing = secretSurfaceRefCounts[this] ?: return
+        if (existing.count <= 1) {
+            secretSurfaceRefCounts.remove(this)
+            importantForAutofill = existing.previousAutofill
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_AUTO)
+            }
+        } else {
+            existing.count -= 1
+        }
+    }
+}
+
 /**
  * Keeps secret text on this surface away from services that do not need it. On API 34 and up the host view is marked
  * accessibility-data-sensitive, so only accessibility tools such as TalkBack read it (clearing semantics would silence
  * them too), and the view and its descendants are excluded from autofill so password managers never offer to save it.
  * Earlier versions have no accessibility switch and keep their behavior. Autofill returns to its previous value and
- * the accessibility mode to AUTO when this leaves composition. Both are set on the Compose host's parent: the host
- * view resets its own autofill importance when it attaches, and both settings apply to every descendant.
+ * the accessibility mode to AUTO when the last nested protection on the view leaves composition. Both are set on the
+ * Compose host's parent: the host view resets its own autofill importance when it attaches, and both settings apply
+ * to every descendant.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -106,17 +147,15 @@ internal fun SecretSurfaceProtection() {
     val composeView = LocalView.current
     DisposableEffect(composeView) {
         val view = composeView.parent as? View ?: composeView
-        val previousAutofill = view.importantForAutofill
-        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        // Android has no getter for the mode; nothing else in the app sets it, so AUTO is the value to restore.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
-        }
-        onDispose {
-            view.importantForAutofill = previousAutofill
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_AUTO)
-            }
-        }
+        view.retainSecretSurfaceProtection()
+        onDispose { view.releaseSecretSurfaceProtection() }
     }
+}
+
+/** Applies both [WindowSecureFlag] and [SecretSurfaceProtection] for a secret-bearing surface. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SecureSecretSurface() {
+    WindowSecureFlag()
+    SecretSurfaceProtection()
 }

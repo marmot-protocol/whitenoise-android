@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogWindowProvider
@@ -23,10 +24,11 @@ import dev.ipf.whitenoise.android.R
 /** A full-window protected dialog's snackbar belongs below the dialog's own toolbar. */
 internal val LocalDialogInputSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
 
-/** Keeps overlays away from a sensitive dialog and rejects both fully and partly obscured gestures. */
+/** Keeps overlays away from a sensitive dialog or screen window and rejects obscured gestures. */
 @Composable
 internal fun ProtectDialogInput(content: @Composable (SnackbarHostState) -> Unit) {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val context = LocalContext.current
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: context.activity()?.window
     var obscured by remember(window) { mutableStateOf(false) }
     val snackbar = remember(window) { SnackbarHostState() }
     DisposableEffect(window) {
@@ -34,12 +36,12 @@ internal fun ProtectDialogInput(content: @Composable (SnackbarHostState) -> Unit
         val guarded = original?.let { ObscuredTouchGuard(it) { obscured = true } }
         if (window != null && guarded != null) {
             window.callback = guarded
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
+            window.setHideOverlayWindowsSafely(true)
         }
         onDispose {
             if (window != null && window.callback === guarded) {
                 window.callback = original
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(false)
+                window.setHideOverlayWindowsSafely(false)
             }
         }
     }
@@ -48,6 +50,17 @@ internal fun ProtectDialogInput(content: @Composable (SnackbarHostState) -> Unit
         LaunchedEffect(snackbar, message) { snackbar.showSnackbar(message) }
     }
     CompositionLocalProvider(LocalDialogInputSnackbar provides snackbar) { content(snackbar) }
+}
+
+/** Enables or clears non-system overlay hiding on API 31+, tolerating environments without the permission. */
+private fun Window.setHideOverlayWindowsSafely(hide: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            setHideOverlayWindows(hide)
+        } catch (_: SecurityException) {
+            // Robolectric unit tests may not grant HIDE_OVERLAY_WINDOWS; real installs declare it.
+        }
+    }
 }
 
 private class ObscuredTouchGuard(

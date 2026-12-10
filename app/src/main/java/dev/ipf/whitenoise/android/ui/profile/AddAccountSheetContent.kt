@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.onboarding.SignInContent
 import dev.ipf.whitenoise.android.ui.onboarding.SignInFieldState
@@ -41,6 +42,7 @@ internal fun AddAccountSheetContent(
             mutableStateOf(signingIn)
         },
 ) {
+    SecretSurfaceProtection()
     val busy = inFlightAction != OnboardingAction.Idle
     val field = signInField ?: remember { SignInFieldState(identity) }
     val key = field.key

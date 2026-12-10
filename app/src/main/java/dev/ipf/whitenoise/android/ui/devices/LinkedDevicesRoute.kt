@@ -25,6 +25,9 @@ import dev.ipf.whitenoise.android.state.signInAlertsApply
 import dev.ipf.whitenoise.android.state.signInsMarkedMine
 import dev.ipf.whitenoise.android.state.start
 import dev.ipf.whitenoise.android.state.withChatProgress
+import dev.ipf.whitenoise.android.ui.common.LocalDialogInputSnackbar
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -305,19 +308,27 @@ internal fun LinkThisDeviceRoute(
     // Waiting is shown only while a start is running or before MDK has been read, never for a link that isn't there.
     val unread = controller.link == null && !controller.linkReadFailed
     val starting = unread || controller.running == DeviceLinkCommand.Start
-    BackHandler(onBack = onClose)
-    LinkThisDeviceContent(
-        step = state?.let(::newDeviceLinkStep) ?: notStartedLinkStep(starting),
-        running = controller.running,
-        onBack = onClose,
-        failureMessage = failureMessage,
-        onAction = { action ->
-            when (action) {
-                DeviceLinkAction.ConfirmMatch -> scope.launch { controller.confirmMatch() }
-                DeviceLinkAction.Cancel -> scope.launch { controller.cancel() }
-                DeviceLinkAction.TryAgain -> scope.launch { controller.start() }
-                else -> onClose()
-            }
-        },
-    )
+    SecureSecretSurface()
+    val content: @Composable () -> Unit = {
+        BackHandler(onBack = onClose)
+        LinkThisDeviceContent(
+            step = state?.let(::newDeviceLinkStep) ?: notStartedLinkStep(starting),
+            running = controller.running,
+            onBack = onClose,
+            failureMessage = failureMessage,
+            onAction = { action ->
+                when (action) {
+                    DeviceLinkAction.ConfirmMatch -> scope.launch { controller.confirmMatch() }
+                    DeviceLinkAction.Cancel -> scope.launch { controller.cancel() }
+                    DeviceLinkAction.TryAgain -> scope.launch { controller.start() }
+                    else -> onClose()
+                }
+            },
+        )
+    }
+    if (LocalDialogInputSnackbar.current == null) {
+        ProtectDialogInput { content() }
+    } else {
+        content()
+    }
 }
