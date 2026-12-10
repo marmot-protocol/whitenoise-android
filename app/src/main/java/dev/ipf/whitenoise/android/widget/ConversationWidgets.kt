@@ -66,12 +66,14 @@ internal object ConversationWidgets {
         application: WhiteNoiseApplication,
         state: WhiteNoiseAppState,
     ) {
-        val epoch =
+        val (epoch, stale) =
             synchronized(observerLock) {
+                val detached = detachIfAppChangedLocked(application)
                 observedApp = application
                 observedState = state
-                observerEpoch.get()
+                observerEpoch.get() to detached
             }
+        releaseDetachedObservers(stale)
         application.applicationScope.launch(Dispatchers.IO) {
             if (placedWidgetIds(application).isNotEmpty()) {
                 attachObserversLocked(application, state, expectedEpoch = epoch)
@@ -82,35 +84,65 @@ internal object ConversationWidgets {
     /** Attaches live observation when the first widget is placed or updated. */
     fun ensureObserving(context: Context) {
         val app = context.applicationContext as? WhiteNoiseApplication ?: return
-        val state =
+        val (state, stale) =
             synchronized(observerLock) {
-                observedApp = app
-                observedState ?: app.initializedAppState()?.also { observedState = it }
-            } ?: return
-        attachObserversLocked(app, state)
+                val detached = detachIfAppChangedLocked(app)
+                val currentState = observedState ?: app.initializedAppState()?.also { observedState = it }
+                currentState to detached
+            }
+        releaseDetachedObservers(stale)
+        if (state != null) attachObserversLocked(app, state)
     }
+
+    /** Reports whether a live broadcast receiver or signal collector is currently attached, for tests. */
+    @VisibleForTesting
+    internal fun isObservingForTests(): Boolean =
+        synchronized(observerLock) {
+            screenReceiver != null || signalJob?.isActive == true
+        }
 
     /** Detaches screen-off/unlock receiver and snapshotFlow observer when the last widget is removed. */
     fun stopObserving(context: Context) {
         val app = context.applicationContext
-        val (receiver, job) =
+        val stale =
             synchronized(observerLock) {
                 observerEpoch.incrementAndGet()
                 pendingInteractiveRefresh.set(false)
+                val targetApp = observedApp ?: app
                 val r = screenReceiver.also { screenReceiver = null }
                 val j = signalJob.also { signalJob = null }
-                r to j
+                Triple(targetApp, r, j)
             }
+        releaseDetachedObservers(stale)
+        synchronized(drawLock) {
+            shown.clear()
+        }
+    }
+
+    /** Detaches stale observers and cached state when a new [WhiteNoiseApplication] replaces a prior one. */
+    private fun detachIfAppChangedLocked(app: WhiteNoiseApplication): Triple<Context?, BroadcastReceiver?, Job?>? {
+        if (observedApp === app) return null
+        val previousApp = observedApp
+        observerEpoch.incrementAndGet()
+        pendingInteractiveRefresh.set(false)
+        val r = screenReceiver.also { screenReceiver = null }
+        val j = signalJob.also { signalJob = null }
+        observedApp = app
+        observedState = null
+        return Triple(previousApp, r, j)
+    }
+
+    /** Cancels a detached observer job and unregisters its broadcast receiver outside [observerLock]. */
+    private fun releaseDetachedObservers(detached: Triple<Context?, BroadcastReceiver?, Job?>?) {
+        if (detached == null) return
+        val (app, receiver, job) = detached
         job?.cancel()
-        if (receiver != null) {
+        if (app != null && receiver != null) {
             try {
                 app.unregisterReceiver(receiver)
             } catch (_: IllegalArgumentException) {
                 // Already unregistered.
             }
-        }
-        synchronized(drawLock) {
-            shown.clear()
         }
     }
 
@@ -121,9 +153,12 @@ internal object ConversationWidgets {
     ) {
         var oldReceiver: BroadcastReceiver? = null
         var oldJob: Job? = null
+        var oldApp: Context? = null
         synchronized(observerLock) {
             if (expectedEpoch != null && observerEpoch.get() != expectedEpoch) return
-            if (screenReceiver != null && signalJob?.isActive == true) return
+            if (observedApp === application && screenReceiver != null && signalJob?.isActive == true) return
+            oldApp = observedApp ?: application
+            observedApp = application
             oldReceiver = screenReceiver.also { screenReceiver = null }
             oldJob = signalJob.also { signalJob = null }
             val receiver =
@@ -174,14 +209,7 @@ internal object ConversationWidgets {
                     ) { refresh(application, state, redactFirst = false) }
                 }
         }
-        oldJob?.cancel()
-        oldReceiver?.let {
-            try {
-                application.unregisterReceiver(it)
-            } catch (_: IllegalArgumentException) {
-                // Already unregistered.
-            }
-        }
+        releaseDetachedObservers(Triple(oldApp, oldReceiver, oldJob))
     }
 
     /** Blanks every placed widget at once and supersedes any refresh still in flight. */
