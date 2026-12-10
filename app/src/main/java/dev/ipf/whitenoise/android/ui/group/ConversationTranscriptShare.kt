@@ -38,11 +38,15 @@ internal suspend fun ConversationController.shareConversationTranscript(context:
                     copyable = true,
                 )
             } else {
-                appState.presentFailure(R.string.toast_couldnt_export_transcript, "CONVERSATION_TRANSCRIPT_SHARE", error)
+                appState.presentFailure(
+                    R.string.toast_couldnt_export_transcript,
+                    "CONVERSATION_TRANSCRIPT_SHARE",
+                    error,
+                )
             }
         }
     } finally {
-        // Keep a launched share for the reader window. Startup, another export, or an account wipe reaps it.
+        // Keep launched shares within the reader window and cache budget. Account wipe removes them immediately.
         if (!shared) file.delete()
     }
 }

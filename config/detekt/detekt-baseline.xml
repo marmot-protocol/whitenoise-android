@@ -1109,7 +1109,6 @@
     <ID>TooGenericExceptionCaught:ConversationControllerSend.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSubscriptions.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:DiagnosticsScreen.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:GroupDetailsScreen.kt:error: Throwable</ID>
     <ID>TooGenericExceptionCaught:LiveSubscriptionRetry.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:LocalNotificationPresenter.kt:LocalNotificationPresenter$exception: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:MediaIo.kt:failure: Throwable</ID>

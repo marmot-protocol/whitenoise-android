@@ -418,6 +418,7 @@ class ConversationTranscriptExportTest {
             RandomAccessFile(earlier, "rw").use { sparse ->
                 sparse.setLength(AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES)
             }
+            assertTrue(earlier.setLastModified(System.currentTimeMillis()))
             val newest =
                 ConversationTranscriptExport.writeTemporaryFile(
                     cacheDir = root,

@@ -147,7 +147,7 @@ object ConversationTranscriptExport {
             }
     }
 
-    /** Stages a private transcript and keeps recent exports within the shared reader cache budget. */
+    /** Stages a private transcript, expiring old copies and evicting them sooner if space is needed for another export. */
     fun writeTemporaryFile(
         cacheDir: File,
         prefixes: FilePrefixes,

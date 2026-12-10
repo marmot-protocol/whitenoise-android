@@ -15,7 +15,9 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -28,6 +30,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowActivity.IntentForResult
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,14 +42,9 @@ class ConversationTranscriptShareCoverageTest {
     /** The group-details action leaves its readable JSON available when the platform hands off the share. */
     @Test
     fun sharedTranscriptIsReadableAfterChooserHandoff() {
-        val fixture =
-            detailsController(detailsGroup(), identity = GroupDetailsIdentityFixture(marmotRuntime = runtime()))
-        composeRule.runOnUiThread { fixture.appState.updateDeveloperMode(true) }
         val activity = composeRule.activity
         registerReceiver(activity)
-        composeRule.setUiOtherContent {
-            GroupDetailsScreen(fixture.appState, fixture.controller, onBack = {}, onLeft = {})
-        }
+        showDetails()
 
         composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
         val started = awaitChooser()
@@ -68,6 +66,32 @@ class ConversationTranscriptShareCoverageTest {
         assertEquals(uri, send.clipData?.getItemAt(0)?.uri)
         assertTrue((send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
         assertTrue(started.requestCode < 0)
+    }
+
+    /** An unavailable external recipient produces an error and discards the unpublished export. */
+    @Test
+    fun shareWithNoRecipientRemovesStagedTranscript() {
+        val fixture = showDetails()
+        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
+        val expectedTitle = AppText.Resource(R.string.toast_couldnt_export_transcript)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.runOnIdle { fixture.appState.toast?.title == expectedTitle }
+        }
+
+        val cache = File(composeRule.activity.cacheDir, "transcripts")
+        assertTrue(cache.isDirectory)
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    /** Opens the real group details screen with transcript actions active. */
+    private fun showDetails(): GroupDetailsTestController {
+        val fixture =
+            detailsController(detailsGroup(), identity = GroupDetailsIdentityFixture(marmotRuntime = runtime()))
+        composeRule.runOnUiThread { fixture.appState.updateDeveloperMode(true) }
+        composeRule.setUiOtherContent {
+            GroupDetailsScreen(fixture.appState, fixture.controller, onBack = {}, onLeft = {})
+        }
+        return fixture
     }
 
     /** Waits for the real staging coroutine to reach the Android activity boundary. */
