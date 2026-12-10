@@ -140,15 +140,14 @@ internal fun TtsTransportBarContent(
     val targetProgress = if (showProgress) ttsMessageProgressFraction(state) else 0f
     val animatedProgress =
         key(ttsProgressAnimationKey(state)) {
-            val progress by animateFloatAsState(
+            animateFloatAsState(
                 targetValue = targetProgress,
                 animationSpec = tween(durationMillis = TTS_MESSAGE_PROGRESS_ANIMATION_MILLIS),
                 label = "ttsMessageProgress",
             )
-            progress
         }
     PlaybackStrip(
-        progress = { animatedProgress }.takeIf { showProgress },
+        progress = { animatedProgress.value }.takeIf { showProgress },
         modifier = modifier,
         bodyModifier = Modifier.testTag(TTS_TRANSPORT_BODY_TAG),
         onBodyClick = onBodyClick.takeUnless { isError },
@@ -203,10 +202,14 @@ private fun TtsLeadingControl(
     onResume: () -> Unit,
 ) {
     when (state) {
-        is TtsState.Speaking ->
-            PlaybackStripPlayButton(playing = true, stringResource(R.string.tts_bar_pause), onPause)
-        is TtsState.Paused ->
-            PlaybackStripPlayButton(playing = false, stringResource(R.string.tts_bar_play), onResume)
+        is TtsState.Speaking, is TtsState.Paused -> {
+            val playing = state is TtsState.Speaking
+            PlaybackStripPlayButton(
+                playing = playing,
+                contentDescription = stringResource(if (playing) R.string.tts_bar_pause else R.string.tts_bar_play),
+                onClick = if (playing) onPause else onResume,
+            )
+        }
         is TtsState.Preparing ->
             PlaybackStripLeadingSlot {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)

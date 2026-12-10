@@ -2,7 +2,12 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +41,10 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
+import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -61,7 +69,8 @@ internal fun AgentActivityLine(
     val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
     val toggleLabel =
         stringResource(if (expanded) R.string.group_system_hide_details else R.string.group_system_show_details)
-    Column(modifier.fillMaxWidth().animateContentSize()) {
+    val motionEnabled = rememberConversationMotionEnabled()
+    Column(modifier.fillMaxWidth()) {
         Row(
             modifier =
                 Modifier
@@ -95,17 +104,42 @@ internal fun AgentActivityLine(
             AgentActivityTrailing(item, expandable, expanded)
             if (actions != null && actions.enabled && item.isOpenSubagentTask()) AgentStopButton(actions)
         }
-        if (expanded) {
-            // Details start under the title: the line inset, its icon and the gap after it.
-            AgentActivityDetails(
-                item,
-                Modifier.padding(
-                    start = Dimens.spaceXs + AgentLineIconSize + WhiteNoiseSpacing.Related,
-                    top = Dimens.spaceXxs,
-                    bottom = WhiteNoiseSpacing.Related,
-                ),
-            )
+        AgentActivityDetailsReveal(item, expanded, motionEnabled)
+    }
+}
+
+/** Expands and collapses activity details in sync with [DisclosureChevron], with a reduced-motion fallback. */
+@Composable
+private fun AgentActivityDetailsReveal(
+    item: AgentItem,
+    expanded: Boolean,
+    motionEnabled: Boolean,
+) {
+    // Details start under the title: the line inset, its icon and the gap after it.
+    val detailsModifier =
+        Modifier.padding(
+            start = Dimens.spaceXs + AgentLineIconSize + WhiteNoiseSpacing.Related,
+            top = Dimens.spaceXxs,
+            bottom = WhiteNoiseSpacing.Related,
+        )
+    if (motionEnabled) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter =
+                expandVertically(
+                    animationSpec = tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)),
+            exit =
+                shrinkVertically(
+                    animationSpec = tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)),
+        ) {
+            AgentActivityDetails(item, detailsModifier)
         }
+    } else if (expanded) {
+        AgentActivityDetails(item, detailsModifier)
     }
 }
 

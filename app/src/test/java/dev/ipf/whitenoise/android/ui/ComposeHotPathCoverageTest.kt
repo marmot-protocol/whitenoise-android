@@ -445,6 +445,66 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Conversation media, transport, edge-fade, swipe and status animations stay off composition hot paths. */
+    @Test fun conversationMotionAndStatusAnimationsStayOffCompositionHotPaths() {
+        val ttsBar = source("conversation/TtsTransportBar.kt").readText()
+        val ttsContent = ttsBar.functionBody("TtsTransportBarContent")
+        val ttsLeading = ttsBar.functionBody("TtsLeadingControl")
+        assertFalse("TtsTransportBarContent must defer progress reads", "by animateFloatAsState" in ttsContent)
+        assertTrue(
+            "TtsLeadingControl must share one PlaybackStripPlayButton across Speaking and Paused",
+            "is TtsState.Speaking, is TtsState.Paused ->" in ttsLeading,
+        )
+        val playButton = source("conversation/PlaybackStrip.kt").functionBody("PlaybackStripPlayButton")
+        assertFalse("PlaybackStripPlayButton must defer corner reads", "by animateDpAsState" in playButton)
+        assertTrue("PlaybackStripPlayButton must read corner in Shape.createOutline", "createOutline(" in playButton)
+        val edgeFade = source("conversation/TranscriptEdgeFade.kt").readText()
+        assertFalse("TranscriptEdgeFade must not recompose via animateDpAsState", "animateDpAsState" in edgeFade)
+        assertTrue(
+            "TranscriptEdgeFade must drive its Animatable via snapshotFlow",
+            "snapshotFlow { listState.transcriptTopFadeActive() }" in edgeFade,
+        )
+        val swipeGlyph = source("conversation/messages/MessageReplySwipe.kt").functionBody("MessageReplySwipeGlyph")
+        assertTrue(
+            "MessageReplySwipeGlyph must gate mounting with derivedStateOf",
+            "derivedStateOf { state.displayedDistance > 0f }" in swipeGlyph,
+        )
+        assertTrue(
+            "MessageReplySwipeGlyph must read progress inside graphicsLayer",
+            "val progress = state.progress" in swipeGlyph.substringAfter(".graphicsLayer {"),
+        )
+        val updateLimit = source("conversation/ConversationFloatingCapsuleReveal.kt").functionBody("updateLimit")
+        assertTrue(
+            "ConversationFloatingCapsuleReveal.updateLimit must avoid subscribing layout to liftPx",
+            "Snapshot.withoutReadObservation" in updateLimit,
+        )
+        val forwardStatus =
+            source("conversation/messages/ForwardOperationStatus.kt").functionBody("ForwardOperationStatus")
+        assertFalse("ForwardOperationStatus must defer progress reads", "by animateFloatAsState" in forwardStatus)
+        val sideDisc =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt")
+                .functionBody("MessageSideDisc")
+        assertFalse("MessageSideDisc must defer pressAlpha reads", "pressAlpha by" in sideDisc)
+        assertTrue("MessageSideDisc must read pressAlpha in drawBehind", "pressAlpha.value" in sideDisc)
+        val viewerMotion = source("conversation/media/MediaViewerMotion.kt").functionBody("MediaViewerMotion")
+        assertTrue(
+            "MediaViewerMotion must isolate irreversible close effect",
+            "LaunchedEffect(closing) {" in viewerMotion,
+        )
+        assertTrue(
+            "MediaViewerMotion must provide travel progress to MediaViewerFrame",
+            "LocalMediaViewerTravelProgress provides travelProgress" in viewerMotion,
+        )
+        val entryFrame =
+            source("conversation/media/MediaViewerEntryFrame.kt").functionBody("rememberMediaViewerEntryFrame")
+        assertTrue(
+            "Dialog window animations must be disabled whenever Compose owns exit motion",
+            "ownsExitMotion" in entryFrame,
+        )
+        val seekSlider = source("conversation/media/VideoViewerControls.kt").functionBody("VideoSeekSlider")
+        assertTrue("VideoSeekSlider must clear scrubbing on dispose", "DisposableEffect(player)" in seekSlider)
+    }
+
     /** Resolves a main UI source file relative to `ui/`. */
     private fun source(relativePath: String): File =
         listOf(

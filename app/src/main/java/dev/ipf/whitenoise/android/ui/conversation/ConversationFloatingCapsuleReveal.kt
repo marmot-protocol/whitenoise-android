@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clipScrollableContainer
 import androidx.compose.foundation.gestures.Orientation
@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,14 +61,19 @@ internal class ConversationFloatingCapsuleReveal(
     var liftPx by mutableFloatStateOf(0f)
         private set
 
+    private val lift = Animatable(0f)
+    private var draggedSinceSettle = false
     private var settle: Job? = null
     private var settleTarget = 0f
 
     /** Applies the measured limit, lowering a lift or settle the smaller limit no longer allows. */
     fun updateLimit(limit: Float) {
-        if (limit == limitPx) return
-        limitPx = limit
-        if (liftPx > limit || (settle?.isActive == true && settleTarget > limit)) settleTo(limit)
+        // Read current lift/limit without subscribing the layout pass to liftPx animation frames.
+        Snapshot.withoutReadObservation {
+            if (limit == limitPx) return
+            limitPx = limit
+            if (liftPx > limit || (settle?.isActive == true && settleTarget > limit)) settleTo(limit)
+        }
     }
 
     /**
@@ -87,6 +93,7 @@ internal class ConversationFloatingCapsuleReveal(
         settle?.cancel()
         val lowered = minOf(available.y, liftPx)
         liftPx -= lowered
+        draggedSinceSettle = true
         return Offset(0f, lowered)
     }
 
@@ -101,6 +108,7 @@ internal class ConversationFloatingCapsuleReveal(
         settle?.cancel()
         val lifted = minOf(-available.y, room)
         liftPx += lifted
+        draggedSinceSettle = true
         return Offset(0f, -lifted)
     }
 
@@ -137,19 +145,26 @@ internal class ConversationFloatingCapsuleReveal(
 
     private fun settleTo(
         target: Float,
-        velocity: Float = 0f,
+        velocity: Float? = null,
     ) {
         settle?.cancel()
         settleTarget = target
         val start = liftPx
         settle =
             scope.launch {
-                animate(
-                    initialValue = start,
-                    targetValue = target,
-                    initialVelocity = velocity,
+                val upper = maxOf(limitPx, start, target)
+                lift.updateBounds(lowerBound = 0f, upperBound = upper)
+                if (draggedSinceSettle) {
+                    lift.snapTo(start.coerceIn(0f, upper))
+                    draggedSinceSettle = false
+                }
+                val initialVelocity = velocity ?: lift.velocity
+                lift.animateTo(
+                    targetValue = target.coerceIn(0f, upper),
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                ) { value, _ -> liftPx = value.coerceIn(minOf(start, target), maxOf(start, target)) }
+                    initialVelocity = initialVelocity,
+                ) { liftPx = value }
+                liftPx = lift.value
             }
     }
 }

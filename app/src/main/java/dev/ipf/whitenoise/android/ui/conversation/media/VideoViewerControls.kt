@@ -319,11 +319,19 @@ internal fun VideoSeekSlider(
     colors: SliderColors = SliderDefaults.colors(),
     onScrubbingChange: (Boolean) -> Unit = {},
 ) {
-    var duration by remember(player) { mutableLongStateOf(0L) }
-    var position by remember(player) { mutableLongStateOf(0L) }
-    var failedSeek by remember(player) { mutableStateOf<RawPausedSeekFailure?>(null) }
+    var duration by remember(player) { mutableLongStateOf(player.duration.takeIf { it > 0L } ?: 0L) }
+    var position by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
+    var failedSeek by remember(player) { mutableStateOf(player.playerError?.cause as? RawPausedSeekFailure) }
     var scrub by remember(player) { mutableStateOf<Float?>(null) }
     val latestOnScrubbingChange by rememberUpdatedState(onScrubbingChange)
+    DisposableEffect(player) {
+        onDispose {
+            if (scrub != null) {
+                scrub = null
+                latestOnScrubbingChange(false)
+            }
+        }
+    }
     LaunchedEffect(player) {
         while (true) {
             duration = player.duration.takeIf { it > 0L } ?: 0L
@@ -357,23 +365,14 @@ internal fun VideoSeekSlider(
                     .testTag(testTag)
                     .heightIn(min = SEEK_MIN_TOUCH_HEIGHT),
             track = { state ->
-                SliderDefaults.Track(
-                    sliderState = state,
-                    enabled = duration > 0L,
-                    colors = colors,
-                    drawStopIndicator = null,
-                )
+                SliderDefaults.Track(state, enabled = duration > 0L, colors = colors, drawStopIndicator = null)
             },
         )
     }
     val elapsed = scrub?.let { (it * duration).toLong() } ?: position
     Column(modifier.fillMaxWidth()) {
         VideoSeekRecovery(player, failedSeek)
-        if (showTimes) {
-            VideoSeekWithTimes(elapsed, duration, slider)
-        } else {
-            slider(Modifier.fillMaxWidth())
-        }
+        if (showTimes) VideoSeekWithTimes(elapsed, duration, slider) else slider(Modifier.fillMaxWidth())
     }
 }
 
@@ -431,7 +430,7 @@ private fun VideoTimeText(
         }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.testTag(testTag),
     )

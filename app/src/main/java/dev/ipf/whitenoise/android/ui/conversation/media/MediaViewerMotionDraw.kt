@@ -135,14 +135,18 @@ private data class MediaMotionDrawGeometry(
     val thumbnail: MediaViewerThumbnailRegistry.ResolvedThumbnail,
 )
 
-/** A settled or disabled canonical viewer never measures its source; active travel still checks live eligibility. */
+/**
+ * A settled or disabled canonical viewer never measures its source; active travel still checks live eligibility.
+ * Once the blend interval begins, the video surface stays opaque underneath while only the top thumbnail fades out,
+ * avoiding a SrcOver opacity dip at mid-blend.
+ */
 internal fun mediaViewerContentAlpha(
     enabled: Boolean,
     progress: Float,
     sourceAvailable: () -> Boolean,
 ): Float =
-    if (!enabled || progress >= 1f || !sourceAvailable()) {
+    if (!enabled || progress >= MEDIA_CONTENT_BLEND_START || !sourceAvailable()) {
         1f
     } else {
-        ((progress - MEDIA_CONTENT_BLEND_START) / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
+        0f
     }

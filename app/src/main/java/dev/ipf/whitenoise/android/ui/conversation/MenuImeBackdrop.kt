@@ -1,7 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 private const val MENU_IME_RESTORE_TIMEOUT_MILLIS = 1_500L
+private const val MENU_IME_SPRING_VISIBILITY_THRESHOLD = 0.5f
 
 /** A closed keyboard creates no hold; a visible handoff may still end at zero. */
 internal fun captureMenuImeBackdrop(
@@ -73,8 +75,14 @@ internal fun animatedMenuImeBackdrop(
         snapshotFlow { readReturning() }.collectLatest { isReturning ->
             if (isReturning) {
                 snapshotFlow { readLiveBottom() }.collectLatest { live ->
-                    // A changed live inset cancels and retargets from the displayed value.
-                    bottom.animateTo(live.toFloat(), tween(durationMillis = 160))
+                    // A changed live inset cancels and retargets from the displayed value while preserving velocity.
+                    bottom.animateTo(
+                        live.toFloat(),
+                        spring(
+                            stiffness = Spring.StiffnessMediumLow,
+                            visibilityThreshold = MENU_IME_SPRING_VISIBILITY_THRESHOLD,
+                        ),
+                    )
                     release()
                 }
             }

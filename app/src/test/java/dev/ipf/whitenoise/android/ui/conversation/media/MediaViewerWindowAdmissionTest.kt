@@ -173,10 +173,51 @@ class MediaViewerWindowAdmissionTest {
         }
         assertEquals(1f, mediaViewerContentAlpha(false, 0.5f, available), 0f)
         assertEquals(1f, mediaViewerContentAlpha(true, 1f, available), 0f)
+        assertEquals(1f, mediaViewerContentAlpha(true, 0.925f, available), 0f)
         assertEquals(0, reads)
         assertEquals(0f, mediaViewerContentAlpha(true, 0.5f, available), 0f)
         assertEquals(1, reads)
         assertEquals(1f, mediaViewerContentAlpha(true, 0.5f) { false }, 0f)
+    }
+
+    /** Fallback close owns exit motion even with no opening thumbnail, so platform dialog animations stay off. */
+    @Test
+    fun fallbackCloseDisablesDialogPlatformAnimationWithoutOpeningThumbnail() {
+        var dialogAnimation: Int? = null
+        val registry = MediaViewerThumbnailRegistry()
+        val id = ConversationMediaViewerAttachmentId("dialog-fallback-close", 0)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
+                WhiteNoiseTheme {
+                    PlaybackDialog(
+                        onDismissRequest = {},
+                        properties =
+                            DialogProperties(
+                                usePlatformDefaultWidth = false,
+                                decorFitsSystemWindows = false,
+                            ),
+                    ) {
+                        val view = LocalView.current
+                        MediaViewerMotion(
+                            registry = registry,
+                            opening = id,
+                            selected = id,
+                            closing = false,
+                            onClosed = {},
+                            fallbackCloseAllowed = true,
+                        ) {
+                            Box(it.fillMaxSize())
+                        }
+                        SideEffect {
+                            dialogAnimation =
+                                (view.parent as DialogWindowProvider).window.attributes.windowAnimations
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, checkNotNull(dialogAnimation))
     }
 
     /** Samples both directions around the old fractional-alpha overlap on the real draw path. */

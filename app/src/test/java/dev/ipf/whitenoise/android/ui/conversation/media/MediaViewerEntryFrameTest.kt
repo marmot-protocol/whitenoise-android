@@ -116,6 +116,59 @@ class MediaViewerEntryFrameTest {
     @Test
     fun rendererCapturedCommitCannotStartTravelAfterItsSourceWasLost() = sourceLossDuringAdmission(true)
 
+    @Test
+    fun midCloseSourceLossKeepsCurrentProgressWithoutSnappingBackToFullscreen() =
+        runBlocking {
+            val clock = BroadcastFrameClock()
+            val progress = Animatable(1f)
+            var available = true
+            var lost = false
+            val job =
+                launch(clock, start = CoroutineStart.UNDISPATCHED) {
+                    lost =
+                        animateMediaViewerMotion(
+                            progress,
+                            closing = true,
+                            sourceAvailable = { available },
+                            awaitEntryFrame = {},
+                            onSettled = {},
+                        )
+                }
+            yield()
+            clock.sendFrame(0L)
+            clock.sendFrame(80_000_000L)
+            val midClose = progress.value
+            assertTrue("closing travel must be mid-flight before source loss: $midClose", midClose in 0.05f..0.95f)
+            available = false
+            clock.sendFrame(96_000_000L)
+            withTimeout(5_000) { job.join() }
+            assertTrue("source loss must be reported", lost)
+            assertTrue("mid-close source loss must not snap back to 1f: ${progress.value}", progress.value < 0.99f)
+        }
+
+    @Test
+    fun interruptedOpenToCloseScalesDurationByRemainingFraction() =
+        runBlocking {
+            val clock = BroadcastFrameClock()
+            val progress = Animatable(0.4f)
+            val job =
+                launch(clock, start = CoroutineStart.UNDISPATCHED) {
+                    animateMediaViewerMotion(
+                        progress,
+                        closing = true,
+                        sourceAvailable = { true },
+                        awaitEntryFrame = {},
+                        onSettled = {},
+                    )
+                }
+            yield()
+            clock.sendFrame(0L)
+            // Scaled duration for 0.4 remaining is ~92 ms (< full 230 ms).
+            clock.sendFrame(120_000_000L)
+            withTimeout(5_000) { job.join() }
+            assertEquals(0f, progress.value, 0f)
+        }
+
     /**
      * Drives an entry flight whose thumbnail disappears while waiting for the window frame, optionally after the
      * renderer captured the commit, and checks it settles once at full progress with no commit callback left behind.

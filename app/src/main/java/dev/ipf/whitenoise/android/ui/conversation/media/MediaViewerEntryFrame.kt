@@ -18,11 +18,12 @@ import kotlin.coroutines.resume
 internal fun rememberMediaViewerEntryFrame(
     enabled: Boolean,
     sourceAvailable: Boolean,
+    ownsExitMotion: Boolean = false,
 ): suspend () -> Unit {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window
-    if (enabled && sourceAvailable && window != null) {
-        // Keep the exit animation disabled too: the content owns the complete return transition.
+    if (((enabled && sourceAvailable) || ownsExitMotion) && window != null) {
+        // Keep the platform animation disabled whenever Compose owns entry or exit motion.
         SideEffect {
             if (window.attributes.windowAnimations != 0) window.setWindowAnimations(0)
         }
