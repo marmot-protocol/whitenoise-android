@@ -26,11 +26,45 @@ jobs:
       contents: write
       actions: read
     steps:
-      - name: Checkout tagged release commit
+      # Validate the tag ref format case-sensitively before checking out any code.
+      - name: Validate release tag ref format
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          shopt -u nocasematch
+          [[ "$GITHUB_REF" =~ ^refs/tags/v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || {
+            echo "::error::Refusing non-release tag ref: $GITHUB_REF" >&2
+            exit 1
+          }
+      # Load scripts/release_bundle.py and release policy strictly from protected master.
+      - name: Checkout trusted master workflow tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/heads/master
           persist-credentials: false
           fetch-depth: 0
+          fetch-tags: true
+      - name: Verify pushed tag commit is an ancestor of master
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/tags/${TAG_NAME}" ]] || {
+            echo "::error::Tag name ${TAG_NAME} does not match ${GITHUB_REF}." >&2
+            exit 1
+          }
+          tag_commit="$(git rev-parse --verify "refs/tags/${TAG_NAME}^{commit}")"
+          pushed_commit="$(git rev-parse --verify "${GITHUB_SHA}^{commit}")"
+          [[ "$tag_commit" == "$pushed_commit" ]] || {
+            echo "::error::Tag ${TAG_NAME} (${tag_commit}) does not match pushed commit ${pushed_commit}." >&2
+            exit 1
+          }
+          git merge-base --is-ancestor "$tag_commit" refs/remotes/origin/master || {
+            echo "::error::Tag ${TAG_NAME} (${tag_commit}) is not an ancestor of master." >&2
+            exit 1
+          }
       - name: Resolve and verify the reviewed master production bundle
         env:
           GH_TOKEN: ${{ github.token }}

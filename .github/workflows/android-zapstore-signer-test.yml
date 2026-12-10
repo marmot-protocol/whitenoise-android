@@ -17,6 +17,13 @@ jobs:
     timeout-minutes: 10
     environment: zapstore-production
     steps:
+      # Expression equality ignores case, so `refs/heads/Master` passes the
+      # job condition. Stop before checking out code or reading signer secrets.
+      - name: Require the exact master ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/master ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
