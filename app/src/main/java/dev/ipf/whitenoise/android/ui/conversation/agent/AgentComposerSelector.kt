@@ -238,7 +238,8 @@ internal fun AgentSelectorButton(
                 contentAlignment = Alignment.Center,
             ) {
                 // A working agent breathes slowly instead of spinning a ring; still with animations off.
-                val pulse = if (entry.status == AgentStatus.Working) rememberTilePulse(AGENT_PULSE_MILLIS) else StillPulse
+                val pulse =
+                    if (entry.status == AgentStatus.Working) rememberTilePulse(AGENT_PULSE_MILLIS) else StillPulse
                 AgentLabAvatar(entry, AgentAvatarSize, Modifier.graphicsLayer { alpha = pulse.value })
             }
             if (entry.status == AgentStatus.WaitingForYou) {
