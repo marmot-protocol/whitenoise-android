@@ -46,6 +46,11 @@ internal fun Modifier.focusedStackInputGuard(visible: Boolean): Modifier =
         },
     )
 
+internal fun focusedStackDrawable(
+    stackVisible: Boolean,
+    lift: FocusedMessageLift,
+): Boolean = (stackVisible || lift.handedOff) && lift.ready
+
 /**
  * Hides or reveals the lifted stack without changing its layout geometry. The stack's first visible draw is an open
  * `message_menu_open` interaction's useful frame; the stack lives in a popup window.

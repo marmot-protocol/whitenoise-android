@@ -203,19 +203,10 @@ internal class MessageBubbleActions(
     }
 
     /** Opens this message in the edit composer; reply and edit modes are mutually exclusive in the composer banner. */
-    fun beginEdit() {
-        with(latest.value) {
-            if (deleted || actionsReadOnly) return
-            onActionMenuOpenChange(false)
-            controller.replyingTo = null
-            controller.beginMessageEdit(actionRecord().messageIdHex)
-        }
-    }
-
-    /** Starts editing immediately during a bubble-to-composer flight while the menu fades out smoothly. */
-    fun beginEditHandoff(): Boolean =
+    fun beginEdit(closeMenu: Boolean = true): Boolean =
         with(latest.value) {
             if (deleted || actionsReadOnly) return false
+            if (closeMenu) onActionMenuOpenChange(false)
             controller.replyingTo = null
             controller.beginMessageEdit(actionRecord().messageIdHex)
             true

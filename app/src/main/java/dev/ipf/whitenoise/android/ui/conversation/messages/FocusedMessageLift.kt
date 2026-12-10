@@ -58,9 +58,7 @@ internal class FocusedMessageLift(
 
     /** Resolve a fresh landing point and start from the drawn frame, including interrupted entry. */
     fun dismiss(progress: Float) {
-        if (handedOff) return
-        val destination = target ?: return
-        if (!ready || exit != null || progress <= 0f) return
+        val destination = target?.takeIf { canStartDismiss(progress) } ?: return
         val drawnSource = source?.takeIf { it.drawingWidth > 0 }
         exit =
             FocusedLiftExit(
@@ -70,10 +68,22 @@ internal class FocusedMessageLift(
             )
     }
 
+    private fun canStartDismiss(progress: Float): Boolean {
+        val active = ready && !handedOff
+        return active && exit == null && progress > 0f
+    }
+
+    internal fun shouldSkipPreviewDraw(
+        width: Float,
+        height: Float,
+    ): Boolean {
+        val unready = handedOff || !ready
+        return unready || width <= 0f || height <= 0f
+    }
+
     /** Wait for the transcript and clear the popup picture before dismissal can move the row. */
     suspend fun awaitTranscriptDraw() {
-        if (handedOff) return
-        val transcript = source?.takeIf { exit?.landing != null } ?: return
+        val transcript = source?.takeIf { !handedOff && exit?.landing != null } ?: return
         val liveBounds = transcript.bounds() ?: return
         val landing = transcript.prepareLanding(liveBounds)
         withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
@@ -182,12 +192,11 @@ internal fun Modifier.focusedLiftPreview(
             lift.target = Rect(screen, it.size.toSize())
         }
     }.drawWithContent {
-        if (lift.handedOff) return@drawWithContent
         if (lift.clearLandingPicture) {
             lift.onLandingPictureCleared()
             return@drawWithContent
         }
-        if (!lift.ready || size.width <= 0f || size.height <= 0f) return@drawWithContent
+        if (lift.shouldSkipPreviewDraw(size.width, size.height)) return@drawWithContent
         val progress = presence.value
         val source = lift.source
         val destination = lift.target ?: if (source == null) Rect(Offset.Zero, size) else return@drawWithContent

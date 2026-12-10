@@ -263,9 +263,9 @@ internal fun FocusedMessageActions(
                 )
             val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             focusedMessageImeDismissEffect(imeVisible, onDismiss)
-            val stackVisible = measured && previewReady && travel.placed && (!imeVisible || lift.handedOff)
+            val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
-            val stackDrawable = stackVisible && lift.ready
+            val stackDrawable = focusedStackDrawable(stackVisible, lift)
             val controlsVisible = stackDrawable && popupMotion.acceptsInput
             Column(
                 modifier =
@@ -306,6 +306,7 @@ internal fun FocusedMessageActions(
                     FocusedMenuReactions(
                         modifier = Modifier.focusedColumnSlot(railWidth, railWidth, mine),
                         motion = popupMotion,
+                        chromeAlpha = { editChromeAlpha(popupMotion.presence.value, lift.handedOff) },
                         quickReactions = quickReactions,
                         sizing = reactionSizing,
                         selectedReactions = selectedReactions,
@@ -339,7 +340,7 @@ internal fun FocusedMessageActions(
                             // Labels that need more than the column may use the whole padded window, so a
                             // wide window never wraps an action the 560dp column could not hold (#3587).
                             .focusedColumnSlot(railWidth, actionPanelMaximumWidth, mine, actionTouchX)
-                            .graphicsLayer { alpha = popupMotion.presence.value }
+                            .graphicsLayer { alpha = editChromeAlpha(popupMotion.presence.value, lift.handedOff) }
                             .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
                 ) {
                     FocusedActionMenu(
@@ -360,6 +361,7 @@ internal fun FocusedMessageActions(
 private fun FocusedMenuReactions(
     modifier: Modifier,
     motion: PopupSurfaceMotion,
+    chromeAlpha: () -> Float,
     quickReactions: List<String>,
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
@@ -367,7 +369,7 @@ private fun FocusedMenuReactions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
-    Box(modifier.graphicsLayer { alpha = motion.presence.value }) {
+    Box(modifier.graphicsLayer { alpha = chromeAlpha() }) {
         FocusedReactionRail(
             quickReactions = quickReactions,
             sizing = sizing,

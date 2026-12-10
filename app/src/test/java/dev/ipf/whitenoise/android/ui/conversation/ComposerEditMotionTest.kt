@@ -45,6 +45,7 @@ class ComposerEditMotionTest {
         val editingId = mutableStateOf<String?>(null)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         val (editMotion, layout) = mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed)
+        editMotion.waitForImeRise = false
         configureComposerDestination(sendMotion)
         val source = sampleEditSource("aa".repeat(32), "Edit me smoothly into the composer", layout)
         composeRule.runOnIdle {
@@ -53,6 +54,7 @@ class ComposerEditMotionTest {
         }
         assertTrue("Editor text must stay hidden while bubble copy is in flight", editMotion.hidesEditorText)
 
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(150)
         composeRule.waitForIdle()
         val mid = observed.lastOrNull()
@@ -72,6 +74,7 @@ class ComposerEditMotionTest {
         val editingId = mutableStateOf<String?>(null)
         val motionEnabled = mutableStateOf(false)
         val (editMotion, layout) = mountEditMotionHost(sendMotion, editingId, motionEnabled)
+        editMotion.waitForImeRise = false
         val source = sampleEditSource("bb".repeat(32), "Cancelable message edit", layout)
 
         assertFalse("Reduced motion must not start edit flight", editMotion.start(source))
@@ -81,11 +84,13 @@ class ComposerEditMotionTest {
             motionEnabled.value = true
             editingId.value = source.messageIdHex
         }
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertTrue(editMotion.start(source)) }
         assertTrue(editMotion.hidesEditorText)
 
         composeRule.runOnIdle { editingId.value = null }
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         assertFalse("Cancelling edit mode must immediately clear active flight", editMotion.hidesEditorText)
     }

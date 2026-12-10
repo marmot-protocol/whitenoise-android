@@ -9,7 +9,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -77,7 +79,7 @@ internal fun Modifier.captureFocusedEditFrame(
     return onGloballyPositioned { coords ->
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (size.width > 0f && size.height > 0f && origin.x.isFinite() && origin.y.isFinite()) {
+        if (isValidScreenRect(origin, size)) {
             capture.frameBoundsOnScreen = Rect(origin, size)
             capture.cornerRadiusPx =
                 (shape as? CornerBasedShape)?.topStart?.toPx(size, density) ?: fallbackRadiusPx
@@ -95,10 +97,19 @@ internal fun Modifier.captureFocusedEditText(layout: TextLayoutResult?): Modifie
     return onGloballyPositioned { coords ->
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (size.width > 0f && size.height > 0f && origin.x.isFinite() && origin.y.isFinite()) {
+        if (isValidScreenRect(origin, size)) {
             capture.textBoundsOnScreen = Rect(origin, size)
         }
     }
+}
+
+private fun isValidScreenRect(
+    origin: Offset,
+    size: Size,
+): Boolean {
+    val positiveSize = size.width > 0f && size.height > 0f
+    val finiteOrigin = origin.x.isFinite() && origin.y.isFinite()
+    return positiveSize && finiteOrigin
 }
 
 /**
@@ -158,7 +169,7 @@ internal fun rememberMessageEditHandoff(
                 )
             if (editMotion == null || source == null) {
                 false
-            } else if (editMotion.start(source) && messageActions.beginEditHandoff()) {
+            } else if (editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
                 true
             } else {
                 editMotion.clear()
@@ -167,6 +178,20 @@ internal fun rememberMessageEditHandoff(
         }
     }
 }
+
+/** Accelerates chrome fade-out during an edit handoff so the action panel clears before the bubble glides past it. */
+internal fun editChromeAlpha(
+    presence: Float,
+    handedOff: Boolean,
+): Float =
+    if (handedOff) {
+        ((presence - HANDOFF_CHROME_FADE_FLOOR) / HANDOFF_CHROME_FADE_SPAN).coerceIn(0f, 1f)
+    } else {
+        presence
+    }
+
+private const val HANDOFF_CHROME_FADE_FLOOR = 0.5f
+private const val HANDOFF_CHROME_FADE_SPAN = 0.5f
 
 @Suppress("LongParameterList")
 private fun buildComposerEditSource(
@@ -177,9 +202,9 @@ private fun buildComposerEditSource(
     fallbackHorizontalPx: Float,
     fallbackVerticalPx: Float,
 ): ComposerEditSource? {
-    val layout = capture.textLayout ?: return null
-    val frame = capture.frameBoundsOnScreen ?: liftTarget ?: return null
-    if (displayedBody.isBlank()) return null
+    val layout = capture.textLayout
+    val frame = capture.frameBoundsOnScreen ?: liftTarget
+    if (layout == null || frame == null || displayedBody.isBlank()) return null
     val textBounds =
         capture.textBoundsOnScreen ?: Rect(
             left = frame.left + fallbackHorizontalPx,

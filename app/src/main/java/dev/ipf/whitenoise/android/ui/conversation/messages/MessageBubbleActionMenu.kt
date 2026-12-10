@@ -182,7 +182,7 @@ internal fun MessageBubbleActionMenuHost(
             }
         },
         onReply = messageActions::beginReply,
-        onEdit = messageActions::beginEdit,
+        onEdit = { messageActions.beginEdit() },
         onEditHandoff = editHandoff,
         onCopyText = messageActions::copyMessageText,
         onSpeak = {
