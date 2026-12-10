@@ -9,15 +9,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,6 +69,46 @@ class ComposerSuggestionRevealGhostTest {
         composeRule.waitForIdle()
         val settledPixels = composeRule.onRoot().captureToImage().toPixelMap()
         assertFalse("Exit ghost must clear after close duration", hasForeground(settledPixels, bg))
+    }
+
+    /** Tapping `/` with keyboard closed defers `/` insertion until the rising keyboard begins moving. */
+    @Test fun slashShortcutDefersDraftInsertionUntilImeBeginsRising() {
+        val commandState = ComposerAgentCommandState()
+        val textState = ComposerTextState(TextFieldValue(""))
+        val liveIme = mutableStateOf(0.dp)
+        var showCalls = 0
+        var shortcut: (() -> Unit)? = null
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    showCalls++
+                }
+
+                override fun hide() = Unit
+            }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                shortcut =
+                    rememberComposerCommandsShortcut(
+                        state = commandState,
+                        textState = textState,
+                        focus = FocusRequester(),
+                        imePaneHeights = { 0.dp to liveIme.value },
+                        keyboardController = keyboard,
+                        apply = { textState.valueState.value = it },
+                    )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle { checkNotNull(shortcut).invoke() }
+        composeRule.mainClock.advanceTimeBy(48)
+        assertEquals(1, showCalls)
+        assertEquals("Draft must wait for rising IME before inserting /", "", textState.valueState.value.text)
+
+        composeRule.runOnIdle { liveIme.value = 16.dp }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("Draft must insert / on the exact frame IME starts rising", "/", textState.valueState.value.text)
     }
 
     private fun hasForeground(
