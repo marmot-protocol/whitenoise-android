@@ -629,26 +629,8 @@ object AvatarImageLoader {
         return if (bytes.size <= maxBytes) AvatarByteFetchResult.Success(bytes) else AvatarByteFetchResult.Failed
     }
 
-    /**
-     * Fetches and decodes one URL-backed profile image within the requested variant's bounds. An avatar
-     * whose bytes sniff as a bounded GIF also keeps those bytes as its animated source — the first frame
-     * is still the static decode every other consumer (notifications, shortcuts) already uses.
-     */
-    private suspend fun fetch(request: ProfileImageRequest): AvatarImageFetchResult =
-        when (val result = fetchBytes(request.url, request.maxBytes, request.variant == ProfileImageVariant.AVATAR)) {
-            is AvatarByteFetchResult.Success ->
-                decode(result.bytes, request.variant, request.maxDimension, request.domain)
-                    ?.asImageBitmap()
-                    ?.let { firstFrame ->
-                        val animatedSource =
-                            profileAvatarAnimationSource(result.bytes)
-                                .takeIf { request.variant == ProfileImageVariant.AVATAR }
-                        AvatarImageFetchResult.Success(firstFrame, animatedSource)
-                    }
-                    ?: AvatarImageFetchResult.Failed
-            AvatarByteFetchResult.Failed -> AvatarImageFetchResult.Failed
-            AvatarByteFetchResult.Unavailable -> AvatarImageFetchResult.Unavailable
-        }
+    /** Fetches or reuses a cached derivative for one URL-backed profile image within its variant bounds. */
+    private suspend fun fetch(request: ProfileImageRequest): AvatarImageFetchResult = PublicAvatarDiskCache.fetchOrLoadCached(request, ::fetchBytes, ::decode)
 
     /** The image already held for [key], whether it came from a URL fetch or MarmotKit's durable store. */
     internal fun cachedImage(key: String): ImageBitmap? = cached(key.trim())
@@ -744,7 +726,7 @@ object AvatarImageLoader {
     }
 }
 
-private sealed interface AvatarImageFetchResult {
+internal sealed interface AvatarImageFetchResult {
     class Success(
         val image: ImageBitmap,
         val animatedSource: ByteArray? = null,

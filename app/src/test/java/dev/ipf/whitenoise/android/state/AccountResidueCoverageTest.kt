@@ -190,6 +190,7 @@ class AccountResidueCoverageTest {
             "cacheDir/media-decoder-input" to Decision.Device("decoder input deleted after each decode"),
             "cacheDir/nostr_video" to Decision.SessionPlaintext,
             "cacheDir/notification_emoji" to Decision.Device("copies of the device's custom emoji"),
+            "cacheDir/public-avatars-v1" to Decision.SessionPlaintext,
             "cacheDir/shared_media" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
             "cacheDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
             "cacheDir/transcripts" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),

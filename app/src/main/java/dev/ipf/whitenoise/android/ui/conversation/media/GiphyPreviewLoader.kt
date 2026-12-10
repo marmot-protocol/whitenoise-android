@@ -42,10 +42,15 @@ internal class GiphyPreview(
 /** Retains bounded bytes for this picker and serializes brief captures on the isolated animation worker. */
 internal class GiphyPreviewLoader(
     private val fetch: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = ::fetchRemoteGiphyBytes,
+    private val cache: RemoteGiphyByteCache = RemoteGiphyByteCache(PREVIEW_CACHE_MAX_BYTES),
 ) {
     private val downloads = Semaphore(2)
     private val captures = Semaphore(1)
-    private val cache = RemoteGiphyByteCache(PREVIEW_CACHE_MAX_BYTES)
+
+    companion object {
+        /** Shared bounded byte cache reused across picker opens within the same process. */
+        val sharedCache = RemoteGiphyByteCache(PREVIEW_CACHE_MAX_BYTES)
+    }
 
     /** Revisiting a tile reuses its bounded response until this picker's LRU evicts it or the picker closes. */
     internal suspend fun encodedBytes(request: RemoteGiphyMedia.ImageRequest): ByteArray? =

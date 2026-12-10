@@ -21,15 +21,17 @@ internal const val GIPHY_MAX_MEDIA_BYTES = 5 * 1024 * 1024
 internal const val GIPHY_QUERY_MAX_LENGTH = 50
 internal const val GIPHY_USER_AGENT = "WhiteNoise/Android"
 
-/** The title and bounded GIF rendition used for both playback and sending. */
+/** The title, bounded send rendition, and compact preview rendition used for picker tiles. */
 internal data class GiphySearchResult(
     val title: String?,
     val media: RemoteGiphyMedia,
+    val previewMedia: RemoteGiphyMedia = media,
 )
 
 /** Direct, user-initiated search. The key and query never follow redirects. */
 internal class GiphySearchClient(
     private val apiKey: String,
+    private val cache: GiphySearchCache = GiphySearchCache.shared,
 ) {
     /** Returns null for a failed request or malformed response, and an empty list for no usable results. */
     suspend fun search(
@@ -38,6 +40,7 @@ internal class GiphySearchClient(
     ): List<GiphySearchResult>? =
         withContext(Dispatchers.IO) {
             val url = giphySearchUrl(query, apiKey, language) ?: return@withContext emptyList()
+            cache.get(query, language)?.let { return@withContext it }
             val bytes =
                 suspendCancellableCoroutine { continuation ->
                     val response =
@@ -56,7 +59,9 @@ internal class GiphySearchClient(
                         )
                     continuation.resume(response)
                 }
-            bytes?.let { decodeGiphySearchResults(it.decodeToString()) }
+            bytes?.let { decodeGiphySearchResults(it.decodeToString()) }?.also { results ->
+                cache.put(query, language, results)
+            }
         }
 }
 
@@ -96,7 +101,9 @@ internal fun decodeGiphySearchResults(body: String): List<GiphySearchResult>? {
 
 /** Selects a bounded rendition and retains only creator attribution that round-trips through chat parsing. */
 private fun giphyResult(item: JSONObject): GiphySearchResult? {
-    val url = item.optJSONObject("images")?.let(::selectGiphyRendition) ?: return null
+    val images = item.optJSONObject("images") ?: return null
+    val url = selectGiphyRendition(images) ?: return null
+    val previewUrl = selectGiphyPreviewRendition(images) ?: url
     val user = item.optJSONObject("user")
     val attribution =
         sequenceOf(
@@ -108,9 +115,12 @@ private fun giphyResult(item: JSONObject): GiphySearchResult? {
                 val media = RemoteGiphyMedia(url, creator)
                 RemoteGiphyMedia.parse(media.wireText()) == media
             }
+    val sendMedia = RemoteGiphyMedia(url, attribution)
+    val previewMedia = if (previewUrl == url) sendMedia else RemoteGiphyMedia(previewUrl, attribution)
     return GiphySearchResult(
         title = ProfileSanitizer.displayName(item.opt("title") as? String),
-        media = RemoteGiphyMedia(url, attribution),
+        media = sendMedia,
+        previewMedia = previewMedia,
     )
 }
 
@@ -131,12 +141,54 @@ private fun selectGiphyRendition(images: JSONObject): String? {
     return (preferred.maxByOrNull { it.pixels } ?: candidates.minByOrNull { it.bytes })?.url
 }
 
+/**
+ * Selects the smallest compact animated rendition (preferring WebP when provided) suitable for
+ * 132dp picker preview tiles, avoiding multi-megabyte downloads while browsing search results.
+ */
+private fun selectGiphyPreviewRendition(images: JSONObject): String? {
+    val originalFrames = images.optJSONObject("original")?.optString("frames")?.toIntOrNull()
+    val previewKeys =
+        listOf(
+            "fixed_width_small",
+            "fixed_height_small",
+            "fixed_width_downsampled",
+            "fixed_height_downsampled",
+            "fixed_width",
+            "fixed_height",
+            "downsized",
+        )
+    val candidates =
+        previewKeys
+            .mapNotNull { images.optJSONObject(it) }
+            .flatMap { rendition -> boundedPreviewRenditions(rendition, originalFrames) }
+    return candidates.minByOrNull { it.bytes }?.url
+}
+
+private fun boundedPreviewRenditions(
+    rendition: JSONObject,
+    originalFrames: Int?,
+): List<GiphyRendition> {
+    val result = mutableListOf<GiphyRendition>()
+    boundedGiphyRendition(
+        rendition = rendition,
+        originalFrames = originalFrames,
+        urlField = "webp",
+        sizeField = "webp_size",
+        allowWebp = true,
+    )?.let(result::add)
+    boundedGiphyRendition(rendition, originalFrames)?.let(result::add)
+    return result
+}
+
 /** Checks provider metadata against the same size and animation budgets as the local decoder. */
 private fun boundedGiphyRendition(
     rendition: JSONObject,
     originalFrames: Int?,
+    urlField: String = "url",
+    sizeField: String = "size",
+    allowWebp: Boolean = false,
 ): GiphyRendition? {
-    val url = canonicalGiphyRenditionUrl(rendition.optString("url", "")) ?: return null
+    val url = canonicalGiphyRenditionUrl(rendition.optString(urlField, ""), allowWebp) ?: return null
     val path = URI(url).path.orEmpty().lowercase(Locale.ROOT)
     val width = rendition.optInt("width")
     val height = rendition.optInt("height")
@@ -147,17 +199,22 @@ private fun boundedGiphyRendition(
             height in 1..MAX_ANIMATION_SOURCE_EDGE_PX &&
             pixels <= MAX_ANIMATION_SOURCE_CANVAS_PIXELS
     val fitsWork = frames in 1..MAX_ANIMATION_SOURCE_FRAMES && pixels * frames <= MAX_ANIMATION_SOURCE_WORK_PIXELS
-    val size = rendition.optInt("size")
-    val fitsMedia = path.endsWith(".gif") && size in 1..GIPHY_MAX_MEDIA_BYTES
+    val size = rendition.optInt(sizeField)
+    val validExtension = path.endsWith(".gif") || (allowWebp && path.endsWith(".webp"))
+    val fitsMedia = validExtension && size in 1..GIPHY_MAX_MEDIA_BYTES
     return if (fitsMedia && fitsCanvas && fitsWork) GiphyRendition(url, pixels, size) else null
 }
 
 /** Drops search context from both provider path formats before a URL reaches previews or recipients. */
-private fun canonicalGiphyRenditionUrl(providerUrl: String): String? {
+private fun canonicalGiphyRenditionUrl(
+    providerUrl: String,
+    allowWebp: Boolean = false,
+): String? {
     if (!RemoteGiphyMedia.isAllowedMediaUrl(providerUrl)) return null
     val uri = URI(providerUrl)
+    val extPattern = if (allowWebp) "(?:gif|webp)" else "gif"
     val renditionPath =
-        Regex("^/media/(?:v1\\.[^/]+/)?([A-Za-z0-9]+)/([A-Za-z0-9_.-]+\\.gif)$", RegexOption.IGNORE_CASE)
+        Regex("^/media/(?:v1\\.[^/]+/)?([A-Za-z0-9]+)/([A-Za-z0-9_.-]+\\.$extPattern)$", RegexOption.IGNORE_CASE)
             .matchEntire(uri.rawPath.orEmpty())
     return renditionPath?.let {
         val (id, filename) = it.destructured

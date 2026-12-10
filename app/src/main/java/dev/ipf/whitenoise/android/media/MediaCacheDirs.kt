@@ -16,6 +16,7 @@ object MediaCacheDirs {
     const val ORIGINALS = "decrypted-media"
     const val DISPLAY_THUMBNAILS = "display-thumbnails-v1"
     const val DISPLAY_AVATARS = "display-avatars-v1"
+    const val PUBLIC_AVATARS = "public-avatars-v1"
     const val VOICE = "voice_attachments"
     const val VIDEO = "video_attachments"
     const val SHARED = "shared_media"
@@ -49,6 +50,7 @@ internal fun wipeSessionAttachmentPlaintext(
         MediaCacheDirs.UPLOAD_SOURCES,
         MediaCacheDirs.DOCUMENT_READER,
         MediaCacheDirs.NOSTR_VIDEO,
+        MediaCacheDirs.PUBLIC_AVATARS,
         MediaCacheDirs.CAMERA,
     ).forEach { name ->
         runCatching {

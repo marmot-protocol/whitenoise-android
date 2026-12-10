@@ -1,0 +1,105 @@
+package dev.ipf.whitenoise.android.ui.conversation.nostr
+
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * Bounded process-scoped replay cache for referenced Nostr videos, stored under the same
+ * process-owned `nostr_video/process-*` directory that sign-out wipes and cold starts sweep.
+ *
+ * Each player still receives a private file inside its own directory (which it deletes on close),
+ * linked with zero duplicate disk blocks when the filesystem supports hard links.
+ */
+internal object NostrVideoReplayCache {
+    private const val CACHE_DIR_NAME = "replay-cache"
+    private const val MAX_ENTRIES = 2
+    private const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
+    private const val FILE_EXTENSION = ".bin"
+    private val lock = Any()
+
+    /** Materializes a cached copy for [url] inside [playerDirectory], or returns null on cache miss. */
+    fun materializeCached(
+        playerDirectory: File,
+        url: String,
+        maxBytes: Long,
+    ): File? {
+        if (!playerDirectory.isDirectory) return null
+        val cacheRoot = replayCacheRoot(playerDirectory) ?: return null
+        val cached = File(cacheRoot, entryName(url))
+        return synchronized(lock) {
+            if (!cached.isFile || cached.length() !in 1L..maxBytes) {
+                null
+            } else {
+                val target = File.createTempFile("video-", FILE_EXTENSION, playerDirectory)
+                if (linkOrCopy(cached, target)) {
+                    cached.setLastModified(System.currentTimeMillis())
+                    target
+                } else {
+                    target.delete()
+                    null
+                }
+            }
+        }
+    }
+
+    /** Retains a bounded link/copy of [downloaded] for same-process replay of [url]. */
+    fun retain(
+        playerDirectory: File,
+        url: String,
+        downloaded: File,
+    ) {
+        val size = downloaded.length()
+        if (!downloaded.isFile || size !in 1L..MAX_TOTAL_BYTES) return
+        val cacheRoot = replayCacheRoot(playerDirectory) ?: return
+        synchronized(lock) {
+            if (!cacheRoot.isDirectory && !cacheRoot.mkdirs()) return
+            val target = File(cacheRoot, entryName(url))
+            target.delete()
+            if (linkOrCopy(downloaded, target)) {
+                target.setLastModified(System.currentTimeMillis())
+                trimLocked(cacheRoot)
+            }
+        }
+    }
+
+    private fun replayCacheRoot(playerDirectory: File): File? =
+        playerDirectory.parentFile
+            ?.takeIf { isProcessNostrVideoDirectory(it) }
+            ?.let { parent -> File(parent, CACHE_DIR_NAME) }
+
+    private fun linkOrCopy(
+        source: File,
+        target: File,
+    ): Boolean =
+        runCatching {
+            target.delete()
+            Files.createLink(target.toPath(), source.toPath())
+            true
+        }.getOrElse {
+            runCatching {
+                Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                true
+            }.getOrDefault(false)
+        }
+
+    private fun trimLocked(cacheRoot: File) {
+        val entries =
+            cacheRoot
+                .listFiles()
+                ?.filter { it.isFile && it.name.endsWith(FILE_EXTENSION) }
+                ?.sortedBy(File::lastModified)
+                .orEmpty()
+                .toMutableList()
+        var total = entries.sumOf(File::length)
+        while (entries.size > MAX_ENTRIES || total > MAX_TOTAL_BYTES) {
+            val oldest = entries.removeFirstOrNull() ?: break
+            val len = oldest.length()
+            if (oldest.delete()) total -= len
+        }
+    }
+
+    private fun entryName(url: String): String = "${sha256(url.encodeToByteArray()).toHex()}$FILE_EXTENSION"
+}

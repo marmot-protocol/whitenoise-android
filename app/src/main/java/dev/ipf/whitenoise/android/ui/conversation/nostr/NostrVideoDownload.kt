@@ -26,6 +26,8 @@ private val processDownloadName = "process-" + UUID.randomUUID()
 /** This process's private directory for referenced videos open in the player; no FileProvider path exposes it. */
 internal fun nostrVideoDirectory(cacheDir: File): File = File(nostrVideoRoot(cacheDir), processDownloadName)
 
+internal fun isProcessNostrVideoDirectory(directory: File): Boolean = directory.name == processDownloadName
+
 private fun nostrVideoRoot(cacheDir: File) = File(cacheDir, MediaCacheDirs.NOSTR_VIDEO)
 
 /** Deletes downloads left by earlier processes at any age; safe while this process has a player open. */
@@ -54,6 +56,9 @@ internal suspend fun downloadNostrVideo(
 ): File? =
     withContext(Dispatchers.IO) {
         val target = url.toHttpUrlOrNull()?.takeIf { it.isSafeMediaDestination() } ?: return@withContext null
+        NostrVideoReplayCache.materializeCached(directory, target.toString(), maxBytes)?.let { cached ->
+            return@withContext cached
+        }
         // Identity encoding keeps the declared length and the streamed bytes in the same representation.
         val request =
             Request
@@ -92,7 +97,9 @@ internal suspend fun downloadNostrVideo(
                 ensureActive()
                 keep = download.length() > 0
             }
-            file.takeIf { keep }
+            file.takeIf { keep }?.also { saved ->
+                NostrVideoReplayCache.retain(directory, target.toString(), saved)
+            }
         } catch (_: IOException) {
             null
         } finally {
