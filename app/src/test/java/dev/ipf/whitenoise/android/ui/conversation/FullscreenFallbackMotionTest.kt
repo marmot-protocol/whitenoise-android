@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.graphics.Color as AndroidColor
 
 /** Actual fullscreen windows without measured origins still retain one complete exit. */
 @RunWith(RobolectricTestRunner::class)

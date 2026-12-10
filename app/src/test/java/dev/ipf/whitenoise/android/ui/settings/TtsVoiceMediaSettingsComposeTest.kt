@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,6 +57,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
+import android.graphics.Color as AndroidColor
 
 /** Read aloud's speech preferences: the media-mix switch and the voice picker's availability semantics. */
 @RunWith(RobolectricTestRunner::class)
