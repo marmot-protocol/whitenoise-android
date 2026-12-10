@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.core
 import java.util.Locale
 import javax.net.ssl.SSLSocketFactory
 
+private typealias SocketEntry = MutableMap.MutableEntry<SniPinningSocketFactoryCache.Key, SSLSocketFactory>
+
 /**
  * Bounded LRU cache of [SniPinningSslSocketFactory] instances keyed by `(delegate, lowercase host)`.
  *
@@ -16,7 +18,7 @@ internal object SniPinningSocketFactoryCache {
     private const val LOAD_FACTOR = 0.75f
     private const val MAX_ENTRIES = 64
 
-    private data class Key(
+    internal data class Key(
         val delegate: SSLSocketFactory,
         val host: String,
     )
@@ -24,7 +26,7 @@ internal object SniPinningSocketFactoryCache {
     private val lock = Any()
     private val cache =
         object : LinkedHashMap<Key, SSLSocketFactory>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableEntry<Key, SSLSocketFactory>?): Boolean = size > MAX_ENTRIES
+            override fun removeEldestEntry(eldest: SocketEntry?): Boolean = size > MAX_ENTRIES
         }
 
     fun forHost(

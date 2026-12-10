@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+private typealias MissEntry = MutableMap.MutableEntry<String, Int>
+
 internal class ProfileRefreshGate(
     private val retryCooldownMillis: Long,
     private val hydratedCooldownMillis: Long = retryCooldownMillis,
@@ -9,7 +11,7 @@ internal class ProfileRefreshGate(
     private val retryAfterMillis = mutableMapOf<String, Long>()
     private val consecutiveMisses =
         object : LinkedHashMap<String, Int>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableEntry<String, Int>?): Boolean = size > MAX_TRACKED_MISSES
+            override fun removeEldestEntry(eldest: MissEntry?): Boolean = size > MAX_TRACKED_MISSES
         }
 
     @Synchronized
