@@ -2,13 +2,20 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.text.format.DateFormat
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
@@ -33,14 +40,18 @@ import dev.ipf.whitenoise.android.state.listAuditLogExportCandidates
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.stageSelectedAuditLogs
 import dev.ipf.whitenoise.android.ui.common.DialogToggleControl
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogToggleRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Date
+
+private enum class AuditLogPickerBodyState { Loading, Error, Empty, Files }
 
 /** Loads the audit file inventory only while the picker is open. */
 @Suppress("FunctionNaming")
@@ -68,12 +79,15 @@ internal fun SelectAuditLogExportDialog(
             if (!exporting) {
                 exporting = true
                 scope.launch {
+                    var closingWithStage = false
                     try {
                         val staged = runCatchingCancellable { appState.stageSelectedAuditLogs(selectedPaths) }
                         if (owner == Triple(appState, appState.activeAccountRef, appState.runtimeGeneration)) {
                             staged
                                 .onSuccess { file ->
+                                    closingWithStage = true
                                     close {
+                                        exporting = false
                                         if (owner ==
                                             Triple(appState, appState.activeAccountRef, appState.runtimeGeneration)
                                         ) {
@@ -83,7 +97,7 @@ internal fun SelectAuditLogExportDialog(
                                 }.onFailure { result = Result.failure(it) }
                         }
                     } finally {
-                        exporting = false
+                        if (!closingWithStage) exporting = false
                     }
                 }
             }
@@ -118,23 +132,15 @@ internal fun AuditLogPickerDialog(
         dismissEnabled = { !exporting },
         title = { Text(stringResource(R.string.choose_audit_files)) },
         text = {
-            when {
-                result == null -> LoadingIndicator()
-                result.isFailure -> Text(stringResource(R.string.toast_couldnt_export_audit_logs))
-                files.isEmpty() -> Text(stringResource(R.string.toast_no_audit_logs_to_export))
-                else ->
-                    WhiteNoiseLazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = AuditLogPickerMaxHeight)) {
-                        items(files, key = { it.path }) { file ->
-                            AuditLogPickerRow(
-                                file,
-                                file.path in selected,
-                                enabled = !exporting && acceptsInput,
-                            ) { checked ->
-                                selected = if (checked) selected + file.path else selected - file.path
-                            }
-                        }
-                    }
-            }
+            AuditLogPickerBody(
+                result = result,
+                files = files,
+                selected = selected,
+                enabled = !exporting && acceptsInput,
+                onToggle = { path, checked ->
+                    selected = if (checked) selected + path else selected - path
+                },
+            )
         },
         confirmButton = {
             if (result?.isFailure == true) {
@@ -162,6 +168,53 @@ internal fun AuditLogPickerDialog(
             }, enabled = !exporting && acceptsInput) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Suppress("FunctionNaming")
+@Composable
+private fun AuditLogPickerBody(
+    result: Result<List<AuditLogFileFfi>>?,
+    files: List<AuditLogFileFfi>,
+    selected: Set<String>,
+    enabled: Boolean,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    val bodyState =
+        when {
+            result == null -> AuditLogPickerBodyState.Loading
+            result.isFailure -> AuditLogPickerBodyState.Error
+            files.isEmpty() -> AuditLogPickerBodyState.Empty
+            else -> AuditLogPickerBodyState.Files
+        }
+    val motion = rememberSystemAnimationsEnabled()
+    AnimatedContent(
+        targetState = bodyState,
+        transitionSpec = {
+            if (!motion) {
+                (EnterTransition.None togetherWith ExitTransition.None)
+                    .using(SizeTransform(clip = true) { _, _ -> snap() })
+            } else {
+                (fadeIn(SurfaceMotion.Open.spec()) togetherWith fadeOut(SurfaceMotion.Close.spec()))
+                    .using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+            }
+        },
+        label = "audit-log-picker-body",
+    ) { state ->
+        when (state) {
+            AuditLogPickerBodyState.Loading -> LoadingIndicator()
+            AuditLogPickerBodyState.Error -> Text(stringResource(R.string.toast_couldnt_export_audit_logs))
+            AuditLogPickerBodyState.Empty -> Text(stringResource(R.string.toast_no_audit_logs_to_export))
+            AuditLogPickerBodyState.Files ->
+                WhiteNoiseLazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = AuditLogPickerMaxHeight)) {
+                    items(files, key = { it.path }) { file ->
+                        AuditLogPickerRow(file, file.path in selected, enabled = enabled) { checked ->
+                            onToggle(file.path, checked)
+                        }
+                    }
+                }
+        }
+    }
 }
 
 /**

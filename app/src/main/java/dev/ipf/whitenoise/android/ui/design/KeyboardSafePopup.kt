@@ -131,6 +131,7 @@ internal typealias KeyboardSafePopupBackRegistration = (priority: Int, callback:
  * Set [guardContentInput] to false when the content gates its controls and handles outside dismissal separately.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun KeyboardSafePopup(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
@@ -142,6 +143,9 @@ internal fun KeyboardSafePopup(
     consumeBack: () -> Boolean = { false },
     surfaceMotion: PopupSurfaceMotion? = null,
     guardContentInput: Boolean = true,
+    bottomAnchored: Boolean =
+        popupPositionProvider === BottomAnchoredPopupPositionProvider ||
+            popupPositionProvider is AboveWindowYPopupPositionProvider,
     content: @Composable PopupSurfaceMotion.() -> Unit,
 ) {
     val surface = surfaceMotion ?: rememberPopupSurfaceMotion(expanded = expanded, onDismiss = onDismissRequest)
@@ -191,15 +195,8 @@ internal fun KeyboardSafePopup(
             properties = keyboardSafePopupProperties,
         ) {
             Box(
-                (
-                    if (animateWindowContent) {
-                        surface.modifier(
-                            popupPositionProvider === BottomAnchoredPopupPositionProvider,
-                        )
-                    } else {
-                        Modifier
-                    }
-                ).then(if (guardContentInput) surface.inputModifier() else Modifier),
+                (if (animateWindowContent) surface.modifier(bottomAnchored) else Modifier)
+                    .then(if (guardContentInput) surface.inputModifier() else Modifier),
             ) { content(surface) }
         }
     }

@@ -1,17 +1,43 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
+
+private const val SPEECH_PAGE_SLIDE_DIVISOR = 4
 
 /** How far into the first hidden row an overflowing speech list ends: past the edge fade, short of a whole row. */
 internal val SpeechChoicePeek = SCROLL_EDGE_FADE_HEIGHT + 8.dp
@@ -97,3 +123,78 @@ internal fun RevealSelectedRowOnce(
         if (target != NO_REVEAL_SCROLL) scroll.scrollTo(target)
     }
 }
+
+/** Smoothly swaps between the choice rows and an optional in-place editor while retaining scroll state. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
+    choices: List<SpeechChoice>,
+    editor: SpeechChoiceEditor?,
+    choicesScroll: ScrollState,
+    rows: SpeechChoiceRows,
+    budget: Int,
+    peek: Int,
+    listHeight: Dp,
+) {
+    var retainedEditor by remember { mutableStateOf(editor) }
+    if (editor != null) retainedEditor = editor
+    val motion = rememberSystemAnimationsEnabled()
+    AnimatedContent(
+        targetState = editor != null,
+        transitionSpec = { speechChoicePageTransition(motion, forward = targetState) },
+        label = "speech-choice-body",
+    ) { showingEditor ->
+        if (showingEditor) {
+            (editor ?: retainedEditor)?.content?.invoke(this@SpeechChoiceDialogBody)
+        } else {
+            val selectedIndex = choices.indexOfFirst { it.selected }
+            RevealSelectedRowOnce(rows, choices.size, selectedIndex, choicesScroll, budget, peek)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = listHeight)
+                    .fadingVerticalScroll(choicesScroll)
+                    .selectableGroup(),
+            ) {
+                choices.forEachIndexed { index, choice ->
+                    // The box's parent is the list content, so its position is the row's place in the list.
+                    Box(
+                        Modifier.onPlaced { placed ->
+                            val top = placed.positionInParent().y.roundToInt()
+                            val bounds = top until top + placed.size.height
+                            if (rows.bounds[index] != bounds) rows.bounds[index] = bounds
+                        },
+                    ) {
+                        WhiteNoiseDialogChoiceRow(
+                            title = choice.title,
+                            selected = choice.selected,
+                            onClick = { if (choice.keepOpen) choice.onClick() else close(choice.onClick) },
+                            modifier = Modifier.testTag("speech.choice.$index"),
+                            subtitle = choice.subtitle,
+                            enabled = choice.enabled && acceptsInput,
+                            accessibilityLabel = choice.accessibilityLabel,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun speechChoicePageTransition(
+    motion: Boolean,
+    forward: Boolean,
+): ContentTransform =
+    if (!motion) {
+        (EnterTransition.None togetherWith ExitTransition.None)
+            .using(SizeTransform(clip = true) { _, _ -> snap() })
+    } else {
+        val sign = if (forward) 1 else -1
+        val enter =
+            slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / SPEECH_PAGE_SLIDE_DIVISOR } +
+                fadeIn(SurfaceMotion.Open.spec())
+        val exit =
+            slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / SPEECH_PAGE_SLIDE_DIVISOR } +
+                fadeOut(SurfaceMotion.Close.spec())
+        (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+    }

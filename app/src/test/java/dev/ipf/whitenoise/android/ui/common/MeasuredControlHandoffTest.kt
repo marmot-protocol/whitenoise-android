@@ -69,6 +69,7 @@ class MeasuredControlHandoffTest {
         assertTrue(state.active)
         assertTrue(state.entranceActive)
         assertEquals(launcher, state.renderedBounds)
+        assertEquals(24f, state.renderedRadius, 0f)
         state.finish()
         state.prepare("floating", true, entranceOrigin = launcher)
         assertFalse(state.active)
@@ -294,6 +295,49 @@ class MeasuredControlHandoffTest {
         assertFalse(removable.presentationActive)
         assertNull(removable.presentationBounds)
     }
+
+    /** Fill, border, and stroke interpolate smoothly across the morph instead of snapping on Frame 1. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun renderedSurfaceInterpolatesFillBorderAndStrokeAcrossFraction() =
+        runTest {
+            val state = MeasuredControlHandoff("pen", morphSurface = true)
+            val fromSurface = ControlMorphSurface(Color.Black, Color.White, 16f, 1f, 1f)
+            val toSurface = ControlMorphSurface(Color.White, Color.Black, 24f, 3f, 0f)
+            state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
+            state.reportSurface("pen", fromSurface)
+            state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
+            state.reportSurface("editor", toSurface)
+            val request = state.prepare("editor", true)
+            assertEquals(Color.Black, state.renderedSurface?.fill)
+            assertEquals(Color.White, state.renderedSurface?.border)
+            assertEquals(1f, state.renderedSurface?.stroke ?: 0f, 0f)
+            val frames = BroadcastFrameClock()
+            val animation = launch(frames) { state.animatePrepared(request) }
+            runCurrent()
+            frames.sendFrame(0L)
+            runCurrent()
+            frames.sendFrame(16_000_000L)
+            runCurrent()
+            frames.sendFrame(112_000_000L)
+            runCurrent()
+            val fraction = AppMotionOpenEasing.transform(96f / 280f)
+            val mid = checkNotNull(state.renderedSurface)
+            assertEquals(
+                androidx.compose.ui.graphics
+                    .lerp(Color.Black, Color.White, fraction),
+                mid.fill,
+            )
+            assertEquals(
+                androidx.compose.ui.graphics
+                    .lerp(Color.White, Color.Black, fraction),
+                mid.border,
+            )
+            assertEquals(1f + (3f - 1f) * fraction, mid.stroke, 1e-4f)
+            frames.sendFrame(320_000_000L)
+            runCurrent()
+            animation.join()
+        }
 
     private fun phaseFixture() =
         MeasuredControlHandoff("pen", morphSurface = true).also { state ->
