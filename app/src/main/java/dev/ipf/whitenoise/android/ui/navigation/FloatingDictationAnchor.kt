@@ -277,29 +277,31 @@ private data class DictationContentSpace(
 )
 
 /**
- * Caches the shell-content lambda by [DictationContentSpace] so unchanged measure passes reuse
- * the same composition while space changes apply synchronously within the current measure pass.
+ * Reuses one shell-content lambda for the lifetime of the layout, updating the provided space
+ * through snapshot state so only direct local readers recompose during capsule size animation.
  */
 private class DictationContentSlots(
     private val content: @Composable () -> Unit,
 ) {
-    private var lastSpace: DictationContentSpace? = null
-    private var slot: (@Composable () -> Unit)? = null
+    private var lastSpace = DictationContentSpace()
+    private var footer by mutableStateOf<DictationFooterSpace?>(null)
+    private var floatingClearance by mutableStateOf(0.dp)
+    private val slot: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalDictationFooterSpace provides footer,
+            LocalFloatingDictationClearance provides floatingClearance,
+            content = content,
+        )
+    }
 
-    /** Returns a cached lambda when [next] is unchanged, or a fresh one for synchronous subcomposition. */
+    /** Updates the provided space without allocating a new subcomposition lambda. */
     fun forSpace(next: DictationContentSpace): @Composable () -> Unit {
-        val current = slot
-        if (current != null && next == lastSpace) return current
-        lastSpace = next
-        return (
-            @Composable {
-                CompositionLocalProvider(
-                    LocalDictationFooterSpace provides next.footer,
-                    LocalFloatingDictationClearance provides next.floatingClearance,
-                    content = content,
-                )
-            }
-        ).also { slot = it }
+        if (next != lastSpace) {
+            lastSpace = next
+            footer = next.footer
+            floatingClearance = next.floatingClearance
+        }
+        return slot
     }
 }
 

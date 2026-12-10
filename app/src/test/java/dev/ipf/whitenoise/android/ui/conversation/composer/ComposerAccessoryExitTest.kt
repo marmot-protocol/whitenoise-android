@@ -63,7 +63,11 @@ class ComposerAccessoryExitTest {
         assertEquals(1f, exit.progressValue, 0.001f)
         val ghostPixels = composeRule.onRoot().captureToImage().toPixelMap()
         val cx = livePixels.width / 2
-        val cy = livePixels.height / 2
+        val cy = 128
+        assertTrue(
+            "Sampled live reply pixel must differ from background",
+            livePixels[cx, cy] != livePixels[0, 0],
+        )
         assertEquals(livePixels[cx, cy], ghostPixels[cx, cy])
         composeRule.runOnIdle { present.value = true }
         composeRule.waitForIdle()
