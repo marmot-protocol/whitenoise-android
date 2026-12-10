@@ -77,11 +77,16 @@ See `INT-010` in the combined manual checklist.
 
 ## Queue-gated PR feedback and full integration
 
-Android pull requests into `master` and `develop` run Android CI. The
-`develop` PR lane runs the regular checks without queue prechecks or tree reuse.
-Coordinate the Stable gate rollout with moving any open prerelease PRs to a
-protected `develop` that contains these workflows. After retargeting, synchronize
-or reopen each PR and verify fresh CI against the new base before merging.
+Ordinary PRs into `develop` run the precheck. Build, dependency, native, workflow
+and other unknown inputs keep the full PR matrix. After each merge to `develop`,
+Android CI runs the full core matrix on the resulting branch commit. Develop
+pushes use commit-scoped concurrency, so delayed runs or retries of earlier
+commits cannot cancel CI on the latest merge. Check the result on the commit
+that landed when triaging a regression. Nightly and manual runs still
+provide full verification on demand or when no PR has landed recently.
+
+After retargeting a PR between branches, synchronize or reopen it and verify
+fresh CI against the new base before merging.
 The required Android CI workflow validates the Stable MarmotKit pin for
 `master` PRs, merge groups, and branch pushes even when it can reuse a
 result. The hosted production build checks the pin before accessing signing
@@ -103,13 +108,13 @@ publishes the signed pin commit. Review the release impact and, when the ZIP
 does not declare features, record builder evidence in the draft description
 before marking it ready.
 
-The initial rollout preserves full master validation. Reduced PR work is enabled
-only when `ANDROID_CI_MODE` is exactly `merge-queue`, after native queue rules,
-external integration authorization and the existing source-owner repair loop are
-verified. Unset and unknown values retain the prior PR lanes described below.
-Merge admission requires separate live proof of queue enforcement and authorization.
+On `master`, the smaller PR lane is enabled only when `ANDROID_CI_MODE` is
+exactly `merge-queue`, after native queue rules, external integration authorization
+and the existing source-owner repair loop are verified. Unset and unknown values
+retain the prior `master` PR lanes. Merge admission requires separate live proof
+of queue enforcement and authorization.
 
-In activated mode, ordinary code PRs run tooling, dependency/security contracts,
+In the precheck, ordinary code PRs run tooling, dependency/security contracts,
 the loopback ZSP v2 publisher, ktlint/detekt and Kotlin/Java compilation of Zapstore and
 Play main, unit-test and Android-test sources. Separate per-flavor runners use
 one active Gradle worker and a 5 GiB Kotlin daemon heap. Tooling owns benchmark
@@ -122,14 +127,14 @@ Android-test Kotlin compilation; full suite runners compile Android-test Kotlin
 for their own flavor. PR prechecks, including drafts, run the four Zapstore unit
 shards with only the golden-owning tests from
 `config/screenshot-baseline-owners.txt` and `-Proborazzi.test.verify=true`, so a
-screenshot mismatch fails the PR instead of ejecting it from the queue. The
+screenshot mismatch fails the PR early. The
 `coverage` job then runs only its every-golden-compared check over those shards,
 so a golden whose capturing test is missing from the registry also fails the PR.
 They defer the remaining unit tests, Kover, Android lint, baseline packaging and
 the separate Play parity job to integration CI. Complete suites remain the unit of
 integration testing. Required source regressions and
-baseline review remain unchanged. Drafts have the same precheck cost but retain
-the distinct draft aggregate context and require readiness before queue admission.
+baseline review still apply. Drafts have the same precheck cost and report under
+the distinct draft aggregate context. The `master` queue requires ready PRs.
 
 Only master writes Gradle home cache entries. The writers are unit shard 0 per
 flavor, the tooling and baseline build-contracts phases (the shipping phases
@@ -142,31 +147,32 @@ saving.
 Each writer adds a few hundred MB per push; fewer writers keep about two master
 generations within the repository's 10 GB cache, so PR runs still find them.
 
-Every merge group, master push, nightly and manual run uses the full core matrix:
+Every merge group, branch push, nightly and manual run uses the full core matrix:
 both complete unit/golden suites and comparison evidence, current coverage gates,
 both lint variants, compile/style/security/ZSP contracts and baseline
 packaging. Merge groups and full-matrix pull requests also build both shipping
 R8 variants, one `build-contracts` phase each, and fail on their post-R8 DEX
 method budgets ([DEX method-size budgets](performance.md#dex-method-size-budgets)).
-That is how the required check stops an over-budget method from merging;
-`master` pushes, nightly and manual runs leave the measurement to release
-runtime. Compose compiler reports run only on `master` pushes, nightly and manual
+That is how the required check stops an over-budget method from merging.
+The separate release-runtime workflow retains its own triggers.
+Compose compiler reports run on eligible branch pushes, nightly and manual
 dispatch. Merge groups do not use the PR documentation shortcut and never reuse a
-result. A master push of the commit its merge group already validated reuses that
-result (see [Same-content reuse](#same-content-reuse)). Every other master push stays
-full.
+result. A `master` push of the commit its merge group already validated can reuse
+that result (see [Same-content reuse](#same-content-reuse)). Every `develop` push
+runs its own validation.
 
 A live `ci:full` label selects that same full core matrix on a PR, including a
 draft. Changing a label does not start or cancel CI; request a fresh run with
 GitHub’s Re-run all jobs after adding it. Reruns read labels from GitHub again
-using the current observation. If that read fails in activated
-mode, or any complete-diff evidence is missing, malformed or touches build,
+using the current observation. If that read fails where prechecks are enabled,
+or any complete-diff evidence is missing, malformed or touches build,
 dependency, native, workflow or unknown inputs, the PR also gets the full matrix.
 Independent review/controller full-preflight holds persist after label removal;
 verify their exact accepted run before admission.
 
-Only merge-group executions use distinct run IDs and disable cancellation.
-PR, master, scheduled and manual runs retain same-ref supersession. A merge-group
+Merge-group executions use distinct run IDs and disable cancellation.
+PRs, `master` pushes, scheduled runs and manual runs retain same-event,
+same-ref supersession. A merge-group
 run stops at its first failed job, so the queue ejects that PR at once instead of
 after the slowest job, and it also stops when the queue drops its group. The
 `merge-group-fail-fast` job holds `actions: write` for that, runs no repository
@@ -180,9 +186,10 @@ the complete expected job set. `legacy-pr` retains the earlier primary-flavor
 suite; `full` identifies the complete two-flavor core matrix. Only
 the named precheck, docs, supplemental or legacy draft skips are accepted.
 Queue core suite jobs must succeed; in a precheck the screenshot shards and the
-golden check must succeed and static analysis and the secondary variant must skip. A green PR precheck admits source for integration. Merge qualification requires
-successful current integration CI and independent authorization.
-Activation, failure recovery and rollback are specified in the
+golden check must succeed and Android lint and the secondary variant must skip.
+A green `master` PR precheck admits source for integration. The `master` queue
+requires successful current integration CI and independent authorization.
+Queue activation, failure recovery and rollback are specified in the
 [serial queue contract](android-serial-merge-queue.md#pr-precheck-activation).
 
 ## Same-content reuse

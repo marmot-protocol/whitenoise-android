@@ -554,20 +554,26 @@ class MaestroWorkflowTest(unittest.TestCase):
         self.assertIn('continue-on-error: true', stage)
         self.assertIn('continue-on-error: true', upload)
         self.assertIn("if: steps.maestro_stage.outcome == 'success'", upload)
-        expression = re.search(r'^        if: (.+)$', stage, re.MULTILINE).group(1)
+        condition = re.search(r'^        if: >-\n((?:          .+\n)+)', stage, re.MULTILINE)
+        expression = ' '.join(line.strip() for line in condition.group(1).splitlines())
         expression = expression.replace('&&', ' and ').replace('||', ' or ')
-        for event in ('push', 'pull_request', 'schedule', 'workflow_dispatch'):
-            for internal in (True, False):
-                for phase in ('tooling', 'baseline'):
-                    with self.subTest(event=event, internal=internal, phase=phase):
-                        repo = pilot.REPOSITORY if internal else 'someone/fork'
-                        github = SimpleNamespace(event_name=event, repository=pilot.REPOSITORY,
-                            event=SimpleNamespace(pull_request=SimpleNamespace(
-                                head=SimpleNamespace(repo=SimpleNamespace(full_name=repo)))))
-                        enabled = eval(expression, {'__builtins__': {}},
-                                       {'github': github, 'matrix': SimpleNamespace(phase=phase)})
-                        self.assertEqual(enabled, phase == 'baseline' and
-                                         (event == 'push' or (event == 'pull_request' and internal)))
+        for event, ref, internal, supported in (
+            ('push', 'refs/heads/master', True, True),
+            ('push', 'refs/heads/develop', True, False),
+            ('pull_request', 'refs/pull/1/merge', True, True),
+            ('pull_request', 'refs/pull/1/merge', False, False),
+            ('schedule', 'refs/heads/master', True, False),
+            ('workflow_dispatch', 'refs/heads/master', True, False),
+        ):
+            for phase in ('tooling', 'baseline'):
+                with self.subTest(event=event, ref=ref, internal=internal, phase=phase):
+                    repo = pilot.REPOSITORY if internal else 'someone/fork'
+                    github = SimpleNamespace(event_name=event, ref=ref, repository=pilot.REPOSITORY,
+                        event=SimpleNamespace(pull_request=SimpleNamespace(
+                            head=SimpleNamespace(repo=SimpleNamespace(full_name=repo)))))
+                    enabled = eval(expression, {'__builtins__': {}},
+                                   {'github': github, 'matrix': SimpleNamespace(phase=phase)})
+                    self.assertEqual(enabled, phase == 'baseline' and supported)
 
 
 if __name__ == '__main__':

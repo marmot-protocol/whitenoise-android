@@ -215,12 +215,13 @@ class AndroidCiGateTest(unittest.TestCase):
             result = subprocess.run(
                 ['bash', '-eo', 'pipefail', '-c',
                  'python3() { printf "%s\\n" "$@" > "$COMPARISON_ARGUMENTS"; }\n' + script],
-                cwd=directory, env={**os.environ, 'BASE_SHA': stale, 'BASE_ARTIFACT': 'fixture',
+                cwd=directory, env={**os.environ, 'BASE_SHA': stale, 'BASE_ARTIFACT': 'fixture', 'CI_BASE_REF': 'develop',
                                     'COMPARISON_ARGUMENTS': str(capture)}, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             arguments = capture.read_text().splitlines()
             self.assertEqual(arguments[arguments.index('--base-source') + 1], parent)
+            self.assertEqual(arguments[arguments.index('--base-branch') + 1], 'develop')
             self.assertEqual(arguments[arguments.index('--after-source') + 1], merge)
             self.assertNotEqual(parent, stale)
 
@@ -402,9 +403,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('python3 -m unittest scripts/test_check_instrumented_required_cases.py', step)
 
     def test_queue_trigger_and_revision_are_distinct_from_pr_runs(self):
+        """Use the merge group's own base and head for CI classification."""
         self.assertIn('  merge_group:\n    types: [checks_requested]\n', self.workflow)
-        self.assertIn("cancel-in-progress: ${{ github.event_name != 'merge_group' }}", self.workflow)
-        self.assertIn("github.event_name == 'merge_group' && github.run_id || github.ref", self.workflow)
         self.assertIn('github.event.merge_group.base_sha ||', self.changes)
         self.assertIn('github.event.merge_group.head_sha ||', self.changes)
         self.assertIn('ref: ${{ github.sha }}', self.changes)
@@ -1100,13 +1100,14 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertNotEqual(self.run_gate(pr, event).returncode, 0, (event, result))
 
     def test_campaigns_run_nightly_and_manual(self):
+        """Nightly and manual runs keep their own concurrency scope."""
         for filename in ('android-ci.yml', 'android-repro-verify.yml'):
             workflow = WORKFLOW.with_name(filename).read_text()
             events = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
             self.assertIn('  schedule:\n', events)
             self.assertIn('  workflow_dispatch:', events)
-            self.assertIn('${{ github.event_name }}-${{ github.event_name ==', workflow)
-            self.assertIn("'merge_group' && github.run_id || github.ref", workflow)
+            concurrency = workflow.split('\nconcurrency:\n', 1)[1].split('\n\n', 1)[0]
+            self.assertIn('${{ github.event_name }}-', concurrency)
             self.assertIn('  pull_request:\n    branches: [master, develop]', events)
             self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', events)
 
@@ -1222,6 +1223,19 @@ class AndroidCiGateTest(unittest.TestCase):
         outcomes['changes']['outputs']['supplemental_campaigns'] = 'true'
         self.assertNotEqual(self.run_gate(outcomes, mode='merge-queue').returncode, 0)
 
+    def test_develop_pr_and_post_merge_runs_enforce_their_own_lanes(self):
+        """Keep the required check fast on ordinary PRs and full on merged commits."""
+        events = self.workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+        precheck = self.precheck_outcomes()
+        self.assertEqual(self.run_gate(precheck, mode='develop-post-merge', base='develop').returncode, 0)
+        self.assertNotEqual(self.run_gate(precheck, mode='develop-post-merge', base='master').returncode, 0)
+        self.assertNotEqual(self.run_gate(precheck, 'push', mode='develop-post-merge', base='develop').returncode, 0)
+        self.assertIn('  push:\n    branches: [master, develop]\n', events)
+        full = self.successful_outcomes('push')
+        self.assertEqual(self.run_gate(full, 'push', base='develop').returncode, 0)
+        reused = self.reused_outcomes(full, 'push', self.PUSH_KEPT + ('compose-compiler',))
+        self.assertNotEqual(self.run_gate(reused, 'push', base='develop').returncode, 0)
+
     def test_full_pr_matches_integration_and_does_not_accept_any_core_skip(self):
         for draft in ('true', 'false'):
             outcomes = self.successful_outcomes('merge_group')
@@ -1250,12 +1264,18 @@ class AndroidCiGateTest(unittest.TestCase):
                 bad['compile-tests']['result'] = result
                 self.assertNotEqual(self.run_gate(bad, event).returncode, 0)
 
-    def test_only_queue_concurrency_uses_distinct_noncancelling_attempts(self):
+    def test_queue_attempts_and_develop_push_commits_use_separate_concurrency(self):
+        """An older develop push cannot cancel the latest commit's full check."""
         for filename in ('android-ci.yml', 'android-release-runtime.yml',
                          'android-repro-verify.yml', 'fuzz-pr.yml'):
             workflow = WORKFLOW.with_name(filename).read_text()
             concurrency = workflow.split('\nconcurrency:\n', 1)[1].split('\n\n', 1)[0]
-            self.assertIn("github.event_name == 'merge_group' && github.run_id || github.ref", concurrency)
+            if filename == 'android-ci.yml':
+                self.assertIn("(github.event_name == 'merge_group' && github.run_id) ||", concurrency)
+                self.assertIn("(github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha) ||",
+                              concurrency)
+            else:
+                self.assertIn("github.event_name == 'merge_group' && github.run_id || github.ref", concurrency)
             self.assertIn("cancel-in-progress: ${{ github.event_name != 'merge_group' }}", concurrency)
 
     def test_live_label_observation_fails_closed_and_is_read_only(self):

@@ -161,14 +161,14 @@ def tooling_regressions_diff(raw):
 
 def validation_selection(event, configured_mode, labels, raw):
     """Derive mutually exclusive modes from one complete-diff observation."""
-    activated = configured_mode == 'merge-queue'
+    precheck_enabled = configured_mode in {'develop-post-merge', 'merge-queue'}
     labels_valid = isinstance(labels, list) and all(isinstance(label, str) for label in labels)
     has_full_label = labels_valid and 'ci:full' in labels
     risky = raw is None or supplemental_campaigns_diff(raw)
-    if event != 'pull_request' or has_full_label or (activated and (not labels_valid or risky)):
+    if event != 'pull_request' or has_full_label or (precheck_enabled and (not labels_valid or risky)):
         mode = 'full'
     else:
-        mode = 'precheck' if activated else 'legacy-pr'
+        mode = 'precheck' if precheck_enabled else 'legacy-pr'
     full = mode == 'full'
     docs = event == 'pull_request' and raw is not None and docs_only_diff(raw) and not full
     return {'ci_mode': mode, 'precheck': str(mode == 'precheck').lower(),

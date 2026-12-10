@@ -15,6 +15,9 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 ## 1. Everyday development on `develop`
 
 - Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
+- Ordinary PRs run the [Android CI precheck](ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
+  After merge, full Android CI verifies the latest pushed `develop` commit.
+  The nightly staging APK is built by a separate workflow.
 - Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
   (or `just sync-rc`).
 - A nightly build on `develop` (03:07 UTC, plus manual dispatch on `develop` when needed) builds

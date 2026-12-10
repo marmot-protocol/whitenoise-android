@@ -10,9 +10,10 @@ name: Android CI
 # separate workflow (see issue #247). Merge groups and full-matrix pull requests also
 # build both shipping R8 variants, unsigned, and fail on their post-R8 DEX method budgets.
 #
-# Activated queue mode uses compile/style/security PR prechecks, which also verify
-# the Zapstore screenshot goldens, and full integration suites. Unset/unknown modes
-# preserve prior PR validation.
+# Develop and activated master queue mode use compile/style/security PR
+# prechecks, which also verify the Zapstore screenshot goldens. Full integration
+# runs on develop pushes and in the master queue. Unset or unknown queue modes
+# preserve prior master PR validation.
 # ci:full opts into the complete two-distribution core matrix. Every merge group,
 # nightly and dispatch run stays full (docs/ci-request-policy.md), and so does every
 # master push except one of a commit its merge group already validated, which reuses that
@@ -21,9 +22,9 @@ name: Android CI
 #
 # Each full unit suite runs as four hash-selected shards per distribution; the
 # coverage job merges the Zapstore shards' Kover reports and checks golden
-# ownership across shards. PR, merge-group and master-push lint covers main
+# ownership across shards. PR, merge-group and branch-push lint covers main
 # sources only; nightly and dispatch lint test sources too. Compose compiler reports run on
-# master pushes, nightly and dispatch only.
+# eligible branch pushes, nightly and dispatch only.
 
 on:
   pull_request:
@@ -32,7 +33,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [master]
+    branches: [master, develop]
   schedule:
     - cron: '43 2 * * *'
   workflow_dispatch:
@@ -50,13 +51,23 @@ on:
 
 # Superseded PR runs retain normal cancellation. Queue integrations use their
 # run identity so two attempts for the same integration remain independent.
-# Other events retain same-ref cancellation of superseded work.
+# Develop pushes are scoped to a commit so delayed runs cannot cancel a newer one.
 concurrency:
-  group: android-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'merge_group' && github.run_id || github.ref }}
+  group: >-
+    android-ci-${{ github.workflow }}-${{ github.event_name }}-${{
+      (github.event_name == 'merge_group' && github.run_id) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha) ||
+      github.ref }}
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 permissions:
   contents: read
+
+env:
+  ANDROID_CI_MODE: >-
+    ${{ github.base_ref == 'develop' && 'develop-post-merge' ||
+        (github.base_ref == 'master' && vars.ANDROID_CI_MODE == 'merge-queue' && 'merge-queue') || '' }}
+  CI_BASE_REF: ${{ github.base_ref || (github.event_name == 'push' && github.ref_name) || '' }}
 
 jobs:
   changes:
@@ -112,7 +123,6 @@ jobs:
       - name: Classify complete PR diff
         id: classify
         env:
-          ANDROID_CI_MODE: ${{ github.base_ref == 'develop' && 'legacy' || vars.ANDROID_CI_MODE }}
           CI_CURRENT_LABELS: ${{ steps.labels.outputs.labels }}
           CI_EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.before }}
@@ -135,7 +145,6 @@ jobs:
           CI_MODE: ${{ steps.classify.outputs.ci_mode }}
           CI_DOCS_ONLY: ${{ steps.classify.outputs.docs_only }}
           CI_HEAD_SHA: ${{ github.sha }}
-          CI_BASE_REF: ${{ github.base_ref }}
           CI_BASE_SHA: ${{ steps.classify.outputs.proof_base }}
           CI_BEFORE_SHA: ${{ github.event.before }}
           ANDROID_CI_REUSE: ${{ vars.ANDROID_CI_REUSE }}
@@ -482,8 +491,8 @@ jobs:
       fail-fast: false
       matrix:
         # Drafts keep compile/ktlint/detekt and defer release packaging. The shipping R8
-        # phases run only where a merge is decided: every merge group and full-matrix pull
-        # requests. Master, nightly and dispatch runs leave them to release-runtime.
+        # phases are required for merge groups and full-matrix pull requests.
+        # Android Release Runtime Verify owns the separate runtime checks.
         phase: ${{ fromJSON(((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}
     steps:
       - name: Checkout
@@ -738,7 +747,10 @@ jobs:
 
       - name: Stage the existing APK for optional Maestro testing
         id: maestro_stage
-        if: matrix.phase == 'baseline' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: >-
+          matrix.phase == 'baseline' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         continue-on-error: true
         env:
           APK_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -858,6 +870,7 @@ jobs:
           BASE_ARTIFACT: dependency-security-build-contracts-0
         run: |
           python3 scripts/compare_ci_dependency_inventory.py --base-source "$(git rev-parse HEAD^1)" \
+            --base-branch "$CI_BASE_REF" \
             --artifact-name "$BASE_ARTIFACT" \
             --after build/reports/dependency-security/inventory/selected.json --after-source "$(git rev-parse HEAD)" \
             --output build/reports/dependency-security/inventory/base-delta.json
@@ -1823,8 +1836,6 @@ jobs:
           JOB_RESULTS: ${{ toJSON(needs) }}
           CI_EVENT: ${{ github.event_name }}
           PR_DRAFT: ${{ github.event.pull_request.draft == true }}
-          CI_BASE_REF: ${{ github.base_ref }}
-          ANDROID_CI_MODE: ${{ github.base_ref == 'develop' && 'legacy' || vars.ANDROID_CI_MODE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1844,7 +1855,8 @@ jobs:
             (($event == "pull_request") or $full) and
             (($full | not) or ((.changes.outputs.docs_only == "false") and ($precheck | not))) and
             (.changes.outputs.precheck == "true" or .changes.outputs.precheck == "false") and
-            (($precheck | not) or ($event == "pull_request" and $mode == "merge-queue" and .changes.outputs.supplemental_campaigns == "false")) and
+            (($precheck | not) or ($event == "pull_request" and .changes.outputs.supplemental_campaigns == "false" and
+              (($mode == "merge-queue" and $base == "master") or ($mode == "develop-post-merge" and $base == "develop")))) and
             (.changes.result == "success") and
             ($reuse == "none" or $reuse == "tree" or $reuse == "push") and
             (($reuse == "none") or (.changes.outputs.docs_only == "false" and (.changes.outputs.reuse_run | test("^[0-9]+$")))) and
@@ -1852,7 +1864,7 @@ jobs:
             (($reuse == "push") or (.changes.outputs.lint_writer == "false")) and
             (($reuse != "tree") or ((.changes.outputs.ci_mode == "full" or .changes.outputs.ci_mode == "precheck") and
               ($event == "pull_request" and $draft == "false" and $base == "master"))) and
-            (($reuse != "push") or ($event == "push" and $full)) and
+            (($reuse != "push") or ($event == "push" and $base == "master" and $full)) and
             (($reuse != "none") or (."tooling-contracts".result == "success")) and
             (.changes.outputs.docs_only == "true" or .changes.outputs.docs_only == "false") and
             (.changes.outputs.supplemental_campaigns == "true" or .changes.outputs.supplemental_campaigns == "false") and

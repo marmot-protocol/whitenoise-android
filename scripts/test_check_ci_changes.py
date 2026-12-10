@@ -87,6 +87,21 @@ class CiChangesTest(unittest.TestCase):
         self.assertEqual('precheck', ordinary['ci_mode'])
         self.assertEqual('false', ordinary['supplemental_campaigns'])
 
+    def test_develop_prechecks_require_known_inputs_and_defer_full_ci_to_push(self):
+        """A develop PR can defer suites only when the complete change is ordinary."""
+        ordinary = entry('app/src/main/java/example/Screen.kt')
+        for event, labels, diff, expected in (
+            ('pull_request', [], ordinary, 'precheck'),
+            ('pull_request', ['ci:full'], ordinary, 'full'),
+            ('pull_request', None, ordinary, 'full'),
+            ('pull_request', [], None, 'full'),
+            ('pull_request', [], entry('app/src/main/marmotkit/MARMOT_VERSION'), 'full'),
+            ('pull_request', [], entry('.github/workflows/android-ci.yml'), 'full'),
+            ('push', None, ordinary, 'full'),
+        ):
+            with self.subTest(event=event, labels=labels, diff=diff):
+                self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)
+
     def test_precheck_requires_activation_current_labels_and_known_complete_diff(self):
         ordinary = entry('app/src/main/java/example/Screen.kt')
         self.assertTrue(precheck_mode('pull_request', 'merge-queue', [], ordinary))
