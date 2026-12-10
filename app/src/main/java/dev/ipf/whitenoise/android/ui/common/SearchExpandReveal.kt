@@ -204,14 +204,12 @@ internal fun Modifier.searchExpandReveal(
     fixedProgress: Float? = null,
 ): Modifier {
     val collapse = LocalSearchCollapse.current
+    val resumedFrom = remember { collapse?.consumeResumeFrom() }
     val startProgress =
-        remember {
-            val resumed = collapse?.consumeResumeFrom()
-            when {
-                !animationsEnabled -> 1f
-                resumed != null -> resumed
-                else -> 0f
-            }
+        when {
+            !animationsEnabled -> 1f
+            resumedFrom != null -> resumedFrom
+            else -> 0f
         }
     val progress = remember { Animatable(startProgress) }
     LaunchedEffect(animationsEnabled) {
@@ -245,7 +243,20 @@ internal fun Modifier.searchExpandReveal(
         }
         val bubble = searchExpandBubble(size.width, size.height, p, layoutDirection)
         val path = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(size.height / 2f))) }
-        clipPath(path) { this@drawWithContent.drawContent() }
+        val alpha = if (resumedFrom != null) (p / SEARCH_COLLAPSE_FADE).coerceIn(0f, 1f) else 1f
+        clipPath(path) { drawRevealContent(alpha) }
+    }
+}
+
+private fun ContentDrawScope.drawRevealContent(alpha: Float) {
+    if (alpha >= 1f) {
+        drawContent()
+        return
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(size.toRect(), Paint().apply { this.alpha = alpha })
+        drawContent()
+        canvas.restore()
     }
 }
 

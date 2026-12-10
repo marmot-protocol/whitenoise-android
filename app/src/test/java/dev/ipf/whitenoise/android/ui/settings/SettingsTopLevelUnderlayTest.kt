@@ -248,6 +248,11 @@ class SettingsTopLevelUnderlayTest {
             snapshot.needsSettledCapture(360, 780, inputs = 1, atRest = true),
         )
         assertTrue("resized frame captures once", snapshot.needsSettledCapture(360, 700, inputs = 0, atRest = true))
+        snapshot.markCaptured(360, 780, inputs = null, settled = true)
+        assertTrue(
+            "pages without tracked inputs refresh on settled redraw",
+            snapshot.needsSettledCapture(360, 780, inputs = null, atRest = true),
+        )
 
         val morph = SettingsCardMorph(fullScreen = true)
         val liveLayer = mutableStateOf(false)

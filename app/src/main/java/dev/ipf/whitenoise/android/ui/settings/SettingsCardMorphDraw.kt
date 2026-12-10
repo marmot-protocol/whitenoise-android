@@ -66,7 +66,7 @@ internal class BorderlessContainerLeg {
     fun canResume(
         target: Any?,
         forward: Boolean,
-    ): Boolean = moving && ((!forward && !shrinking) || (forward && shrinking && route == target))
+    ): Boolean = moving && (!forward || (shrinking && route == target))
 }
 
 /** A card of the route being left: where it was and, when it had drawn, its last frame. */

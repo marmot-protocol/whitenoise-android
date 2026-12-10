@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,7 +44,7 @@ internal fun interface ShareChatPickerOverlayBackRegistrar {
 @Composable
 internal fun ShareChatPickerBackAwareScreen(
     overlayBack: Boolean,
-    onBackCommit: () -> Unit,
+    onBackCommit: () -> Boolean,
     overlayBackRegistrar: ShareChatPickerOverlayBackRegistrar? = null,
     content: @Composable () -> Unit,
 ) {
@@ -64,13 +63,14 @@ internal fun ShareChatPickerBackAwareScreen(
         }
     }
     val onCommit: () -> Unit = {
-        onBackCommit()
-        scope.launch {
-            // If Back only dismissed an inner layer (e.g. account sheet), the picker stays mounted;
-            // waiting one frame lets a full dismissal cancel this scope before resetting scale.
-            withFrameNanos {}
-            if (predictiveBackProgress.value != 0f) {
-                predictiveBackProgress.animateTo(0f, if (motion) tween(PREDICTIVE_BACK_CANCEL_MILLIS) else snap())
+        if (onBackCommit()) {
+            scope.launch {
+                if (predictiveBackProgress.value != 0f) {
+                    predictiveBackProgress.animateTo(
+                        0f,
+                        if (motion) tween(PREDICTIVE_BACK_CANCEL_MILLIS) else snap(),
+                    )
+                }
             }
         }
     }

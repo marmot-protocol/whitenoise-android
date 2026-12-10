@@ -217,7 +217,7 @@ class ShareChatPickerFullScreenBackTest {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
                 ShareChatPickerBackAwareScreen(
                     overlayBack = false,
-                    onBackCommit = { if (innerStepOpen) innerStepOpen = false },
+                    onBackCommit = { innerStepOpen.also { if (it) innerStepOpen = false } },
                 ) {
                     Text(shareToLabel)
                 }
@@ -243,7 +243,7 @@ class ShareChatPickerFullScreenBackTest {
     @Test fun predictiveBackProgressIsIgnoredWhenAnimationsAreDisabled() {
         composeRule.setUiOtherContent(darkTheme = true) {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
-                ShareChatPickerBackAwareScreen(overlayBack = false, onBackCommit = {}) {
+                ShareChatPickerBackAwareScreen(overlayBack = false, onBackCommit = { false }) {
                     Text(shareToLabel)
                 }
             }

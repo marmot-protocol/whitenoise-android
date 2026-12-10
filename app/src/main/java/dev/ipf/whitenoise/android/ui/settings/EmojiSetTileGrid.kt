@@ -3,6 +3,7 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -184,7 +185,7 @@ internal fun rememberTilePulse(): State<Float> =
             .animateFloat(
                 initialValue = 1f,
                 targetValue = PULSE_LOW_ALPHA,
-                animationSpec = infiniteRepeatable(tween(PULSE_MILLIS), RepeatMode.Reverse),
+                animationSpec = infiniteRepeatable(tween(PULSE_MILLIS, easing = LinearEasing), RepeatMode.Reverse),
                 label = "emoji-tile-alpha",
             )
     } else {

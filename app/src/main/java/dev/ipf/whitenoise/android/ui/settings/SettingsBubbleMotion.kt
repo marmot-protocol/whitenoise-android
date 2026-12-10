@@ -72,7 +72,7 @@ internal class SettingsCardSnapshot {
         val validSize = width > 0 && height > 0
         val stalePicture = picture == null || !settled
         val sizeChanged = this.width != width || this.height != height
-        val inputsChanged = captureInputs != inputs && atRest
+        val inputsChanged = (inputs == null || captureInputs != inputs) && atRest
         val needsRefresh = stalePicture || sizeChanged || inputsChanged
         return validSize && needsRefresh
     }

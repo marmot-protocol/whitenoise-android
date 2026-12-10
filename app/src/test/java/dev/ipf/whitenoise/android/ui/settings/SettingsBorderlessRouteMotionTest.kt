@@ -139,7 +139,10 @@ class SettingsBorderlessRouteMotionTest {
             "Opening a different route while shrinking must use its own origin",
             leg.canResume("row-b", forward = true),
         )
-        assertFalse("Another Back while shrinking must not re-shrink", leg.canResume("root", forward = false))
+        assertTrue(
+            "Another Back while shrinking keeps continuous shrink presence",
+            leg.canResume("root", forward = false),
+        )
     }
 
     private fun host(depth: MutableState<Int>) {
