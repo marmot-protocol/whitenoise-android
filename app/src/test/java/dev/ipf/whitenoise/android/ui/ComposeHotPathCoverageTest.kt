@@ -470,6 +470,7 @@ class ComposeHotPathCoverageTest {
             "MessageReplySwipeGlyph must gate mounting with derivedStateOf",
             "derivedStateOf { state.displayedDistance > 0f }" in swipeGlyph,
         )
+        assertTrue("MessageReplySwipeGlyph must use graphicsLayer", ".graphicsLayer {" in swipeGlyph)
         assertTrue(
             "MessageReplySwipeGlyph must read progress inside graphicsLayer",
             "val progress = state.progress" in swipeGlyph.substringAfter(".graphicsLayer {"),

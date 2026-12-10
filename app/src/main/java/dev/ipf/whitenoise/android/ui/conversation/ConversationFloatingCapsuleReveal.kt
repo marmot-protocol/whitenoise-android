@@ -147,6 +147,7 @@ internal class ConversationFloatingCapsuleReveal(
         target: Float,
         velocity: Float? = null,
     ) {
+        val carriedVelocity = velocity ?: lift.velocity
         settle?.cancel()
         settleTarget = target
         val start = liftPx
@@ -158,11 +159,10 @@ internal class ConversationFloatingCapsuleReveal(
                     lift.snapTo(start.coerceIn(0f, upper))
                     draggedSinceSettle = false
                 }
-                val initialVelocity = velocity ?: lift.velocity
                 lift.animateTo(
                     targetValue = target.coerceIn(0f, upper),
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    initialVelocity = initialVelocity,
+                    initialVelocity = carriedVelocity,
                 ) { liftPx = value }
                 liftPx = lift.value
             }

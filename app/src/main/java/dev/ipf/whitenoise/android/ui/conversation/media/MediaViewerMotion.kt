@@ -263,10 +263,11 @@ internal fun MediaViewerMotion(
         rememberMediaViewerEntryFrame(
             enabled = enabled,
             sourceAvailable = initialAvailable,
-            ownsExitMotion = enabled || (motionEnabled && fallbackCloseAllowed),
+            ownsExitMotion = closing && (enabled || (motionEnabled && fallbackCloseAllowed)),
         )
     val progress = remember { Animatable(if (enabled && initialAvailable) 0f else 1f) }
     var entrySettled by remember { mutableStateOf(!enabled || !initialAvailable) }
+    var entryAdmitted by remember { mutableStateOf(!enabled || !initialAvailable) }
     val readThumbnail =
         remember(registry, opening, selected, closing, selectedSourceEpoch, openingToken) {
             { registry?.motionThumbnail(opening, selected, closing, selectedSourceEpoch, openingToken) }
@@ -287,8 +288,14 @@ internal fun MediaViewerMotion(
                 progress,
                 closing = false,
                 sourceAvailable = { readThumbnail() != null },
-                awaitEntryFrame = awaitEntryFrame,
-                onSettled = { entrySettled = true },
+                awaitEntryFrame = {
+                    awaitEntryFrame()
+                    entryAdmitted = true
+                },
+                onSettled = {
+                    entryAdmitted = true
+                    entrySettled = true
+                },
             )
         }
     }
@@ -319,7 +326,7 @@ internal fun MediaViewerMotion(
     val currentTravelId =
         remember(enabled, closing, opening, selected, progress, readThumbnail) {
             {
-                if (enabled && progress.value < 1f && readThumbnail() != null) {
+                if (enabled && progress.value < 1f && (closing || entryAdmitted) && readThumbnail() != null) {
                     if (closing) selected else opening
                 } else {
                     null
@@ -342,6 +349,7 @@ internal fun MediaViewerMotion(
             knownAspect,
             readThumbnail,
             travelProgress,
+            retainLastOnClose = { closing },
         ),
     ) {
         CompositionLocalProvider(
