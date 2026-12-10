@@ -247,8 +247,6 @@ private fun RecordingStripTrash(
 @Suppress("FunctionNaming")
 private fun RecordingStripDot(controller: VoiceRecordingController) {
     val paused = controller.isPaused
-    val activelyRecording = controller.isRecording && !paused
-    val pulseScale = if (activelyRecording) rememberInfiniteRecordingPulse().value else 1f
     val closing = !controller.isRecording && controller.isClosing
     val pulseScale = rememberRecordingPulse(pulsing = controller.isRecording && !paused)
     val dotColor by animateColorAsState(
