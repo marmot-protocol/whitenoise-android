@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.PowerManager
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import dev.ipf.marmotkit.ChatListViewFfi
@@ -16,8 +17,12 @@ import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.state.FfiChatListWindowHandle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -25,10 +30,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+@Suppress("TooManyFunctions")
 internal object ConversationWidgets {
     private val refreshEpoch = AtomicLong()
+    private val observerEpoch = AtomicLong()
+    private val pendingInteractiveRefresh = AtomicBoolean(false)
+    private val observerErrorHandler =
+        CoroutineExceptionHandler { _, error ->
+            android.util.Log.e("ConversationWidgets", "widget_observer_failed", error)
+        }
+    private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + observerErrorHandler)
+    private val observerLock = Any()
+    private var observedApp: WhiteNoiseApplication? = null
+    private var observedState: WhiteNoiseAppState? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    private var signalJob: Job? = null
 
     /**
      * Held while a refresh confirms it is current and draws, and while a redaction supersedes it and blanks, so a
@@ -40,40 +59,128 @@ internal object ConversationWidgets {
     private val shown = HashMap<Int, ShownWidget>()
 
     /**
-     * Keeps the placed widgets in step with [state] for the life of the process: screen-off and unlock broadcasts
-     * blank them, a privacy change blanks them at once and refreshes, and settled row changes redraw them.
+     * Registers live widget observation only when at least one widget is actually placed on the launcher,
+     * avoiding permanent screen-off/unlock receivers and snapshotFlow churn for users with zero widgets.
      */
     fun observe(
         application: WhiteNoiseApplication,
         state: WhiteNoiseAppState,
     ) {
-        val receiver =
-            object : BroadcastReceiver() {
-                override fun onReceive(
-                    context: Context,
-                    intent: Intent,
-                ) {
-                    redact(context)
-                    if (intent.action == Intent.ACTION_USER_PRESENT) {
-                        application.applicationScope.launch { refresh(application, state) }
+        val epoch =
+            synchronized(observerLock) {
+                observedApp = application
+                observedState = state
+                observerEpoch.get()
+            }
+        application.applicationScope.launch(Dispatchers.IO) {
+            if (placedWidgetIds(application).isNotEmpty()) {
+                attachObserversLocked(application, state, expectedEpoch = epoch)
+            }
+        }
+    }
+
+    /** Attaches live observation when the first widget is placed or updated. */
+    fun ensureObserving(context: Context) {
+        val app = context.applicationContext as? WhiteNoiseApplication ?: return
+        val state =
+            synchronized(observerLock) {
+                observedApp = app
+                observedState ?: app.initializedAppState()?.also { observedState = it }
+            } ?: return
+        attachObserversLocked(app, state)
+    }
+
+    /** Detaches screen-off/unlock receiver and snapshotFlow observer when the last widget is removed. */
+    fun stopObserving(context: Context) {
+        val app = context.applicationContext
+        val (receiver, job) =
+            synchronized(observerLock) {
+                observerEpoch.incrementAndGet()
+                pendingInteractiveRefresh.set(false)
+                val r = screenReceiver.also { screenReceiver = null }
+                val j = signalJob.also { signalJob = null }
+                r to j
+            }
+        job?.cancel()
+        if (receiver != null) {
+            try {
+                app.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+                // Already unregistered.
+            }
+        }
+        synchronized(drawLock) {
+            shown.clear()
+        }
+    }
+
+    private fun attachObserversLocked(
+        application: WhiteNoiseApplication,
+        state: WhiteNoiseAppState,
+        expectedEpoch: Long? = null,
+    ) {
+        var oldReceiver: BroadcastReceiver? = null
+        var oldJob: Job? = null
+        synchronized(observerLock) {
+            if (expectedEpoch != null && observerEpoch.get() != expectedEpoch) return
+            if (screenReceiver != null && signalJob?.isActive == true) return
+            oldReceiver = screenReceiver.also { screenReceiver = null }
+            oldJob = signalJob.also { signalJob = null }
+            val receiver =
+                object : BroadcastReceiver() {
+                    override fun onReceive(
+                        context: Context,
+                        intent: Intent,
+                    ) {
+                        when (intent.action) {
+                            Intent.ACTION_SCREEN_OFF -> {
+                                pendingInteractiveRefresh.set(true)
+                                redact(context)
+                            }
+                            Intent.ACTION_SCREEN_ON -> {
+                                val keyguard = context.getSystemService(KeyguardManager::class.java)
+                                val unlocked = keyguard?.isKeyguardLocked != true
+                                if (unlocked && pendingInteractiveRefresh.compareAndSet(true, false)) {
+                                    application.applicationScope.launch {
+                                        refresh(application, state, redactFirst = false)
+                                    }
+                                }
+                            }
+                            Intent.ACTION_USER_PRESENT -> {
+                                pendingInteractiveRefresh.set(false)
+                                redact(context)
+                                application.applicationScope.launch { refresh(application, state) }
+                            }
+                        }
                     }
                 }
+            ContextCompat.registerReceiver(
+                application,
+                receiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            screenReceiver = receiver
+            signalJob =
+                observerScope.launch {
+                    // Privacy changes already blanked widgets via redact, so refresh skips double blanking.
+                    collectWidgetRefreshes(
+                        widgetRefreshSignals(state),
+                        redact = { redact(application) },
+                    ) { refresh(application, state, redactFirst = false) }
+                }
+        }
+        oldJob?.cancel()
+        oldReceiver?.let {
+            try {
+                application.unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+                // Already unregistered.
             }
-        ContextCompat.registerReceiver(
-            application,
-            receiver,
-            IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_USER_PRESENT)
-            },
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        application.applicationScope.launch(Dispatchers.Main) {
-            // A privacy change already blanked the widgets through redact, so its refresh does not blank them twice.
-            collectWidgetRefreshes(
-                widgetRefreshSignals(state),
-                redact = { redact(application) },
-            ) { refresh(application, state, redactFirst = false) }
         }
     }
 
@@ -97,6 +204,11 @@ internal object ConversationWidgets {
         state: WhiteNoiseAppState?,
         redactFirst: Boolean = true,
     ) = withContext(Dispatchers.IO) {
+        if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) {
+            handleNonInteractiveRefresh(context, state, redactFirst)
+            return@withContext
+        }
+        pendingInteractiveRefresh.set(false)
         val ids = placedWidgetIds(context)
         if (ids.isEmpty()) {
             synchronized(drawLock) { shown.clear() }
@@ -129,6 +241,26 @@ internal object ConversationWidgets {
                 generation,
             )
         ids.forEach { id -> refreshWidget(context, id, refresh) }
+    }
+
+    private fun handleNonInteractiveRefresh(
+        context: Context,
+        state: WhiteNoiseAppState?,
+        redactFirst: Boolean,
+    ) {
+        val screenEpoch = refreshEpoch.get()
+        pendingInteractiveRefresh.set(true)
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        val shouldRedact = redactFirst || state == null || !widgetUnlocked(state, keyguard)
+        val stillOff = context.getSystemService(PowerManager::class.java)?.isInteractive == false
+        if (!shouldRedact || !stillOff) return
+        val ids = placedWidgetIds(context)
+        synchronized(drawLock) {
+            if (refreshEpoch.get() == screenEpoch) {
+                refreshEpoch.incrementAndGet()
+                redactWidgets(context, AppWidgetManager.getInstance(context), ids)
+            }
+        }
     }
 
     private fun redactWidgets(
@@ -172,6 +304,7 @@ internal object ConversationWidgets {
         id: Int,
         refresh: WidgetRefresh,
     ) {
+        val choiceVersion = refresh.store.currentMutationVersion()
         val choice = refresh.store.read(id)
         // Checked after the read's suspension: a newer account/configuration refresh owns both displayed rows and
         // durable choice cleanup.
@@ -191,7 +324,7 @@ internal object ConversationWidgets {
                 if (refreshEpoch.get() == refresh.epoch) redactWidgets(context, refresh.manager, intArrayOf(id))
             }
         }
-        if (result != null && refreshCurrent(id, choice, refresh)) {
+        if (result != null && refreshCurrent(id, choice, choiceVersion, refresh)) {
             val height =
                 refresh.manager.getAppWidgetOptions(id).getInt(
                     AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
@@ -199,7 +332,9 @@ internal object ConversationWidgets {
                 )
             val rows = selectConversationWidgetRows(choice, accounts, true, result, height / WIDGET_ROW_HEIGHT_DP)
             context.prepareEmojiLabels(rows.map { it.title })
-            if (refreshCurrent(id, choice, refresh)) draw(context, id, ShownWidget(choice, rows), refresh)
+            if (refreshCurrent(id, choice, choiceVersion, refresh)) {
+                draw(context, id, ShownWidget(choice, rows), refresh)
+            }
         }
     }
 
@@ -230,13 +365,16 @@ internal object ConversationWidgets {
         val appearance: String = "",
     )
 
-    /** Rereads the saved choice off Main, then checks that nothing newer owns widget [id]. */
+    /** Skips redundant 2nd/3rd Keystore round trips within one refresh when no widget config mutation occurred. */
     private suspend fun refreshCurrent(
         id: Int,
         choice: ConversationWidgetChoice,
+        capturedVersion: Long,
         refresh: WidgetRefresh,
     ): Boolean {
-        val sameChoice = refresh.store.read(id) == choice
+        val sameChoice =
+            ((capturedVersion and 1L) == 0L && refresh.store.currentMutationVersion() == capturedVersion) ||
+                refresh.store.read(id) == choice
         return refreshContextCurrent(refresh) && sameChoice && widgetUnlocked(refresh.state, refresh.keyguard)
     }
 

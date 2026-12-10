@@ -98,7 +98,9 @@ internal class AndroidFramePerformanceReporter(
 ) : AutoCloseable {
     private val frameCount = AtomicInteger(0)
     private val thread = HandlerThread("wn-frame-performance")
+    private var threadStarted = false
     private var attached = false
+    private var closed = false
     private val listener =
         Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             if (InteractionPerformance.collecting) addInteractionFrame(metrics)
@@ -117,18 +119,28 @@ internal class AndroidFramePerformanceReporter(
 
     /** Attaches the process-local listener once. */
     fun start() {
-        if (attached) return
+        if (closed || attached) return
+        if (!threadStarted) {
+            threadStarted = true
+            thread.start()
+        }
         attached = true
-        thread.start()
         window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+    }
+
+    /** Detaches the frame listener while the Activity is stopped without tearing down the reusable thread. */
+    fun pause() {
+        if (!attached) return
+        attached = false
+        window.removeOnFrameMetricsAvailableListener(listener)
     }
 
     /** Removes the listener and terminates its private callback thread. */
     override fun close() {
-        if (!attached) return
-        attached = false
-        window.removeOnFrameMetricsAvailableListener(listener)
-        thread.quitSafely()
+        if (closed) return
+        closed = true
+        pause()
+        if (threadStarted) thread.quitSafely()
     }
 
     /** Feeds every frame to the open interaction window; DEADLINE needs API 31, so API 30 uses the refresh interval. */

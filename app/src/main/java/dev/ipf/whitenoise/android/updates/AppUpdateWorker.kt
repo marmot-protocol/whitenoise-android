@@ -75,6 +75,7 @@ class AppUpdateWorker : CoroutineWorker {
                         Constraints
                             .Builder()
                             .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .setRequiresBatteryNotLow(true)
                             .build(),
                     ).build()
             return WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(

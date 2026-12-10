@@ -21,8 +21,10 @@ internal object MediaWorkerResidency {
 
     private val pools = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<MediaWorkerPool, Boolean>()))
 
-    /** Starts following screen starts, so spares warm again as soon as the UI returns. */
-    fun attach(application: Application) = application.registerActivityLifecycleCallbacks(ScreenStarts)
+    /** Starts following screen starts so the first screen shown after a trim can warm spares again. */
+    fun attach(application: Application) {
+        application.registerActivityLifecycleCallbacks(ScreenStarts)
+    }
 
     fun register(pool: MediaWorkerPool) {
         pools += pool

@@ -21,6 +21,11 @@ class AppUpdateRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val appContext = context.applicationContext
+    private val cachedInstalledVersion: String by lazy {
+        runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
+        }.getOrDefault(BuildConfig.VERSION_NAME)
+    }
     private val preferences: SharedPreferences =
         appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
@@ -129,10 +134,7 @@ class AppUpdateRepository(
         return loadInfo(installedVersion)
     }
 
-    private fun installedVersionName(): String =
-        runCatching {
-            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
-        }.getOrDefault(BuildConfig.VERSION_NAME)
+    private fun installedVersionName(): String = cachedInstalledVersion
 
     companion object {
         private const val PREFERENCES_NAME = "darkmatter_app_updates"

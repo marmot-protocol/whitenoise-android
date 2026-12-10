@@ -141,6 +141,10 @@ open class WhiteNoiseApplication :
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onChanged = { activity, foreground ->
+                if (!foreground && !activity.isChangingConfigurations) {
+                    dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
+                        .trim(hidden = true)
+                }
                 initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
                     if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
                     state.setAppInForeground(foreground, dismissRetainedVisibleConversation = false)
@@ -189,6 +193,8 @@ open class WhiteNoiseApplication :
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)
         dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
+            .attach(this)
+        dev.ipf.whitenoise.android.core.AvatarPreWarmPolicy
             .attach(this)
         DictationDiagnostics.attach(this)
         DmCreationDiagnostics.attach(this)

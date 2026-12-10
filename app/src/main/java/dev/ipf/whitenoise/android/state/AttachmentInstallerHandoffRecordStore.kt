@@ -61,6 +61,7 @@ internal class EncryptedAttachmentInstallerHandoffRecordStore(
                     context = context.applicationContext,
                     fileName = fileName,
                     keyProvider = AndroidKeystoreSecretKeyProvider(keyAlias),
+                    cacheReads = true,
                 ),
             )
     }
