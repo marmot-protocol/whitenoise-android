@@ -41,9 +41,17 @@ internal suspend fun ConversationController.evictCachedAttachment(
 }
 
 /**
+ * Whether automatic media, custom-emoji, reaction-artwork, sticker, or GIPHY network fetches are blocked in
+ * this conversation because the invite still awaits local acceptance (or its confirmation state is unresolved).
+ */
+internal val ConversationController.automaticMediaBlockedByPendingInvite: Boolean
+    get() = group.pendingConfirmation || inviteConfirmationUnresolved
+
+/**
  * Resolves an attachment as either bounded in-memory bytes or a private file
  * lease, preserving single-flight transfer behavior on cache misses.
  */
+@Suppress("MissingUseCall") // Caller owns and closes the returned AttachmentPlaintext lease.
 internal suspend fun ConversationController.downloadAttachmentSource(
     messageIdHex: String,
     attachmentIndex: Int,
@@ -55,6 +63,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
         request = attachmentSourceRequest(account, messageIdHex, attachmentIndex),
         reference = reference,
         priority = priority,
+        allowAutomaticNetwork = { !automaticMediaBlockedByPendingInvite },
     )
 }
 

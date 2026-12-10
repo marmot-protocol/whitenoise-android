@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.messageTags
 import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
 import dev.ipf.whitenoise.android.ui.conversation.media.imageAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldMaterializeAttachmentAutomatically
 import dev.ipf.whitenoise.android.ui.decodeEmojiImage
@@ -84,7 +85,7 @@ private fun rememberReceivedEmojiInScope(
         shouldMaterializeAttachmentAutomatically(
             mine = mine,
             mediaAutoDownloadAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
-            automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused(),
+            automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(),
         )
     val defined = rememberDefinedEmoji(controller, record, attachments)
     val messageArt by produceState(emptyMap<String, EmojiArt>(), record.messageIdHex, defined, allowNetwork) {

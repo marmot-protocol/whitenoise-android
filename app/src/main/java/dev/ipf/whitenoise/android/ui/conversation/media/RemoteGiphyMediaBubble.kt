@@ -154,7 +154,7 @@ internal fun remoteGiphyNetworkAllowed(
     manualRequest: Boolean,
 ): Boolean =
     shouldLoadRemoteGiphyMedia(
-        automaticDownloadsPaused = controller.appState.automaticAttachmentDownloadsPaused(),
+        automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(),
         automaticAllowed = controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
         manualRequest = manualRequest,
         ownerEligible = controller.ownsRetainedForegroundPresentation,
@@ -181,7 +181,7 @@ internal fun RemoteGiphyMediaBubble(
     var viewerOpen by remember(identity) { mutableStateOf(false) }
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
-    val automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused()
     val automaticAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
     val ownerEligible = controller.ownsRetainedForegroundPresentation
     val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest)

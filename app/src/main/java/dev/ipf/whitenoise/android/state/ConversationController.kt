@@ -906,11 +906,11 @@ class ConversationController(
     internal val inviteStreamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val attachmentPresentation =
         ConversationAttachmentPresentation(
-            appState = appState,
-            accountRef = conversationAccountRef,
-            groupIdHex = initialGroup.groupIdHex,
-            sourceMessageId = { nativeAttachmentSourceId(it) },
-        )
+            appState,
+            conversationAccountRef,
+            initialGroup.groupIdHex,
+            ::nativeAttachmentSourceId,
+        ) { !automaticMediaBlockedByPendingInvite }
     internal val attachmentTransfers: AttachmentTransferCoordinator get() = attachmentPresentation.transfers
 
     /**

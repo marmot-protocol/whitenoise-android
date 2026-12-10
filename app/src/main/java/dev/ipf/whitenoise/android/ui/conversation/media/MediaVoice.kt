@@ -335,7 +335,7 @@ internal fun MediaVoiceBubble(
     // a fake Download affordance. Policy can grant an idle intent but cannot
     // revoke accepted work; a tap promotes the intent so manual fetch/playback
     // remains available even when auto-download is off.
-    val automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused()
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val policyAllowsMaterialization =

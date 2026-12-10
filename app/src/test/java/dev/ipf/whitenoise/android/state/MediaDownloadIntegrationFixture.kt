@@ -135,6 +135,22 @@ internal class MediaDownloadIntegrationFixture(
     @Volatile var onTimelineMessages: (TimelineMessageQueryFfi) -> TimelinePageFfi = {
         error("Unexpected native method: timelineMessages")
     }
+
+    /** Answers native group metadata reads; defaults to an accepted conversation (`pendingConfirmation = false`). */
+    @Volatile var onGroupDetails: (accountRef: String, groupIdHex: String) -> dev.ipf.marmotkit.GroupDetailsFfi = {
+        _,
+        groupIdHex,
+        ->
+        val details = testGroupMutationResult(listOf("self"), emptyList()).details
+        details.copy(group = details.group.copy(groupIdHex = groupIdHex, pendingConfirmation = false))
+    }
+
+    /** Answers native blocked-sender checks; defaults to unblocked unless a test overrides it. */
+    @Volatile var onIsUserBlocked: (accountRef: String, userAccountIdHex: String) -> Boolean = { _, _ -> false }
+
+    /** Counts attachment history page lookups so tests can prove blocked/pending work stops before lookup. */
+    val historyPageReads = AtomicInteger()
+
     var explicitDemandFailure: Throwable? = null
     val state =
         WhiteNoiseAppState(
@@ -221,7 +237,8 @@ internal class MediaDownloadIntegrationFixture(
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "attachmentHistoryVersion" -> historyVersion()
-                "attachmentHistoryPage" ->
+                "attachmentHistoryPage" -> {
+                    historyPageReads.incrementAndGet()
                     AttachmentPageReadFfi.Page(
                         AttachmentPageFfi(
                             (0 until 32).map { index ->
@@ -243,6 +260,7 @@ internal class MediaDownloadIntegrationFixture(
                             false,
                         ),
                     )
+                }
                 "attachmentLocalAssets" ->
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
@@ -324,6 +342,8 @@ internal class MediaDownloadIntegrationFixture(
                     onPermissionApplied()
                     true
                 }
+                "groupDetails" -> onGroupDetails(args!![0] as String, args[1] as String)
+                "isUserBlocked" -> onIsUserBlocked(args!![0] as String, args[1] as String)
                 "timelineMessages" -> onTimelineMessages(args!![1] as TimelineMessageQueryFfi)
                 "downloadMedia" -> error("Legacy network fallback is forbidden")
                 "toString" -> "SyntheticMediaBoundary"

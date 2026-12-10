@@ -87,81 +87,12 @@ internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: Notifi
 private suspend fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloads(update: NotificationUpdateFfi) {
     val messageIdHex = update.messageIdHex
     if (messageIdHex == null || !needsIncomingAttachmentDownload(update)) return
-    scheduleReceivedMessageAttachments(update.accountRef, update.groupIdHex, messageIdHex, update.timestampMs)
-}
-
-/**
- * The receipt scheduling both receipt sources share, for one received message of [accountRef]'s group
- * [groupIdHex]: a bounded authoritative lookup of its attachments, each queued under its own type's policy.
- */
-@Suppress("ReturnCount") // A held account and a failed lookup each end the receipt early.
-private suspend fun WhiteNoiseAppState.scheduleReceivedMessageAttachments(
-    accountRef: String,
-    groupIdHex: String,
-    messageIdHex: String,
-    receivedAtMillis: Long,
-) {
-    val policy = automaticAttachmentPolicy(accountRef)
-    val wanted = policy.receiptTypes()
-    if (wanted.isEmpty()) {
-        Log.i(INCOMING_ATTACHMENT_TAG, "attachment_receipt_skipped reason=${policy.receiptSkipReason().reason}")
-        return
-    }
-    // The notification and the runtime event may both report this message; only the first runs its lookup.
-    if (!receiptClaims.claim(accountRef, messageIdHex)) return
-    val lookup =
-        runCatchingCancellable {
-            // Both receipt sources share one bound, so a catch-up burst cannot fan out unbounded history reads.
-            receiptLookupGate.withPermit {
-                receivedMessageAttachments(accountRef, groupIdHex, messageIdHex, receivedAtMillis)
-            }
-        }.onFailure {
-            // A failed lookup releases its claim, so the other source, or a later receipt, can try again.
-            receiptClaims.release(accountRef, messageIdHex)
-            Log.w(INCOMING_ATTACHMENT_TAG, "attachment_receipt_lookup_failed type=${it.javaClass.simpleName}")
-        }.getOrNull() ?: return
-    val (eligible, held) = lookup.attachments.partition { it.type in wanted }
-    // A slot whose durable enqueue fails, now or when its operation completes, releases the claim, so the other
-    // source or a later receipt schedules it again rather than finding the message already handled.
-    val releaseClaim = { receiptClaims.release(accountRef, messageIdHex) }
-    eligible.forEach {
-        enqueueAttachmentDownload(
-            it.request,
-            networkType = policy.networkType(it.type),
-            type = it.type,
-            onAutomaticNotQueued = releaseClaim,
-        )
-    }
-    // The claim only stands for a lookup that settled every slot. A held type, or a read the budget cut short,
-    // leaves work a later receipt may still schedule once the policy allows it, so that receipt must look again.
-    val incomplete = lookup.end == ReceiptLookupEnd.Exhausted || lookup.end == ReceiptLookupEnd.Unavailable
-    if (held.isNotEmpty() || incomplete) receiptClaims.release(accountRef, messageIdHex)
-    logReceiptScheduling(policy, lookup, eligible, held)
-}
-
-/**
- * Logs one receipt's outcome without attachment identity: queued work, the part of it waiting for an allowed
- * network, held types, and how the history read ended. A text message's ordinary read logs nothing.
- */
-private fun WhiteNoiseAppState.logReceiptScheduling(
-    policy: AutomaticAttachmentPolicy,
-    lookup: ReceiptAttachmentLookup,
-    eligible: List<IncomingAttachment>,
-    held: List<IncomingAttachment>,
-) {
-    val incomplete = lookup.end == ReceiptLookupEnd.Exhausted || lookup.end == ReceiptLookupEnd.Unavailable
-    if (lookup.attachments.isEmpty() && !incomplete) return
-    val waiting = eligible.count { policy.hold(it.type) != null }
-    val heldTypes =
-        held
-            .map { it.type.preferenceKey }
-            .distinct()
-            .sorted()
-            .joinToString(",")
-    Log.i(
-        INCOMING_ATTACHMENT_TAG,
-        "attachment_receipt_scheduled queued=${eligible.size} waiting=$waiting held=${held.size} " +
-            "held_types=$heldTypes pages=${lookup.pages} end=${lookup.end.key}",
+    scheduleReceivedMessageAttachments(
+        accountRef = update.accountRef,
+        groupIdHex = update.groupIdHex,
+        messageIdHex = messageIdHex,
+        receivedAtMillis = update.timestampMs,
+        senderAccountIdHex = update.sender.accountIdHex,
     )
 }
 
@@ -735,7 +666,9 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
  */
 private suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): (suspend () -> Bitmap?)? {
     val group =
-        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }.getOrNull()
+        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
+            .getOrNull()
+            ?.takeUnless { it.pendingConfirmation }
     val key = group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } ?: return null
     return {
         if (appLock.screenVisible) {
@@ -1140,6 +1073,7 @@ private suspend fun WhiteNoiseAppState.scheduleRuntimeEventReceipt(received: Run
         groupIdHex = message.groupIdHex,
         messageIdHex = message.messageIdHex,
         receivedAtMillis = message.receivedAt.toLong() * MILLIS_PER_SECOND_LONG,
+        senderAccountIdHex = message.sender,
     )
 }
 
