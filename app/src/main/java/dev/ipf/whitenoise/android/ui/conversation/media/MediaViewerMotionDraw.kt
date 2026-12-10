@@ -76,23 +76,29 @@ internal class MediaViewerMotionDraw(
         }
         val rootCoordinates = root?.takeIf { it.isAttached }
         val bodyCoordinates = body?.takeIf { it.isAttached }
-        if (rootCoordinates == null || bodyCoordinates == null) return null
-        val resolved =
-            thumbnail()?.let { source ->
-                val origin = rootCoordinates.positionOnScreen()
-                MediaMotionDrawGeometry(
-                    origin,
-                    Rect(bodyCoordinates.positionOnScreen() - origin, bodyCoordinates.size.toSize()),
-                    fraction,
-                    knownAspect,
-                    source,
-                )
+        return if (rootCoordinates == null || bodyCoordinates == null) {
+            null
+        } else {
+            val resolved =
+                thumbnail()?.let { source ->
+                    val origin = rootCoordinates.positionOnScreen()
+                    MediaMotionDrawGeometry(
+                        origin,
+                        Rect(bodyCoordinates.positionOnScreen() - origin, bodyCoordinates.size.toSize()),
+                        fraction,
+                        knownAspect,
+                        source,
+                    )
+                }
+            if (resolved != null) {
+                lastFrame = resolved
+                resolved
+            } else if (retainLast) {
+                lastFrame?.copy(progress = fraction)
+            } else {
+                null
             }
-        if (resolved != null) {
-            lastFrame = resolved
-            return resolved
         }
-        return if (retainLast) lastFrame?.copy(progress = fraction) else null
     }
 }
 

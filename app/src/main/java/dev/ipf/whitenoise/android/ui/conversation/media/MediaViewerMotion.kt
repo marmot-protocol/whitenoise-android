@@ -326,7 +326,8 @@ internal fun MediaViewerMotion(
     val currentTravelId =
         remember(enabled, closing, opening, selected, progress, readThumbnail) {
             {
-                if (enabled && progress.value < 1f && (closing || entryAdmitted) && readThumbnail() != null) {
+                val active = enabled && (closing || entryAdmitted)
+                if (active && progress.value < 1f && readThumbnail() != null) {
                     if (closing) selected else opening
                 } else {
                     null
