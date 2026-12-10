@@ -23,8 +23,19 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
     token: String?,
     replyTarget: String?,
 ): SendSummaryFfi? {
-    val draft = capture?.takeIf { it.recoveryDraft?.textFieldValue?.text?.isNotBlank() == true } ?: return null
-    val source = draft.recoveryDraft?.textFieldValue?.text.orEmpty().trim()
+    val draft =
+        capture?.takeIf {
+            it.recoveryDraft
+                ?.textFieldValue
+                ?.text
+                ?.isNotBlank() == true
+        } ?: return null
+    val source =
+        draft.recoveryDraft
+            ?.textFieldValue
+            ?.text
+            .orEmpty()
+            .trim()
     val account = draft.accountRef
     val group = draft.groupIdHex
     composerDraftExpansionBridge.flushText(account, group)

@@ -1919,12 +1919,14 @@ class WhiteNoiseAppState private constructor(
             notificationReplyDraftHandoff.retryPending(accountRef, groupIdHex)
             withStoredDraftAdmission(accountRef, groupIdHex) {
                 val generation = draftWriter.generation(accountRef, groupIdHex)
-                draftWriter.loadIfCurrent(accountRef, groupIdHex, generation)?.onSuccess { draft ->
-                    draftWriter.runHydrationIfCurrent(accountRef, groupIdHex, generation) {
-                        draftStore.replaceFromAuthoritative(accountRef, groupIdHex, draft?.content, draft?.updatedAtMs)
-                        draftHydrationRevision += 1
-                    }
-                }?.onFailure { appStateDebug(it) { "draft load failed group=${groupIdHex.take(8)}" } }
+                draftWriter
+                    .loadIfCurrent(accountRef, groupIdHex, generation)
+                    ?.onSuccess { draft ->
+                        draftWriter.runHydrationIfCurrent(accountRef, groupIdHex, generation) {
+                            draftStore.replaceFromAuthoritative(accountRef, groupIdHex, draft?.content, draft?.updatedAtMs)
+                            draftHydrationRevision += 1
+                        }
+                    }?.onFailure { appStateDebug(it) { "draft load failed group=${groupIdHex.take(8)}" } }
             }
         }
     }
