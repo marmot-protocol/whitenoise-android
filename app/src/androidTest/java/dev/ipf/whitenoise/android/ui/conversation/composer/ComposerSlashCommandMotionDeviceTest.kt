@@ -21,7 +21,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -72,33 +71,43 @@ class ComposerSlashCommandMotionDeviceTest {
     @Test
     fun slashCommandButtonOpensKeyboardAndPaletteSmoothly() {
         renderSlashComposer()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         pauseForInspection()
 
         val shortcutTag = "composer.shortcut.${ComposerShortcut.Commands.id}"
-        composeRule.onNodeWithTag(shortcutTag).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(shortcutTag).assertIsDisplayed()
+        tapInRealTime(device, shortcutTag)
         composeRule.waitUntil(TIMEOUT_MS) { imeVisible() && paletteCount() == 1 }
         assertTrue("keyboard should open alongside slash command palette", imeVisible())
-        pauseForInspection()
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         composeRule.onNode(hasSetTextAction()).performTextInput("co")
-        pauseForInspection()
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        composeRule.onNodeWithTag("composer.agent_command.compact").performClick()
+        tapInRealTime(device, "composer.agent_command.compact")
         composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 0 }
-        pauseForInspection()
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.pressBack()
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
         composeRule.waitUntil(TIMEOUT_MS) { !imeVisible() }
-        pauseForInspection()
 
-        composeRule.onNodeWithTag(shortcutTag).performClick()
+        tapInRealTime(device, shortcutTag)
         composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 1 }
-        pauseForInspection()
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        composeRule.onNodeWithTag(shortcutTag).performClick()
+        tapInRealTime(device, shortcutTag)
         composeRule.waitUntil(TIMEOUT_MS) { paletteCount() == 0 }
-        pauseForInspection()
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
+    }
+
+    private fun tapInRealTime(
+        device: UiDevice,
+        tag: String,
+    ) {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+        device.click(bounds.center.x.toInt(), bounds.center.y.toInt())
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
     }
 
     private fun renderSlashComposer() {

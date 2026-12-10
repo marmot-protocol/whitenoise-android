@@ -427,17 +427,12 @@ internal fun ComposerBar(
         if (stateChanged) publishComposerExpansion(next)
     }
 
-    /** Finishes an active height drag by animating cleanly to [result]'s settled state and target height. */
     fun finishHeightDrag(result: Pair<ComposerExpansionState, Float>) {
         composerHeightDragActive = false
         composerHeightDragState = null
         transitionComposerExpansion(result.first, targetHeightPx = result.second)
     }
-    // Field state is a TextFieldValue (not a bare String) so the caret can
-    // be positioned at the end of the prefilled body on edit-entry, and so
-    // a re-tap on a different message rebases the caret too. Keyed on
-    // draftKey so switching to a different chat re-hydrates the text field
-    // from that chat's saved draft rather than carrying state across.
+    // Field state is a TextFieldValue so edit-entry positions the caret at the end and switching chats re-hydrates.
     val textFieldValue by textState.valueState
     val editorEmoji = remember(textState) { mutableStateOf(ComposerEmoji(emptyMap())) }
     val dictationState = dictationController?.state ?: ConversationDictationState.Idle
