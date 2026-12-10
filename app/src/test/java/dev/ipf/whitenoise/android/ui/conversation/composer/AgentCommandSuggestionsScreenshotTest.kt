@@ -190,8 +190,8 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
                 emptyAppState()
             }
         composeRule.setContent {
-            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animationsEnabled) {
-                ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides animationsEnabled) {
                     Surface(Modifier.width(360.dp).height(480.dp)) {
                         Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
                             ComposerBar(
