@@ -122,13 +122,13 @@ internal fun rememberSettingsRouteRenderer(
         appState.activeAccountRef,
         appState.runtimeGeneration,
     ) { mutableStateOf(false) }
-    val catalog = remember { settingsSearchCatalog() }
-    val searchOrigin = catalog.firstOrNull { it.id == searchOriginId }
+    val catalog = rememberDeferredSettingsCatalog(searchOpen || searchOriginId != null)
+    val searchOrigin = searchOriginId?.let { originId -> catalog.firstOrNull { it.id == originId } }
     val eligibility = settingsSearchEligibility(appState, searchOpen)
     val searchConfiguration = LocalConfiguration.current
     val searchDocuments =
-        remember(searchConfiguration, eligibility) {
-            prepareSettingsSearch(catalog, eligibility, searchResources::getString)
+        remember(searchOpen, searchConfiguration, eligibility, catalog) {
+            prepareSettingsSearchIfOpen(searchOpen, catalog, eligibility, searchResources::getString)
         }
     LaunchedEffect(appState.appLock.screenVisible, appState.signOutInProgress, appState.wipeInProgress) {
         if (appState.appLock.screenVisible || appState.signOutInProgress || appState.wipeInProgress) {
@@ -496,7 +496,7 @@ private fun SettingsHomeScreen(
         searchQuery = searchQuery,
         onSearchOpenChange = onSearchOpenChange,
         onSearchQueryChange = onSearchQueryChange,
-        searchResults = searchSettings(searchDocuments, searchQuery),
+        searchResults = rememberSettingsSearchResults(searchOpen, searchDocuments, searchQuery),
         searchResultList = searchResultList,
         searchAnimationsEnabled = !suppressSearchMotion && rememberSystemAnimationsEnabled(),
         onSearchSelection = { entry ->

@@ -120,9 +120,9 @@ class ConversationTimelineExtendApplyTest {
                     }
                 assertFalse(extend.isCompleted)
                 controller.removeProjectedRecord(SECOND)
-                controller.timelineRecords[SECOND] = heldSecond
-                controller.timelineRecords[THIRD] = row(THIRD, "changed during preparation")
-                controller.timelineRecords[FIRST] = row(FIRST)
+                controller.putTimelineRecord(SECOND, heldSecond)
+                controller.putTimelineRecord(THIRD, row(THIRD, "changed during preparation"))
+                controller.putTimelineRecord(FIRST, row(FIRST))
                 dispatcher.runPending()
                 advanceUntilIdle()
                 extend.await()

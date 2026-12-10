@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.core.GroupSystemEvents
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.isSentFromThisDevice
-import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -51,7 +50,9 @@ internal fun ConversationController.upsertProjectedRecord(
     preparedAction: AppMessageRecordFfi? = null,
 ): AppMessageRecordFfi {
     val reconcilesSend = reconcileOptimistic || record.recipientConfirmed
-    pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - record.messageIdHex
+    if (record.messageIdHex in pendingTimelineRemovedMessageIds) {
+        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - record.messageIdHex
+    }
     // Defensive guard against the Rust core re-emitting an identical
     // record (own-publish + own-relay-echo both fire
     // `timeline_changes_for_event` for the same kind-9). Without this,
@@ -91,7 +92,7 @@ internal fun ConversationController.upsertProjectedRecord(
     // bridge in `optimisticMessages` covers the bubble in the meantime
     // — same content, same position.
     val draftAction = preparedAction ?: TimelineProjector.toAppMessageRecord(record)
-    val projectedIsMediaUpsert = draftAction.tags.any { it.values.firstOrNull() == "imeta" }
+    val hasOptimistic = optimisticMessages.isNotEmpty()
     val hasAcceptedPendingTextBridge =
         reconcilesSend && record.messageIdHex in acceptedPendingTextOptimisticIds
     val acceptedPendingTextOptimisticId =
@@ -101,75 +102,71 @@ internal fun ConversationController.upsertProjectedRecord(
             null
         }
     val acceptedPendingMediaOptimisticId =
-        acceptedPendingMediaOptimisticIdForProjection(record.messageIdHex).takeIf { reconcilesSend }
-    val acceptedPendingOptimisticId =
-        record.clientToken?.takeIf { reconcilesSend && "msg:$it" in optimisticMessages }
-            ?: acceptedPendingTextOptimisticId ?: acceptedPendingMediaOptimisticId
-    val hasExactBridge =
-        optimisticMessages.values.any { it.record.messageIdHex == record.messageIdHex } ||
-            hasAcceptedPendingTextBridge ||
-            acceptedPendingOptimisticId != null
-    val reconcileLegacyMedia = projectedIsMediaUpsert && record.clientToken == null && reconcileOptimistic
-    if (reconcileLegacyMedia && !hasExactBridge) {
-        val pendingMediaCount =
-            optimisticMessages.values.count {
-                isSendableOptimisticStatus(it.status, allowDelayedProjection) &&
-                    it.record.tags.any { tag -> tag.values.firstOrNull() == "_media_pending" }
-            }
-        if (pendingMediaCount > 1) {
-            pendingProjectionsAwaitingBridge[record.messageIdHex] = record
-            return draftAction
+        if (reconcilesSend) {
+            acceptedPendingMediaOptimisticIdForProjection(record.messageIdHex)
+        } else {
+            null
         }
-    }
-    pendingProjectionsAwaitingBridge.remove(record.messageIdHex)
-    val actionRecord = draftAction
+    val acceptedPendingOptimisticId =
+        record.clientToken?.takeIf { reconcilesSend && hasOptimistic && "msg:$it" in optimisticMessages }
+            ?: acceptedPendingTextOptimisticId ?: acceptedPendingMediaOptimisticId
     if (
-        record.clientToken == null &&
-        record.invalidationStatus != null &&
+        shouldDeferLegacyMediaProjection(
+            record = record,
+            draftAction = draftAction,
+            reconcileOptimistic = reconcileOptimistic,
+            allowDelayedProjection = allowDelayedProjection,
+            hasKnownBridge = hasAcceptedPendingTextBridge || acceptedPendingOptimisticId != null,
+        )
+    ) {
+        pendingProjectionsAwaitingBridge[record.messageIdHex] = record
+        return draftAction
+    }
+    if (pendingProjectionsAwaitingBridge.isNotEmpty()) {
+        pendingProjectionsAwaitingBridge.remove(record.messageIdHex)
+    }
+    val actionRecord = draftAction
+    val invalidatedFallback =
+        hasOptimistic && record.clientToken == null && record.invalidationStatus != null
+    if (
+        invalidatedFallback &&
         failedOptimisticMessageIdForInvalidatedProjection(optimisticMessages.values, actionRecord) != null
     ) {
-        timelineRecords.remove(record.messageIdHex)
-        authoritativeTimelineOrderByMessageId.remove(record.messageIdHex)
-        projectedMessageIds.remove(record.messageIdHex)
-        messageById.remove(record.messageIdHex)
-        if (previousItemId != null) {
-            timelineItemsById.remove(previousItemId)
-            timelineOrder.remove(previousItemId)
-        }
+        removeInvalidatedFallbackRecord(record.messageIdHex, previousItemId)
         return actionRecord
     }
     val unownedLegacyRecord =
         record.clientToken == null && record.sourceMessageIdHex == null && !record.recipientConfirmed
+    val legacyFallback = hasOptimistic && unownedLegacyRecord && record.invalidationStatus == null
     if (
-        unownedLegacyRecord &&
-        record.invalidationStatus == null &&
+        legacyFallback &&
         failedOptimisticMessageIdForInvalidatedProjection(optimisticMessages.values, actionRecord) != null
     ) {
-        timelineRecords[record.messageIdHex] = record
+        putTimelineRecord(record.messageIdHex, record)
         projectedMessageIds.add(record.messageIdHex)
         messageById[record.messageIdHex] = actionRecord
         return actionRecord
     }
-    if (record.invalidationStatus == null && !record.recipientConfirmed) {
+    if (record.invalidationStatus == null && !record.recipientConfirmed && invalidatedTimelineRecordIds.isNotEmpty()) {
         invalidatedProjectionIdsMatchingMessage(timelineRecords, actionRecord)
             .filterNot { it == record.messageIdHex }
             .forEach(::removeProjectedRecord)
     }
-    timelineRecords[record.messageIdHex] = record
+    putTimelineRecord(record.messageIdHex, record)
     projectedMessageIds.add(record.messageIdHex)
-    preserveOptimisticDisplayPosition(record.messageIdHex, record.messageIdHex)
+    if (hasOptimistic) {
+        preserveOptimisticDisplayPosition(record.messageIdHex, record.messageIdHex)
+    }
     // A peer receipt proves delivery of this native row, not ownership of a same-content optimistic send.
     val reconciledOptimisticId =
         acceptedPendingOptimisticId
-            ?: if (hasAcceptedPendingTextBridge || record.clientToken != null || record.recipientConfirmed) {
-                null
-            } else {
-                optimisticMessageIdForProjection(
-                    optimisticMessages.values,
-                    actionRecord,
-                    allowDelayedProjection = allowDelayedProjection,
-                ).takeIf { reconcileOptimistic }
-            }
+            ?: resolveReconciledOptimisticId(
+                record = record,
+                actionRecord = actionRecord,
+                skipReconcile = !hasOptimistic || hasAcceptedPendingTextBridge || record.clientToken != null,
+                reconcileOptimistic = reconcileOptimistic,
+                allowDelayedProjection = allowDelayedProjection,
+            )
     acceptedPendingOptimisticId?.let { optimisticId ->
         appState
             .boundChats(conversationAccountRef)
@@ -535,7 +532,8 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
     // Read-anchored local expiry (#797) uses only the policy pinned to each
     // row. The mutable group policy cannot reinterpret projected history.
     // When no row owns a deadline, keep the no-filter-allocation fast path.
-    val candidates = optimisticMessages.values + loadedProjectedRows()
+    val candidates =
+        if (optimisticMessages.isEmpty()) loadedProjectedRows() else optimisticMessages.values + loadedProjectedRows()
     val hasExpiryCandidate = candidates.any(::hasLocalExpiryDeadline)
     val live =
         if (!hasExpiryCandidate) {
@@ -561,26 +559,14 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         if (hiddenIds.isEmpty()) {
             live
         } else {
-            live.filter { message ->
-                isTimelineMessageVisible(message.record.messageIdHex, hiddenIds)
-            }
+            live.filter { message -> isTimelineMessageVisible(message.record.messageIdHex, hiddenIds) }
         }
-    val aggregated = withAuthoritativeEdits(emptyMap(), authoritativeEditsOf(timelineRecords.values))
-    // Admission projects the revised body before publication. The original row's
-    // delivery state cannot confirm its edit; retain the overlay until the edit's
-    // own native publication and exact revision agree.
-    optimisticEdits.entries
-        .filter { (target, edit) ->
-            isConfirmedOptimisticEdit(edit, aggregated[target], timelineRecords[target])
-        }.map { it.key }
-        .forEach(optimisticEdits::remove)
-    timeline =
-        orderTimelineMessagesForDisplay(
-            visible.map { message ->
-                message.withOptimisticEditStatus(optimisticEdits[message.record.messageIdHex])
-            },
-        )
-    timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })
+    val aggregated = aggregateTimelineEdits()
+    pruneConfirmedOptimisticEdits(aggregated)
+    timeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible))
+    if (timelinePresentationIds.isNotEmpty()) {
+        timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })
+    }
     // The optimistic→confirmed handoff snapshot is intentionally preserved;
     // do not report it as the stale-override symptom this detector targets.
     logTimelineInversionsForDebug(timeline, optimisticSendPositionPreserves.snapshot())
@@ -591,7 +577,7 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
     if (releaseOrphanedOptimisticSendPreserves()) {
         scheduleTimelinePositionSettlement()
     }
-    editsByTarget = applyOptimisticEdits(aggregated, optimisticEdits)
+    editsByTarget = if (optimisticEdits.isEmpty()) aggregated else applyOptimisticEdits(aggregated, optimisticEdits)
     signalForegroundSweepScheduleChanged()
 }
 

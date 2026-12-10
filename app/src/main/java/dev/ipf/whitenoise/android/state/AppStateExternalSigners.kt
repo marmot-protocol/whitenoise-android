@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
@@ -7,6 +8,9 @@ import dev.ipf.marmotkit.Nip46SessionFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /**
@@ -21,14 +25,28 @@ import kotlinx.coroutines.withContext
  * get an Amber callback, because registering one would replace the restored remote signer.
  */
 internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
-    val remote = restoreRemoteSignerAccounts()
-    accounts.filter { it.externalSigning && !it.unlinked && it.accountIdHex !in remote }.forEach { account ->
-        runCatchingCancellable {
-            marmotIo { registerExternalSigner(account.label, amberSigner.buildSigner(account.accountIdHex)) }
-        }.onFailure {
-            val label = account.label.take(8)
-            appStateDebug(it) { "external signer re-register failed for $label: ${it.readableMessage()}" }
-        }
+    val externalAccounts = accounts.filter { it.externalSigning && !it.unlinked }
+    if (externalAccounts.isEmpty()) {
+        marmotOrNull()?.let(remoteSigners::retainRuntime)
+        return
+    }
+    val remote = restoreRemoteSignerAccounts(externalAccounts)
+    val amberAccounts = externalAccounts.filter { it.accountIdHex !in remote }
+    if (amberAccounts.isEmpty()) return
+    coroutineScope {
+        amberAccounts
+            .map { account ->
+                async {
+                    runCatchingCancellable {
+                        marmotIo {
+                            registerExternalSigner(account.label, amberSigner.buildSigner(account.accountIdHex))
+                        }
+                    }.onFailure {
+                        val label = account.label.take(8)
+                        appStateDebug(it) { "external signer re-register failed for $label: ${it.readableMessage()}" }
+                    }
+                }
+            }.awaitAll()
     }
 }
 
@@ -76,31 +94,48 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
  * unless it signed in with a remote signer here, whose pairing was then ended. Any other resume failure keeps the
  * remembered account unresolved, shown as unreachable with a retry.
  */
-private suspend fun WhiteNoiseAppState.restoreRemoteSignerAccounts(): Set<String> {
+private suspend fun WhiteNoiseAppState.restoreRemoteSignerAccounts(accounts: List<AccountSummaryFfi>): Set<String> {
     val runtime = marmotOrNull() ?: return emptySet()
     remoteSigners.retainRuntime(runtime)
     val remembered = rememberedRemoteSignerAccounts()
-    val claimed = HashSet<String>()
-    accounts.filter { it.externalSigning && !it.unlinked }.forEach { account ->
-        val knownRemote = account.accountIdHex in remembered
-        when (val outcome = resumeRemoteSigner(runtime, account.label, account.accountIdHex, knownRemote)) {
-            // Disconnecting or signing out erases MDK's pairing; such an account still waits to be paired again.
-            RemoteSignerResume.Absent ->
-                if (knownRemote && marmotOrNull() === runtime) {
-                    claimed += account.accountIdHex
-                    remoteSigners.markWithoutSession(runtime, account.accountIdHex, RemoteSignerHealth.PairingEnded)
-                }
-            RemoteSignerResume.Restored -> {
-                claimed += account.accountIdHex
-                rememberRemoteSignerAccount(account.accountIdHex, remote = true)
-            }
-            is RemoteSignerResume.Unresolved -> {
-                if (knownRemote) claimed += account.accountIdHex
-                val label = account.label.take(8)
-                appStateDebug { "remote signer restore failed for $label: ${outcome.error.readableMessage()}" }
-            }
+    val claimed =
+        coroutineScope {
+            accounts
+                .map { account ->
+                    val knownRemote = account.accountIdHex in remembered
+                    async {
+                        // resumeRemoteSigner adopts or closes any native Nip46SessionFfi before returning,
+                        // so cancelling sibling resumes never drops an unclosed session handle.
+                        val outcome =
+                            resumeRemoteSigner(runtime, account.label, account.accountIdHex, knownRemote)
+                        when (outcome) {
+                            // Disconnecting or signing out erases MDK's pairing; wait to be paired again.
+                            RemoteSignerResume.Absent ->
+                                if (knownRemote && marmotOrNull() === runtime) {
+                                    remoteSigners.markWithoutSession(
+                                        runtime,
+                                        account.accountIdHex,
+                                        RemoteSignerHealth.PairingEnded,
+                                    )
+                                    account.accountIdHex
+                                } else {
+                                    null
+                                }
+                            RemoteSignerResume.Restored -> {
+                                rememberRemoteSignerAccount(account.accountIdHex, remote = true)
+                                account.accountIdHex
+                            }
+                            is RemoteSignerResume.Unresolved -> {
+                                val label = account.label.take(8)
+                                val msg = outcome.error.readableMessage()
+                                appStateDebug { "remote signer restore failed for $label: $msg" }
+                                if (knownRemote) account.accountIdHex else null
+                            }
+                        }
+                    }
+                }.awaitAll()
+                .filterNotNullTo(HashSet(accounts.size))
         }
-    }
     if (remoteSigners.hasSessions) watchRemoteSigners()
     return claimed
 }

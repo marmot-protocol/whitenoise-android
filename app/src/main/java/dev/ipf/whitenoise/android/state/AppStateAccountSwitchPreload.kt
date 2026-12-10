@@ -66,16 +66,22 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
             }.rows
         ensureAccountSwitchRequestIsCurrent(generation)
         val rows = presentedRows.map { it.row }
-        val firstFrameAvatars = prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, prefetched == null)
-        ensureAccountSwitchRequestIsCurrent(generation)
         recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", rows.size)
-        val presentation =
-            loadAccountSwitchPresentationSeeds(
-                accountRef = accountRef,
-                generation = generation,
-                rows = rows,
-                plan = plan,
-            )
+        val (firstFrameAvatars, presentation) =
+            coroutineScope {
+                val avatarsDeferred =
+                    async { prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, prefetched == null) }
+                val presentationDeferred =
+                    async {
+                        loadAccountSwitchPresentationSeeds(
+                            accountRef = accountRef,
+                            generation = generation,
+                            rows = rows,
+                            plan = plan,
+                        )
+                    }
+                avatarsDeferred.await() to presentationDeferred.await()
+            }
         ensureAccountSwitchRequestIsCurrent(generation)
 
         AccountSwitchLocalSnapshot(

@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFileAttachmentFixtures
 import kotlinx.coroutines.CoroutineDispatcher
@@ -247,7 +248,7 @@ open class PollMessageTestFixtures(
     /** Retains [item] the way production does, keyed by its item id (`msg:<hex>`) and listed in the order index. */
     protected fun retain(item: TimelineMessage) {
         pollController.retainTimelineItemForTest(item)
-        item.projected?.let { pollController.timelineRecords[item.record.messageIdHex] = it }
+        item.projected?.let { pollController.putTimelineRecord(item.record.messageIdHex, it) }
     }
 
     /** Puts [records] into the controller through a real timeline page apply instead of direct map writes. */

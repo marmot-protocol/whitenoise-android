@@ -648,8 +648,7 @@ internal fun GroupDetailsScreen(
             controller.group.admins,
             controller.members.map { it.memberIdHex },
         ) {
-            refreshMlsDetails()
-            refreshPushDebugInfo()
+            runDetailsRefreshesConcurrently(::refreshMlsDetails, ::refreshPushDebugInfo)
         }
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)

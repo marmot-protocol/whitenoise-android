@@ -35,6 +35,10 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private val DefaultOpenSourceNoticesLoader: suspend (Resources) -> List<OpenSourceNotice> = {
+    readOpenSourceNotices(it)
+}
+
 /**
  * Local, selectable notices retain the existing generated attribution without an external Activity. The list and one
  * notice are two Settings pages (#4095): the list passes [onSelect], and the notice page passes [selectedId]. A
@@ -46,13 +50,19 @@ internal fun OpenSourceLicensesScreen(
     onBack: () -> Unit,
     selectedId: String? = null,
     onSelect: (OpenSourceNotice) -> Unit = {},
-    noticesLoader: suspend (Resources) -> List<OpenSourceNotice> = { readOpenSourceNotices(it) },
+    noticesLoader: suspend (Resources) -> List<OpenSourceNotice> = DefaultOpenSourceNoticesLoader,
 ) {
     val context = LocalContext.current
     val loader by rememberUpdatedState(noticesLoader)
     var retry by rememberSaveable { mutableIntStateOf(0) }
+    val initialNotices =
+        if (noticesLoader === DefaultOpenSourceNoticesLoader) {
+            cachedOpenSourceNoticesOrNull()?.let { Result.success(it) }
+        } else {
+            null
+        }
     val notices by
-        produceState<Result<List<OpenSourceNotice>>?>(null, retry, context.resources) {
+        produceState<Result<List<OpenSourceNotice>>?>(initialNotices, retry, context.resources) {
             value =
                 withContext(Dispatchers.IO) {
                     runCatchingCancellable { loader(context.resources) }

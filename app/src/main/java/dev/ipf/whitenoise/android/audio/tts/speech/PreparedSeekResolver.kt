@@ -16,6 +16,8 @@ sealed interface PreparedSeekTarget {
 }
 
 object PreparedSeekResolver {
+    private val URL_PATTERN = Regex("https?://\\S+")
+
     fun resolve(
         message: PreparedSpeechMessage,
         hit: PreparedRenderedHit,
@@ -35,7 +37,7 @@ object PreparedSeekResolver {
         val validHit = leaf.text == hit.renderedText && hit.renderedOffset in 0..leaf.text.length
         val omittedLink =
             leaf.role == SpeechRole.Prose &&
-                Regex("https?://\\S+").findAll(leaf.text).any { hit.renderedOffset in it.range }
+                URL_PATTERN.findAll(leaf.text).any { hit.renderedOffset in it.range }
         return validHit && !omittedLink
     }
 

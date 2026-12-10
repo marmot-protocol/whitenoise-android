@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +71,22 @@ internal class CustomEmojiSet(
 
     /** Any emoji with this code, sendable or not, so existing artwork keeps rendering. */
     operator fun get(shortcode: String): CustomEmoji? = byShortcode[shortcode]
+
+    /** Prebuilt inline-content map for bundled + device-local shortcodes, shared across text leaves. */
+    val inlineContent: Map<String, InlineTextContent> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (entries.isEmpty()) {
+            EmojiShortcodes.builtinInlineContent
+        } else {
+            buildMap(EmojiShortcodes.builtinInlineContent.size + this@CustomEmojiSet.entries.size) {
+                putAll(EmojiShortcodes.builtinInlineContent)
+                for (emoji in this@CustomEmojiSet.entries) {
+                    if (emoji.shortcode !in this) {
+                        put(emoji.shortcode, emojiInlineTextContent(emoji.art))
+                    }
+                }
+            }
+        }
+    }
 
     companion object {
         val Empty = CustomEmojiSet(emptyList())
@@ -142,8 +159,19 @@ internal class CustomEmojiStore(
     suspend fun remove(shortcode: String) {
         mutex.withLock {
             withContext(Dispatchers.IO) {
-                filesFor(shortcode.trim(':')).forEach(File::delete)
-                emoji = scan()
+                val trimmed = shortcode.trim(':')
+                val normalizedShortcode = ":$trimmed:"
+                var allRemoved = true
+                for (file in filesFor(trimmed)) {
+                    if (!file.delete() && file.exists()) allRemoved = false
+                }
+                emoji =
+                    if (loaded && allRemoved) {
+                        val remaining = emoji.entries.filterNot { it.shortcode == normalizedShortcode }
+                        if (remaining.size == emoji.entries.size) emoji else CustomEmojiSet(remaining)
+                    } else {
+                        scan()
+                    }
                 loaded = true
             }
         }
@@ -159,20 +187,40 @@ internal class CustomEmojiStore(
         val written =
             try {
                 write(code, extension, clean)
-                true
             } catch (_: IOException) {
-                false
+                null
             }
-        emoji = scan()
-        loaded = true
-        return if (written) CustomEmojiSaveResult.Saved else CustomEmojiSaveResult.Failed
+        if (written != null && written.cleanupComplete && loaded) {
+            val decoded = decodeEmojiImage(clean, domain())
+            emoji =
+                if (decoded != null) {
+                    val shortcode = ":$code:"
+                    val updated =
+                        (
+                            emoji.entries.filterNot { it.shortcode == shortcode } +
+                                CustomEmoji(shortcode, written.file, decoded)
+                        ).sortedBy { it.shortcode }
+                    CustomEmojiSet(updated)
+                } else {
+                    scan()
+                }
+        } else {
+            emoji = scan()
+            loaded = true
+        }
+        return if (written != null) CustomEmojiSaveResult.Saved else CustomEmojiSaveResult.Failed
     }
+
+    private data class WriteOutcome(
+        val file: File,
+        val cleanupComplete: Boolean,
+    )
 
     private fun write(
         code: String,
         extension: String,
         bytes: ByteArray,
-    ) {
+    ): WriteOutcome {
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("cannot create $directory")
         }
@@ -186,7 +234,11 @@ internal class CustomEmojiStore(
             staged.delete()
             throw IOException("cannot store $code")
         }
-        previous.forEach(File::delete)
+        var cleanupComplete = true
+        for (file in previous) {
+            if (!file.delete() && file.exists()) cleanupComplete = false
+        }
+        return WriteOutcome(target, cleanupComplete)
     }
 
     private fun filesFor(code: String): List<File> {
@@ -199,6 +251,7 @@ internal class CustomEmojiStore(
      * file sorts ahead of a legacy one with the same code, so the legacy file never shadows it.
      */
     private fun scan(): CustomEmojiSet {
+        val seenShortcodes = HashSet<String>()
         val entries =
             filesForPresentation(directory)
                 .mapNotNull { file ->
@@ -206,10 +259,12 @@ internal class CustomEmojiStore(
                     if (code.isEmpty() || sanitizeEmojiCode(code) != code || file.length() > MAX_BYTES) {
                         return@mapNotNull null
                     }
+                    val shortcode = ":$code:"
+                    if (shortcode in seenShortcodes) return@mapNotNull null
                     val image = decodeEmojiImage(file.readBytes(), domain()) ?: return@mapNotNull null
-                    CustomEmoji(":$code:", file, image)
-                }.distinctBy { it.shortcode }
-                .sortedBy { it.shortcode }
+                    seenShortcodes.add(shortcode)
+                    CustomEmoji(shortcode, file, image)
+                }.sortedBy { it.shortcode }
         return CustomEmojiSet(entries)
     }
 

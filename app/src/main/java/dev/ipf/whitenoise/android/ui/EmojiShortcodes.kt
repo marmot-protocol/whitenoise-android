@@ -102,7 +102,7 @@ internal object EmojiShortcodes {
     private val shortcodePattern = Regex(":[A-Za-z0-9_-]{1,$MAX_CODE_LENGTH}:")
 
     // appendInlineContent's tag is internal to Compose; read it back once.
-    private val inlineContentTag =
+    internal val inlineContentTag =
         buildAnnotatedString { appendInlineContent(":x:", ":x:") }
             .getStringAnnotations(0, 3)
             .single()
@@ -213,13 +213,17 @@ internal object EmojiShortcodes {
         received: Map<String, EmojiArt>,
     ): EmojiArt? = builtinDrawable(shortcode)?.let(EmojiArt::Bundled) ?: custom[shortcode]?.art ?: received[shortcode]
 
+    /** Prebuilt inline-content entries for all bundled shortcodes, shared across every text leaf. */
+    internal val builtinInlineContent: Map<String, InlineTextContent> =
+        definitions.mapValues { (_, def) -> emojiInlineTextContent(EmojiArt.Bundled(def.drawable)) }
+
     /**
      * Marks every `:shortcode:` outside code as inline content. Codes without artwork have no
      * entry in [content], so Compose draws their alternate text: the shortcode itself.
      */
     fun annotate(text: AnnotatedString): AnnotatedString {
-        val matches = shortcodePattern.findAll(text.text).iterator()
-        if (!matches.hasNext()) {
+        val matches = if (':' in text.text) shortcodePattern.findAll(text.text).iterator() else null
+        if (matches == null || !matches.hasNext()) {
             return text
         }
         val outsideCode = outsideRanges(rawCodeRanges(text.text))
@@ -262,17 +266,30 @@ internal object EmojiShortcodes {
     fun content(receivedEmoji: ReceivedEmoji = LocalReceivedEmoji.current): Map<String, InlineTextContent> {
         val custom = LocalCustomEmoji.current
         val received = receivedEmoji.art
+        if (received.isEmpty()) return custom.inlineContent
         return remember(custom, received) {
-            val codes = builtins + received.keys + custom.entries.map { it.shortcode }
-            codes.associateWith { shortcode ->
-                val art = requireNotNull(art(shortcode, custom, received))
-                InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
-                    EmojiArtImage(art, contentDescription = null, modifier = Modifier.fillMaxSize())
+            buildMap(custom.inlineContent.size + received.size) {
+                putAll(custom.inlineContent)
+                for ((shortcode, art) in received) {
+                    if (shortcode !in this) {
+                        put(shortcode, emojiInlineTextContent(art))
+                    }
                 }
             }
         }
     }
 }
+
+private val emojiInlinePlaceholder = Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)
+
+internal fun emojiInlineTextContent(art: EmojiArt): InlineTextContent =
+    InlineTextContent(emojiInlinePlaceholder) {
+        EmojiArtImage(art, contentDescription = null, modifier = Modifier.fillMaxSize())
+    }
+
+/** True when [text] carries at least one Compose inline-content annotation. */
+internal fun hasEmojiInlineContent(text: AnnotatedString): Boolean =
+    text.length > 0 && text.hasStringAnnotations(EmojiShortcodes.inlineContentTag, 0, text.length)
 
 /** Supplies spoken names while keeping the text and its selection offsets intact. */
 internal fun AnnotatedString.withSpokenEmojiNames(

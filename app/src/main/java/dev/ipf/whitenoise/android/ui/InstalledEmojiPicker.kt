@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui
 
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -23,19 +24,39 @@ internal class InstalledEmojiPicker(
     private val read: suspend (InstalledCustomEmojiFfi) -> EmojiArt?,
 ) {
     private val decodes = Semaphore(2)
+    private val artworkCache = LruCache<String, EmojiArt>(INSTALLED_EMOJI_ARTWORK_CACHE_LIMIT)
+
+    /** Returns an already-decoded thumbnail for [entry] synchronously, or null on a cold or unkeyed cell. */
+    fun cachedArtwork(entry: InstalledCustomEmojiFfi): EmojiArt? = cacheKey(entry)?.let(artworkCache::get)
 
     /** Decodes a bounded thumbnail without persisting the set's artwork on Android. */
     @Suppress("TooGenericExceptionCaught") // A failed decode leaves the shortcode visible.
-    suspend fun artwork(entry: InstalledCustomEmojiFfi): EmojiArt? =
-        decodes.withPermit {
+    suspend fun artwork(entry: InstalledCustomEmojiFfi): EmojiArt? {
+        val key = cacheKey(entry)
+        if (key != null) {
+            artworkCache.get(key)?.let { return it }
+        }
+        return decodes.withPermit {
+            if (key != null) {
+                artworkCache.get(key)?.let { return@withPermit it }
+            }
             try {
-                read(entry)
+                read(entry)?.also { art ->
+                    if (key != null) artworkCache.put(key, art)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 null
             }
         }
+    }
+
+    private fun cacheKey(entry: InstalledCustomEmojiFfi): String? = entry.sha256.takeIf { it.isNotEmpty() }
+
+    private companion object {
+        const val INSTALLED_EMOJI_ARTWORK_CACHE_LIMIT = 64
+    }
 }
 
 /** Reads the active account's installed emoji. Changing owner immediately drops the old projection. */
@@ -135,7 +156,10 @@ internal fun libraryEmojiArtwork(
         null
     } else {
         key(picker, entry) {
-            val art by produceState<EmojiArt?>(null) { value = picker.artwork(entry) }
+            val cached = picker.cachedArtwork(entry)
+            val art by produceState(initialValue = cached) {
+                if (value == null) value = picker.artwork(entry)
+            }
             art
         }
     }

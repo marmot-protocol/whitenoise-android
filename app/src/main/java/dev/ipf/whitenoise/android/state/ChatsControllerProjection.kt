@@ -299,13 +299,13 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
-    val conversationAvatar =
-        ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
-            ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)
     if (item.selectedAvatarAsset == null) {
+        val conversationAvatar =
+            ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
+                ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
         // A group's own picture here is its URL, whose host chooses the bytes, so it decodes single-use, and a
         // direct chat's peer picture is a published one.
         val domain =
@@ -324,4 +324,30 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
 internal fun ChatsController.firstFrameAvatarSeed(item: ChatListItem): ChatListAvatarSeed? {
     val owner = accountRef
     return firstFrameGroupAvatarSeed(item, owner, appState::avatarUrl)
+}
+
+/** Sorts projected rows with one draft snapshot and partitions active vs archived in a single pass. */
+internal fun ChatsController.partitionProjectedChatListItems(
+    projected: List<ChatListItem>,
+    unreadAccountRef: String?,
+    warmRowsLimit: Int,
+): Pair<List<ChatListItem>, List<ChatListItem>> {
+    val draftsByGroup = unreadAccountRef?.let(appState.draftStore::draftedAtSecondsSnapshot).orEmpty()
+    val all =
+        if (draftsByGroup.isEmpty()) {
+            sortChatListItems(projected)
+        } else {
+            sortChatListItems(projected) { item -> draftsByGroup[item.group.groupIdHex] }
+        }
+    val visible = ArrayList<ChatListItem>(all.size)
+    val archived = ArrayList<ChatListItem>()
+    for (item in all) {
+        if (item.group.archived) {
+            archived.add(if (item.firstFrameAvatar == null) item else item.copy(firstFrameAvatar = null))
+        } else {
+            val nextAvatar = if (visible.size < warmRowsLimit) firstFrameAvatarSeed(item) else null
+            visible.add(if (item.firstFrameAvatar == nextAvatar) item else item.copy(firstFrameAvatar = nextAvatar))
+        }
+    }
+    return visible to archived
 }

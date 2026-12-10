@@ -337,11 +337,12 @@ object DiagnosticFormatter {
     private fun stableCode(value: String): String =
         value
             .uppercase(Locale.ROOT)
-            .replace(Regex("[^A-Z0-9_]+"), "_")
+            .replace(NON_CODE_CHARS, "_")
             .trim('_')
             .take(MAX_CODE_LEN)
             .ifBlank { "UNKNOWN_OPERATION" }
 
+    private val NON_CODE_CHARS = Regex("[^A-Z0-9_]+")
     private const val MAX_REPORT_LEN = 600
     private const val MAX_CODE_LEN = 64
     private const val MAX_CAUSE_DEPTH = 8

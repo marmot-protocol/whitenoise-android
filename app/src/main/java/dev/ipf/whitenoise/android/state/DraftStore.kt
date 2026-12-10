@@ -65,7 +65,7 @@ class DraftStore internal constructor(
     private val persistence: DraftPersistence,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
 ) {
-    private val lock = Any()
+    internal val lock = Any()
     private val drafts = LinkedHashMap<String, MutableState<String?>>(16, 0.75f, true)
     private val collectedEvictedDraftStates = ReferenceQueue<MutableState<String?>>()
     private val evictedDraftStates = mutableMapOf<String, EvictedDraftStateReference>()
@@ -77,7 +77,7 @@ class DraftStore internal constructor(
     // Kept off the per-key draft [MutableState]s deliberately: routing it
     // through those would either recompose every row per keystroke or need a
     // shared revision the store was built to avoid.
-    private val draftedAtSeconds = HashMap<String, Long>()
+    internal val draftedAtSeconds = HashMap<String, Long>()
 
     // Newer MDK acknowledgements can arrive while an accepted send is hidden
     // from lifecycle UI. Keep that ordering metadata separately so a failed

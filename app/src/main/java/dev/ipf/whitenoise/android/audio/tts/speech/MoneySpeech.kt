@@ -25,6 +25,8 @@ internal object MoneySpeech {
             "KWD" to Currency("Kuwaiti dinar", "Kuwaiti dinars", "fils", "fils", DINAR_SCALE),
         )
     private const val DINAR_SCALE = 3
+    private val moneyPattern =
+        Regex("(\\()?([-])?(?:([$£€¥]|[A-Z]{3}) ?($NUM)|($NUM) ([A-Z]{3}))(/mo)?(\\))?")
 
     // Numeric indices select the fixed amount, sign and currency capture groups.
     @Suppress("MagicNumber")
@@ -32,10 +34,7 @@ internal object MoneySpeech {
         token: String,
         context: SpeechContext,
     ): String? {
-        val match =
-            Regex(
-                "(\\()?([-])?(?:([$£€¥]|[A-Z]{3}) ?($NUM)|($NUM) ([A-Z]{3}))(/mo)?(\\))?",
-            ).matchEntire(token) ?: return null
+        val match = moneyPattern.matchEntire(token) ?: return null
         val currency = match.groupValues[3].ifEmpty { match.groupValues[6] }
         val raw = match.groupValues[4].ifEmpty { match.groupValues[5] }
         val canonical = EnglishNumbers.canonical(raw, context)

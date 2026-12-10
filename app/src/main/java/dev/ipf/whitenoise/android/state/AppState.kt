@@ -113,9 +113,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -700,7 +702,7 @@ class WhiteNoiseAppState private constructor(
     }
 
     private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>(nativeContext = Dispatchers.IO)
-    private val startupPerformance = StartupPerformanceDiagnostics()
+    internal val startupPerformance = StartupPerformanceDiagnostics()
 
     internal val performanceTrace: AppPerformanceTrace =
         AppPerformanceTrace(
@@ -2700,35 +2702,22 @@ class WhiteNoiseAppState private constructor(
         bootstrap()
     }
 
+    @Volatile
+    internal var pendingNotificationPlatformSetup: Deferred<Unit>? = null
+
     /** Owns one bootstrap through native start and local activation; diagnostic observations never retry it. */
     private suspend fun bootstrapLocked() {
         try {
             if (resumeCompletedBootstrap()) return
             StartupDiagnostics.beginAttempt()
-            startupPerformance.stage(PerformancePhase.NOTIFICATION_PLATFORM_SETUP) {
-                // Tray readiness must precede Marmot.start(): the passive MDK
-                // broadcast has no replay once the startup receiver attaches.
-                withContext(Dispatchers.Default) {
-                    localNotificationPresenter.ensureChannels()
-                }
-                refreshLocalNotificationPermission()
-            }
-            startBootstrapRuntime()
-            val refreshedAccounts = startupPerformance.stage(PerformancePhase.ACCOUNT_REFRESH, ::refreshAccountSnapshot)
-            restoreStartupLocalState(refreshedAccounts)
-            // Repair interrupted MDK commits and reclaim orphaned sources before drafts reopen.
-            startupPerformance.stage(PerformancePhase.DRAFT_RECONCILIATION) {
-                messageDraftRepository.reconcileEditorState(editorSourceStore).onFailure {
-                    appStateDebug(it) { "photo editor reconciliation deferred: ${it.readableMessage()}" }
-                }
-            }
+            startBootstrapWithNotificationSetup(::startBootstrapRuntime)
+            val refreshedAccounts =
+                startupPerformance.stage(PerformancePhase.ACCOUNT_REFRESH, ::refreshAccountSnapshot)
             appStateDebug {
-                "accounts loaded count=${accounts.size} active=$activeAccountRef labels=${accounts.map { it.label.take(8) to it.running }}"
+                val labels = accounts.map { it.label.take(8) to it.running }
+                "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
-            if (accounts.isNotEmpty()) {
-                // Retained Amber profiles still need their callbacks when the user later chooses Continue.
-                startupPerformance.stage(PerformancePhase.EXTERNAL_SIGNER_REGISTRATION) { reregisterExternalSigners() }
-            }
+            runStartupPreActivationPhases(refreshedAccounts)
             val targetAccount = startupAccount()
             if (targetAccount == null) {
                 completeStartupWithoutAccount()
@@ -2737,7 +2726,7 @@ class WhiteNoiseAppState private constructor(
                 firstRunChats.complete(target)
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
-                        // Mount the shell on local activation, before profile, push, notification and unread warmup.
+                        // Mount shell on local activation, before profile, push, notification and unread warmup.
                         setActiveAccount(
                             label = target,
                             deferUnreadRefresh = true,
@@ -2746,7 +2735,9 @@ class WhiteNoiseAppState private constructor(
                             onActivated = { phase = AppPhase.Ready },
                         )
                     }
-                check(activated || accountSetup.controller != null) { "startup account activation did not complete" }
+                check(activated || accountSetup.controller != null) {
+                    "startup account activation did not complete"
+                }
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
@@ -2783,13 +2774,16 @@ class WhiteNoiseAppState private constructor(
     }
 
     /** Observes existing local preference restoration without placing native queries in the diagnostic recorder. */
-    private suspend fun restoreStartupLocalState(accounts: List<AccountSummaryFfi>) =
+    internal suspend fun restoreStartupLocalState(accounts: List<AccountSummaryFfi>) =
         StartupDiagnostics.stage(StartupDiagnosticStage.LOCAL_RESTORATION) {
             schedulePendingLocalGroupDeleteCleanup()
-            withContext(Dispatchers.IO) { voiceDraftEvictions }.resume()
             prepareStartupUnreadRefresh(accounts)
-            migrateLegacyDrafts()
-            migrateLegacyMutePreferences()
+            coroutineScope {
+                val drafts = async { migrateLegacyDrafts() }
+                val mutes = async { migrateLegacyMutePreferences() }
+                drafts.await()
+                mutes.await()
+            }
         }
 
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
@@ -2859,6 +2853,7 @@ class WhiteNoiseAppState private constructor(
                 }
             },
             start = { runtime ->
+                pendingNotificationPlatformSetup?.await()
                 beginStartupChatListPrefetch(runtime.marmot)
                 startGroupSyncEvents(runtime.marmot)
                 startMarmotWithNotificationListener(runtime)

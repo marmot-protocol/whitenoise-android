@@ -44,6 +44,52 @@ object RecipientSearch {
         /** The profile field live discovery matched, so an engine key hit ranks as a key. */
         val searchMatchedField: MatchedFieldFfi? = null,
         val isFollowing: Boolean = false,
+    ) {
+        @Volatile
+        @Transient
+        private var cachedSearchIndex: CandidateSearchIndex? = null
+
+        /** Lazily computes and caches folded search tokens for this immutable recipient candidate. */
+        internal fun searchIndex(): CandidateSearchIndex {
+            cachedSearchIndex?.let { return it }
+            val normalizedHex = accountIdHex.normalized()
+            val lowerNpub = npub.lowercase(Locale.ROOT)
+            val keyLabels = ArrayList<String>(1)
+            val names = ArrayList<String>(3)
+
+            fun addLabel(raw: String?) {
+                if (raw == null) return
+                val f = folded(raw)
+                if (PeoplePickerRanking.isKeyLabel(f, npub, accountIdHex)) {
+                    keyLabels.add(f)
+                } else {
+                    names.add(f)
+                }
+            }
+            addLabel(displayName)
+            addLabel(searchProfile?.displayName)
+            addLabel(searchProfile?.name)
+            val nip05 = searchProfile?.nip05?.let(::folded)
+            val username = nip05?.substringBefore('@')?.takeIf { '@' in nip05 }
+            val usernames = if (username != null) listOf(username) else emptyList()
+            return CandidateSearchIndex(
+                normalizedAccountIdHex = normalizedHex,
+                lowerNpub = lowerNpub,
+                keyLabels = keyLabels,
+                names = names,
+                nip05 = nip05,
+                usernames = usernames,
+            ).also { cachedSearchIndex = it }
+        }
+    }
+
+    internal class CandidateSearchIndex(
+        val normalizedAccountIdHex: String,
+        val lowerNpub: String,
+        val keyLabels: List<String>,
+        val names: List<String>,
+        val nip05: String?,
+        val usernames: List<String>,
     )
 
     /**
@@ -69,18 +115,32 @@ object RecipientSearch {
         preMatchedAccountIdHexes: Set<String> = emptySet(),
     ): List<Candidate> {
         val needle = folded(query)
-        val active = activeAccountIdHex?.trim()?.lowercase(Locale.ROOT)
-        val excluded = excludeAccountIdHexes.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
-        val preMatched = preMatchedAccountIdHexes.mapTo(HashSet()) { it.normalized() }
-        val seen = HashSet<String>()
-        val eligible =
-            candidates.filter { candidate ->
-                val hex = candidate.accountIdHex.trim().lowercase(Locale.ROOT)
-                hex.isNotEmpty() && (active == null || hex != active) && hex !in excluded && seen.add(hex)
+        val active = activeAccountIdHex?.normalized()
+        val excluded =
+            if (excludeAccountIdHexes.isEmpty()) {
+                emptySet()
+            } else {
+                excludeAccountIdHexes.mapTo(HashSet(excludeAccountIdHexes.size * 2)) { it.normalized() }
             }
+        val preMatched =
+            if (preMatchedAccountIdHexes.isEmpty()) {
+                emptySet()
+            } else {
+                preMatchedAccountIdHexes.mapTo(HashSet(preMatchedAccountIdHexes.size * 2)) { it.normalized() }
+            }
+        val seen = HashSet<String>(candidates.size * 2)
+        val eligible = ArrayList<Candidate>(candidates.size)
+        for (candidate in candidates) {
+            val hex = candidate.searchIndex().normalizedAccountIdHex
+            val eligibleAccount = hex.isNotEmpty() && hex != active && hex !in excluded
+            if (eligibleAccount && seen.add(hex)) {
+                eligible.add(candidate)
+            }
+        }
         if (needle.isEmpty()) return eligible
         return PeoplePickerRanking.ranked(eligible) { candidate ->
-            matchTier(candidate, needle, candidate.accountIdHex.normalized() in preMatched)
+            val index = candidate.searchIndex()
+            matchTier(candidate, index, needle, preMatched.isNotEmpty() && index.normalizedAccountIdHex in preMatched)
         }
     }
 
@@ -94,37 +154,23 @@ object RecipientSearch {
      */
     private fun matchTier(
         candidate: Candidate,
+        index: CandidateSearchIndex,
         needle: String,
         preMatched: Boolean,
     ): PeoplePickerRanking.Tier? {
-        val keys = listOf(candidate.npub, candidate.accountIdHex)
         // Trust the engine's field only where Android cannot judge the match itself: profile text it
         // cannot read, and interior key substrings. Names and NIP-05 are judged by the checks below.
         val engineField = candidate.searchMatchedField?.takeIf { preMatched }
         val engineTextHit = engineField == MatchedFieldFfi.ABOUT
         val engineKeyHit = engineField in ENGINE_KEY_FIELDS
-        val (keyLabels, names) =
-            listOfNotNull(
-                candidate.displayName,
-                candidate.searchProfile?.displayName,
-                candidate.searchProfile?.name,
-            ).map(::folded)
-                .partition { PeoplePickerRanking.isKeyLabel(it, candidate.npub, candidate.accountIdHex) }
-        val nip05 = candidate.searchProfile?.nip05?.let(::folded)
-        val username = nip05?.substringBefore('@')?.takeIf { nip05.contains('@') }
-        // A local key prefix must be long enough to identify someone.
-        val keyPrefixMatches =
-            needle.length >= MIN_IDENTITY_QUERY_LENGTH &&
-                keys.any { it.lowercase(Locale.ROOT).startsWith(needle) }
-        return PeoplePickerRanking.nameTier(needle, names, listOfNotNull(username))
-            ?: when {
-                // A confirmed engine match on profile text outranks a local key hit.
-                nip05?.contains(needle) == true || engineTextHit -> PeoplePickerRanking.Tier.OtherMatch
-                keyLabels.any { it.contains(needle) } || keyPrefixMatches || engineKeyHit ->
-                    PeoplePickerRanking.Tier.KeyOnly
-                preMatched -> PeoplePickerRanking.Tier.OtherMatch
-                else -> null
-            }
+        val nameTier = PeoplePickerRanking.nameTier(needle, index.names, index.usernames)
+        return when {
+            nameTier != null -> nameTier
+            index.nip05?.contains(needle) == true || engineTextHit -> PeoplePickerRanking.Tier.OtherMatch
+            matchesKeySignal(index, needle, engineKeyHit) -> PeoplePickerRanking.Tier.KeyOnly
+            preMatched -> PeoplePickerRanking.Tier.OtherMatch
+            else -> null
+        }
     }
 
     /** Merge streamed discovery with known people without losing local chat provenance. */
@@ -255,17 +301,40 @@ object RecipientSearch {
 
     private fun String.normalized(): String = trim().lowercase(Locale.ROOT)
 
-    private fun folded(value: String): String =
-        java.text.Normalizer
-            .normalize(value.trim(), java.text.Normalizer.Form.NFD)
-            .replace("\\p{M}+".toRegex(), "")
+    private fun folded(value: String): String {
+        val trimmed = value.trim()
+        if (isAsciiText(trimmed)) return trimmed.lowercase(Locale.ROOT)
+        return COMBINING_MARKS
+            .replace(java.text.Normalizer.normalize(trimmed, java.text.Normalizer.Form.NFD), "")
             .lowercase(Locale.ROOT)
+    }
 
-    private const val MIN_IDENTITY_QUERY_LENGTH = 4
+    private val COMBINING_MARKS = Regex("\\p{M}+")
+    internal const val MIN_IDENTITY_QUERY_LENGTH = 4
     private val ENGINE_KEY_FIELDS = setOf(MatchedFieldFfi.NPUB, MatchedFieldFfi.PUBKEY)
     private const val MATCHED_FIELD_ABOUT_RANK = 3
     private const val MATCHED_FIELD_NPUB_RANK = 4
     private const val MATCHED_FIELD_PUBKEY_RANK = 5
+}
+
+private const val ASCII_UPPER_BOUND = 0x80
+
+private fun isAsciiText(value: String): Boolean {
+    for (i in 0 until value.length) {
+        if (value[i].code >= ASCII_UPPER_BOUND) return false
+    }
+    return true
+}
+
+private fun matchesKeySignal(
+    index: RecipientSearch.CandidateSearchIndex,
+    needle: String,
+    engineKeyHit: Boolean,
+): Boolean {
+    val keyPrefixMatches =
+        needle.length >= RecipientSearch.MIN_IDENTITY_QUERY_LENGTH &&
+            (index.lowerNpub.startsWith(needle) || index.normalizedAccountIdHex.startsWith(needle))
+    return index.keyLabels.any { it.contains(needle) } || keyPrefixMatches || engineKeyHit
 }
 
 /**

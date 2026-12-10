@@ -72,7 +72,7 @@ internal fun StickerPickerPage(
         library.loadInstalledIfNeeded()
         attemptSticker { library.sync() }
     }
-    val packs = library.installed.filter { it.stickers.isNotEmpty() }
+    val packs = remember(library.installed) { library.installed.filter { it.stickers.isNotEmpty() } }
     var selectedCoordinate by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = packs.firstOrNull { it.coordinate == selectedCoordinate } ?: packs.firstOrNull()
     WhiteNoiseSheetHeader(stringResource(R.string.stickers_title), onBack = null, onClose = onClose) {
@@ -225,4 +225,13 @@ private fun LazyGridScope.packHeading(title: String) {
             modifier = Modifier.semantics { heading() },
         )
     }
+}
+
+internal fun filterDiscoverablePacks(
+    packs: List<StickerPackFfi>,
+    whiteNoise: List<StickerPackFfi>,
+): List<StickerPackFfi> {
+    if (whiteNoise.isEmpty()) return packs
+    val whiteNoiseCoords = whiteNoise.mapTo(HashSet(whiteNoise.size * 2)) { it.coordinate }
+    return packs.filterNot { it.coordinate in whiteNoiseCoords }
 }

@@ -40,9 +40,11 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.profileAddableGroupsState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
@@ -63,6 +65,24 @@ import dev.ipf.whitenoise.android.ui.icons.filled.Shield
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
+
+/** Defers addable-group projection until opened, then keeps it populated while the page animates out. */
+@Composable
+internal fun rememberProfileAddableGroupsState(
+    appState: WhiteNoiseAppState,
+    hex: String?,
+    page: ProfileSheetPage,
+    accountWide: ProfileAccountWideGroups,
+): ProfileGroupPickerState {
+    var opened by remember(hex) { mutableStateOf(false) }
+    if (page == ProfileSheetPage.ADD_TO_GROUPS) opened = true
+    return rememberProfileGroupPickerState(
+        appState,
+        hex.takeIf { opened },
+        accountWide,
+        WhiteNoiseAppState::profileAddableGroupsState,
+    )
+}
 
 /** Keyboard space is consumed outside the scaffold, matching the other full-screen creation routes. */
 @Composable

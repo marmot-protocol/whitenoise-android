@@ -11,6 +11,15 @@
           "CHL-023",
           "NAV-006"
         ]
+      },
+      {
+        "surface": "Account-switch preload overlaps first-frame avatar decoding with member and profile seed reads",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountSwitchPreload.kt",
+        "anchor": "async { prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, prefetched == null) }",
+        "test_ids": [
+          "CHL-023",
+          "NAV-006"
+        ]
       }
     ]
   }

@@ -10,6 +10,8 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.EditState
+import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -103,7 +105,7 @@ internal fun ConversationController.testSweepExpiryIds(): List<String> =
 
 /** Drops indexes owned by the previous authoritative bounded window. */
 internal fun ConversationController.trimStateForWindowReplacement() {
-    timelineRecords.clear()
+    clearTimelineRecords()
     timelineItemsById.clear()
     timelineOrder.clear()
     authoritativeTimelineOrderByMessageId.clear()
@@ -314,3 +316,155 @@ private fun ConversationController.applyHydratedTimelineMarkdown(records: List<T
     }
     if (changed) publishTimelineFromIndexes()
 }
+
+internal fun ConversationController.aggregateTimelineEdits(): Map<String, EditState> =
+    if (editedTimelineRecordIds.isEmpty()) {
+        emptyMap()
+    } else {
+        withAuthoritativeEdits(
+            emptyMap(),
+            authoritativeEditsOf(editedTimelineRecordIds.mapNotNull(timelineRecords::get)),
+        )
+    }
+
+internal fun ConversationController.pruneConfirmedOptimisticEdits(aggregated: Map<String, EditState>) {
+    if (optimisticEdits.isEmpty()) return
+    // Admission projects the revised body before publication. The original row's
+    // delivery state cannot confirm its edit; retain the overlay until the edit's
+    // own native publication and exact revision agree.
+    optimisticEdits.entries
+        .filter { (target, edit) ->
+            isConfirmedOptimisticEdit(edit, aggregated[target], timelineRecords[target])
+        }.map { it.key }
+        .forEach(optimisticEdits::remove)
+}
+
+internal fun ConversationController.withOptimisticEditOverlays(visible: List<TimelineMessage>): List<TimelineMessage> =
+    if (optimisticEdits.isEmpty()) {
+        visible
+    } else {
+        visible.map { message ->
+            message.withOptimisticEditStatus(optimisticEdits[message.record.messageIdHex])
+        }
+    }
+
+/** Owns projected timeline records together with their derived invalidation and edit lookup sets. */
+internal class TimelineRecordIndex {
+    private val mutableRecords = linkedMapOf<String, TimelineMessageRecordFfi>()
+    private val mutableInvalidatedIds = hashSetOf<String>()
+    private val mutableEditedIds = hashSetOf<String>()
+
+    val records: Map<String, TimelineMessageRecordFfi> get() = mutableRecords
+    val invalidatedIds: Set<String> get() = mutableInvalidatedIds
+    val editedIds: Set<String> get() = mutableEditedIds
+
+    /** Stores [record] and updates the derived invalidation and edit index sets together. */
+    fun put(
+        messageIdHex: String,
+        record: TimelineMessageRecordFfi,
+    ) {
+        mutableRecords[messageIdHex] = record
+        if (record.invalidationStatus != null) {
+            mutableInvalidatedIds.add(messageIdHex)
+        } else {
+            mutableInvalidatedIds.remove(messageIdHex)
+        }
+        if (record.edit != null) {
+            mutableEditedIds.add(messageIdHex)
+        } else {
+            mutableEditedIds.remove(messageIdHex)
+        }
+    }
+
+    /** Removes [messageIdHex] from the record map and both derived index sets. */
+    fun remove(messageIdHex: String) {
+        mutableRecords.remove(messageIdHex)
+        mutableInvalidatedIds.remove(messageIdHex)
+        mutableEditedIds.remove(messageIdHex)
+    }
+
+    /** Clears all stored records and both derived index sets together. */
+    fun clear() {
+        mutableRecords.clear()
+        mutableInvalidatedIds.clear()
+        mutableEditedIds.clear()
+    }
+}
+
+internal val ConversationController.invalidatedTimelineRecordIds: Set<String>
+    get() = timelineRecordIndex.invalidatedIds
+
+internal val ConversationController.editedTimelineRecordIds: Set<String>
+    get() = timelineRecordIndex.editedIds
+
+/** Stores [record] in [ConversationController.timelineRecords] while keeping derived indexes consistent. */
+internal fun ConversationController.putTimelineRecord(
+    messageIdHex: String,
+    record: TimelineMessageRecordFfi,
+) = timelineRecordIndex.put(messageIdHex, record)
+
+/** Removes [messageIdHex] from [ConversationController.timelineRecords] and its derived indexes. */
+internal fun ConversationController.removeTimelineRecord(messageIdHex: String) {
+    timelineRecordIndex.remove(messageIdHex)
+}
+
+/** Clears [ConversationController.timelineRecords] and its derived indexes together. */
+internal fun ConversationController.clearTimelineRecords() {
+    timelineRecordIndex.clear()
+}
+
+/** Returns whether a legacy media projection should wait for an exact optimistic bridge before reconciling. */
+internal fun ConversationController.shouldDeferLegacyMediaProjection(
+    record: TimelineMessageRecordFfi,
+    draftAction: AppMessageRecordFfi,
+    reconcileOptimistic: Boolean,
+    allowDelayedProjection: Boolean,
+    hasKnownBridge: Boolean,
+): Boolean {
+    val reconcileLegacyMedia =
+        optimisticMessages.isNotEmpty() &&
+            record.clientToken == null &&
+            reconcileOptimistic &&
+            draftAction.tags.any { it.values.firstOrNull() == "imeta" }
+    val hasExactOptimistic = optimisticMessages.values.any { it.record.messageIdHex == record.messageIdHex }
+    if (!reconcileLegacyMedia || hasKnownBridge || hasExactOptimistic) return false
+    val pendingMediaCount =
+        optimisticMessages.values.count {
+            isSendableOptimisticStatus(it.status, allowDelayedProjection) &&
+                it.record.tags.any { tag -> tag.values.firstOrNull() == "_media_pending" }
+        }
+    return pendingMediaCount > 1
+}
+
+/** Drops projected timeline indexes for an invalidated fallback row that maps to a failed optimistic send. */
+internal fun ConversationController.removeInvalidatedFallbackRecord(
+    messageIdHex: String,
+    previousItemId: String?,
+) {
+    removeTimelineRecord(messageIdHex)
+    authoritativeTimelineOrderByMessageId.remove(messageIdHex)
+    projectedMessageIds.remove(messageIdHex)
+    messageById.remove(messageIdHex)
+    if (previousItemId != null) {
+        timelineItemsById.remove(previousItemId)
+        timelineOrder.remove(previousItemId)
+    }
+}
+
+/** Matches an incoming projected row to an unbridged local optimistic send when fallback matching is allowed. */
+internal fun ConversationController.resolveReconciledOptimisticId(
+    record: TimelineMessageRecordFfi,
+    actionRecord: AppMessageRecordFfi,
+    skipReconcile: Boolean,
+    reconcileOptimistic: Boolean,
+    allowDelayedProjection: Boolean,
+): String? =
+    if (skipReconcile || record.recipientConfirmed) {
+        null
+    } else {
+        optimisticMessageIdForProjection(
+            optimisticMessages.values,
+            actionRecord,
+            allowDelayedProjection = allowDelayedProjection,
+        ).takeIf { reconcileOptimistic }
+    }
