@@ -39,7 +39,15 @@ internal class FocusedMessageLift(
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
     var clearLandingPicture by mutableStateOf(false)
         private set
+    var handedOff by mutableStateOf(false)
+        private set
     private var landingPictureCleared by mutableStateOf(false)
+
+    /** Hands the lifted bubble over to an overlay (e.g. edit flight) without returning it to the transcript. */
+    fun handoffToOverlay() {
+        handedOff = true
+        source?.routeDrawingToOverlay(false)
+    }
 
     /** Latch the entry point after the destination and IME settle, while the source is still visible. */
     fun present() {
@@ -50,6 +58,7 @@ internal class FocusedMessageLift(
 
     /** Resolve a fresh landing point and start from the drawn frame, including interrupted entry. */
     fun dismiss(progress: Float) {
+        if (handedOff) return
         val destination = target ?: return
         if (!ready || exit != null || progress <= 0f) return
         val drawnSource = source?.takeIf { it.drawingWidth > 0 }
@@ -63,6 +72,7 @@ internal class FocusedMessageLift(
 
     /** Wait for the transcript and clear the popup picture before dismissal can move the row. */
     suspend fun awaitTranscriptDraw() {
+        if (handedOff) return
         val transcript = source?.takeIf { exit?.landing != null } ?: return
         val liveBounds = transcript.bounds() ?: return
         val landing = transcript.prepareLanding(liveBounds)
@@ -172,6 +182,7 @@ internal fun Modifier.focusedLiftPreview(
             lift.target = Rect(screen, it.size.toSize())
         }
     }.drawWithContent {
+        if (lift.handedOff) return@drawWithContent
         if (lift.clearLandingPicture) {
             lift.onLandingPictureCleared()
             return@drawWithContent

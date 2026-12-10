@@ -205,10 +205,9 @@ internal fun FocusedMessageActions(
     ) {
         val currentOnDismiss by rememberUpdatedState(popupMotion.dismiss)
         val currentInitiatingHold by rememberUpdatedState(initiatingHoldActive)
+        val editHandoff = rememberFocusedEditHandoff(lift, popupMotion, onDismiss)
         val terminalActions =
-            actions.map { action ->
-                action.withTerminalCallbacks(popupMotion::close)
-            }
+            actions.map { it.withTerminalCallbacks(popupMotion::close, { lift.target }, editHandoff) }
         val frameInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         BoxWithConstraints(
             modifier =
@@ -264,7 +263,7 @@ internal fun FocusedMessageActions(
                 )
             val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             focusedMessageImeDismissEffect(imeVisible, onDismiss)
-            val stackVisible = measured && previewReady && travel.placed && !imeVisible
+            val stackVisible = measured && previewReady && travel.placed && (!imeVisible || lift.handedOff)
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
             val stackDrawable = stackVisible && lift.ready
             val controlsVisible = stackDrawable && popupMotion.acceptsInput

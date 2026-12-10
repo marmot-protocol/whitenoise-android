@@ -200,7 +200,7 @@ internal fun FocusedTextMessagePreview(
                         style = excerptStyle,
                         maxLines = if (compact) 1 else FOCUSED_PREVIEW_TEXT_LINES,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("message-actions-excerpt"),
+                        modifier = Modifier.testTag("message-actions-excerpt").captureFocusedEditText(lastLineLayout),
                         onTextLayout = { layout ->
                             lastLineLayout = layout
                         },
@@ -221,9 +221,8 @@ internal fun FocusedTextMessagePreview(
             mine = mine,
             mentionedSelf = mentionedSelf,
             mentionedYouLabel = mentionedYouLabel,
-        ) {
-            FocusedTextBudgetLayout(quote = reply, sender = sender) { main(false) }
-        }
+            modifier = Modifier.captureFocusedEditFrame(presentation, mine, mentionedSelf),
+        ) { FocusedTextBudgetLayout(quote = reply, sender = sender) { main(false) } }
     } else {
         BoxWithConstraints {
             val compact = maxHeight <= 200.dp

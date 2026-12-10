@@ -88,6 +88,6 @@ internal fun FocusedMessageBackdropLease(
 internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
     val color = MaterialTheme.colorScheme.surfaceContainerLowest
     return Modifier.drawBehind {
-        if (lift.ready) drawRect(color, alpha = FOCUSED_BACKDROP_ALPHA)
+        if (lift.ready && !lift.handedOff) drawRect(color, alpha = FOCUSED_BACKDROP_ALPHA)
     }
 }

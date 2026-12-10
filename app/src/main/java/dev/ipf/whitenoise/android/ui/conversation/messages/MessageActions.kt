@@ -121,6 +121,7 @@ internal fun MessageActionMenu(
     liftSource: FocusedMessageSource? = null,
     onInfoAt: ((Rect?) -> Unit)? = null,
     onForwardAt: ((Rect?) -> Unit)? = null,
+    onEditHandoff: ((Rect?) -> Boolean)? = null,
     preview: (@Composable () -> Unit)? = null,
 ) {
     if (!expanded) return
@@ -175,11 +176,9 @@ internal fun MessageActionMenu(
             FocusedMessageAction(
                 label = label,
                 supportingLabel =
-                    if (kind == MessageActionKind.Forward) {
-                        explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
-                    } else {
-                        null
-                    },
+                    explainedForwardBlock
+                        ?.takeIf { kind == MessageActionKind.Forward }
+                        ?.let(::forwardBlockedReasonLabel),
                 enabled = kind != MessageActionKind.Forward || canForward,
                 onClickAt =
                     when (kind) {
@@ -189,6 +188,7 @@ internal fun MessageActionMenu(
                     },
                 // Forward transfers ownership to a picker above the still-open menu.
                 dismissBeforeActivation = kind != MessageActionKind.Forward,
+                handoffBeforeDismiss = onEditHandoff.takeIf { kind == MessageActionKind.Edit },
                 destructive = kind == null,
                 firstLevel = isFirstLevelMessageAction(kind),
                 icon = { MessageActionIcon(kind) },

@@ -211,6 +211,15 @@ internal class MessageBubbleActions(
             controller.beginMessageEdit(actionRecord().messageIdHex)
         }
     }
+
+    /** Starts editing immediately during a bubble-to-composer flight while the menu fades out smoothly. */
+    fun beginEditHandoff(): Boolean =
+        with(latest.value) {
+            if (deleted || actionsReadOnly) return false
+            controller.replyingTo = null
+            controller.beginMessageEdit(actionRecord().messageIdHex)
+            true
+        }
 }
 
 /**
