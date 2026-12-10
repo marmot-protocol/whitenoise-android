@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
 
 private const val MENU_IME_RESTORE_TIMEOUT_MILLIS = 1_500L
 private const val MENU_IME_SPRING_VISIBILITY_THRESHOLD = 0.5f
+private const val NANOS_PER_MILLIS = 1_000_000L
 
 /** A closed keyboard creates no hold; a visible handoff may still end at zero. */
 internal fun captureMenuImeBackdrop(
@@ -110,6 +111,7 @@ private suspend fun animateMenuImeBottomToLive(
             visibilityThreshold = MENU_IME_SPRING_VISIBILITY_THRESHOLD,
         )
     var velocity = 0f
+    var remainderNanos = 0L
     var lastFrameNanos = withFrameNanos { it }
     val initialTarget = readLiveBottom().toFloat()
     var settled = spring.getDurationNanos(bottom.floatValue, initialTarget, velocity) == 0L
@@ -118,13 +120,18 @@ private suspend fun animateMenuImeBottomToLive(
         val frameNanos = withFrameNanos { it }
         val rawDtNanos = (frameNanos - lastFrameNanos).coerceAtLeast(0L)
         lastFrameNanos = frameNanos
-        val dtNanos = if (scale == 1f) rawDtNanos else (rawDtNanos / scale).toLong()
+        val scaledNanos = if (scale == 1f) rawDtNanos else (rawDtNanos / scale).toLong()
+        val totalNanos = scaledNanos + remainderNanos
+        // FloatSpringSpec truncates sample times to whole ms; carry sub-ms remainders across frames.
+        val dtNanos = (totalNanos / NANOS_PER_MILLIS) * NANOS_PER_MILLIS
+        remainderNanos = totalNanos - dtNanos
         val current = bottom.floatValue
         val target = readLiveBottom().toFloat()
-        if (dtNanos >= spring.getDurationNanos(current, target, velocity)) {
+        val remainingDuration = spring.getDurationNanos(current, target, velocity)
+        if (remainingDuration == 0L || dtNanos >= remainingDuration) {
             bottom.floatValue = target
             settled = true
-        } else {
+        } else if (dtNanos > 0L) {
             bottom.floatValue = spring.getValueFromNanos(dtNanos, current, target, velocity)
             velocity = spring.getVelocityFromNanos(dtNanos, current, target, velocity)
         }

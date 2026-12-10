@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -136,7 +137,10 @@ private fun AgentActivityDetailsReveal(
                     shrinkTowards = Alignment.Top,
                 ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)),
         ) {
-            AgentActivityDetails(item, detailsModifier)
+            AgentActivityDetails(
+                item,
+                detailsModifier.animateContentSize(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)),
+            )
         }
     } else if (expanded) {
         AgentActivityDetails(item, detailsModifier)
