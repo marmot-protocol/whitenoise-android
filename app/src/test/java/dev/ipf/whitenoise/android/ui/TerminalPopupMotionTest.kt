@@ -203,11 +203,14 @@ class TerminalPopupMotionTest {
         rule.onNodeWithText("Destination ready").assertExists()
     }
 
-    @Test fun rejoinConfirmWaitsForExit() = rejoin("Restore", "rejoin-confirm")
+    /** Confirming a restore offer waits for the dialog exit. */
+    @Test fun rejoinConfirmWaitsForExit() = rejoin("Restore group", "rejoin-confirm")
 
-    @Test fun rejoinDeclineWaitsForExit() = rejoin("Decline invitation", "rejoin-decline")
+    /** Declining a restore offer waits for the dialog exit. */
+    @Test fun rejoinDeclineWaitsForExit() = rejoin("Decline offer", "rejoin-decline")
 
-    @Test fun rejoinBusyDuringExitCancelsDecision() = rejoin("Restore", "rejoin-busy", true)
+    /** A busy mutation during the exit cancels the decision. */
+    @Test fun rejoinBusyDuringExitCancelsDecision() = rejoin("Restore group", "rejoin-busy", true)
 
     private fun rejoin(
         label: String,
