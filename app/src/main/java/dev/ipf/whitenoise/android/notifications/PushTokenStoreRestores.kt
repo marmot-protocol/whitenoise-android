@@ -70,3 +70,121 @@ internal fun PushTokenStore.clearPendingRestore(account: String): Boolean {
         cleared
     }
 }
+
+/** True when an explicit registration sync, clear, disable, restore, or storage recovery obligation is persisted. */
+internal fun PushTokenStore.hasExplicitPushRegistrationObligation(): Boolean =
+    nativePushRegistrationSyncPending() ||
+        pendingClears().isNotEmpty() ||
+        pendingDisables().isNotEmpty() ||
+        pendingRestores().isNotEmpty() ||
+        !registrationAllowed()
+
+/** True when legacy push sources are already migrated and absent on disk, avoiding repeated deletes and fsyncs. */
+internal fun isPushLegacyImportAlreadyClean(
+    appContext: android.content.Context,
+    safety: android.content.SharedPreferences,
+    dataDirKey: String,
+    legacySources: List<String>,
+    unconfirmedImports: Set<Pair<String, String>>,
+): Boolean =
+    !safety.getBoolean("migration_unknown", true) &&
+        !safety.getBoolean("quarantine_cleanup_unknown", false) &&
+        safety.getStringSet("quarantined_sources", emptySet()).isNullOrEmpty() &&
+        legacySources.none { source ->
+            (dataDirKey to source) in unconfirmedImports ||
+                java.io.File(java.io.File(appContext.dataDir, "shared_prefs"), "$source.xml").exists()
+        }
+
+/** Persists legacy import results and returns whether every legacy source is cleanly resolved. */
+@SuppressLint("ApplySharedPref")
+internal fun commitPushLegacyImportSafety(
+    safety: android.content.SharedPreferences,
+    pending: Boolean,
+    quarantined: Set<String>,
+    blocked: Boolean,
+): Boolean {
+    check(
+        safety
+            .edit()
+            .putBoolean("migration_unknown", pending)
+            .putStringSet("quarantined_sources", quarantined)
+            .putBoolean("quarantine_cleanup_unknown", blocked)
+            .commit(),
+    )
+    return !pending && !blocked
+}
+
+/** Reads the durable push-storage safety flags to classify recovery state. */
+internal fun pushStorageRecoveryStatus(safety: android.content.SharedPreferences): PushStorageRecovery =
+    when {
+        safety.getBoolean("cleanup_unknown", false) ||
+            safety.getBoolean("quarantine_cleanup_unknown", false) ->
+            PushStorageRecovery.CleanupReconciliationRequired
+        safety.getBoolean("migration_unknown", true) -> PushStorageRecovery.LegacyImportPending
+        else -> PushStorageRecovery.Ready
+    }
+
+/** Runs serialized legacy push import under PushTokenStore.LOCK when migration is needed and unthrottled. */
+@Suppress("LongParameterList", "ReturnCount")
+internal fun runLegacyPushImportIfNeeded(
+    appContext: android.content.Context,
+    safety: android.content.SharedPreferences,
+    dataDirKey: String,
+    nextImportAttemptMs: Long,
+    legacySources: List<String>,
+    completedImportDirs: MutableSet<String>,
+    forceLegacyRetryDirs: MutableSet<String>,
+    unconfirmedImports: Set<Pair<String, String>>,
+    importSource: (String) -> PushLegacyImportOutcome,
+): Long {
+    val forced = dataDirKey in forceLegacyRetryDirs
+    val unknown = safety.getBoolean("migration_unknown", true)
+    val needsImport = forced || dataDirKey !in completedImportDirs || unknown
+    if (!needsImport || android.os.SystemClock.elapsedRealtime() < nextImportAttemptMs) return nextImportAttemptMs
+    val alreadyClean =
+        !forced && isPushLegacyImportAlreadyClean(appContext, safety, dataDirKey, legacySources, unconfirmedImports)
+    if (alreadyClean) {
+        completedImportDirs += dataDirKey
+        return nextImportAttemptMs
+    }
+    val retainedQuarantine =
+        if (!forced && !safety.getBoolean("quarantine_cleanup_unknown", false)) {
+            safety.getStringSet("quarantined_sources", emptySet()).orEmpty()
+        } else {
+            emptySet()
+        }
+    val results =
+        legacySources.associateWith { source ->
+            if (source in retainedQuarantine) {
+                PushLegacyImportOutcome.QUARANTINED
+            } else {
+                runCatching { importSource(source) }.getOrDefault(PushLegacyImportOutcome.PENDING)
+            }
+        }
+    val done =
+        commitPushLegacyImportSafety(
+            safety = safety,
+            pending = results.containsValue(PushLegacyImportOutcome.PENDING),
+            quarantined = results.filterValues { it.quarantined }.keys,
+            blocked = results.containsValue(PushLegacyImportOutcome.BLOCKED),
+        )
+    forceLegacyRetryDirs -= dataDirKey
+    return if (done) {
+        completedImportDirs += dataDirKey
+        nextImportAttemptMs
+    } else {
+        android.util.Log.w("PushTokenStorage", "legacy_import_deferred")
+        android.os.SystemClock.elapsedRealtime() + LEGACY_IMPORT_DEFER_MS
+    }
+}
+
+private const val LEGACY_IMPORT_DEFER_MS = 30_000L
+
+internal enum class PushLegacyImportOutcome(
+    val quarantined: Boolean = false,
+) {
+    IMPORTED,
+    PENDING,
+    QUARANTINED(true),
+    BLOCKED(true),
+}

@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-035"
         ]
+      },
+      {
+        "surface": "Widget observers attach only when placed and defer screen-off redraws until interactive wake while keeping lock redaction immediate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) {",
+        "test_ids": [
+          "SET-035"
+        ]
       }
     ]
   },

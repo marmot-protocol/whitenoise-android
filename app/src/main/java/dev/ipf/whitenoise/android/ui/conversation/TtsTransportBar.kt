@@ -11,7 +11,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryEdgeState
 import dev.ipf.whitenoise.android.audio.tts.TtsMessageCursor
@@ -57,10 +57,10 @@ internal fun TtsTransportBar(
     modifier: Modifier = Modifier,
     onBodyClick: (() -> Unit)? = null,
 ) {
-    val state by appState.ttsController.state.collectAsState()
+    val state by appState.ttsController.state.collectAsStateWithLifecycle()
     val displayState = rememberTtsTransportDisplayState(state) ?: return
-    val rateOverride by appState.ttsRatePreferences.rateOverride.collectAsState()
-    val historyEdge by appState.ttsHistorySession.edgeState.collectAsState()
+    val rateOverride by appState.ttsRatePreferences.rateOverride.collectAsStateWithLifecycle()
+    val historyEdge by appState.ttsHistorySession.edgeState.collectAsStateWithLifecycle()
     val activeRate = rateOverride ?: appState.ttsRatePreferences.resolvedRate()
     // The estimate takes the controller lock, which the speech callback thread
     // also holds during playback, so it must not run on every recomposition.

@@ -55,6 +55,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -310,6 +313,7 @@ private fun VideoViewerPlayPauseButton(
  * [onScrubbingChange]. With [showTimes] it is flanked by elapsed and total time; an unknown duration disables it.
  */
 @Composable
+@Suppress("LongMethod")
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun VideoSeekSlider(
     player: Player,
@@ -322,22 +326,45 @@ internal fun VideoSeekSlider(
     var duration by remember(player) { mutableLongStateOf(player.duration.takeIf { it > 0L } ?: 0L) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
     var failedSeek by remember(player) { mutableStateOf(player.playerError?.cause as? RawPausedSeekFailure) }
+    var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var scrub by remember(player) { mutableStateOf<Float?>(null) }
     val latestOnScrubbingChange by rememberUpdatedState(onScrubbingChange)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    fun syncPlayerState() {
+        duration = player.duration.takeIf { it > 0L } ?: 0L
+        position = player.currentPosition.coerceAtLeast(0L)
+        failedSeek = player.playerError?.cause as? RawPausedSeekFailure
+        isPlaying = player.isPlaying
+    }
+
     DisposableEffect(player) {
+        syncPlayerState()
+        val listener =
+            object : Player.Listener {
+                override fun onEvents(
+                    player: Player,
+                    events: Player.Events,
+                ) {
+                    syncPlayerState()
+                }
+            }
+        player.addListener(listener)
         onDispose {
+            player.removeListener(listener)
             if (scrub != null) {
                 scrub = null
                 latestOnScrubbingChange(false)
             }
         }
     }
-    LaunchedEffect(player) {
-        while (true) {
-            duration = player.duration.takeIf { it > 0L } ?: 0L
-            position = player.currentPosition.coerceAtLeast(0L)
-            failedSeek = player.playerError?.cause as? RawPausedSeekFailure
-            delay(VIDEO_PROGRESS_POLL_MILLIS)
+    LaunchedEffect(player, lifecycle, isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                syncPlayerState()
+                delay(VIDEO_PROGRESS_POLL_MILLIS)
+            }
         }
     }
     val fraction = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f

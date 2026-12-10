@@ -27,10 +27,6 @@
     <string name="translation_composer_missing_engine">Falta el traductor.</string>
     <string name="translation_composer_detection_failed">No se pudo detectar el idioma. Escribe un poco más.</string>
     <string name="translation_search_languages">Buscar idiomas</string>
-    <string name="translation_offer_title">¿Traducir los mensajes automáticamente?</string>
-    <string name="translation_offer_message">Offline Translator está instalado. White Noise puede traducir los mensajes entrantes en este dispositivo.</string>
-    <string name="translation_offer_enable">Activar</string>
-    <string name="translation_offer_dismiss">Ahora no</string>
     <string name="translation_connection_failed">No se pudo conectar con Offline Translator. Ábrelo una vez y vuelve a intentarlo.</string>
     <string name="translation_service_stopped">Offline Translator se detuvo o tardó demasiado. Vuelve a intentarlo.</string>
     <string name="translation_incompatible_engine">Esta versión de Offline Translator no es compatible. Actualízala y vuelve a intentarlo.</string>

@@ -235,6 +235,11 @@ class ChangedGroupPictureCoverageTest {
             "changed pictures must be prepared before the frame publishes",
             prepared < publication.indexOf("publishIfCurrent(frame)"),
         )
+        val startedGuard = publication.indexOf("if (presentationLifetime.isHostStarted)")
+        assertTrue(
+            "changed pictures for shown rows must still prepare while stopped so resume never flashes initials",
+            startedGuard < 0 || prepared > publication.indexOf("pendingStoppedAvatarDecode = true", startedGuard),
+        )
     }
 
     /** Drafts are irrelevant to row presentation. */

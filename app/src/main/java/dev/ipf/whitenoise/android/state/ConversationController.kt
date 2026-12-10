@@ -992,18 +992,18 @@ class ConversationController(
     internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
         private set
     private val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
+    internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
+
+    internal fun setConversationHostStarted(started: Boolean) = updateConversationHostStarted(started)
+
     internal var lastForegroundSweepStartedAtMillis = 0L
     internal var hasLoadedOlderPages = false
 
-    // Snapshot of message ids in the deliberately-loaded history window after the
-    // last successful loadOlderPage(). Live Upserts after that are capped separately
-    // so indexes and messageById cannot grow without bound (#1163).
+    // Snapshot of message ids in the loaded history window after loadOlderPage(); live upserts stay bounded (#1163).
     internal val protectedTimelineMessageIds = mutableSetOf<String>()
 
-    // Read watermark seeded from MDK, then updated by visible read requests.
-    // Compose-observable so the jump-to-mention chip follows the engine
-    // watermark rather than the scroll position.
+    // Read watermark seeded from MDK and updated by visible reads so the jump-to-mention chip tracks MDK.
     var lastReadMessageId: String? by
         mutableStateOf(initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() })
         internal set

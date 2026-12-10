@@ -91,7 +91,11 @@ private suspend fun ChatsController.receiveLiveGroupUpdates(
     while (update != null && isActiveBindEpoch(epoch) && coroutineContextIsActive()) {
         onLiveUpdate()
         connectionOwner.noteLiveUpdate(connectionAttempt)
-        requestGroupProfiles(update)
+        if (presentationLifetime.isHostStarted && chatRowKey(update.groupIdHex) in chatRowsByGroup) {
+            requestGroupProfiles(update)
+        } else if (!presentationLifetime.isHostStarted) {
+            pendingStoppedProfileRefresh = true
+        }
         val prefix = accountRef.take(LOG_ACCOUNT_PREFIX_LENGTH)
         chatsDebug { "chat update account=$prefix ${update.debugSummary()}" }
         foldGroup(update)

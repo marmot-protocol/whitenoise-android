@@ -4,8 +4,13 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
@@ -213,10 +218,29 @@ internal fun rememberedMessageBubbleTime(epochSeconds: ULong): String {
     val copy = rememberRelativeTimeCopy()
     val locale = LocalConfiguration.current.locales[0]
     val zone = ZoneId.systemDefault()
-    val currentTime = rememberRelativeTimeNow()
+    val owner = LocalContext.current.lifecycleOwner()
+    val clock = remember(owner) { sharedClockFor(owner) }
+    var settledNow by remember(epochSeconds, clock) { mutableStateOf(clock.current()) }
+    var needsMinuteTick by
+        remember(epochSeconds, clock) {
+            mutableStateOf(
+                epochSeconds <= Long.MAX_VALUE.toULong() &&
+                    settledNow.epochSecond - epochSeconds.toLong() < BUBBLE_RELATIVE_WINDOW_SECONDS,
+            )
+        }
+    val currentTime = if (needsMinuteTick) rememberRelativeTimeNow() else settledNow
+    if (needsMinuteTick &&
+        epochSeconds <= Long.MAX_VALUE.toULong() &&
+        currentTime.epochSecond - epochSeconds.toLong() >= BUBBLE_RELATIVE_WINDOW_SECONDS
+    ) {
+        SideEffect {
+            settledNow = currentTime
+            needsMinuteTick = false
+        }
+    }
     // The clock honors the app's time format, which defaults to Android's 12/24-hour setting.
     val display = currentDateTimeDisplay()
-    return remember(epochSeconds, copy, locale, currentTime, display) {
+    return remember(epochSeconds, copy, locale, zone, currentTime, display) {
         IdentityFormatter.messageBubbleTime(
             epochSeconds = epochSeconds,
             copy = copy,
@@ -227,6 +251,8 @@ internal fun rememberedMessageBubbleTime(epochSeconds: ULong): String {
         )
     }
 }
+
+private const val BUBBLE_RELATIVE_WINDOW_SECONDS = 3_600L
 
 // Clock time only (locale-aware short form, e.g. "3:28 PM" / "15:28"). The
 // transcript groups messages under day separators, so a bubble footer doesn't

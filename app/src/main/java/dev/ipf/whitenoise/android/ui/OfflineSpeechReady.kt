@@ -15,9 +15,13 @@ import dev.ipf.whitenoise.android.audio.offlineSpeechReadyForAttachments
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Whether verified Offline Speech to Text can transcribe audio files, refreshed whenever the screen resumes. */
+/**
+ * Whether verified Offline Speech to Text can transcribe audio files, refreshed whenever the screen resumes, or null
+ * until this screen's first check answers. An earlier screen's answer may predate an install or removal, so it is
+ * never reused.
+ */
 @Composable
-internal fun rememberOfflineSpeechReady(): Boolean {
+internal fun rememberOfflineSpeechReady(): Boolean? {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var refresh by remember { mutableIntStateOf(0) }
@@ -26,8 +30,8 @@ internal fun rememberOfflineSpeechReady(): Boolean {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    // Package discovery loads other apps' labels, so it runs off the main thread; not ready until it answers.
-    return produceState(initialValue = false, context, refresh) {
+    // Package discovery loads other apps' labels, so it runs off the main thread.
+    return produceState<Boolean?>(initialValue = null, context, refresh) {
         value = withContext(Dispatchers.IO) { offlineSpeechReadyForAttachments(context) }
     }.value
 }

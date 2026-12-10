@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 private const val PIPE_RETRY_MILLIS = 10L
+private const val REQUEST_POLL_MILLIS = 50L
 
 /** Allows an offline provider to finish binding/loading before declaring its caller-audio pipe dead. */
 private const val PIPE_STALL_TIMEOUT_MILLIS = 10_000L
@@ -206,7 +207,7 @@ internal class ConversationDictationCallerAudioStream(
             var owned: ConversationDictationAudioRequest? = null
             while (feedOpen() && owned == null) {
                 owned = pollReadyRequest()
-                if (owned == null) Thread.sleep(PIPE_RETRY_MILLIS)
+                if (owned == null) Thread.sleep(REQUEST_POLL_MILLIS)
             }
             if (owned == null) {
                 if (providerEnded.get()) {

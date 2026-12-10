@@ -27,10 +27,6 @@
     <string name="translation_composer_missing_engine">未安裝翻譯程式。</string>
     <string name="translation_composer_detection_failed">無法辨識語言，請再多輸入一些。</string>
     <string name="translation_search_languages">搜尋語言</string>
-    <string name="translation_offer_title">自動翻譯訊息？</string>
-    <string name="translation_offer_message">已安裝 Offline Translator。White Noise 可以在此裝置上翻譯收到的訊息。</string>
-    <string name="translation_offer_enable">開啟</string>
-    <string name="translation_offer_dismiss">暫不</string>
     <string name="translation_connection_failed">無法連線 Offline Translator。請先開啟一次，然後重試。</string>
     <string name="translation_service_stopped">Offline Translator 已停止或耗時過長。請重試。</string>
     <string name="translation_incompatible_engine">不支援此版本的 Offline Translator。請更新後重試。</string>

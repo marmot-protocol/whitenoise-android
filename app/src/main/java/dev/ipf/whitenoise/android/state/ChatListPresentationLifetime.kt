@@ -66,6 +66,12 @@ internal class ChatListPresentationLifetime(
         reset()
     }
 
+    internal val isHostStarted: Boolean
+        get() = hostStarted
+
+    internal val isShown: Boolean
+        get() = shown
+
     private val shown: Boolean
         get() = visible && hostStarted
 

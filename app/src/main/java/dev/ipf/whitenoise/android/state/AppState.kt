@@ -1741,6 +1741,9 @@ class WhiteNoiseAppState private constructor(
 
                     @Suppress("MaxLineLength")
                     override suspend fun syncNativePushRegistrationIfEnabled(): Boolean = this@WhiteNoiseAppState.syncNativePushRegistrationIfEnabled()
+
+                    @Suppress("MaxLineLength")
+                    override suspend fun isNativePushAlreadySyncedForCurrentToken(token: String) = notificationDelivery.isAlreadySyncedForCurrentToken(token)
                 },
         )
 
@@ -1781,11 +1784,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationPostEpoch = StalenessGuard()
     internal val notificationDrainSignals = MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    // Coalesces per-account unread refreshes across a notification burst so a
-    // catch-up flood drains to one expensive (chat-list + per-group roster)
-    // refresh per account per window instead of one per update (#729). Holds
-    // only short-lived lifecycle state; the count still comes from the
-    // suppression-preserving refreshAccountUnreadCount source of truth.
+    // Debounced per-account unread refresh so a catch-up flood drains to one refresh per window (#729).
     internal val unreadRefreshScheduler =
         UnreadRefreshScheduler(scope = notificationScope) { accountRef ->
             refreshAccountUnreadCount(accountRef)
