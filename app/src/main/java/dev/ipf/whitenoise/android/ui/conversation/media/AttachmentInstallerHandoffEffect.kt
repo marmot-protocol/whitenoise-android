@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentDownloadWorkState
@@ -142,7 +143,11 @@ private fun reportInstallerDispatch(
     when (outcome) {
         is InstallerDispatchOutcome.Completed -> presentInstallerOutcome(appState, outcome.result, messages)
         is InstallerDispatchOutcome.Failed -> {
-            Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed", outcome.cause)
+            if (BuildConfig.DEBUG) {
+                Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed", outcome.cause)
+            } else {
+                Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed")
+            }
             appState.present(messages.couldntOpen, copyable = true)
         }
         InstallerDispatchOutcome.Deferred,

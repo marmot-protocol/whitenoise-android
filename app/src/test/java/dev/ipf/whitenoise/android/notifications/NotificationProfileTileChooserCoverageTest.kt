@@ -6,9 +6,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
+import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.audio.awaitSignal
@@ -181,6 +183,29 @@ class NotificationProfileTileChooserCoverageTest {
                 .map(CharSequence::toString)
         assertTrue(labels.toString(), READABLE in labels)
         assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
+    }
+
+    /** When the device is locked, the tile subtitle redacts the user-defined profile name even without App Lock. */
+    @Test
+    fun lockedDeviceRedactsProfileNameFromTileSubtitleWithoutAppLock() {
+        assertTrue(NotificationProfilePreferences.forContext(context).turnOn("work", null))
+        appPreferences().edit().putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false).commit()
+        val shadowService = Shadow.extract<ShadowTileService>(controller.get())
+        val tile = checkNotNull(controller.get().qsTile)
+
+        shadowService.setLocked(true)
+        controller.get().onStartListening()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Tile.STATE_ACTIVE, tile.state)
+        assertEquals(context.getString(R.string.notification_profile_on), tile.subtitle?.toString())
+        assertTrue(tile.subtitle?.toString()?.contains("Work") != true)
+
+        controller.get().onStopListening()
+        shadowService.setLocked(false)
+        controller.get().onStartListening()
+        awaitCatalog()
+        assertEquals(Tile.STATE_ACTIVE, tile.state)
+        assertEquals(READABLE, tile.subtitle?.toString())
     }
 
     /** Releases the held emoji scan, lets its result reach the main thread, then runs everything it scheduled. */

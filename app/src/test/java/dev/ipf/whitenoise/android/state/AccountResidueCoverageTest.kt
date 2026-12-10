@@ -73,7 +73,7 @@ class AccountResidueCoverageTest {
             "whitenoise.attachment_installer_handoff.keystore" to Decision.Registry("consumeInstallerHandoff"),
             "whitenoise.attachment_network_waits.keystore" to
                 Decision.Registry("AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts("),
-            "whitenoise.chat_folders" to Decision.Own("chatFolderPreferences.clearAllForAccount("),
+            "whitenoise.chat_folders" to Decision.Registry("chatFolderPreferences.removeAccounts("),
             "whitenoise.chat_mute" to Decision.Own("chatMutePreferences.removeAccount(wipedRef)"),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
@@ -321,9 +321,19 @@ class AccountResidueCoverageTest {
      */
     @Test
     fun cleanersKeepTheirUntestedSteps() {
-        assertTrue("purgeWipedAccountSources(" in cleaner.functionBody("clearWipedAccountResidue"))
-        assertTrue("cancelNotificationActionsFor(" in cleaner.functionBody("clearSignedOutAccountResidue"))
+        val wipeBody = cleaner.functionBody("clearWipedAccountResidue")
+        assertTrue("clearOwnedSensitiveClipboard(" in wipeBody)
+        assertTrue("purgeWipedAccountSources(" in wipeBody)
+        assertTrue("removeKeptUnlinkedAccounts(" in wipeBody)
+        val signOutBody = cleaner.functionBody("clearSignedOutAccountResidue")
+        assertTrue("clearOwnedSensitiveClipboard(" in signOutBody)
+        assertTrue("cancelNotificationActionsFor(" in signOutBody)
+        assertFalse(
+            "list-absence reconciliation must never clear kept-unlinked safety markers",
+            "removeKeptUnlinkedAccounts(" in sources.getValue("state/AccountResidueStores.kt"),
+        )
         val retained = cleaner.functionBody("scheduleAccountResidueReconciliation")
+        assertFalse("removeKeptUnlinkedAccounts(" in retained)
         listOf(
             "scheduleDisplayAvatarAccountReconciliation(",
             "retryAccountWipeCleanup(accounts, accountListToken)",

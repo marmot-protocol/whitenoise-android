@@ -72,12 +72,17 @@ data class ChatFolderAccountState(
 @Suppress("TooManyFunctions")
 class ChatFolderPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
+    internal val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
-    private val mutationLock = Any()
+    internal val mutationLock = Any()
     private val _state = MutableStateFlow<Map<String, ChatFolderAccountState>>(emptyMap())
     val state: StateFlow<Map<String, ChatFolderAccountState>> = _state.asStateFlow()
+
+    /** Evicts cached in-memory folder state for [accounts]; caller must hold [mutationLock]. */
+    internal fun dropCachedAccountsLocked(accounts: Set<String>) {
+        _state.value = _state.value - accounts
+    }
 
     /** Ordered folders for [accountRef], seeding the system folders on first read. */
     fun foldersFor(accountRef: String): List<ChatFolder> {
@@ -385,19 +390,10 @@ class ChatFolderPreferences(
         }
     }
 
-    /** Sign-out/wipe hook: drops every folder key the account owns. */
+    /** Sign-out/wipe hook: durably drops every folder key the account owns. */
     fun clearAllForAccount(accountRef: String): Boolean {
         val account = normalizedAccount(accountRef) ?: return false
-        return synchronized(mutationLock) {
-            val prefix = accountKeyPrefix(account)
-            val keys = preferences.all.keys.filter { it.startsWith(prefix) }
-            if (keys.isEmpty() && account !in _state.value) return@synchronized false
-            val edit = preferences.edit()
-            keys.forEach { edit.remove(it) }
-            edit.apply()
-            _state.value = _state.value - account
-            true
-        }
+        return removeMatchingAccounts(throwOnCommitFailure = false) { it == account }
     }
 
     private fun updateFolder(

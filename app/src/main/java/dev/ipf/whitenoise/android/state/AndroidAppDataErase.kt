@@ -7,14 +7,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
+import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import dev.ipf.whitenoise.android.widget.ConversationWidgets
 
 /**
  * Clears what Android keeps for White Noise and returns whether Android accepted the clear (#3661). Surfaces that
- * live outside the app's storage go first: posted notifications, notification channels, launcher shortcuts and the
- * content shown in home-screen widgets. Then Android clears the app's storage as Settings → Clear storage does:
- * preferences, caches, files, databases, keystore entries and the cached push token. Android stops the process once it
- * has accepted, so this does not return in that case on a device.
+ * live outside the app's storage go first: owned sensitive clipboard contents, posted notifications, notification
+ * channels, launcher shortcuts and the content shown in home-screen widgets. Then Android clears the app's storage as
+ * Settings → Clear storage does: preferences, caches, files, databases, keystore entries and the cached push token.
+ * Android stops the process once it has accepted, so this does not return in that case on a device.
  */
 internal fun clearAndroidAppData(
     context: Context,
@@ -26,8 +27,9 @@ internal fun clearAndroidAppData(
     return clearStorage()
 }
 
-/** Removes notifications, channels, shortcuts and widget content, each on its own so one failure skips no other. */
+/** Removes owned sensitive clipboard copies, notifications, channels, shortcuts and widget content, each isolated. */
 internal fun clearPlatformSurfaces(context: Context) {
+    runCatching { clearOwnedSensitiveClipboard(context) }
     runCatching { NotificationManagerCompat.from(context).cancelAll() }
     runCatching { ConversationWidgets.redact(context) }
     runCatching { removeEveryShortcut(context) }

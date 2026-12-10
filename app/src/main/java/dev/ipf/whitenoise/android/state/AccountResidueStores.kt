@@ -61,10 +61,13 @@ internal class AccountResidueStore(
 /**
  * Every store keyed by account that has no cleanup of its own. Sign Out & Wipe clears the departing account here,
  * and each accepted account list drops accounts no longer on the device. Plain sign-out keeps these choices, like
- * chat mutes and alerts, because the account's history stays for signing back in.
+ * chat mutes and alerts, because the account's history stays for signing back in. Only Sign Out & Wipe clears
+ * markers guarding a destructive action (such as `wipe_when_unlinked_kept_accounts`); list-absence reconciliation
+ * never removes them, because a transient omission must not arm an automatic wipe.
  */
 internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore> =
     listOf(
+        AccountResidueStore { chatFolderPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { conversationVibrationPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
