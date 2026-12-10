@@ -51,11 +51,10 @@ internal data class ConversationDictationProviderChoice(
      * The same provider, ignoring its version and auxiliary surfaces: an ordinary app update keeps a saved
      * choice even when it adds or removes an activity or keyboard. Only the primary component identifies it.
      */
-    fun sameComponent(other: ConversationDictationProviderChoice): Boolean =
-        packageName == other.packageName && component == other.component
+    fun sameComponent(other: ConversationDictationProviderChoice): Boolean = packageName == other.packageName &&
+        component == other.component
 
     /** Exact installation identity: package, version and every surface. Used for the pinned offline engine. */
-
     fun sameInstallation(other: ConversationDictationProviderChoice): Boolean =
         packageName == other.packageName &&
             versionCode == other.versionCode &&
