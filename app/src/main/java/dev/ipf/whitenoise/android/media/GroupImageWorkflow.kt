@@ -138,7 +138,7 @@ internal object GroupImageDraftProcessor {
             fromGroupBytes(source, url)
         }
 
-    /** Preserves sanitized GIF frames for group picks; other formats use the existing static-image preparation. */
+    /** Preserves sanitized GIF frames for group picks; static images use the right-sized avatar ceiling. */
     internal fun fromGroupBytes(
         source: ByteArray,
         sourceUrl: String?,
@@ -146,7 +146,12 @@ internal object GroupImageDraftProcessor {
         if (isGif(source)) {
             validateGroupGif(ProfilePictureDraftProcessor.animatedGifDraft(source, sourceUrl))
         } else {
-            fromBytes(source, sourceUrl)
+            fromBytes(
+                source = source,
+                sourceUrl = sourceUrl,
+                maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+            )
         }
 
     /** Rejects sanitized GIF drafts outside the shared animation-source bounds before upload is admitted. */
@@ -188,10 +193,12 @@ internal object GroupImageDraftProcessor {
     suspend fun fromContentUri(
         contentResolver: ContentResolver,
         uri: Uri,
+        maxEdgePx: Int = IdentityAvatarSizing.BANNER_MAX_EDGE_PX,
+        jpegQuality: Int = IdentityAvatarSizing.BANNER_JPEG_QUALITY,
     ): ImageUploadDraft =
         withContext(Dispatchers.IO) {
             val prepared =
-                MediaPipeline.readDownscaledJpeg(contentResolver, uri)
+                MediaPipeline.readDownscaledJpeg(contentResolver, uri, maxEdgePx = maxEdgePx, quality = jpegQuality)
                     ?: throw ImageUploadPreparationException.UnsupportedImage
             if (prepared.bytes.size > REMOTE_PROFILE_IMAGE_MAX_BYTES) {
                 throw ImageUploadPreparationException.PreparedImageTooLarge
@@ -215,18 +222,30 @@ internal object GroupImageDraftProcessor {
             if (ProfilePictureDraftProcessor.isGifSource(contentResolver, uri)) {
                 validateGroupGif(ProfilePictureDraftProcessor.fromContentUri(contentResolver, uri))
             } else if (isGroupSvgDocument(contentResolver, uri)) {
-                fromBytes(readGroupIdentityImageSource(contentResolver, uri), sourceUrl = null)
+                fromBytes(
+                    source = readGroupIdentityImageSource(contentResolver, uri),
+                    sourceUrl = null,
+                    maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                    jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+                )
             } else {
-                fromContentUri(contentResolver, uri)
+                fromContentUri(
+                    contentResolver = contentResolver,
+                    uri = uri,
+                    maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                    jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+                )
             }
         }
 
     internal fun fromBytes(
         source: ByteArray,
         sourceUrl: String?,
+        maxEdgePx: Int = IdentityAvatarSizing.BANNER_MAX_EDGE_PX,
+        jpegQuality: Int = IdentityAvatarSizing.BANNER_JPEG_QUALITY,
     ): ImageUploadDraft {
         val prepared =
-            MediaPipeline.readDownscaledJpeg(source)
+            MediaPipeline.readDownscaledJpeg(source, maxEdgePx = maxEdgePx, quality = jpegQuality)
                 ?: throw ImageUploadPreparationException.UnsupportedImage
         if (prepared.bytes.size > REMOTE_PROFILE_IMAGE_MAX_BYTES) {
             throw ImageUploadPreparationException.PreparedImageTooLarge

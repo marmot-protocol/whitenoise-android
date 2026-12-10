@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-032"
         ]
+      },
+      {
+        "surface": "Square identity avatar crops honor the right-sized 640px output ceiling while banners retain wider resolution",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/PhotoEditorRenderer.kt",
+        "anchor": "val maxEdge = outputCeiling?.let { min(qualityEdge, it.maxEdgePx) } ?: qualityEdge",
+        "test_ids": [
+          "MED-032"
+        ]
       }
     ]
   },

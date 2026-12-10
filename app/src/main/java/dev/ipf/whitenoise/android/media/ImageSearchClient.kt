@@ -96,6 +96,7 @@ class DuckDuckGoImageSearchClient(
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) throw ImageSearchException.EmptyQuery()
+            ImageSearchCache.shared.get(trimmed)?.let { return@withContext it }
 
             val landingUrl = buildLandingUrl(trimmed)
             val landingHtml = httpGetString(landingUrl) ?: throw ImageSearchException.BadResponse()
@@ -103,7 +104,10 @@ class DuckDuckGoImageSearchClient(
 
             val apiUrl = buildApiUrl(trimmed, token)
             val apiBody = httpGetString(apiUrl) ?: throw ImageSearchException.BadResponse()
-            runCatching { decodeImageSearchResults(apiBody) }.getOrElse { throw ImageSearchException.BadResponse() }
+            val results =
+                runCatching { decodeImageSearchResults(apiBody) }.getOrElse { throw ImageSearchException.BadResponse() }
+            ImageSearchCache.shared.put(trimmed, results)
+            results
         }
 
     /**

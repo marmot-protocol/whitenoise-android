@@ -1,0 +1,127 @@
+package dev.ipf.whitenoise.android.state
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import androidx.camera.video.Quality
+import dev.ipf.whitenoise.android.media.GroupImageDraftProcessor
+import dev.ipf.whitenoise.android.media.IdentityAvatarSizing
+import dev.ipf.whitenoise.android.media.IdentityImageCrop
+import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.media.ImageSearchResult
+import dev.ipf.whitenoise.android.media.ProfilePictureDraftProcessor
+import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
+import dev.ipf.whitenoise.android.ui.conversation.media.cameraVideoEncodingSpec
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+
+/**
+ * Regression invariants for outgoing media bandwidth reductions: right-sized 640px identity
+ * avatars (keeping banners wide), monotonic MediaQuality-driven camera video bitrate caps,
+ * and bounded web image-search result caching.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class BandwidthOutgoingMediaInvariantsTest {
+    @Test
+    fun identityAvatarsCapTo640PxWhileBannersRetain1536PxCeiling() =
+        runBlocking {
+            val largeSquare = texturedJpegBytes(2400, 2400)
+            val croppedProfile =
+                renderIdentityImageDraft(largeSquare, IdentityImageCrop.Centered, MediaQuality.Standard)
+            val groupDraft = GroupImageDraftProcessor.fromGroupBytes(largeSquare, sourceUrl = null)
+            val profileBytesDraft = ProfilePictureDraftProcessor.fromBytes(largeSquare, sourceUrl = null)
+            val bannerDraft = GroupImageDraftProcessor.fromBytes(largeSquare, sourceUrl = null)
+
+            val croppedBitmap = decode(croppedProfile.plaintext)
+            val groupBitmap = decode(groupDraft.plaintext)
+            val profileBitmap = decode(profileBytesDraft.plaintext)
+            val bannerBitmap = decode(bannerDraft.plaintext)
+
+            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, croppedBitmap.width)
+            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, croppedBitmap.height)
+            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, groupBitmap.width)
+            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, profileBitmap.width)
+            assertEquals(IdentityAvatarSizing.BANNER_MAX_EDGE_PX, bannerBitmap.width)
+            assertTrue(
+                "right-sized 640px avatar must be dramatically smaller than 1536px banner",
+                croppedProfile.plaintext.size * 3 < bannerDraft.plaintext.size,
+            )
+        }
+
+    @Test
+    fun cameraVideoEncodingPolicyFollowsMediaQualityMonotonically() {
+        val low = cameraVideoEncodingSpec(MediaQuality.Low)
+        val standard = cameraVideoEncodingSpec(MediaQuality.Standard)
+        val high = cameraVideoEncodingSpec(MediaQuality.High)
+        val original = cameraVideoEncodingSpec(MediaQuality.Original)
+
+        assertEquals(Quality.SD, low.preferredQuality)
+        assertEquals(Quality.HD, standard.preferredQuality)
+        assertEquals(Quality.FHD, high.preferredQuality)
+        assertEquals(Quality.HIGHEST, original.preferredQuality)
+
+        assertTrue(requireNotNull(low.targetBitrateBps) < requireNotNull(standard.targetBitrateBps))
+        assertTrue(requireNotNull(standard.targetBitrateBps) < requireNotNull(high.targetBitrateBps))
+        assertNull(original.targetBitrateBps)
+    }
+
+    @Test
+    fun imageSearchCacheReusesNormalizedQueriesAndExpiresAfterTtl() {
+        var now = 1_000L
+        val cache = ImageSearchCache(ttlMillis = 60_000L, maxEntries = 2, nowMillis = { now })
+        val hits =
+            listOf(
+                ImageSearchResult(
+                    imageUrl = "https://images.example/1.jpg",
+                    thumbnailUrl = "https://images.example/1-thumb.jpg",
+                    sourceHost = "images.example",
+                    dimensionsLabel = "640x640",
+                    title = "Mountains",
+                ),
+            )
+        cache.put("  Mountains ", hits)
+        assertSame(hits, cache.get("mountains"))
+        now += 60_000L
+        assertNull(cache.get("mountains"))
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+
+    private fun texturedJpegBytes(
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * height)
+        var state = 0x12345678
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                state = state xor (state shl 13)
+                state = state xor (state ushr 17)
+                state = state xor (state shl 5)
+                val r = ((x * 255 / width) + (state and 0x3f)).coerceIn(0, 255)
+                val g = ((y * 255 / height) + ((state ushr 8) and 0x3f)).coerceIn(0, 255)
+                val b = (((x xor y) and 0xff) + ((state ushr 16) and 0x3f)).coerceIn(0, 255)
+                pixels[row + x] = Color.rgb(r, g, b)
+            }
+        }
+        bmp.setPixels(pixels, 0, width, 0, 0, width, height)
+        return ByteArrayOutputStream().use { out ->
+            bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            bmp.recycle()
+            out.toByteArray()
+        }
+    }
+}
