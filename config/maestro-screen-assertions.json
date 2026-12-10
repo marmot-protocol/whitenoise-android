@@ -1023,40 +1023,40 @@
         {
           "case": "presentation-surface-rejoin-cancel",
           "selector": {
-            "text": "Rejoin group\\?"
+            "text": "Restore this group\\?"
           },
           "scope": "invitation dialog is opened through app recovery card; validates exact reviewed invitation callback without native rejoin/decline.",
           "entry_assertion": {
-            "text": "Rejoin group\\?"
+            "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Review invitation from Fixture inviter · epoch 9"
+            "text": "Restore offer from Fixture inviter"
           }
         },
         {
           "case": "presentation-surface-rejoin-confirm",
           "selector": {
-            "text": "Rejoin group\\?"
+            "text": "Restore this group\\?"
           },
           "scope": "invitation dialog is opened through app recovery card; validates exact reviewed invitation callback without native rejoin/decline.",
           "entry_assertion": {
-            "text": "Rejoin group\\?"
+            "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Review invitation from Fixture inviter · epoch 9"
+            "text": "Restore offer from Fixture inviter"
           }
         },
         {
           "case": "presentation-surface-rejoin-decline",
           "selector": {
-            "text": "Rejoin group\\?"
+            "text": "Restore this group\\?"
           },
           "scope": "invitation dialog is opened through app recovery card; validates exact reviewed invitation callback without native rejoin/decline.",
           "entry_assertion": {
-            "text": "Rejoin group\\?"
+            "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Review invitation from Fixture inviter · epoch 9"
+            "text": "Restore offer from Fixture inviter"
           }
         }
       ]

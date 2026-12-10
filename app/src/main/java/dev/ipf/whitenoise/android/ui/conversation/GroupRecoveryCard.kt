@@ -160,7 +160,6 @@ internal fun GroupRecoveryCard(
                     stringResource(
                         R.string.group_recovery_review_invitation_from,
                         inviterName(invitation.welcomerAccountIdHex),
-                        invitation.epoch.toString(),
                     ),
                 )
             }

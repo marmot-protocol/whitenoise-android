@@ -290,7 +290,7 @@ internal class ConversationGroupRecovery(
             throw cancel
         } catch (throwable: Throwable) {
             refreshGroupRecoveryStatus()
-            host.recordMutationFailure(R.string.group_rejoin_failed, "GROUP_REJOIN_DECLINE", throwable)
+            host.recordMutationFailure(R.string.group_rejoin_decline_failed, "GROUP_REJOIN_DECLINE", throwable)
         } finally {
             groupRecoveryMutationInFlight = false
         }
