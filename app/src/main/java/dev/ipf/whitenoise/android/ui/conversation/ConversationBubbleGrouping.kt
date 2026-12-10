@@ -7,6 +7,13 @@ import dev.ipf.whitenoise.android.core.TimelineRowKind
 import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
+/** The relationship between two neighboring timeline rows that can affect bubble spacing. */
+internal enum class ConversationBubbleBoundary {
+    NoAdjacentBubble,
+    SameRun,
+    NewRun,
+}
+
 /** Whether adjacent timeline items participate in one visible message-bubble sender run. */
 internal fun conversationBubbleRowsShareSenderRun(
     first: TimelineMessage,
@@ -14,27 +21,30 @@ internal fun conversationBubbleRowsShareSenderRun(
     streamingDebugEnabled: Boolean,
     deletedMessageIds: Set<String>,
 ): Boolean =
-    timelineItemRendersAsConversationBubble(first, streamingDebugEnabled, deletedMessageIds) &&
-        timelineItemRendersAsConversationBubble(second, streamingDebugEnabled, deletedMessageIds) &&
-        GroupProjector.messagesShareTranscriptSenderRun(
-            firstSender = first.record.sender,
-            firstRecordedAt = first.record.recordedAt,
-            secondSender = second.record.sender,
-            secondRecordedAt = second.record.recordedAt,
-            sameDay = !differentDay(first.record.recordedAt, second.record.recordedAt),
-        )
+    conversationBubbleBoundary(first, second, streamingDebugEnabled, deletedMessageIds) ==
+        ConversationBubbleBoundary.SameRun
 
-/** Whether adjacent message bubbles have different authors, independently of the sender attribution time window. */
-internal fun conversationBubbleSenderChanges(
+/** Classifies adjacent bubbles using the same sender run for spacing and sender attribution. */
+internal fun conversationBubbleBoundary(
     older: TimelineMessage?,
     newer: TimelineMessage,
     streamingDebugEnabled: Boolean,
     deletedMessageIds: Set<String>,
-): Boolean =
-    older != null &&
-        !older.record.sender.equals(newer.record.sender, ignoreCase = true) &&
-        timelineItemRendersAsConversationBubble(older, streamingDebugEnabled, deletedMessageIds) &&
-        timelineItemRendersAsConversationBubble(newer, streamingDebugEnabled, deletedMessageIds)
+): ConversationBubbleBoundary =
+    when {
+        older == null ||
+            !timelineItemRendersAsConversationBubble(older, streamingDebugEnabled, deletedMessageIds) ||
+            !timelineItemRendersAsConversationBubble(newer, streamingDebugEnabled, deletedMessageIds) ->
+            ConversationBubbleBoundary.NoAdjacentBubble
+        GroupProjector.messagesShareTranscriptSenderRun(
+            firstSender = older.record.sender,
+            firstRecordedAt = older.record.recordedAt,
+            secondSender = newer.record.sender,
+            secondRecordedAt = newer.record.recordedAt,
+            sameDay = !differentDay(older.record.recordedAt, newer.record.recordedAt),
+        ) -> ConversationBubbleBoundary.SameRun
+        else -> ConversationBubbleBoundary.NewRun
+    }
 
 /** Classifies rows that participate in adjacent sender grouping as message bubbles. */
 private fun timelineItemRendersAsConversationBubble(

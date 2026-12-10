@@ -47,8 +47,8 @@ class ConversationRowSpacingTest : ConversationRowSpacingFixtures() {
         TimeZone.setDefault(originalTimeZone)
     }
 
-    /** Sender changes add space, independently of the time window used for attribution. */
-    @Test fun bubbleIntervalsFollowSenderChangesAcrossTimeAndDirectChrome() {
+    /** A sender change or a pause beyond the sender-run window starts a new group. */
+    @Test fun bubbleIntervalsFollowMessageGroupsInDirectChatsAndGroups() {
         var rows by mutableStateOf(listOf(message(1), message(2)))
         var controller by mutableStateOf(pollController)
         composeRule.setContent { Transcript(rows, controller = controller) }
@@ -74,7 +74,8 @@ class ConversationRowSpacingTest : ConversationRowSpacingFixtures() {
                             controller = chrome
                             rows = listOf(message(1, 1uL, firstMine), message(2, 1uL + delta, secondMine))
                         }
-                        assertBubbleBoundary(rows[0], rows[1], if (firstMine == secondMine) 2f else 8f)
+                        val expectedGap = if (firstMine == secondMine && delta <= 180uL) 2f else 14f
+                        assertBubbleBoundary(rows[0], rows[1], expectedGap)
                     }
                 }
             }
@@ -86,7 +87,7 @@ class ConversationRowSpacingTest : ConversationRowSpacingFixtures() {
         val older = message(1)
         val newer = message(2).let { it.copy(record = it.record.copy(sender = "ab".repeat(32))) }
         composeRule.setContent { Transcript(listOf(older, newer)) }
-        assertBubbleBoundary(older, newer, 8f)
+        assertBubbleBoundary(older, newer, 14f)
     }
 
     /** An unread separator already gives adjacent senders room. */
@@ -212,13 +213,13 @@ class ConversationRowSpacingTest : ConversationRowSpacingFixtures() {
     /** Reversed-list neighbor recomposition follows insertion, deletion and prepended paging. */
     @Test fun adjacencyRecomposesWithBalancedActivityPadding() {
         val activity = summary()
-        val bubble = message(2, 181uL)
+        val bubble = message(2, 180uL)
         var rows by mutableStateOf(listOf(activity, bubble))
         composeRule.setContent { Transcript(rows, dark = true, amoled = true, rtl = true, fontScale = 1.6f) }
         assertActivityBottomInset(8f)
         val inserted = message(3, 90uL, mine = true)
         composeRule.runOnIdle { rows = listOf(activity, inserted, bubble) }
-        assertBubbleBoundary(inserted, bubble, 8f)
+        assertBubbleBoundary(inserted, bubble, 14f)
         composeRule.runOnIdle { rows = listOf(message(4, 0uL), activity, bubble) }
         assertActivityBottomInset(8f)
         composeRule.runOnIdle { rows = listOf(message(4, 0uL), bubble) }
@@ -235,7 +236,7 @@ class ConversationRowSpacingTest : ConversationRowSpacingFixtures() {
         val second = hostBounds(newer)
         assertEquals("timeline interval", 2f, second.top.value - first.bottom.value, 0.5f)
         assertEquals(
-            "sender-dependent bubble interval",
+            "message group interval",
             expectedGap,
             bubbleBounds(newer).top.value - first.bottom.value,
             0.5f,

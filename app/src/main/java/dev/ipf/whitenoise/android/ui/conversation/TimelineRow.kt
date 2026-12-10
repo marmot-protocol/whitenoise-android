@@ -137,16 +137,17 @@ internal fun TimelineRow(
             )
         }
         val hasLeadingSeparator = daySeparatorLabel != null || showUnreadDivider || historyBoundary != null
+        val previousBubbleBoundary =
+            conversationBubbleBoundary(
+                older,
+                item,
+                appState.streamingDebugEnabled,
+                controller.deletedMessageIds,
+            )
+        val sameSenderAsOlderBubble = previousBubbleBoundary == ConversationBubbleBoundary.SameRun
         val senderGap =
-            if (!hasLeadingSeparator &&
-                conversationBubbleSenderChanges(
-                    older,
-                    item,
-                    appState.streamingDebugEnabled,
-                    controller.deletedMessageIds,
-                )
-            ) {
-                CONVERSATION_SENDER_CHANGE_EXTRA_SPACING
+            if (!hasLeadingSeparator && previousBubbleBoundary == ConversationBubbleBoundary.NewRun) {
+                CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING
             } else {
                 0.dp
             }
@@ -212,15 +213,7 @@ internal fun TimelineRow(
                             appState = appState,
                             context =
                                 AgentItemRowContext(
-                                    showSenderName =
-                                        older?.let { candidate ->
-                                            conversationBubbleRowsShareSenderRun(
-                                                first = candidate,
-                                                second = item,
-                                                streamingDebugEnabled = appState.streamingDebugEnabled,
-                                                deletedMessageIds = controller.deletedMessageIds,
-                                            )
-                                        } != true,
+                                    showSenderName = !sameSenderAsOlderBubble,
                                     readOnly =
                                         composerGate != ComposerGate.COMPOSER ||
                                             selectionMode ||
@@ -249,15 +242,6 @@ internal fun TimelineRow(
                 }
                 TimelineRowKind.Bubble -> Unit
             }
-            val sameSenderAsOlderBubble =
-                older?.let { candidate ->
-                    conversationBubbleRowsShareSenderRun(
-                        first = candidate,
-                        second = item,
-                        streamingDebugEnabled = appState.streamingDebugEnabled,
-                        deletedMessageIds = controller.deletedMessageIds,
-                    )
-                } == true
             val sameSenderAsNewerBubble =
                 newer?.let { candidate ->
                     conversationBubbleRowsShareSenderRun(
