@@ -2365,6 +2365,7 @@
     <string name="folder_restore_defaults">Ripristina le cartelle predefinite</string>
     <string name="folder_included_chats">Chat incluse</string>
     <string name="folder_excluded_chats">Chat escluse</string>
+    <string name="folder_excluded_unavailable_chat">Chat non disponibile</string>
     <string name="folder_excluded_hint">Chat rimosse da questa cartella. Deseleziona una chat per ripristinarla.</string>
     <string name="chats">Conversazioni</string>
     <string name="manage_folders">Gestisci cartelle</string>

@@ -358,7 +358,15 @@ private fun ChatFolderEditSession(
             }
         }
     val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
-    val excludedRows = remember(chatRows, excludedIds) { chatRows.filter { it.id.lowercase(Locale.ROOT) in excludedIds } }
+    val unavailableChat = stringResource(R.string.folder_excluded_unavailable_chat)
+    // An exclusion can outlive its chat; list it anyway so it can still be lifted.
+    val excludedRows =
+        remember(chatRows, excludedIds, unavailableChat) {
+            val known = chatRows.filter { it.id.lowercase(Locale.ROOT) in excludedIds }
+            val knownIds = known.mapTo(HashSet()) { it.id.lowercase(Locale.ROOT) }
+            known + (excludedIds - knownIds).sorted().map { WhiteNoisePickerItem(id = it, title = unavailableChat) }
+        }
+    val excludedRowIds = remember(excludedRows) { excludedRows.mapTo(HashSet()) { it.id } }
     val previewRows =
         remember(source, manualChatIds, rule, activeHex, profileRevision, groupTitleCopy, sort, storeState) {
             val ids =
@@ -547,7 +555,7 @@ private fun ChatFolderEditSession(
             selectedIds =
                 when (mode) {
                     FolderPicker.People -> memberHexes
-                    FolderPicker.Excluded -> excludedIds
+                    FolderPicker.Excluded -> excludedRowIds
                     else -> manualChatIds
                 },
             multiple = true,

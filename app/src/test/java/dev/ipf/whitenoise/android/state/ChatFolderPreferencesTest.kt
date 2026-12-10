@@ -83,7 +83,10 @@ class ChatFolderPreferencesTest {
         val folder = store.createFolder("acct-a", "Work")!!
         store.excludeChat("acct-a", folder.id, "g1")
         assertFalse(store.restoreExcludedChat("acct-a", folder.id, "g2"))
+        store.excludeChat("acct-a", folder.id, "g3")
         assertTrue(store.restoreExcludedChat("acct-a", folder.id, " G1 "))
+        assertEquals(setOf("g3"), store.excludedChats("acct-a", folder.id))
+        assertTrue(store.restoreExcludedChat("acct-a", folder.id, "g3"))
         assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
         assertEquals(emptySet<String>(), store.membershipFor("acct-a", folder.id))
     }
