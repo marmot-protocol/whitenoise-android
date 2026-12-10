@@ -41,9 +41,9 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
+import dev.ipf.whitenoise.android.state.restoreExcludedChat
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -358,15 +358,8 @@ private fun ChatFolderEditSession(
             }
         }
     val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
-    val unavailableChat = stringResource(R.string.folder_excluded_unavailable_chat)
-    // An exclusion can outlive its chat; list it anyway so it can still be lifted.
-    val excludedRows =
-        remember(chatRows, excludedIds, unavailableChat) {
-            val known = chatRows.filter { it.id.lowercase(Locale.ROOT) in excludedIds }
-            val knownIds = known.mapTo(HashSet()) { it.id.lowercase(Locale.ROOT) }
-            known + (excludedIds - knownIds).sorted().map { WhiteNoisePickerItem(id = it, title = unavailableChat) }
-        }
-    val excludedRowIds = remember(excludedRows) { excludedRows.mapTo(HashSet()) { it.id } }
+    val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
+    val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)
     val previewRows =
         remember(source, manualChatIds, rule, activeHex, profileRevision, groupTitleCopy, sort, storeState) {
             val ids =
@@ -518,50 +511,21 @@ private fun ChatFolderEditSession(
         )
     }
     picker?.let { mode ->
-        WhiteNoiseEntityPickerSheet(
-            title =
-                stringResource(
-                    when (mode) {
-                        FolderPicker.People -> R.string.chat_folder_people
-                        FolderPicker.Preview -> R.string.folder_preview
-                        FolderPicker.Chats -> R.string.folder_included_chats
-                        FolderPicker.Excluded -> R.string.folder_excluded_chats
-                    },
-                ),
-            description =
-                when (mode) {
-                    FolderPicker.Chats -> stringResource(R.string.folder_manual_hint)
-                    FolderPicker.Excluded -> stringResource(R.string.folder_excluded_hint)
-                    else -> null
-                },
-            items =
-                when (mode) {
-                    FolderPicker.People -> memberRows
-                    FolderPicker.Preview -> previewRows
-                    FolderPicker.Chats -> chatRows
-                    FolderPicker.Excluded -> excludedRows
-                },
+        ChatFolderPickerSheet(
+            mode = mode,
+            rows = ChatFolderPickerRows(memberRows, previewRows, chatRows, excludedRows),
+            selection = ChatFolderPickerSelection(memberHexes, manualChatIds, excludedRows),
+            onToggle = { id ->
+                if (mode == FolderPicker.People) {
+                    memberHexes = memberHexes.toggled(id)
+                } else {
+                    manualChatIds = manualChatIds.toggled(id)
+                }
+            },
+            onRestore = { id ->
+                if (canMutate() && folderId != null) store.restoreExcludedChat(accountRef, folderId, id)
+            },
             onDismiss = { picker = null },
-            onSelect =
-                when (mode) {
-                    FolderPicker.Preview -> null
-                    FolderPicker.Excluded ->
-                        { id ->
-                            if (canMutate() && folderId != null) store.restoreExcludedChat(accountRef, folderId, id)
-                        }
-                    FolderPicker.People -> { hex -> memberHexes = memberHexes.toggled(hex) }
-                    FolderPicker.Chats -> { id -> manualChatIds = manualChatIds.toggled(id) }
-                },
-            selectedIds =
-                when (mode) {
-                    FolderPicker.People -> memberHexes
-                    FolderPicker.Excluded -> excludedRowIds
-                    else -> manualChatIds
-                },
-            multiple = true,
-            onDone = { picker = null },
-            searchTag = "folder.pickerSearch",
-            rowTagPrefix = "folder.choice",
             appState = appState,
         )
     }
@@ -663,21 +627,7 @@ internal fun ChatFolderEditContent(
                         )
                     }
                 }
-                if (state.excludedChatCount > 0) {
-                    SettingsGroup {
-                        row("excluded") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.folder_excluded_chats),
-                                onClick = onOpenExcluded,
-                                value = state.excludedChatCount.toString(),
-                                modifier = Modifier.testTag("folder.excludedChats"),
-                                explanation = stringResource(R.string.folder_excluded_hint),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-                            )
-                        }
-                    }
-                }
+                ExcludedChatsGroup(state.excludedChatCount, onOpenExcluded)
                 if (rulesContent == null) SettingsExplainer(stringResource(R.string.folder_manual_hint))
             }
             if (rulesContent != null) {

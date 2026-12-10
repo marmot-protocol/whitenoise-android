@@ -360,25 +360,6 @@ class ChatFolderPreferences(
         }
     }
 
-    /** Drops one exact exclusion without adding the chat to the folder's manual members. */
-    fun restoreExcludedChat(
-        accountRef: String,
-        folderId: String,
-        chatId: String,
-    ): Boolean {
-        val account = normalizedAccount(accountRef)
-        val chat = chatId.trim().lowercase(java.util.Locale.ROOT)
-        if (account == null || chat.isEmpty()) return false
-        return synchronized(mutationLock) {
-            val current = loadAccount(account)
-            if (current.folders.none { it.id == folderId }) return@synchronized false
-            val excluded = current.exclusions[folderId].orEmpty()
-            if (chat !in excluded) return@synchronized false
-            persistFolders(account, current.copy(exclusions = current.exclusions + (folderId to (excluded - chat))))
-            true
-        }
-    }
-
     fun folderRule(
         accountRef: String,
         folderId: String,
@@ -466,7 +447,7 @@ class ChatFolderPreferences(
     }
 
     // Loads (and lazily migrates) one account's state into the flow snapshot.
-    private fun loadAccount(account: String): ChatFolderAccountState {
+    internal fun loadAccount(account: String): ChatFolderAccountState {
         _state.value[account]?.let { return it }
         val storedFolders = preferences.getString(foldersKey(account), null)
         // A stored empty list is a real user state (every folder deleted) and
@@ -592,7 +573,7 @@ class ChatFolderPreferences(
         return json
     }
 
-    private fun persistFolders(
+    internal fun persistFolders(
         account: String,
         updated: ChatFolderAccountState,
     ) {
