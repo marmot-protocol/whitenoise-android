@@ -78,6 +78,7 @@ internal fun ChatFolderPills(
         ).value
     val home = chips.firstOrNull { it.unfilteredHome }
     val showRoot = home == null
+    val chats = chips.firstOrNull { it.systemKind == SystemFolderKind.CHATS }
     val selectedIndex =
         (
             if (selectedFolderId == null) {
@@ -106,6 +107,8 @@ internal fun ChatFolderPills(
                     selectedFolderId == null,
                     CHAT_LIST_FILTER_CHIP_ALL_TAG,
                     { onSelect(null) },
+                    // With exclusions the Chats folder is a separate chip; keep its editor reachable from here.
+                    onLongClick = chats?.let { folder -> { onEditFolder(folder.folderId) } },
                     unreadMessageCount = chatsUnreadCount,
                 )
             }

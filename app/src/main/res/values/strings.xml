@@ -2563,6 +2563,8 @@
     <string name="folder_move_down">Move down</string>
     <string name="folder_restore_defaults">Restore default folders</string>
     <string name="folder_included_chats">Included chats</string>
+    <string name="folder_excluded_chats">Excluded chats</string>
+    <string name="folder_excluded_hint">Chats removed from this folder. Uncheck one to bring it back.</string>
     <string name="chats">Chats</string>
     <string name="manage_folders">Manage folders</string>
     <string name="new_message_name_or_npub">Name or npub</string>

@@ -77,6 +77,17 @@ class ChatFolderPreferencesTest {
         assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
     }
 
+    /** Restoring an excluded chat only lifts the exclusion; it never becomes a manual member. */
+    @Test fun restoreExcludedChatLiftsExclusionWithoutAddingMembership() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val folder = store.createFolder("acct-a", "Work")!!
+        store.excludeChat("acct-a", folder.id, "g1")
+        assertFalse(store.restoreExcludedChat("acct-a", folder.id, "g2"))
+        assertTrue(store.restoreExcludedChat("acct-a", folder.id, " G1 "))
+        assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
+        assertEquals(emptySet<String>(), store.membershipFor("acct-a", folder.id))
+    }
+
     /** Sort is persisted with the draft and unknown future values retain safe recent ordering. */
     @Test fun sortRoundTripsWithDraftAndIsAccountLocal() {
         val context = ApplicationProvider.getApplicationContext<Context>()

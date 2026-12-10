@@ -357,6 +357,8 @@ private fun ChatFolderEditSession(
                 )
             }
         }
+    val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
+    val excludedRows = remember(chatRows, excludedIds) { chatRows.filter { it.id.lowercase(Locale.ROOT) in excludedIds } }
     val previewRows =
         remember(source, manualChatIds, rule, activeHex, profileRevision, groupTitleCopy, sort, storeState) {
             val ids =
@@ -396,6 +398,7 @@ private fun ChatFolderEditSession(
                 directChatsOnly = directChatsOnly,
                 pinnedOnly = pinnedOnly,
                 manualChatCount = manualChatIds.size,
+                excludedChatCount = excludedRows.size,
                 peopleCount = memberHexes.size,
                 previewCount = previewRows.size,
                 advancedRules = smartPayload != null,
@@ -478,6 +481,7 @@ private fun ChatFolderEditSession(
         onOpenManualChats = { picker = FolderPicker.Chats },
         onOpenPeople = { picker = FolderPicker.People },
         onOpenPreview = { picker = FolderPicker.Preview },
+        onOpenExcluded = { picker = FolderPicker.Excluded },
         onSave = ::save,
         onDelete = { if (canMutate()) confirmDelete = true },
         onBack = ::back,
@@ -513,23 +517,39 @@ private fun ChatFolderEditSession(
                         FolderPicker.People -> R.string.chat_folder_people
                         FolderPicker.Preview -> R.string.folder_preview
                         FolderPicker.Chats -> R.string.folder_included_chats
+                        FolderPicker.Excluded -> R.string.folder_excluded_chats
                     },
                 ),
-            description = if (mode == FolderPicker.Chats) stringResource(R.string.folder_manual_hint) else null,
+            description =
+                when (mode) {
+                    FolderPicker.Chats -> stringResource(R.string.folder_manual_hint)
+                    FolderPicker.Excluded -> stringResource(R.string.folder_excluded_hint)
+                    else -> null
+                },
             items =
                 when (mode) {
                     FolderPicker.People -> memberRows
                     FolderPicker.Preview -> previewRows
                     FolderPicker.Chats -> chatRows
+                    FolderPicker.Excluded -> excludedRows
                 },
             onDismiss = { picker = null },
             onSelect =
                 when (mode) {
                     FolderPicker.Preview -> null
+                    FolderPicker.Excluded ->
+                        { id ->
+                            if (canMutate() && folderId != null) store.restoreExcludedChat(accountRef, folderId, id)
+                        }
                     FolderPicker.People -> { hex -> memberHexes = memberHexes.toggled(hex) }
                     FolderPicker.Chats -> { id -> manualChatIds = manualChatIds.toggled(id) }
                 },
-            selectedIds = if (mode == FolderPicker.People) memberHexes else manualChatIds,
+            selectedIds =
+                when (mode) {
+                    FolderPicker.People -> memberHexes
+                    FolderPicker.Excluded -> excludedIds
+                    else -> manualChatIds
+                },
             multiple = true,
             onDone = { picker = null },
             searchTag = "folder.pickerSearch",
@@ -561,6 +581,7 @@ internal fun ChatFolderEditContent(
     onShowWhenEmptyChange: (Boolean) -> Unit = {},
     onSortChange: (ChatFolderSort) -> Unit = {},
     onIncludeAllChange: (Boolean) -> Unit = {},
+    onOpenExcluded: () -> Unit = {},
 ) {
     SettingsScaffold(
         title = stringResource(if (state.isNew) R.string.folder_new_title else R.string.folder_edit),
@@ -632,6 +653,21 @@ internal fun ChatFolderEditContent(
                             explanation = stringResource(R.string.explanation_organize_folder_included_chats),
                             leading = { SettingsLeadingIcon(R.drawable.ic_playlist_add_check) },
                         )
+                    }
+                }
+                if (state.excludedChatCount > 0) {
+                    SettingsGroup {
+                        row("excluded") { context ->
+                            SettingsLink(
+                                context = context,
+                                title = stringResource(R.string.folder_excluded_chats),
+                                onClick = onOpenExcluded,
+                                value = state.excludedChatCount.toString(),
+                                modifier = Modifier.testTag("folder.excludedChats"),
+                                explanation = stringResource(R.string.folder_excluded_hint),
+                                leading = { SettingsLeadingIcon(R.drawable.ic_block) },
+                            )
+                        }
                     }
                 }
                 if (rulesContent == null) SettingsExplainer(stringResource(R.string.folder_manual_hint))

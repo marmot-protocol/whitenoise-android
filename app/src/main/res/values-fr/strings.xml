@@ -2364,6 +2364,8 @@
     <string name="folder_move_down">Descendre</string>
     <string name="folder_restore_defaults">Restaurer les dossiers par défaut</string>
     <string name="folder_included_chats">Discussions incluses</string>
+    <string name="folder_excluded_chats">Discussions exclues</string>
+    <string name="folder_excluded_hint">Discussions retirées de ce dossier. Décochez-en une pour la rétablir.</string>
     <string name="chats">Discussions</string>
     <string name="manage_folders">Gérer les dossiers</string>
     <string name="new_message_name_or_npub">Nom ou npub</string>

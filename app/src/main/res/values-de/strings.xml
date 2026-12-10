@@ -2378,6 +2378,8 @@
     <string name="folder_move_down">Nach unten</string>
     <string name="folder_restore_defaults">Standardordner wiederherstellen</string>
     <string name="folder_included_chats">Enthaltene Chats</string>
+    <string name="folder_excluded_chats">Ausgeschlossene Chats</string>
+    <string name="folder_excluded_hint">Aus diesem Ordner entfernte Chats. Häkchen entfernen, um einen Chat zurückzuholen.</string>
     <string name="chats">Unterhaltungen</string>
     <string name="manage_folders">Ordner verwalten</string>
     <string name="new_message_name_or_npub">Name oder npub</string>

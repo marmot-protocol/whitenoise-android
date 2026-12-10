@@ -2364,6 +2364,8 @@
     <string name="folder_move_down">Bajar</string>
     <string name="folder_restore_defaults">Restaurar carpetas predeterminadas</string>
     <string name="folder_included_chats">Chats incluidos</string>
+    <string name="folder_excluded_chats">Chats excluidos</string>
+    <string name="folder_excluded_hint">Chats quitados de esta carpeta. Desmarca uno para recuperarlo.</string>
     <string name="chats">Conversaciones</string>
     <string name="manage_folders">Gestionar carpetas</string>
     <string name="new_message_name_or_npub">Nombre o npub</string>

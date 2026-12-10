@@ -2309,6 +2309,8 @@
     <string name="folder_move_down">下移</string>
     <string name="folder_restore_defaults">恢复默认文件夹</string>
     <string name="folder_included_chats">已包含的聊天</string>
+    <string name="folder_excluded_chats">已排除的聊天</string>
+    <string name="folder_excluded_hint">已从此文件夹移除的聊天。取消勾选即可恢复。</string>
     <string name="chats">聊天</string>
     <string name="manage_folders">管理文件夹</string>
     <string name="new_message_name_or_npub">名称或 npub</string>

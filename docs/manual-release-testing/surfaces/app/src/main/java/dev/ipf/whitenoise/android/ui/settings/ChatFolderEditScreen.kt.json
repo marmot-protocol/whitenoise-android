@@ -100,6 +100,14 @@
         "test_ids": [
           "FLD-004"
         ]
+      },
+      {
+        "surface": "folder_excluded_chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
+        "anchor": "R.string.folder_excluded_chats",
+        "test_ids": [
+          "FLD-016"
+        ]
       }
     ],
     "settings_controls": [
