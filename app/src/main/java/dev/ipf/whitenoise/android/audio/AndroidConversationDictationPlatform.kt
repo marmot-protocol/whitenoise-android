@@ -20,6 +20,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
+import dev.ipf.whitenoise.android.state.reconcileSavedDictationProvider
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -172,13 +173,20 @@ internal class AndroidConversationDictationPlatform(
 
     override fun prepareProviderSelection(): Boolean {
         val choices = discoverConversationDictationProviders(context).flatMap { it.choices }
-        val saved = dictationPreferences.current().providerSelection
-        val stale = saved != null && choices.none(saved::sameInstallation)
-        if (stale) dictationPreferences.setProviderSelection(null)
+        val storedSelection = dictationPreferences.current().providerSelection
+        // An update changes only the version, so the same component keeps the person's choice.
+        val saved = reconcileSavedDictationProvider(dictationPreferences, choices)
+        val stale = storedSelection != null && saved == null
         val androidSelected = selectedRecognitionService()
         sessionProvider =
-            if (stale && choices.none { androidSelected != null && it.service == androidSelected }) {
-                null
+            if (stale) {
+                // A removed explicit choice never falls back to an arbitrary provider; only the default
+                // offline engine or Android's own selection can replace it.
+                resolveConversationDictationProvider(
+                    androidSelected,
+                    null,
+                    choices.filter { it.isDefaultOfflineProvider || (androidSelected != null && it.service == androidSelected) },
+                )
             } else {
                 resolveConversationDictationProvider(androidSelected, saved, choices)
             }

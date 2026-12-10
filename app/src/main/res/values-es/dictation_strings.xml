@@ -41,4 +41,6 @@
     <string name="dictation_finishing_microphone">Cerrando el micrófono…</string>
     <string name="dictation_audio_state_unavailable">No se pudo comprobar el audio conservado. Consérvalo e inténtalo de nuevo.</string>
     <string name="dictation_original_conversation">Termina el dictado en la conversación original.</string>
+    <string name="dictation_provider_missing">Instala Offline Speech to Text para dictar en este dispositivo.</string>
+    <string name="dictation_provider_setup_needed">Abre Offline Speech to Text una vez para terminar la configuración y vuelve a intentarlo.</string>
 </resources>

@@ -41,4 +41,6 @@
     <string name="dictation_finishing_microphone">Fermeture du microphone…</string>
     <string name="dictation_audio_state_unavailable">Impossible de vérifier l’audio conservé. Gardez-le et réessayez.</string>
     <string name="dictation_original_conversation">Terminez la dictée dans la conversation d’origine.</string>
+    <string name="dictation_provider_missing">Installez Offline Speech to Text pour dicter sur cet appareil.</string>
+    <string name="dictation_provider_setup_needed">Ouvrez Offline Speech to Text une fois pour terminer la configuration, puis réessayez.</string>
 </resources>

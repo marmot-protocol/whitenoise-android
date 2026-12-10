@@ -43,4 +43,6 @@
     <string name="dictation_finishing_microphone">Закрытие микрофона…</string>
     <string name="dictation_audio_state_unavailable">Не удалось проверить сохранённое аудио. Сохраните его и попробуйте снова.</string>
     <string name="dictation_original_conversation">Завершите диктовку в исходном разговоре.</string>
+    <string name="dictation_provider_missing">Установите Offline Speech to Text, чтобы диктовать на этом устройстве.</string>
+    <string name="dictation_provider_setup_needed">Откройте Offline Speech to Text один раз, чтобы завершить настройку, и повторите попытку.</string>
 </resources>

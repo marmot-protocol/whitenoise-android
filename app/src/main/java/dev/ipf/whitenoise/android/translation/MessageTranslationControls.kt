@@ -307,7 +307,10 @@ internal fun translationFailureResource(failure: TranslationFailure): Int {
     val unverified = R.string.translation_unverified_engine
     return when (failure) {
         TranslationFailure.MISSING_ENGINE -> R.string.translation_missing_engine
-        TranslationFailure.UNVERIFIED_ENGINE, TranslationFailure.INCOMPATIBLE_ENGINE -> unverified
+        TranslationFailure.UNVERIFIED_ENGINE -> unverified
+        TranslationFailure.INCOMPATIBLE_ENGINE -> R.string.translation_incompatible_engine
+        TranslationFailure.CONNECTION -> R.string.translation_connection_failed
+        TranslationFailure.SERVICE_DIED, TranslationFailure.TIMEOUT -> R.string.translation_service_stopped
         TranslationFailure.DETECTION -> R.string.translation_detection_failed
         TranslationFailure.SOURCE_MODEL -> R.string.translation_source_model_missing
         TranslationFailure.ENGINE_UPDATE_REQUIRED -> R.string.translation_engine_update_required
@@ -324,5 +327,10 @@ internal fun recoveryNotice(failure: TranslationFailure?): Int =
         TranslationFailure.ENGINE_UPDATE_REQUIRED -> R.string.translation_engine_update_required
         TranslationFailure.MISSING_ENGINE -> R.string.translation_missing_engine
         TranslationFailure.SOURCE_MODEL -> R.string.translation_source_model_missing
+        TranslationFailure.INCOMPATIBLE_ENGINE,
+        TranslationFailure.CONNECTION,
+        TranslationFailure.SERVICE_DIED,
+        TranslationFailure.TIMEOUT,
+        -> translationFailureResource(failure)
         else -> R.string.translation_recovery_notice
     }

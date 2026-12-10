@@ -135,7 +135,7 @@ class ConversationDictationServiceResolutionTest {
     }
 
     @Test
-    fun androidSelectionTakesPriorityOverSavedWhiteNoiseSelection() {
+    fun savedWhiteNoiseSelectionTakesPriorityOverAndroidSelection() {
         val first = installService(packageName = "org.first")
         val second = installService(packageName = "org.second")
         ConversationDictationPreferences(context).setRecognitionServiceOverride(second.componentName)
@@ -145,11 +145,11 @@ class ConversationDictationServiceResolutionTest {
             first.componentName.flattenToString(),
         )
         assertTrue(platform.recognitionConfigured())
-        assertEquals("org.first", platform.speechProviderPackage())
+        assertEquals("org.second", platform.speechProviderPackage())
     }
 
     @Test
-    fun installedVersionChangeInvalidatesSavedAndPinnedIdentity() {
+    fun installedVersionChangeInvalidatesPinnedIdentityButKeepsTheSavedChoice() {
         val first = installService(packageName = "org.first")
         installService(packageName = "org.second")
         val preferences = ConversationDictationPreferences(context)
@@ -159,8 +159,10 @@ class ConversationDictationServiceResolutionTest {
         updated.longVersionCode = 8
         shadowOf(context.packageManager).installPackage(updated)
         assertFalse(platform.recognitionAvailable())
-        assertFalse(platform.recognitionConfigured())
-        assertNull(preferences.current().providerSelection)
+        // An ordinary update never swaps the person's chosen provider for another one.
+        assertTrue(platform.recognitionConfigured())
+        assertEquals("org.first", platform.speechProviderPackage())
+        assertEquals(8L, preferences.current().providerSelection?.versionCode)
     }
 
     @Test

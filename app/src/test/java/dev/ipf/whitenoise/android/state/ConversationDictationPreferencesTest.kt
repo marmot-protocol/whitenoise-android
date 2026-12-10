@@ -44,15 +44,19 @@ class ConversationDictationPreferencesTest {
         assertTrue(ConversationDictationPreferences(context, preferences()).current().pauseOtherAudio)
     }
 
-    /** Automatic voice-message transcription is opt-in, persists, and a malformed value stays off. */
+    /** Voice-message transcription starts unset so verified offline speech can supply the default. */
     @Test
-    fun transcribeVoiceMessagesIsOptInAndPersists() {
+    fun transcribeVoiceMessagesStartsUnsetAndAnExplicitChoicePersists() {
         val original = ConversationDictationPreferences(context, preferences())
-        assertFalse(original.current().transcribeVoiceMessages)
+        assertNull(original.current().transcribeVoiceMessages)
+        original.setPauseOtherAudio(false)
+        assertNull(ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
+        original.setTranscribeVoiceMessages(false)
+        assertEquals(false, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
         original.setTranscribeVoiceMessages(true)
-        assertTrue(ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
+        assertEquals(true, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
         preferences().edit().putString("transcribeVoiceMessages", "invalid").commit()
-        assertFalse(ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
+        assertEquals(false, ConversationDictationPreferences(context, preferences()).current().transcribeVoiceMessages)
     }
 
     /** Verifies only supported endpointing values persist and send mode requires explicit selection. */
@@ -115,6 +119,32 @@ class ConversationDictationPreferencesTest {
         assertEquals(choice, ConversationDictationPreferences(context, preferences()).current().providerSelection)
         original.setProviderSelection(null)
         assertNull(ConversationDictationPreferences(context, preferences()).current().providerSelection)
+    }
+
+    /** A version bump or a changed auxiliary surface keeps the saved choice; a removed provider clears it. */
+    @Test
+    fun reconcileKeepsSavedProviderAcrossUpdatesAndClearsRemovedOnes() {
+        val service = ComponentName("org.speech", "org.speech.Service")
+        val saved =
+            dev.ipf.whitenoise.android.audio.ConversationDictationProviderChoice(
+                packageName = "org.speech",
+                versionCode = 1,
+                appName = "Speech",
+                engineName = "Engine",
+                service = service,
+                activity = ComponentName("org.speech", "org.speech.Window"),
+            )
+        val preferences = ConversationDictationPreferences(context, preferences())
+        preferences.setProviderSelection(saved)
+        val ime = ComponentName("org.speech", "org.speech.Ime")
+        val updated = saved.copy(versionCode = 2, activity = null, keyboard = ime)
+
+        assertEquals(updated, reconcileSavedDictationProvider(preferences, listOf(updated)))
+        assertEquals(updated, preferences.current().providerSelection)
+
+        val other = updated.copy(packageName = "org.other", service = ComponentName("org.other", "org.other.Service"))
+        assertNull(reconcileSavedDictationProvider(preferences, listOf(other)))
+        assertNull(preferences.current().providerSelection)
     }
 
     /** Returns the isolated backing store used by this preference contract test. */

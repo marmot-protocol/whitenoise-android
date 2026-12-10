@@ -47,6 +47,16 @@ internal data class ConversationDictationProviderChoice(
                 else -> ConversationDictationProviderCapability.Unknown
             }
 
+    /**
+     * The same provider, ignoring its version and auxiliary surfaces: an ordinary app update keeps a saved
+     * choice even when it adds or removes an activity or keyboard. Only the primary component identifies it.
+     */
+    fun sameComponent(other: ConversationDictationProviderChoice): Boolean {
+        val samePackage = packageName == other.packageName
+        return samePackage && component == other.component
+    }
+
+    /** Exact installation identity: package, version and every surface. Used for the pinned offline engine. */
     fun sameInstallation(other: ConversationDictationProviderChoice): Boolean =
         packageName == other.packageName &&
             versionCode == other.versionCode &&
@@ -107,13 +117,22 @@ internal fun conversationDictationProviders(surfaces: List<ConversationDictation
             ConversationDictationProvider(pkg, entries.first().appName, choices)
         }.sortedBy { it.appName.lowercase() }
 
+/** The verified on-device engine White Noise uses when nobody has chosen another provider. */
+internal val ConversationDictationProviderChoice.isDefaultOfflineProvider: Boolean
+    get() = verifiedOffline && service == offlineSpeechRecognitionService
+
+/**
+ * An explicit White Noise choice wins, then verified Offline Speech to Text, then Android's selected service, then a
+ * sole provider. Android's system default is not a White Noise choice, so it never outranks the offline engine.
+ */
 internal fun resolveConversationDictationProvider(
     androidSelected: ComponentName?,
     saved: ConversationDictationProviderChoice?,
     choices: List<ConversationDictationProviderChoice>,
 ): ConversationDictationProviderChoice? =
-    choices.firstOrNull { androidSelected != null && it.service == androidSelected }
-        ?: saved?.let { stored -> choices.firstOrNull(stored::sameInstallation) }
+    saved?.let { stored -> choices.firstOrNull(stored::sameInstallation) }
+        ?: choices.firstOrNull { it.isDefaultOfflineProvider }
+        ?: choices.firstOrNull { androidSelected != null && it.service == androidSelected }
         ?: choices.singleOrNull()
 
 /** Short-lived discovery snapshot, with explicit enabled/exported/permission and version checks. */

@@ -62,6 +62,7 @@ internal fun rememberConversationTranslation(
                 detectIncoming = { text -> withContext(Dispatchers.Default) { detector.detect(text) } },
             )
         }
+    TranslationDiscoveryOffer(preferences, routeActive)
     val preferencesRevision by preferences.changes.collectAsState()
     var ownedNotice by remember(session) { mutableStateOf<TransientNotice?>(null) }
     LaunchedEffect(session, preferencesRevision, routeActive, appState.appLock.screenVisible) { session.clear() }

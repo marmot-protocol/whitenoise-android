@@ -47,7 +47,7 @@ private const val PIPE_POLL_MS = 20L
 private const val PIPE_WRITE_BYTES = 16_384
 
 // OSTT 0.21.0 documents caller-audio ingestion through EOF without microphone endpointing.
-private const val MIN_FILE_AUDIO_VERSION = 58L
+internal const val MIN_FILE_AUDIO_VERSION = 58L
 
 /** Uses only OSTT's explicit service and the supplied PCM; never requests microphone capture. */
 internal suspend fun transcribeAttachment(

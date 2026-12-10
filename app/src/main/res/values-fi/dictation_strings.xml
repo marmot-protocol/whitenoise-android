@@ -29,4 +29,6 @@
     <string name="dictation_finishing_microphone">Suljetaan mikrofonia…</string>
     <string name="dictation_audio_state_unavailable">Säilytettyä ääntä ei voitu tarkistaa. Säilytä se ja yritä uudelleen.</string>
     <string name="dictation_original_conversation">Viimeistele sanelu alkuperäisessä keskustelussa.</string>
+    <string name="dictation_provider_missing">Asenna Offline Speech to Text sanellaksesi tällä laitteella.</string>
+    <string name="dictation_provider_setup_needed">Avaa Offline Speech to Text kerran viimeistelläksesi asetukset ja yritä sitten uudelleen.</string>
 </resources>
