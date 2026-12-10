@@ -41,9 +41,8 @@ class NotificationActionReceiverTest {
         application = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
         seedNotificationReplyCipherForTests()
-        // Keep the synchronously-executed mark-read work observable (retrying,
-        // not finished) without reaching the engine.
-        application.appState.setAppLockScreenVisibleForTest(true)
+        application.appState.setAppLockScreenVisibleForTest(false)
+        ShadowToast.reset()
     }
 
     /**
@@ -136,6 +135,22 @@ class NotificationActionReceiverTest {
             awaitWorkerCondition("repeated broadcasts must coalesce into one durable work item") {
                 unfinishedUniqueWork(NotificationMarkReadWorker.notificationMarkReadWorkName(action)) == 1
             }
+        }
+
+    /** Mark read is rejected before WorkManager enqueues anything while App Lock is active. */
+    @Test
+    fun aMarkReadBroadcastUnderAppLockIsRefusedAndNotQueued() =
+        runTest {
+            application.appState.setAppLockScreenVisibleForTest(true)
+            val action = testNotificationAction(NotificationActionKind.MARK_READ)
+
+            dispatch(markReadIntent(action))
+
+            assertEquals(0, allReceiverWorkCount())
+            assertEquals(
+                application.getString(R.string.notification_action_unlock_required),
+                ShadowToast.getTextOfLatestToast(),
+            )
         }
 
     @Test

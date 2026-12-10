@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationReplyCompletion.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "notification_content_contracts": [
+      {
+        "surface": "Masked direct-reply completion history under hidden message text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationReplyCompletion.kt",
+        "anchor": "R.string.message_status_sent",
+        "test_ids": [
+          "NTF-030"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
