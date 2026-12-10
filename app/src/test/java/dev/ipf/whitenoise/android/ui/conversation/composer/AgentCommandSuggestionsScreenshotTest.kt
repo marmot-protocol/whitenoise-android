@@ -101,6 +101,9 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         render(listOf(claude), toolbar = withCommands, dark = true, draft = "keep it short")
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
         composeRule.waitForIdle()
+        // Advance past the no-IME pending-open fallback into the visible cursor blink window.
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.waitForIdle()
         assertEquals("keep it short", observed.text)
         capture("toolbar_open_dark")
         pick("compact", "/compact keep it short")

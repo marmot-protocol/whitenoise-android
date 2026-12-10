@@ -1377,7 +1377,7 @@ internal fun ComposerBar(
                         { targetImePaneHeight to currentImePaneHeight() },
                         attachmentSheetState::dismiss,
                         ::restoreKeyboardFromEmojiPane,
-                        { commandsImePending = it },
+                        { commandsImePending = it && textFieldValue.text.isEmpty() },
                         keyboardController,
                         ::applyComposerFieldValue,
                     )
