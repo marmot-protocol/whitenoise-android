@@ -62,8 +62,13 @@ internal class ConversationDictationCallerAudioStream(
     private val feedClosed = AtomicBoolean(false)
     private val fullyFed = AtomicBoolean(false)
 
-    /** Set by a provider terminal callback; only the feeder thread acts on it, so claims cannot race it. */
-    private val providerEnded = AtomicBoolean(false)
+    private enum class ProviderTerminal {
+        EmptyRecognition,
+        Other,
+    }
+
+    /** First provider terminal wins; only the feeder acts on it, so claims cannot race settlement. */
+    private val providerTerminal = AtomicReference<ProviderTerminal?>(null)
     private val providerReady = AtomicBoolean(false)
     private val feedClosedCallbacks = ConcurrentLinkedQueue<() -> Unit>()
     private val cancelled = AtomicBoolean(false)
@@ -111,13 +116,16 @@ internal class ConversationDictationCallerAudioStream(
     /**
      * Ends an unfinished feed as soon as the provider reports a terminal callback, instead of
      * writing into a dead request until the pipe stalls. The feeder stops at its next poll; a claimed
-     * chunk is requeued with its exact bytes and failure identity and reported as a pipe failure before
-     * the callback runs, so the bounded retry replays it. A caller that queues failures to a thread must
-     * queue the callback behind them too. A fully fed stream is left untouched.
+     * chunk is normally requeued with its exact bytes and failure identity before the callback runs.
+     * An empty result on a capture-silent chunk while finishing retains the claim for the controller's
+     * final-tail check. A fully fed stream is left untouched. Duplicate terminals cannot replace the first.
      */
-    fun endFeedAfterProviderTerminal(callback: () -> Unit) {
-        providerEnded.set(true)
-        onFeedClosed(callback)
+    fun endFeedAfterProviderTerminal(
+        emptyRecognition: Boolean = false,
+        callback: () -> Unit,
+    ) {
+        val terminal = if (emptyRecognition) ProviderTerminal.EmptyRecognition else ProviderTerminal.Other
+        if (providerTerminal.compareAndSet(null, terminal)) onFeedClosed(callback)
     }
 
     /** Releases this generation’s chunk after a final transcript makes its audio expendable. */
@@ -209,7 +217,7 @@ internal class ConversationDictationCallerAudioStream(
                 if (owned == null) Thread.sleep(PIPE_RETRY_MILLIS)
             }
             if (owned == null) {
-                if (providerEnded.get()) {
+                if (providerTerminal.get() != null) {
                     conversationDictationDiagnostic(
                         "event=caller_audio_feed_ended reason=provider_result claimed=false",
                     )
@@ -227,7 +235,11 @@ internal class ConversationDictationCallerAudioStream(
             Thread.currentThread().interrupt()
             settle(requeue = true)
         } catch (failure: ErrnoException) {
-            reportFeedFailure(failure.javaClass.simpleName)
+            // A provider may close its read descriptor as it reports the empty terminal.
+            // Only an already registered empty result can retain a silent claim; unrelated write faults requeue.
+            if (failure.errno != OsConstants.EPIPE || !retainSilentTerminalClaim()) {
+                reportFeedFailure(failure.javaClass.simpleName)
+            }
         } catch (failure: IOException) {
             reportFeedFailure(failure.javaClass.simpleName)
         } catch (_: RuntimeException) {
@@ -314,12 +326,15 @@ internal class ConversationDictationCallerAudioStream(
         // A terminal that lands during the final write still wins: its result cannot cover this feed.
         if (totalWritten == expectedBytes && feedOpen()) {
             fullyFed.set(true)
-        } else if (providerEnded.get() && !cancelled.get()) {
+        } else if (providerTerminal.get() != null && !cancelled.get()) {
             conversationDictationDiagnostic(
                 "event=caller_audio_feed_ended reason=provider_result claimed=true bytes=$totalWritten",
             )
             // An unwritten claim leaves the chunk as if never claimed, so an empty terminal can still recycle.
-            if (totalWritten == 0) {
+            if (retainSilentTerminalClaim()) {
+                // Do not set fullyFed or acknowledge here. Only the controller may release the exact sealed final tail.
+                return
+            } else if (totalWritten == 0) {
                 settle(requeue = true)
             } else {
                 failureIdentity.set(FailureIdentity(owned.chunk.chunkId, owned.version))
@@ -329,8 +344,15 @@ internal class ConversationDictationCallerAudioStream(
         }
     }
 
+    /** Lets a genuine empty result reach the final-tail policy while capture is sealing. */
+    private fun retainSilentTerminalClaim(): Boolean {
+        val silentFinishingClaim = capture.isFinishing() && chunk.get()?.hasSpeech == false
+        val active = !cancelled.get() && !settled.get()
+        return providerTerminal.get() == ProviderTerminal.EmptyRecognition && silentFinishingClaim && active
+    }
+
     /** True while no cancellation, settlement or provider terminal has ended this feed. */
-    private fun feedOpen() = !cancelled.get() && !settled.get() && !providerEnded.get()
+    private fun feedOpen() = !cancelled.get() && !settled.get() && providerTerminal.get() == null
 
     /** Releases the active-stream lease exactly once, even before a chunk has been acquired. */
     private fun settle(

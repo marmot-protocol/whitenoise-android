@@ -37,10 +37,11 @@
         ]
       },
       {
-        "surface": "A provider terminal callback ends an unfinished feed at once and requeues its exact chunk",
-        "anchor": "fun endFeedAfterProviderTerminal(callback: () -> Unit) {",
+        "surface": "A provider terminal ends an unfinished feed; a genuine empty result during capture closure leaves a silent claim for final-tail validation, otherwise partial input is retried",
+        "anchor": "fun endFeedAfterProviderTerminal(",
         "test_ids": [
-          "DIC-018"
+          "DIC-018",
+          "DIC-012"
         ],
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudioStream.kt"
       }
