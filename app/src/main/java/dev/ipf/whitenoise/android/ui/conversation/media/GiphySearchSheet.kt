@@ -103,7 +103,7 @@ internal fun GiphySearchSheet(
     onSend: (String) -> Unit,
 ) {
     val client = remember(apiKey) { GiphySearchClient(apiKey) }
-    val loader = remember { GiphyPreviewLoader(cache = GiphyPreviewLoader.sharedCache) }
+    val loader = remember { GiphyPreviewLoader.withCache(GiphyPreviewLoader.sharedCache) }
     val configuration = LocalConfiguration.current
     val language = ConfigurationCompat.getLocales(configuration)[0]?.language.orEmpty()
     val searchField = remember { TextFieldState() }

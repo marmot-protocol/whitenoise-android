@@ -20,7 +20,6 @@ import java.io.File
 internal object PublicAvatarDiskCache {
     private const val MAX_CACHE_BYTES = 24L * 1024 * 1024
     private const val ENTRY_TTL_MILLIS = 7L * 24L * 60L * 60L * 1_000L
-    private const val DERIVATIVE_QUALITY = 85
     private const val FILE_EXTENSION = ".bin"
 
     @Volatile private var appContext: Context? = null
@@ -53,7 +52,8 @@ internal object PublicAvatarDiskCache {
             }
             deleteEntry(cacheKey)
         }
-        return when (val result = fetchBytes(request.url, request.maxBytes, request.variant == ProfileImageVariant.AVATAR)) {
+        val isAvatar = request.variant == ProfileImageVariant.AVATAR
+        return when (val result = fetchBytes(request.url, request.maxBytes, isAvatar)) {
             is AvatarByteFetchResult.Success -> decodeAndPersist(request, cacheKey, result.bytes, decode)
             AvatarByteFetchResult.Failed -> AvatarImageFetchResult.Failed
             AvatarByteFetchResult.Unavailable -> AvatarImageFetchResult.Unavailable
@@ -77,17 +77,6 @@ internal object PublicAvatarDiskCache {
         }
         return AvatarImageFetchResult.Success(bitmap.asImageBitmap(), animatedSource)
     }
-
-    private fun encodeCompactDerivative(bitmap: Bitmap): ByteArray? =
-        runCatching {
-            ByteArrayOutputStream().use { out ->
-                if (bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, DERIVATIVE_QUALITY, out)) {
-                    out.toByteArray()
-                } else {
-                    null
-                }
-            }
-        }.getOrNull()
 
     private fun readCached(
         name: String,
@@ -130,25 +119,13 @@ internal object PublicAvatarDiskCache {
                     true
                 }.getOrDefault(false)
             if (!wrote) temp.delete()
-            trimToBudgetLocked(root)
+            trimAvatarCacheLocked(root, MAX_CACHE_BYTES, FILE_EXTENSION)
         }
     }
 
     private fun deleteEntry(name: String) {
         val root = cacheDir() ?: return
         synchronized(ioLock) { File(root, name).delete() }
-    }
-
-    private fun trimToBudgetLocked(root: File) {
-        val files = root.listFiles()?.filter { it.isFile && it.name.endsWith(FILE_EXTENSION) }.orEmpty()
-        var total = files.sumOf(File::length)
-        if (total <= MAX_CACHE_BYTES) return
-        files.sortedBy(File::lastModified).forEach { file ->
-            if (total > MAX_CACHE_BYTES) {
-                val len = file.length()
-                if (file.delete()) total -= len
-            }
-        }
     }
 
     internal fun residentBytes(): Long {
@@ -164,9 +141,39 @@ internal object PublicAvatarDiskCache {
             runCatching { root.deleteRecursively() }
         }
     }
+}
 
-    private fun entryName(request: ProfileImageRequest): String {
-        val digest = sha256("${request.variant.name}:${request.maxDimension}:${request.url}".encodeToByteArray()).toHex()
-        return "$digest$FILE_EXTENSION"
+private const val AVATAR_DERIVATIVE_QUALITY = 85
+
+private fun encodeCompactDerivative(bitmap: Bitmap): ByteArray? =
+    runCatching {
+        ByteArrayOutputStream().use { out ->
+            if (bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, AVATAR_DERIVATIVE_QUALITY, out)) {
+                out.toByteArray()
+            } else {
+                null
+            }
+        }
+    }.getOrNull()
+
+private fun trimAvatarCacheLocked(
+    root: File,
+    maxBytes: Long,
+    fileExtension: String,
+) {
+    val files = root.listFiles()?.filter { it.isFile && it.name.endsWith(fileExtension) }.orEmpty()
+    var total = files.sumOf(File::length)
+    if (total <= maxBytes) return
+    files.sortedBy(File::lastModified).forEach { file ->
+        if (total > maxBytes) {
+            val len = file.length()
+            if (file.delete()) total -= len
+        }
     }
+}
+
+private fun entryName(request: ProfileImageRequest): String {
+    val rawKey = "${request.variant.name}:${request.maxDimension}:${request.url}"
+    val digest = sha256(rawKey.encodeToByteArray()).toHex()
+    return "$digest.bin"
 }

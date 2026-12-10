@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -82,14 +83,7 @@ internal suspend fun downloadNostrVideo(
         try {
             call.execute().use { response ->
                 val body = response.body
-                val encoded =
-                    response
-                        .headers("Content-Encoding")
-                        .flatMap { it.split(',') }
-                        .any { coding -> coding.isNotBlank() && !coding.trim().equals("identity", ignoreCase = true) }
-                val declared = body.contentLength()
-                if (!response.isSuccessful || encoded || declared > maxBytes) return@use
-                if (declared > 0 && declared + FILE_BACKED_DISK_RESERVE_BYTES > usableBytes()) return@use
+                if (!isAcceptableVideoResponse(response, body.contentLength(), maxBytes, usableBytes)) return@use
                 val download = File.createTempFile("video-", ".bin", directory).also { file = it }
                 body.byteStream().use { input ->
                     download.outputStream().use { output -> copyBounded(input, output, maxBytes, usableBytes) }
@@ -107,6 +101,22 @@ internal suspend fun downloadNostrVideo(
             if (!keep) file?.delete()
         }
     }
+
+/** Validates status, identity content encoding, byte limit, and free-space headroom before copying. */
+private fun isAcceptableVideoResponse(
+    response: Response,
+    declaredBytes: Long,
+    maxBytes: Long,
+    usableBytes: () -> Long,
+): Boolean {
+    val nonIdentity =
+        response
+            .headers("Content-Encoding")
+            .flatMap { it.split(',') }
+            .any { coding -> coding.isNotBlank() && !coding.trim().equals("identity", ignoreCase = true) }
+    val fitsBudget = declaredBytes <= 0 || declaredBytes + FILE_BACKED_DISK_RESERVE_BYTES <= usableBytes()
+    return response.isSuccessful && !nonIdentity && declaredBytes <= maxBytes && fitsBudget
+}
 
 /**
  * Copies at most [maxBytes]; a longer stream is refused rather than truncated into a different file. Free space is

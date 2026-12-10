@@ -121,21 +121,15 @@ class BandwidthMediaCacheInvariantsTest {
             val payload = byteArrayOf(1, 2, 3, 4)
             val request = requireNotNull(sample.single().previewMedia.imageRequest())
             val firstLoader =
-                GiphyPreviewLoader(
-                    fetch = {
-                        fetches.incrementAndGet()
-                        payload
-                    },
-                    cache = sharedBytes,
-                )
+                GiphyPreviewLoader.withCache(sharedBytes) {
+                    fetches.incrementAndGet()
+                    payload
+                }
             val secondLoader =
-                GiphyPreviewLoader(
-                    fetch = {
-                        fetches.incrementAndGet()
-                        payload
-                    },
-                    cache = sharedBytes,
-                )
+                GiphyPreviewLoader.withCache(sharedBytes) {
+                    fetches.incrementAndGet()
+                    payload
+                }
 
             assertArrayEquals(payload, firstLoader.encodedBytes(request))
             assertArrayEquals(payload, secondLoader.encodedBytes(request))

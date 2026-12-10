@@ -630,7 +630,12 @@ object AvatarImageLoader {
     }
 
     /** Fetches or reuses a cached derivative for one URL-backed profile image within its variant bounds. */
-    private suspend fun fetch(request: ProfileImageRequest): AvatarImageFetchResult = PublicAvatarDiskCache.fetchOrLoadCached(request, ::fetchBytes, ::decode)
+    private suspend fun fetch(request: ProfileImageRequest): AvatarImageFetchResult =
+        PublicAvatarDiskCache.fetchOrLoadCached(
+            request = request,
+            fetchBytes = ::fetchBytes,
+            decode = ::decode,
+        )
 
     /** The image already held for [key], whether it came from a URL fetch or MarmotKit's durable store. */
     internal fun cachedImage(key: String): ImageBitmap? = cached(key.trim())

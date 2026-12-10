@@ -26,8 +26,7 @@ internal object NostrVideoReplayCache {
         url: String,
         maxBytes: Long,
     ): File? {
-        if (!playerDirectory.isDirectory) return null
-        val cacheRoot = replayCacheRoot(playerDirectory) ?: return null
+        val cacheRoot = playerDirectory.takeIf(File::isDirectory)?.let(::replayCacheRoot) ?: return null
         val cached = File(cacheRoot, entryName(url))
         return synchronized(lock) {
             if (!cached.isFile || cached.length() !in 1L..maxBytes) {
@@ -51,16 +50,19 @@ internal object NostrVideoReplayCache {
         url: String,
         downloaded: File,
     ) {
-        val size = downloaded.length()
-        if (!downloaded.isFile || size !in 1L..MAX_TOTAL_BYTES) return
-        val cacheRoot = replayCacheRoot(playerDirectory) ?: return
+        val cacheRoot =
+            downloaded
+                .takeIf { it.isFile && it.length() in 1L..MAX_TOTAL_BYTES }
+                ?.let { replayCacheRoot(playerDirectory) }
+                ?: return
         synchronized(lock) {
-            if (!cacheRoot.isDirectory && !cacheRoot.mkdirs()) return
-            val target = File(cacheRoot, entryName(url))
-            target.delete()
-            if (linkOrCopy(downloaded, target)) {
-                target.setLastModified(System.currentTimeMillis())
-                trimLocked(cacheRoot)
+            if (cacheRoot.isDirectory || cacheRoot.mkdirs()) {
+                val target = File(cacheRoot, entryName(url))
+                target.delete()
+                if (linkOrCopy(downloaded, target)) {
+                    target.setLastModified(System.currentTimeMillis())
+                    trimLocked(cacheRoot)
+                }
             }
         }
     }

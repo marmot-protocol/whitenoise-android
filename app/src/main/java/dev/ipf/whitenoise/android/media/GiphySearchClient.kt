@@ -101,8 +101,8 @@ internal fun decodeGiphySearchResults(body: String): List<GiphySearchResult>? {
 
 /** Selects a bounded rendition and retains only creator attribution that round-trips through chat parsing. */
 private fun giphyResult(item: JSONObject): GiphySearchResult? {
-    val images = item.optJSONObject("images") ?: return null
-    val url = selectGiphyRendition(images) ?: return null
+    val images = item.optJSONObject("images")
+    val url = images?.let(::selectGiphyRendition) ?: return null
     val previewUrl = selectGiphyPreviewRendition(images) ?: url
     val user = item.optJSONObject("user")
     val attribution =
