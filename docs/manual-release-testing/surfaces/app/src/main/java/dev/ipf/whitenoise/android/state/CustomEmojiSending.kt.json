@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Chat message carrying custom emoji",
+        "surface": "Durable send and retry for a message or reply carrying custom emoji",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/CustomEmojiSending.kt",
         "anchor": "internal suspend fun MarmotInterface.sendTextWithCustomEmoji(",
         "test_ids": [

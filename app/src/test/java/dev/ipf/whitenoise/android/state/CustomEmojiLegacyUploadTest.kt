@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
@@ -64,7 +65,8 @@ class CustomEmojiLegacyUploadTest {
                         null,
                     )
                 }
-                "sendTaggedMedia", "reactWithMedia" -> sent
+                "submitTaggedMedia" -> LocalSendAcceptanceFfi(args[5] as String, "event")
+                "reactWithMedia" -> sent
                 else -> error(method)
             }
         }
@@ -94,6 +96,7 @@ class CustomEmojiLegacyUploadTest {
                 "hi :photo: :tagged:",
                 legacyArtwork(),
                 EmojiUploadCache(),
+                clientToken = "legacy-emoji-message",
                 currentEpoch = { 7uL },
             )
             assertUploadedClean(uploaded)

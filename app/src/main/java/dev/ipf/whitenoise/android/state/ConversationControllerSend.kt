@@ -9,7 +9,9 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
+import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
@@ -308,23 +310,27 @@ private suspend fun ConversationController.publishComposerTextOnce(
                 injected(account, text, emojiArtwork, ensureCurrent, lock)
             }
             else ->
-                appState.marmotIo(MarmotTraceSection.TEXT_SEND) {
-                    sendTextWithCustomEmoji(
-                        account,
-                        group.groupIdHex,
-                        text,
-                        emojiArtwork,
-                        appState.emojiUploads,
-                        ensureCurrent = ensureCurrent,
-                        publishLock = commitPublishLock(account, optimisticKey, controllerContext, uploadJob),
-                        replyTarget = replyTarget,
-                    )
-                }
+                publishTaggedComposerText(
+                    account,
+                    replyTarget,
+                    text,
+                    clientToken,
+                    probeExistingAdmission,
+                    emojiArtwork,
+                    ensureCurrent,
+                    commitPublishLock(account, optimisticKey, controllerContext, uploadJob),
+                )
         }
     } finally {
         appState.untrackInFlightMediaUpload(account, group.groupIdHex, optimisticKey, uploadJob)
     }
 }
+
+/** Starts tracing at the point the composer accepts a tap. */
+internal fun ConversationController.beginComposerTextSendTrace(): PerformanceTrace? =
+    PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND).also { trace ->
+        sendTrace(trace, PerformancePhase.ACCEPTED, elapsedMs = 0L, result = PerformanceResult.PENDING)
+    }
 
 /**
  * Admits one logical text/reply token to native durable ownership. Proven
@@ -341,6 +347,8 @@ internal suspend fun ConversationController.publishTextWithRetry(
     trace: PerformanceTrace?,
     clientToken: String,
     optimisticKey: String,
+    draftCapture: DraftSendClearToken? = null,
+    retrying: Boolean = false,
 ): dev.ipf.marmotkit.SendSummaryFfi =
     appState.withConversationTextSendOrder(account, group.groupIdHex) {
         // Artwork uploads run outside the commit lock, and only an upload-stage failure is retried.
@@ -353,9 +361,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
             retryableFailure = { isRetryableComposerSend(artwork.value, it) },
             onTransientFailure = { attempt, _ -> logSendRetry(trace, clientToken, attempt) },
         ) { attempt ->
-            // A cancel wakes the retry wait, so check it before a lookup that may fail again and retry forever.
-            requireOptimisticSendNotCancelled(optimisticKey)
-            val emojiArtwork = untilSendCancelled(optimisticKey) { artwork.resolve() }
+            val input = composerInput(optimisticKey, draftCapture, trimmed, replyTarget, clientToken, artwork)
             // Serialize only this commit-producing FFI attempt. Releasing the
             // commit lock before retry backoff keeps reactions and other
             // mutations usable; the outer text-order lock keeps later text
@@ -364,7 +370,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
             updatePendingSendStage(clientToken, PerformanceSendStage.WAITING_COMMIT_LOCK, attempt)
             // An emoji send uploads outside the commit lock and locks only its publish, so a cancel
             // taking the same lock never waits for a slow upload.
-            commitLockUnless(emojiArtwork.isNotEmpty() && textPublisher == null, account) {
+            commitLockUnless(input.artwork.isNotEmpty() && textPublisher == null, account) {
                 requireOptimisticSendNotCancelled(optimisticKey)
                 val lockHeldAtMs = trace?.let { traceNowMs() }
                 sendTrace(
@@ -385,33 +391,18 @@ internal suspend fun ConversationController.publishTextWithRetry(
                 )
                 try {
                     val summary =
-                        textPublisher?.invoke(replyTarget, account, group.groupIdHex, trimmed)
+                        input.recovered ?: textPublisher?.invoke(replyTarget, account, group.groupIdHex, trimmed)
                             ?: publishComposerTextOnce(
                                 account,
                                 replyTarget,
                                 trimmed,
                                 clientToken,
-                                attempt > 1,
-                                emojiArtwork,
+                                retrying || attempt > 1,
+                                input.artwork,
                                 optimisticKey,
                             )
                     recordOptimisticSendAcceptance(optimisticKey, summary)
-                    sendTrace(
-                        trace,
-                        PerformancePhase.FFI_RETURN,
-                        durationMs = ffiStartMs?.let { traceNowMs() - it } ?: 0L,
-                        layer = PerformanceLayer.FFI,
-                        attempt = attempt,
-                        count = summary.messageIds.size,
-                    )
-                    if (summary.acceptDisposition == SendAcceptDispositionFfi.PUBLISHED) {
-                        sendTrace(
-                            trace,
-                            PerformancePhase.TRANSPORT_COMPLETE,
-                            layer = PerformanceLayer.TRANSPORT,
-                            count = summary.messageIds.size,
-                        )
-                    }
+                    traceComposerAcceptance(trace, ffiStartMs, attempt, summary)
                     summary
                 } catch (throwable: Throwable) {
                     // Presentation may still be parsing when this child
@@ -431,6 +422,31 @@ internal suspend fun ConversationController.publishTextWithRetry(
             }
         }
     }
+
+/** Records admission timing and records transport completion when MarmotKit already published the send. */
+private fun ConversationController.traceComposerAcceptance(
+    trace: PerformanceTrace?,
+    startedAtMs: Long?,
+    attempt: Int,
+    summary: SendSummaryFfi,
+) {
+    sendTrace(
+        trace,
+        PerformancePhase.FFI_RETURN,
+        durationMs = startedAtMs?.let { traceNowMs() - it } ?: 0L,
+        layer = PerformanceLayer.FFI,
+        attempt = attempt,
+        count = summary.messageIds.size,
+    )
+    if (summary.acceptDisposition == SendAcceptDispositionFfi.PUBLISHED) {
+        sendTrace(
+            trace,
+            PerformancePhase.TRANSPORT_COMPLETE,
+            layer = PerformanceLayer.TRANSPORT,
+            count = summary.messageIds.size,
+        )
+    }
+}
 
 /**
  * Trace a transient send retry with the current relay-health snapshot.

@@ -1911,28 +1911,26 @@ class WhiteNoiseAppState private constructor(
         groupIdHex: String,
     ): Long = composerDraftExpansionBridge.generation(accountRef, groupIdHex)
 
-    /** Hydrates the selected composer from MDK without retaining attachment plaintext in Android state. */
+    /** Hydrates the selected composer from MDK. [afterCleanup] refreshes a draft whose cleanup already ran. */
     fun loadDraft(
         accountRef: String?,
-        groupIdHex: String,
+        groupId: String,
+        afterCleanup: Boolean = false,
     ) {
         accountRef ?: return
         mutationsScope.launch {
-            notificationReplyDraftHandoff.retryPending(accountRef, groupIdHex)
-            val generation = draftWriter.generation(accountRef, groupIdHex)
-            draftWriter
-                .loadIfCurrent(accountRef, groupIdHex, generation)
-                ?.onSuccess { draft ->
-                    draftWriter.runHydrationIfCurrent(accountRef, groupIdHex, generation) {
-                        draftStore.replaceFromAuthoritative(
-                            accountRef,
-                            groupIdHex,
-                            draft?.content,
-                            draft?.updatedAtMs,
-                        )
-                        draftHydrationRevision += 1
-                    }
-                }?.onFailure { appStateDebug(it) { "draft load failed group=${groupIdHex.take(8)}" } }
+            notificationReplyDraftHandoff.retryPending(accountRef, groupId)
+            withComposerDraftHydration(accountRef, groupId, afterCleanup) {
+                val generation = draftWriter.generation(accountRef, groupId)
+                draftWriter
+                    .loadIfCurrent(accountRef, groupId, generation)
+                    ?.onSuccess { draft ->
+                        draftWriter.runHydrationIfCurrent(accountRef, groupId, generation) {
+                            draftStore.replaceFromAuthoritative(accountRef, groupId, draft?.content, draft?.updatedAtMs)
+                            draftHydrationRevision += 1
+                        }
+                    }?.onFailure { appStateDebug(it) { "draft load failed group=${groupId.take(8)}" } }
+            }
         }
     }
 
@@ -1948,6 +1946,7 @@ class WhiteNoiseAppState private constructor(
         var durablyAccepted = false
         controller.send(
             text = text,
+            draft = pendingClear,
             onPresentationAccepted = onPresentationAccepted,
             onAccepted = {
                 accepted = true

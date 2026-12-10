@@ -186,7 +186,7 @@ class ReplyTargetForSendTest {
                 "saveMessageDraftIfRevision",
                 "selectedMessageDraft",
                 "sendMessageDraftWithClientToken",
-                "sendTaggedMedia",
+                "submitTaggedMedia",
                 "sendTextWithClientToken",
                 "uploadMediaWithClientToken",
             )

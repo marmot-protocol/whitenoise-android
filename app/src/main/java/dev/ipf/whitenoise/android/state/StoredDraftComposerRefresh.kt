@@ -16,6 +16,20 @@ internal suspend fun <T> withStoredDraftAdmission(
     block: suspend () -> T,
 ): T = storedDraftAdmissionLocks.withLock("$account|$group", block)
 
+/** Orders an opening editor against cleanup. A cleanup's own refresh reads the save it already settled. */
+internal suspend fun withComposerDraftHydration(
+    account: String,
+    group: String,
+    afterCleanup: Boolean,
+    hydrate: suspend () -> Unit,
+) {
+    if (afterCleanup) {
+        hydrate()
+    } else {
+        withStoredDraftAdmission(account, group, hydrate)
+    }
+}
+
 /** Captures this send's composer generation and any collection files it must preserve. */
 internal fun WhiteNoiseAppState.captureDraftForSend(
     accountRef: String?,
