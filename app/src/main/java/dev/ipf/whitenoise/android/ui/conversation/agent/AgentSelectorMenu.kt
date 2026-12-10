@@ -152,8 +152,11 @@ private fun AgentSelectorPopupBody(
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
     val motion = rememberSystemAnimationsEnabled()
+    val retained = remember { arrayOf(shown) }
+    val effectiveShown = if (popup.acceptsInput) shown else retained[0]
+    SideEffect { if (popup.acceptsInput) retained[0] = shown }
     AnimatedContent(
-        targetState = shown,
+        targetState = effectiveShown,
         contentKey = { it?.first },
         transitionSpec = { agentSelectorPageTransition(motion, targetState != null) },
         label = "agent-selector-page",
@@ -175,8 +178,9 @@ private fun AgentSelectorPopupBody(
             AgentSelectorOptionsContent(
                 agentName = resolved.first.name,
                 setting = resolved.second,
-                onBack = { if (popup.acceptsInput) onSelectChoice(null) },
+                onBack = { if (popup.acceptsInput && effectiveShown?.first == key) onSelectChoice(null) },
                 onChoose = { value ->
+                    if (!popup.acceptsInput || effectiveShown?.first != key) return@AgentSelectorOptionsContent
                     val latest = resolveChoice(key)?.takeIf { (_, setting) -> value in setting.options }
                     if (latest == null) {
                         onSelectChoice(null)
