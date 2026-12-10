@@ -27,10 +27,6 @@
     <string name="translation_composer_missing_engine">Переводчик не установлен.</string>
     <string name="translation_composer_detection_failed">Не удалось определить язык. Напишите чуть больше.</string>
     <string name="translation_search_languages">Поиск языков</string>
-    <string name="translation_offer_title">Переводить сообщения автоматически?</string>
-    <string name="translation_offer_message">Offline Translator установлен. White Noise может переводить входящие сообщения на этом устройстве.</string>
-    <string name="translation_offer_enable">Включить</string>
-    <string name="translation_offer_dismiss">Не сейчас</string>
     <string name="translation_connection_failed">Не удалось связаться с Offline Translator. Откройте его один раз и повторите попытку.</string>
     <string name="translation_service_stopped">Offline Translator остановился или отвечал слишком долго. Повторите попытку.</string>
     <string name="translation_incompatible_engine">Эта версия Offline Translator не поддерживается. Обновите её и повторите попытку.</string>
