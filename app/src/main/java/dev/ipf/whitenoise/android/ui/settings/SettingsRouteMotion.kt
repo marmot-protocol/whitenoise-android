@@ -161,7 +161,7 @@ internal fun <T> SettingsRouteMotion(
                 animationsEnabled = animationsEnabled,
                 topLevelBubble = topLevelBubble,
                 snapshot = morph?.routeSnapshot,
-                recording = { morph?.recording != false },
+                recording = remember(morph) { { morph?.recording != false } },
                 container =
                     SettingsContainerRouteHooks(
                         onSettled = { opened.value = true },
@@ -344,7 +344,7 @@ internal fun <T> rememberRouteMotionModifier(
         // A kept Settings frame is only valid while top-level Settings stays shown.
         if (depth != 1) frame.invalidate()
     }
-    val snapshotPolicy = remember(recording, hooks.morph) { settingsSnapshotPolicy(recording, hooks.morph) }
+    val snapshotPolicy = remember(recording, container.morph) { settingsSnapshotPolicy(recording, container.morph) }
     val travel = with(LocalDensity.current) { SettingsRouteSlideTravel.toPx() }
     // Draw the themed backplate outside the translated child layer. Moving a whole opaque page
     // otherwise exposes the Activity window behind its vacated edge, including in AMOLED mode.

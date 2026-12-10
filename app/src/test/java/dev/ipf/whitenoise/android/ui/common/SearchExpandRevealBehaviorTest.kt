@@ -63,6 +63,7 @@ class SearchExpandRevealBehaviorTest {
             open.value = false
             Snapshot.sendApplyNotifications()
         }
+        rule.mainClock.advanceTimeByFrame()
         // Before the close LaunchedEffect finishes, closing is already armed for Frame 0.
         rule.onRoot().captureToImage()
         assertTrue("collapse must be armed on the very first post-close frame", collapse.closing)

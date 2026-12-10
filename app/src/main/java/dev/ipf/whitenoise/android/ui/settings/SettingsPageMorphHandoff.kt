@@ -16,11 +16,8 @@ import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 
 internal const val CONTENT_HANDOFF_FRACTION = 0.5f
 
-/** Linear clock time over which the outgoing body fades out before the handoff. */
-private const val CONTENT_HANDOFF_OUTGOING_FADE = 0.1f
-
-/** Linear clock time over which the incoming body fades in after the handoff. */
-private const val CONTENT_HANDOFF_INCOMING_FADE = 0.16f
+/** Linear clock time over which the outgoing body fades out before the handoff and the incoming one in after it. */
+private const val CONTENT_HANDOFF_FADE = 0.1f
 
 /** Eased geometry span over which an external-contour opening body fades in after the handoff. */
 private const val EXTERNAL_HANDOFF_FADE = 0.25f
@@ -51,8 +48,7 @@ internal fun settingsPageHandoffAlpha(
 ): Float {
     val handoff = if (opening) OpenHandoffTime else CloseHandoffTime
     val offset = if (incoming) time - handoff else handoff - time
-    val fade = if (incoming) CONTENT_HANDOFF_INCOMING_FADE else CONTENT_HANDOFF_OUTGOING_FADE
-    return (offset / fade).coerceIn(0f, 1f)
+    return (offset / CONTENT_HANDOFF_FADE).coerceIn(0f, 1f)
 }
 
 /** Smoothly fades an external-contour opening body in after the geometry handoff. */

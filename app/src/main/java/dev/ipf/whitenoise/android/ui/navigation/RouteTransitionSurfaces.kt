@@ -98,11 +98,7 @@ private class RetainedConversationRoute<T>(
         retainedStates = (retainedStates + destination).distinctBy(contentKey)
         val end = if (destination == null) 0f else 1f
         val remaining = abs(end - progress.value).coerceIn(0f, 1f)
-        val alreadySettled =
-            remaining == 0f &&
-                retainedStates.size == 1 &&
-                contentKey(settledState) == contentKey(destination)
-        if (suppressMotion || alreadySettled) {
+        if (suppressMotion) {
             progress.snapTo(end)
         } else {
             val scaledFraction = if (remaining > 0f) remaining else 1f

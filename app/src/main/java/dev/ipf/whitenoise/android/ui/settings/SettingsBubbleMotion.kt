@@ -69,9 +69,12 @@ internal class SettingsCardSnapshot {
         inputs: Any?,
         atRest: Boolean,
     ): Boolean {
-        if (width <= 0 || height <= 0) return false
-        if (picture == null || !settled || this.width != width || this.height != height) return true
-        return captureInputs != inputs && atRest
+        val validSize = width > 0 && height > 0
+        val stalePicture = picture == null || !settled
+        val sizeChanged = this.width != width || this.height != height
+        val inputsChanged = captureInputs != inputs && atRest
+        val needsRefresh = stalePicture || sizeChanged || inputsChanged
+        return validSize && needsRefresh
     }
 
     fun markCaptured(

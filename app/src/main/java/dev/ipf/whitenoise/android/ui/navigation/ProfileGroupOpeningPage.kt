@@ -85,7 +85,8 @@ internal fun ProfileGroupOpeningPage(
                 host = next
             }.drawWithContent {
                 val value = progress.value
-                if (value >= 1f || !motion || retired || origin == null) {
+                val settled = value >= 1f || !motion || retired
+                if (settled || origin == null) {
                     drawContent()
                 } else {
                     drawProfileGroupOpening(origin, host, value, background, sourceContour, contourMorph, nativeBody)

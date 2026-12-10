@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,7 +59,7 @@ private val DEFAULT_UNREAD_PILL_HEIGHT = 48.dp
 
 /** The pointer viewport stays stationary while the body follows the resisted pull. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 internal fun ChatListUnreadPullSurface(
     unreadOnly: Boolean,
     actionsAvailable: Boolean,
@@ -78,8 +79,9 @@ internal fun ChatListUnreadPullSurface(
     val effectivePillHeight = if (measuredPillHeight > 0f) measuredPillHeight else defaultPillHeight
     val restOffset = if (active) effectivePillHeight else 0f
     var dragging by remember { mutableStateOf(false) }
+    var releaseGeneration by remember { mutableIntStateOf(0) }
     val offset = remember { Animatable(restOffset) }
-    LaunchedEffect(dragging, restOffset) {
+    LaunchedEffect(dragging, restOffset, releaseGeneration) {
         if (!dragging) {
             offset.animateTo(restOffset, spring(dampingRatio = 1f, stiffness = UNREAD_PULL_RETURN_STIFFNESS))
         }
@@ -119,6 +121,7 @@ internal fun ChatListUnreadPullSurface(
                         scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target) }
                     } else if (dragging) {
                         dragging = false
+                        releaseGeneration++
                     }
                 },
                 onThreshold = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
@@ -179,17 +182,18 @@ private fun UnreadFilterPillHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val press = remember { MutableInteractionSource() }
-        val targetModifier =
-            if (active) {
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .testTag("chats.unread_filter")
-                    .shapedTouchTarget(press, onClickLabel = actionLabel, onClick = onClear)
-                    .padding(vertical = 8.dp)
-            } else {
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            }
-        Box(targetModifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .then(if (active) Modifier.testTag("chats.unread_filter") else Modifier)
+                .shapedTouchTarget(
+                    press,
+                    enabled = active,
+                    onClickLabel = actionLabel,
+                    onClick = onClear,
+                ).padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Row(
                 Modifier
                     // The outline is drawn outside the highlight's clip, so it keeps its full width.

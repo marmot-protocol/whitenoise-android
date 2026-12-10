@@ -531,6 +531,7 @@ class PublicKeyCopyPresentationCoverageTest {
             expanded.value = true
             Snapshot.sendApplyNotifications()
         }
+        composeRule.mainClock.advanceTimeByFrame()
         val firstExpandRed =
             composeRule
                 .onNodeWithTag("key_alpha_host")
