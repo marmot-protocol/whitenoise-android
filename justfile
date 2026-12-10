@@ -61,6 +61,39 @@ uninstall-debug:
 test:
     ./gradlew :app:testDevZapstoreDebugUnitTest :app:testDevPlayDebugUnitTest
 
+# Check the develop candidate and run any named unit tests in the selected distribution.
+[positional-arguments]
+precommit *tests:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    distribution="${WHITENOISE_PRECOMMIT_DISTRIBUTION:-Zapstore}"
+    case "$distribution" in
+        Zapstore|Play) ;;
+        *)
+            printf 'Expected Zapstore or Play, got %s\n' "$distribution" >&2
+            exit 2
+            ;;
+    esac
+    test_args=()
+    for selector in "$@"; do
+        if [[ "$selector" == -* || "$selector" != *[[:alnum:]_]* ]]; then
+            printf 'Pass a scoped test class or method filter.\n' >&2
+            exit 2
+        fi
+        test_args+=(--tests "$selector")
+    done
+
+    base="$(git merge-base HEAD origin/develop)"
+    git diff --check "$base"
+    python3 scripts/check_source_size_baseline.py --base "$base"
+    python3 scripts/check_oversized_growth.py --base "$base"
+    python3 scripts/check_manual_test_guide.py --base "$base"
+
+    if (( $# > 0 )); then
+        ./gradlew ":app:testDev${distribution}DebugUnitTest" --max-workers=1 --no-daemon "${test_args[@]}"
+    fi
+
 # Lint Kotlin sources with ktlint (read-only; fails on violations). Also runs
 
 # as part of `./gradlew check`.

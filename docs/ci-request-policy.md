@@ -8,16 +8,43 @@ requests while preserving exact-head/current-base validation and testing gates.
 - Finish currently actionable edits and review fixes within the same owned scope
   before one signed candidate push. Several local commits can travel together.
   Preserve separate issue/PR owners and keep unrelated work separate.
-- Inspect source and run required non-compiling preflight checks locally. Use
-  GitHub for compilation, unit/screenshot tests, lint and preview APK builds.
-  Required scoped screenshot baseline generation remains local where CI does
-  not produce that output; CI verifies the committed baselines.
+- Run the [local precommit gate](#local-precommit-gate) before a `develop` PR is
+  ready for review. GitHub runs full compilation, unit/screenshot suites, lint
+  and preview APK builds. Regenerate scoped screenshot baselines locally when
+  CI cannot produce them. CI verifies the committed baselines.
 - Reuse passing results only for the matching revision and applicable base.
   A new candidate needs fresh validation. Do not make empty commits to start CI.
 - Preserve an existing matching queued/running run. Retry only failed jobs for a
   diagnosed transient infrastructure failure; fix deterministic failures first.
   Do not continually refresh every PR against moving master or cancel active
   publishers. Retain the current-base readiness and merge requirements.
+
+## Local precommit gate
+
+Run `just precommit` against the candidate before opening a ready-for-review
+`develop` PR or marking a draft ready.
+The command requires Python 3.10 or later and a local `origin/develop` reference.
+It checks diff whitespace, source and function size, and the manual release guide.
+If `python3` on your path is older, `uv run --no-project --python 3.12 just precommit`
+selects a supported version.
+
+For behavior changes, run the affected tests. Pass named JVM tests to the recipe
+or run the focused command for the affected tooling or test suite. The Gradle
+recipe uses Zapstore by default and supports Play explicitly. Use the
+[hosted Roborazzi check](../README.md#screenshot-tests) for screenshot baselines.
+
+```sh
+just precommit ChatFolderRulesTest
+WHITENOISE_PRECOMMIT_DISTRIBUTION=Play just precommit ChatFolderRulesTest
+```
+
+For checks that need the full core matrix, use `ci:full` on the draft and verify
+that the applicable jobs passed on its exact head before marking it ready.
+Instrumented, release-runtime and reproducibility checks follow their existing
+manual and ready-for-review workflows. Verify any required results before merge.
+Record the commands and results in the PR's Verification section, along with
+the run link for any checks done on GitHub. Refresh the evidence if the candidate
+changes.
 
 ## Request preview APKs when needed
 
@@ -269,19 +296,19 @@ with `docs_only=true` on a PR and the separate tooling validators passed. It
 rejects missing or unexpected outcomes, code-path skips, failures and cancellations. A docs fixup
 on a code PR does not turn that PR into a docs-only candidate.
 
-With queue prechecks disabled, ready code candidates run every core check for the Zapstore distribution,
+With queue prechecks disabled, ready PRs into `master` run every core check for the Zapstore distribution,
 including coverage, screenshots, baseline packaging and the loopback ZSP v2 publisher
 contract. Zapstore is the PR primary because its own source set carries the
 self-updater, downloader and installer; Play's adds only a store-listing redirect.
 Play is checked on PRs by compiling its main, unit-test and androidTest sources
 and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`. Play's
-complete unit suite and lint run on every `master` push, nightly, manual dispatch
-and merge-queue run. Every complete unit suite also verifies every committed
+complete unit suite and lint run in the full core matrix. Every complete unit suite
+also verifies every committed
 screenshot golden in the same execution; there are no separate screenshot test
 runners. Each suite runs as four parallel shards packed by measured class duration
 (`config/unit-test-shard-weights.tsv`; unlisted classes fall back to a name hash),
 and the `coverage` job merges the Zapstore shards' Kover reports and checks that the shards together
-compared every golden. PR, merge-group and `master` push lint checks main sources;
+compared every golden. PR, merge-group and branch-push lint checks main sources;
 nightly and manual dispatch also lint unit and Android-test sources.
 
 Release runtime verification and reproduction (with release lint) run on
@@ -297,13 +324,13 @@ release runtime does not.
 
 ## Supplemental campaigns and draft PRs
 
-With queue prechecks disabled, draft PRs run the fast lane: classification, tooling contracts, the ZSP v2
+With queue prechecks disabled, draft PRs into `master` run the fast lane: classification, tooling contracts, the ZSP v2
 publishing contract, Zapstore lint and unit/screenshot tests, compilation, ktlint and
 detekt. They defer coverage, baseline packaging, Compose reports, the Play check,
 emulator workflows and release verification. `ready_for_review` starts a new run
 with every applicable lane, so the required aggregate is recomputed for the ready
-head. In activated queue mode the draft and ready lanes are identical, so that run
-reuses the draft result when the head's tree is unchanged and runs no checks (see
+head. Draft and ready prechecks run the same jobs. In activated queue mode, a
+ready run into `master` can reuse a matching draft result (see
 [Same-content reuse](#same-content-reuse)). The aggregate accepts the draft skips only when the event is a draft PR,
 and on drafts it reports as `Compile, test, ktlint, detekt, Android lint (draft
 fast lane)`. The required context therefore comes only from a ready run, so a
