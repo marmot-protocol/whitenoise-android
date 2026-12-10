@@ -284,6 +284,21 @@ internal fun Modifier.reactionSourceBounds(
     }
 }
 
+/** Returns recorded pill chrome only while the flight is in progress so landing never double-draws or blanks. */
+private fun activeReactionChrome(
+    state: LocalReactionMotion,
+    current: LocalReactionEffect,
+    source: Rect,
+    target: ReactionMotionTarget,
+    progress: Float,
+): ReactionMotionChrome? =
+    target.chrome?.takeIf {
+        progress < 1f &&
+            it.recorded &&
+            it.sequence == current.sequence &&
+            it.bounds?.let { bounds -> state.canFly(source, bounds) } == true
+    }
+
 /** No hit target or semantics are added. The canonical chip remains the only accessible reaction. */
 @Composable
 // One guarded draw pass preserves endpoints and native text/art rasterization.
@@ -331,13 +346,7 @@ internal fun Modifier.localReactionOverlay(state: LocalReactionMotion): Modifier
             val p = state.progress.value
             val travel = reactionFlightProgress(p)
             val alpha = if (target.glyph) 1f - reactionGlyphHandoff(p) else reactionOverflowAlpha(p)
-            val chrome =
-                target.chrome?.takeIf {
-                    p < 1f &&
-                        it.recorded &&
-                        it.sequence == current.sequence &&
-                        it.bounds?.let { bounds -> state.canFly(source, bounds) } == true
-                }
+            val chrome = activeReactionChrome(state, current, source, target, p)
             chrome?.layer?.alpha = reactionChromeAlpha(p)
             if (painter != null) {
                 val destination =

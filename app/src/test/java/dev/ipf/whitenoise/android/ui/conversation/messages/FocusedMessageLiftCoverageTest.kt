@@ -281,7 +281,7 @@ class FocusedMessageLiftCoverageTest {
                 val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
                 openCapture = capture.source
                 openLift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled = true) }
-                Box(Modifier.size(300.dp, 400.dp)) {
+                Box(Modifier.size(300.dp, 400.dp).testTag("compacting-source-box")) {
                     Box(
                         Modifier
                             .offset(x = 20.dp, y = 180.dp)
@@ -293,6 +293,7 @@ class FocusedMessageLiftCoverageTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("compacting-source-box").captureToImage()
         val measuredLift = checkNotNull(openLift)
         checkNotNull(openCapture)
         val destination =
@@ -319,7 +320,10 @@ class FocusedMessageLiftCoverageTest {
 
         measuredLift.dismiss(1f)
         val exitEarly = measuredLift.frame(destination, 0.7f)
-        assertTrue("exit fades preview out before swapping back", exitEarly.showPreview && exitEarly.opacity in 0.2f..0.9f)
+        assertTrue(
+            "exit fades preview out before swapping back",
+            exitEarly.showPreview && exitEarly.opacity in 0.2f..0.9f,
+        )
         val exitLate = measuredLift.frame(destination, 0.35f)
         assertFalse("exit switches back to source after preview fades out", exitLate.showPreview)
         assertTrue("exit fades source back in smoothly (${exitLate.opacity})", exitLate.opacity in 0.1f..0.95f)

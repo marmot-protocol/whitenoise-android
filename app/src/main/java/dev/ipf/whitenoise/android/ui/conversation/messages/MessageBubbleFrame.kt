@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -285,7 +287,18 @@ private fun messageTargetHighlightModifier(
             val insetSize =
                 Size((size.width - inset * 2).coerceAtLeast(0f), (size.height - inset * 2).coerceAtLeast(0f))
             if (insetSize.width <= 0f || insetSize.height <= 0f) return@drawWithContent
-            val outline = shape.createOutline(insetSize, layoutDirection, this)
+            val insetShape =
+                if (shape is CornerBasedShape) {
+                    RoundedCornerShape(
+                        topStart = (shape.topStart.toPx(size, this) - inset).coerceAtLeast(0f),
+                        topEnd = (shape.topEnd.toPx(size, this) - inset).coerceAtLeast(0f),
+                        bottomEnd = (shape.bottomEnd.toPx(size, this) - inset).coerceAtLeast(0f),
+                        bottomStart = (shape.bottomStart.toPx(size, this) - inset).coerceAtLeast(0f),
+                    )
+                } else {
+                    shape
+                }
+            val outline = insetShape.createOutline(insetSize, layoutDirection, this)
             translate(left = inset, top = inset) {
                 drawOutline(
                     outline = outline,

@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -234,45 +235,22 @@ internal fun FocusedMessageActions(
             val density = LocalDensity.current
             val topInsetPx = frameInsets.getTop(density)
             val actionTouchX = frameInsets.actionTouchXInPaddedFrame(touchX, density, LocalLayoutDirection.current)
-            // The theme scales its typography by the app's text-size setting; sp also carries the system scale.
-            val textScale = MaterialTheme.typography.bodyLarge.fontSize.value / Typography.bodyLarge.fontSize.value
-            val emojiSize = with(LocalDensity.current) { (FocusedReactionEmojiSize.value * textScale).sp.toDp() }
-            // The rail, inter-item gaps and a tappable scroll viewport need roughly 200dp with two 48dp reaction
-            // rows. A larger text size grows the rail (#3279), but only into height a frame taller than
-            // FocusedReactionGrowthFrameHeight can spare, and that growth comes out of the preview instead of the
-            // action viewport. On an ordinary full-height frame, the preview keeps its original footprint.
             val railWidth = minOf(maxWidth, FocusedStackMaximumWidth) - FocusedStackHorizontalPadding * 2
             val actionPanelMaximumWidth = maxWidth - FocusedStackHorizontalPadding * 2
-            val railAllowance =
-                FocusedReactionRailBudget + (maxHeight - FocusedReactionGrowthFrameHeight).coerceAtLeast(0.dp)
-            val reactionCount = quickReactions.size + 1
-            val reactionSizing =
-                remember(emojiSize, reactionCount, railWidth, railAllowance) {
-                    FocusedReactionSizing.fitting(emojiSize, reactionCount, railWidth, railAllowance)
-                }
-            val railGrowth =
-                if (canReact) {
-                    reactionSizing.railHeight(reactionCount, railWidth) - FocusedReactionRailBudget
-                } else {
-                    0.dp
-                }
-            val previewHeightLimit = (maxHeight - 200.dp - railGrowth.coerceAtLeast(0.dp)).coerceAtLeast(48.dp)
+            val (reactionSizing, previewHeightLimit) =
+                rememberFocusedOverlayBudget(canReact, quickReactions.size + 1, railWidth, maxHeight)
             var stackHeightPx by remember { mutableIntStateOf(0) }
             var previewCenterInStackPx by remember { mutableStateOf<Int?>(null) }
             val sourceWidthPx = remember(liftSource) { liftSource?.naturalWidthPx ?: 0 }
-            val liveSourceWidthPx = liftSource?.naturalWidthPx?.takeIf { it > 0 } ?: sourceWidthPx
+            val lockPreviewWidth = liftSource?.isMedia != true && liftContainerStyle?.lockSourceWidth != false
             val previewMaxWidth =
-                if (liveSourceWidthPx > 0 && liftSource?.isMedia != true) {
-                    minOf(with(density) { liveSourceWidthPx.toDp() }, railWidth)
-                } else {
-                    railWidth
-                }
+                focusedPreviewMaxWidth(liftSource, sourceWidthPx, lockPreviewWidth, density, railWidth)
             val anchorCenterPx = sourceBounds?.center?.y ?: touchY?.roundToInt()
             val travel =
                 rememberFocusedStackTravel(
                     frameHeightPx = constraints.maxHeight,
                     stackHeightPx = stackHeightPx,
-                    anchorCenterPx = sourceBounds?.center?.y ?: touchY?.roundToInt(),
+                    anchorCenterPx = anchorCenterPx,
                     topInsetPx = topInsetPx,
                     previewCenterInStackPx = previewCenterInStackPx,
                 )
@@ -288,26 +266,13 @@ internal fun FocusedMessageActions(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .heightIn(max = maxHeight)
-                        .layout { measurable, incoming ->
-                            val placeable = measurable.measure(incoming)
-                            val measuredHeight = placeable.height
-                            val y =
-                                if (!travel.moved && measuredHeight > 0) {
-                                    focusedStackRestingOffset(
-                                        frameHeightPx = constraints.maxHeight,
-                                        stackHeightPx = measuredHeight,
-                                        anchorCenterPx = anchorCenterPx,
-                                        topInsetPx = topInsetPx,
-                                        previewCenterInStackPx = previewCenterInStackPx ?: (measuredHeight / 2),
-                                    )
-                                } else {
-                                    val range = focusedStackTravelRange(constraints.maxHeight, measuredHeight)
-                                    travel.offset.value.coerceIn(range.start, range.endInclusive)
-                                }
-                            layout(placeable.width, measuredHeight) {
-                                placeable.placeRelative(0, y.roundToInt())
-                            }
-                        }.onSizeChanged {
+                        .focusedStackPosition(
+                            frameHeightPx = constraints.maxHeight,
+                            travel = travel,
+                            anchorCenterPx = anchorCenterPx,
+                            topInsetPx = topInsetPx,
+                            previewCenterInStackPx = previewCenterInStackPx,
+                        ).onSizeChanged {
                             measured = it.width > 0 && it.height > 0
                             stackHeightPx = it.height
                         }.focusedStackAlpha(stackDrawable)
@@ -363,28 +328,37 @@ internal fun FocusedMessageActions(
                         preview = preview,
                     )
                 }
-                // When the frame is short, only the action rows overflow, inside the menu's own surface, so its
-                // outline and shadow stay whole (#4100). Scrolling the whole stack would move the lifted message
-                // and reactions out of sight, even though the user is still choosing an action for that message.
-                Box(
+                FocusedActionMenuSlot(
                     modifier =
                         Modifier
                             .weight(1f, fill = false)
-                            // Labels that need more than the column may use the whole padded window, so a
-                            // wide window never wraps an action the 560dp column could not hold (#3587).
                             .focusedColumnSlot(railWidth, actionPanelMaximumWidth, mine, actionTouchX)
                             .focusedChromeMotion(popupMotion.presence, mine = mine, aboveBubble = false)
                             .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
-                ) {
-                    FocusedActionMenu(
-                        actions = terminalActions,
-                        showingAll = showingAllActions.value,
-                        onShowingAllChange = { showingAllActions.value = it },
-                        scrollState = rememberScrollState(),
-                    )
-                }
+                    actions = terminalActions,
+                    showingAll = showingAllActions.value,
+                    onShowingAllChange = { showingAllActions.value = it },
+                )
             }
         }
+    }
+}
+
+/** Hosts the scrolling action panel while keeping its outline and shadow intact in short frames (#4100). */
+@Composable
+private fun FocusedActionMenuSlot(
+    modifier: Modifier,
+    actions: List<FocusedMessageAction>,
+    showingAll: Boolean,
+    onShowingAllChange: (Boolean) -> Unit,
+) {
+    Box(modifier = modifier) {
+        FocusedActionMenu(
+            actions = actions,
+            showingAll = showingAll,
+            onShowingAllChange = onShowingAllChange,
+            scrollState = rememberScrollState(),
+        )
     }
 }
 
@@ -421,6 +395,71 @@ private fun FocusedMenuReactions(
         )
     }
 }
+
+/** Computes the reaction rail sizing and remaining preview height budget for the overlay frame (#3279). */
+@Composable
+private fun rememberFocusedOverlayBudget(
+    canReact: Boolean,
+    reactionCount: Int,
+    railWidth: Dp,
+    maxHeight: Dp,
+): Pair<FocusedReactionSizing, Dp> {
+    val textScale = MaterialTheme.typography.bodyLarge.fontSize.value / Typography.bodyLarge.fontSize.value
+    val emojiSize = with(LocalDensity.current) { (FocusedReactionEmojiSize.value * textScale).sp.toDp() }
+    val railAllowance = FocusedReactionRailBudget + (maxHeight - FocusedReactionGrowthFrameHeight).coerceAtLeast(0.dp)
+    val sizing =
+        remember(emojiSize, reactionCount, railWidth, railAllowance) {
+            FocusedReactionSizing.fitting(emojiSize, reactionCount, railWidth, railAllowance)
+        }
+    val railGrowth = if (canReact) sizing.railHeight(reactionCount, railWidth) - FocusedReactionRailBudget else 0.dp
+    val previewHeightLimit = (maxHeight - 200.dp - railGrowth.coerceAtLeast(0.dp)).coerceAtLeast(48.dp)
+    return sizing to previewHeightLimit
+}
+
+/** Keeps non-media text and poll previews at their transcript width so lines never widen or reflow on lift. */
+private fun focusedPreviewMaxWidth(
+    liftSource: FocusedMessageSource?,
+    initialWidthPx: Int,
+    lockSourceWidth: Boolean,
+    density: Density,
+    railWidth: Dp,
+): Dp {
+    val widthPx = liftSource?.naturalWidthPx?.takeIf { it > 0 } ?: initialWidthPx
+    return if (lockSourceWidth && widthPx > 0) {
+        minOf(with(density) { widthPx.toDp() }, railWidth)
+    } else {
+        railWidth
+    }
+}
+
+/** Positions the focused stack synchronously during layout so height changes clamp without a 1-frame jump. */
+private fun Modifier.focusedStackPosition(
+    frameHeightPx: Int,
+    travel: FocusedStackTravel,
+    anchorCenterPx: Int?,
+    topInsetPx: Int,
+    previewCenterInStackPx: Int?,
+): Modifier =
+    layout { measurable, incoming ->
+        val placeable = measurable.measure(incoming)
+        val measuredHeight = placeable.height
+        val y =
+            if (!travel.moved && measuredHeight > 0) {
+                focusedStackRestingOffset(
+                    frameHeightPx = frameHeightPx,
+                    stackHeightPx = measuredHeight,
+                    anchorCenterPx = anchorCenterPx,
+                    topInsetPx = topInsetPx,
+                    previewCenterInStackPx = previewCenterInStackPx ?: (measuredHeight / 2),
+                )
+            } else {
+                val range = focusedStackTravelRange(frameHeightPx, measuredHeight)
+                travel.offset.value.coerceIn(range.start, range.endInclusive)
+            }
+        layout(placeable.width, measuredHeight) {
+            placeable.placeRelative(0, y.roundToInt())
+        }
+    }
 
 /** Emerges the reaction rail and action panel gently from the lifted bubble on the shared clock. */
 private fun Modifier.focusedChromeMotion(

@@ -54,6 +54,14 @@
         ]
       },
       {
+        "surface": "FocusedActionMenuSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun FocusedActionMenuSlot(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
         "surface": "FocusedMenuReactions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
         "anchor": "fun FocusedMenuReactions(",

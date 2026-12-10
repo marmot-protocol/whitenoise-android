@@ -218,14 +218,11 @@ internal fun MessageActionMenu(
             )
         }
     // Keep the resting position anchored to the press through IME reflow.
-    val pressedBounds = remember { anchorBoundsInWindow }
-    val pressedY = remember { anchorWindowYPx }
-    val pressedX = remember { anchorWindowXPx }
     FocusedMessageActions(
         initiatingHoldActive = initiatingHoldActive,
-        sourceBounds = pressedBounds,
-        touchY = pressedY,
-        touchX = pressedX,
+        sourceBounds = remember { anchorBoundsInWindow },
+        touchY = remember { anchorWindowYPx },
+        touchX = remember { anchorWindowXPx },
         mine = mine,
         actions = actions,
         quickReactions = quickReactionEmojis,

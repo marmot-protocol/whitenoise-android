@@ -52,6 +52,7 @@ internal data class FocusedLiftContainerStyle(
     val borderColor: Color = Color.Unspecified,
     val borderWidth: Dp = 1.dp,
     val cornerRadius: Dp = DefaultFocusedBubbleCornerRadius,
+    val lockSourceWidth: Boolean = true,
 )
 
 /** Matches the preview to the actual source drawing across the host and popup windows. */
@@ -142,25 +143,31 @@ internal class FocusedMessageLift(
         liveLanding: FocusedMessageSourceBounds? = null,
     ): FocusedLiftFrame {
         val returning = exit
-        if (returning != null) {
-            val currentLanding = liveLanding ?: returning.landing?.let { source?.bounds() }
-            return returning.frame(progress, currentLanding, isMedia = source?.isMedia == true)
-        }
         val start = origin
-        if (start == null) {
-            return FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)
+        return when {
+            returning != null -> {
+                val currentLanding = liveLanding ?: returning.landing?.let { source?.bounds() }
+                returning.frame(progress, currentLanding, isMedia = source?.isMedia == true)
+            }
+            start == null -> FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)
+            else -> openingFrame(start, destination, progress, isMedia = source?.isMedia == true)
         }
-        val bounds = lerp(start.full, destination, progress)
-        val clip = lerp(start.visible, destination, progress)
-        val compactingText = source?.isMedia != true && boundsSizeDiffers(start.full, destination)
-        if (!compactingText || progress <= 0f || progress >= 1f) {
-            return FocusedLiftFrame(
-                bounds = bounds,
-                clip = clip,
-                showPreview = progress >= 1f,
-                opacity = 1f,
-            )
-        }
+    }
+}
+
+/** Computes one opening frame, using a rounded fade-through when compacting a non-media text bubble. */
+private fun openingFrame(
+    start: FocusedMessageSourceBounds,
+    destination: Rect,
+    progress: Float,
+    isMedia: Boolean,
+): FocusedLiftFrame {
+    val bounds = lerp(start.full, destination, progress)
+    val clip = lerp(start.visible, destination, progress)
+    val compactingText = !isMedia && boundsSizeDiffers(start.full, destination)
+    return if (!compactingText || progress <= 0f || progress >= 1f) {
+        FocusedLiftFrame(bounds = bounds, clip = clip, showPreview = progress >= 1f, opacity = 1f)
+    } else {
         val showPreview = progress >= FOCUSED_HANDOFF_MID
         val contentOpacity =
             if (showPreview) {
@@ -168,7 +175,7 @@ internal class FocusedMessageLift(
             } else {
                 1f - focusedRamp(progress, FOCUSED_FADE_OUT_START, FOCUSED_HANDOFF_MID)
             }
-        return FocusedLiftFrame(
+        FocusedLiftFrame(
             bounds = bounds,
             clip = clip,
             showPreview = showPreview,
@@ -190,34 +197,39 @@ private data class FocusedLiftExit(
         isMedia: Boolean,
     ): FocusedLiftFrame {
         val remaining = (presence / progress).coerceIn(0f, 1f)
-        val end = liveLanding ?: landing ?: return start.copy(opacity = start.opacity * remaining)
-        val bounds = lerp(end.full, start.bounds, remaining)
-        val clip = lerp(end.visible, start.clip, remaining)
-        val compactingText = !isMedia && boundsSizeDiffers(end.full, start.bounds)
-        if (!compactingText || remaining <= 0f || remaining >= 1f) {
-            return FocusedLiftFrame(
-                bounds = bounds,
-                clip = clip,
-                showPreview = start.showPreview && remaining >= 1f,
-                opacity = 1f,
-            )
-        }
-        val showPreview = start.showPreview && remaining >= FOCUSED_EXIT_FADE_OUT_END
-        val contentOpacity =
-            if (showPreview) {
-                focusedRamp(remaining, FOCUSED_EXIT_FADE_OUT_END, FOCUSED_FADE_IN_END)
-            } else if (start.showPreview) {
-                1f - focusedRamp(remaining, FOCUSED_EXIT_FADE_IN_START, FOCUSED_EXIT_FADE_OUT_END)
+        val end = liveLanding ?: landing
+        return if (end == null) {
+            start.copy(opacity = start.opacity * remaining)
+        } else {
+            val bounds = lerp(end.full, start.bounds, remaining)
+            val clip = lerp(end.visible, start.clip, remaining)
+            val compactingText = !isMedia && boundsSizeDiffers(end.full, start.bounds)
+            if (!compactingText || remaining <= 0f || remaining >= 1f) {
+                FocusedLiftFrame(
+                    bounds = bounds,
+                    clip = clip,
+                    showPreview = start.showPreview && remaining >= 1f,
+                    opacity = 1f,
+                )
             } else {
-                1f
+                val showPreview = start.showPreview && remaining >= FOCUSED_EXIT_FADE_OUT_END
+                val contentOpacity =
+                    if (showPreview) {
+                        focusedRamp(remaining, FOCUSED_EXIT_FADE_OUT_END, FOCUSED_FADE_IN_END)
+                    } else if (start.showPreview) {
+                        1f - focusedRamp(remaining, FOCUSED_EXIT_FADE_IN_START, FOCUSED_EXIT_FADE_OUT_END)
+                    } else {
+                        1f
+                    }
+                FocusedLiftFrame(
+                    bounds = bounds,
+                    clip = clip,
+                    showPreview = showPreview,
+                    opacity = contentOpacity,
+                    roundClip = true,
+                )
             }
-        return FocusedLiftFrame(
-            bounds = bounds,
-            clip = clip,
-            showPreview = showPreview,
-            opacity = contentOpacity,
-            roundClip = true,
-        )
+        }
     }
 }
 

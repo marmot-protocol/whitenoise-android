@@ -241,17 +241,7 @@ internal fun MessageBubbleActionMenuHost(
                             emptyList()
                         },
                     time = rememberedMessageBubbleTime(record.recordedAt),
-                    status =
-                        if (showOutgoingStatus) {
-                            when (item.status) {
-                                MessageStatus.Pending -> stringResource(R.string.sending)
-                                MessageStatus.Sent -> stringResource(R.string.sent)
-                                MessageStatus.Failed -> stringResource(R.string.send_failed)
-                                else -> null
-                            }
-                        } else {
-                            null
-                        },
+                    status = focusedPreviewStatusLabel(showOutgoingStatus, item.status),
                     warning = focused.invalidationWarning,
                 )
             } else {
@@ -259,26 +249,7 @@ internal fun MessageBubbleActionMenuHost(
             },
         previewReady = focused.previewReady,
         liftSource = focused.liftSource,
-        liftContainerStyle =
-            if (!focused.hasMedia && focused.visiblePoll == null && focused.stickerRef == null) {
-                val amoled = isAmoledSurfaceTheme()
-                val border =
-                    messageBubbleBorder(
-                        highlighted = false,
-                        mine = mine,
-                        persistedFailure = focused.bubblePresentation.suppressBorder,
-                        customBorderArgb = focused.bubblePresentation.borderOverrideArgb,
-                        mentionAccentArgb =
-                            focused.bubblePresentation.mentionAccentArgb.takeIf { focused.mentionedSelf && amoled },
-                    )
-                FocusedLiftContainerStyle(
-                    fillColor = colorFromArgb(focused.bubblePresentation.backgroundArgb),
-                    borderColor = (border?.brush as? SolidColor)?.value ?: Color.Unspecified,
-                    borderWidth = border?.width ?: 0.dp,
-                )
-            } else {
-                null
-            },
+        liftContainerStyle = focusedLiftContainerStyle(focused, mine),
         preview = {
             MessageBubbleFocusedPreview(
                 controller = controller,
@@ -292,6 +263,51 @@ internal fun MessageBubbleActionMenuHost(
         },
     )
 }
+
+/** Accessibility status suffix for outgoing message previews. */
+@Composable
+private fun focusedPreviewStatusLabel(
+    showOutgoingStatus: Boolean,
+    status: MessageStatus,
+): String? =
+    if (showOutgoingStatus) {
+        when (status) {
+            MessageStatus.Pending -> stringResource(R.string.sending)
+            MessageStatus.Sent -> stringResource(R.string.sent)
+            MessageStatus.Failed -> stringResource(R.string.send_failed)
+            else -> null
+        }
+    } else {
+        null
+    }
+
+/** Resolves bubble fill, border, and width-lock behavior for focused-message lift transitions. */
+@Composable
+private fun focusedLiftContainerStyle(
+    focused: MessageBubbleFocusedContent,
+    mine: Boolean,
+): FocusedLiftContainerStyle? =
+    when {
+        focused.hasMedia || focused.visiblePoll != null -> null
+        focused.stickerRef != null -> FocusedLiftContainerStyle(fillColor = Color.Unspecified, lockSourceWidth = false)
+        else -> {
+            val amoled = isAmoledSurfaceTheme()
+            val border =
+                messageBubbleBorder(
+                    highlighted = false,
+                    mine = mine,
+                    persistedFailure = focused.bubblePresentation.suppressBorder,
+                    customBorderArgb = focused.bubblePresentation.borderOverrideArgb,
+                    mentionAccentArgb =
+                        focused.bubblePresentation.mentionAccentArgb.takeIf { focused.mentionedSelf && amoled },
+                )
+            FocusedLiftContainerStyle(
+                fillColor = colorFromArgb(focused.bubblePresentation.backgroundArgb),
+                borderColor = (border?.brush as? SolidColor)?.value ?: Color.Unspecified,
+                borderWidth = border?.width ?: 0.dp,
+            )
+        }
+    }
 
 /**
  * The copy of the message the open menu shows: the poll card, the drawn media layer or the sticker, with the
