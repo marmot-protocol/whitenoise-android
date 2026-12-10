@@ -58,7 +58,7 @@ class DisappearingTimerEditorStaleConfirmTest {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
                 DisappearingTimerEditor(
                     open = open.value,
-                    currentSecs = null,
+                    currentSecs = 3600uL,
                     editable = true,
                     identity = null,
                     resetKeys = arrayOf(),
