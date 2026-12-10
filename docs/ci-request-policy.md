@@ -9,9 +9,11 @@ requests while preserving exact-head/current-base validation and testing gates.
   before one signed candidate push. Several local commits can travel together.
   Preserve separate issue/PR owners and keep unrelated work separate.
 - Run the [local precommit gate](#local-precommit-gate) before a `develop` PR is
-  ready for review. GitHub runs full compilation, unit/screenshot suites, lint
-  and preview APK builds. Regenerate scoped screenshot baselines locally when
-  CI cannot produce them. CI verifies the committed baselines.
+  ready for review. Ordinary `develop` PRs run static checks and the full suite
+  runs after merge. Visual and risky changes have additional
+  [PR checks](#queue-gated-pr-feedback-and-full-integration).
+  Preview APK builds require a separate request. Regenerate scoped screenshot
+  baselines locally when CI cannot produce them.
 - Reuse passing results only for the matching revision and applicable base.
   A new candidate needs fresh validation. Do not make empty commits to start CI.
 - Preserve an existing matching queued/running run. Retry only failed jobs for a
@@ -105,13 +107,22 @@ See `INT-010` in the combined manual checklist.
 
 ## Queue-gated PR feedback and full integration
 
-Ordinary PRs into `develop` run the precheck. Build, dependency, native, workflow
-and other unknown inputs keep the full PR matrix. After each merge to `develop`,
-Android CI runs the full core matrix on the resulting branch commit. Develop
-pushes use commit-scoped concurrency, so delayed runs or retries of earlier
-commits cannot cancel CI on the latest merge. Check the result on the commit
-that landed when triaging a regression. Nightly and manual runs still
-provide full verification on demand or when no PR has landed recently.
+Ordinary PRs into `develop` run repository contracts, ktlint and source-only
+detekt. App compilation, runtime tests and Android lint run in the full matrix
+after merge. Docs-only changes run the tooling and documentation checks.
+
+Changes to UI and widget sources, translation and share surfaces, notifications, activity entry points, app resources,
+screenshot tests or baseline PNGs use the hosted screenshot precheck. For a
+visual change outside these paths, add its screenshot baseline or request
+`ci:full` and verify hosted goldens before merge. Build, dependency, native,
+MarmotKit, workflow and unknown inputs keep the full PR matrix.
+
+After each merge to `develop`, Android CI runs the full core matrix on that
+commit. The separate **Supersede Android Develop CI** workflow checks the live
+`develop` tip and cancels active Android CI push runs for its ancestors. It
+rechecks the tip just before each cancellation. A stale event, missing evidence
+or retry of an older workflow leaves the newest run alone. Nightly and manual
+runs provide full verification independently.
 
 A failed full `develop` push run opens a GitHub issue assigned to the merged PR
 author. If GitHub cannot assign that author, the merge actor or Android CI owner
@@ -156,7 +167,7 @@ and the existing source-owner repair loop are verified. Unset and unknown values
 retain the prior `master` PR lanes. Merge admission requires separate live proof
 of queue enforcement and authorization.
 
-In the precheck, ordinary code PRs run tooling, dependency/security contracts,
+The screenshot precheck runs tooling, dependency/security contracts,
 the loopback ZSP v2 publisher, ktlint/detekt and Kotlin/Java compilation of Zapstore and
 Play main, unit-test and Android-test sources. Separate per-flavor runners use
 one active Gradle worker and a 5 GiB Kotlin daemon heap. Tooling owns benchmark
@@ -224,10 +235,10 @@ cancelled jobs and fails.
 Unit execution has a 30-minute step budget within the 40-minute job budget,
 leaving time to retain failure reports and timing evidence. A timeout fails the gate; every retry requires a retained diagnosis.
 
-The aggregate validates the explicit `precheck`, `full` or `legacy-pr` mode and
+The aggregate validates the explicit `static-pr`, `precheck`, `full` or `legacy-pr` mode and
 the complete expected job set. `legacy-pr` retains the earlier primary-flavor
 suite; `full` identifies the complete two-flavor core matrix. Only
-the named precheck, docs, supplemental or legacy draft skips are accepted.
+the named static, precheck, docs, supplemental or legacy draft skips are accepted.
 Queue core suite jobs must succeed; in a precheck the screenshot shards and the
 golden check must succeed and Android lint and the secondary variant must skip.
 A green `master` PR precheck admits source for integration. The `master` queue

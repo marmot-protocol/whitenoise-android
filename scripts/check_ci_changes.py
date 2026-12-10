@@ -161,6 +161,22 @@ def tooling_regressions_diff(raw):
                for index in range(1, len(fields) - 1, 2))
 
 
+def screenshot_inputs_diff(raw):
+    """Select hosted screenshots for known rendering and golden paths in a validated diff."""
+    for encoded in raw.split(b'\0')[1::2]:
+        parts = encoded.split(b'/')
+        if len(parts) < 5 or parts[:2] != [b'app', b'src']:
+            continue
+        name = parts[-1]
+        if (parts[3] in {b'res', b'snapshots'}
+                or any(part in {b'ui', b'widget', b'translation', b'share', b'notifications'} for part in parts[4:-1])
+                or name.startswith(b'MainActivity')
+                or name in {b'TtsTrustWarning.kt', b'AppStateTtsDestination.kt', b'AppLockBackgroundSecureFlag.kt'}
+                or name.endswith((b'Activity.kt', b'Activity.java', b'ScreenshotTest.kt', b'ScreenshotTest.java'))):
+            return True
+    return False
+
+
 def validation_selection(event, configured_mode, labels, raw):
     """Derive mutually exclusive modes from one complete-diff observation."""
     precheck_enabled = configured_mode in {'develop-post-merge', 'merge-queue'}
@@ -169,6 +185,8 @@ def validation_selection(event, configured_mode, labels, raw):
     risky = raw is None or supplemental_campaigns_diff(raw)
     if event != 'pull_request' or has_full_label or (precheck_enabled and (not labels_valid or risky)):
         mode = 'full'
+    elif configured_mode == 'develop-post-merge' and not screenshot_inputs_diff(raw):
+        mode = 'static-pr'
     else:
         mode = 'precheck' if precheck_enabled else 'legacy-pr'
     full = mode == 'full'

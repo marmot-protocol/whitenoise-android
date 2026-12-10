@@ -15,7 +15,7 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 ## 1. Everyday development on `develop`
 
 - Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
-- Ordinary PRs run the [Android CI precheck](ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
+- Ordinary PRs run [static Android CI checks](ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
   After merge, full Android CI verifies the latest pushed `develop` commit.
   The nightly staging APK is built by a separate workflow.
 - Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
@@ -81,7 +81,8 @@ When Staging looks healthy and full Android CI has passed on the exact
 
 ## 4. Public release (zero rebuild)
 
-Once internal soak and **Android Reproducible Release Verify** pass on that exact `master` commit:
+Once internal soak, full Android CI and **Android Reproducible Release Verify**
+pass on that exact `master` commit:
 
 1. **Tag the qualified `master` commit** (pinning the soaked build run ID and manifest SHA-256 in the tag annotation so promotion never drifts to a later unsoaked build):
    ```bash

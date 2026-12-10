@@ -46,9 +46,13 @@ jobs:
              "$FAILED_SHA" =~ ^[0-9a-f]{40}$ && "$FAILED_RUN_ID" =~ ^[1-9][0-9]*$ ]] || exit 0
           repo="repos/$GITHUB_REPOSITORY"
           title="Android CI failed on develop at $FAILED_SHA"
-          existing=$(CI_INCIDENT_TITLE="$title" gh issue list --repo "$GITHUB_REPOSITORY" --state all \
-            --search "in:title \"$title\"" --limit 30 --json title,number,state,assignees --jq '
-              [.[] | select(.title == env.CI_INCIDENT_TITLE)] | sort_by(.number) |
+          marker="<!-- android-develop-ci-incident:$FAILED_SHA -->"
+          existing=$(CI_INCIDENT_TITLE="$title" CI_INCIDENT_MARKER="$marker" \
+            gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --search "in:title \"$title\"" --limit 30 --json title,number,state,assignees,author,body --jq '
+              [.[] | select(.title == env.CI_INCIDENT_TITLE and
+                (.author.login == "app/github-actions" or .author.login == "github-actions[bot]") and
+                ((.body // "") | startswith(env.CI_INCIDENT_MARKER)))] | sort_by(.number) |
               if any(.[]; .state == "OPEN" and (.assignees | length > 0)) then "assigned"
               else .[0].number // empty end')
           if [[ "$existing" == assigned ]]; then
@@ -78,12 +82,15 @@ jobs:
           if [[ -n "$existing" ]]; then
             [[ "$existing" =~ ^[1-9][0-9]*$ ]]
             assignees=$(gh api -X PATCH "$repo/issues/$existing" -f state=open \
-              -f body="$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+              -f "assignees[]=$owner" --jq '.assignees[].login')
           else
             assignees=$(gh api -X POST "$repo/issues" -f title="$title" \
-              -f body="$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+              -f body="$marker"$'\n\n'"$body" -f "assignees[]=$owner" --jq '.assignees[].login')
           fi
           if ! grep -Fxiq -- "$owner" <<< "$assignees"; then
             printf '::error::GitHub did not assign the develop CI incident to %s.\n' "$owner" >&2
             exit 1
+          fi
+          if [[ -n "$existing" ]]; then
+            gh api --silent -X POST "$repo/issues/$existing/comments" -f body="$body"
           fi

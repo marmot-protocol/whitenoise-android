@@ -320,6 +320,11 @@ jobs:
         shell: bash
         run: printf 'short=%s\n' "${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
+      - name: Recheck green Android CI before publishing the staging APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA"
+
       - name: Upload staging APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

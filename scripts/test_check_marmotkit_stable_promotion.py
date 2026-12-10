@@ -27,9 +27,10 @@ class StablePromotionTest(unittest.TestCase):
         self.selection_file = self.root / promotion.PROMOTION
         self.lock.parent.mkdir(parents=True)
         base_pin = artifact.parse_properties(promotion.ROOT / promotion.channel.LOCK)
-        self.git("init", "-q")
+        self.git("init", "-q", "--initial-branch=release")
         self.git("config", "user.name", "Staging fixture")
         self.git("config", "user.email", "fixture@example.com")
+        self.git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "Common base")
         rc_pin = self.pin(base_pin, "0.20.0-rc.4", RC_SOURCE, "e" * 64)
         self.write_pin(rc_pin)
         self.git("add", ".")
@@ -113,6 +114,27 @@ class StablePromotionTest(unittest.TestCase):
             with self.assertRaisesRegex(artifact.PreparationError, "match the release source"):
                 promotion.check_production_pin(self.root, release_source=release)
             green.assert_not_called()
+
+    def test_queue_promotion_uses_the_release_head_after_master_is_synced(self):
+        """A concurrent master sync does not change which develop commit the release used."""
+        staging = self.selection['staging_commit']
+        self.git("add", ".")
+        self.git("-c", "commit.gpgsign=false", "commit", "-qm", "Stable promotion")
+        release = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-qb", "master", f"{staging}^")
+        self.git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "Master hotfix")
+        master = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-qb", "develop", staging)
+        self.git("-c", "commit.gpgsign=false", "merge", "--no-ff", "--no-edit", master)
+        self.git("update-ref", "refs/remotes/origin/develop", self.git("rev-parse", "HEAD").strip())
+        self.git("checkout", "-q", "master")
+        self.git("-c", "commit.gpgsign=false", "merge", "--no-ff", "--no-edit", release)
+        integration = self.git("rev-parse", "HEAD").strip()
+        self.assertEqual(set(self.git("merge-base", "--all", integration, "origin/develop").split()),
+                         {staging, master})
+        with patch.object(promotion.android_ci, "require_green") as green:
+            promotion.check_production_pin(self.root, release_source=integration, queue_base=master)
+            green.assert_called_once_with("develop", staging)
 
     def test_production_accepts_stable_built_directly_from_the_tested_source(self):
         """A promotion can name the original RC source as the Stable build commit."""

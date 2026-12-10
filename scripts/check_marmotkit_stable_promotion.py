@@ -131,7 +131,20 @@ def verify_promotion(staging: dict[str, str], stable: dict[str, str], metadata: 
         raise artifact.PreparationError("Stable Android artifact SHA-256 disagrees with the pin")
 
 
-def check_production_pin(root: Path, *, if_stable: bool = False, release_source: str | None = None) -> None:
+def promotion_release_head(root: Path, integration: str, queue_base: str) -> str:
+    """Resolve the PR head from the queue merge that introduced the promotion record."""
+    if not FULL_SHA.fullmatch(queue_base):
+        raise artifact.PreparationError("queue base must be a full Git SHA")
+    git(root, "merge-base", "--is-ancestor", queue_base, integration)
+    parents = git(root, "log", "-1", "--first-parent", "--format=%P", f"{queue_base}..{integration}",
+                  "--", PROMOTION.as_posix()).split()
+    if len(parents) != 2:
+        raise artifact.PreparationError("Stable promotion must come from a master queue merge commit")
+    return parents[1]
+
+
+def check_production_pin(root: Path, *, if_stable: bool = False, release_source: str | None = None,
+                         queue_base: str | None = None) -> None:
     """Enforce staging provenance on production pins introduced after the rollout."""
     lock = root / channel.LOCK
     if if_stable and not channel.STABLE_VERSION.fullmatch(artifact.parse_properties(lock)["artifact-id"]):
@@ -148,6 +161,8 @@ def check_production_pin(root: Path, *, if_stable: bool = False, release_source:
     if release_source is not None:
         if not FULL_SHA.fullmatch(release_source):
             raise artifact.PreparationError("release source must be a full Git SHA")
+        if queue_base is not None:
+            release_source = promotion_release_head(root, release_source, queue_base)
         develop_base = git(root, "merge-base", "--all", release_source, "refs/remotes/origin/develop").strip()
         if develop_base != selection['staging_commit']:
             raise artifact.PreparationError("staging commit must match the release source's develop base")
@@ -164,9 +179,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--if-stable", action="store_true", help="Validate Stable pins on develop")
     parser.add_argument("--release-source", help="Require staging and green CI for this release commit's develop base")
+    parser.add_argument("--queue-base", help="Resolve the release PR from this master queue integration range")
     args = parser.parse_args()
     try:
-        check_production_pin(ROOT, if_stable=args.if_stable, release_source=args.release_source)
+        check_production_pin(ROOT, if_stable=args.if_stable, release_source=args.release_source,
+                             queue_base=args.queue_base)
     except (artifact.PreparationError, OSError, UnicodeError, subprocess.SubprocessError,
             AttributeError, KeyError, TypeError, ValueError) as error:
         print(f"Stable MarmotKit promotion check failed: {error}", file=sys.stderr)

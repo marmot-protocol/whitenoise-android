@@ -189,7 +189,10 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertNotIn('--inventory', verification)
             self.assertIn('scripts/verify_dependency_security.py', verification)
             self.assertIn('\n        continue-on-error: true\n', export)
-            self.assertIn('\n        if: success()\n', export)
+            condition = "success() && matrix.phase != 'source-style'" if job == self.build_contracts else 'success()'
+            self.assertIn(f'\n        if: {condition}\n', export)
+            if job == self.build_contracts:
+                self.assertIn(f'\n        if: {condition}\n', verification)
             self.assertIn('--inventory', export)
             self.assertLess(job.index(verification), job.index(export))
 
@@ -283,7 +286,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn(PR_PRIMARY_MATRIX, self.static_analysis)
         style = self.named_step(self.build_contracts, 'ktlint and detekt')
         lint = self.named_step(self.static_analysis, 'Android lint')
-        self.assertIn("        if: matrix.phase == 'tooling'\n", style)
+        self.assertIn("if: matrix.phase == 'tooling' || matrix.phase == 'source-style'", style)
         self.assertNotIn('\n        if:', lint)
         self.assertIn(':app:ktlintCheck :benchmark:ktlintCheck :app:detekt', style)
         self.assertNotIn(':app:ktlintCheck', self.static_analysis)
@@ -293,6 +296,24 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('android-ci-reports-static-analysis-${{ matrix.flavor }}', self.static_analysis)
         self.assertIn('android-ci-gradle-profiles-static-analysis-${{ matrix.flavor }}', self.static_analysis)
         self.assertIn('cache-read-only:', self.static_analysis)
+
+    def test_source_style_runs_only_non_type_resolved_checks(self):
+        """Execute source style without invoking app compilation or type-resolved detekt."""
+        step = self.named_step(self.build_contracts, 'ktlint and detekt')
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        for phase in ('source-style', 'tooling'):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
+                wrapper = Path(directory) / 'gradlew'
+                wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+                wrapper.chmod(0o755)
+                result = subprocess.run(['bash', '-c', script], cwd=directory,
+                                        env={**os.environ, 'BUILD_PHASE': phase}, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                tasks = [argument for argument in result.stdout.splitlines() if argument.startswith(':')]
+                expected = [':app:ktlintCheck', ':benchmark:ktlintCheck', ':app:detekt']
+                if phase == 'tooling':
+                    expected.append(':app:detektDevZapstoreDebug')
+                self.assertEqual(tasks, expected)
 
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
         self.assertIn('timeout-minutes: 40', self.tests_job)
@@ -742,9 +763,11 @@ class AndroidCiGateTest(unittest.TestCase):
 
     def test_build_phases(self):
         """Packaging runs independently, with phase-specific diagnostics."""
+        matrix = self.build_contracts.split('    steps:', 1)[0]
         self.assertIn(
-            """phase: ${{ fromJSON(((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}""",
-            self.build_contracts)
+            """phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'static-pr' && '["source-style"]' ||""", matrix)
+        self.assertIn("""(github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]'""",
+                      matrix)
         self.assertIn('fail-fast: false', self.build_contracts)
         for name, phase in (
             ('Compile (Kotlin)', 'tooling'),
@@ -1235,6 +1258,23 @@ class AndroidCiGateTest(unittest.TestCase):
         reused = self.reused_outcomes(full, 'push', self.PUSH_KEPT + ('compose-compiler',))
         self.assertNotEqual(self.run_gate(reused, 'push', base='develop').returncode, 0)
 
+    def test_static_pr_requires_style_and_tooling_on_develop_only(self):
+        """The static lane cannot skip source checks or satisfy integration."""
+        outcomes = self.successful_outcomes()
+        outcomes['changes']['outputs'].update(ci_mode='static-pr', supplemental_campaigns='false')
+        kept = {'changes', 'tooling-contracts', 'build-contracts'}
+        for job in self.dependencies:
+            if job not in kept:
+                outcomes[job]['result'] = 'skipped'
+        for draft in ('true', 'false'):
+            self.assertEqual(self.run_gate(outcomes, draft=draft, mode='merge-queue', base='develop').returncode, 0)
+        for event, base in (('pull_request', 'master'), ('push', 'develop'), ('merge_group', 'master')):
+            self.assertNotEqual(self.run_gate(outcomes, event, mode='merge-queue', base=base).returncode, 0)
+        for job in kept:
+            broken = json.loads(json.dumps(outcomes))
+            broken[job]['result'] = 'skipped'
+            self.assertNotEqual(self.run_gate(broken, mode='merge-queue', base='develop').returncode, 0, job)
+
     def test_full_pr_matches_integration_and_does_not_accept_any_core_skip(self):
         for draft in ('true', 'false'):
             outcomes = self.successful_outcomes('merge_group')
@@ -1303,9 +1343,11 @@ class AndroidCiGateTest(unittest.TestCase):
                     self.assertIn("needs.changes.outputs.full_matrix == 'true'", line)
 
     def test_test_compilation_is_isolated_by_flavor_and_shared_with_unit_shards(self):
+        """Share build outputs only in lanes that compile and run JVM tests."""
         header = self.compile_tests.split('    steps:', 1)[0]
         self.assertIn('    needs: changes\n', header)
-        self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'\n", header)
+        self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'"
+                      " && needs.changes.outputs.ci_mode != 'static-pr'\n", header)
         self.assertNotIn('draft', header)
         self.assertIn(self.tests_job.split('        flavor: ', 1)[1].split('\n', 1)[0]
                       .replace("&& '[\"Zapstore\"]'", "&& needs.changes.outputs.precheck != 'true' && '[\"Zapstore\"]'"),
@@ -1367,8 +1409,9 @@ class AndroidCiGateTest(unittest.TestCase):
         precheck = tooling.split('if [[ "$CI_PRECHECK" == true ]]; then', 1)[1].split('else', 1)[0]
         self.assertNotIn('assemble', precheck)
         self.assertIn("needs.changes.outputs.precheck == 'true'", self.build_contracts)
-        for job in (self.static_analysis, self.secondary, self.compose_compiler):
+        for job in (self.static_analysis, self.compose_compiler):
             self.assertIn("needs.changes.outputs.precheck != 'true'", job.split('    steps:', 1)[0])
+        self.assertIn("needs.changes.outputs.ci_mode == 'legacy-pr'", self.secondary.split('    steps:', 1)[0])
         # Prechecks run the Zapstore screenshot shards and the golden check; Kover stays at integration.
         self.assertNotIn('precheck', self.tests_job.split('    steps:', 1)[0])
         self.assertNotIn('precheck', self.coverage.split('    steps:', 1)[0])

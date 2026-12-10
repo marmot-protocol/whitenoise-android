@@ -88,16 +88,12 @@ distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
 `-PciTestForks=3` when appropriate for their machine.
 
-The [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration)
-describes the precheck for ordinary `develop` PRs and the opt-in
-`ANDROID_CI_MODE=merge-queue` mode for PRs into `master`. The precheck uses
-separate Zapstore and Play main/unit/Android-test Kotlin/Java compile jobs plus
-style, tooling and security checks. It verifies Zapstore screenshot goldens by
-running their registered owner tests. Full suites, Kover, lint and baseline
-packaging run at integration. Every merge group runs the full core matrix;
-`ci:full`, risky inputs or unknown classification evidence also select it on PRs.
-Activation remains gated on native queue enforcement, independent integration
-authorization and verified source-owner recovery; this change does not activate it.
+Ordinary `develop` PRs run static checks. Visual changes use the precheck,
+including hosted Zapstore screenshot verification. The same precheck serves
+eligible `master` PRs with `ANDROID_CI_MODE=merge-queue`. The full matrix runs on
+`develop` pushes, in every `master` merge group, and on PRs with risky inputs or
+`ci:full`. A separate workflow cancels older `develop` push runs after checking
+the current tip. See the [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
 
 The existing `Compile, test, ktlint, detekt, Android lint` aggregate remains the
 required context. It checks explicit mode and exact expected job outcomes;

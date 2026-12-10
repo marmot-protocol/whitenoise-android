@@ -110,17 +110,27 @@ class CiChangesTest(unittest.TestCase):
         self.assertEqual('precheck', ordinary['ci_mode'])
         self.assertEqual('false', ordinary['supplemental_campaigns'])
 
-    def test_develop_prechecks_require_known_inputs_and_defer_full_ci_to_push(self):
-        """A develop PR can defer suites only when the complete change is ordinary."""
-        ordinary = entry('app/src/main/java/example/Screen.kt')
+    def test_develop_prs_select_static_visual_or_full_checks(self):
+        """Only known non-visual inputs can skip hosted compilation and screenshots."""
+        ordinary = entry('app/src/main/java/example/core/Repository.kt')
         for event, labels, diff, expected in (
-            ('pull_request', [], ordinary, 'precheck'),
+            ('pull_request', [], ordinary, 'static-pr'),
+            ('pull_request', [], ordinary + entry('app/src/main/java/example/ui/Screen.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/translation/ComposerTranslation.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/share/ImportedShareShelf.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/audio/tts/TtsTrustWarning.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ScreenScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/snapshots/screen.png'), 'precheck'),
+            ('pull_request', [], entry('README.md'), 'static-pr'),
             ('pull_request', ['ci:full'], ordinary, 'full'),
             ('pull_request', None, ordinary, 'full'),
             ('pull_request', [], None, 'full'),
             ('pull_request', [], entry('app/src/main/marmotkit/MARMOT_VERSION'), 'full'),
             ('pull_request', [], entry('.github/workflows/android-ci.yml'), 'full'),
             ('push', None, ordinary, 'full'),
+            ('merge_group', [], ordinary, 'full'),
         ):
             with self.subTest(event=event, labels=labels, diff=diff):
                 self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)

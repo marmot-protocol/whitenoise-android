@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 import yaml
-from scripts.check_merge_authorization_boundary import DEVELOP_FAILURE, validate
+from scripts.check_merge_authorization_boundary import DEVELOP_FAILURE, DEVELOP_SUPERSESSION, validate
 
 
 class AuthorizationBoundaryTest(unittest.TestCase):
@@ -79,20 +79,24 @@ class AuthorizationBoundaryTest(unittest.TestCase):
           case "$1:$2" in
             issue:list) jq -r "${@: -1}" <<< "$EXISTING" ;;
             api:repos/*/pulls) printf '%s\n' "$AUTHOR" ;;
-            api:--silent) [[ "${3##*/}" == "$ASSIGNABLE" ]] ;;
+            api:--silent)
+              if [[ "$3" == -X ]]; then printf '%s\n' "$@" >&2; else [[ "${3##*/}" == "$ASSIGNABLE" ]]; fi ;;
             api:-X) printf '%s\n' "$@" >&2; printf '%s\n' "$ASSIGNABLE" ;;
           esac
         }
         '''
         sha = 'a' * 40
         title = f'Android CI failed on develop at {sha}'
-        open_incident = {'title': title, 'number': 72, 'state': 'OPEN', 'assignees': [{'login': 'ci-owner'}]}
+        open_incident = {'title': title, 'number': 72, 'state': 'OPEN', 'assignees': [{'login': 'ci-owner'}],
+                         'author': {'login': 'app/github-actions'}, 'body': f'<!-- android-develop-ci-incident:{sha} -->'}
         for assignable, existing, action in (
             ('pr-author', [], 'create'), ('merge-actor', [], 'create'), ('ci-owner', [], 'create'),
             ('pr-author', [open_incident], 'skip'),
             ('ci-owner', [{**open_incident, 'state': 'CLOSED'}], 'reopen'),
             ('ci-owner', [{**open_incident, 'assignees': []}], 'reopen'),
             ('ci-owner', [{**open_incident, 'title': title[:-1] + 'b'}], 'create'),
+            ('ci-owner', [{**open_incident, 'author': {'login': 'contributor'}}], 'create'),
+            ('ci-owner', [{**open_incident, 'body': 'Manually reported failure'}], 'create'),
         ):
             with self.subTest(assignable=assignable, existing=existing):
                 env = {**os.environ, 'AUTHOR': 'pr-author', 'ASSIGNABLE': assignable, 'EXISTING': json.dumps(existing),
@@ -107,10 +111,24 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                     self.assertIn(f'assignees[]={assignable}', result.stderr)
                     self.assertIn('https://github.com/example/repo/actions/runs/901', result.stderr)
                     if action == 'reopen':
-                        self.assertIn('PATCH\nrepos/example/repo/issues/72\n-f\nstate=open', result.stderr)
+                        self.assertIn('PATCH\nrepos/example/repo/issues/72\n-f\nstate=open\n-f\nassignees[]=', result.stderr)
+                        self.assertIn('POST\nrepos/example/repo/issues/72/comments\n-f\nbody=', result.stderr)
                     else:
                         self.assertIn(f'POST\nrepos/example/repo/issues\n-f\ntitle=Android CI failed on develop at {sha}',
                                       result.stderr)
+
+    def test_develop_supersession_write_needs_its_trusted_trigger_and_job(self):
+        """Keep cancellation authority out of PR and queue workflows."""
+        live_path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_SUPERSESSION
+        live = yaml.safe_load(live_path.read_text())
+        validate(DEVELOP_SUPERSESSION, live)
+        with self.assertRaisesRegex(ValueError, 'trusted workflow_run'):
+            validate(DEVELOP_SUPERSESSION, {**live, 'on': {'pull_request': {}}})
+        with self.assertRaisesRegex(ValueError, 'unreviewed write permission'):
+            validate(DEVELOP_SUPERSESSION, {**live, 'jobs': {'other': live['jobs']['supersede']}})
+        job = {**live['jobs']['supersede'], 'steps': [{'uses': 'actions/checkout@v7'}]}
+        with self.assertRaisesRegex(ValueError, 'checked-out or delegated code'):
+            validate(DEVELOP_SUPERSESSION, {**live, 'jobs': {'supersede': job}})
 
     def test_reserved_or_unbounded_dynamic_job_names_are_rejected(self):
         for name in ['Android merge authorization','Android merge authorization (${{ matrix.x }})',
