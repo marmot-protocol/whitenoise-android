@@ -83,29 +83,19 @@ internal class NostrRelayQueryClient(
             require(endpoints.isNotEmpty()) { "At least one relay is required" }
             val eventLimit = maxEvents.coerceIn(1, ABSOLUTE_MAX_EVENTS)
             val filterJson = filter.toString()
+            val exactIds = extractExactRequestedIds(filter)
+            if (exactIds.isNotEmpty() && endpoints.size > 1) {
+                return@coroutineScope queryExactIdsWithHedging(
+                    endpoints = endpoints,
+                    requestedIds = exactIds,
+                    eventLimit = eventLimit,
+                ) { relayUrl -> queryOneRelay(relayUrl, filterJson, timeoutMillis, eventLimit) }
+            }
             val outcomes =
                 endpoints
                     .map { relayUrl ->
                         async(start = CoroutineStart.UNDISPATCHED) {
-                            try {
-                                Result.success(
-                                    socketPermits.withPermit {
-                                        withTimeout(timeoutMillis) {
-                                            queryRelay(relayUrl, JSONObject(filterJson), eventLimit)
-                                        }
-                                    },
-                                )
-                            } catch (timeout: TimeoutCancellationException) {
-                                Result.failure(NostrRelayTimeoutException("Relay request timed out", timeout))
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: IOException) {
-                                Result.failure(error)
-                            } catch (error: JSONException) {
-                                Result.failure(error)
-                            } catch (error: IllegalArgumentException) {
-                                Result.failure(error)
-                            }
+                            queryOneRelay(relayUrl, filterJson, timeoutMillis, eventLimit)
                         }
                     }.awaitAll()
             val completed = outcomes.count { it.isSuccess }
@@ -124,6 +114,32 @@ internal class NostrRelayQueryClient(
                 completedRelayCount = completed,
                 failedRelayCount = failures.size,
             )
+        }
+
+    private suspend fun queryOneRelay(
+        relayUrl: String,
+        filterJson: String,
+        timeoutMillis: Long,
+        eventLimit: Int,
+    ): Result<List<NostrEvent>> =
+        try {
+            Result.success(
+                socketPermits.withPermit {
+                    withTimeout(timeoutMillis) {
+                        queryRelay(relayUrl, JSONObject(filterJson), eventLimit)
+                    }
+                },
+            )
+        } catch (timeout: TimeoutCancellationException) {
+            Result.failure(NostrRelayTimeoutException("Relay request timed out", timeout))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            Result.failure(error)
+        } catch (error: JSONException) {
+            Result.failure(error)
+        } catch (error: IllegalArgumentException) {
+            Result.failure(error)
         }
 
     private suspend fun queryRelay(

@@ -51,6 +51,11 @@ object Nip05Resolver {
 
     private const val DEFAULT_TIMEOUT_MILLIS = 12_000
 
+    private val lookupCache =
+        DirectoryLookupCache<String?>(
+            isPositive = { it != null },
+        )
+
     /**
      * Resolve [identifier] (`<local>@<domain>`) to a lowercase hex pubkey, or
      * null on any failure. Suspends on the IO dispatcher across all network
@@ -60,16 +65,32 @@ object Nip05Resolver {
         identifier: String,
         timeoutMillis: Int = DEFAULT_TIMEOUT_MILLIS,
     ): String? =
+        resolveWithCache(
+            identifier = identifier,
+            cache = lookupCache,
+            fetchBody = { url -> httpGetString(url, timeoutMillis) },
+        )
+
+    internal suspend fun resolveWithCache(
+        identifier: String,
+        cache: DirectoryLookupCache<String?>,
+        fetchBody: suspend (URL) -> String?,
+    ): String? =
         withContext(Dispatchers.IO) {
             val match = INTERNET_IDENTIFIER.matchEntire(identifier.trim()) ?: return@withContext null
             val local = match.groupValues[1].lowercase(Locale.ROOT)
             val domain = match.groupValues[2].lowercase(Locale.ROOT)
             if (!LOCAL_PART.matches(local)) return@withContext null
             val url = buildUrl(local, domain) ?: return@withContext null
-
-            val body = httpGetString(url, timeoutMillis) ?: return@withContext null
-            decodePubkey(body, local)
+            cache.getOrResolve("$local@$domain") {
+                val body = fetchBody(url) ?: return@getOrResolve null
+                decodePubkey(body, local)
+            }
         }
+
+    internal fun clearCache() {
+        lookupCache.clear()
+    }
 
     internal fun buildUrl(
         local: String,

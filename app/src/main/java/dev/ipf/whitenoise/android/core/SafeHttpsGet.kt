@@ -347,7 +347,7 @@ object SafeHttpsGet {
         // The URL authority is the IP literal, so restore the real virtual
         // host at the HTTP layer. Set last so no caller header can shadow it.
         connection.setRequestProperty("Host", host)
-        connection.sslSocketFactory = SniPinningSslSocketFactory(connection.sslSocketFactory, host)
+        connection.sslSocketFactory = SniPinningSocketFactoryCache.forHost(connection.sslSocketFactory, host)
         connection.hostnameVerifier = pinnedHostnameVerifier(host)
         return connection
     }

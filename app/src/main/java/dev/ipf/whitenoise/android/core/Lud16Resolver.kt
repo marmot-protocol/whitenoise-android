@@ -62,6 +62,11 @@ object Lud16Resolver {
     // Bounded so a dead domain fails the save in a few seconds, not forever.
     private const val DEFAULT_TIMEOUT_MILLIS = 8_000
 
+    private val lookupCache =
+        DirectoryLookupCache<Boolean>(
+            isPositive = { it },
+        )
+
     /**
      * Resolve [address] (`<name>@<domain>`) against its LNURL-pay endpoint.
      * Returns true only when the endpoint exists and serves a valid
@@ -73,18 +78,36 @@ object Lud16Resolver {
         address: String,
         timeoutMillis: Int = DEFAULT_TIMEOUT_MILLIS,
     ): Boolean =
-        withContext(Dispatchers.IO) {
-            val url = wellKnownUrl(address) ?: return@withContext false
-            val body =
+        resolveWithCache(
+            address = address,
+            cache = lookupCache,
+            fetchBody = { url ->
                 SafeHttpsGet.getUtf8(
                     url = url,
                     maxBodyBytes = MAX_BODY_BYTES,
                     connectTimeoutMillis = timeoutMillis,
                     readTimeoutMillis = timeoutMillis,
                     requestHeaders = mapOf("Accept" to "application/json"),
-                ) ?: return@withContext false
-            isPayRequest(body)
+                )
+            },
+        )
+
+    internal suspend fun resolveWithCache(
+        address: String,
+        cache: DirectoryLookupCache<Boolean>,
+        fetchBody: suspend (String) -> String?,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val url = wellKnownUrl(address) ?: return@withContext false
+            cache.getOrResolve(url) {
+                val body = fetchBody(url) ?: return@getOrResolve false
+                isPayRequest(body)
+            }
         }
+
+    internal fun clearCache() {
+        lookupCache.clear()
+    }
 
     /**
      * The LNURL-pay well-known URL for [address], or null when the address is

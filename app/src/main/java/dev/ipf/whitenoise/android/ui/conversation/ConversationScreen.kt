@@ -120,10 +120,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionO
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsQuickTransportViewportLock
-import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
-import dev.ipf.whitenoise.android.ui.conversation.nostr.readCachedPublicEventCards
-import dev.ipf.whitenoise.android.ui.conversation.nostr.refreshPublicEventCard
-import dev.ipf.whitenoise.android.ui.conversation.nostr.refreshPublicEventCardAuthor
+import dev.ipf.whitenoise.android.ui.conversation.nostr.createPublicEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.share.ContactPreviewScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.LocationPickerScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
@@ -1057,14 +1054,7 @@ internal fun ConversationScreen(
 
     val eventCardResolver =
         remember(controller, appState, conversationAccountRef, appState.runtimeGeneration) {
-            // Seeded from the controller's snapshots, so a recreated resolver never flashes cards back to Loading.
-            NostrEventCardResolver(
-                parentScope = scope,
-                readCached = { references -> appState.readCachedPublicEventCards(conversationAccountRef, references) },
-                refresh = { reference -> appState.refreshPublicEventCard(conversationAccountRef, reference) },
-                refreshAuthor = { loaded -> appState.refreshPublicEventCardAuthor(loaded) },
-                snapshots = controller.eventCardSnapshots,
-            )
+            appState.createPublicEventCardResolver(scope, conversationAccountRef, controller.eventCardSnapshots)
         }
     DisposableEffect(eventCardResolver) {
         onDispose(eventCardResolver::close)

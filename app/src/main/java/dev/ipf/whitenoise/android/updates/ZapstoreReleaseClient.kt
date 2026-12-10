@@ -15,6 +15,12 @@ import java.util.concurrent.TimeUnit
 
 private const val KIND_ZAPSTORE_RELEASE = 30063
 
+internal data class ZapstoreIncrementalRelease(
+    val latest: ZapstoreLatestRelease?,
+    val knownVersions: Set<String>,
+    val maxCreatedAtSec: Long?,
+)
+
 class ZapstoreReleaseClient internal constructor(
     private val httpClient: WebSocket.Factory,
     private val relayUrl: String,
@@ -28,30 +34,74 @@ class ZapstoreReleaseClient internal constructor(
     suspend fun fetchLatest(
         appId: String = AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID,
         installedVersion: String? = null,
-    ): ZapstoreLatestRelease? {
-        // Zapstore's kind-32267 app event does not carry an `a` pointer to the
-        // current release, so the latest version is read from the app's own
-        // kind-30063 release events — scoped by their `i` identifier tag and
-        // trusted only when signed by the publisher.
-        val versions =
-            fetchAppReleaseEvents(appId)
-                .asSequence()
-                .mapNotNull { event -> ZapstoreEvents.latestReleaseVersion(event, appId, publisherPubkey, verifyEvent) }
-                .distinct()
-                .toList()
-        val latestVersion = versions.maxWithOrNull { a, b -> CalVer.compare(a, b) } ?: return null
-        val releasesBehind = installedVersion?.let { CalVer.releasesBehind(it, versions) }
-        return ZapstoreLatestRelease(version = latestVersion, releasesBehind = releasesBehind)
+    ): ZapstoreLatestRelease? =
+        fetchLatestIncremental(
+            appId = appId,
+            installedVersion = installedVersion,
+            sinceCreatedAtSec = null,
+            knownVersions = emptySet(),
+        ).latest
+
+    /**
+     * Fetches kind-30063 releases for [appId], optionally scoping the relay query with `since`
+     * when [sinceCreatedAtSec] and [knownVersions] were already verified on an earlier check.
+     */
+    internal suspend fun fetchLatestIncremental(
+        appId: String = AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID,
+        installedVersion: String? = null,
+        sinceCreatedAtSec: Long? = null,
+        knownVersions: Set<String> = emptySet(),
+    ): ZapstoreIncrementalRelease {
+        val incrementalSince = sinceCreatedAtSec?.takeIf { it > 0L && knownVersions.isNotEmpty() }
+        val events = fetchAppReleaseEvents(appId, incrementalSince)
+        val verified =
+            events.mapNotNull { event ->
+                ZapstoreEvents.latestReleaseVersion(event, appId, publisherPubkey, verifyEvent)?.let { version ->
+                    version to event.createdAt
+                }
+            }
+        val mergedVersions =
+            buildSet {
+                if (incrementalSince != null) addAll(knownVersions)
+                verified.forEach { (version, _) -> add(version) }
+            }
+        val maxCreatedAt =
+            sequenceOf(incrementalSince)
+                .plus(verified.asSequence().map { it.second })
+                .filterNotNull()
+                .maxOrNull()
+        val latestVersion = mergedVersions.maxWithOrNull { a, b -> CalVer.compare(a, b) }
+        val latest =
+            latestVersion?.let { version ->
+                val releasesBehind = installedVersion?.let { CalVer.releasesBehind(it, mergedVersions) }
+                ZapstoreLatestRelease(version = version, releasesBehind = releasesBehind)
+            }
+        return ZapstoreIncrementalRelease(
+            latest = latest,
+            knownVersions = mergedVersions,
+            maxCreatedAtSec = maxCreatedAt,
+        )
     }
 
-    private suspend fun fetchAppReleaseEvents(appId: String): List<NostrEvent> = fetchEvents(appReleaseEventsFilter(appId), FETCH_TIMEOUT_MS)
+    private suspend fun fetchAppReleaseEvents(
+        appId: String,
+        sinceCreatedAtSec: Long? = null,
+    ): List<NostrEvent> = fetchEvents(appReleaseEventsFilter(appId, sinceCreatedAtSec), FETCH_TIMEOUT_MS)
 
-    private fun appReleaseEventsFilter(appId: String): JSONObject =
+    private fun appReleaseEventsFilter(
+        appId: String,
+        sinceCreatedAtSec: Long? = null,
+    ): JSONObject =
         JSONObject()
             .put("kinds", JSONArray().put(KIND_ZAPSTORE_RELEASE))
             .put("authors", JSONArray().put(publisherPubkey))
             .put("#i", JSONArray().put(appId))
             .put("limit", RELEASE_QUERY_LIMIT)
+            .apply {
+                if (sinceCreatedAtSec != null && sinceCreatedAtSec > 0L) {
+                    put("since", sinceCreatedAtSec + 1L)
+                }
+            }
 
     internal suspend fun fetchEvents(
         filter: JSONObject,
