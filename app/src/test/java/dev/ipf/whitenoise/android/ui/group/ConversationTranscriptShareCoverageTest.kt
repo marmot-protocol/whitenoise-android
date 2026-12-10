@@ -37,6 +37,7 @@ import java.io.File
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationTranscriptShareCoverageTest {
     @get:Rule val strategyCache = FileProviderStrategyCacheRule()
+
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** The group-details action leaves its readable JSON available when the platform hands off the share. */
@@ -78,7 +79,10 @@ class ConversationTranscriptShareCoverageTest {
             composeRule.runOnIdle { fixture.appState.toast?.title == expectedTitle }
         }
 
-        val cache = File(composeRule.activity.cacheDir, "transcripts")
+        val activity = composeRule.activity
+        val expectedDetail = AppText.Plain(activity.getString(R.string.no_share_target_available))
+        composeRule.runOnIdle { assertEquals(expectedDetail, fixture.appState.toast?.detail) }
+        val cache = File(activity.cacheDir, "transcripts")
         assertTrue(cache.isDirectory)
         assertTrue(cache.listFiles().orEmpty().isEmpty())
     }
@@ -127,8 +131,9 @@ class ConversationTranscriptShareCoverageTest {
                 override fun timelineMessages(
                     accountRef: String,
                     query: TimelineMessageQueryFfi,
-                ): TimelinePageFfi =
-                    TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+                ): TimelinePageFfi {
+                    return TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+                }
             }
         return base.copy(marmot = native)
     }

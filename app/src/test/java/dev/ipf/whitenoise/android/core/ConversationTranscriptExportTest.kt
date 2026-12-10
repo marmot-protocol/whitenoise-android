@@ -411,7 +411,10 @@ class ConversationTranscriptExportTest {
     /** An export preserves its own bytes when a still-recent transcript already fills the cache budget. */
     @Test
     fun writeTemporaryFileTrimsRecentExportsWhenOverBudget() {
-        val root = kotlin.io.path.createTempDirectory("wn-transcript-budget-").toFile()
+        val root =
+            kotlin.io.path
+                .createTempDirectory("wn-transcript-budget-")
+                .toFile()
         try {
             val directory = File(root, ConversationTranscriptExport.CacheDirName).apply { mkdir() }
             val earlier = File(directory, alicePrefixes.current + "recent.json")
