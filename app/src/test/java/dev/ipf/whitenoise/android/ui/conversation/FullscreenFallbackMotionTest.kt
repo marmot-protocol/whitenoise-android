@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -91,11 +92,11 @@ class FullscreenFallbackMotionTest {
         }
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(48)
-        val earlyBitmap = rule.onNodeWithText("Close contour fallback").captureToImage().asAndroidBitmap()
+        val earlyBitmap = rule.onNode(isDialog()).captureToImage().asAndroidBitmap()
         val earlyPeak = peakVisibleIntensity(earlyBitmap)
         rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
-        val settledBitmap = rule.onNodeWithText("Close contour fallback").captureToImage().asAndroidBitmap()
+        val settledBitmap = rule.onNode(isDialog()).captureToImage().asAndroidBitmap()
         val settledPeak = peakVisibleIntensity(settledBitmap)
         assertTrue(
             "Contour fallback must fade in from partial opacity (early=$earlyPeak, settled=$settledPeak)",

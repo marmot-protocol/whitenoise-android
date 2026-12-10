@@ -325,12 +325,19 @@ class TtsVoiceMediaSettingsComposeTest {
                     hasDrawnPixels(composeRule.onNode(isDialog()).captureToImage().asAndroidBitmap())
                 ) {
                     firstVisibleHeight =
-                        composeRule.onNodeWithTag("speech.choice.list").getUnclippedBoundsInRoot().height
+                        composeRule
+                            .onNodeWithTag("speech.choice.list", useUnmergedTree = true)
+                            .getUnclippedBoundsInRoot()
+                            .height
                 }
             }
             composeRule.mainClock.advanceTimeBy(400)
             composeRule.waitForIdle()
-            val settledHeight = composeRule.onNodeWithTag("speech.choice.list").getUnclippedBoundsInRoot().height
+            val settledHeight =
+                composeRule
+                    .onNodeWithTag("speech.choice.list", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                    .height
             val observed = checkNotNull(firstVisibleHeight) { "SpeechChoiceDialog never drew visible pixels" }
             assertEquals("First visible dialog frame must already use capped height", settledHeight, observed)
             assertTrue("Long list height must stay capped under 400dp (got $settledHeight)", settledHeight <= 400.dp)

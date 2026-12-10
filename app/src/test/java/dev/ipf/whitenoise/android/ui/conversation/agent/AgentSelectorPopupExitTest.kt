@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,6 +32,41 @@ class AgentSelectorPopupExitTest {
         val expanded = mutableStateOf(true)
         val settingEnabled = mutableStateOf(true)
         var chosen: String? = null
+        renderPopup(expanded, settingEnabled) { value ->
+            chosen = value
+            settingEnabled.value = false
+        }
+        rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Model").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertIsDisplayed()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("deep").performClick()
+            rule.mainClock.advanceTimeBy(100)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertExists()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(360)
+            rule.waitForIdle()
+            assertEquals("deep", chosen)
+            assertEquals(false, expanded.value)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.runOnIdle {
+            settingEnabled.value = true
+            expanded.value = true
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun renderPopup(
+        expanded: MutableState<Boolean>,
+        settingEnabled: MutableState<Boolean>,
+        onChoose: (String) -> Unit,
+    ) {
         rule.setContent {
             val setting =
                 AgentSessionSetting(
@@ -56,39 +92,12 @@ class AgentSelectorPopupExitTest {
                         expanded = expanded.value,
                         anchor = { IntRect(20, 620, 120, 668) },
                         onDismiss = { expanded.value = false },
-                        onSet = { _, _, value ->
-                            chosen = value
-                            settingEnabled.value = false
-                        },
+                        onSet = { _, _, value -> onChoose(value) },
                         onDetails = {},
                     )
                 }
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertIsDisplayed()
-        rule.onNodeWithText("Model").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertIsDisplayed()
-        rule.mainClock.autoAdvance = false
-        try {
-            rule.onNodeWithText("deep").performClick()
-            rule.mainClock.advanceTimeBy(100)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertExists()
-            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
-            rule.mainClock.advanceTimeBy(360)
-            rule.waitForIdle()
-            assertEquals("deep", chosen)
-            assertEquals(false, expanded.value)
-        } finally {
-            rule.mainClock.autoAdvance = true
-        }
-        rule.runOnIdle {
-            settingEnabled.value = true
-            expanded.value = true
-        }
-        rule.waitForIdle()
-        rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertIsDisplayed()
-        rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
     }
 }

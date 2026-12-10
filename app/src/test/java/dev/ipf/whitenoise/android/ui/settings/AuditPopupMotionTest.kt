@@ -127,13 +127,13 @@ class AuditPopupMotionTest {
         rule.waitForIdle()
         rule.onNodeWithText("audit-segment-01-v5.jsonl").performClick()
         rule.onNodeWithText("Export").performClick()
-        rule.onNodeWithTag(AUDIT_EXPORT_SPINNER_TAG).assertExists()
+        rule.onNodeWithTag(AUDIT_EXPORT_SPINNER_TAG, useUnmergedTree = true).assertExists()
         assertTrue(exporting.value)
         rule.mainClock.autoAdvance = false
         rule.runOnIdle { stagedFile.complete(File("/synthetic/staged.zip")) }
         rule.mainClock.advanceTimeBy(100)
         rule.onNode(isDialog()).assertExists()
-        rule.onNodeWithTag(AUDIT_EXPORT_SPINNER_TAG).assertExists()
+        rule.onNodeWithTag(AUDIT_EXPORT_SPINNER_TAG, useUnmergedTree = true).assertExists()
         assertTrue("Spinner must stay active until exit completes", exporting.value)
         assertEquals(0, stagedCount)
         rule.mainClock.advanceTimeBy(320)
@@ -141,7 +141,7 @@ class AuditPopupMotionTest {
         assertEquals(1, stagedCount)
         assertEquals(true, exportingAtStaged)
         assertFalse("exporting must clear after onStaged", exporting.value)
-        rule.onNodeWithTag(AUDIT_EXPORT_SPINNER_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(AUDIT_EXPORT_SPINNER_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun render() {
