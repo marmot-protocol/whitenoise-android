@@ -174,3 +174,58 @@ internal fun toggleComposerFullScreen(state: ComposerExpansionState): ComposerEx
     } else {
         ComposerExpansionState(mode = ComposerExpansionMode.FullScreen)
     }
+
+/** Seeds a height drag from the live visible height when interrupting a discrete toggle or Manual mode. */
+internal fun dragStartComposerExpansion(
+    current: ComposerExpansionState,
+    visibleHeightPx: Float,
+    transitionActive: Boolean,
+): ComposerExpansionState =
+    when {
+        transitionActive && visibleHeightPx > 0f ->
+            ComposerExpansionState(ComposerExpansionMode.Manual, visibleHeightPx)
+        current.mode == ComposerExpansionMode.Manual -> current.copy(manualHeightPx = visibleHeightPx)
+        else -> current
+    }
+
+/** True when a height change or deadband/cancel settle needs a smooth transition from [visibleHeightPx]. */
+internal fun shouldAnimateComposerHeightTransition(
+    stateChanged: Boolean,
+    visibleHeightPx: Float,
+    targetHeightPx: Float?,
+): Boolean =
+    stateChanged ||
+        (visibleHeightPx > 0f && targetHeightPx != null && abs(visibleHeightPx - targetHeightPx) > 1f)
+
+/** Computes the settled expansion state and its target pixel height in one call. */
+@Suppress("LongParameterList")
+internal fun settleComposerHeightWithTarget(
+    dragState: ComposerExpansionState?,
+    current: ComposerExpansionState,
+    automaticHeightPx: Float,
+    minimumManualHeightPx: Float,
+    maximumHeightPx: Float,
+    deadbandPx: Float,
+): Pair<ComposerExpansionState, Float> {
+    val settled =
+        settleComposerHeight(
+            state = dragState ?: current,
+            automaticHeightPx = automaticHeightPx,
+            minimumManualHeightPx = minimumManualHeightPx,
+            maximumHeightPx = maximumHeightPx,
+            deadbandPx = deadbandPx,
+        )
+    val targetPx = composerHeightPx(settled, automaticHeightPx, minimumManualHeightPx, maximumHeightPx)
+    return settled to targetPx
+}
+
+/** Resolves the restored expansion state and its target pixel height after a cancelled height drag. */
+internal fun restoreComposerHeightWithTarget(
+    current: ComposerExpansionState,
+    automaticHeightPx: Float,
+    minimumManualHeightPx: Float,
+    maximumHeightPx: Float,
+): Pair<ComposerExpansionState, Float> {
+    val targetPx = composerHeightPx(current, automaticHeightPx, minimumManualHeightPx, maximumHeightPx)
+    return current to targetPx
+}

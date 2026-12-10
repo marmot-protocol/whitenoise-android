@@ -1,6 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +21,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,12 +41,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AudioWaveformExtractor
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceWaveform
 import dev.ipf.whitenoise.android.ui.conversation.media.formatVoiceTime
 
@@ -175,7 +185,7 @@ internal fun VoiceReviewComposerContent(
     }
 }
 
-/** The seekable waveform; bars grow from the centre line as review opens and dim while Send prepares. */
+/** The seekable waveform; bars grow from the centre line as review or async decode completes, and dim while sending. */
 @Composable
 @Suppress("FunctionNaming")
 private fun androidx.compose.foundation.layout.RowScope.VoiceReviewTrack(
@@ -190,6 +200,16 @@ private fun androidx.compose.foundation.layout.RowScope.VoiceReviewTrack(
         animationSpec = voiceTween(open = false),
         label = "voice-review-sending-alpha",
     )
+    val hasWaveform = waveform != null && waveform.isNotEmpty()
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val decodeGrow =
+        remember(hasWaveform, animationsEnabled) {
+            Animatable(if (hasWaveform && animationsEnabled) 0f else 1f)
+        }
+    val growSpec = voiceTween<Float>(open = true)
+    LaunchedEffect(decodeGrow, hasWaveform) {
+        if (hasWaveform && decodeGrow.value < 1f) decodeGrow.animateTo(1f, growSpec)
+    }
     Box(
         Modifier
             .weight(1f)
@@ -197,21 +217,29 @@ private fun androidx.compose.foundation.layout.RowScope.VoiceReviewTrack(
             .graphicsLayer { this.alpha = alpha },
         contentAlignment = Alignment.Center,
     ) {
-        if (waveform != null && waveform.isNotEmpty()) {
-            VoiceWaveform(
-                bars = waveform,
-                progress = progress,
-                playedColor = MaterialTheme.colorScheme.primary,
-                remainingColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .testTag("conversation.voice.review.waveform")
-                        .graphicsLayer { scaleY = grow() },
-                onSeek = onSeek.takeUnless { sending },
-            )
-        } else {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        Crossfade(
+            targetState = hasWaveform,
+            animationSpec = voiceTween(open = true),
+            label = "voice-review-waveform-ready",
+        ) { ready ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (ready && waveform != null) {
+                    VoiceWaveform(
+                        bars = waveform,
+                        progress = progress,
+                        playedColor = MaterialTheme.colorScheme.primary,
+                        remainingColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .testTag("conversation.voice.review.waveform")
+                                .graphicsLayer { scaleY = minOf(grow(), decodeGrow.value) },
+                        onSeek = onSeek.takeUnless { sending },
+                    )
+                } else {
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+            }
         }
     }
 }
@@ -224,21 +252,33 @@ private fun VoiceReviewTime(
     sending: Boolean,
 ) {
     val label = MaterialTheme.typography.labelLarge
-    Text(
-        if (sending) stringResource(R.string.sending) else formatVoiceTime(remainingMs),
-        // Hug the digits: an LTR run inside an RTL row is otherwise laid out across the whole
-        // remaining width to be aligned, which reads as visual overflow at large type.
-        modifier = Modifier.padding(horizontal = 12.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        style =
-            if (sending) {
-                label
-            } else {
-                label.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr)
-            },
-    )
+    val fadeSpec = voiceTween<Float>(open = false)
+    val sizeSpec = voiceTween<IntSize>(open = false)
+    AnimatedContent(
+        targetState = sending,
+        contentAlignment = Alignment.CenterEnd,
+        transitionSpec = {
+            (fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec))
+                .using(SizeTransform(clip = false) { _, _ -> sizeSpec })
+        },
+        label = "voice-review-time",
+    ) { isSending ->
+        Text(
+            if (isSending) stringResource(R.string.sending) else formatVoiceTime(remainingMs),
+            // Hug the digits: an LTR run inside an RTL row is otherwise laid out across the whole
+            // remaining width to be aligned, which reads as visual overflow at large type.
+            modifier = Modifier.padding(horizontal = 12.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style =
+                if (isSending) {
+                    label
+                } else {
+                    label.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr)
+                },
+        )
+    }
 }
 
 private fun remainingMs(

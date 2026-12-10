@@ -52,6 +52,22 @@ class ComposerAccessoryExitTest {
         assertFalse(exit.exiting)
     }
 
+    @Test fun dismissStartsExitingSynchronouslyAndRapidReReplyPreservesNextExit() {
+        render(motion = true, dark = false)
+        composeRule.runOnIdle { present.value = false }
+        composeRule.waitForIdle()
+        // Frame 0 already renders the exit ghost before any animation frame advances.
+        assertTrue(exit.exiting)
+        composeRule.runOnIdle { present.value = true }
+        composeRule.waitForIdle()
+        assertFalse(exit.exiting)
+        composeRule.onRoot().captureToImage()
+        close()
+        assertTrue(exit.exiting)
+        advanceFrames(SETTLE_MILLIS)
+        assertFalse(exit.exiting)
+    }
+
     private fun replyExit(dark: Boolean) {
         render(motion = true, dark = dark)
         close()

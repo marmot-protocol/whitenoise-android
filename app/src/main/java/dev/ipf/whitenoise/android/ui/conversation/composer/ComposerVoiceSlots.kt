@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,7 +33,35 @@ private class VoiceSlotMemory {
 
     /** Whether the recording strip sat above the actions, kept while Stop closes a locked take or a cancel exits. */
     var aboveActions = false
+    var takeGeneration = 0
+    var actionsWidth: Dp = 0.dp
+    var atStart = false
+    var expandedControlLayout = false
+
+    @Suppress("LongParameterList")
+    fun recordStripState(
+        phase: VoiceComposerPhase,
+        aboveActions: Boolean,
+        takeGeneration: Int,
+        actionsWidth: Dp,
+        atStart: Boolean,
+        expandedControlLayout: Boolean,
+    ) {
+        this.phase = phase
+        this.aboveActions = aboveActions
+        this.takeGeneration = takeGeneration
+        if (phase.showsStrip) {
+            this.actionsWidth = actionsWidth
+            this.atStart = atStart
+            this.expandedControlLayout = expandedControlLayout
+        }
+    }
 }
+
+/** One strip exit's identity and whether it slides toward cancel or crossfades in place into review. */
+private class RecordingSlotExitToken(
+    val slide: Boolean,
+)
 
 /** One overlay's exit: its close-tween progress, and whether it has finished. */
 private class VoiceSlotExit(
@@ -114,11 +143,19 @@ internal fun rememberVoiceRecordingSlot(
     expandedControlLayout: Boolean,
 ): (@Composable BoxScope.() -> Unit)? {
     val memory = remember { VoiceSlotMemory() }
-    // A fresh token per cancel, so each cancelled take gets its own exit.
-    val cancelled = remember(phase) { Any().takeIf { phase == VoiceComposerPhase.Idle && memory.phase.showsStrip } }
-    SideEffect { memory.phase = phase }
-    val exit = rememberVoiceSlotExit(cancelled?.takeIf { recorder != null })
-    val shown = recorder?.takeIf { phase.showsStrip || exit != null }
+    // A fresh token per cancel or review hand-off so each outgoing strip animates cleanly.
+    val exitToken =
+        remember(phase) {
+            when {
+                phase == VoiceComposerPhase.Idle && memory.phase.showsStrip -> RecordingSlotExitToken(slide = true)
+                phase.showsReview && memory.phase.showsStrip -> RecordingSlotExitToken(slide = false)
+                else -> null
+            }
+        }
+    val takeGeneration =
+        remember(phase.capturing) {
+            if (phase.capturing && !memory.phase.capturing) memory.takeGeneration + 1 else memory.takeGeneration
+        }
     // While a hold lasts, the lock hint floats above the microphone, so the strip keeps to the side of it.
     val aboveActions =
         when (phase) {
@@ -127,21 +164,35 @@ internal fun rememberVoiceRecordingSlot(
             VoiceComposerPhase.Paused -> recorder?.locked == true
             else -> memory.aboveActions
         }
-    SideEffect { memory.aboveActions = aboveActions }
-    val atStart = actionRow.horizontal == Alignment.Start
+    val liveAtStart = actionRow.horizontal == Alignment.Start
+    val effectiveActionsWidth = if (phase.showsStrip) actionsWidth else memory.actionsWidth
+    val effectiveAtStart = if (phase.showsStrip) liveAtStart else memory.atStart
+    val effectiveExpanded = if (phase.showsStrip) expandedControlLayout else memory.expandedControlLayout
+    SideEffect {
+        memory.recordStripState(phase, aboveActions, takeGeneration, actionsWidth, liveAtStart, expandedControlLayout)
+    }
+    val exit = rememberVoiceSlotExit(exitToken?.takeIf { recorder != null })
+    val shown = recorder?.takeIf { phase.showsStrip || exit != null }
+    val slideOnExit = exitToken?.slide != false
+    val blockPointers = !phase.showsReview
     return shown?.let { recordingController ->
         {
+            val pointerShield = if (blockPointers) Modifier.swallowPointers(recordingController) else Modifier
             RecordingStripPlacement(
-                reservedStart = if (atStart) actionsWidth + 4.dp else 0.dp,
-                reservedEnd = if (atStart) 0.dp else actionsWidth + if (expandedControlLayout) 4.dp else 12.dp,
+                reservedStart = if (effectiveAtStart) effectiveActionsWidth + 4.dp else 0.dp,
+                reservedEnd =
+                    if (effectiveAtStart) 0.dp else effectiveActionsWidth + if (effectiveExpanded) 4.dp else 12.dp,
                 actionRow = actionRow.takeIf { aboveActions },
-                shield = Modifier.swallowPointers(recordingController),
+                shield = pointerShield,
             ) {
-                RecordingStripLeading(
-                    controller = recordingController,
-                    exit = { if (phase.showsStrip) 0f else exit?.progress?.value ?: 1f },
-                    modifier = Modifier.swallowPointers(recordingController),
-                )
+                key(takeGeneration) {
+                    RecordingStripLeading(
+                        controller = recordingController,
+                        exit = { if (phase.showsStrip) 0f else exit?.progress?.value ?: 1f },
+                        slideOnExit = slideOnExit,
+                        modifier = pointerShield,
+                    )
+                }
             }
         }
     }

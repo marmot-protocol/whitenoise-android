@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 internal const val COMPOSER_SLOT_MOTION_MILLIS = 200
@@ -77,7 +78,7 @@ private class ComposerSlotPlacements(
         if (slot.target != target) {
             slot.target = target
             slot.gliding = glide
-            scope.launch {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 if (glide) {
                     slot.offset.animateTo(target, tween(COMPOSER_SLOT_MOTION_MILLIS, easing = FastOutSlowInEasing))
                 } else {
@@ -89,13 +90,27 @@ private class ComposerSlotPlacements(
         return if (slot.gliding) slot.offset.value else target
     }
 
+    /** Moves [key] to [target] without starting a glide when motion is disabled. */
+    fun snap(
+        key: Any,
+        target: IntOffset,
+    ) {
+        val slot = slots[key] ?: return
+        if (slot.target != target || slot.gliding) {
+            slot.target = target
+            slot.gliding = false
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { slot.offset.snapTo(target) }
+        }
+    }
+
     /** Whether [key] is still gliding; it then draws and takes touches above a slot entering beneath it. */
     fun moving(key: Any): Boolean = slots[key]?.let { it.gliding && it.offset.value != it.target } == true
 }
 
 /**
  * Packs equal-pitch toolbar slots, keyed by their layout IDs, into rows [columns] wide; unbounded width keeps one
- * scrollable row. The layout spans only the shown rows, so a scrolling parent never scrolls to an emptied row. With
+ * scrollable row. The layout spans only the shown rows (plus any row still being vacated by an active glide), so a
+ * scrolling parent never scrolls to an emptied row and upward-gliding icons are never clipped mid-flight. With
  * [motion], slots glide to their new places when a slot appears, leaves or moves.
  */
 @Composable
@@ -117,20 +132,34 @@ internal fun ComposerToolbarSlotLayout(
         val rows = if (placeables.isEmpty()) 0 else (placeables.size + perRow - 1) / perRow
         val width =
             if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(perRow * pitch)
-        val height = constraints.constrainHeight(rows * rowHeight)
         // Aligns the packed columns to the group's edge when the group is wider than its columns.
         val inset = if (endAligned) (width - perRow * pitch).coerceAtLeast(0) else 0
-        layout(width, height) {
-            val glide = placements.begin(ids) && motion
-            placeables.forEachIndexed { index, placeable ->
+        val glide = placements.begin(ids) && motion
+        val positions =
+            placeables.indices.map { index ->
                 val (row, column) = composerSlotCell(index, placeables.size, perRow, endAligned)
                 val target = IntOffset(inset + column * pitch, row * rowHeight)
                 if (motion) {
-                    val position = placements.position(ids[index], target, glide)
-                    placeable.placeRelative(position, zIndex = if (placements.moving(ids[index])) 1f else 0f)
+                    placements.position(ids[index], target, glide)
                 } else {
-                    placeable.placeRelative(target)
+                    placements.snap(ids[index], target)
+                    target
                 }
+            }
+        val glidingBottom =
+            if (motion) {
+                positions.indices
+                    .filter { placements.moving(ids[it]) }
+                    .maxOfOrNull { positions[it].y + placeables[it].height }
+                    ?: 0
+            } else {
+                0
+            }
+        val height = constraints.constrainHeight(maxOf(rows * rowHeight, glidingBottom))
+        layout(width, height) {
+            placeables.forEachIndexed { index, placeable ->
+                val zIndex = if (motion && placements.moving(ids[index])) 1f else 0f
+                placeable.placeRelative(positions[index], zIndex = zIndex)
             }
         }
     }

@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,8 +108,6 @@ import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
@@ -127,7 +124,7 @@ private val ComposerAutomaticEmptyChromeHeight = 36.dp
 private val ComposerSettleDeadband = 24.dp
 
 /** Duration of the emoji pane height glide: opening, search lift and closing share one curve. */
-private const val COMPOSER_EMOJI_PANE_MOTION_MILLIS = 300
+internal const val COMPOSER_EMOJI_PANE_MOTION_MILLIS = 300
 
 /** Measures the same body text line spacing used by the composer editor at the current font scale. */
 @Composable
@@ -417,15 +414,24 @@ internal fun ComposerBar(
         }
     }
 
+    /** Finishes an active height drag by animating cleanly to [result]'s settled state and target height. */
+    fun finishHeightDrag(result: Pair<ComposerExpansionState, Float>) {
+        composerHeightDragActive = false
+        composerHeightDragState = null
+        transitionComposerExpansion(result.first, targetHeightPx = result.second)
+    }
+
     /** Starts a discrete height animation without serializing pointer-rate deltas. */
-    fun transitionComposerExpansion(next: ComposerExpansionState) {
-        if (next != currentComposerExpansion()) {
-            composerHeightTransitionStartPx =
-                visibleComposerHeightPx.takeIf { it > 0f }
-                    ?: automaticComposerHeightPx
+    fun transitionComposerExpansion(
+        next: ComposerExpansionState,
+        targetHeightPx: Float? = null,
+    ) {
+        val stateChanged = next != currentComposerExpansion()
+        if (shouldAnimateComposerHeightTransition(stateChanged, visibleComposerHeightPx, targetHeightPx)) {
+            composerHeightTransitionStartPx = visibleComposerHeightPx.takeIf { it > 0f } ?: automaticComposerHeightPx
             composerHeightTransitionEpoch += 1
-            publishComposerExpansion(next)
         }
+        if (stateChanged) publishComposerExpansion(next)
     }
     // Field state is a TextFieldValue (not a bare String) so the caret can
     // be positioned at the end of the prefilled body on edit-entry, and so
@@ -558,40 +564,12 @@ internal fun ComposerBar(
     // Fading this pane while the IME animates underneath exposes both surfaces
     // for several frames and looks like a duplicated, blinking composer.
     val showEmojiPane = composerEmojiPickerOpen
-    val latestImeTargetPaneHeight by rememberUpdatedState(targetImePaneHeight)
-    LaunchedEffect(showEmojiPane) {
-        if (!showEmojiPane) {
+    rememberEmojiSearchImeDismiss(composerEmojiSearchActive, targetImePaneHeight) { focusManager.clearFocus() }
+    val emojiPaneHeightAnim =
+        rememberComposerEmojiPaneHeightAnim(draftOverlays, showEmojiPane, emojiPaneHeight, currentImePaneHeight) {
             lockedComposerEmojiPaneHeight = 0.dp
             composerEmojiSearchActive = false
         }
-    }
-    // Hiding the keyboard (Back, or its own hide key) leaves the search field
-    // focused; release it so the pane returns to browsing once the keyboard is gone.
-    LaunchedEffect(composerEmojiSearchActive) {
-        if (!composerEmojiSearchActive) return@LaunchedEffect
-        val imeShown = snapshotFlow { latestImeTargetPaneHeight > 0.dp }
-        imeShown.first { it }
-        imeShown.first { !it }
-        focusManager.clearFocus()
-    }
-    // One animated height owns the pane's whole life. Opening seeds it from
-    // the live bottom inset, so a pane replacing a shown keyboard takes its
-    // exact space and the composer does not move; opening from a collapsed
-    // composer (or mid-IME-animation) glides from what is on screen. Closing
-    // glides the same value back to zero, so the composer settles smoothly.
-    val latestEmojiPaneHeight by rememberUpdatedState(emojiPaneHeight)
-    val emojiPaneHeightAnim = remember(draftOverlays) { Animatable(0.dp, Dp.VectorConverter) }
-    LaunchedEffect(showEmojiPane, emojiPaneHeightAnim) {
-        val motion = tween<Dp>(durationMillis = COMPOSER_EMOJI_PANE_MOTION_MILLIS, easing = FastOutSlowInEasing)
-        if (!showEmojiPane) {
-            emojiPaneHeightAnim.animateTo(0.dp, motion)
-            return@LaunchedEffect
-        }
-        emojiPaneHeightAnim.snapTo(maxOf(emojiPaneHeightAnim.value, currentImePaneHeight()))
-        snapshotFlow { latestEmojiPaneHeight }.collectLatest { target ->
-            if (emojiPaneHeightAnim.value != target) emojiPaneHeightAnim.animateTo(target, motion)
-        }
-    }
 
     fun restoreKeyboardFromEmojiPane() {
         if (!shouldStartComposerKeyboardRestore(composerEmojiPickerOpen, composerKeyboardRestorePending)) return
@@ -879,6 +857,7 @@ internal fun ComposerBar(
     val emojiPaneMoving by remember(renderedEmojiPaneHeight, targetPaneHeight) {
         derivedStateOf { renderedEmojiPaneHeight() != targetPaneHeight }
     }
+    var commandsImePending by rememberComposerCommandsImePending(draftOverlays, targetImePaneHeight, showEmojiPane)
     // Consume side navigation insets before using these constraints to measure the editor width.
     BoxWithConstraints(
         modifier
@@ -888,20 +867,18 @@ internal fun ComposerBar(
     ) {
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
         val appliesImePadding = composerBottomClusterAppliesImePadding(showEmojiPane = showEmojiPane)
+        val boundedHeight = if (maxHeight == Dp.Infinity) configuration.screenHeightDp.dp else maxHeight
         val bottomInset =
             with(density) {
-                val navigationBottom = navigationInsets.getBottom(this)
-                if (appliesImePadding) {
-                    maxOf(imeTargetInsets.getBottom(this), navigationBottom).toDp()
-                } else {
-                    navigationBottom.toDp()
-                }
-            }
-        val boundedHeight =
-            if (maxHeight == Dp.Infinity) {
-                configuration.screenHeightDp.dp
-            } else {
-                maxHeight
+                composerBottomInsetWithPendingCommandsIme(
+                    appliesImePadding,
+                    imeTargetInsets.getBottom(this).toDp(),
+                    navigationInsets.getBottom(this).toDp(),
+                    commandsImePending,
+                    targetImePaneHeight,
+                    composerKeyboardHeight,
+                    boundedHeight,
+                )
             }
         val compactMeasurementWidth =
             with(density) { maxWidth - (2 * ComposerViewportHorizontalPadding.roundToPx()).toDp() }
@@ -1060,6 +1037,8 @@ internal fun ComposerBar(
             ) {
                 val voicePhase = voiceComposerPhase(voiceRecordingController, voiceReview)
                 val voiceReviewClip = voiceReview?.clip?.takeIf { voicePhase.showsReview }
+                val voiceReviewSlot = rememberVoiceReviewSlot(voiceReview, voiceReviewClip, voiceRecordingController)
+                val voiceReviewActive = voiceReviewSlot != null
                 val replyVisible = replyingTo != null || replyExit.exiting
                 val amoled = isAmoledSurfaceTheme()
                 val replyLeadsAccessory = replyVisible && attachmentContent == null && editingMessageId == null
@@ -1088,9 +1067,10 @@ internal fun ComposerBar(
                                     val replyingToIsOwn = MessageProjector.isMine(replyingTo, ownerAccountIdHex)
                                     val replyEntrance =
                                         rememberComposerAccessoryEntrance(
-                                            key = replyingTo.messageIdHex,
-                                            gate = accessoryEntranceGate,
-                                            motionEnabled = accessoryMotionEnabled,
+                                            replyingTo.messageIdHex,
+                                            accessoryEntranceGate,
+                                            accessoryMotionEnabled,
+                                            replyExit,
                                         )
                                     Box(
                                         // The accessory owns its shape; clipping it again trims the card corners.
@@ -1210,6 +1190,7 @@ internal fun ComposerBar(
                         runCatching { composerFocus.requestFocus() }
                     },
                     onDismissOtherInput = {
+                        commandsImePending = false
                         composerEmojiPickerOpen = false
                         composerEmojiPickerRequested = false
                         attachmentSheetState.dismiss()
@@ -1261,7 +1242,7 @@ internal fun ComposerBar(
                         voiceRecordingController != null &&
                         (isRecordingVoice || canAcquireVoice())
                 val showPrimaryTrailingAction =
-                    voiceReviewClip == null &&
+                    !voiceReviewActive &&
                         !dictationActiveInComposer &&
                         !dictationOriginHidden &&
                         !(showMicButton && dictationPendingElsewhere)
@@ -1393,9 +1374,18 @@ internal fun ComposerBar(
                         }
                     }
                 val commandsShortcut =
-                    rememberComposerCommandsShortcut(agentCommandState, textState, composerFocus) {
-                        applyComposerFieldValue(it)
-                    }
+                    rememberComposerCommandsShortcut(
+                        agentCommandState,
+                        textState,
+                        composerFocus,
+                        { composerEmojiPickerOpen },
+                        { targetImePaneHeight },
+                        attachmentSheetState::dismiss,
+                        ::restoreKeyboardFromEmojiPane,
+                        { commandsImePending = it },
+                        keyboardController,
+                        ::applyComposerFieldValue,
+                    )
                 val toolbarBindings =
                     rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
@@ -1504,10 +1494,9 @@ internal fun ComposerBar(
                             toolbarHeightLimit =
                                 (maximumComposerHeight - editorLineHeight - ComposerShortcutTarget)
                                     .coerceIn(ComposerShortcutTarget, ComposerToolbarMaximumHeight),
-                            accessoryContent = accessoryContent.takeIf { voiceReviewClip == null },
+                            accessoryContent = accessoryContent.takeIf { !voiceReviewActive },
                             accessoryTopInset = accessoryTopInset,
-                            voiceReviewContent =
-                                rememberVoiceReviewSlot(voiceReview, voiceReviewClip, voiceRecordingController),
+                            voiceReviewContent = voiceReviewSlot,
                             recordingContent =
                                 rememberVoiceRecordingSlot(
                                     voiceRecordingController,
@@ -1632,49 +1621,48 @@ internal fun ComposerBar(
                                 onBottomInputChanged()
                             },
                             onHeightDragStarted = {
+                                val interrupted = composerHeightTransitionActive && visibleComposerHeightPx > 0f
+                                if (interrupted) completedComposerHeightTransitionEpoch = composerHeightTransitionEpoch
                                 composerHeightDragActive = true
+                                val current = currentComposerExpansion()
                                 composerHeightDragState =
-                                    currentComposerExpansion().let { state ->
-                                        if (state.mode == ComposerExpansionMode.Manual) {
-                                            state.copy(manualHeightPx = visibleComposerHeightPx)
-                                        } else {
-                                            state
-                                        }
-                                    }
+                                    dragStartComposerExpansion(current, visibleComposerHeightPx, interrupted)
                             },
                             onHeightDrag = { dragAmount ->
                                 composerHeightDragState =
                                     dragComposerHeight(
-                                        state = composerHeightDragState ?: currentComposerExpansion(),
-                                        dragDeltaYPx = dragAmount,
-                                        automaticHeightPx = resolvedAutomaticHeightPx(),
-                                        minimumManualHeightPx = minimumManualComposerHeightPx,
-                                        maximumHeightPx = with(density) { liveMaximumComposerHeight().toPx() },
+                                        composerHeightDragState ?: currentComposerExpansion(),
+                                        dragAmount,
+                                        resolvedAutomaticHeightPx(),
+                                        minimumManualComposerHeightPx,
+                                        with(density) { liveMaximumComposerHeight().toPx() },
                                     )
                             },
                             onHeightDragSettled = {
-                                // A release keeps the height it was let go at. The endpoints keep a deadband
-                                // for the minimum, automatic content height and full screen,
-                                // but everything between them is the reader's own choice and is retained.
-                                val settledExpansion =
-                                    settleComposerHeight(
-                                        state = composerHeightDragState ?: currentComposerExpansion(),
-                                        automaticHeightPx = resolvedAutomaticHeightPx(),
-                                        minimumManualHeightPx = minimumManualComposerHeightPx,
-                                        maximumHeightPx = with(density) { liveMaximumComposerHeight().toPx() },
-                                        deadbandPx = with(density) { ComposerSettleDeadband.toPx() },
-                                    )
-                                composerHeightDragActive = false
-                                composerHeightDragState = null
-                                transitionComposerExpansion(settledExpansion)
+                                finishHeightDrag(
+                                    settleComposerHeightWithTarget(
+                                        composerHeightDragState,
+                                        currentComposerExpansion(),
+                                        resolvedAutomaticHeightPx(),
+                                        minimumManualComposerHeightPx,
+                                        with(density) { liveMaximumComposerHeight().toPx() },
+                                        with(density) { ComposerSettleDeadband.toPx() },
+                                    ),
+                                )
                                 onBottomInputChanged()
                             },
                             onHeightDragCancelled = {
-                                composerHeightDragActive = false
-                                composerHeightDragState = null
+                                finishHeightDrag(
+                                    restoreComposerHeightWithTarget(
+                                        currentComposerExpansion(),
+                                        resolvedAutomaticHeightPx(),
+                                        minimumManualComposerHeightPx,
+                                        with(density) { liveMaximumComposerHeight().toPx() },
+                                    ),
+                                )
                             },
                             overlayBackRegistrar = overlayBackRegistrar,
-                            inputContentVisible = !voicePhase.showsStrip && !voicePhase.showsReview,
+                            inputContentVisible = !voicePhase.showsStrip && !voiceReviewActive,
                             inputFocusEnabled = voiceReviewClip == null,
                             expandedTrailingActionInset = primaryTrailingActionWidth,
                             compactMeasurementWidth = compactMeasurementWidth,

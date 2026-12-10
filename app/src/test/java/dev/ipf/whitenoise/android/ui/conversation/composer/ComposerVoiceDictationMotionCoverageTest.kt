@@ -1,0 +1,223 @@
+package dev.ipf.whitenoise.android.ui.conversation.composer
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.ui.navigation.FloatingControlGap
+import dev.ipf.whitenoise.android.ui.navigation.floatingControlGapPx
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+/**
+ * Guards the motion, hot-path, and reduced-motion invariants across the composer, voice recording,
+ * suggestion palette, and floating dictation surfaces.
+ */
+class ComposerVoiceDictationMotionCoverageTest {
+    /** Horizontal inset progress stays inline while clearing icons, then glides continuously without a 1-frame jump. */
+    @Test fun horizontalInsetProgressGlidesContinuouslyAcrossSingleAndMultilineDrafts() {
+        for (allocatedHeight in listOf(24, 48)) {
+            var previous = 0f
+            var sawIntermediate = false
+            for (step in 0..100) {
+                val p = step / 100f
+                val horizontal =
+                    composerHorizontalInsetProgress(
+                        editingProgress = p,
+                        allocatedHeightPx = allocatedHeight,
+                        lineHeightPx = 24,
+                        topInsetPx = 12,
+                        compactBottomInsetPx = 12,
+                        expandedBottomInsetPx = 48,
+                        extraControlsHeightPx = 0,
+                        actionRowHeightPx = 48,
+                    )
+                assertTrue("horizontal progress must be non-decreasing at p=$p", horizontal >= previous)
+                assertTrue(
+                    "horizontal progress must not jump >0.25 in one 1% step (allocated=$allocatedHeight, p=$p)",
+                    horizontal - previous <= 0.25f,
+                )
+                if (horizontal in 0.05f..0.95f) sawIntermediate = true
+                previous = horizontal
+            }
+            assertTrue("expected smooth intermediate values for allocated=$allocatedHeight", sawIntermediate)
+            assertEquals(1f, previous, 0.001f)
+        }
+    }
+
+    /** Pending `/` keyboard reservation predicts bounded IME height on Frame 1 and yields once IME target arrives. */
+    @Test fun pendingCommandsImeInsetReservesBoundedKeyboardHeightUntilTargetArrives() {
+        val pending =
+            composerPendingCommandsImeInset(
+                commandsImePending = true,
+                targetImePaneHeight = 0.dp,
+                expectedKeyboardHeight = 300.dp,
+                boundedHeight = 780.dp,
+            )
+        assertEquals(300.dp, pending)
+
+        val shortWindow =
+            composerPendingCommandsImeInset(
+                commandsImePending = true,
+                targetImePaneHeight = 0.dp,
+                expectedKeyboardHeight = 320.dp,
+                boundedHeight = 400.dp,
+            )
+        assertEquals(180.dp, shortWindow)
+
+        val arrived =
+            composerPendingCommandsImeInset(
+                commandsImePending = true,
+                targetImePaneHeight = 290.dp,
+                expectedKeyboardHeight = 300.dp,
+                boundedHeight = 780.dp,
+            )
+        assertEquals(0.dp, arrived)
+
+        val insetWithoutImePadding =
+            composerBottomInsetWithPendingCommandsIme(
+                appliesImePadding = false,
+                imeTargetBottom = 0.dp,
+                navigationBottom = 24.dp,
+                commandsImePending = true,
+                targetImePaneHeight = 0.dp,
+                expectedKeyboardHeight = 300.dp,
+                boundedHeight = 780.dp,
+            )
+        assertEquals(24.dp, insetWithoutImePadding)
+    }
+
+    /** Tapping `/` returns true when opening the command palette and false when toggling it closed over existing text. */
+    @Test fun commandsShortcutDistinguishesOpeningFromTogglingClosed() {
+        val state = ComposerAgentCommandState()
+        var applied: TextFieldValue? = null
+        assertTrue(state.onShortcut(TextFieldValue("")) { applied = it })
+        assertEquals(TextFieldValue("/", TextRange(1)), applied)
+
+        val existing = TextFieldValue("hello", TextRange(5))
+        assertTrue(state.onShortcut(existing) { error("must not edit existing text") })
+        assertEquals("hello", state.openedOver)
+        assertFalse(state.onShortcut(existing) { error("must not edit existing text") })
+        assertEquals(null, state.openedOver)
+    }
+
+    /** Deadband settle, drag cancellation, and mid-toggle drag starts all animate from live height. */
+    @Test fun composerHeightDragInterruptionAndDeadbandSettleAnimateSmoothly() {
+        val interrupted =
+            dragStartComposerExpansion(
+                current = ComposerExpansionState(ComposerExpansionMode.FullScreen),
+                visibleHeightPx = 320f,
+                transitionActive = true,
+            )
+        assertEquals(ComposerExpansionState(ComposerExpansionMode.Manual, 320f), interrupted)
+
+        val (settled, targetPx) =
+            settleComposerHeightWithTarget(
+                dragState = ComposerExpansionState(ComposerExpansionMode.Manual, 110f),
+                current = ComposerExpansionState(ComposerExpansionMode.Automatic),
+                automaticHeightPx = 96f,
+                minimumManualHeightPx = 96f,
+                maximumHeightPx = 600f,
+                deadbandPx = 24f,
+            )
+        assertEquals(ComposerExpansionState(ComposerExpansionMode.Automatic), settled)
+        assertEquals(96f, targetPx, 0.01f)
+        assertTrue(
+            "deadband return to same mode must still animate when visible differs from target",
+            shouldAnimateComposerHeightTransition(
+                stateChanged = false,
+                visibleHeightPx = 110f,
+                targetHeightPx = targetPx,
+            ),
+        )
+        assertFalse(
+            "tiny sub-pixel difference should not trigger a transition",
+            shouldAnimateComposerHeightTransition(
+                stateChanged = false,
+                visibleHeightPx = 96.4f,
+                targetHeightPx = 96f,
+            ),
+        )
+    }
+
+    /** Floating dictation control gap scales continuously below 24dp and keeps full FloatingControlGap at >= 24dp. */
+    @Test fun floatingControlGapScalesSmoothlyToZeroWithoutFinalStepJump() {
+        val density = Density(1f)
+        with(density) {
+            assertEquals(0, floatingControlGapPx(0))
+            assertTrue(floatingControlGapPx(1) <= 1)
+            assertEquals(4, floatingControlGapPx(12))
+            assertEquals(FloatingControlGap.roundToPx(), floatingControlGapPx(24))
+            assertEquals(FloatingControlGap.roundToPx(), floatingControlGapPx(40))
+            assertEquals(FloatingControlGap.roundToPx(), floatingControlGapPx(48))
+        }
+    }
+
+    /** Synchronous Frame-0 exits, GraphicsLayer capture, and token guards keep reply/dictation/suggestion motion gap-free. */
+    @Test fun motionOwnersPreserveSynchronousExitHotPathAndReducedMotionContracts() {
+        val accessory = source("ui/conversation/composer/ComposerAccessoryEntrance.kt")
+        assertTrue("reply exit must use rememberGraphicsLayer", "rememberGraphicsLayer()" in accessory)
+        assertTrue("reply exit must guard clear with token", "clearIfCurrent(" in accessory)
+        assertFalse("reply exit must not use Picture double-draw", "android.graphics.Picture" in accessory)
+
+        val dictationExit = source("ui/navigation/DictationControlExit.kt").functionBody("DictationControlExit")
+        assertTrue("entrance must start collapsed at 1f synchronously", "remember(entering) { Animatable(1f) }" in dictationExit)
+        assertTrue("2nd+ exits must start at 0f synchronously", "remember(exiting) { Animatable(0f) }" in dictationExit)
+
+        val anchor = source("ui/navigation/FloatingDictationAnchor.kt")
+        assertTrue("footer token must key only on anchor", "val token = remember(anchor) { Any() }" in anchor)
+        assertTrue("capsule settle must reset when bubble is absent", "settle.reset()" in anchor)
+        assertTrue("capsule settle must be read inside placeWithLayer", "val glide = settle.painted.value" in anchor)
+
+        val pills = source("ui/conversation/composer/ComposerPills.kt")
+        assertFalse(
+            "ComposerPill must not read dictationControlWidthState in composition",
+            "val dictationControlWidth by dictationControlWidthState" in pills,
+        )
+
+        val dictationControls = source("ui/conversation/composer/ConversationDictationControls.kt")
+        assertFalse(
+            "ConversationDictationCompactActions must not read animated width in composition",
+            "val width by animateDpAsState" in dictationControls,
+        )
+        val listening = source("ui/conversation/composer/ConversationDictationListening.kt")
+        val indicator = listening.functionBody("ConversationDictationListeningIndicator")
+        assertTrue("listening indicator must honor system animations", "rememberSystemAnimationsEnabled()" in indicator)
+
+        val slotLayout = source("ui/conversation/composer/ComposerToolbarSlotLayout.kt")
+        assertTrue("slot snapTo must launch UNDISPATCHED", "CoroutineStart.UNDISPATCHED" in slotLayout)
+        assertTrue("toolbar slot height must cover active glides", "glidingBottom" in slotLayout)
+
+        val composerBar = source("ui/conversation/composer/ComposerBar.kt")
+        assertTrue("composer must gate chrome on active voice review slot", "val voiceReviewActive = voiceReviewSlot != null" in composerBar)
+
+        val draftContent = source("ui/conversation/composer/ComposerDraftContent.kt")
+        assertTrue("suggestions must animate through ComposerSuggestionReveal", "ComposerSuggestionReveal(" in draftContent)
+        val suggestionsMotion = source("ui/conversation/composer/ComposerSuggestionsMotion.kt")
+        assertTrue("suggestion exit must guard clear with token", "clearIfCurrent(" in suggestionsMotion)
+        assertTrue(
+            "emoji pane handoff must snap to 0dp when keyboard already covers it",
+            "currentImePaneHeight() >= heightAnim.value" in source("ui/conversation/composer/ComposerEmojiPaneHeight.kt"),
+        )
+    }
+
+    /** Sanity check that deadband helper never loses precision across Manual drag bounds. */
+    @Test fun restoreComposerHeightMatchesCurrentModeTarget() {
+        val (restored, target) =
+            restoreComposerHeightWithTarget(
+                current = ComposerExpansionState(ComposerExpansionMode.Manual, 250f),
+                automaticHeightPx = 96f,
+                minimumManualHeightPx = 96f,
+                maximumHeightPx = 600f,
+            )
+        assertEquals(ComposerExpansionMode.Manual, restored.mode)
+        assertTrue(abs(target - 250f) < 0.01f)
+    }
+
+    private fun source(path: String): String = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")
+}

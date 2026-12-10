@@ -1,15 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +33,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -54,6 +61,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** How far the strip slides as it arrives from the microphone or leaves toward the cancel side. */
 private const val HALF_TURN_DEGREES = 180f
+private const val VOICE_PULSE_MAX_SCALE = 1.6f
+private const val VOICE_PULSE_MILLIS = 700
 private val VoiceStripSlide = 12.dp
 private val VoiceStatusDotSize = 12.dp
 
@@ -62,6 +71,18 @@ private const val VOICE_TRASH_ARMED_SCALE = 1.2f
 
 /** The hint and lock glyph use this alpha so the timer stays the strongest element. */
 private const val VOICE_HINT_ALPHA = 0.7f
+
+/** Frozen status rendered while a cancelled strip exits so the timer and cancel tint never snap back. */
+private data class RecordingStripStatusSnapshot(
+    val showTrash: Boolean,
+    val canceling: Boolean,
+    val timing: String,
+    val nearLimit: Boolean,
+)
+
+private class RecordingStripStatusMemory {
+    var snapshot: RecordingStripStatusSnapshot? = null
+}
 
 /**
  * The recording strip drawn over the composer pill: status on the leading side, the gesture hint trailing.
@@ -73,18 +94,20 @@ internal fun RecordingStripLeading(
     controller: VoiceRecordingController,
     modifier: Modifier = Modifier,
     exit: () -> Float = { 0f },
+    slideOnExit: Boolean = true,
 ) {
     val enter by rememberVoiceEnterProgress()
-    val micSide = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val settle = rememberStripSettle(controller)
     Box(
         modifier =
             modifier
                 .graphicsLayer {
                     val leaving = exit()
+                    val cancelDir = controller.hold.cancelDirection
+                    val micSide = -cancelDir
+                    val exitSlide = if (slideOnExit) leaving * cancelDir else 0f
                     alpha = enter * (1f - leaving)
-                    translationX =
-                        ((1f - enter) * micSide + leaving * controller.hold.cancelDirection) * VoiceStripSlide.toPx()
+                    translationX = ((1f - enter) * micSide + exitSlide) * VoiceStripSlide.toPx()
                 }.clip(RoundedCornerShape(Radii.xl))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
@@ -108,17 +131,18 @@ internal fun RecordingStripLeading(
 
 /**
  * After an ordinary release the content eases back from wherever the finger left it; after a cancel it stays put so
- * the exit continues from there.
+ * the exit continues from there. Seeding synchronously on `!isRecording` avoids a 1-frame teleport to zero.
  */
 @Composable
 private fun rememberStripSettle(controller: VoiceRecordingController): State<Float> {
-    val settle = remember(controller) { Animatable(0f) }
-    val spec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
-    LaunchedEffect(controller, controller.isRecording) {
-        if (!controller.isRecording) {
-            settle.snapTo(controller.hold.lastDragOffsetPx)
-            if (controller.isClosing) settle.animateTo(0f, spec)
+    val isRecording = controller.isRecording
+    val settle =
+        remember(controller, isRecording) {
+            Animatable(if (isRecording) 0f else controller.hold.lastDragOffsetPx)
         }
+    val spec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
+    LaunchedEffect(settle, controller.isClosing) {
+        if (!isRecording && controller.isClosing) settle.animateTo(0f, spec)
     }
     return settle.asState()
 }
@@ -127,27 +151,60 @@ private fun rememberStripSettle(controller: VoiceRecordingController): State<Flo
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripStatus(controller: VoiceRecordingController) {
-    val canceling = controller.hold.willCancel
+    val memory = remember(controller) { RecordingStripStatusMemory() }
     val cancelTint = MaterialTheme.colorScheme.error
     val nearLimit = controller.isNearLimit
     val remainingForDisplay = ((controller.remainingMs + 999L) / 1000L) * 1000L
-    val timing = formatRecordingDuration(if (nearLimit) remainingForDisplay else controller.elapsedMs)
-    val timerLabel = stringResource(R.string.voice_recording_stops_in, timing)
-    // A locked take has a real trash button on the trailing row, so the strip's decorative one leaves.
-    if (controller.isRecording && !controller.locked && !controller.isPaused) RecordingStripTrash(canceling)
-    RecordingStripDot(controller)
+    val liveTiming = formatRecordingDuration(if (nearLimit) remainingForDisplay else controller.elapsedMs)
+    val liveSnapshot =
+        RecordingStripStatusSnapshot(
+            showTrash = controller.isRecording && !controller.locked && !controller.isPaused,
+            canceling = controller.isRecording && controller.hold.willCancel,
+            timing = liveTiming,
+            nearLimit = nearLimit,
+        )
+    val status =
+        if (controller.isRecording || controller.isClosing) {
+            liveSnapshot
+        } else {
+            memory.snapshot ?: liveSnapshot
+        }
+    SideEffect {
+        if (controller.isRecording || controller.isClosing) memory.snapshot = liveSnapshot
+    }
+    val timerLabel = stringResource(R.string.voice_recording_stops_in, status.timing)
+    val trashFadeSpec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
+    val trashSizeSpec = voiceTween<IntSize>(open = false, easing = AppMotionOpenEasing)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // A locked take has a real trash button on the trailing row, so the decorative one collapses smoothly.
+        AnimatedVisibility(
+            visible = status.showTrash,
+            enter = fadeIn(trashFadeSpec) + expandHorizontally(trashSizeSpec),
+            exit = fadeOut(trashFadeSpec) + shrinkHorizontally(trashSizeSpec),
+        ) {
+            RecordingStripTrash(
+                armed = status.canceling,
+                modifier = Modifier.padding(end = WhiteNoiseSpacing.Related),
+            )
+        }
+        RecordingStripDot(controller)
+    }
     Text(
-        timing,
+        status.timing,
         style = MaterialTheme.typography.labelLarge,
-        color = if (canceling || nearLimit) cancelTint else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = if (nearLimit) Modifier.clearAndSetSemantics { contentDescription = timerLabel } else Modifier,
+        color = if (status.canceling || status.nearLimit) cancelTint else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            if (status.nearLimit) Modifier.clearAndSetSemantics { contentDescription = timerLabel } else Modifier,
     )
 }
 
 /** The cancel target: it grows and turns to the error colour once release would discard the take. */
 @Composable
 @Suppress("FunctionNaming")
-private fun RecordingStripTrash(armed: Boolean) {
+private fun RecordingStripTrash(
+    armed: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val animate = rememberSystemAnimationsEnabled()
     val tint by animateColorAsState(
         targetValue = if (armed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -164,7 +221,7 @@ private fun RecordingStripTrash(armed: Boolean) {
         contentDescription = null,
         tint = tint,
         modifier =
-            Modifier
+            modifier
                 .size(24.dp)
                 .testTag("composer.voice.trash")
                 .graphicsLayer {
@@ -174,13 +231,13 @@ private fun RecordingStripTrash(armed: Boolean) {
     )
 }
 
-/** Pulses while capturing, rests grey while paused and becomes a small ring while the encoder closes the take. */
+/** Pulses while capturing, eases back to rest while paused and becomes a small ring while the encoder closes. */
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripDot(controller: VoiceRecordingController) {
-    val pulseScale by rememberInfiniteRecordingPulse()
     val paused = controller.isPaused
     val closing = !controller.isRecording && controller.isClosing
+    val pulseScale = rememberRecordingPulse(pulsing = controller.isRecording && !paused)
     val dotColor by animateColorAsState(
         targetValue = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         animationSpec = voiceTween(open = false),
@@ -201,7 +258,7 @@ private fun RecordingStripDot(controller: VoiceRecordingController) {
                     Modifier
                         .size(VoiceStatusDotSize)
                         .graphicsLayer {
-                            val scale = if (paused || !controller.isRecording) 1f else pulseScale
+                            val scale = pulseScale.value
                             scaleX = scale
                             scaleY = scale
                         }.clip(CircleShape)
@@ -234,12 +291,22 @@ private fun RecordingStripTrailing(controller: VoiceRecordingController) {
             nearLimit -> StripTrailing.None
             else -> StripTrailing.Hint
         }
-    Crossfade(targetState = mode, animationSpec = voiceTween(open = false), label = "voice-strip-trailing") {
+    val fadeSpec = voiceTween<Float>(open = false)
+    val sizeSpec = voiceTween<IntSize>(open = false)
+    AnimatedContent(
+        targetState = mode,
+        contentAlignment = Alignment.CenterEnd,
+        transitionSpec = {
+            (fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec))
+                .using(SizeTransform(clip = false) { _, _ -> sizeSpec })
+        },
+        label = "voice-strip-trailing",
+    ) { target ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
-            when (it) {
+            when (target) {
                 StripTrailing.Hint -> RecordingStripHint(controller)
                 StripTrailing.Controls ->
                     RecordingStripLockedControls(controller, showLock = controller.locked && !nearLimit)
@@ -312,19 +379,27 @@ private fun RecordingStripLockedControls(
     }
 }
 
+/** Pulses while [pulsing], stops ticking and smoothly eases back to 1f when paused or stopped. */
 @Composable
-internal fun rememberInfiniteRecordingPulse(): State<Float> {
-    // With animations off the dot stays at VoiceStatusDotSize, the unscaled size.
-    if (!rememberSystemAnimationsEnabled()) return remember { mutableFloatStateOf(1f) }
-    val transition = rememberInfiniteTransition(label = "rec-pulse")
-    return transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.6f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = 700, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "rec-pulse-scale",
-    )
+private fun rememberRecordingPulse(pulsing: Boolean): State<Float> {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val scale = remember { Animatable(1f) }
+    val settleSpec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
+    LaunchedEffect(pulsing, animationsEnabled) {
+        if (!pulsing || !animationsEnabled) {
+            if (scale.value != 1f) {
+                if (animationsEnabled) scale.animateTo(1f, settleSpec) else scale.snapTo(1f)
+            }
+            return@LaunchedEffect
+        }
+        scale.animateTo(
+            targetValue = VOICE_PULSE_MAX_SCALE,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween(durationMillis = VOICE_PULSE_MILLIS, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+        )
+    }
+    return scale.asState()
 }

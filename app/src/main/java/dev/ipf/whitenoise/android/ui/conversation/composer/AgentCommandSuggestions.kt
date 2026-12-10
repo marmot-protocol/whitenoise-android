@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -54,11 +55,13 @@ internal fun AgentCommandSuggestions(
     onPick: (AgentCommandSet, AgentSessionCommand) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionEnabled = rememberSystemAnimationsEnabled()
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
+                .composerSuggestionFilterSize(motionEnabled)
                 .testTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
