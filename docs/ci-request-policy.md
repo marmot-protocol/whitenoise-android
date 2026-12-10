@@ -30,8 +30,9 @@ selects a supported version.
 
 For behavior changes, run the affected tests. Pass named JVM tests to the recipe
 or run the focused command for the affected tooling or test suite. The Gradle
-recipe uses Zapstore by default and supports Play explicitly. Use the
-[hosted Roborazzi check](../README.md#screenshot-tests) for screenshot baselines.
+recipe uses Zapstore by default and supports Play explicitly. Scoped JVM runs
+enable Roborazzi verification. Use the [hosted Roborazzi check](../README.md#screenshot-tests)
+as the reference for screenshot baselines.
 
 ```sh
 just precommit ChatFolderRulesTest
@@ -112,6 +113,20 @@ commits cannot cancel CI on the latest merge. Check the result on the commit
 that landed when triaging a regression. Nightly and manual runs still
 provide full verification on demand or when no PR has landed recently.
 
+A failed full `develop` push run opens a GitHub issue assigned to the merged PR
+author. If GitHub cannot assign that author, the merge actor or Android CI owner
+takes it. The repository variable `ANDROID_DEVELOP_CI_OWNER` defaults to
+`mubarakcoded`. The assignee owns the repair. Fix forward with fresh full CI
+when a verified repair can land promptly. Otherwise open a revert PR. Close the
+incident after full CI passes on the repaired `develop` commit. A new failure
+reopens a closed incident for the same commit.
+
+Staging signing and Stable promotion require a successful full Android CI
+result for the exact selected `develop` commit. A new Stable promotion must
+use the release candidate's actual `develop` base. Production signing requires
+the passing full Android CI result for the exact `master` release commit, which
+can come from its merge group.
+
 After retargeting a PR between branches, synchronize or reopen it and verify
 fresh CI against the new base before merging.
 The required Android CI workflow validates the Stable MarmotKit pin for
@@ -153,8 +168,9 @@ reuse them instead of recompiling; prechecks pass only Zapstore's. Legacy PR lan
 Android-test Kotlin compilation; full suite runners compile Android-test Kotlin
 for their own flavor. PR prechecks, including drafts, run the four Zapstore unit
 shards with only the golden-owning tests from
-`config/screenshot-baseline-owners.txt` and `-Proborazzi.test.verify=true`, so a
-screenshot mismatch fails the PR early. The
+`config/screenshot-baseline-owners.txt`, along with
+`InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
+`-Proborazzi.test.verify=true` makes screenshot mismatches fail the PR. The
 `coverage` job then runs only its every-golden-compared check over those shards,
 so a golden whose capturing test is missing from the registry also fails the PR.
 They defer the remaining unit tests, Kover, Android lint, baseline packaging and

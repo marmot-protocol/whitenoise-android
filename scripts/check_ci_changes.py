@@ -134,7 +134,9 @@ def supplemental_campaigns_diff(raw):
             return True
         ordinary = documentation_path(path) or test_metadata_path(path) or path == DETEKT_BASELINE
         if path.startswith('app/src/'):
-            # Manifests, assets, native artifacts and generated inputs stay full.
+            # Any res/xml file can define manifest-linked policy in any source set.
+            if len(parts) == 6 and parts[3] == 'res' and parts[4].split('-', 1)[0] == 'xml':
+                return True
             ordinary |= (len(parts) > 4 and parts[3] == 'java' and
                          path.endswith(('.kt', '.java')))
             ordinary |= (path.startswith('app/src/main/res/') and
@@ -178,6 +180,13 @@ def validation_selection(event, configured_mode, labels, raw):
                                        has_full_label or tooling_regressions_diff(raw)).lower()}
 
 
+def configured_pr_mode(base_branch, setting):
+    """Select the branch policy using exact, case-sensitive names."""
+    if base_branch == 'develop':
+        return 'develop-post-merge'
+    return 'merge-queue' if base_branch == 'master' and setting == 'merge-queue' else ''
+
+
 def main():
     """Classify the tested checkout and emit the validation lane and verified PR bases."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -193,7 +202,8 @@ def main():
     if args.event == 'pull_request':
         base, head = checked_out_pr_merge(head)
     raw = complete_diff(args.event, base, head)
-    selection = validation_selection(args.event, os.environ.get('ANDROID_CI_MODE', ''), labels, raw)
+    mode = configured_pr_mode(os.environ.get('CI_BASE_REF', ''), os.environ.get('ANDROID_CI_MODE', ''))
+    selection = validation_selection(args.event, mode, labels, raw)
     selection['pr_base'] = base if args.event == 'pull_request' else ''
     selection['proof_base'] = selection['pr_base'] if raw is not None else ''
     line = ''.join(f'{key}={value}\n' for key, value in selection.items())

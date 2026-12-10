@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 import yaml
-from scripts.check_merge_authorization_boundary import validate
+from scripts.check_merge_authorization_boundary import DEVELOP_FAILURE, validate
 
 
 class AuthorizationBoundaryTest(unittest.TestCase):
@@ -57,6 +57,60 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             widened = {'permissions': {'actions': 'write', extra: 'write'}}
             with self.assertRaises(ValueError):
                 validate('android-ci.yml', {'permissions': {}, 'jobs': {'merge-group-fail-fast': widened}})
+
+    def test_develop_failure_router_keeps_issue_writes_off_candidate_workflows(self):
+        """Only the trusted completed-run workflow can open a develop CI incident."""
+        path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_FAILURE
+        workflow = yaml.safe_load(path.read_text())
+        validate(DEVELOP_FAILURE, workflow)
+        for event in ('pull_request', 'pull_request_target', 'push'):
+            with self.subTest(event=event), self.assertRaisesRegex(ValueError, 'trusted workflow_run'):
+                validate(DEVELOP_FAILURE, {**workflow, 'on': {event: {}}})
+        job = {**workflow['jobs']['route'], 'steps': [{'uses': 'actions/checkout@v7'}]}
+        with self.assertRaisesRegex(ValueError, 'checked-out or delegated'):
+            validate(DEVELOP_FAILURE, {**workflow, 'jobs': {'route': job}})
+
+    def test_develop_failure_router_assigns_author_then_actor_then_owner(self):
+        """Exercise the real assignment step without sending a notification."""
+        path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_FAILURE
+        script = yaml.safe_load(path.read_text())['jobs']['route']['steps'][0]['run']
+        gh = '''
+        gh() {
+          case "$1:$2" in
+            issue:list) jq -r "${@: -1}" <<< "$EXISTING" ;;
+            api:repos/*/pulls) printf '%s\n' "$AUTHOR" ;;
+            api:--silent) [[ "${3##*/}" == "$ASSIGNABLE" ]] ;;
+            api:-X) printf '%s\n' "$@" >&2; printf '%s\n' "$ASSIGNABLE" ;;
+          esac
+        }
+        '''
+        sha = 'a' * 40
+        title = f'Android CI failed on develop at {sha}'
+        open_incident = {'title': title, 'number': 72, 'state': 'OPEN', 'assignees': [{'login': 'ci-owner'}]}
+        for assignable, existing, action in (
+            ('pr-author', [], 'create'), ('merge-actor', [], 'create'), ('ci-owner', [], 'create'),
+            ('pr-author', [open_incident], 'skip'),
+            ('ci-owner', [{**open_incident, 'state': 'CLOSED'}], 'reopen'),
+            ('ci-owner', [{**open_incident, 'assignees': []}], 'reopen'),
+            ('ci-owner', [{**open_incident, 'title': title[:-1] + 'b'}], 'create'),
+        ):
+            with self.subTest(assignable=assignable, existing=existing):
+                env = {**os.environ, 'AUTHOR': 'pr-author', 'ASSIGNABLE': assignable, 'EXISTING': json.dumps(existing),
+                       'FAILED_SHA': sha, 'FAILED_RUN_ID': '901', 'FAILED_BRANCH': 'develop',
+                       'FAILED_WORKFLOW': '.github/workflows/android-ci.yml', 'FAILED_REPOSITORY': 'example/repo',
+                       'MERGE_ACTOR': 'merge-actor', 'CI_OWNER': 'ci-owner', 'GITHUB_REPOSITORY': 'example/repo'}
+                result = subprocess.run(['bash', '-c', gh + script], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if action == 'skip':
+                    self.assertEqual(result.stderr, '')
+                else:
+                    self.assertIn(f'assignees[]={assignable}', result.stderr)
+                    self.assertIn('https://github.com/example/repo/actions/runs/901', result.stderr)
+                    if action == 'reopen':
+                        self.assertIn('PATCH\nrepos/example/repo/issues/72\n-f\nstate=open', result.stderr)
+                    else:
+                        self.assertIn(f'POST\nrepos/example/repo/issues\n-f\ntitle=Android CI failed on develop at {sha}',
+                                      result.stderr)
 
     def test_reserved_or_unbounded_dynamic_job_names_are_rejected(self):
         for name in ['Android merge authorization','Android merge authorization (${{ matrix.x }})',

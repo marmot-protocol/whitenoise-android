@@ -382,7 +382,6 @@ class AndroidCiGateTest(unittest.TestCase):
         """Both full suites must prove complete golden coverage without filters (see the precheck test)."""
         self.assertIn(PR_PRIMARY_MATRIX, self.tests_job)
         self.assertNotIn('verifyRoborazziDev', self.workflow)
-        self.assertNotIn('--tests ', self.tests_job)
         self.assertIn('app/build/test-results/roborazzi/dev${{ matrix.flavor }}Debug/results-summary.json',
                       self.named_step(self.tests_job, 'Upload shard golden comparison evidence'))
         step = self.named_step(self.coverage, 'Require every committed screenshot golden to be compared')
@@ -1425,10 +1424,11 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.splitlines()
 
-    def test_precheck_unit_shards_verify_only_registered_golden_owners(self):
-        """PR prechecks catch screenshot mismatches before the queue; full suites stay unfiltered."""
+    def test_precheck_unit_shards_verify_goldens_and_source_guards(self):
+        """PR prechecks run hosted screenshots, invariant registration and source size guards."""
         registry = (ROOT / 'config/screenshot-baseline-owners.txt').read_text()
-        expected = gradle_test_args(registry)
+        expected = [*gradle_test_args(registry), '--tests', 'dev.ipf.whitenoise.android.InvariantGateRegistryTest',
+                    '--tests', 'dev.ipf.whitenoise.android.SourceFileSizeRatchetTest']
         for shard in ('0', '3'):
             arguments = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', shard)
             task = arguments.index(':app:testDevZapstoreDebugUnitTest')

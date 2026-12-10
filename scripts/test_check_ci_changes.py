@@ -17,10 +17,12 @@ def entry(path, old='100644', new='100644', status='M'):
     return f':{old} {new} {"a" * 40} {"b" * 40} {status}\0{path}\0'.encode()
 
 
-def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False):
+def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False, branch=None):
     """Exercise the emitted contract and require one complete-diff observation."""
     stdout = io.StringIO()
-    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels)}
+    if branch is None:
+        branch = 'develop' if mode == 'develop-post-merge' else 'master'
+    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels), 'CI_BASE_REF': branch}
     with patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(stdout), \
          patch('sys.argv', ['classifier', '--event', event, f'--base={base}', f'--head={head}']):
         if observe:
@@ -52,6 +54,27 @@ def supplemental_campaigns(event, base, head):
 
 
 class CiChangesTest(unittest.TestCase):
+    def test_only_exact_master_queue_setting_enables_the_precheck(self):
+        """Case variants and internal develop mode names retain master legacy checks."""
+        ordinary = entry('app/src/main/java/example/Store.kt')
+        for setting in ('MERGE-QUEUE', 'Merge-Queue', 'develop-post-merge', 'merge-queue '):
+            with self.subTest(setting=setting):
+                self.assertEqual(cli_outputs('pull_request', setting, [], ordinary, branch='master')['ci_mode'],
+                                 'legacy-pr')
+        self.assertEqual(cli_outputs('pull_request', 'merge-queue', [], ordinary, branch='master')['ci_mode'],
+                         'precheck')
+
+    def test_android_security_xml_requires_full_ci_in_all_source_sets(self):
+        """Manifest-linked policies default to full CI across source sets and qualifiers."""
+        for source in ('main', 'debug', 'staging'):
+            for path in ('xml/network_security_config.xml', 'xml-v24/file_paths.xml',
+                         'xml/backup_rules.xml', 'xml/data_extraction_rules.xml', 'xml/new_policy.xml'):
+                raw = entry(f'app/src/{source}/res/{path}')
+                with self.subTest(source=source, path=path):
+                    self.assertEqual(cli_outputs('pull_request', '', [], raw, branch='develop')['ci_mode'], 'full')
+        values = entry('app/src/main/res/values/strings.xml')
+        self.assertEqual(cli_outputs('pull_request', '', [], values, branch='develop')['ci_mode'], 'precheck')
+
     def test_agent_guidance_and_adapters_keep_conservative_classification(self):
         documentation = entry("README.md")
         self.assertEqual("true", cli_outputs("pull_request", "", [], documentation)["docs_only"])

@@ -1,0 +1,89 @@
+name: Route Android Develop CI failures
+
+# Run the default branch's workflow with no checkout or candidate artifacts.
+on:
+  workflow_run:
+    workflows: [Android CI]
+    branches: [develop]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: android-develop-ci-failure-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  route:
+    name: Assign the failed develop run
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'develop' &&
+      github.event.workflow_run.path == '.github/workflows/android-ci.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Assign one incident per failed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
+          FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
+          FAILED_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FAILED_WORKFLOW: ${{ github.event.workflow_run.path }}
+          FAILED_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          MERGE_ACTOR: ${{ github.event.workflow_run.actor.login }}
+          CI_OWNER: ${{ vars.ANDROID_DEVELOP_CI_OWNER || 'mubarakcoded' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FAILED_BRANCH" == develop && "$FAILED_WORKFLOW" == .github/workflows/android-ci.yml &&
+             "$FAILED_REPOSITORY" == "$GITHUB_REPOSITORY" &&
+             "$FAILED_SHA" =~ ^[0-9a-f]{40}$ && "$FAILED_RUN_ID" =~ ^[1-9][0-9]*$ ]] || exit 0
+          repo="repos/$GITHUB_REPOSITORY"
+          title="Android CI failed on develop at $FAILED_SHA"
+          existing=$(CI_INCIDENT_TITLE="$title" gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --search "in:title \"$title\"" --limit 30 --json title,number,state,assignees --jq '
+              [.[] | select(.title == env.CI_INCIDENT_TITLE)] | sort_by(.number) |
+              if any(.[]; .state == "OPEN" and (.assignees | length > 0)) then "assigned"
+              else .[0].number // empty end')
+          if [[ "$existing" == assigned ]]; then
+            exit 0
+          fi
+
+          author=$(gh api "$repo/commits/$FAILED_SHA/pulls" --jq '
+            [.[] | select(.base.ref == "develop" and .merge_commit_sha == env.FAILED_SHA and .merged_at)
+              | .user.login] | unique | if length == 1 then .[0] else empty end') || author=''
+          for login in "$author" "$MERGE_ACTOR" "$CI_OWNER"; do
+            if [[ "$login" =~ ^[A-Za-z0-9][A-Za-z0-9-]+$ ]] &&
+               gh api --silent "$repo/assignees/$login"; then
+              owner=$login
+              break
+            fi
+          done
+          if [[ -z "${owner:-}" ]]; then
+            printf '::error::Configure an assignable ANDROID_DEVELOP_CI_OWNER.\n' >&2
+            exit 1
+          fi
+
+          run_url="https://github.com/$GITHUB_REPOSITORY/actions/runs/$FAILED_RUN_ID"
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "Full Android CI failed on develop at $FAILED_SHA." \
+            "Failing run: $run_url" \
+            "@$owner, inspect the failed jobs and fix forward with fresh full CI. Open a revert PR if a verified fix cannot land promptly. Close this issue after a full develop run passes on the repair commit.")
+          if [[ -n "$existing" ]]; then
+            [[ "$existing" =~ ^[1-9][0-9]*$ ]]
+            assignees=$(gh api -X PATCH "$repo/issues/$existing" -f state=open \
+              -f body="$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+          else
+            assignees=$(gh api -X POST "$repo/issues" -f title="$title" \
+              -f body="$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+          fi
+          if ! grep -Fxiq -- "$owner" <<< "$assignees"; then
+            printf '::error::GitHub did not assign the develop CI incident to %s.\n' "$owner" >&2
+            exit 1
+          fi

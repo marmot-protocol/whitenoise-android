@@ -64,9 +64,8 @@ permissions:
   contents: read
 
 env:
-  ANDROID_CI_MODE: >-
-    ${{ github.base_ref == 'develop' && 'develop-post-merge' ||
-        (github.base_ref == 'master' && vars.ANDROID_CI_MODE == 'merge-queue' && 'merge-queue') || '' }}
+  # Pass the raw string to Python and jq for case-sensitive comparison.
+  ANDROID_CI_MODE: ${{ vars.ANDROID_CI_MODE }}
   CI_BASE_REF: ${{ github.base_ref || (github.event_name == 'push' && github.ref_name) || '' }}
 
 jobs:
@@ -170,7 +169,18 @@ jobs:
         # The read-only workflow token lifts the shared unauthenticated GitHub API rate limit.
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/check_marmotkit_stable_promotion.py
+          GH_TOKEN: ${{ github.token }}
+          PROMOTION_BASE: ${{ github.event.merge_group.base_sha || steps.classify.outputs.pr_base }}
+          RELEASE_SOURCE: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            : "${PROMOTION_BASE:?Cannot verify the production PR or merge-group base}"
+            if ! git diff --quiet "$PROMOTION_BASE" HEAD -- app/src/main/marmotkit/STABLE_PROMOTION.json; then
+              args+=(--release-source "${RELEASE_SOURCE:?Cannot verify the production candidate SHA}")
+            fi
+          fi
+          python3 -B scripts/check_marmotkit_stable_promotion.py "${args[@]}"
 
       - name: Verify Stable promotions on develop
         if: github.event.pull_request.base.ref == 'develop'
@@ -406,7 +416,7 @@ jobs:
         run: >-
           python3 -m unittest scripts/test_release_pipeline.py scripts/test_keystore_gen.py
           scripts/test_check_marmotkit_stable_promotion.py scripts/test_promote_marmotkit_stable.py
-          scripts/test_tag_release.py
+          scripts/test_tag_release.py scripts/test_require_green_android_ci.py
 
       - name: Verify Android release metadata and store assets
         run: ./scripts/check-release-metadata.py
@@ -1352,6 +1362,8 @@ jobs:
           if [[ "$CI_PRECHECK" == true ]]; then
             mapfile -t test_filters < <(python3 scripts/check_screenshot_baseline_owners.py --gradle-test-args)
             (( ${#test_filters[@]} > 0 )) || { echo "The screenshot owner registry selected no tests" >&2; exit 1; }
+            test_filters+=(--tests dev.ipf.whitenoise.android.InvariantGateRegistryTest)
+            test_filters+=(--tests dev.ipf.whitenoise.android.SourceFileSizeRatchetTest)
           elif [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "${{ matrix.flavor }}" == Zapstore ]]; then
             extra_tasks+=(:app:koverGenerateArtifactDevZapstoreDebug)
           fi
@@ -1856,7 +1868,7 @@ jobs:
             (($full | not) or ((.changes.outputs.docs_only == "false") and ($precheck | not))) and
             (.changes.outputs.precheck == "true" or .changes.outputs.precheck == "false") and
             (($precheck | not) or ($event == "pull_request" and .changes.outputs.supplemental_campaigns == "false" and
-              (($mode == "merge-queue" and $base == "master") or ($mode == "develop-post-merge" and $base == "develop")))) and
+              ($base == "develop" or ($base == "master" and $mode == "merge-queue")))) and
             (.changes.result == "success") and
             ($reuse == "none" or $reuse == "tree" or $reuse == "push") and
             (($reuse == "none") or (.changes.outputs.docs_only == "false" and (.changes.outputs.reuse_run | test("^[0-9]+$")))) and

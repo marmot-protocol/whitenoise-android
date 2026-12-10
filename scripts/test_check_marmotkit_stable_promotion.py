@@ -101,6 +101,19 @@ class StablePromotionTest(unittest.TestCase):
         """The selected staging commit supplies the RC even when the working lock has changed."""
         promotion.check_production_pin(self.root)
 
+    def test_new_promotion_requires_green_ci_on_the_release_develop_base(self):
+        """An older green tag cannot qualify a release that also includes newer develop commits."""
+        self.git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "Release from staging")
+        release = self.git("rev-parse", "HEAD").strip()
+        with patch.object(promotion.android_ci, "require_green") as green:
+            promotion.check_production_pin(self.root, release_source=release)
+            green.assert_called_once_with("develop", self.selection["staging_commit"])
+            green.reset_mock()
+            self.git("update-ref", "refs/remotes/origin/develop", release)
+            with self.assertRaisesRegex(artifact.PreparationError, "match the release source"):
+                promotion.check_production_pin(self.root, release_source=release)
+            green.assert_not_called()
+
     def test_production_accepts_stable_built_directly_from_the_tested_source(self):
         """A promotion can name the original RC source as the Stable build commit."""
         self.metadata["release_sha"] = RC_SOURCE

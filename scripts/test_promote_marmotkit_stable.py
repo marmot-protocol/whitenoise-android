@@ -119,6 +119,7 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
                              ("staging/2026.11.28-1910", STAGING_SHA, "0.20.0-rc.4", False))
 
     def test_promote_refuses_apply_on_develop_and_mismatched_rc(self):
+        """A promotion cannot alter develop or use an unrelated Stable runtime."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lock = root / promote.LOCK_PATH
@@ -133,6 +134,7 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
             staging_pin = artifact.parse_lock_text(sample_rc_lock(), lock)
             with patch.object(promote.promotion, "git", return_value="release/2026.12.1") as git_mock, \
                  patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA, staging_pin, True)), \
+                 patch.object(promote.android_ci, "require_green"), \
                  patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata(promoted_from="0.20.0-rc.5")):
                 with self.assertRaisesRegex(artifact.PreparationError, "was promoted from 0.20.0-rc.5"):
                     promote.promote(root, staging_tag=None, meta_commit=META_SHA,
@@ -141,6 +143,7 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
             self.assertEqual(git_mock.call_count, 1)
 
     def test_preview_mode_does_not_create_staging_tag_or_modify_lock(self):
+        """Preview verifies the exact staging CI while leaving release inputs untouched."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lock = root / promote.LOCK_PATH
@@ -152,6 +155,7 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
 
             with patch.object(promote.promotion, "git", return_value="release/2026.12.1") as git_mock, \
                  patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.12.01-4444444", STAGING_SHA, staging_pin, True)), \
+                 patch.object(promote.android_ci, "require_green") as green, \
                  patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata()), \
                  patch.object(promote.promotion, "verify_staging_archive"), \
                  patch.object(promote, "build_stable_lock", return_value=stable_pin), \
@@ -160,10 +164,12 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
                                 create_staging_tag=True, apply=False)
 
             self.assertEqual(git_mock.call_count, 1)
+            green.assert_called_once_with('develop', STAGING_SHA)
             self.assertEqual(lock.read_text(encoding="utf-8"), original)
             self.assertFalse((root / promote.PROMOTION_PATH).exists())
 
     def test_promote_apply_writes_files_and_rolls_back_lock_if_record_replace_fails(self):
+        """A failed evidence write restores the original RC pin before retry."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lock = root / promote.LOCK_PATH
@@ -177,6 +183,7 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
             (root / promote.PROMOTION_PATH).mkdir()
             with patch.object(promote.promotion, "git", return_value="release/2026.12.1"), \
                  patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA, staging_pin, False)), \
+                 patch.object(promote.android_ci, "require_green"), \
                  patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata()), \
                  patch.object(promote.promotion, "verify_staging_archive"), \
                  patch.object(promote, "build_stable_lock", return_value=stable_pin), \
@@ -191,6 +198,7 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
             (root / promote.PROMOTION_PATH).rmdir()
             with patch.object(promote.promotion, "git", return_value="release/2026.12.1"), \
                  patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA, staging_pin, False)), \
+                 patch.object(promote.android_ci, "require_green"), \
                  patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata()), \
                  patch.object(promote.promotion, "verify_staging_archive"), \
                  patch.object(promote, "build_stable_lock", return_value=stable_pin), \

@@ -22,7 +22,8 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
   (or `just sync-rc`).
 - A nightly build on `develop` (03:07 UTC, plus manual dispatch on `develop` when needed) builds
   a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
-  with `-staging-<shortsha>` appended.
+  with `-staging-<shortsha>` appended after full Android CI passes on that exact
+  commit. When qualifying CI is still running, rerun staging after it passes.
 - Every successful `develop` staging build is tagged on GitHub, matching the iOS and Mac
   staging nightlies: a lightweight `staging/YYYY.MM.DD` tag (UTC), or
   `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists. A commit that
@@ -35,7 +36,8 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 
 ## 2. Cut a release candidate (`develop` → `master`)
 
-When Staging looks healthy and you are ready to start a multi-day release soak:
+When Staging looks healthy and full Android CI has passed on the exact
+`develop` commit selected for release:
 
 1. **Promote that build's MDK RC to Stable** in `marmot-protocol/mdk` (`just promote-rc <rc>`).
    MDK builds Stable from the exact verified RC source commit (zero Rust/JNI code diff).
@@ -65,7 +67,8 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
 
 - Merging to `master` automatically starts:
   - **Android Production Build** (`.github/workflows/android-production-release.yml`): pauses at
-    `android-release-signing` for 1-click approval, builds and verifies the ARM64 direct APK +
+    `android-release-signing` for 1-click approval, requires green full Android CI for the
+    exact `master` release commit, builds and verifies the ARM64 direct APK +
     4-ABI Play AAB + R8 mappings + `release-manifest.json` (retained 30 days), and then queues
     **Play Internal** behind 1-click `google-play-internal` approval.
   - **Android Reproducible Release Verify** (`.github/workflows/android-repro-verify.yml`) on

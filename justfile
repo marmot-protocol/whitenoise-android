@@ -91,7 +91,7 @@ precommit *tests:
     python3 scripts/check_manual_test_guide.py --base "$base"
 
     if (( $# > 0 )); then
-        ./gradlew ":app:testDev${distribution}DebugUnitTest" --max-workers=1 --no-daemon "${test_args[@]}"
+        ./gradlew ":app:testDev${distribution}DebugUnitTest" -Proborazzi.test.verify=true --max-workers=1 --no-daemon "${test_args[@]}"
     fi
 
 # Lint Kotlin sources with ktlint (read-only; fails on violations). Also runs

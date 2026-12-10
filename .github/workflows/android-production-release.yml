@@ -30,6 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     environment: android-release-signing
+    permissions:
+      actions: read
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.name }}
       manifest_sha256: ${{ steps.identity.outputs.manifest_sha256 }}
@@ -42,6 +45,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      - name: Require green Android CI for this release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py master "$GITHUB_SHA"
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
