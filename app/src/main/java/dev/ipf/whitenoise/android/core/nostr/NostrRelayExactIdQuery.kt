@@ -13,16 +13,18 @@ import org.json.JSONObject
 import java.io.IOException
 
 /** Extracts the exact event IDs requested by a Nostr `REQ` filter, or empty when the filter is not exact-ID. */
-internal fun extractExactRequestedIds(filter: JSONObject): Set<String> {
-    val ids = filter.optJSONArray("ids") ?: return emptySet()
-    if (ids.length() == 0) return emptySet()
-    val result = LinkedHashSet<String>(ids.length())
-    for (index in 0 until ids.length()) {
-        val id = ids.optString(index, "").trim()
-        if (id.isNotEmpty()) result.add(id)
-    }
-    return result
-}
+internal fun extractExactRequestedIds(filter: JSONObject): Set<String> =
+    filter
+        .optJSONArray("ids")
+        ?.takeIf { it.length() > 0 }
+        ?.let { ids ->
+            LinkedHashSet<String>(ids.length()).apply {
+                for (index in 0 until ids.length()) {
+                    val id = ids.optString(index, "").trim()
+                    if (id.isNotEmpty()) add(id)
+                }
+            }
+        }.orEmpty()
 
 /**
  * Runs an exact-ID relay query with hedging and early cancellation:

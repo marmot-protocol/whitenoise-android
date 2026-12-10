@@ -24,7 +24,7 @@ internal object SniPinningSocketFactoryCache {
     private val lock = Any()
     private val cache =
         object : LinkedHashMap<Key, SSLSocketFactory>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, SSLSocketFactory>?): Boolean = size > MAX_ENTRIES
+            override fun removeEldestEntry(eldest: MutableEntry<Key, SSLSocketFactory>?): Boolean = size > MAX_ENTRIES
         }
 
     fun forHost(

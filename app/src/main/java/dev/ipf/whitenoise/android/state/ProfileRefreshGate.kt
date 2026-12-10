@@ -9,7 +9,7 @@ internal class ProfileRefreshGate(
     private val retryAfterMillis = mutableMapOf<String, Long>()
     private val consecutiveMisses =
         object : LinkedHashMap<String, Int>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?): Boolean = size > MAX_TRACKED_MISSES
+            override fun removeEldestEntry(eldest: MutableEntry<String, Int>?): Boolean = size > MAX_TRACKED_MISSES
         }
 
     @Synchronized
@@ -55,18 +55,7 @@ internal class ProfileRefreshGate(
     }
 
     private fun pruneExpired(nowMillis: Long) {
-        val iterator = retryAfterMillis.entries.iterator()
-        while (iterator.hasNext()) {
-            val (id, retryAfter) = iterator.next()
-            if (retryAfter <= nowMillis) {
-                iterator.remove()
-                // Keep miss backoff step for active missing profiles while within a bounded window,
-                // or drop once the max-step cooldown itself elapses.
-                if (consecutiveMisses[id] == missingBackoffMillis.lastIndex) {
-                    consecutiveMisses.remove(id)
-                }
-            }
-        }
+        retryAfterMillis.entries.removeAll { (_, retryAfter) -> retryAfter <= nowMillis }
     }
 
     @Synchronized

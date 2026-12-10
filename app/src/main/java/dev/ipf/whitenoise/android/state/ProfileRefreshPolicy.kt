@@ -46,23 +46,24 @@ internal class ActiveAccountRelayCache(
     suspend fun getOrRead(
         accountRef: String?,
         read: suspend (String) -> List<String>,
-    ): List<String> {
-        if (accountRef == null) return emptyList()
-        val now = nowMillis()
-        synchronized(lock) {
-            if (cachedAccountRef == accountRef && now < expiresAtMillis) {
-                return cachedRelays
+    ): List<String> =
+        if (accountRef == null) {
+            emptyList()
+        } else {
+            val now = nowMillis()
+            val hit =
+                synchronized(lock) {
+                    if (cachedAccountRef == accountRef && now < expiresAtMillis) cachedRelays else null
+                }
+            hit ?: read(accountRef).also { fresh ->
+                val storedAt = nowMillis()
+                synchronized(lock) {
+                    cachedAccountRef = accountRef
+                    cachedRelays = fresh
+                    expiresAtMillis = storedAt + ttlMillis
+                }
             }
         }
-        val fresh = read(accountRef)
-        val storedAt = nowMillis()
-        synchronized(lock) {
-            cachedAccountRef = accountRef
-            cachedRelays = fresh
-            expiresAtMillis = storedAt + ttlMillis
-        }
-        return fresh
-    }
 
     fun clear() {
         synchronized(lock) {

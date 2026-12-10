@@ -195,26 +195,9 @@ internal class NostrEventCardResolver(
             publishSettled(reference, state, currentJob, state.value)
             return
         }
-        val outcome = runRefreshWithThrottle(reference, authoredReference, throttle, isRetry)
+        val outcome = refresh.runWithThrottle(reference, authoredReference, throttle, isRetry)
         coroutineContext.ensureActive()
         publishSettled(reference, state, currentJob, settleRefresh(state.value, outcome))
-    }
-
-    private suspend fun runRefreshWithThrottle(
-        reference: NostrEventReference,
-        authoredReference: String,
-        throttle: PublicEventCardRefreshThrottle?,
-        isRetry: Boolean,
-    ): RefreshOutcome {
-        var keepSlot = false
-        return try {
-            val outcome = refresh.outcomeFor(authoredReference)
-            keepSlot = outcome is RefreshOutcome.Completed && outcome.state != NostrEventCardState.Failed
-            if (keepSlot && isRetry) throttle?.recordSuccess(reference)
-            outcome
-        } finally {
-            if (!keepSlot && !isRetry) throttle?.release(reference)
-        }
     }
 
     private suspend fun publishSettled(
@@ -352,6 +335,24 @@ private suspend fun NostrEventRefresh.outcomeFor(authoredReference: String): Ref
     } catch (_: Exception) {
         RefreshOutcome.Failed
     }
+
+/** Executes a refresh while coordinating [throttle] ownership so failures release their slot. */
+private suspend fun NostrEventRefresh.runWithThrottle(
+    reference: NostrEventReference,
+    authoredReference: String,
+    throttle: PublicEventCardRefreshThrottle?,
+    isRetry: Boolean,
+): RefreshOutcome {
+    var keepSlot = false
+    return try {
+        val outcome = outcomeFor(authoredReference)
+        keepSlot = outcome is RefreshOutcome.Completed && outcome.state != NostrEventCardState.Failed
+        if (keepSlot && isRetry) throttle?.recordSuccess(reference)
+        outcome
+    } finally {
+        if (!keepSlot && !isRetry) throttle?.release(reference)
+    }
+}
 
 /** The card with refreshed author metadata, or unchanged when the author refresh fails. */
 private suspend fun enrichedAuthor(

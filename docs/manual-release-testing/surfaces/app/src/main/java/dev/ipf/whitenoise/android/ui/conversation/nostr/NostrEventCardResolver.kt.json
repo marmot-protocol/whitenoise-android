@@ -18,6 +18,14 @@
         "test_ids": [
           "STB-002"
         ]
+      },
+      {
+        "surface": "Already-loaded public event cards throttle redundant passive refreshes across reopens while explicit retries refresh immediately",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardResolver.kt",
+        "anchor": "if (!isRetry && throttle != null && !throttle.tryAcquire(reference, state.value)) {",
+        "test_ids": [
+          "STB-002"
+        ]
       }
     ]
   },

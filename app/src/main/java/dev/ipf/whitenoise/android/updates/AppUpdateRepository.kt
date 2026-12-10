@@ -10,10 +10,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AppUpdateRepository(
     context: Context,
-    private val fetchLatestRelease: (suspend (String, String?) -> ZapstoreLatestRelease?)? = null,
+    fetchLatestRelease: (suspend (String, String?) -> ZapstoreLatestRelease?)? = null,
     private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
     private val selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
     private val automaticNetworkAllowed: () -> Boolean = { automaticUpdateNetworkAllowed(context.applicationContext) },
@@ -22,6 +23,9 @@ class AppUpdateRepository(
     private val defaultReleaseClient: ZapstoreReleaseClient by lazy { ZapstoreReleaseClient() }
     internal var fetchIncrementalReleaseOverride:
         (suspend (String, String?, Long?, Set<String>) -> ZapstoreIncrementalRelease)? = null
+    private val preferIncrementalCheck = AtomicBoolean(false)
+    private val fetchLatestRelease: suspend (String, String?) -> ZapstoreLatestRelease? =
+        fetchLatestRelease ?: ::fetchIncrementalRelease
     private val appContext = context.applicationContext
     private val cachedInstalledVersion: String by lazy {
         runCatching {
@@ -75,20 +79,17 @@ class AppUpdateRepository(
             if (!selfUpdateEnabled || (automatic && !automaticNetworkAllowed())) return@withContext null
             val checked =
                 AppUpdateAdmission.run(shouldStart = { !automatic || shouldCheck() }) {
-                    fetchAndPersist(installedVersion, incremental = automatic)
+                    preferIncrementalCheck.set(automatic)
+                    fetchAndPersist(installedVersion)
                 }
             if (checked) loadInfo(installedVersion) else null
         }
 
     /** Records completion, leaving cancellation unrecorded so a stopped owner cannot poison retries. */
     @Suppress("TooGenericExceptionCaught") // Repository boundary records every non-cancellation fetch failure.
-    private suspend fun fetchAndPersist(
-        installedVersion: String,
-        incremental: Boolean,
-    ) {
+    private suspend fun fetchAndPersist(installedVersion: String) {
         try {
-            val incrementalOutcome = fetchRelease(installedVersion, incremental)
-            val release = incrementalOutcome.latest
+            val release = fetchLatestRelease(AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID, installedVersion)
             val checkedAt = currentTimeMillis()
             preferences
                 .edit()
@@ -96,7 +97,13 @@ class AppUpdateRepository(
                 .putLong(KEY_LAST_ATTEMPT_MS, checkedAt)
                 .remove(KEY_LAST_ATTEMPT_ERROR_REPORT)
                 .apply {
-                    persistReleaseOutcome(release, incrementalOutcome)
+                    if (release == null) {
+                        remove(KEY_LATEST_VERSION)
+                        putInt(KEY_RELEASES_BEHIND, RELEASES_BEHIND_UNKNOWN)
+                    } else {
+                        putString(KEY_LATEST_VERSION, release.version)
+                        putInt(KEY_RELEASES_BEHIND, release.releasesBehind ?: RELEASES_BEHIND_UNKNOWN)
+                    }
                 }.apply()
         } catch (cancel: CancellationException) {
             throw cancel
@@ -106,19 +113,11 @@ class AppUpdateRepository(
         }
     }
 
-    private suspend fun fetchRelease(
-        installedVersion: String,
-        incremental: Boolean,
-    ): ZapstoreIncrementalRelease {
-        val customLatest = fetchLatestRelease
-        val customIncremental = fetchIncrementalReleaseOverride
-        if (customLatest != null && customIncremental == null) {
-            return ZapstoreIncrementalRelease(
-                latest = customLatest(AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID, installedVersion),
-                knownVersions = emptySet(),
-                maxCreatedAtSec = null,
-            )
-        }
+    private suspend fun fetchIncrementalRelease(
+        appId: String,
+        installedVersion: String?,
+    ): ZapstoreLatestRelease? {
+        val incremental = preferIncrementalCheck.getAndSet(false)
         val knownVersions =
             if (incremental) {
                 preferences.getStringSet(KEY_KNOWN_RELEASE_VERSIONS, null).orEmpty()
@@ -131,27 +130,24 @@ class AppUpdateRepository(
             } else {
                 null
             }
-        val fetcher = customIncremental ?: defaultReleaseClient::fetchLatestIncremental
-        return fetcher(AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID, installedVersion, sinceSec, knownVersions)
+        val fetcher = fetchIncrementalReleaseOverride ?: defaultReleaseClient::fetchLatestIncremental
+        val outcome = fetcher(appId, installedVersion, sinceSec, knownVersions)
+        persistIncrementalCursor(outcome)
+        return outcome.latest
     }
 
-    private fun SharedPreferences.Editor.persistReleaseOutcome(
-        release: ZapstoreLatestRelease?,
-        outcome: ZapstoreIncrementalRelease,
-    ) {
-        if (release == null) {
-            remove(KEY_LATEST_VERSION)
-            putInt(KEY_RELEASES_BEHIND, RELEASES_BEHIND_UNKNOWN)
-            remove(KEY_KNOWN_RELEASE_VERSIONS)
-            remove(KEY_LATEST_RELEASE_CREATED_AT_SEC)
-        } else {
-            putString(KEY_LATEST_VERSION, release.version)
-            putInt(KEY_RELEASES_BEHIND, release.releasesBehind ?: RELEASES_BEHIND_UNKNOWN)
-            if (outcome.knownVersions.isNotEmpty() && outcome.maxCreatedAtSec != null) {
-                putStringSet(KEY_KNOWN_RELEASE_VERSIONS, outcome.knownVersions)
-                putLong(KEY_LATEST_RELEASE_CREATED_AT_SEC, outcome.maxCreatedAtSec)
-            }
-        }
+    private fun persistIncrementalCursor(outcome: ZapstoreIncrementalRelease) {
+        preferences
+            .edit()
+            .apply {
+                if (outcome.latest == null) {
+                    remove(KEY_KNOWN_RELEASE_VERSIONS)
+                    remove(KEY_LATEST_RELEASE_CREATED_AT_SEC)
+                } else if (outcome.knownVersions.isNotEmpty() && outcome.maxCreatedAtSec != null) {
+                    putStringSet(KEY_KNOWN_RELEASE_VERSIONS, outcome.knownVersions)
+                    putLong(KEY_LATEST_RELEASE_CREATED_AT_SEC, outcome.maxCreatedAtSec)
+                }
+            }.apply()
     }
 
     /** Persists only the bounded, privacy-safe failure report and its retry timestamp. */
