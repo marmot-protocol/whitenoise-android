@@ -49,6 +49,7 @@ internal fun createDisplayThumbnailCache(context: Context): PersistentDisplayThu
                     wrappedName = "display_thumbnails_dek_v1.bin",
                     legacyAlias = "whitenoise.display_thumbnails.aes_gcm.v1",
                 ),
+            durableSync = false,
         ),
     )
 

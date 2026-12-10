@@ -122,7 +122,7 @@ internal fun WhiteNoiseAppState.refreshStartupDisplayAvatars(
         runCatchingCancellable {
             decoded.forEach { (key, pixels) -> displayAvatars.write(key, pixels, generation) }
             displayAvatars.writeStartupPack(accountRef, keys, generation)
-            displayAvatars.prune()
+            displayAvatars.pruneIfOverBudget()
         }
     }
 }
@@ -168,7 +168,7 @@ internal fun WhiteNoiseAppState.persistDisplayAvatar(
         runCatchingCancellable {
             if (!keepExisting || !displayAvatars.hasEntry(key)) {
                 displayAvatars.write(key, pixels, generation)
-                displayAvatars.prune()
+                displayAvatars.pruneIfOverBudget()
             }
         }
     }

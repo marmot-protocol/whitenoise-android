@@ -107,14 +107,30 @@ internal suspend fun finishMediaFixture(
 
 /** Builds a single account owner with process-local drafts and no real relay connection. */
 internal fun mediaSendReconciliationAppState(marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO) =
-    WhiteNoiseAppState(
-        context = ApplicationProvider.getApplicationContext(),
+    mediaSendAppState(
         marmotIoDispatcher = marmotIoDispatcher,
-        draftStore = DraftStore(TestDraftPersistence()),
-        accountIdHexResolver = { ACCOUNT_ID },
-        accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
-        activeAccountRef = ACCOUNT_REF,
+        marmot = null,
     )
+
+/** [mediaSendReconciliationAppState] whose native calls reach [marmot], so a test scripts what MDK answers. */
+internal fun scriptedMediaSendAppState(
+    marmotIoDispatcher: CoroutineDispatcher,
+    marmot: MarmotInterface,
+) = mediaSendAppState(marmotIoDispatcher, marmot)
+
+/** One account owner with process-local drafts, whose native calls reach [marmot] or fail without one. */
+private fun mediaSendAppState(
+    marmotIoDispatcher: CoroutineDispatcher,
+    marmot: MarmotInterface?,
+) = WhiteNoiseAppState(
+    context = ApplicationProvider.getApplicationContext(),
+    marmotIoDispatcher = marmotIoDispatcher,
+    draftStore = DraftStore(TestDraftPersistence()),
+    accountIdHexResolver = { ACCOUNT_ID },
+    accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
+    activeAccountRef = ACCOUNT_REF,
+    initialMarmotRuntime = marmot?.let { AppMarmotRuntime("media-send-test", it) },
+)
 
 /**
  * A controller whose native uploads go to [inMemory] or [fromFiles], so a test in another package can inspect the

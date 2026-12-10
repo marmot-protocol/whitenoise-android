@@ -114,7 +114,6 @@ class SentenceCaseStringsTest {
                 "translation_engine_update_required",
                 "translation_incompatible_engine",
                 "translation_install_engine",
-                "translation_offer_message",
                 "translation_open_engine",
                 "translation_service_stopped",
             )

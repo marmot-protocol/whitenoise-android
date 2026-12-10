@@ -221,6 +221,11 @@ internal fun WhiteNoiseAppState.updateAccountUnreadCount(
     unreadCount: ULong,
 ) = accountUnreadStore.updateCount(accountRef, unreadCount)
 
+internal fun WhiteNoiseAppState.hasReadyAccountAttentionTotal(accountRef: String?): Boolean {
+    val accountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex ?: return false
+    return runtimeMirrors.attention.latest?.hasReadyTotal(accountIdHex) == true
+}
+
 /**
  * Publishes a chat-list row fold only while no complete native total exists for [accountRef]. The fold sees
  * just the bounded loaded rows, so it must not replace a Ready total that also counts chats outside the

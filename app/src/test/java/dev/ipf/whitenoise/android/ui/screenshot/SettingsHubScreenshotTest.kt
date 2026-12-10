@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -11,6 +12,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -41,6 +45,7 @@ import dev.ipf.whitenoise.android.ui.settings.VoiceNoteSettingsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The Settings hub pages (Account, Chats, Voice & language, Help & support, Sounds, Delivery) and first-run help. */
@@ -61,8 +66,22 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
 
     @Test fun voiceLanguageLight() = capture("settings_voice_language_light", false) { VoiceLanguageScreen(it, {}, {}) }
 
+    /** The transcription row shows progress until readiness discovery answers, so the baseline waits for its switch. */
     @Test
-    fun voiceNotesRtlLargeFont() = capture("settings_voice_notes_rtl_large_font", false, rtl = true) { VoiceNoteSettingsScreen(it, {}) }
+    fun voiceNotesRtlLargeFont() =
+        capture("settings_voice_notes_rtl_large_font", false, rtl = true, beforeCapture = ::awaitTranscriptionSwitch) {
+            VoiceNoteSettingsScreen(it, {})
+        }
+
+    /** Waits until the automatic-transcription row is editable, which it is once readiness is known. */
+    private fun awaitTranscriptionSwitch() {
+        val title = app.getString(R.string.voice_transcribe_automatically)
+        composeRule.waitUntil(READINESS_TIMEOUT_MS) {
+            // Discovery resumes on the main looper, which waitUntil does not idle by itself.
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.onAllNodes(hasText(title) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     @Test fun helpSupportLight() = capture("settings_help_support_light", false) { HelpSupportScreen(it, {}, {}) }
 
@@ -157,6 +176,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
         amoled: Boolean = false,
         rtl: Boolean = false,
         pushAvailable: Boolean = false,
+        beforeCapture: () -> Unit = {},
         afterCapture: () -> Unit = {},
         content: @Composable (WhiteNoiseAppState) -> Unit,
     ) {
@@ -180,7 +200,12 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) { content(appState) }
             }
         }
+        beforeCapture()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
         afterCapture()
+    }
+
+    private companion object {
+        const val READINESS_TIMEOUT_MS = 5_000L
     }
 }

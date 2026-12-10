@@ -498,7 +498,7 @@ internal class RawAvRenderSession(
      * Writes one bounded quantum or less, keeping separate offsets for gap silence and media bytes.
      * Returns whether input credit advanced. Optional reserve reads and writes can defer.
      */
-    @Suppress("CyclomaticComplexMethod", "ThrowsCount", "ReturnCount") // Invalid or deferred reads exit before PCM.
+    @Suppress("CyclomaticComplexMethod", "LongMethod", "ThrowsCount", "ReturnCount") // Deferred reads exit early.
     private suspend fun feedAudioStep(
         progress: RawAvRenderProgress,
         activation: Long,
@@ -558,18 +558,17 @@ internal class RawAvRenderSession(
                 }
             }
             acceptedInput = accepted > 0
-            if (accepted == 0 && waitOnBackpressure) delay(5)
+            if (accepted == 0 && waitOnBackpressure) {
+                delay(scaledAudioBackpressureDelayMs(sink.bufferedPositionUs(), sink.positionUs(), clockSpeed))
+            }
         } else if (progress.audioEnded && waitOnBackpressure) {
-            delay(5)
+            delay(15)
         }
         pumpAudio(progress)
         return acceptedInput
     }
 
-    /**
-     * Clips pre-seek PCM, checks stable layout and retains one pending suffix for partial writes.
-     * A timestamp gap beyond 1 ms becomes frame-counted silence before that suffix.
-     */
+    /** Clips pre-seek PCM, checks layout, and retains partial-write suffixes with frame-counted silence gaps. */
     private fun adoptPcm(
         frame: AvStreamFrame.Audio,
         progress: RawAvRenderProgress,
@@ -615,13 +614,13 @@ internal class RawAvRenderSession(
     ) {
         while (valid(activation, appliedSeek) && pcm?.drained() == false) {
             pumpAudio(progress)
-            delay(5)
+            delay(15)
         }
         pumpAudio(progress)
         val videoEnd = (progress.lastVideoPts + progress.lastVideoDelta.coerceIn(1000, 1_000_000)).coerceAtLeast(0)
         val observed = maxOf(progress.audioEndUs, videoEnd)
         val endUs = info.durationUs.takeIf { it > 0 } ?: observed
-        while (valid(activation, appliedSeek) && !RawAvTiming.videoIsDue(endUs, positionUs())) delay(5)
+        while (valid(activation, appliedSeek) && !RawAvTiming.videoIsDue(endUs, positionUs())) delay(15)
         if (valid(activation, appliedSeek)) owner.ended(activation, appliedSeek, endUs)
     }
 
@@ -718,7 +717,7 @@ internal class RawAvRenderSession(
                 clock = positionUs()
             }
             if (timestampUs <= clock + tolerance) return true
-            delay(((timestampUs - clock) / 1000).coerceIn(1, 10))
+            delay((((timestampUs - clock - 2_000L) / clockSpeed.coerceAtLeast(0.5f)) / 1_000f).toLong().coerceIn(2, 25))
         }
         return false
     }

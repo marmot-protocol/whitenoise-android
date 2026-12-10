@@ -47,11 +47,22 @@ internal class NotificationProfilePreferences(
                     val nowMs = clock()
                     val zone = ZoneId.systemDefault()
                     emit(activeNotificationProfile(profileState, nowMs, zone))
+                    val timedManual =
+                        when (val manual = profileState.manual) {
+                            is NotificationProfileManual.On -> manual.untilMs != null
+                            is NotificationProfileManual.Paused -> true
+                            null -> false
+                        }
                     val scheduled = profileState.profiles.any { it.schedule?.enabled == true }
-                    if (profileState.manual == null && !scheduled) break
+                    if (!timedManual && !scheduled) break
                     val next = nextNotificationProfileTransitionMs(profileState, nowMs, zone)
-                    val wait = next?.minus(nowMs)?.coerceIn(1L, DISPLAY_TRANSITION_MAX_WAIT_MS)
-                    delay(wait ?: DISPLAY_TRANSITION_MAX_WAIT_MS)
+                    val waitMs =
+                        if (next != null) {
+                            (next - nowMs).coerceIn(1L, DISPLAY_TRANSITION_MAX_WAIT_MS)
+                        } else {
+                            DISPLAY_TRANSITION_MAX_WAIT_MS
+                        }
+                    delay(waitMs)
                 }
             }.distinctUntilChanged()
             .shareIn(displayScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)

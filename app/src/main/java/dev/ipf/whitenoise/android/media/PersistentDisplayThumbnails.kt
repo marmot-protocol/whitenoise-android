@@ -117,10 +117,9 @@ internal class PersistentDisplayThumbnails(
         removalsCompleted.first { captureGeneration(source).admitted }
     }
 
-    /** Hydrates the authenticated disk index and the source index off main. */
+    /** Hydrates the lightweight disk index off main; source header indexing runs lazily on first reconciliation. */
     fun prepare() {
         disk.prepare()
-        storedSources()
     }
 
     /** Enumerates the authenticated sources still on disk; only the first call in a process decrypts payloads. */
@@ -209,11 +208,21 @@ internal class PersistentDisplayThumbnails(
     ): Boolean {
         if (token.source != source || !isCurrent(token)) return false
         return thumbnailDecodeBuckets.filter { it >= requestedEdge }.any { edge ->
-            val header = disk.get(slot(source, edge))?.let { runCatching { header(it) }.getOrNull() }
-            header != null &&
-                header.source.copy(sourceMessageIdHex = source.sourceMessageIdHex) == source &&
-                header.edge == edge &&
+            val key = slot(source, edge)
+            val indexed =
+                synchronized(sourceIndex) {
+                    sourceIndex[key]?.copy(sourceMessageIdHex = source.sourceMessageIdHex) == source
+                }
+            val indexedMatch = indexed && disk.containsAfterHydration(key)
+            if (indexedMatch) {
                 isCurrent(token)
+            } else {
+                val header = disk.get(key)?.let { runCatching { header(it) }.getOrNull() }
+                header != null &&
+                    header.source.copy(sourceMessageIdHex = source.sourceMessageIdHex) == source &&
+                    header.edge == edge &&
+                    isCurrent(token)
+            }
         }
     }
 

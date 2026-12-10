@@ -46,7 +46,11 @@ internal class MainShellProcessState(
     private var initialConnectionPresentationAvailable = true
     private val conversationControllers = linkedMapOf<ConversationControllerKey, ConversationController>()
     private var conversationMediaUploadEpoch = appState.mediaUploadSessionEpoch()
-    private val chatListHosts = ChatListHostStarts { chatsEntry?.controller?.setChatListHostStarted(it) }
+    private val chatListHosts =
+        ChatListHostStarts { started ->
+            chatsEntry?.controller?.setChatListHostStarted(started)
+            conversationControllers.values.forEach { it.setConversationHostStarted(started) }
+        }
 
     /** The account the retained route owner is bound to, which a conversation without a pinned account belongs to. */
     val routeOwnerAccountRef: String?
@@ -127,7 +131,9 @@ internal class MainShellProcessState(
             conversationMediaUploadEpoch = mediaUploadEpoch
         }
         val key = ConversationControllerKey(chatId, accountRef, runtimeGeneration, presentationKey)
-        return conversationControllers.getOrPut(key, create)
+        return conversationControllers.getOrPut(key) {
+            create().also { controller -> chatListHosts.anyStarted?.let(controller::setConversationHostStarted) }
+        }
     }
 
     /**

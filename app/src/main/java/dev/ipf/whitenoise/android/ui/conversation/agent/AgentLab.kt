@@ -7,6 +7,7 @@ internal enum class AgentLab {
     OpenAi,
     Anthropic,
     Google,
+    Antigravity,
 }
 
 /** The session setting that names the agent's model. */
@@ -30,6 +31,23 @@ internal fun agentLabForModel(model: String?): AgentLab? {
         else -> null
     }
 }
+
+/** The harness id an Antigravity agent reports. */
+internal const val ANTIGRAVITY_HARNESS = "antigravity"
+
+/**
+ * The mark for an agent running [harness] with these session [settings]. Antigravity is a harness that runs models of
+ * several labs, so it decides alone; any other harness takes the lab of its model.
+ */
+internal fun agentLabFor(
+    harness: String,
+    settings: List<AgentSessionSetting>,
+): AgentLab? =
+    if (harness.trim().equals(ANTIGRAVITY_HARNESS, ignoreCase = true)) {
+        AgentLab.Antigravity
+    } else {
+        agentLabForSettings(settings)
+    }
 
 /** The lab behind the model these session [settings] name. */
 internal fun agentLabForSettings(settings: List<AgentSessionSetting>): AgentLab? =

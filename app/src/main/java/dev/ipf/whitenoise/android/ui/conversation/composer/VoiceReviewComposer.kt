@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AudioWaveformExtractor
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
@@ -51,6 +51,8 @@ import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceWaveform
 import dev.ipf.whitenoise.android.ui.conversation.media.formatVoiceTime
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Waveform and time alpha while Send prepares, matching Material's disabled content. */
 private const val VOICE_REVIEW_SENDING_ALPHA = 0.38f
@@ -63,16 +65,23 @@ internal fun VoiceReviewComposer(
     clip: VoiceReviewClip,
     recorder: VoiceRecordingController?,
 ) {
-    val playback by VoicePlaybackController.state.collectAsState()
+    val playbackFlow =
+        remember(clip.key) {
+            VoicePlaybackController.state
+                .map { state -> state.takeIf { it.key == clip.key } }
+                .distinctUntilChanged()
+        }
+    val initialPlayback = remember(clip.key) { VoicePlaybackController.state.value.takeIf { it.key == clip.key } }
+    val playback by playbackFlow.collectAsStateWithLifecycle(initialValue = initialPlayback)
     val waveform by produceState<FloatArray?>(null, clip.key) {
         value = AudioWaveformExtractor.decode(clip.file, review.waveformDomain)
     }
-    val ownsPlayback = playback.key == clip.key
+    val ownsPlayback = playback != null
     var confirmDiscard by remember(clip.key) { mutableStateOf(false) }
     VoiceReviewComposerContent(
         durationMs = clip.durationMs,
-        positionMs = if (ownsPlayback) playback.positionMs else 0,
-        playing = ownsPlayback && playback.isPlaying,
+        positionMs = playback?.positionMs ?: 0,
+        playing = playback?.isPlaying == true,
         sending = review.isSending,
         waveform = waveform,
         onPlay = { review.togglePlayback(clip) },

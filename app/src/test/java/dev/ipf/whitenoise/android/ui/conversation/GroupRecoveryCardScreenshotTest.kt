@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -64,16 +67,84 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("group-recovery-card").captureRoboImage(
             "src/test/snapshots/group_recovery_card_light.png",
         )
-        composeRule.onNodeWithText("Review invitation from Marmot Friend · epoch 9").performClick()
+        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
         composeRule
             .onNodeWithText(
-                "Only rejoin if you trust this invitation. " +
-                    "A newer group version alone does not make it trustworthy.",
+                "Only restore if you trust them. A newer group version alone isn’t proof.",
             ).assertExists()
-        composeRule.onNodeWithText("Invited by Marmot Friend\nnpub1trustedinviter").assertExists()
+        composeRule.onNodeWithText("From Marmot Friend\nnpub1trustedinviter").assertExists()
+        composeRule.onNodeWithText("Replaces this device’s group encryption data. Your messages stay.").assertExists()
+        composeRule.onNodeWithText("Restore group").assertExists()
         composeRule.onRoot().captureRoboImage(
             "src/test/snapshots/group_recovery_confirmation_light.png",
         )
+    }
+
+    /** An offer the engine retires disappears from the card and from an open review dialog. */
+    @Test fun aRetiredOfferLeavesTheCardAndTheOpenDialog() {
+        var status by mutableStateOf(statusWith(offer("old", "ann"), offer("valid", "bob")))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                GroupRecoveryCard(
+                    status = status,
+                    busy = false,
+                    inviterName = { it.replaceFirstChar(Char::uppercase) },
+                    inviterIdentity = { "npub1$it" },
+                    onConfirm = {},
+                    onDecline = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Restore offer from Ann").performClick()
+        composeRule.onNodeWithText("Restore this group?").assertExists()
+        composeRule.runOnIdle { status = statusWith(offer("valid", "bob")) }
+        composeRule.onNodeWithText("Restore this group?").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore offer from Ann").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore offer from Bob").assertExists()
+        composeRule.runOnIdle { status = statusWith() }
+        composeRule.onNodeWithText("Restore offer from Bob").assertDoesNotExist()
+    }
+
+    /** One offer from [welcomer] with a token derived from [welcome]. */
+    private fun offer(
+        welcome: String,
+        welcomer: String,
+    ) = GroupRejoinInvitationFfi(
+        welcomeIdHex = welcome,
+        welcomerAccountIdHex = welcomer,
+        epoch = 9u,
+        localStateToken = "token-$welcome",
+    )
+
+    /** A status for this suite's group that lists exactly [offers]. */
+    private fun statusWith(vararg offers: GroupRejoinInvitationFfi) =
+        GroupRecoveryStatusFfi(
+            groupIdHex = "group",
+            automaticRecoveryFailed = false,
+            pendingReinvites = 0u,
+            failedReinvites = 0u,
+            rejoinInvitations = offers.toList(),
+        )
+
+    /** The confirmation stays readable with its trust line in dark, large-text RTL. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun invitationReviewDarkLargeRtl() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = false, fontScale = 2f, rtl = true) {
+                GroupRecoveryCard(
+                    status = statusWith(offer("welcome", "welcomer")),
+                    busy = false,
+                    inviterName = { "Marmot Friend" },
+                    inviterIdentity = { "npub1trustedinviter" },
+                    onConfirm = {},
+                    onDecline = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
+        composeRule.onNodeWithText("Restore group").assertExists()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_recovery_confirmation_dark_large_rtl.png")
     }
 
     /** Captures the non-blocking retry state for an advisory recovery read failure. */

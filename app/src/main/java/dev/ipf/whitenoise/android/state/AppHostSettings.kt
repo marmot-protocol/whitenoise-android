@@ -114,6 +114,9 @@ internal class AppHostSettings(
     var appFont by mutableStateOf(AppFont.fromPreference(preferences.getString(APP_FONT_KEY, null)))
         private set
 
+    private val mediaAutoDownloadMatrixCache =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<String, MediaAutoDownloadMatrix>>()
+
     /**
      * Per-account media auto-download matrix (issue #407). Reloaded whenever
      * the active account changes (see [reloadMediaAutoDownloadMatrix]); the
@@ -306,18 +309,22 @@ internal class AppHostSettings(
         val account = accountRef?.let { ref -> host.accountIdHex(ref) }
         val key = mediaAutoDownloadPrefKeyOrNull(accountRef)
         val stored = key?.let { preferences.getString(it, null) }
-        if (key != null && stored != null) {
-            // An untouched pre-#2699 default becomes the metered-safe one exactly once.
-            return migratedMediaAutoDownloadMatrix(preferences, key, MediaAutoDownloadMatrix.fromPreference(stored))
+        return if (key != null && stored != null) {
+            mediaAutoDownloadMatrixCache[key]?.takeIf { it.first == stored }?.second ?: run {
+                // An untouched pre-#2699 default becomes the metered-safe one exactly once.
+                val initial = MediaAutoDownloadMatrix.fromPreference(stored)
+                val parsed = migratedMediaAutoDownloadMatrix(preferences, key, initial)
+                val cacheKey = if (parsed == initial) stored else parsed.toPreference()
+                mediaAutoDownloadMatrixCache[key] = cacheKey to parsed
+                parsed
+            }
+        } else {
+            // Only consume the legacy global key once a real account is bound, so the migrated
+            // value lands on the user's account rather than the transient pre-bootstrap bucket.
+            val seeded = if (account != null) migratedDefaultMatrix() else MediaAutoDownloadMatrix.DEFAULT
+            if (key != null) persistMediaAutoDownloadMatrix(preferences, key, seeded)
+            seeded
         }
-        // Only consume the legacy global key once a real account is bound, so
-        // the migrated value lands on the user's account rather than the
-        // transient pre-bootstrap "default" bucket.
-        val seeded = if (account != null) migratedDefaultMatrix() else MediaAutoDownloadMatrix.DEFAULT
-        // Don't seed the shared "default" bucket when the account is unresolved;
-        // keep DEFAULT in memory and persist once a real account key exists.
-        if (key != null) persistMediaAutoDownloadMatrix(preferences, key, seeded)
-        return seeded
     }
 
     /**

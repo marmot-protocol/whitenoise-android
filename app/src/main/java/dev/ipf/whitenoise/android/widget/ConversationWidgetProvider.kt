@@ -16,11 +16,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class ConversationWidgetProvider : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        ConversationWidgets.ensureObserving(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        ConversationWidgets.stopObserving(context)
+    }
+
     override fun onUpdate(
         context: Context,
         manager: AppWidgetManager,
         ids: IntArray,
     ) {
+        ConversationWidgets.ensureObserving(context)
         refresh(context)
     }
 

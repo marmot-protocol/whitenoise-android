@@ -135,16 +135,29 @@ internal fun ConversationCameraScreen(
 @Composable
 private fun rememberHeldRotation(): State<Int?> {
     val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val rotation = remember { mutableStateOf<Int?>(null) }
-    DisposableEffect(context) {
+    DisposableEffect(context, lifecycle) {
         val listener =
             object : OrientationEventListener(context) {
                 override fun onOrientationChanged(orientation: Int) {
                     captureRotationFor(orientation)?.let { rotation.value = it }
                 }
             }
-        listener.enable()
-        onDispose { listener.disable() }
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> listener.enable()
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> listener.disable()
+                    else -> Unit
+                }
+            }
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) listener.enable()
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            listener.disable()
+        }
     }
     return rotation
 }

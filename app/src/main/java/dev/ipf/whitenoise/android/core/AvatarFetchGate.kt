@@ -1,8 +1,31 @@
 package dev.ipf.whitenoise.android.core
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.os.PowerManager
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import kotlinx.coroutines.sync.Semaphore
 import java.util.LinkedHashMap
+
+internal object AvatarPreWarmPolicy {
+    @Volatile private var appContext: Context? = null
+
+    fun attach(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    /** Defers speculative avatar pre-warming under Battery Saver or metered Data Saver; visible loads still run. */
+    fun allowed(): Boolean {
+        val context = appContext ?: return true
+        val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val restricted =
+            connectivity != null &&
+                connectivity.isActiveNetworkMetered &&
+                connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        return !powerSave && !restricted
+    }
+}
 
 internal sealed interface AvatarByteFetchResult {
     data class Success(

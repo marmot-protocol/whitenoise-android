@@ -147,31 +147,42 @@ private fun rememberStripSettle(controller: VoiceRecordingController): State<Flo
     return settle.asState()
 }
 
-/** The cancel glyph while a hold can still be cancelled, the recording dot, and the elapsed or remaining time. */
 @Composable
-@Suppress("FunctionNaming")
-private fun RecordingStripStatus(controller: VoiceRecordingController) {
+private fun rememberRecordingStripStatus(controller: VoiceRecordingController): RecordingStripStatusSnapshot {
     val memory = remember(controller) { RecordingStripStatusMemory() }
-    val cancelTint = MaterialTheme.colorScheme.error
-    val nearLimit = controller.isNearLimit
-    val remainingForDisplay = ((controller.remainingMs + 999L) / 1000L) * 1000L
-    val liveTiming = formatRecordingDuration(if (nearLimit) remainingForDisplay else controller.elapsedMs)
+    val nearLimit =
+        remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
+    val displayedMs =
+        remember(controller) {
+            androidx.compose.runtime.derivedStateOf {
+                if (controller.isNearLimit) {
+                    ((controller.remainingMs + 999L) / 1000L) * 1000L
+                } else {
+                    (controller.elapsedMs / 1000L) * 1000L
+                }
+            }
+        }.value
     val liveSnapshot =
         RecordingStripStatusSnapshot(
             showTrash = controller.isRecording && !controller.locked && !controller.isPaused,
             canceling = controller.isRecording && controller.hold.willCancel,
-            timing = liveTiming,
+            timing = formatRecordingDuration(displayedMs),
             nearLimit = nearLimit,
         )
-    val status =
-        if (controller.isRecording || controller.isClosing) {
-            liveSnapshot
-        } else {
-            memory.snapshot ?: liveSnapshot
-        }
+    val active = controller.isRecording || controller.isClosing
+    val status = if (active) liveSnapshot else memory.snapshot ?: liveSnapshot
     SideEffect {
-        if (controller.isRecording || controller.isClosing) memory.snapshot = liveSnapshot
+        if (active) memory.snapshot = liveSnapshot
     }
+    return status
+}
+
+/** The cancel glyph while a hold can still be cancelled, the recording dot, and the elapsed or remaining time. */
+@Composable
+@Suppress("FunctionNaming")
+private fun RecordingStripStatus(controller: VoiceRecordingController) {
+    val cancelTint = MaterialTheme.colorScheme.error
+    val status = rememberRecordingStripStatus(controller)
     val timerLabel = stringResource(R.string.voice_recording_stops_in, status.timing)
     val trashFadeSpec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
     val trashSizeSpec = voiceTween<IntSize>(open = false, easing = AppMotionOpenEasing)
@@ -236,6 +247,8 @@ private fun RecordingStripTrash(
 @Suppress("FunctionNaming")
 private fun RecordingStripDot(controller: VoiceRecordingController) {
     val paused = controller.isPaused
+    val activelyRecording = controller.isRecording && !paused
+    val pulseScale = if (activelyRecording) rememberInfiniteRecordingPulse().value else 1f
     val closing = !controller.isRecording && controller.isClosing
     val pulseScale = rememberRecordingPulse(pulsing = controller.isRecording && !paused)
     val dotColor by animateColorAsState(
@@ -283,7 +296,7 @@ private enum class StripTrailing { Hint, Controls, None }
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripTrailing(controller: VoiceRecordingController) {
-    val nearLimit = controller.isNearLimit
+    val nearLimit = remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
     val mode =
         when {
             !controller.isRecording -> StripTrailing.None

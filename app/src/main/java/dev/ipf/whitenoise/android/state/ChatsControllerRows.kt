@@ -8,8 +8,48 @@ import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
+
+/** Applies host-started transitions and flushes deferred background catch-up when returning from stopped. */
+internal fun ChatsController.updateChatListHostStarted(started: Boolean) {
+    val resumed = started && !presentationLifetime.isHostStarted
+    val previousShownKeys =
+        if (resumed && pendingStoppedAvatarDecode) {
+            (items + archivedItems).mapTo(HashSet()) { it.foldedId }
+        } else {
+            emptySet()
+        }
+    presentationLifetime.setHostStarted(started)
+    if (resumed) flushStoppedChatListCatchUp(previousShownKeys)
+}
+
+/** Runs deferred profile, entering-avatar decode, and forward-target catch-up after a stopped background interval. */
+internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<String> = emptySet()) {
+    if (pendingStoppedRecompute) {
+        pendingStoppedRecompute = false
+        forwardTargetsRevision += 1L
+    }
+    if (pendingStoppedProfileRefresh) {
+        pendingStoppedProfileRefresh = false
+        chatRowsByGroup.values.forEach(::requestChatRowProfiles)
+    }
+    if (pendingStoppedAvatarDecode) {
+        pendingStoppedAvatarDecode = false
+        val ref = accountRef ?: return
+        val rows =
+            chatListWindows
+                ?.frame()
+                ?.withFolder(folderWindows)
+                ?.rows
+                .orEmpty()
+        if (rows.isEmpty()) return
+        recomputeScope.launch {
+            appState.prepareEnteringDisplayAvatars(ref, rows, previousShownKeys)
+        }
+    }
+}
 
 /** Applies the merged rows only after checking an unexpected active-row drop against MDK. */
 @VisibleForTesting
@@ -24,7 +64,11 @@ internal suspend fun ChatsController.applyChatListWindowRows(
     // A shown row's changed picture is decoded first, so it never drops to initials while local bytes decode.
     if (valid && windows.isCurrent(frame)) {
         val shown = (items + archivedItems).associate { it.foldedId to it.selectedAvatarAsset }
-        appState.prepareEnteringDisplayAvatars(accountRef, frame.rows, shown.keys)
+        if (presentationLifetime.isHostStarted) {
+            appState.prepareEnteringDisplayAvatars(accountRef, frame.rows, shown.keys)
+        } else {
+            pendingStoppedAvatarDecode = true
+        }
         if (windows.isCurrent(frame)) appState.prepareChangedChatListAvatars(accountRef, frame.rows, shown)
     }
     // The plain revision guards only the plain rows; a folder swap or install since capture makes this frame
@@ -108,7 +152,11 @@ internal fun ChatsController.replacePresentedChatRows(
         rows.associate { presented -> chatRowKey(presented.row.groupIdHex) to presented.preview }
     selectedActionsByGroup =
         rows.associate { presented -> chatRowKey(presented.row.groupIdHex) to presented.actions }
-    rows.forEach { requestChatRowProfiles(it.row) }
+    if (presentationLifetime.isHostStarted) {
+        rows.forEach { requestChatRowProfiles(it.row) }
+    } else {
+        pendingStoppedProfileRefresh = true
+    }
     replaceChatRows(rows.map(PresentedChatRowFfi::row), activeWindow)
 }
 

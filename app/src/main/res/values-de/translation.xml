@@ -27,10 +27,6 @@
     <string name="translation_composer_missing_engine">Übersetzungs-App fehlt.</string>
     <string name="translation_composer_detection_failed">Sprache nicht erkannt. Schreib etwas mehr.</string>
     <string name="translation_search_languages">Sprachen suchen</string>
-    <string name="translation_offer_title">Nachrichten automatisch übersetzen?</string>
-    <string name="translation_offer_message">Offline Translator ist installiert. White Noise kann eingehende Nachrichten auf diesem Gerät übersetzen.</string>
-    <string name="translation_offer_enable">Einschalten</string>
-    <string name="translation_offer_dismiss">Nicht jetzt</string>
     <string name="translation_connection_failed">Offline Translator ist nicht erreichbar. Öffne die App einmal und versuche es dann erneut.</string>
     <string name="translation_service_stopped">Offline Translator wurde beendet oder hat zu lange gebraucht. Versuche es erneut.</string>
     <string name="translation_incompatible_engine">Diese Version von Offline Translator wird nicht unterstützt. Aktualisiere sie und versuche es erneut.</string>

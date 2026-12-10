@@ -1425,6 +1425,6 @@ private fun WhiteNoiseAppState.recordNotificationFirstPostTiming(
 
 private fun WhiteNoiseAppState.schedulePostNotificationMaintenance(update: NotificationUpdateFfi) {
     if (networkNotificationRecoverySuppressed) return
-    unreadRefreshScheduler.schedule(update.accountRef)
+    if (!hasReadyAccountAttentionTotal(update.accountRef)) unreadRefreshScheduler.schedule(update.accountRef)
     signalNotificationDrain()
 }
