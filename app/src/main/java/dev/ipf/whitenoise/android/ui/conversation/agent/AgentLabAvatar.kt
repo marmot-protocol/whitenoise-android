@@ -50,8 +50,8 @@ internal fun AgentLabAvatar(
         contentAlignment = Alignment.Center,
     ) {
         val markModifier = Modifier.size(size * AGENT_LAB_MARK_FRACTION)
-        if (lab == AgentLab.OpenAi) {
-            // OpenAI's mark is monochrome, so it follows the theme's text colour.
+        if (lab == AgentLab.OpenAi || lab == AgentLab.Antigravity) {
+            // These marks are monochrome, so they follow the theme's text colour.
             Icon(painterResource(lab.markRes), null, markModifier, tint = MaterialTheme.colorScheme.onSurface)
         } else {
             Image(painterResource(lab.markRes), null, markModifier)
@@ -66,4 +66,5 @@ private val AgentLab.markRes: Int
             AgentLab.OpenAi -> R.drawable.ic_agent_lab_openai
             AgentLab.Anthropic -> R.drawable.ic_agent_lab_claude
             AgentLab.Google -> R.drawable.ic_agent_lab_gemini
+            AgentLab.Antigravity -> R.drawable.ic_harness_antigravity
         }

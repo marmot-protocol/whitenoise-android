@@ -122,7 +122,7 @@ private fun AgentComposerSelector(
                         session = overview.session.session,
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
-                        lab = agentLabForSettings(overview.body.settings),
+                        lab = agentLabFor(overview.session.harness, overview.body.settings),
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
                     )
                 }
