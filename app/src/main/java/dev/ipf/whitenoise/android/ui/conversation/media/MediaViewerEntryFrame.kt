@@ -22,7 +22,8 @@ internal fun rememberMediaViewerEntryFrame(
 ): suspend () -> Unit {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window
-    if (((enabled && sourceAvailable) || ownsExitMotion) && window != null) {
+    val composeOwnsMotion = (enabled && sourceAvailable) || ownsExitMotion
+    if (composeOwnsMotion && window != null) {
         // Keep the platform animation disabled whenever Compose owns entry or exit motion.
         SideEffect {
             if (window.attributes.windowAnimations != 0) window.setWindowAnimations(0)

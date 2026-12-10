@@ -225,7 +225,7 @@ internal fun Modifier.mediaViewerThumbnail(
 
 /** Keeps the real viewer, playback and controls mounted throughout; only a non-interactive visual travels. */
 @Composable
-@Suppress("LongParameterList", "LongMethod") // Existing viewer/session inputs and one bounded draw-layer transition.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Viewer inputs and one draw-layer transition.
 internal fun MediaViewerMotion(
     registry: MediaViewerThumbnailRegistry?,
     opening: ConversationMediaViewerAttachmentId,

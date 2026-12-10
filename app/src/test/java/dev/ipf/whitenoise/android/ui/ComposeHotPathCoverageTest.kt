@@ -455,7 +455,7 @@ class ComposeHotPathCoverageTest {
             "TtsLeadingControl must share one PlaybackStripPlayButton across Speaking and Paused",
             "is TtsState.Speaking, is TtsState.Paused ->" in ttsLeading,
         )
-        val playButton = source("conversation/PlaybackStrip.kt").functionBody("PlaybackStripPlayButton")
+        val playButton = source("conversation/PlaybackStrip.kt").readText().functionBody("PlaybackStripPlayButton")
         assertFalse("PlaybackStripPlayButton must defer corner reads", "by animateDpAsState" in playButton)
         assertTrue("PlaybackStripPlayButton must read corner in Shape.createOutline", "createOutline(" in playButton)
         val edgeFade = source("conversation/TranscriptEdgeFade.kt").readText()
@@ -464,7 +464,8 @@ class ComposeHotPathCoverageTest {
             "TranscriptEdgeFade must drive its Animatable via snapshotFlow",
             "snapshotFlow { listState.transcriptTopFadeActive() }" in edgeFade,
         )
-        val swipeGlyph = source("conversation/messages/MessageReplySwipe.kt").functionBody("MessageReplySwipeGlyph")
+        val swipeGlyph =
+            source("conversation/messages/MessageReplySwipe.kt").readText().functionBody("MessageReplySwipeGlyph")
         assertTrue(
             "MessageReplySwipeGlyph must gate mounting with derivedStateOf",
             "derivedStateOf { state.displayedDistance > 0f }" in swipeGlyph,
@@ -473,20 +474,24 @@ class ComposeHotPathCoverageTest {
             "MessageReplySwipeGlyph must read progress inside graphicsLayer",
             "val progress = state.progress" in swipeGlyph.substringAfter(".graphicsLayer {"),
         )
-        val updateLimit = source("conversation/ConversationFloatingCapsuleReveal.kt").functionBody("updateLimit")
+        val updateLimit =
+            source("conversation/ConversationFloatingCapsuleReveal.kt").readText().functionBody("updateLimit")
         assertTrue(
             "ConversationFloatingCapsuleReveal.updateLimit must avoid subscribing layout to liftPx",
             "Snapshot.withoutReadObservation" in updateLimit,
         )
         val forwardStatus =
-            source("conversation/messages/ForwardOperationStatus.kt").functionBody("ForwardOperationStatus")
+            source("conversation/messages/ForwardOperationStatus.kt")
+                .readText()
+                .functionBody("ForwardOperationStatus")
         assertFalse("ForwardOperationStatus must defer progress reads", "by animateFloatAsState" in forwardStatus)
         val sideDisc =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt")
                 .functionBody("MessageSideDisc")
         assertFalse("MessageSideDisc must defer pressAlpha reads", "pressAlpha by" in sideDisc)
         assertTrue("MessageSideDisc must read pressAlpha in drawBehind", "pressAlpha.value" in sideDisc)
-        val viewerMotion = source("conversation/media/MediaViewerMotion.kt").functionBody("MediaViewerMotion")
+        val viewerMotion =
+            source("conversation/media/MediaViewerMotion.kt").readText().functionBody("MediaViewerMotion")
         assertTrue(
             "MediaViewerMotion must isolate irreversible close effect",
             "LaunchedEffect(closing) {" in viewerMotion,
@@ -496,12 +501,14 @@ class ComposeHotPathCoverageTest {
             "LocalMediaViewerTravelProgress provides travelProgress" in viewerMotion,
         )
         val entryFrame =
-            source("conversation/media/MediaViewerEntryFrame.kt").functionBody("rememberMediaViewerEntryFrame")
+            source("conversation/media/MediaViewerEntryFrame.kt")
+                .readText()
+                .functionBody("rememberMediaViewerEntryFrame")
         assertTrue(
             "Dialog window animations must be disabled whenever Compose owns exit motion",
             "ownsExitMotion" in entryFrame,
         )
-        val seekSlider = source("conversation/media/VideoViewerControls.kt").functionBody("VideoSeekSlider")
+        val seekSlider = source("conversation/media/VideoViewerControls.kt").readText().functionBody("VideoSeekSlider")
         assertTrue("VideoSeekSlider must clear scrubbing on dispose", "DisposableEffect(player)" in seekSlider)
     }
 
