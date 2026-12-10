@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -42,6 +45,7 @@ internal fun SettingsScreen(
             firstRunHelpRoot = firstRunHelpRoot,
         )
     val detail = stack.lastOrNull()?.detail
+    val currentHomeViewport by rememberUpdatedState(homeViewport)
     SettingsRouteMotion(
         target = detail,
         depth = render.depthOf(detail),
@@ -49,7 +53,24 @@ internal fun SettingsScreen(
         suppressMotion = suppressMotion,
         contentVisible = !appState.appLock.screenVisible,
         cardMorph = true,
-    ) { route -> render.content(route) }
+    ) { route ->
+        if (route == null) {
+            val morph = LocalSettingsCardMorph.current
+            DisposableEffect(morph, appState) {
+                val release =
+                    morph?.observeCaptureInputs {
+                        listOf(
+                            currentHomeViewport,
+                            appState.activeAccount,
+                            appState.profileRevisionForCompose,
+                            appState.accounts.size,
+                        )
+                    }
+                onDispose { release?.invoke() }
+            }
+        }
+        render.content(route)
+    }
 }
 
 /** One Settings route renderer: the motion depth of each route, which a walkthrough can deepen, and its content. */

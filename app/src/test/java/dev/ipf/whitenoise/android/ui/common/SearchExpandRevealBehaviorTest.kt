@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,9 +37,15 @@ class SearchExpandRevealBehaviorTest {
     @Test fun closingSearchArmsCollapseSynchronouslyAndReopenResumesWidth() {
         val open = mutableStateOf(true)
         lateinit var collapse: SearchCollapse
+        var closingOnFirstClosedComposition: Boolean? = null
         rule.setContent {
             WhiteNoiseTheme {
                 collapse = rememberSearchCollapse(open.value, animationsEnabled = true)
+                SideEffect {
+                    if (!open.value && closingOnFirstClosedComposition == null) {
+                        closingOnFirstClosedComposition = collapse.closing
+                    }
+                }
                 Surface(Modifier.fillMaxWidth().searchCollapseHost(collapse)) {
                     CompositionLocalProvider(LocalSearchCollapse provides collapse) {
                         Box(Modifier.padding(16.dp)) {
@@ -64,9 +72,10 @@ class SearchExpandRevealBehaviorTest {
             Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeByFrame()
-        // Before the close LaunchedEffect finishes, closing is already armed for Frame 0.
+        // Before the close LaunchedEffect runs, pendingClose already armed closing during composition.
+        assertEquals("collapse must be armed on the first closed composition", true, closingOnFirstClosedComposition)
         rule.onRoot().captureToImage()
-        assertTrue("collapse must be armed on the very first post-close frame", collapse.closing)
+        assertTrue("collapse stays armed on the first post-close frame", collapse.closing)
         rule.mainClock.advanceTimeBy(SEARCH_COLLAPSE_MILLIS / 2L)
         val midCollapse = collapse.currentCloseProgress()
         assertTrue("mid-collapse progress should be partial: $midCollapse", midCollapse in 0.05f..0.95f)

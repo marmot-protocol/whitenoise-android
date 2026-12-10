@@ -302,10 +302,12 @@ class ChatListUnreadPullSurfaceTest {
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
         assertTrue("Rows are still springing back smoothly", top("row.0") > top("chats.unread_surface"))
+        rule.onNodeWithTag("chats.unread_filter_header").assertExists()
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertEquals(top("chats.unread_surface"), top("row.0"), 0.5f)
         rule.onNodeWithTag("chats.unread_filter").assertDoesNotExist()
+        rule.onNodeWithTag("chats.unread_filter_header").assertDoesNotExist()
     }
 
     private companion object {

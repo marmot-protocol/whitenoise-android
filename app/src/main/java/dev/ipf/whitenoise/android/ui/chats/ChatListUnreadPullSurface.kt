@@ -146,15 +146,17 @@ internal fun ChatListUnreadPullSurface(
             content = content,
         )
         if (showPill) {
-            UnreadFilterPillHeader(
-                active = active,
-                actionLabel = actionLabel,
-                effectivePillHeight = effectivePillHeight,
-                offset = { offset.value },
-                onHeightMeasured = { measuredPillHeight = it },
-                onClear = { onUnreadOnlyChange(false) },
-                status = status,
-            )
+            Box(Modifier.testTag("chats.unread_filter_header")) {
+                UnreadFilterPillHeader(
+                    active = active,
+                    actionLabel = actionLabel,
+                    effectivePillHeight = effectivePillHeight,
+                    offset = { offset.value },
+                    onHeightMeasured = { measuredPillHeight = it },
+                    onClear = { onUnreadOnlyChange(false) },
+                    status = status,
+                )
+            }
         }
     }
 }
