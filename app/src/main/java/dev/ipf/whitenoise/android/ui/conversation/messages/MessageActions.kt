@@ -176,11 +176,9 @@ internal fun MessageActionMenu(
             FocusedMessageAction(
                 label = label,
                 supportingLabel =
-                    if (kind == MessageActionKind.Forward) {
-                        explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
-                    } else {
-                        null
-                    },
+                    explainedForwardBlock
+                        ?.takeIf { kind == MessageActionKind.Forward }
+                        ?.let { forwardBlockedReasonLabel(it) },
                 enabled = kind != MessageActionKind.Forward || canForward,
                 onClickAt =
                     when (kind) {
@@ -218,11 +216,14 @@ internal fun MessageActionMenu(
             )
         }
     // Keep the resting position anchored to the press through IME reflow.
+    val pressedBounds = remember { anchorBoundsInWindow }
+    val pressedY = remember { anchorWindowYPx }
+    val pressedX = remember { anchorWindowXPx }
     FocusedMessageActions(
         initiatingHoldActive = initiatingHoldActive,
-        sourceBounds = remember { anchorBoundsInWindow },
-        touchY = remember { anchorWindowYPx },
-        touchX = remember { anchorWindowXPx },
+        sourceBounds = pressedBounds,
+        touchY = pressedY,
+        touchX = pressedX,
         mine = mine,
         actions = actions,
         quickReactions = quickReactionEmojis,

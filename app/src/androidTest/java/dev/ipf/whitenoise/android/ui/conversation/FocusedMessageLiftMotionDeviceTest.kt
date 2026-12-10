@@ -79,9 +79,11 @@ class FocusedMessageLiftMotionDeviceTest {
                     .onNodeWithTag("message-actions-preview", useUnmergedTree = true)
                     .getBoundsInRoot()
                     .width
+            // sourceWidth measures the inner text node; the outer bubble adds 12.dp horizontal padding on each side.
+            val maxBubbleWidthDp = sourceWidth.value + BUBBLE_HORIZONTAL_PADDING_DP + WIDTH_TOLERANCE_DP
             assertTrue(
-                "lifted preview ($previewWidth) must not widen beyond source ($sourceWidth)",
-                previewWidth.value <= sourceWidth.value + WIDTH_TOLERANCE_DP,
+                "lifted preview ($previewWidth) must preserve source bubble width (<= $maxBubbleWidthDp.dp)",
+                previewWidth.value <= maxBubbleWidthDp,
             )
 
             composeRule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG, useUnmergedTree = true).performClick()
@@ -108,32 +110,7 @@ class FocusedMessageLiftMotionDeviceTest {
     }
 
     private fun renderConversation(): ConversationController {
-        val records =
-            listOf(
-                timelineRecord("1".repeat(64), 100uL, "Hey! Checking the animation polish."),
-                timelineRecord(
-                    "2".repeat(64),
-                    200uL,
-                    "When you long press a multi-line message, the width stays locked " +
-                        "and every line settles cleanly without reflowing.",
-                ),
-                timelineRecord(
-                    "3".repeat(64),
-                    300uL,
-                    listOf(
-                        "Line one of a longer outgoing update about the animation pass.",
-                        "Line two confirms the bubble keeps its transcript width.",
-                        "Line three checks rounded clipping as the preview compacts.",
-                        "Line four verifies fade-through timing without a hard snap.",
-                        "Line five keeps the border continuous across travel.",
-                        "Line six tests smooth return to the original tall bubble.",
-                        "Line seven makes sure height exceeds the five-line preview cap.",
-                        "Line eight completes the compacting transition case.",
-                    ).joinToString("\n"),
-                ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
-                timelineRecord("4".repeat(64), 400uL, "Ready for the hardware recording.")
-                    .copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
-            )
+        val records = fixtureRecords()
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
         val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
@@ -179,6 +156,33 @@ class FocusedMessageLiftMotionDeviceTest {
         return controller
     }
 
+    private fun fixtureRecords() =
+        listOf(
+            timelineRecord("1".repeat(64), 100uL, "Hey! Checking the animation polish."),
+            timelineRecord(
+                "2".repeat(64),
+                200uL,
+                "When you long press a multi-line message, the width stays locked " +
+                    "and every line settles cleanly without reflowing.",
+            ),
+            timelineRecord(
+                "3".repeat(64),
+                300uL,
+                listOf(
+                    "Line one of a longer outgoing update about the animation pass.",
+                    "Line two confirms the bubble keeps its transcript width.",
+                    "Line three checks rounded clipping as the preview compacts.",
+                    "Line four verifies fade-through timing without a hard snap.",
+                    "Line five keeps the border continuous across travel.",
+                    "Line six tests smooth return to the original tall bubble.",
+                    "Line seven makes sure height exceeds the five-line preview cap.",
+                    "Line eight completes the compacting transition case.",
+                ).joinToString("\n"),
+            ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
+            timelineRecord("4".repeat(64), 400uL, "Ready for the hardware recording.")
+                .copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
+        )
+
     private fun menuNodes(): Int =
         composeRule
             .onAllNodesWithTag(MESSAGE_ACTION_MENU_TEST_TAG, useUnmergedTree = true)
@@ -193,6 +197,7 @@ class FocusedMessageLiftMotionDeviceTest {
     private companion object {
         const val TIMEOUT_MS = 10_000L
         const val INSPECTION_PAUSE_MS = 850L
+        const val BUBBLE_HORIZONTAL_PADDING_DP = 24f
         const val WIDTH_TOLERANCE_DP = 4f
     }
 }

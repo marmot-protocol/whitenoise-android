@@ -2,18 +2,27 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
 import kotlinx.coroutines.delay
 
 private const val MENU_KEYBOARD_HIDE_TIMEOUT_MILLIS = 1_500L
+private const val FOCUSED_CHROME_INITIAL_SCALE = 0.92f
+private const val FOCUSED_CHROME_PIVOT_START = 0.15f
+private const val FOCUSED_CHROME_PIVOT_END = 0.85f
+private val FocusedChromeTravel = 8.dp
 
 /** A refused keyboard hide cannot strand an invisible, inaccessible menu. */
 @Composable
@@ -53,3 +62,38 @@ internal fun Modifier.focusedStackInputGuard(visible: Boolean): Modifier =
 internal fun Modifier.focusedStackAlpha(visible: Boolean): Modifier =
     interactionUsefulDraw(PerformanceInteraction.MESSAGE_MENU_OPEN, enabled = visible, popupWindow = true)
         .graphicsLayer { alpha = if (visible) 1f else 0f }
+
+/** Keeps non-media text and poll previews at their transcript width so lines never widen or reflow on lift. */
+internal fun focusedPreviewMaxWidth(
+    liftSource: FocusedMessageSource?,
+    initialWidthPx: Int,
+    lockSourceWidth: Boolean,
+    density: Density,
+    railWidth: Dp,
+): Dp {
+    val widthPx = liftSource?.naturalWidthPx?.takeIf { it > 0 } ?: initialWidthPx
+    return if (lockSourceWidth && widthPx > 0) {
+        minOf(with(density) { widthPx.toDp() }, railWidth)
+    } else {
+        railWidth
+    }
+}
+
+/** Emerges the reaction rail and action panel gently from the lifted bubble on the shared clock. */
+internal fun Modifier.focusedChromeMotion(
+    presence: State<Float>,
+    mine: Boolean,
+    aboveBubble: Boolean,
+): Modifier =
+    graphicsLayer {
+        val p = presence.value
+        alpha = p
+        val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
+        scaleX = scale
+        scaleY = scale
+        val travel = FocusedChromeTravel.toPx() * (1f - p)
+        translationY = if (aboveBubble) travel else -travel
+        val pivotX = if (mine) FOCUSED_CHROME_PIVOT_END else FOCUSED_CHROME_PIVOT_START
+        val pivotY = if (aboveBubble) 1f else 0f
+        transformOrigin = TransformOrigin(pivotX, pivotY)
+    }

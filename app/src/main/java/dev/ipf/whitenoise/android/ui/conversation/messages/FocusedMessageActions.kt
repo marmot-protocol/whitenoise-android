@@ -42,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -59,7 +57,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -154,10 +151,6 @@ private fun Modifier.focusedStackDrag(
 
 internal val FocusedStackMaximumWidth = 560.dp
 private val FocusedOverlayShadowSafeInset = 8.dp
-private const val FOCUSED_CHROME_INITIAL_SCALE = 0.92f
-private const val FOCUSED_CHROME_PIVOT_START = 0.15f
-private const val FOCUSED_CHROME_PIVOT_END = 0.85f
-private val FocusedChromeTravel = 8.dp
 
 // Two rows of 48dp targets: the rail height the overlay's 200dp preview budget was sized around.
 private val FocusedReactionRailBudget = 108.dp
@@ -168,7 +161,7 @@ internal const val FOCUSED_ACTION_MENU_SCROLL_TEST_TAG = "focused-action-menu-sc
 
 /** Reaction rail, inert message preview and commands in the full-height frame after the host hides IME. */
 @Composable
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 internal fun FocusedMessageActions(
     initiatingHoldActive: Boolean = false,
     sourceBounds: IntRect?,
@@ -416,22 +409,6 @@ private fun rememberFocusedOverlayBudget(
     return sizing to previewHeightLimit
 }
 
-/** Keeps non-media text and poll previews at their transcript width so lines never widen or reflow on lift. */
-private fun focusedPreviewMaxWidth(
-    liftSource: FocusedMessageSource?,
-    initialWidthPx: Int,
-    lockSourceWidth: Boolean,
-    density: Density,
-    railWidth: Dp,
-): Dp {
-    val widthPx = liftSource?.naturalWidthPx?.takeIf { it > 0 } ?: initialWidthPx
-    return if (lockSourceWidth && widthPx > 0) {
-        minOf(with(density) { widthPx.toDp() }, railWidth)
-    } else {
-        railWidth
-    }
-}
-
 /** Positions the focused stack synchronously during layout so height changes clamp without a 1-frame jump. */
 private fun Modifier.focusedStackPosition(
     frameHeightPx: Int,
@@ -459,25 +436,6 @@ private fun Modifier.focusedStackPosition(
         layout(placeable.width, measuredHeight) {
             placeable.placeRelative(0, y.roundToInt())
         }
-    }
-
-/** Emerges the reaction rail and action panel gently from the lifted bubble on the shared clock. */
-private fun Modifier.focusedChromeMotion(
-    presence: State<Float>,
-    mine: Boolean,
-    aboveBubble: Boolean,
-): Modifier =
-    graphicsLayer {
-        val p = presence.value
-        alpha = p
-        val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
-        scaleX = scale
-        scaleY = scale
-        val travel = FocusedChromeTravel.toPx() * (1f - p)
-        translationY = if (aboveBubble) travel else -travel
-        val pivotX = if (mine) FOCUSED_CHROME_PIVOT_END else FOCUSED_CHROME_PIVOT_START
-        val pivotY = if (aboveBubble) 1f else 0f
-        transformOrigin = TransformOrigin(pivotX, pivotY)
     }
 
 /** Measures the preview for placement and makes the resting bubble a draggable, dismissible picture. */
