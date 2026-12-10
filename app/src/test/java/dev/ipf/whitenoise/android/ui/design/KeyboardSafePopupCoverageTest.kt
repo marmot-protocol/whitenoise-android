@@ -118,8 +118,8 @@ class KeyboardSafePopupCoverageTest {
                 "surface.modifier(bottomAnchored)" in body,
         )
         assertTrue(
-            "AgentSelectorPopup must opt into bottomAnchored and keep choice during exit",
-            "bottomAnchored = true" in agentBody &&
+            "AgentSelectorPopup must bind bottomAnchored to placement and keep choice during exit",
+            "bottomAnchored = position.placedAbove" in agentBody &&
                 "remember(expanded)" !in agentBody,
         )
     }
