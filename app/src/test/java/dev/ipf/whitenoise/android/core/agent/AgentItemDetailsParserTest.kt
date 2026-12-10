@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core.agent
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -75,6 +76,67 @@ class AgentItemDetailsParserTest {
             record.otherCuts(),
         )
     }
+
+    /** Session slash commands drop invalid tokens, sanitize metadata, and enforce the per-session cap. */
+    @Test
+    fun sessionCommandsRejectMalformedNamesSanitizeMetadataAndEnforceCap() {
+        val exactMaxName = "a" + "b0._:-".repeat(10) + "cde" // 64 chars
+        val overMaxName = exactMaxName + "x" // 65 chars
+        val commands =
+            JSONArray()
+                .put(commandJson("compact", "  --fast\n\tnow\u0007\u202E  ", "Line 1\n\rLine 2\u200B\t"))
+                .put(commandJson("git.status", "x".repeat(200), "d".repeat(300)))
+                .put(commandJson("mcp:tools_1-a", "  \n\t ", "\u0007\u202E   "))
+                .put(JSONObject().put("name", exactMaxName))
+                .put(JSONObject().put("name", overMaxName))
+                .put(JSONObject().put("name", "run rm -rf"))
+                .put(JSONObject().put("name", "cmd\n/other"))
+                .put(JSONObject().put("name", "@npub1victim"))
+                .put(JSONObject().put("name", "cmd@npub1victim"))
+                .put(JSONObject().put("name", "/leading-slash"))
+                .put(JSONObject().put("name", "sub/path"))
+                .put(JSONObject().put("name", "cmd\u0007bell"))
+                .put(JSONObject().put("name", "cmd\u202Ebidi"))
+                .put(JSONObject().put("name", ".leading-dot"))
+                .put(JSONObject().put("name", "-leading-dash"))
+                .put(JSONObject().put("name", ""))
+        val session =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "session").put("body", JSONObject().put("commands", commands)),
+            ) as AgentItemBody.Session
+
+        assertEquals(
+            listOf(
+                AgentSessionCommand("compact", "--fast now", "Line 1 Line 2"),
+                AgentSessionCommand(
+                    "git.status",
+                    "x".repeat(MAX_AGENT_COMMAND_HINT_LENGTH),
+                    "d".repeat(MAX_AGENT_COMMAND_DESCRIPTION_LENGTH),
+                ),
+                AgentSessionCommand("mcp:tools_1-a", "", null),
+                AgentSessionCommand(exactMaxName, "", null),
+            ),
+            session.commands,
+        )
+
+        val oversized = JSONArray()
+        repeat(MAX_AGENT_SESSION_COMMANDS + 25) { index ->
+            oversized.put(JSONObject().put("name", "cmd$index"))
+        }
+        val capped =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "session").put("body", JSONObject().put("commands", oversized)),
+            ) as AgentItemBody.Session
+        assertEquals(MAX_AGENT_SESSION_COMMANDS, capped.commands.size)
+        assertEquals("cmd0", capped.commands.first().name)
+        assertEquals("cmd${MAX_AGENT_SESSION_COMMANDS - 1}", capped.commands.last().name)
+    }
+
+    private fun commandJson(
+        name: String,
+        hint: String,
+        description: String,
+    ) = JSONObject().put("name", name).put("hint", hint).put("description", description)
 
     private fun record(vararg tags: List<String>) =
         AppMessageRecordFfi(

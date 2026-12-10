@@ -169,10 +169,27 @@ internal object AgentItemBodyParser {
                     AgentSessionAction(id, action.stringOrNull("label") ?: id, action.stringOrNull("description"))
                 },
             commands =
-                body.optJSONArray("commands").objects().mapNotNull { command ->
-                    val name = command.stringOrNull("name") ?: return@mapNotNull null
-                    AgentSessionCommand(name, command.optString("hint"), command.stringOrNull("description"))
-                },
+                body
+                    .optJSONArray("commands")
+                    ?.let { array ->
+                        (0 until array.length())
+                            .asSequence()
+                            .mapNotNull(array::optJSONObject)
+                            .mapNotNull { command ->
+                                val name =
+                                    command
+                                        .stringOrNull("name")
+                                        ?.takeIf(AgentCommandComposer::isValidCommandName)
+                                        ?: return@mapNotNull null
+                                AgentSessionCommand(
+                                    name = name,
+                                    hint = AgentCommandComposer.sanitizeHint(command.stringOrNull("hint")),
+                                    description =
+                                        AgentCommandComposer.sanitizeDescription(command.stringOrNull("description")),
+                                )
+                            }.take(MAX_AGENT_SESSION_COMMANDS)
+                            .toList()
+                    }.orEmpty(),
             harnessVersion = body.stringOrNull("harness_version"),
             title = body.stringOrNull("title"),
             rights = AgentRightsParser.parse(body.optJSONObject("rights")),

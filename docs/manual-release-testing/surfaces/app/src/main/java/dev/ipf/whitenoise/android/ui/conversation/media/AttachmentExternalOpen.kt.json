@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Explicit APK MIME still requires package archive validation",
+        "surface": "APK MIME aliases and `.apk` filenames require package archive validation regardless of conflicting peer MIME; split-APK bundle extensions are rejected",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt",
-        "anchor": "normalizedMime == ANDROID_PACKAGE_MIME ->",
+        "anchor": "isAndroidPackageMime(normalizedMime) || extension == ANDROID_PACKAGE_EXTENSION ->",
         "test_ids": [
           "MED-018"
         ]
