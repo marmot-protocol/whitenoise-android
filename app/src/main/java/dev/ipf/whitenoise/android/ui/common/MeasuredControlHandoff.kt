@@ -488,33 +488,38 @@ private fun DrawScope.drawMorphBridge(
     state: MeasuredControlHandoff,
     origin: Offset,
 ) {
-    state.presentationBounds?.let { windowBounds ->
-        state.presentationSurface?.let { surface ->
-            val bounds = windowBounds.translate(-origin)
-            // The live destination paints inside its own bounds; only the bridge paints outside it.
-            val destinationBounds = state.targetBounds?.translate(-origin)
-            val cutLeft = destinationBounds?.let { ceil(it.left) } ?: 0f
-            val cutTop = destinationBounds?.let { ceil(it.top) } ?: 0f
-            val cutRight = destinationBounds?.let { floor(it.right) } ?: 0f
-            val cutBottom = destinationBounds?.let { floor(it.bottom) } ?: 0f
-            if (destinationBounds != null && cutLeft < cutRight && cutTop < cutBottom) {
-                clipRect(
-                    cutLeft,
-                    cutTop,
-                    cutRight,
-                    cutBottom,
-                    clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
-                ) {
-                    drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
-                }
-            } else {
-                drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
-            }
-            surface.border?.let { border ->
-                drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
-            }
+    val windowBounds = state.presentationBounds
+    val surface = state.presentationSurface
+    if (windowBounds == null || surface == null) return
+    val bounds = windowBounds.translate(-origin)
+    // The live destination paints inside its own bounds; only the bridge paints outside it.
+    val cutout = state.targetBounds?.translate(-origin)?.let(::wholePixelCutout)
+    val corner = CornerRadius(state.presentationRadius)
+    if (cutout != null) {
+        clipRect(
+            cutout.left,
+            cutout.top,
+            cutout.right,
+            cutout.bottom,
+            clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+        ) {
+            drawRoundRect(surface.fill, bounds.topLeft, bounds.size, corner)
         }
+    } else {
+        drawRoundRect(surface.fill, bounds.topLeft, bounds.size, corner)
     }
+    val border = surface.border
+    if (border != null) {
+        drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
+    }
+}
+
+private fun wholePixelCutout(rect: Rect): Rect? {
+    val cutLeft = ceil(rect.left)
+    val cutTop = ceil(rect.top)
+    val cutRight = floor(rect.right)
+    val cutBottom = floor(rect.bottom)
+    return if (cutLeft < cutRight && cutTop < cutBottom) Rect(cutLeft, cutTop, cutRight, cutBottom) else null
 }
 
 private fun interpolateControlMorphSurface(

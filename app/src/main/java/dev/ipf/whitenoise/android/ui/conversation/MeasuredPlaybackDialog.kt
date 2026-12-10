@@ -64,7 +64,7 @@ internal fun MeasuredPlaybackDialog(
     val nativeBody = remember(ownerKey, origin) { NativePageBody() }
     var host by remember(ownerKey) { mutableStateOf(Rect.Zero) }
     var geometryValid by remember(ownerKey, origin) { mutableStateOf(origin != null && !origin.isEmpty) }
-    val wantsMeasured = origin != null || sourceContour != null || penMotion != null
+    val wantsHostBeforeStart = sourceContour != null || penMotion != null
     val penReady = rememberPenPresentationReady(ownerKey, penMotion, host)
     val surface =
         rememberPopupSurfaceMotion(
@@ -73,7 +73,7 @@ internal fun MeasuredPlaybackDialog(
             ownerKey = ownerKey,
             onDismissStart = onDismissStart,
             dismissEnabled = dismissEnabled,
-            presentationReady = !wantsMeasured || (!host.isEmpty && penReady),
+            presentationReady = !wantsHostBeforeStart || (!host.isEmpty && penReady),
         )
     if (!surface.visible) return
     PlaybackDialog(

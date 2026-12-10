@@ -131,7 +131,7 @@ internal typealias KeyboardSafePopupBackRegistration = (priority: Int, callback:
  * Set [guardContentInput] to false when the content gates its controls and handles outside dismissal separately.
  */
 @Composable
-@Suppress("LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun KeyboardSafePopup(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
