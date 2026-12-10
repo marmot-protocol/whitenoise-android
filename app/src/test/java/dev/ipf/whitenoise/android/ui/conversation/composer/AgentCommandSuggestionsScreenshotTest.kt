@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,6 +28,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -98,11 +100,14 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
 
     /** Over existing text the shortcut opens the full list without editing, and the pick goes in front. */
     @Test fun toolbarShortcutOverDraftDark() {
-        render(listOf(claude), toolbar = withCommands, dark = true, draft = "keep it short")
+        render(
+            listOf(claude),
+            toolbar = withCommands,
+            dark = true,
+            draft = "keep it short",
+            animationsEnabled = false,
+        )
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
-        composeRule.waitForIdle()
-        // Advance past the no-IME pending-open fallback into the visible cursor blink window.
-        composeRule.mainClock.advanceTimeBy(500)
         composeRule.waitForIdle()
         assertEquals("keep it short", observed.text)
         capture("toolbar_open_dark")
@@ -162,6 +167,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
     }
 
     /** Renders the production composer with [commands], optional saved [toolbar] settings and a [draft]. */
+    @Suppress("LongParameterList")
     private fun render(
         commands: List<AgentCommandSet>,
         dark: Boolean = false,
@@ -170,6 +176,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         mentions: Boolean = false,
         toolbar: ComposerToolbarSettings? = null,
         draft: String = "",
+        animationsEnabled: Boolean = true,
     ) {
         observed = TextFieldValue(draft, TextRange(draft.length))
         val appState =
@@ -183,23 +190,25 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
                 emptyAppState()
             }
         composeRule.setContent {
-            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
-                Surface(Modifier.width(360.dp).height(480.dp)) {
-                    Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
-                        ComposerBar(
-                            appState = appState,
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            onPickFromGallery = {},
-                            onPickDocument = {},
-                            initialDraft = observed,
-                            onDraftChange = { value, _ -> observed = value },
-                            mentionCandidates = if (mentions) members else emptyList(),
-                            mentionPickerEnabled = mentions,
-                            agentCommands = commands,
-                        )
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animationsEnabled) {
+                ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+                    Surface(Modifier.width(360.dp).height(480.dp)) {
+                        Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
+                            ComposerBar(
+                                appState = appState,
+                                replyingTo = null,
+                                messageTextCopy = MessageTextCopy.Default,
+                                onCancelReply = {},
+                                onSend = { _, _ -> },
+                                onPickFromGallery = {},
+                                onPickDocument = {},
+                                initialDraft = observed,
+                                onDraftChange = { value, _ -> observed = value },
+                                mentionCandidates = if (mentions) members else emptyList(),
+                                mentionPickerEnabled = mentions,
+                                agentCommands = commands,
+                            )
+                        }
                     }
                 }
             }
