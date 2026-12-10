@@ -6,18 +6,15 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
@@ -38,6 +35,7 @@ import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,7 +98,7 @@ class InvitationAccountSwitchDeviceTest {
                         } else {
                             null
                         }
-                    val command = ObservedInvitationCommands(native)
+                    val command = ObservedInvitationCommands(native, discovery.url)
                     val state = createState(context, root, native, command, accounts)
                     app = state
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = state
@@ -129,9 +127,19 @@ class InvitationAccountSwitchDeviceTest {
     /** Records actual native invocation completion so a delayed response cannot be mistaken for a finished test. */
     private class ObservedInvitationCommands(
         private val native: Marmot,
+        private val fixtureRelay: String,
     ) : MarmotInterface by native {
         var started = CompletableDeferred<Unit>()
         var finished = CompletableDeferred<Unit>()
+
+        /** Reports a configured inbox for New Message; the native invitation still uses only the fixture relay. */
+        override fun accountRelayLists(accountRef: String): AccountRelayListsFfi {
+            val lists = native.accountRelayLists(accountRef)
+            val inbox = lists.inbox.relays.map { url ->
+                if (url.trimEnd('/') == fixtureRelay.trimEnd('/')) "wss://inbox.example.com" else url
+            }
+            return lists.copy(inbox = lists.inbox.copy(relays = inbox))
+        }
 
         override suspend fun createGroupWithOptionsDetailed(
             accountRef: String,
@@ -189,7 +197,8 @@ class InvitationAccountSwitchDeviceTest {
         val hold = LoopbackNostrRelay.PackageReadHold(recipient.accountIdHex)
         relay.packageReadHold = hold
         submit(group)
-        withTimeout(30_000) { command.started.await() }
+        // The review dialog runs its confirmation after exit, which needs the Compose test clock.
+        compose.waitUntil("the first native invitation command to start", 30_000) { command.started.isCompleted }
         compose.waitUntil(30_000) { hold.observed.count == 0L }
         withContext(Dispatchers.Main.immediate) { assertTrue(app.setActiveAccount(other)) }
         assertEquals(other, app.activeAccountRef)
@@ -215,9 +224,8 @@ class InvitationAccountSwitchDeviceTest {
         command.reset()
         openSubmission(requireNotNull(peer.npub(recipient.accountIdHex)), recipient.accountIdHex, group)
         submit(group)
-        withTimeout(45_000) {
-            command.started.await()
-            command.finished.await()
+        compose.waitUntil("the native invitation command to finish after retry", 45_000) {
+            command.finished.isCompleted
         }
         val acceptedGroup = group ?: native.chatList(owner, true).single().groupIdHex
         assertEquals(2, native.groupMembers(owner, acceptedGroup).size)
@@ -235,18 +243,16 @@ class InvitationAccountSwitchDeviceTest {
         group: String?,
     ) {
         if (group == null) {
-            val newChat = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.new_chat)
-            try {
-                compose.waitUntil(10_000) { compose.onAllNodesWithText(newChat).fetchSemanticsNodes().isNotEmpty() }
-            } catch (error: Throwable) {
-                throw AssertionError(compose.onRoot().printToString(), error)
-            }
-            compose.onNodeWithText(newChat).performClick()
-            compose.onNodeWithTag("performance.new_group").performClick()
+            waitTag(PerformanceTestTags.NEW_MESSAGE)
+            compose.onNodeWithTag(PerformanceTestTags.NEW_MESSAGE).performClick()
+            waitTag(PerformanceTestTags.NEW_GROUP)
+            compose.onNodeWithTag(PerformanceTestTags.NEW_GROUP).performClick()
+            waitTag("new_group.search")
             compose.onNodeWithTag("new_group.search").performTextInput(npub)
             waitTag("new_group.person.$recipient")
             compose.onNodeWithTag("new_group.person.$recipient").performClick()
             compose.onNodeWithTag("new_group.continue").performClick()
+            waitTag("group_setup.name")
             compose.onNodeWithTag("group_setup.name").performTextReplacement("Pixel invitation")
         } else {
             waitTag("chat.row.$group")
@@ -284,7 +290,9 @@ class InvitationAccountSwitchDeviceTest {
 
     /** Bounds waiting for a production screen rather than assuming animation or native lookup timing. */
     private fun waitTag(tag: String) {
-        compose.waitUntil(30_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil("the $tag control to appear", 30_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /** Creates a real account-bound state with background push disabled only in the isolated fixture. */
