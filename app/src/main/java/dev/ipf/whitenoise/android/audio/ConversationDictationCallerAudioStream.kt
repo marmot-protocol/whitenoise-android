@@ -334,11 +334,11 @@ internal class ConversationDictationCallerAudioStream(
             conversationDictationDiagnostic(
                 "event=caller_audio_feed_ended reason=provider_result claimed=true bytes=$totalWritten",
             )
-            // An unwritten claim leaves the chunk as if never claimed, so an empty terminal can still recycle.
             if (retainSilentTerminalClaim()) {
                 // Do not set fullyFed or acknowledge here. Only the controller may release the exact sealed final tail.
                 return
             } else if (totalWritten == 0) {
+                // An unwritten claim leaves the chunk as if never claimed, so an empty terminal can still recycle.
                 settle(requeue = true)
             } else {
                 failureIdentity.set(FailureIdentity(owned.chunk.chunkId, owned.version))

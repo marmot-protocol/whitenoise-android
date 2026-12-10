@@ -181,7 +181,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             SpeechRecognizer.ERROR_NO_MATCH,
             hasSpeech = false,
             expectedClaim = ClaimDisposition.SilentFinal,
-            brokenPipe = true,
+            writeFault = WriteFault(OsConstants.EPIPE),
         )
         verifyEarlyPlatformTerminal(null, hasSpeech = false, expectedClaim = ClaimDisposition.SilentFinal, result = " ")
     }
@@ -207,6 +207,34 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     }
 
     @Test
+    fun independentWriteFaultsAndSpeechBearingBrokenPipesStillRequeue() {
+        verifyEarlyPlatformTerminal(
+            SpeechRecognizer.ERROR_NO_MATCH,
+            hasSpeech = false,
+            expectedClaim = ClaimDisposition.Requeued,
+            writeFault = WriteFault(OsConstants.EPIPE, beforeTerminal = true),
+        )
+        verifyEarlyPlatformTerminal(
+            SpeechRecognizer.ERROR_NO_MATCH,
+            hasSpeech = false,
+            expectedClaim = ClaimDisposition.Requeued,
+            writeFault = WriteFault(OsConstants.EIO),
+        )
+        verifyEarlyPlatformTerminal(
+            SpeechRecognizer.ERROR_NO_MATCH,
+            hasSpeech = true,
+            expectedClaim = ClaimDisposition.Requeued,
+            writeFault = WriteFault(OsConstants.EPIPE),
+        )
+        verifyEarlyPlatformTerminal(
+            SpeechRecognizer.ERROR_CLIENT,
+            hasSpeech = false,
+            expectedClaim = ClaimDisposition.Requeued,
+            writeFault = WriteFault(OsConstants.EPIPE),
+        )
+    }
+
+    @Test
     fun silentClaimWithFollowingSpeechCannotBeReleasedAsFinalTail() {
         verifyEarlyPlatformTerminal(
             SpeechRecognizer.ERROR_NO_MATCH,
@@ -221,11 +249,16 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         Requeued,
     }
 
+    private data class WriteFault(
+        val errno: Int,
+        val beforeTerminal: Boolean = false,
+    )
+
     private fun verifyEarlyPlatformTerminal(
         error: Int?,
         hasSpeech: Boolean,
         expectedClaim: ClaimDisposition,
-        brokenPipe: Boolean = false,
+        writeFault: WriteFault? = null,
         result: String? = null,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -246,7 +279,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                     } else {
                         inWrite.countDown()
                         releaseWrite.awaitSignal()
-                        if (brokenPipe) throw ErrnoException("write", OsConstants.EPIPE)
+                        writeFault?.let { throw ErrnoException("write", it.errno) }
                         0
                     }
                 },
@@ -279,11 +312,13 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             session.startWithCallerAudio()
             shadowOf(context.mainLooper).idle()
             inWrite.awaitSignal()
-            deliverPlatformTerminal(error, result)
-            val closed = CountDownLatch(1)
-            stream.onFeedClosed(closed::countDown)
-            releaseWrite.countDown()
-            closed.awaitSignal()
+            if (writeFault?.beforeTerminal == true) {
+                closeFeed(stream, releaseWrite)
+                deliverPlatformTerminal(error, result)
+            } else {
+                deliverPlatformTerminal(error, result)
+                closeFeed(stream, releaseWrite)
+            }
             shadowOf(context.mainLooper).idle()
             assertEquals(listOf(error?.toConversationDictationFailure()?.name ?: result), terminals)
             assertTerminalClaim(session, buffer, pcm, failures, expectedClaim)
@@ -294,7 +329,20 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         }
     }
 
-    private fun deliverPlatformTerminal(error: Int?, result: String?) {
+    private fun closeFeed(
+        stream: ConversationDictationCallerAudioStream,
+        releaseWrite: CountDownLatch,
+    ) {
+        val closed = CountDownLatch(1)
+        stream.onFeedClosed(closed::countDown)
+        releaseWrite.countDown()
+        closed.awaitSignal()
+    }
+
+    private fun deliverPlatformTerminal(
+        error: Int?,
+        result: String?,
+    ) {
         val recognizer = shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
         if (error != null) {
             recognizer.triggerOnError(error)
@@ -305,8 +353,14 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 },
             )
         }
-        // A duplicate fatal terminal cannot displace the genuine first callback's type.
-        recognizer.triggerOnError(SpeechRecognizer.ERROR_CLIENT)
+        // A duplicate terminal of the opposite class cannot displace the first callback's type.
+        val duplicate =
+            if (error == SpeechRecognizer.ERROR_CLIENT || !result.isNullOrBlank()) {
+                SpeechRecognizer.ERROR_NO_MATCH
+            } else {
+                SpeechRecognizer.ERROR_CLIENT
+            }
+        recognizer.triggerOnError(duplicate)
     }
 
     private fun assertTerminalClaim(
