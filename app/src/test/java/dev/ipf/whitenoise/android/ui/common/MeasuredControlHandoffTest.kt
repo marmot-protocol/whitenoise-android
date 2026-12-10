@@ -339,6 +339,13 @@ class MeasuredControlHandoffTest {
             animation.join()
         }
 
+    @Test fun wholePixelCutoutShrinksFractionalBoundsInwardAndRejectsSubPixelRects() {
+        assertEquals(Rect(11f, 21f, 50f, 60f), wholePixelCutout(Rect(10.2f, 20.4f, 50.8f, 60.6f)))
+        assertEquals(Rect(10f, 20f, 50f, 60f), wholePixelCutout(Rect(10f, 20f, 50f, 60f)))
+        assertNull(wholePixelCutout(Rect(10.2f, 20.4f, 10.8f, 60.6f)))
+        assertNull(wholePixelCutout(Rect(10.2f, 20.4f, 50.8f, 20.9f)))
+    }
+
     private fun phaseFixture() =
         MeasuredControlHandoff("pen", morphSurface = true).also { state ->
             state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))

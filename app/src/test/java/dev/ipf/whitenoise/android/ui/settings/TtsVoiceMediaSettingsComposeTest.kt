@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceOption
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
@@ -282,6 +284,38 @@ class TtsVoiceMediaSettingsComposeTest {
         )
         node.performClick()
         composeRule.runOnIdle { assertFalse(clicked) }
+    }
+
+    /** A long speech list stays gated until rows place so the dialog opens directly at its capped height. */
+    @Test fun speechChoiceDialogGatesPresentationUntilRowsPlaceAtCappedHeight() {
+        val choices =
+            (1..16).map { index ->
+                SpeechChoice(
+                    title = "Voice $index",
+                    subtitle = "Locale $index",
+                    selected = index == 1,
+                    enabled = true,
+                    onClick = {},
+                )
+            }
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setUiOtherContent {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    SpeechChoiceDialog(
+                        title = app.getString(R.string.tts_voice_title),
+                        choices = choices,
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(400)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Voice 1").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }
 

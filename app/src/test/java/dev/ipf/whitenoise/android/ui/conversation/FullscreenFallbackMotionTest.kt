@@ -4,12 +4,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +57,35 @@ class FullscreenFallbackMotionTest {
         rule.runOnIdle { assertEquals(1, completions) }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, completions) }
+    }
+
+    @Test fun sourceContourWithNoPageContoursFallsBackToFadeInsteadOfPopping() {
+        var completions = 0
+        rule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    MeasuredPlaybackDialog(
+                        origin = Rect(20f, 100f, 180f, 156f),
+                        sourceContour = SettingsContour(Rect(20f, 100f, 180f, 156f), 20f),
+                        onDismissRequest = { completions++ },
+                    ) {
+                        TextButton(onClick = dismiss) { Text("Close contour fallback") }
+                    }
+                }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(120)
+        rule.onNodeWithText("Close contour fallback").assertExists()
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        rule.onNodeWithText("Close contour fallback").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle { assertEquals(0, completions) }
+        rule.mainClock.advanceTimeBy(400)
+        rule.runOnIdle { assertEquals(1, completions) }
+        assertTrue(completions == 1)
     }
 
     private fun exercise(

@@ -115,7 +115,7 @@ internal fun AgentSelectorPopup(
     // An options page whose session changed or whose setting may no longer change goes back to the agents.
     val picked = choice?.let { it to it.resolve() }
     if (expanded && picked != null && picked.second == null) SideEffect { choice = null }
-    KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = true) {
+    KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = position.placedAbove) {
         val popup = this
         BoxWithConstraints {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }

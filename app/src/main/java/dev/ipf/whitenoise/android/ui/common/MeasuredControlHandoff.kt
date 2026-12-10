@@ -514,7 +514,7 @@ private fun DrawScope.drawMorphBridge(
     }
 }
 
-private fun wholePixelCutout(rect: Rect): Rect? {
+internal fun wholePixelCutout(rect: Rect): Rect? {
     val cutLeft = ceil(rect.left)
     val cutTop = ceil(rect.top)
     val cutRight = floor(rect.right)

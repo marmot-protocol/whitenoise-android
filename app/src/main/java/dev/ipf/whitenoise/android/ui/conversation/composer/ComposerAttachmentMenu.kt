@@ -17,7 +17,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -62,6 +65,8 @@ internal class ComposerAttachmentMenuPositionProvider(
     private val edgePx: Int,
 ) : PopupPositionProvider {
     private val sourceBounds get() = currentSourceBounds()
+    var placedAbove by mutableStateOf(true)
+        private set
 
     /** A raised Add button bounds the viewport even when the popup measures the full window. */
     fun maxHeight(
@@ -96,7 +101,9 @@ internal class ComposerAttachmentMenuPositionProvider(
         val aboveY = sourceBounds.top - gapPx - popupContentSize.height
         val belowY = sourceBounds.bottom + gapPx
         val fitsBelow = belowY + popupContentSize.height <= windowSize.height - edgePx
-        val preferredY = if (aboveY >= edgePx || !fitsBelow) aboveY else belowY
+        val above = aboveY >= edgePx || !fitsBelow
+        placedAbove = above
+        val preferredY = if (above) aboveY else belowY
         val lastY = (windowSize.height - edgePx - popupContentSize.height).coerceAtLeast(edgePx)
         val y = preferredY.coerceIn(edgePx, lastY)
         return IntOffset(x, y)

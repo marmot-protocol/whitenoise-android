@@ -110,7 +110,7 @@ internal fun DisappearingCustomControls(state: DisappearingCustomState) {
                 value = value.coerceAtMost(maxValue).toFloat(),
                 onValueChange = {
                     scrubbing = true
-                    state.value = it.roundToInt().coerceIn(1, maxValue)
+                    state.value = roundDisappearingSliderValue(it, maxValue)
                 },
                 onValueChangeFinished = { scrubbing = false },
                 valueRange = 1f..maxValue.toFloat(),
@@ -185,6 +185,11 @@ internal fun AnimatedContentTransitionScope<*>.disappearingPageTransition(
             } + fadeOut(SurfaceMotion.Close.spec())
         (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
     }
+
+internal fun roundDisappearingSliderValue(
+    raw: Float,
+    maxValue: Int,
+): Int = raw.roundToInt().coerceIn(1, maxValue)
 
 private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(
     animate: Boolean,

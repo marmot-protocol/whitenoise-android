@@ -83,6 +83,27 @@ class AuditPopupMotionTest {
         assertEquals(0, dismissed)
     }
 
+    @Test fun stagedExportKeepsControlsDisabledThroughExitAndCompletesOnce() {
+        render()
+        rule.onNodeWithText("audit-segment-01-v5.jsonl").performClick()
+        rule.onNodeWithText("Export").performClick()
+        rule.runOnIdle { exporting.value = true }
+        rule.onNodeWithText("Export").assertIsNotEnabled()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle {
+            // Mirror SelectAuditLogExportDialog: keep exporting=true until close() finishes its 230ms exit.
+            checkNotNull(finishExport).invoke()
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNode(isDialog()).assertExists()
+        rule.onNodeWithText("Cancel").assertIsNotEnabled()
+        rule.onNodeWithText("Export").assertIsNotEnabled()
+        assertEquals(0, completed)
+        rule.mainClock.advanceTimeBy(320)
+        rule.waitForIdle()
+        assertEquals(1, completed)
+    }
+
     private fun render() {
         val file =
             AuditLogFileFfi("synthetic", "/synthetic/1", "audit-segment-01-v5.jsonl", 880_000uL, 1_762_856_400_000uL)

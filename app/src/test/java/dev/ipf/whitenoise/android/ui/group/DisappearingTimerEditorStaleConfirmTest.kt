@@ -1,12 +1,17 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +46,35 @@ class DisappearingTimerEditorStaleConfirmTest {
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertIsDisplayed()
         composeRule.runOnIdle { current.value = beyondLong + 1uL }
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertDoesNotExist()
+        assertNull(applied)
+    }
+
+    @Test fun sliderValueRoundsFractionalStepsAndPresetGridTopStaysStableAcrossConfirm() {
+        assertEquals(3, roundDisappearingSliderValue(2.999f, 59))
+        assertEquals(1, roundDisappearingSliderValue(0.2f, 59))
+        val open = mutableStateOf(true)
+        var applied: Long? = null
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                DisappearingTimerEditor(
+                    open = open.value,
+                    currentSecs = null,
+                    editable = true,
+                    identity = null,
+                    resetKeys = arrayOf(),
+                    onDismiss = { open.value = false },
+                    onApply = { applied = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val initialTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+        composeRule.onNodeWithTag(disappearingPresetTag(300L)).performClick()
+        composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        val restoredTop = composeRule.onNodeWithTag(disappearingPresetTag(300L)).getUnclippedBoundsInRoot().top
+        assertEquals("Preset grid top must remain stable across confirm open/close", initialTop, restoredTop)
         assertNull(applied)
     }
 }
