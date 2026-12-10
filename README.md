@@ -88,12 +88,14 @@ distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
 `-PciTestForks=3` when appropriate for their machine.
 
-Ordinary `develop` PRs run static checks. Visual changes use the precheck,
+Ordinary `develop` PRs compile Play and Zapstore app and unit-test sources
+and run static checks. Visual changes use the precheck,
 including hosted Zapstore screenshot verification. The same precheck serves
 eligible `master` PRs with `ANDROID_CI_MODE=merge-queue`. The full matrix runs on
 `develop` pushes, in every `master` merge group, and on PRs with risky inputs or
 `ci:full`. A separate workflow cancels older `develop` push runs after checking
-the current tip. See the [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
+the current tip. Set `ANDROID_DEVELOP_CI_MODE=full` to restore the full PR
+matrix on `develop`. See the [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
 
 The existing `Compile, test, ktlint, detekt, Android lint` aggregate remains the
 required context. It checks explicit mode and exact expected job outcomes;

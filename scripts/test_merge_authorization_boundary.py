@@ -63,6 +63,9 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_FAILURE
         workflow = yaml.safe_load(path.read_text())
         validate(DEVELOP_FAILURE, workflow)
+        self.assertNotIn('concurrency', workflow)
+        self.assertEqual(workflow['jobs']['route']['concurrency'],
+                         {'group': 'android-develop-ci-failure', 'queue': 'max'})
         for event in ('pull_request', 'pull_request_target', 'push'):
             with self.subTest(event=event), self.assertRaisesRegex(ValueError, 'trusted workflow_run'):
                 validate(DEVELOP_FAILURE, {**workflow, 'on': {event: {}}})
@@ -70,52 +73,83 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checked-out or delegated'):
             validate(DEVELOP_FAILURE, {**workflow, 'jobs': {'route': job}})
 
-    def test_develop_failure_router_assigns_author_then_actor_then_owner(self):
-        """Exercise the real assignment step without sending a notification."""
+    def test_develop_failure_router_keeps_one_owner_across_pushes_and_nightlies(self):
+        """Exercise the real issue selection and mutation arguments without sending a notification."""
         path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_FAILURE
         script = yaml.safe_load(path.read_text())['jobs']['route']['steps'][0]['run']
         gh = '''
         gh() {
           case "$1:$2" in
-            issue:list) jq -r "${@: -1}" <<< "$EXISTING" ;;
-            api:repos/*/pulls) printf '%s\n' "$AUTHOR" ;;
+            issue:list) jq -r "${@: -1}" <<< "$CLOSED" ;;
+            api:--paginate)
+              if [[ "$4" == *'/comments' ]]; then
+                jq -r "${@: -1}" <<< "$COMMENTS"
+              else
+                jq -r "${@: -1}" <<< "$OPEN"
+              fi ;;
+            api:repos/*/actions/workflows/*) printf '%s\n' "$GREEN" ;;
+            api:repos/*/git/ref/heads/develop) printf '%s\n' "$TIP" ;;
+            api:repos/*/compare/*)
+              if [[ "$2" == *"compare/$TIP...$FAILED_SHA?"* ]]; then
+                printf 'behind\n'
+              else
+                printf 'ahead\n'
+              fi ;;
             api:--silent)
-              if [[ "$3" == -X ]]; then printf '%s\n' "$@" >&2; else [[ "${3##*/}" == "$ASSIGNABLE" ]]; fi ;;
-            api:-X) printf '%s\n' "$@" >&2; printf '%s\n' "$ASSIGNABLE" ;;
+              if [[ "$3" == -X ]]; then printf '%s\n' "$@" >&2; else [[ "${3##*/}" == "$CI_OWNER" ]]; fi ;;
+            api:-X) printf '%s\n' "$@" >&2; printf '%s\n' "$CI_OWNER" ;;
           esac
         }
         '''
-        sha = 'a' * 40
+        sha, earlier = 'a' * 40, 'b' * 40
         title = f'Android CI failed on develop at {sha}'
-        open_incident = {'title': title, 'number': 72, 'state': 'OPEN', 'assignees': [{'login': 'ci-owner'}],
-                         'author': {'login': 'app/github-actions'}, 'body': f'<!-- android-develop-ci-incident:{sha} -->'}
-        for assignable, existing, action in (
-            ('pr-author', [], 'create'), ('merge-actor', [], 'create'), ('ci-owner', [], 'create'),
-            ('pr-author', [open_incident], 'skip'),
-            ('ci-owner', [{**open_incident, 'state': 'CLOSED'}], 'reopen'),
-            ('ci-owner', [{**open_incident, 'assignees': []}], 'reopen'),
-            ('ci-owner', [{**open_incident, 'title': title[:-1] + 'b'}], 'create'),
-            ('ci-owner', [{**open_incident, 'author': {'login': 'contributor'}}], 'create'),
-            ('ci-owner', [{**open_incident, 'body': 'Manually reported failure'}], 'create'),
+        run_url = 'https://github.com/example/repo/actions/runs/901/attempts/2'
+        issue = {'number': 72, 'user': {'login': 'github-actions[bot]'},
+                 'assignees': [{'login': 'triage-owner'}], 'body': f'<!-- android-develop-ci-incident:{earlier} -->'}
+        closed = {'number': 72, 'title': title, 'author': {'login': 'app/github-actions'},
+                  'body': f'<!-- android-develop-ci-incident:{sha} -->'}
+        for event, conclusion, opened, historical, comments, action in (
+            ('push', 'failure', [], [], [], 'create'),
+            ('schedule', 'timed_out', [], [], [], 'create'),
+            ('schedule', 'failure', [issue], [], [], 'comment'),
+            ('push', 'failure', [issue], [], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
+            ('push', 'failure', [], [closed], [], 'reopen'),
+            ('push', 'failure', [{**issue, 'assignees': []}], [], [], 'reopen'),
+            ('push', 'failure', [{**issue, 'user': {'login': 'contributor'}}],
+             [{**closed, 'author': {'login': 'contributor'}}], [], 'create'),
+            ('push', 'cancelled', [], [], [], 'skip'),
+            ('pull_request', 'failure', [], [], [], 'skip'),
+            ('push', 'failure', [], [closed], [], 'newer_same_sha'),
+            ('push', 'failure', [], [closed], [], 'green_descendant'),
         ):
-            with self.subTest(assignable=assignable, existing=existing):
-                env = {**os.environ, 'AUTHOR': 'pr-author', 'ASSIGNABLE': assignable, 'EXISTING': json.dumps(existing),
+            with self.subTest(event=event, conclusion=conclusion, action=action, opened=opened):
+                tip = 'c' * 40 if action == 'green_descendant' else sha
+                green = sha if action == 'newer_same_sha' else tip if action == 'green_descendant' else earlier
+                env = {**os.environ, 'OPEN': json.dumps([opened]), 'CLOSED': json.dumps(historical),
+                       'COMMENTS': json.dumps([comments]), 'GREEN': f'{green}\t2026-12-10T10:05:00Z\t902\t1',
+                       'TIP': tip, 'FAILED_UPDATED_AT': '2026-12-10T10:00:00Z',
                        'FAILED_SHA': sha, 'FAILED_RUN_ID': '901', 'FAILED_BRANCH': 'develop',
+                       'FAILED_EVENT': event, 'FAILED_CONCLUSION': conclusion, 'FAILED_ATTEMPT': '2',
                        'FAILED_WORKFLOW': '.github/workflows/android-ci.yml', 'FAILED_REPOSITORY': 'example/repo',
-                       'MERGE_ACTOR': 'merge-actor', 'CI_OWNER': 'ci-owner', 'GITHUB_REPOSITORY': 'example/repo'}
+                       'CI_OWNER': 'ci-owner', 'GITHUB_REPOSITORY': 'example/repo'}
                 result = subprocess.run(['bash', '-c', gh + script], env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                if action == 'skip':
+                if action in {'skip', 'newer_same_sha', 'green_descendant'}:
                     self.assertEqual(result.stderr, '')
+                    continue
+                self.assertIn(run_url, result.stderr)
+                self.assertIn(f'/compare/{earlier}...{sha}', result.stderr)
+                if action == 'create':
+                    self.assertIn(f'POST\nrepos/example/repo/issues\n-f\ntitle={title}', result.stderr)
+                    self.assertIn('assignees[]=ci-owner', result.stderr)
                 else:
-                    self.assertIn(f'assignees[]={assignable}', result.stderr)
-                    self.assertIn('https://github.com/example/repo/actions/runs/901', result.stderr)
+                    self.assertIn('POST\nrepos/example/repo/issues/72/comments\n-f\nbody=', result.stderr)
                     if action == 'reopen':
-                        self.assertIn('PATCH\nrepos/example/repo/issues/72\n-f\nstate=open\n-f\nassignees[]=', result.stderr)
-                        self.assertIn('POST\nrepos/example/repo/issues/72/comments\n-f\nbody=', result.stderr)
-                    else:
-                        self.assertIn(f'POST\nrepos/example/repo/issues\n-f\ntitle=Android CI failed on develop at {sha}',
+                        self.assertIn('PATCH\nrepos/example/repo/issues/72\n-f\nstate=open\n-f\nassignees[]=ci-owner',
                                       result.stderr)
+                    else:
+                        self.assertNotIn('PATCH', result.stderr)
+                        self.assertIn('@triage-owner', result.stderr)
 
     def test_develop_supersession_write_needs_its_trusted_trigger_and_job(self):
         """Keep cancellation authority out of PR and queue workflows."""

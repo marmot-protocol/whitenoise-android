@@ -112,12 +112,13 @@ class AndroidCiGateTest(unittest.TestCase):
         blocks = re.split(r'(?=^      - name: )', job, flags=re.MULTILINE)
         return [block for block in blocks if './gradlew' in block]
 
-    def run_gate(self, outcomes, event='pull_request', draft='false', mode='', base='master'):
+    def run_gate(self, outcomes, event='pull_request', draft='false', mode='', base='master', develop_mode=''):
         """Run the production shell with synthetic, untrusted JSON input."""
         return subprocess.run(
             ['bash', '-c', self.script],
             env={**os.environ, 'JOB_RESULTS': json.dumps(outcomes), 'CI_EVENT': event,
-                 'PR_DRAFT': draft, 'ANDROID_CI_MODE': mode, 'CI_BASE_REF': base},
+                 'PR_DRAFT': draft, 'ANDROID_CI_MODE': mode, 'CI_BASE_REF': base,
+                 'ANDROID_DEVELOP_CI_MODE': develop_mode},
             capture_output=True, text=True, check=False,
         )
 
@@ -765,7 +766,7 @@ class AndroidCiGateTest(unittest.TestCase):
         """Packaging runs independently, with phase-specific diagnostics."""
         matrix = self.build_contracts.split('    steps:', 1)[0]
         self.assertIn(
-            """phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'static-pr' && '["source-style"]' ||""", matrix)
+            """phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' ||""", matrix)
         self.assertIn("""(github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]'""",
                       matrix)
         self.assertIn('fail-fast: false', self.build_contracts)
@@ -1131,7 +1132,8 @@ class AndroidCiGateTest(unittest.TestCase):
             concurrency = workflow.split('\nconcurrency:\n', 1)[1].split('\n\n', 1)[0]
             self.assertIn('${{ github.event_name }}-', concurrency)
             self.assertIn('  pull_request:\n    branches: [master, develop]', events)
-            self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', events)
+            edited = ', edited' if filename == 'android-ci.yml' else ''
+            self.assertIn(f'    types: [opened, synchronize, reopened, ready_for_review{edited}]\n', events)
 
     def test_drafts_defer_only_heavy_lanes(self):
         """Marking a draft ready re-runs CI; drafts keep primary lint/tests/style."""
@@ -1258,11 +1260,11 @@ class AndroidCiGateTest(unittest.TestCase):
         reused = self.reused_outcomes(full, 'push', self.PUSH_KEPT + ('compose-compiler',))
         self.assertNotEqual(self.run_gate(reused, 'push', base='develop').returncode, 0)
 
-    def test_static_pr_requires_style_and_tooling_on_develop_only(self):
-        """The static lane cannot skip source checks or satisfy integration."""
+    def test_compile_pr_requires_compilation_style_and_tooling_on_develop_only(self):
+        """Ordinary develop PRs fail if either distribution cannot compile."""
         outcomes = self.successful_outcomes()
-        outcomes['changes']['outputs'].update(ci_mode='static-pr', supplemental_campaigns='false')
-        kept = {'changes', 'tooling-contracts', 'build-contracts'}
+        outcomes['changes']['outputs'].update(ci_mode='compile-pr', supplemental_campaigns='false')
+        kept = {'changes', 'tooling-contracts', 'build-contracts', 'compile-tests'}
         for job in self.dependencies:
             if job not in kept:
                 outcomes[job]['result'] = 'skipped'
@@ -1270,10 +1272,12 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertEqual(self.run_gate(outcomes, draft=draft, mode='merge-queue', base='develop').returncode, 0)
         for event, base in (('pull_request', 'master'), ('push', 'develop'), ('merge_group', 'master')):
             self.assertNotEqual(self.run_gate(outcomes, event, mode='merge-queue', base=base).returncode, 0)
+        self.assertNotEqual(self.run_gate(outcomes, base='develop', develop_mode='full').returncode, 0)
         for job in kept:
-            broken = json.loads(json.dumps(outcomes))
-            broken[job]['result'] = 'skipped'
-            self.assertNotEqual(self.run_gate(broken, mode='merge-queue', base='develop').returncode, 0, job)
+            for result in ('failure', 'cancelled', 'skipped'):
+                broken = json.loads(json.dumps(outcomes))
+                broken[job]['result'] = result
+                self.assertNotEqual(self.run_gate(broken, mode='merge-queue', base='develop').returncode, 0, (job, result))
 
     def test_full_pr_matches_integration_and_does_not_accept_any_core_skip(self):
         for draft in ('true', 'false'):
@@ -1322,7 +1326,7 @@ class AndroidCiGateTest(unittest.TestCase):
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
         self.assertIn('issues: read', self.changes)
         self.assertNotIn('issues: write', self.changes)
-        self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', self.workflow)
+        self.assertIn('    types: [opened, synchronize, reopened, ready_for_review, edited]\n', self.workflow)
         for body, status, expected in [('[[]]', '0', []),
                                        ('[[{"name":"ci:full"}]]', '0', ['ci:full']),
                                        ('not-json', '0', None), ('', '1', None)]:
@@ -1346,11 +1350,10 @@ class AndroidCiGateTest(unittest.TestCase):
         """Share build outputs only in lanes that compile and run JVM tests."""
         header = self.compile_tests.split('    steps:', 1)[0]
         self.assertIn('    needs: changes\n', header)
-        self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'"
-                      " && needs.changes.outputs.ci_mode != 'static-pr'\n", header)
+        self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'\n",
+                      header)
         self.assertNotIn('draft', header)
-        self.assertIn(self.tests_job.split('        flavor: ', 1)[1].split('\n', 1)[0]
-                      .replace("&& '[\"Zapstore\"]'", "&& needs.changes.outputs.precheck != 'true' && '[\"Zapstore\"]'"),
+        self.assertIn("""needs.changes.outputs.ci_mode == 'legacy-pr' && '["Zapstore"]' || '["Zapstore", "Play"]'""",
                       header)
         self.assertIn('      fail-fast: false\n', header)
         self.assertIn('name: Compile test sources (${{ matrix.flavor }})', header)

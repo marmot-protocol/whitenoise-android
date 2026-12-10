@@ -57,3 +57,47 @@ class GreenAndroidCiTest(unittest.TestCase):
         group = full_run(event='merge_group', head_branch='gh-readonly-queue/master/pr-1-fixture')
         self.assertTrue(ci.full_run_for_source(group, 'master', SHA))
         self.assertFalse(ci.full_run_for_source(group, 'develop', SHA))
+
+    def test_cancelled_master_push_preserves_green_queue_evidence(self):
+        """A newer cancellation cannot hide the passing result for the same source."""
+        group = full_run(event='merge_group', head_branch='gh-readonly-queue/master/pr-1-fixture')
+        cancelled = full_run(id=9, head_branch='master', conclusion='cancelled', updated_at='2026-12-10T09:20:00Z')
+        passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+        cancelled_jobs = [{'name': 'Unit tests', 'conclusion': 'cancelled'}, {**passed, 'conclusion': 'failure'}]
+        with patch.object(ci, 'api', side_effect=[
+            {'workflow_runs': [cancelled, group]}, {'jobs': cancelled_jobs}, {'jobs': [passed]},
+        ]):
+            self.assertEqual(ci.require_green('master', SHA), group['id'])
+
+    def test_real_failure_before_queue_cancellation_blocks_older_green(self):
+        """The merge queue's fail-fast cancellation cannot conceal a failed job."""
+        group = full_run(event='merge_group', head_branch='gh-readonly-queue/master/pr-1-fixture')
+        cancelled = {**group, 'id': 9, 'conclusion': 'cancelled', 'updated_at': '2026-12-10T09:20:00Z'}
+        jobs = [{'name': 'Unit tests', 'conclusion': 'failure'}, {'name': 'Android lint', 'conclusion': 'cancelled'}]
+        with patch.object(ci, 'api', side_effect=[{'workflow_runs': [cancelled, group]}, {'jobs': jobs}]) as api:
+            with self.assertRaisesRegex(ValueError, 'run 9 failed before cancellation'):
+                ci.require_green('master', SHA)
+        self.assertEqual(api.call_count, 2)
+
+    def test_wait_retries_absent_evidence_and_never_retries_red(self):
+        """An early production run can wait for CI while a failing result stops it."""
+        pending = ci.PendingAndroidCi('pending')
+        red = ValueError('failure')
+        for outcome in (8, red):
+            with self.subTest(outcome=outcome), patch.object(ci, 'require_green', side_effect=[pending, outcome]) as check, \
+                    patch.object(ci.time, 'monotonic', side_effect=[0, 1]), patch.object(ci.time, 'sleep') as sleep:
+                if isinstance(outcome, Exception):
+                    with self.assertRaisesRegex(ValueError, 'failure'):
+                        ci.wait_for_green('master', SHA, 60)
+                else:
+                    self.assertEqual(ci.wait_for_green('master', SHA, 60), outcome)
+                self.assertEqual(check.call_count, 2)
+                sleep.assert_called_once_with(30)
+
+    def test_pending_result_stops_at_deadline(self):
+        with patch.object(ci, 'require_green', side_effect=ci.PendingAndroidCi('pending')) as check, \
+                patch.object(ci.time, 'monotonic', side_effect=[0, 10]), patch.object(ci.time, 'sleep') as sleep:
+            with self.assertRaises(ci.PendingAndroidCi):
+                ci.wait_for_green('master', SHA, 10)
+            check.assert_called_once_with('master', SHA)
+            sleep.assert_not_called()

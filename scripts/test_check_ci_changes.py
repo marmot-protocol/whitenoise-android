@@ -17,12 +17,14 @@ def entry(path, old='100644', new='100644', status='M'):
     return f':{old} {new} {"a" * 40} {"b" * 40} {status}\0{path}\0'.encode()
 
 
-def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False, branch=None):
+def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False, branch=None,
+                develop_mode=''):
     """Exercise the emitted contract and require one complete-diff observation."""
     stdout = io.StringIO()
     if branch is None:
         branch = 'develop' if mode == 'develop-post-merge' else 'master'
-    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels), 'CI_BASE_REF': branch}
+    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels), 'CI_BASE_REF': branch,
+                   'ANDROID_DEVELOP_CI_MODE': develop_mode}
     with patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(stdout), \
          patch('sys.argv', ['classifier', '--event', event, f'--base={base}', f'--head={head}']):
         if observe:
@@ -111,10 +113,10 @@ class CiChangesTest(unittest.TestCase):
         self.assertEqual('false', ordinary['supplemental_campaigns'])
 
     def test_develop_prs_select_static_visual_or_full_checks(self):
-        """Only known non-visual inputs can skip hosted compilation and screenshots."""
+        """Known nonvisual inputs compile while screenshot owners select hosted goldens."""
         ordinary = entry('app/src/main/java/example/core/Repository.kt')
         for event, labels, diff, expected in (
-            ('pull_request', [], ordinary, 'static-pr'),
+            ('pull_request', [], ordinary, 'compile-pr'),
             ('pull_request', [], ordinary + entry('app/src/main/java/example/ui/Screen.kt'), 'precheck'),
             ('pull_request', [], entry('app/src/main/java/example/translation/ComposerTranslation.kt'), 'precheck'),
             ('pull_request', [], entry('app/src/main/java/example/share/ImportedShareShelf.kt'), 'precheck'),
@@ -122,8 +124,11 @@ class CiChangesTest(unittest.TestCase):
             ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
             ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
             ('pull_request', [], entry('app/src/test/java/example/ScreenScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/state/PendingSendDraftPresentationTest.kt'),
+             'precheck'),
+            ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
             ('pull_request', [], entry('app/src/test/snapshots/screen.png'), 'precheck'),
-            ('pull_request', [], entry('README.md'), 'static-pr'),
+            ('pull_request', [], entry('README.md'), 'compile-pr'),
             ('pull_request', ['ci:full'], ordinary, 'full'),
             ('pull_request', None, ordinary, 'full'),
             ('pull_request', [], None, 'full'),
@@ -134,6 +139,15 @@ class CiChangesTest(unittest.TestCase):
         ):
             with self.subTest(event=event, labels=labels, diff=diff):
                 self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)
+
+    def test_develop_mode_can_restore_full_pr_validation_without_changing_master(self):
+        ordinary = entry('app/src/main/java/example/Store.kt')
+        for override in ('full', 'unknown', 'COMPILE'):
+            with self.subTest(override=override):
+                self.assertEqual('full', cli_outputs('pull_request', 'merge-queue', [], ordinary,
+                                                     branch='develop', develop_mode=override)['ci_mode'])
+                self.assertEqual('precheck', cli_outputs('pull_request', 'merge-queue', [], ordinary,
+                                                         branch='master', develop_mode=override)['ci_mode'])
 
     def test_precheck_requires_activation_current_labels_and_known_complete_diff(self):
         ordinary = entry('app/src/main/java/example/Screen.kt')

@@ -9,7 +9,7 @@ requests while preserving exact-head/current-base validation and testing gates.
   before one signed candidate push. Several local commits can travel together.
   Preserve separate issue/PR owners and keep unrelated work separate.
 - Run the [local precommit gate](#local-precommit-gate) before a `develop` PR is
-  ready for review. Ordinary `develop` PRs run static checks and the full suite
+  ready for review. Ordinary `develop` PRs run compilation and static checks and the full suite
   runs after merge. Visual and risky changes have additional
   [PR checks](#queue-gated-pr-feedback-and-full-integration).
   Preview APK builds require a separate request. Regenerate scoped screenshot
@@ -107,15 +107,20 @@ See `INT-010` in the combined manual checklist.
 
 ## Queue-gated PR feedback and full integration
 
-Ordinary PRs into `develop` run repository contracts, ktlint and source-only
-detekt. App compilation, runtime tests and Android lint run in the full matrix
-after merge. Docs-only changes run the tooling and documentation checks.
+Ordinary PRs into `develop` run repository contracts, ktlint, source-only
+detekt, and Kotlin and Java compilation for both distributions' app and unit-test
+sources. Unit test execution, Android lint and release packaging run in the
+full matrix after merge. Docs-only changes run the tooling and documentation
+checks. Set the repository variable `ANDROID_DEVELOP_CI_MODE=full` to run the
+full matrix before merging every `develop` PR. Clear it or set it to
+`compile` to restore the lighter policy. Unrecognized values select full CI.
 
-Changes to UI and widget sources, translation and share surfaces, notifications, activity entry points, app resources,
-screenshot tests or baseline PNGs use the hosted screenshot precheck. For a
+Changes to UI and widget sources, translation and share surfaces, notifications,
+activity entry points, app resources, registered screenshot owners, or baseline
+PNGs use the hosted screenshot precheck. For a
 visual change outside these paths, add its screenshot baseline or request
 `ci:full` and verify hosted goldens before merge. Build, dependency, native,
-MarmotKit, workflow and unknown inputs keep the full PR matrix.
+MarmotKit, workflow, device-test sources and unknown inputs keep the full PR matrix.
 
 After each merge to `develop`, Android CI runs the full core matrix on that
 commit. The separate **Supersede Android Develop CI** workflow checks the live
@@ -124,22 +129,25 @@ rechecks the tip just before each cancellation. A stale event, missing evidence
 or retry of an older workflow leaves the newest run alone. Nightly and manual
 runs provide full verification independently.
 
-A failed full `develop` push run opens a GitHub issue assigned to the merged PR
-author. If GitHub cannot assign that author, the merge actor or Android CI owner
-takes it. The repository variable `ANDROID_DEVELOP_CI_OWNER` defaults to
-`mubarakcoded`. The assignee owns the repair. Fix forward with fresh full CI
-when a verified repair can land promptly. Otherwise open a revert PR. Close the
-incident after full CI passes on the repaired `develop` commit. A new failure
-reopens a closed incident for the same commit.
+Failed `develop` pushes and nightly runs share one open GitHub incident. The
+repository variable `ANDROID_DEVELOP_CI_OWNER` defaults to `mubarakcoded`. That
+owner triages the first failure and can reassign the incident once the cause is
+known. Later failures add the run and the changes since the last passing ancestor
+when available. Fix forward with fresh full CI when a verified repair can
+land promptly. Otherwise open a revert PR. Close the incident after full CI passes
+on the repaired `develop` commit. A new failure can reopen a closed incident
+for the same commit.
 
 Staging signing and Stable promotion require a successful full Android CI
 result for the exact selected `develop` commit. A new Stable promotion must
 use the release candidate's actual `develop` base. Production signing requires
 the passing full Android CI result for the exact `master` release commit, which
-can come from its merge group.
+can come from its merge group. A cancellation without a failed job preserves
+earlier evidence for that commit. A completed failure or a job that fails
+before cancellation stops qualification. When a result is pending, the
+production build waits up to one hour before requesting signing approval.
 
-After retargeting a PR between branches, synchronize or reopen it and verify
-fresh CI against the new base before merging.
+Retargeting a PR triggers fresh Android CI. Check its new base before merging.
 The required Android CI workflow validates the Stable MarmotKit pin for
 `master` PRs, merge groups, and branch pushes even when it can reuse a
 result. The hosted production build checks the pin before accessing signing
@@ -235,10 +243,10 @@ cancelled jobs and fails.
 Unit execution has a 30-minute step budget within the 40-minute job budget,
 leaving time to retain failure reports and timing evidence. A timeout fails the gate; every retry requires a retained diagnosis.
 
-The aggregate validates the explicit `static-pr`, `precheck`, `full` or `legacy-pr` mode and
+The aggregate validates the explicit `compile-pr`, `precheck`, `full` or `legacy-pr` mode and
 the complete expected job set. `legacy-pr` retains the earlier primary-flavor
 suite; `full` identifies the complete two-flavor core matrix. Only
-the named static, precheck, docs, supplemental or legacy draft skips are accepted.
+the named compile, precheck, docs, supplemental or legacy draft skips are accepted.
 Queue core suite jobs must succeed; in a precheck the screenshot shards and the
 golden check must succeed and Android lint and the secondary variant must skip.
 A green `master` PR precheck admits source for integration. The `master` queue

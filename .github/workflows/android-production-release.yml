@@ -24,7 +24,26 @@ permissions:
   contents: read
 
 jobs:
+  qualify:
+    if: github.ref == 'refs/heads/master'
+    name: Wait for full Android CI on the release commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for green Android CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py master "$GITHUB_SHA" --wait-seconds 3600
+
   prepare:
+    needs: qualify
     if: github.ref == 'refs/heads/master'
     name: Build and verify release bundle
     runs-on: ubuntu-latest
