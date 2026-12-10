@@ -41,15 +41,15 @@ internal const val COMPOSER_SUGGESTION_OPEN_MILLIS = 240
 internal const val COMPOSER_SUGGESTION_CLOSE_MILLIS = 180
 internal const val COMPOSER_SUGGESTION_FILTER_RESIZE_MILLIS = 180
 
-// Cold Android keyboard startup can take ~300-350ms before target IME insets arrive.
-internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 450L
+// Cold Android keyboard startup can take ~350-400ms before target IME insets arrive.
+internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 420L
 private const val NANOS_PER_MILLI = 1_000_000L
 private const val COMPOSER_SUGGESTION_START_SCALE = 0.97f
 private const val COMMANDS_PENDING_IME_MAX_SHARE = 0.45f
 private const val CENTER_PIVOT_FRACTION = 0.5f
 
 // Never let a pending IME guess push the composer below regular-height headroom into compact inline mode.
-private val CommandsPendingImeMinRemainingHeight = 360.dp
+private val CommandsPendingImeMinRemainingHeight = 480.dp
 
 private val SuggestionRevealOrigin = TransformOrigin(CENTER_PIVOT_FRACTION, 1f)
 

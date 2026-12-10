@@ -66,7 +66,7 @@ class ComposerVoiceDictationMotionCoverageTest {
                 commandsImePending = true,
                 targetImePaneHeight = 0.dp,
                 expectedKeyboardHeight = 320.dp,
-                boundedHeight = 400.dp,
+                boundedHeight = 520.dp,
             )
         assertEquals(40.dp, shortWindow)
 
@@ -75,7 +75,7 @@ class ComposerVoiceDictationMotionCoverageTest {
                 commandsImePending = true,
                 targetImePaneHeight = 0.dp,
                 expectedKeyboardHeight = 280.dp,
-                boundedHeight = 320.dp,
+                boundedHeight = 480.dp,
             )
         assertEquals(0.dp, compactWindow)
 
