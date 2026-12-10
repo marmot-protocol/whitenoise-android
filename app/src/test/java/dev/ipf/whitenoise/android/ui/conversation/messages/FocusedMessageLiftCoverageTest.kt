@@ -302,31 +302,32 @@ class FocusedMessageLiftCoverageTest {
         measuredLift.target = destination
         measuredLift.present()
 
-        val early = measuredLift.frame(destination, 0.25f)
+        val early = measuredLift.frame(destination, 0.4f)
         assertTrue("compacting text lift enables rounded clipping", early.roundClip)
-        assertFalse("early frame still draws transcript source", early.showPreview)
-        assertTrue("early frame fades source out smoothly (${early.opacity})", early.opacity in 0.1f..0.9f)
+        assertFalse("travel frame still draws transcript source inside one shell", early.showPreview)
+        assertEquals("travel frame keeps source at full opacity without blinking", 1f, early.opacity, 0.01f)
+        assertEquals("preview does not draw before bounds reach target size", 0f, early.previewBlend, 0.01f)
+        assertTrue("travel frame compacts smoothly toward target height", early.bounds.height in 81f..159f)
 
-        val mid = measuredLift.frame(destination, 0.45f)
-        assertTrue("midpoint switches cleanly to preview at zero opacity", mid.showPreview)
-        assertEquals("midpoint opacity reaches zero before swapping layouts", 0f, mid.opacity, 0.01f)
-
-        val late = measuredLift.frame(destination, 0.7f)
-        assertTrue("late frame draws preview", late.showPreview)
-        assertTrue("late frame fades preview in smoothly (${late.opacity})", late.opacity in 0.2f..0.95f)
+        val handoff = measuredLift.frame(destination, 0.9f)
+        assertEquals("bounds match target size before blending preview", destination, handoff.bounds)
+        assertEquals("shell stays at full opacity during handoff", 1f, handoff.opacity, 0.01f)
+        assertTrue("handoff blends preview in smoothly (${handoff.previewBlend})", handoff.previewBlend in 0.2f..0.8f)
 
         val settled = measuredLift.frame(destination, 1f)
         assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
 
         measuredLift.dismiss(1f)
-        val exitEarly = measuredLift.frame(destination, 0.7f)
+        val exitBlend = measuredLift.frame(destination, 0.9f)
+        assertEquals("exit blends preview out at exact target bounds", destination, exitBlend.bounds)
         assertTrue(
-            "exit fades preview out before swapping back",
-            exitEarly.showPreview && exitEarly.opacity in 0.2f..0.9f,
+            "exit blends preview out smoothly (${exitBlend.previewBlend})",
+            exitBlend.previewBlend in 0.2f..0.8f,
         )
-        val exitLate = measuredLift.frame(destination, 0.35f)
-        assertFalse("exit switches back to source after preview fades out", exitLate.showPreview)
-        assertTrue("exit fades source back in smoothly (${exitLate.opacity})", exitLate.opacity in 0.1f..0.95f)
+        val exitExpand = measuredLift.frame(destination, 0.4f)
+        assertEquals("exit expansion drops preview before growing bounds", 0f, exitExpand.previewBlend, 0.01f)
+        assertEquals("exit expansion keeps source at full opacity", 1f, exitExpand.opacity, 0.01f)
+        assertTrue("exit expands smoothly back toward tall source", exitExpand.bounds.height in 81f..159f)
     }
 
     /** Let the popup's first real draw hand off ownership before sampling a settled menu. */

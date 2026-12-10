@@ -116,7 +116,7 @@ internal fun FocusedActionMenu(
                             minimumHeight = actionCellHeight,
                             modifier =
                                 reveal
-                                    .glide(this)
+                                    .glide(this, showingAll)
                                     .width(
                                         if (slot % columns == 1 && disclosurePairs) {
                                             columnWidths[1]

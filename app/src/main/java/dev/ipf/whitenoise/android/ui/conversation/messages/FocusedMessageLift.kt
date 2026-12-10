@@ -38,11 +38,7 @@ import kotlin.math.abs
 
 private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
 private const val FOCUSED_SIZE_MATCH_TOLERANCE_PX = 2f
-private const val FOCUSED_FADE_OUT_START = 0.15f
-private const val FOCUSED_HANDOFF_MID = 0.45f
-private const val FOCUSED_FADE_IN_END = 0.85f
-private const val FOCUSED_EXIT_FADE_OUT_END = 0.55f
-private const val FOCUSED_EXIT_FADE_IN_START = 0.2f
+private const val FOCUSED_COMPACT_TRAVEL_END = 0.80f
 private val DefaultFocusedBubbleCornerRadius = 16.dp
 
 /** Bubble container paint kept opaque while a compacted text bubble morphs height. */
@@ -59,11 +55,15 @@ internal data class FocusedLiftContainerStyle(
 @Stable
 internal class FocusedMessageLift(
     val source: FocusedMessageSource?,
-    private val motionEnabled: Boolean,
+    val motionEnabled: Boolean,
     val containerStyle: FocusedLiftContainerStyle? = null,
 ) {
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
+        private set
+    var firstFrameDrawn by mutableStateOf(false)
+        private set
+    var motionStarted by mutableStateOf(false)
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
@@ -76,6 +76,25 @@ internal class FocusedMessageLift(
         if (ready) return
         origin = source?.takeIf { motionEnabled && it.canTravel }?.bounds()
         ready = true
+        if (!motionEnabled) motionStarted = true
+    }
+
+    /** Records that the popup window has rendered its resting frame so the lift clock starts warm. */
+    fun onFirstFrameDrawn() {
+        if (!firstFrameDrawn) firstFrameDrawn = true
+    }
+
+    /** Starts the shared transition clock once the popup's first resting frame is on screen. */
+    suspend fun startMotionAfterFirstDraw() {
+        if (motionStarted) return
+        if (motionEnabled) {
+            // Let the popup window draw and commit frame 0 (surface + fonts) before the clock ticks.
+            withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
+                snapshotFlow { firstFrameDrawn }.first { it }
+                withFrameNanos {}
+            }
+        }
+        motionStarted = true
     }
 
     /** Resolve a fresh landing point and start from the drawn frame, including interrupted entry. */
@@ -155,34 +174,37 @@ internal class FocusedMessageLift(
     }
 }
 
-/** Computes one opening frame, using a rounded fade-through when compacting a non-media text bubble. */
+/** Computes one opening frame: compact text travels inside one rounded shell, then blends at exact target size. */
 private fun openingFrame(
     start: FocusedMessageSourceBounds,
     destination: Rect,
     progress: Float,
     isMedia: Boolean,
 ): FocusedLiftFrame {
-    val bounds = lerp(start.full, destination, progress)
-    val clip = lerp(start.visible, destination, progress)
     val compactingText = !isMedia && boundsSizeDiffers(start.full, destination)
-    return if (!compactingText || progress <= 0f || progress >= 1f) {
-        FocusedLiftFrame(bounds = bounds, clip = clip, showPreview = progress >= 1f, opacity = 1f)
-    } else {
-        val showPreview = progress >= FOCUSED_HANDOFF_MID
-        val contentOpacity =
-            if (showPreview) {
-                focusedRamp(progress, FOCUSED_HANDOFF_MID, FOCUSED_FADE_IN_END)
-            } else {
-                1f - focusedRamp(progress, FOCUSED_FADE_OUT_START, FOCUSED_HANDOFF_MID)
-            }
-        FocusedLiftFrame(
+    if (!compactingText || progress <= 0f || progress >= 1f) {
+        val bounds = lerp(start.full, destination, progress)
+        val clip = lerp(start.visible, destination, progress)
+        return FocusedLiftFrame(
             bounds = bounds,
             clip = clip,
-            showPreview = showPreview,
-            opacity = contentOpacity,
-            roundClip = true,
+            showPreview = progress >= 1f,
+            opacity = 1f,
+            previewBlend = if (progress >= 1f) 1f else 0f,
         )
     }
+    val travel = (progress / FOCUSED_COMPACT_TRAVEL_END).coerceIn(0f, 1f)
+    val bounds = lerp(start.full, destination, travel)
+    val clip = lerp(start.visible, destination, travel)
+    val previewBlend = focusedRamp(progress, FOCUSED_COMPACT_TRAVEL_END, 1f)
+    return FocusedLiftFrame(
+        bounds = bounds,
+        clip = clip,
+        showPreview = false,
+        opacity = 1f,
+        roundClip = true,
+        previewBlend = previewBlend,
+    )
 }
 
 private data class FocusedLiftExit(
@@ -201,32 +223,35 @@ private data class FocusedLiftExit(
         return if (end == null) {
             start.copy(opacity = start.opacity * remaining)
         } else {
-            val bounds = lerp(end.full, start.bounds, remaining)
-            val clip = lerp(end.visible, start.clip, remaining)
             val compactingText = !isMedia && boundsSizeDiffers(end.full, start.bounds)
             if (!compactingText || remaining <= 0f || remaining >= 1f) {
+                val bounds = lerp(end.full, start.bounds, remaining)
+                val clip = lerp(end.visible, start.clip, remaining)
+                val showingPreview = start.showPreview && remaining >= 1f
                 FocusedLiftFrame(
                     bounds = bounds,
                     clip = clip,
-                    showPreview = start.showPreview && remaining >= 1f,
+                    showPreview = showingPreview,
                     opacity = 1f,
+                    previewBlend = if (showingPreview) 1f else 0f,
                 )
             } else {
-                val showPreview = start.showPreview && remaining >= FOCUSED_EXIT_FADE_OUT_END
-                val contentOpacity =
-                    if (showPreview) {
-                        focusedRamp(remaining, FOCUSED_EXIT_FADE_OUT_END, FOCUSED_FADE_IN_END)
-                    } else if (start.showPreview) {
-                        1f - focusedRamp(remaining, FOCUSED_EXIT_FADE_IN_START, FOCUSED_EXIT_FADE_OUT_END)
+                val travel = (remaining / FOCUSED_COMPACT_TRAVEL_END).coerceIn(0f, 1f)
+                val bounds = lerp(end.full, start.bounds, travel)
+                val clip = lerp(end.visible, start.clip, travel)
+                val previewBlend =
+                    if (start.showPreview || start.previewBlend > 0f) {
+                        focusedRamp(remaining, FOCUSED_COMPACT_TRAVEL_END, 1f)
                     } else {
-                        1f
+                        0f
                     }
                 FocusedLiftFrame(
                     bounds = bounds,
                     clip = clip,
-                    showPreview = showPreview,
-                    opacity = contentOpacity,
+                    showPreview = false,
+                    opacity = 1f,
                     roundClip = true,
+                    previewBlend = previewBlend,
                 )
             }
         }
@@ -240,6 +265,7 @@ internal data class FocusedLiftFrame(
     val showPreview: Boolean,
     val opacity: Float,
     val roundClip: Boolean = false,
+    val previewBlend: Float = if (showPreview) 1f else 0f,
 )
 
 private fun boundsSizeDiffers(
@@ -279,6 +305,7 @@ internal fun Modifier.focusedLiftPreview(
         val landingBounds = landing?.bounds
         val frame = lift.frame(destination, progress, landingBounds)
         drawFocusedPicture(source, destination, frame, lift.containerStyle)
+        lift.onFirstFrameDrawn()
         if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
         if (source != null) {
@@ -337,21 +364,33 @@ private fun ContentDrawScope.drawCompactingRoundedBubble(
     }
 }
 
-/** Draws either the recorded transcript bubble or the live focused preview at its natural scale. */
+/** Draws either the recorded transcript bubble, the compact preview, or an exact-size cross-fade between them. */
 private fun ContentDrawScope.drawLiftContent(
     source: FocusedMessageSource?,
     bounds: Rect,
     frame: FocusedLiftFrame,
 ) {
     drawLiftLayer(bounds, frame.opacity) {
-        if (source != null && source.drawingWidth > 0 && !frame.showPreview) {
-            source.drawTravelPicture(this, bounds)
-        } else {
-            val scaleFactor = if (source?.isMedia == true && size.width > 0f) bounds.width / size.width else 1f
-            withTransform({
-                translate(bounds.left, bounds.top)
-                if (scaleFactor != 1f) scale(scaleFactor, scaleFactor, Offset.Zero)
-            }) { this@drawLiftContent.drawContent() }
+        val hasSource = source != null && source.drawingWidth > 0
+        when {
+            hasSource && !frame.showPreview && frame.previewBlend <= 0f -> {
+                source.drawTravelPicture(this, bounds)
+            }
+            hasSource && !frame.showPreview && frame.previewBlend < 1f -> {
+                source.drawTravelPicture(this, bounds)
+                drawLiftLayer(bounds, frame.previewBlend) {
+                    withTransform({ translate(bounds.left, bounds.top) }) {
+                        this@drawLiftContent.drawContent()
+                    }
+                }
+            }
+            else -> {
+                val scaleFactor = if (source?.isMedia == true && size.width > 0f) bounds.width / size.width else 1f
+                withTransform({
+                    translate(bounds.left, bounds.top)
+                    if (scaleFactor != 1f) scale(scaleFactor, scaleFactor, Offset.Zero)
+                }) { this@drawLiftContent.drawContent() }
+            }
         }
     }
 }

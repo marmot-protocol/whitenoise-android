@@ -491,7 +491,7 @@ private fun rememberFocusedMessageLift(
     return lift
 }
 
-/** Waits for the real content bounds before starting a lift. */
+/** Waits for the real content bounds and frame-0 popup draw before starting a lift. */
 @Composable
 internal fun PrepareFocusedLift(
     lift: FocusedMessageLift,
@@ -500,7 +500,9 @@ internal fun PrepareFocusedLift(
 ) {
     val canPresent = stackVisible && (!hasPreview || lift.source == null || lift.target != null)
     LaunchedEffect(lift, canPresent) {
-        if (canPresent) lift.present()
+        if (!canPresent) return@LaunchedEffect
+        lift.present()
+        lift.startMotionAfterFirstDraw()
     }
 }
 
@@ -516,7 +518,7 @@ internal fun rememberFocusedMessagePopupMotion(
             lift.source?.routeDrawingToOverlay(false)
             onDismiss()
         },
-        presentationReady = lift.ready,
+        presentationReady = lift.motionStarted,
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
     )

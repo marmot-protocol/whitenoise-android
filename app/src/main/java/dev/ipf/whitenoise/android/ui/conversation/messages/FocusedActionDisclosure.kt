@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
+import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
@@ -58,6 +59,9 @@ private const val REVEALED_ROW_STAGGER_MILLIS = 40
 
 // A revealed cell starts a little small, so it settles into its slot rather than blinking on.
 private const val REVEALED_CELL_INITIAL_SCALE = 0.92f
+
+// Leaving rows clear quickly on collapse so the gliding disclosure never crosses visible text.
+private const val REVEALED_CELL_EXIT_MILLIS = 90
 
 /**
  * How the actions behind More actions arrive and leave (#4077), on the app's open and close curves.
@@ -75,7 +79,9 @@ internal class FocusedActionReveal(
 
     private fun <T> close(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Close.spec() else snap()
 
-    private val boundsTransform = BoundsTransform { _, _ -> open() }
+    private val openBoundsTransform = BoundsTransform { _, _ -> open() }
+
+    private val closeBoundsTransform = BoundsTransform { _, _ -> close() }
 
     /** Rows further down start later, so the disclosure gliding past them reaches its slot first. */
     private fun cellEnter(row: Int): EnterTransition {
@@ -92,8 +98,15 @@ internal class FocusedActionReveal(
         return fadeIn(delayed) + scaleIn(delayed, initialScale = REVEALED_CELL_INITIAL_SCALE)
     }
 
+    private fun cellExitSpec(): FiniteAnimationSpec<Float> =
+        if (animated) {
+            tween(durationMillis = REVEALED_CELL_EXIT_MILLIS, easing = AppMotionCloseEasing)
+        } else {
+            snap()
+        }
+
     private val cellExit: ExitTransition
-        get() = fadeOut(close()) + scaleOut(close(), targetScale = REVEALED_CELL_INITIAL_SCALE)
+        get() = fadeOut(cellExitSpec()) + scaleOut(cellExitSpec(), targetScale = REVEALED_CELL_INITIAL_SCALE)
 
     /**
      * The action grid: each cell in the column its slot falls in, rows as tall as their tallest cell, and
@@ -152,7 +165,14 @@ internal class FocusedActionReveal(
 
     /** Moves a cell to its new slot along the panel's curve instead of jumping there. */
     @OptIn(ExperimentalSharedTransitionApi::class)
-    fun glide(scope: LookaheadScope): Modifier = Modifier.animateBounds(scope, boundsTransform = boundsTransform)
+    fun glide(
+        scope: LookaheadScope,
+        showingAll: Boolean = true,
+    ): Modifier =
+        Modifier.animateBounds(
+            scope,
+            boundsTransform = if (showingAll) openBoundsTransform else closeBoundsTransform,
+        )
 
     /**
      * A hidden action, settling into its slot after the first level; [row] counts from the first hidden row.
