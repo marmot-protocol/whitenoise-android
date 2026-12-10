@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.GIPHY_QUERY_MAX_LENGTH
 import dev.ipf.whitenoise.android.media.GiphySearchClient
@@ -197,6 +198,7 @@ internal fun GiphySearchContent(
                 result = result,
                 preview = preview(result, visible),
                 motionEnabled = motionEnabled,
+                showSpinner = visible,
                 modifier = Modifier.onVisibilityChanged(minFractionVisible = PREVIEW_VISIBLE_FRACTION) { visible = it },
                 onSend = { onSend(result) },
             )
@@ -277,6 +279,7 @@ private fun GiphySearchTile(
     result: GiphySearchResult,
     preview: GiphyPreviewState,
     motionEnabled: Boolean,
+    showSpinner: Boolean,
     modifier: Modifier,
     onSend: () -> Unit,
 ) {
@@ -297,7 +300,12 @@ private fun GiphySearchTile(
     ) {
         when (preview) {
             is GiphyPreviewState.Playable -> GiphyPreviewImage(preview.preview, title, motionEnabled)
-            else -> GiphyPreviewPlaceholder(title, loading = preview == GiphyPreviewState.Loading)
+            else ->
+                GiphyPreviewPlaceholder(
+                    title,
+                    loading = preview == GiphyPreviewState.Loading,
+                    showSpinner = showSpinner,
+                )
         }
     }
 }
@@ -307,13 +315,14 @@ private fun GiphySearchTile(
 private fun GiphyPreviewPlaceholder(
     title: String,
     loading: Boolean,
+    showSpinner: Boolean = true,
 ) {
     Column(
         modifier = Modifier.padding(WhiteNoiseSpacing.Related),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        if (loading) {
+        if (loading && showSpinner) {
             CircularProgressIndicator(Modifier.size(PreviewIndicatorSize))
         }
         Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -329,12 +338,15 @@ private fun GiphyPreviewImage(
     title: String,
     motionEnabled: Boolean,
 ) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var index by remember(preview, motionEnabled) { mutableIntStateOf(0) }
-    LaunchedEffect(preview, motionEnabled) {
+    LaunchedEffect(preview, motionEnabled, lifecycle) {
         if (motionEnabled) {
-            while (true) {
-                delay(preview.frames[index].durationMs)
-                index = (index + 1) % preview.frames.size
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(preview.frames[index].durationMs)
+                    index = (index + 1) % preview.frames.size
+                }
             }
         }
     }

@@ -188,8 +188,8 @@ class NotificationStreamForegroundService : Service() {
                 // must still have exactly one runtime owner.
             }
         }
-        foregroundServiceDebug { "started" }
-        return START_STICKY
+        val keepConnected = (application as? WhiteNoiseApplication)?.initializedAppState()?.backgroundConnectionEnabled
+        return foregroundStartReturnMode(syncNativePushRegistration, trigger, pendingUserOwnedStart, keepConnected)
     }
 
     private suspend fun runSupervisedBootstrap(

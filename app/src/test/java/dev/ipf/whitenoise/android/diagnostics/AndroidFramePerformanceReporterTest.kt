@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidFramePerformanceReporterTest {
@@ -79,5 +83,15 @@ class AndroidFramePerformanceReporterTest {
         assertEquals(false, guard.runIfCurrent { observed += it })
 
         assertEquals(listOf("first"), observed)
+    }
+
+    /** Frame samples always reach MDK's local performance snapshot even when usage sharing is off. */
+    @Test
+    fun mainActivityNeverGatesHostPerformanceOnUsageSharing() {
+        val body =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt")
+                .functionBody("startFramePerformanceReporter")
+        assertTrue("MainActivity must record host frame performance", "recordHostPerformance(" in body)
+        assertFalse("host performance must not be gated on usage-sharing consent", "diagnostics.granted" in body)
     }
 }

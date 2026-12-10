@@ -129,9 +129,18 @@ private fun rememberStripSettle(controller: VoiceRecordingController): State<Flo
 private fun RecordingStripStatus(controller: VoiceRecordingController) {
     val canceling = controller.hold.willCancel
     val cancelTint = MaterialTheme.colorScheme.error
-    val nearLimit = controller.isNearLimit
-    val remainingForDisplay = ((controller.remainingMs + 999L) / 1000L) * 1000L
-    val timing = formatRecordingDuration(if (nearLimit) remainingForDisplay else controller.elapsedMs)
+    val nearLimit = remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
+    val displayedMs =
+        remember(controller) {
+            androidx.compose.runtime.derivedStateOf {
+                if (controller.isNearLimit) {
+                    ((controller.remainingMs + 999L) / 1000L) * 1000L
+                } else {
+                    (controller.elapsedMs / 1000L) * 1000L
+                }
+            }
+        }.value
+    val timing = formatRecordingDuration(displayedMs)
     val timerLabel = stringResource(R.string.voice_recording_stops_in, timing)
     // A locked take has a real trash button on the trailing row, so the strip's decorative one leaves.
     if (controller.isRecording && !controller.locked && !controller.isPaused) RecordingStripTrash(canceling)
@@ -178,8 +187,9 @@ private fun RecordingStripTrash(armed: Boolean) {
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripDot(controller: VoiceRecordingController) {
-    val pulseScale by rememberInfiniteRecordingPulse()
     val paused = controller.isPaused
+    val activelyRecording = controller.isRecording && !paused
+    val pulseScale = if (activelyRecording) rememberInfiniteRecordingPulse().value else 1f
     val closing = !controller.isRecording && controller.isClosing
     val dotColor by animateColorAsState(
         targetValue = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
@@ -226,7 +236,7 @@ private enum class StripTrailing { Hint, Controls, None }
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripTrailing(controller: VoiceRecordingController) {
-    val nearLimit = controller.isNearLimit
+    val nearLimit = remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
     val mode =
         when {
             !controller.isRecording -> StripTrailing.None

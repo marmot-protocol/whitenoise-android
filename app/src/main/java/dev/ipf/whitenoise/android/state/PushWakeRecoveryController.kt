@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.notifications.PushWakeAttemptBudget
 import dev.ipf.whitenoise.android.notifications.PushWakeAttemptClaim
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
+import dev.ipf.whitenoise.android.notifications.hasExplicitPushRegistrationObligation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,8 @@ internal interface PushWakeRecoveryHost {
     suspend fun ensureNotificationRuntimeStarted(): Boolean
 
     suspend fun syncNativePushRegistrationIfEnabled(): Boolean
+
+    suspend fun isNativePushAlreadySyncedForCurrentToken(token: String): Boolean = false
 }
 
 /**
@@ -470,15 +473,16 @@ internal class PushWakeRecoveryController(
 
     /** Retries a persisted token-registration obligation when notification startup reaches a usable runtime. */
     internal suspend fun drainPendingNativePushRegistrationSyncIfNeeded() {
-        val pending =
+        val state =
             withContext(pushWakeStorageDispatcher) {
                 observePushState {
-                    pushTokenStore.nativePushRegistrationSyncPending() || pushTokenStore.lastToken() != null
+                    pushTokenStore.hasExplicitPushRegistrationObligation() to pushTokenStore.lastToken()
                 }
             } ?: return
-        if (pending) {
-            host.syncNativePushRegistrationIfEnabled()
-        }
+        val token = state.second
+        val needsSync =
+            state.first || (token != null && !host.isNativePushAlreadySyncedForCurrentToken(token))
+        if (needsSync) host.syncNativePushRegistrationIfEnabled()
     }
 
     /** Returns fetch success, acknowledging only the matching durable wake after fresh work. */

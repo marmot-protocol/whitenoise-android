@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.Service
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -122,6 +123,36 @@ class NotificationPushWakeDrainCoverageTest {
         assertTrue(
             "queued push wakes must be folded into the active bootstrap instead of launching waiters",
             "pendingPushWakeGeneration" in onStart && "KeepRunningExistingBootstrap" in onStart,
+        )
+    }
+
+    /** A warm PushWake keeps START_STICKY while it owns the wake; only NativePushSync uses START_NOT_STICKY. */
+    @Test
+    fun warmPushWakeKeepsStickyRestartWhileNativePushSyncUsesNotSticky() {
+        val onStart = serviceFunctionBody("onStartCommand")
+        assertTrue(
+            "onStartCommand must delegate its restart mode to foregroundStartReturnMode",
+            "return foregroundStartReturnMode(" in onStart,
+        )
+        assertEquals(
+            "warm PushWake must stay START_STICKY so process death mid-drain still triggers recovery",
+            Service.START_STICKY,
+            foregroundStartReturnMode(
+                syncNativePushRegistrationRequested = false,
+                trigger = ForegroundStartTrigger.PushWake,
+                pendingUserOwnedStart = false,
+                backgroundConnectionEnabled = false,
+            ),
+        )
+        assertEquals(
+            "native-push sync one-shot may use START_NOT_STICKY when Keep Connected is off",
+            Service.START_NOT_STICKY,
+            foregroundStartReturnMode(
+                syncNativePushRegistrationRequested = true,
+                trigger = ForegroundStartTrigger.SystemWake,
+                pendingUserOwnedStart = false,
+                backgroundConnectionEnabled = false,
+            ),
         )
     }
 

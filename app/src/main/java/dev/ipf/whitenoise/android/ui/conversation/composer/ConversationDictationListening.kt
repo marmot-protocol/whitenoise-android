@@ -154,18 +154,24 @@ private fun DictationLeadingSlot(
 /** Three animated bars distinguish live capture from circular action processing. */
 @Composable
 private fun ConversationDictationListeningIndicator() {
-    val transition = rememberInfiniteTransition(label = "dictation listening")
-    val phase by
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 900, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "dictation listening phase",
-        )
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val phase =
+        if (animationsEnabled) {
+            val transition = rememberInfiniteTransition(label = "dictation listening")
+            transition
+                .animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(durationMillis = 900, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                    label = "dictation listening phase",
+                ).value
+        } else {
+            0f
+        }
     val barColor = MaterialTheme.colorScheme.primary
     Canvas(
         modifier =

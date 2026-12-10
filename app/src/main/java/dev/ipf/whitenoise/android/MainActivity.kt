@@ -209,26 +209,25 @@ class MainActivity : AppCompatActivity() {
         startFramePerformanceReporter()
     }
 
-    /** Starts frame sampling with one Activity lifetime and one lazily captured runtime owner. */
+    @Suppress("MissingUseCall")
     private fun startFramePerformanceReporter() {
-        val frameCallbackGuard =
+        val guard =
             FramePerformanceCallbackGuard(
-                captureOwner = appState::captureHostPerformanceRuntimeOwner,
-                isCurrent = appState::ownsHostPerformanceRuntimeOwner,
+                appState::captureHostPerformanceRuntimeOwner,
+                appState::ownsHostPerformanceRuntimeOwner,
             ).also { framePerformanceCallbackGuard = it }
         framePerformanceReporter =
-            AndroidFramePerformanceReporter(window = window, emit = { operation, durationMs ->
-                window.decorView.post {
-                    frameCallbackGuard.runIfCurrent { owner ->
-                        appState.recordHostPerformance(
-                            owner = owner,
-                            operation = operation,
-                            durationMs = durationMs,
-                            outcome = HostPerformanceOutcomeFfi.SUCCESS,
-                        )
+            AndroidFramePerformanceReporter(
+                window = window,
+                emit = { operation, durationMs ->
+                    window.decorView.post {
+                        guard.runIfCurrent { owner ->
+                            val ok = HostPerformanceOutcomeFfi.SUCCESS
+                            appState.recordHostPerformance(owner, operation, durationMs, ok)
+                        }
                     }
-                }
-            }).also(AndroidFramePerformanceReporter::start)
+                },
+            ).also(AndroidFramePerformanceReporter::start)
     }
 
     private fun syncHostReadiness(notificationPending: Boolean) {
@@ -502,18 +501,17 @@ class MainActivity : AppCompatActivity() {
         if (::appState.isInitialized) {
             val readyAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY)
             foregroundHostReady.replace(readyAttempt)
-            // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
-            // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
+            // Defer retained-conversation dismissal until onResume sees if a notification or chat link routes away.
             foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
             if (!appState.appInForeground) {
                 // A restored camera can start before AppState exists. Resolve lock for Main before its first frame.
                 appState.setAppInForeground(foreground = true, dismissRetainedVisibleConversation = false)
             }
-            // A warm process already has usable local content and may not recompose merely because
-            // the Activity restarted, so settle directly at the lifecycle boundary in that case.
+            // Warm processes already hold usable content, so settle directly at the lifecycle boundary.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
         }
+        framePerformanceReporter?.start()
     }
 
     override fun onPause() {
@@ -541,6 +539,7 @@ class MainActivity : AppCompatActivity() {
             foregroundHostReady.cancel()
             retainAppLockBackgroundSecureFlagIfNeeded()
         }
+        framePerformanceReporter?.pause()
         WarmResumeTrace.foregroundStopped(warmResumeTraceToken, warmResumeEpoch)
         super.onStop()
     }

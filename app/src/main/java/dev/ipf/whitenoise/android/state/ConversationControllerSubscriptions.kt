@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
@@ -18,11 +20,21 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
+
+/** Updates host-started state for the open conversation and wakes/pauses background sweep and convergence loops. */
+internal fun ConversationController.updateConversationHostStarted(started: Boolean) {
+    val current = conversationHostStarted.value
+    if (controllerCleared || current.started == started) return
+    val nextGeneration = if (started) current.startGeneration + 1L else current.startGeneration
+    conversationHostStarted.value = ConversationHostStartState(started = started, startGeneration = nextGeneration)
+    signalForegroundSweepScheduleChanged()
+}
 
 /** Presents startup outcomes while the timeline session owns admission and finalization. */
 internal suspend fun ConversationController.runStart(account: String) {
@@ -46,7 +58,18 @@ internal suspend fun ConversationController.runStart(account: String) {
             // rescheduled by timeline/group-state publishes; when there is no
             // loaded row near expiry it falls back to the old slow cadence.
             val foregroundSweepJob = launch { runForegroundDisappearingMessageSweep(account) }
-            val convergenceEventsJob = launch { groupRecovery.runGroupConvergenceEventLoop(account) }
+            val convergenceEventsJob =
+                launch {
+                    var resumedFromStop = false
+                    conversationHostStarted.collectLatest { hostState ->
+                        if (hostState.started) {
+                            if (resumedFromStop) groupRecovery.requestGroupConvergenceRead()
+                            groupRecovery.runGroupConvergenceEventLoop(account)
+                        } else {
+                            resumedFromStop = true
+                        }
+                    }
+                }
             try {
                 runConversationSubscriptionLoop(account)
             } finally {

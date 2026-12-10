@@ -70,6 +70,7 @@ internal class DiskByteCache(
     private val plaintextAllocator: (Int) -> ByteArray = { ByteArray(it) },
     private val maxInMemoryEntryBytes: Long = LEGACY_SINGLE_PAYLOAD_MAX_BYTES.toLong(),
     private val afterLeasePlaintextWritten: () -> Unit = {},
+    private val durableSync: Boolean = true,
 ) {
     /** Returns the private cache root shared by encrypted entries and ephemeral leases. */
     internal fun siblingCacheRoot(): File = cacheDir.parentFile ?: cacheDir
@@ -215,11 +216,8 @@ internal class DiskByteCache(
                 // See #376.
                 if (!cacheLifetime.isCurrent(generationAtLookup) || index[hashed] !== entry) return null
             }
-            // The post-restart LRU rebuild uses file lastModified as the recency
-            // proxy, so a read must touch it or frequently-read entries look stale
-            // and get evicted first after a restart. Best-effort, and deliberately
-            // outside the monitor because setLastModified is blocking disk I/O.
-            entry.file.setLastModified(System.currentTimeMillis())
+            // Throttle recency touches so repeated reads don't dirty flash inodes every time.
+            touchEntryIfStale(entry)
             bytes
         } catch (error: IOException) {
             if (error.isAuthenticationFailure() || error.isMalformedEnvelope()) {
@@ -322,7 +320,7 @@ internal class DiskByteCache(
             afterLeasePlaintextWritten()
             cancellationCheck()
             if (!stillCurrent()) return null
-            entry.file.setLastModified(System.currentTimeMillis())
+            touchEntryIfStale(entry)
             leased = true
             return DiskByteCacheLease(tmp)
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
@@ -464,11 +462,7 @@ internal class DiskByteCache(
             // Detach the superseded entry before directory sync so eviction cannot pick it and
             // unlink the new file. contains() misses until the swap; containsAfterHydration() waits.
             putContext.existingSnapshot?.let { dropIndexedEntry(hashed, it) }
-            // The rename has already atomically published one complete envelope.
-            // A directory-sync failure means durability is uncertain, but deleting
-            // the new file here would turn a complete old-or-new result into a
-            // guaranteed cache miss and still require another directory sync.
-            runCatching { syncCacheDirectory(cacheDir) }
+            if (durableSync) runCatching { syncCacheDirectory(cacheDir) }
             synchronized(this) {
                 unresolvedEnvelopes.remove(hashed)
                 val size = written.bytes.toInt()
@@ -1005,10 +999,7 @@ internal class DiskByteCache(
             } else {
                 writeLegacyPayload(output, plaintext, payloadAad)
             }
-        // Make the complete envelope durable before the single publication
-        // rename. If the rename itself is lost in a power failure, recovery
-        // sees the old envelope; if it lands, the new envelope is complete.
-        output.fd.sync()
+        if (durableSync) output.fd.sync()
         return WrittenEnvelope(
             bytes = header.size.toLong() + metadataIv.size + metadataAuthTag.size + payloadBytes,
             envelopeId = metadataIv + metadataAuthTag,
@@ -1388,12 +1379,20 @@ internal class DiskByteCache(
         val unresolvedAtStart: Boolean,
     )
 
+    private fun touchEntryIfStale(entry: Entry) {
+        val now = System.currentTimeMillis()
+        if (now - entry.lastTouchedMs < TOUCH_INTERVAL_MS) return
+        entry.lastTouchedMs = now
+        entry.file.setLastModified(now)
+    }
+
     private class Entry(
         val file: File,
         val size: Int,
         val plaintextSize: Long,
         val tag: String?,
         val envelopeId: ByteArray,
+        @Volatile var lastTouchedMs: Long = 0L,
     )
 
     private data class HydratedIndex(
@@ -1424,6 +1423,7 @@ internal class DiskByteCache(
         // provider initializations for a supported 64 MiB attachment.
         const val ENCRYPTION_CHUNK_BYTES = 256 * 1024
         const val LEGACY_SINGLE_PAYLOAD_MAX_BYTES = 1024 * 1024
+        const val TOUCH_INTERVAL_MS = 60L * 60L * 1000L
         const val DEFAULT_MAX_ENTRY_BYTES: Long = 16L * 1024L * 1024L
         const val FILE_NAME_MEMO_MAX_KEYS = 512
         val ENVELOPE_MAGIC = byteArrayOf('W'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 'C'.code.toByte())

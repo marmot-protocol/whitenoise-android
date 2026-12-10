@@ -202,7 +202,7 @@ class NotificationProfileTileService : TileService() {
         }
         tile.updateTile()
         val now = System.currentTimeMillis()
-        val next = nextNotificationProfileTransitionMs(store.state.value, now, ZoneId.systemDefault())
-        handler.postDelayed(refresh, ((next ?: Long.MAX_VALUE) - now).coerceIn(1L, TILE_REFRESH_MAX_MS))
+        val next = nextNotificationProfileTransitionMs(store.state.value, now, ZoneId.systemDefault()) ?: return
+        handler.postDelayed(refresh, (next - now).coerceIn(1L, TILE_REFRESH_MAX_MS))
     }
 }

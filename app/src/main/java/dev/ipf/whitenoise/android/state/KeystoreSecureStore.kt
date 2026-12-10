@@ -65,6 +65,10 @@ internal class AndroidKeystoreSecretKeyProvider(
         return generator.generateKey()
     }
 
+    override fun equals(other: Any?): Boolean = other is AndroidKeystoreSecretKeyProvider && alias == other.alias
+
+    override fun hashCode(): Int = alias.hashCode()
+
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val AES_KEY_BITS = 256
