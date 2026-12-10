@@ -326,8 +326,12 @@ internal fun FocusedMessageActions(
                         Modifier
                             .weight(1f, fill = false)
                             .focusedColumnSlot(railWidth, actionPanelMaximumWidth, mine, actionTouchX)
-                            .focusedChromeMotion(popupMotion.presence, mine = mine, aboveBubble = false)
-                            .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+                            .focusedChromeMotion(
+                                popupMotion.presence,
+                                mine = mine,
+                                aboveBubble = false,
+                                layoutDirection = LocalLayoutDirection.current,
+                            ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
                     actions = terminalActions,
                     showingAll = showingAllActions.value,
                     onShowingAllChange = { showingAllActions.value = it },
@@ -371,7 +375,14 @@ private fun FocusedMenuReactions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
-    Box(modifier.focusedChromeMotion(motion.presence, mine = mine, aboveBubble = true)) {
+    Box(
+        modifier.focusedChromeMotion(
+            motion.presence,
+            mine = mine,
+            aboveBubble = true,
+            layoutDirection = LocalLayoutDirection.current,
+        ),
+    ) {
         FocusedReactionRail(
             quickReactions = quickReactions,
             sizing = sizing,
@@ -486,7 +497,8 @@ private fun rememberFocusedMessageLift(
     containerStyle: FocusedLiftContainerStyle? = null,
 ): FocusedMessageLift {
     val motion = rememberSystemAnimationsEnabled()
-    val lift = remember(source, motion, containerStyle) { FocusedMessageLift(source, motion, containerStyle) }
+    val lift = remember(source, motion) { FocusedMessageLift(source, motion, containerStyle) }
+    lift.containerStyle = containerStyle
     DisposableEffect(lift) { onDispose { source?.routeDrawingToOverlay(false) } }
     return lift
 }

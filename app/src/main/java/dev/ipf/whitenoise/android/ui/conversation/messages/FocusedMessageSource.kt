@@ -135,10 +135,10 @@ internal class FocusedMessageSource(
         val width = drawingWidth.takeIf { it > 0 } ?: return@with
         val bitmap = mediaPicture
         val factor =
-            if (bitmap != null) {
-                minOf(bounds.width / width, bounds.height / bitmap.height)
-            } else {
-                1f
+            when {
+                bitmap != null -> minOf(bounds.width / width, bounds.height / bitmap.height)
+                width > bounds.width + 1f -> bounds.width / width
+                else -> 1f
             }
         val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
         val inset = if (alignRight) bounds.width - width * factor else 0f

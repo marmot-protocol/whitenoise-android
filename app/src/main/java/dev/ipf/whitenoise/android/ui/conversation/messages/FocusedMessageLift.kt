@@ -56,7 +56,7 @@ internal data class FocusedLiftContainerStyle(
 internal class FocusedMessageLift(
     val source: FocusedMessageSource?,
     val motionEnabled: Boolean,
-    val containerStyle: FocusedLiftContainerStyle? = null,
+    var containerStyle: FocusedLiftContainerStyle? = null,
 ) {
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
@@ -215,7 +215,7 @@ private data class FocusedLiftExit(
             start.copy(opacity = start.opacity * remaining)
         } else {
             val compactingText = !isMedia && boundsSizeDiffers(end.full, start.bounds)
-            if (!compactingText || remaining <= 0f || remaining >= 1f) {
+            if (!compactingText || remaining <= 0f || (remaining >= 1f && start.showPreview)) {
                 val bounds = lerp(end.full, start.bounds, remaining)
                 val clip = lerp(end.visible, start.clip, remaining)
                 val showingPreview = start.showPreview && remaining >= 1f
@@ -231,11 +231,7 @@ private data class FocusedLiftExit(
                 val bounds = lerp(end.full, start.bounds, travel)
                 val clip = lerp(end.visible, start.clip, travel)
                 val previewBlend =
-                    if (start.showPreview || start.previewBlend > 0f) {
-                        focusedRamp(remaining, FOCUSED_COMPACT_TRAVEL_END, 1f)
-                    } else {
-                        0f
-                    }
+                    start.previewBlend * focusedRamp(remaining, FOCUSED_COMPACT_TRAVEL_END, 1f)
                 FocusedLiftFrame(
                     bounds = bounds,
                     clip = clip,

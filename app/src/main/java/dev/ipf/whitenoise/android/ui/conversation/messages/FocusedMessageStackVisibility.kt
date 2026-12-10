@@ -13,6 +13,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
@@ -84,6 +85,7 @@ internal fun Modifier.focusedChromeMotion(
     presence: State<Float>,
     mine: Boolean,
     aboveBubble: Boolean,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ): Modifier =
     graphicsLayer {
         val p = presence.value
@@ -93,7 +95,12 @@ internal fun Modifier.focusedChromeMotion(
         scaleY = scale
         val travel = FocusedChromeTravel.toPx() * (1f - p)
         translationY = if (aboveBubble) travel else -travel
-        val pivotX = if (mine) FOCUSED_CHROME_PIVOT_END else FOCUSED_CHROME_PIVOT_START
+        val pivotX =
+            if (mine == (layoutDirection == LayoutDirection.Ltr)) {
+                FOCUSED_CHROME_PIVOT_END
+            } else {
+                FOCUSED_CHROME_PIVOT_START
+            }
         val pivotY = if (aboveBubble) 1f else 0f
         transformOrigin = TransformOrigin(pivotX, pivotY)
     }
