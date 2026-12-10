@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -40,7 +41,7 @@ internal fun VoiceReviewPlayAction(
         Surface(
             modifier = Modifier.size(32.dp),
             shape = CircleShape,
-            border = amoledOutlineBorder(),
+            border = voiceReviewDiscBorder(),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
             Crossfade(targetState = playing, animationSpec = voiceTween(open = false), label = "voice-review-play") {
@@ -77,9 +78,23 @@ internal fun VoiceReviewDiscardAction(
                     ),
                 ),
     ) {
-        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.discard), modifier = Modifier.size(24.dp))
+        // The same 32dp disc as Play, so the left column shares one edge and the pair reads as a set.
+        Surface(
+            modifier = Modifier.size(32.dp),
+            shape = CircleShape,
+            border = voiceReviewDiscBorder(),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.discard), Modifier.size(20.dp))
+            }
+        }
     }
 }
+
+/** The AMOLED outline, or a hairline on other themes so a tonal disc stays visible on the composer pill. */
+@Composable
+private fun voiceReviewDiscBorder(): BorderStroke? = amoledOutlineBorder() ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 /** Replaces the take with a fresh locked recording. */
 @Composable
@@ -102,7 +117,7 @@ internal fun VoiceReviewRecordAgainAction(
                 ),
     ) {
         Icon(
-            painterResource(R.drawable.ic_voice_note),
+            painterResource(R.drawable.ic_restart_alt),
             stringResource(R.string.voice_record_again),
             modifier = Modifier.size(24.dp),
         )

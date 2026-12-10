@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.view.View
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -154,6 +155,7 @@ internal fun ComposerAttachmentMenu(
     onContact: (() -> Unit)?,
     onPoll: (() -> Unit)? = null,
     onSticker: (() -> Unit)? = null,
+    onVoiceNote: (() -> Unit)? = null,
     onSearchGifs: (() -> Unit)? = null,
     textShortcuts: ComposerMenuTextShortcuts = ComposerMenuTextShortcuts(),
     onCustomize: (() -> Unit)? = null,
@@ -182,6 +184,16 @@ internal fun ComposerAttachmentMenu(
             },
             onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
             onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
+            onVoiceNote?.let {
+                // A tap starts a locked take, so the row says "Voice note" rather than the hold gesture's label.
+                composerAttachmentItem(
+                    ComposerShortcut.VoiceNote,
+                    R.drawable.ic_voice_note,
+                    it,
+                    explain,
+                    R.string.composer_voice_placement,
+                )
+            },
         ) + composerMenuTextItems(textShortcuts, anchorBounds, explain) +
             listOfNotNull(onCustomize?.let { composerCustomizeItem(it, onDismiss) })
     val density = LocalDensity.current
@@ -326,9 +338,10 @@ private fun composerAttachmentItem(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     explain: @Composable (ComposerShortcut) -> Modifier,
+    @StringRes label: Int = shortcut.labelRes,
     onOrigin: ((Rect?) -> Unit)? = null,
 ) = WhiteNoiseMenuItem(
-    stringResource(shortcut.labelRes),
+    stringResource(label),
     onClick,
     icon,
     modifier = explain(shortcut),

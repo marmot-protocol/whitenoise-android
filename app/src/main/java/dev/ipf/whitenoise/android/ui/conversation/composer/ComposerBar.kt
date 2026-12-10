@@ -1272,21 +1272,31 @@ internal fun ComposerBar(
                         !dictationActiveInComposer &&
                         !dictationOriginHidden &&
                         !(showMicButton && dictationPendingElsewhere)
+                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val attachmentActions =
-                    composerAttachmentActions(
-                        onCaptureFromCamera,
-                        onPickFromGallery,
-                        onPickDocument,
-                        onShareLocation,
-                        onShareUser,
-                        onShareContact,
-                        onCreatePoll,
-                        onOpenStickers,
-                    )
+                    buildMap<ComposerShortcut, () -> Unit> {
+                        putAll(
+                            composerAttachmentActions(
+                                onCaptureFromCamera,
+                                onPickFromGallery,
+                                onPickDocument,
+                                onShareLocation,
+                                onShareUser,
+                                onShareContact,
+                                onCreatePoll,
+                                onOpenStickers,
+                            ),
+                        )
+                        // An unpinned voice note stays reachable from Plus; it starts a locked take.
+                        voiceRecordingController
+                            ?.takeIf { showMicButton && !isRecordingVoice && !settings.voiceEnabled }
+                            ?.let { recorder ->
+                                put(ComposerShortcut.VoiceNote) { if (recorder.start()) recorder.lock() }
+                            }
+                    }
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
                         (dictationOwnedByComposer && dictationController?.completionControlsRequired == true)
-                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) =
                     resolveComposerToolbarInventory(
                         settings,
@@ -1564,6 +1574,9 @@ internal fun ComposerBar(
                                     onContact = hiddenAttachmentAction(ComposerShortcut.Contact, onShareContact),
                                     onPoll = hiddenAttachmentAction(ComposerShortcut.Poll, onCreatePoll),
                                     onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
+                                    onVoiceNote =
+                                        attachmentActions[ComposerShortcut.VoiceNote]
+                                            ?.let(::guardedAttachmentAction),
                                 )
                             },
                             // Close the active popup before Back reaches the keyboard.

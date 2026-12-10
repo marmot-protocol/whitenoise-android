@@ -133,7 +133,13 @@ internal fun rememberVoiceRecordingSlot(
         {
             RecordingStripPlacement(
                 reservedStart = if (atStart) actionsWidth + 4.dp else 0.dp,
-                reservedEnd = if (atStart) 0.dp else actionsWidth + if (expandedControlLayout) 4.dp else 12.dp,
+                reservedEnd =
+                    when {
+                        atStart -> 0.dp
+                        recordingController.locked -> actionsWidth + 4.dp
+                        expandedControlLayout -> actionsWidth + 4.dp
+                        else -> actionsWidth + 12.dp
+                    },
                 actionRow = actionRow.takeIf { aboveActions },
                 shield = Modifier.swallowPointers(recordingController),
             ) {
