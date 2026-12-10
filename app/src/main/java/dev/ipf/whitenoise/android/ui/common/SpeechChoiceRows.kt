@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -181,7 +182,7 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
     }
 }
 
-private fun speechChoicePageTransition(
+private fun AnimatedContentTransitionScope<*>.speechChoicePageTransition(
     motion: Boolean,
     forward: Boolean,
 ): ContentTransform =

@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -191,7 +192,7 @@ private fun AgentSelectorPopupBody(
     }
 }
 
-private fun agentSelectorPageTransition(
+private fun AnimatedContentTransitionScope<*>.agentSelectorPageTransition(
     motion: Boolean,
     enteringOptions: Boolean,
 ) = if (!motion) {

@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -166,7 +167,7 @@ private fun DisappearingCustomUnitGrid(
     }
 }
 
-internal fun disappearingPageTransition(
+internal fun AnimatedContentTransitionScope<*>.disappearingPageTransition(
     motion: Boolean,
     forward: Boolean,
 ): ContentTransform =
@@ -185,7 +186,7 @@ internal fun disappearingPageTransition(
         (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
     }
 
-private fun disappearingReadoutTransition(
+private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(
     animate: Boolean,
     up: Boolean,
 ): ContentTransform =

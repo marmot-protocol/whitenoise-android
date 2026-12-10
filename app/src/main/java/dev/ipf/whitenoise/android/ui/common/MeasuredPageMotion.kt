@@ -124,7 +124,9 @@ internal fun ContentDrawScope.drawNativePage(
     if (chrome && effectiveChromeAlpha > 0f) {
         val excluded = listOfNotNull(measuredBody, moving?.bounds)
         if (effectiveChromeAlpha < 1f) {
-            drawAtAlpha(Rect(Offset.Zero, size), effectiveChromeAlpha) { drawContentOutside(excluded) }
+            drawAtAlpha(Rect(Offset.Zero, size), effectiveChromeAlpha) {
+                this@drawNativePage.drawContentOutside(excluded)
+            }
         } else {
             drawContentOutside(excluded)
         }

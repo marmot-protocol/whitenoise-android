@@ -163,7 +163,7 @@ private fun measuredDialogPageModifier(
             val externalContour = hasExternalContours(sourceContour, contourMorph, host)
             when {
                 externalContour -> {
-                    val page = checkNotNull(contourMorph).page
+                    val page = checkNotNull(contourMorph?.page)
                     with(page) { drawExternal(checkNotNull(sourceContour), host, surface.presence.value, background) }
                 }
                 sourceContour != null || !measuredOriginUsable(origin, host) -> drawContent()
