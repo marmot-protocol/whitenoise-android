@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /** What the previous composition showed, read in the next one to tell a cancel or discard from a hand-off. */
@@ -216,3 +218,14 @@ private fun Modifier.swallowPointers(key: Any): Modifier =
             }
         }
     }
+
+/** An unpinned voice note stays reachable from the Plus menu; a tap starts a locked take. */
+internal fun MutableMap<ComposerShortcut, () -> Unit>.putUnpinnedVoiceNote(
+    recorder: VoiceRecordingController?,
+    idle: Boolean,
+    settings: ComposerToolbarSettings,
+) {
+    if (recorder != null && idle && !settings.voiceEnabled) {
+        put(ComposerShortcut.VoiceNote) { if (recorder.start()) recorder.lock() }
+    }
+}

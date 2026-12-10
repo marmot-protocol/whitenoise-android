@@ -148,13 +148,6 @@ internal fun rememberComposerEditorLineHeight(): Dp {
 @VisibleForTesting
 internal val composerImePaneHeightMemory = mutableStateMapOf<WindowLayout, Dp>()
 
-@Composable
-internal fun rememberComposerTextState(
-    draftKey: Any?,
-    initialDraft: TextFieldValue = TextFieldValue(""),
-    externalRevision: Any? = 0,
-): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
-
 /**
  * Owns the live conversation input while delegating explicit resize retention
  * to the account/conversation state boundary supplied by production.
@@ -1287,12 +1280,7 @@ internal fun ComposerBar(
                                 onOpenStickers,
                             ),
                         )
-                        // An unpinned voice note stays reachable from Plus; it starts a locked take.
-                        voiceRecordingController
-                            ?.takeIf { showMicButton && !isRecordingVoice && !settings.voiceEnabled }
-                            ?.let { recorder ->
-                                put(ComposerShortcut.VoiceNote) { if (recorder.start()) recorder.lock() }
-                            }
+                        putUnpinnedVoiceNote(voiceRecordingController, showMicButton && !isRecordingVoice, settings)
                     }
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
@@ -1369,7 +1357,7 @@ internal fun ComposerBar(
                 /** The Plus menu's row for an attachment [shortcut] that is not pinned to the toolbar. */
                 fun hiddenAttachmentAction(
                     shortcut: ComposerShortcut,
-                    action: (() -> Unit)?,
+                    action: (() -> Unit)? = attachmentActions[shortcut],
                 ): (() -> Unit)? = action?.takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
                 val beginCustomization =
                     rememberComposerCustomizeCallback(
@@ -1574,9 +1562,7 @@ internal fun ComposerBar(
                                     onContact = hiddenAttachmentAction(ComposerShortcut.Contact, onShareContact),
                                     onPoll = hiddenAttachmentAction(ComposerShortcut.Poll, onCreatePoll),
                                     onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
-                                    onVoiceNote =
-                                        attachmentActions[ComposerShortcut.VoiceNote]
-                                            ?.let(::guardedAttachmentAction),
+                                    onVoiceNote = hiddenAttachmentAction(ComposerShortcut.VoiceNote),
                                 )
                             },
                             // Close the active popup before Back reaches the keyboard.
