@@ -22,9 +22,17 @@ jobs:
     outputs:
       proposal: ${{ steps.candidate.outputs.proposal }}
     steps:
+      # Expression equality ignores case, so `refs/heads/Develop` passes the
+      # job condition. Stop before checking out code or preparing a proposal.
+      - name: Require the exact develop ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/develop ]]
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: develop
+          ref: refs/heads/develop
           fetch-depth: 0
           persist-credentials: false
 
@@ -59,9 +67,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Expression equality ignores case, so verify the exact develop ref before
+      # checking out publisher scripts or reading the bump token.
+      - name: Require the exact develop ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/develop ]]
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/develop
           fetch-depth: 0
           persist-credentials: false
 

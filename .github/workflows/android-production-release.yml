@@ -37,6 +37,14 @@ jobs:
       artifact_name: android-production-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
+      # Expression equality ignores case, so `refs/heads/Master` passes the
+      # job condition. Stop before checking out code or reading signing keys.
+      - name: Require the exact master ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/master ]]
+
       - name: Checkout exact release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -255,6 +263,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      # Expression equality ignores case, so `refs/heads/Master` passes the
+      # job condition. Stop before checking out code or uploading to Play.
+      - name: Require the exact master ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/master ]]
       - name: Checkout trusted workflow tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

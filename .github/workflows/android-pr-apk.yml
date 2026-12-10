@@ -52,6 +52,16 @@ jobs:
       channels: ${{ steps.record.outputs.channels }}
 
     steps:
+      # Expression equality ignores case, so `refs/heads/Master` passes the
+      # workflow_dispatch condition. Stop before resolving or recording a request.
+      - name: Require the exact master ref on dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/master ]]
+          fi
+
       - name: Resolve exact current internal PR head
         id: resolve
         env:
@@ -142,6 +152,15 @@ jobs:
       PREVIEW_HEAD_SHA: ${{ needs.request.outputs.head_sha }}
 
     steps:
+      # Defense in depth before checkout when triggered via workflow_dispatch.
+      - name: Require the exact master ref on dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/master ]]
+          fi
+
       - name: Checkout PR commit without credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
