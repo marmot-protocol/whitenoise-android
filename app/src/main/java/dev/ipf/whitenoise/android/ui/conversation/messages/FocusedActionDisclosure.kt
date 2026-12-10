@@ -109,10 +109,13 @@ internal class FocusedActionReveal(
     ) {
         LookaheadScope {
             val scope = this
-            val sizeSpec = if (showingAll) open() else close()
             Layout(
                 content = { scope.content() },
-                modifier = Modifier.animateContentSize(sizeSpec, alignment = Alignment.TopStart),
+                modifier =
+                    Modifier.animateContentSize(
+                        animationSpec = if (showingAll) open() else close(),
+                        alignment = Alignment.TopStart,
+                    ),
             ) { measurables, _ ->
                 val columns = columnWidths.size
                 val gap = messageActionColumnGap.roundToPx()
