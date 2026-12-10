@@ -361,14 +361,21 @@ internal suspend fun animateMediaViewerMotion(
                     sourceLost = true
                 }
             }
-        while (animation.isActive) {
-            withFrameNanos { }
-            if (!sourceAvailable()) {
-                sourceLost = true
-                animation.cancel()
+        val monitor =
+            launch {
+                while (animation.isActive && sourceAvailable()) {
+                    withFrameNanos { }
+                }
+                if (animation.isActive && !sourceAvailable()) {
+                    sourceLost = true
+                    animation.cancel()
+                }
             }
+        try {
+            animation.join()
+        } finally {
+            monitor.cancel()
         }
-        animation.join()
     }
     if (sourceLost && !closing) progress.snapTo(1f)
     onSettled()

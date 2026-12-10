@@ -1,15 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FloatSpringSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -18,6 +21,7 @@ import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
 private const val MENU_IME_RESTORE_TIMEOUT_MILLIS = 1_500L
@@ -67,32 +71,64 @@ internal fun animatedMenuImeBackdrop(
     val readReturning by rememberUpdatedState(returning)
     val readLiveBottom by rememberUpdatedState(liveBottom)
     val release by rememberUpdatedState(onReleased)
-    val bottom = remember(frozenBottom) { Animatable((frozenBottom ?: 0).toFloat()) }
+    val bottom = remember(frozenBottom) { mutableFloatStateOf((frozenBottom ?: 0).toFloat()) }
     LaunchedEffect(frozenBottom) {
         if (frozenBottom == null) return@LaunchedEffect
         // Observe the return and its animation frames in the effect, not the conversation composition.
         // A cleared flag cancels the return where it stands: a menu reopened mid-return captures that displayed height.
         snapshotFlow { readReturning() }.collectLatest { isReturning ->
             if (isReturning) {
-                snapshotFlow { readLiveBottom() }.collectLatest { live ->
-                    // A changed live inset cancels and retargets from the displayed value while preserving velocity.
-                    bottom.animateTo(
-                        live.toFloat(),
-                        spring(
-                            stiffness = Spring.StiffnessMediumLow,
-                            visibilityThreshold = MENU_IME_SPRING_VISIBILITY_THRESHOLD,
-                        ),
-                    )
-                    release()
-                }
+                animateMenuImeBottomToLive(bottom, readLiveBottom)
+                release()
             }
         }
     }
     // The held inset until the return starts, then each animation frame.
-    val readHeld: () -> Int = remember(bottom) { { bottom.value.roundToInt() } }
+    val readHeld: () -> Int = remember(bottom) { { bottom.floatValue.roundToInt() } }
     // Null, rather than zero, identifies ownership: zero is a valid animated
     // endpoint when restoration fails or the keyboard closes during handoff.
     return readHeld.takeIf { frozenBottom != null }
+}
+
+/**
+ * Tracks a moving live IME inset continuously with a critically damped spring, reading [readLiveBottom]
+ * on each frame without restarting frame timing so per-frame IME updates preserve velocity and never stall.
+ */
+private suspend fun animateMenuImeBottomToLive(
+    bottom: MutableFloatState,
+    readLiveBottom: () -> Int,
+) {
+    val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    if (scale <= 0f) {
+        bottom.floatValue = readLiveBottom().toFloat()
+        return
+    }
+    val spring =
+        FloatSpringSpec(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+            visibilityThreshold = MENU_IME_SPRING_VISIBILITY_THRESHOLD,
+        )
+    var velocity = 0f
+    var lastFrameNanos = withFrameNanos { it }
+    val initialTarget = readLiveBottom().toFloat()
+    var settled = spring.getDurationNanos(bottom.floatValue, initialTarget, velocity) == 0L
+    if (settled) bottom.floatValue = initialTarget
+    while (!settled) {
+        val frameNanos = withFrameNanos { it }
+        val rawDtNanos = (frameNanos - lastFrameNanos).coerceAtLeast(0L)
+        lastFrameNanos = frameNanos
+        val dtNanos = if (scale == 1f) rawDtNanos else (rawDtNanos / scale).toLong()
+        val current = bottom.floatValue
+        val target = readLiveBottom().toFloat()
+        if (dtNanos >= spring.getDurationNanos(current, target, velocity)) {
+            bottom.floatValue = target
+            settled = true
+        } else {
+            bottom.floatValue = spring.getValueFromNanos(dtNanos, current, target, velocity)
+            velocity = spring.getVelocityFromNanos(dtNanos, current, target, velocity)
+        }
+    }
 }
 
 /**

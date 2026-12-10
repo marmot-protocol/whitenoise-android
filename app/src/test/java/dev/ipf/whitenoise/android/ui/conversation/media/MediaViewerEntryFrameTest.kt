@@ -136,7 +136,9 @@ class MediaViewerEntryFrameTest {
                 }
             yield()
             clock.sendFrame(0L)
+            yield()
             clock.sendFrame(80_000_000L)
+            yield()
             val midClose = progress.value
             assertTrue("closing travel must be mid-flight before source loss: $midClose", midClose in 0.05f..0.95f)
             available = false
@@ -163,6 +165,7 @@ class MediaViewerEntryFrameTest {
                 }
             yield()
             clock.sendFrame(0L)
+            yield()
             // Scaled duration for 0.4 remaining is ~92 ms (< full 230 ms).
             clock.sendFrame(120_000_000L)
             withTimeout(5_000) { job.join() }

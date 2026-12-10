@@ -445,7 +445,7 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** Conversation media, transport, edge-fade, swipe and status animations stay off composition hot paths. */
+    /** Conversation status, transport, edge-fade, swipe and reveal animations stay off composition hot paths. */
     @Test fun conversationMotionAndStatusAnimationsStayOffCompositionHotPaths() {
         val ttsBar = source("conversation/TtsTransportBar.kt").readText()
         val ttsContent = ttsBar.functionBody("TtsTransportBarContent")
@@ -490,6 +490,10 @@ class ComposeHotPathCoverageTest {
                 .functionBody("MessageSideDisc")
         assertFalse("MessageSideDisc must defer pressAlpha reads", "pressAlpha by" in sideDisc)
         assertTrue("MessageSideDisc must read pressAlpha in drawBehind", "pressAlpha.value" in sideDisc)
+    }
+
+    /** Media viewer motion effects, dialog window animations and video seek scrub cleanup stay isolated. */
+    @Test fun mediaViewerMotionAndVideoControlsStayOffCompositionHotPaths() {
         val viewerMotion =
             source("conversation/media/MediaViewerMotion.kt").readText().functionBody("MediaViewerMotion")
         assertTrue(
