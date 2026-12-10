@@ -89,11 +89,11 @@ class ComposerSlashCommandMotionDeviceTest {
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
-        assertNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.textContains("/autocompact")), TIMEOUT_MS))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
-        assertTrue(device.wait(Until.gone(By.textContains("/compact")), TIMEOUT_MS))
+        assertTrue(device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
     }
 
