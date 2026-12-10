@@ -10,6 +10,22 @@
         "test_ids": [
           "ONB-012"
         ]
+      },
+      {
+        "surface": "Explicit-package NIP-55 signer availability and pin check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/amber/Nip55SignerProtocol.kt",
+        "anchor": "fun canLaunchExplicitSigner(",
+        "test_ids": [
+          "ONB-012"
+        ]
+      },
+      {
+        "surface": "NIP-55 ContentProvider authority ownership verification",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/amber/Nip55SignerProtocol.kt",
+        "anchor": "fun queryViaContentResolver(",
+        "test_ids": [
+          "ONB-012"
+        ]
       }
     ]
   },

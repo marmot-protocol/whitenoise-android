@@ -26,9 +26,14 @@ import org.robolectric.annotation.Config
 class ConversationDictationControllerTest : ConversationDictationControllerHarness() {
     @Test
     fun firstUseDisclosureAndPermissionAreExplicitGates() {
-        var disclosureAccepted = false
+        val acceptedProviders = mutableSetOf<DictationDisclosureIdentity>()
         var disclosureMarked = false
-        val platform = FakePlatform(hasPermission = false)
+        val platform =
+            FakePlatform(
+                hasPermission = false,
+                providerPackage = "org.thirdparty",
+                providerSignerSha256 = "aa".repeat(32),
+            )
         val drafts = mutableMapOf(key() to TextFieldValue("", TextRange.Zero))
         val controller =
             ConversationDictationController(
@@ -40,20 +45,22 @@ class ConversationDictationControllerTest : ConversationDictationControllerHarne
                     drafts[account to group] = value
                     0L
                 },
-                disclosureAccepted = { disclosureAccepted },
-                markDisclosureAccepted = {
-                    disclosureAccepted = true
+                providerDisclosureAccepted = { it != null && it in acceptedProviders },
+                markProviderDisclosureAccepted = { identity ->
+                    if (identity != null) acceptedProviders += identity
                     disclosureMarked = true
                 },
                 elapsedRealtime = { 100L },
             )
 
         controller.requestStart(ACCOUNT, GROUP, drafts.getValue(key()))
-        assertTrue(controller.state is ConversationDictationState.DisclosureRequired)
+        val disclosure = controller.state as ConversationDictationState.DisclosureRequired
+        assertEquals(DictationDisclosureIdentity("org.thirdparty", "aa".repeat(32)), disclosure.disclosureIdentity)
         assertFalse(platform.session.started)
 
         controller.acceptDisclosure()
         assertTrue(disclosureMarked)
+        assertTrue(DictationDisclosureIdentity("org.thirdparty", "aa".repeat(32)) in acceptedProviders)
         assertTrue(controller.state is ConversationDictationState.PermissionRequired)
         assertEquals(1L, controller.permissionRequestId)
 
@@ -65,16 +72,16 @@ class ConversationDictationControllerTest : ConversationDictationControllerHarne
 
     @Test
     fun acceptedDisclosureCannotApproveAReplacementSession() {
-        val platform = FakePlatform()
-        var accepted = false
+        val platform = FakePlatform(providerPackage = "org.thirdparty", providerSignerSha256 = "aa".repeat(32))
+        val accepted = mutableSetOf<DictationDisclosureIdentity>()
         val value = TextFieldValue("Keep")
         val controller =
             ConversationDictationController(
                 platform = platform,
                 readDraft = { _, _ -> ConversationDictationDraftSnapshot(value, 0) },
                 writeDraft = { _, _, _, _ -> error("Consent must not write") },
-                disclosureAccepted = { accepted },
-                markDisclosureAccepted = { accepted = true },
+                providerDisclosureAccepted = { it != null && it in accepted },
+                markProviderDisclosureAccepted = { identity -> if (identity != null) accepted += identity },
             )
         controller.requestStart(ACCOUNT, GROUP, value)
         val old = controller.state as ConversationDictationState.DisclosureRequired
@@ -82,22 +89,27 @@ class ConversationDictationControllerTest : ConversationDictationControllerHarne
         controller.requestStart(ACCOUNT, GROUP, value)
         val replacement = controller.state
         controller.acceptDisclosure(old)
-        assertFalse(accepted)
+        assertTrue(accepted.isEmpty())
         assertTrue(controller.state === replacement)
         assertFalse(platform.session.started)
     }
 
     @Test
     fun verifiedOfflineProviderNeedsNoDisclosureButAnUnverifiedOneDoes() {
-        val platform = FakePlatform(providerPackage = OFFLINE_SPEECH_TO_TEXT_PACKAGE, verifiedOffline = true)
-        var externalAccepted = false
+        val platform =
+            FakePlatform(
+                providerPackage = OFFLINE_SPEECH_TO_TEXT_PACKAGE,
+                providerSignerSha256 = OFFLINE_SPEECH_TO_TEXT_SIGNER,
+                verifiedOffline = true,
+            )
+        val externalAccepted = mutableSetOf<DictationDisclosureIdentity>()
         val controller =
             ConversationDictationController(
                 platform = platform,
                 readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(), 0) },
                 writeDraft = { _, _, _, _ -> 0L },
-                disclosureAccepted = { externalAccepted },
-                markDisclosureAccepted = { externalAccepted = true },
+                providerDisclosureAccepted = { it != null && it in externalAccepted },
+                markProviderDisclosureAccepted = { identity -> if (identity != null) externalAccepted += identity },
             )
 
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
@@ -105,10 +117,16 @@ class ConversationDictationControllerTest : ConversationDictationControllerHarne
 
         controller.cancel()
         platform.verifiedOffline = false
+        platform.providerSignerSha256 = "bb".repeat(32)
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
-        assertFalse((controller.state as ConversationDictationState.DisclosureRequired).usesOfflineSpeechToText)
+        val pending = controller.state as ConversationDictationState.DisclosureRequired
+        assertFalse(pending.usesOfflineSpeechToText)
+        assertEquals(
+            DictationDisclosureIdentity(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "bb".repeat(32)),
+            pending.disclosureIdentity,
+        )
         controller.acceptDisclosure()
-        assertTrue(externalAccepted)
+        assertTrue(DictationDisclosureIdentity(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "bb".repeat(32)) in externalAccepted)
     }
 
     /** A missing runtime grant must reach Android before provider discovery can fail closed. */

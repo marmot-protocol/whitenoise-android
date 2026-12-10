@@ -47,6 +47,25 @@ object AmberSignerRelay {
             putExtra(EXTRA_HANDLED_SIGNER_PACKAGE, handledSignerPackage)
         }
 
+    /** Preserve direct grouped signer extras, then strip relay markers and stamp app-owned identity. */
+    internal fun buildDirectResultIntent(
+        requestId: String,
+        signerData: Intent,
+        signerPackage: String,
+    ): Intent =
+        Intent().apply {
+            signerData.extras?.let(::putExtras)
+            removeExtra(EXTRA_REQUEST_ID)
+            removeExtra(EXTRA_LAUNCH_FAILED)
+            putExtra(Nip55.EXTRA_ID, requestId)
+            putExtra(EXTRA_HANDLED_SIGNER_PACKAGE, signerPackage)
+        }
+
+    /**
+     * Resolves the outbound launch intent for [requestId] and tracks which signer package handles it.
+     * Explicit targets are rechecked against [Nip55.canLaunchExplicitSigner]; implicit targets are
+     * pinned when unambiguous or wrapped in a chooser that records the chosen package.
+     */
     internal fun prepareSignerLaunch(
         context: Context,
         requestId: String,
@@ -55,10 +74,9 @@ object AmberSignerRelay {
         registerHandledSignerRequest(requestId)
         val explicitPackage = signerIntent.component?.packageName ?: signerIntent.`package`
         if (!explicitPackage.isNullOrBlank()) {
-            if (!Nip55.isSignerPackageAvailable(context, explicitPackage)) return null
-            // A request can wait for approval; recheck the signer's certificate when it finally launches.
+            // A request can wait for approval; recheck the signer's availability and certificate when it launches.
             val signingIn = signerIntent.getStringExtra(Nip55.EXTRA_TYPE) == SignerOp.GetPublicKey.intentType
-            if (!Nip55.launchMatchesPinnedSigner(context, explicitPackage, signingIn)) return null
+            if (!Nip55.canLaunchExplicitSigner(context, explicitPackage, signingIn)) return null
             recordHandledSignerPackage(requestId, explicitPackage)
             return signerIntent
         }

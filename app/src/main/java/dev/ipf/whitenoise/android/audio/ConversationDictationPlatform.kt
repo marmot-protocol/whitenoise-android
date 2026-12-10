@@ -145,6 +145,9 @@ internal interface ConversationDictationPlatform {
      */
     fun speechProviderPackage(): String? = null
 
+    /** The SHA-256 signing certificate digest of the resolved speech provider, or null if unavailable. */
+    fun speechProviderSignerSha256(): String? = null
+
     /** Whether the pinned speech provider is a verified offline distribution. */
     fun isVerifiedOfflineSpeechProvider(): Boolean = false
 

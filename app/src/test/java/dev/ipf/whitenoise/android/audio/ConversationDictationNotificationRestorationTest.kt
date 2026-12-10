@@ -785,8 +785,8 @@ internal abstract class ConversationDictationNotificationTestFixture {
                         revision
                     }
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 targetValidationScope = scope,
                 startDurableSession = { _, ready ->
                     if (autoReady) ready()

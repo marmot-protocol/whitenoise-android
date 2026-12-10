@@ -561,6 +561,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
     @Test
     @Suppress("LongMethod") // Duplicate, unknown, and missing IDs must remain one exact-once correlation scenario.
     fun duplicateUnknownAndMissingAggregateIdsCannotCompletePendingRequests() {
+        pinGroupedAmber()
         val firstId = "grouped-first"
         val secondId = "grouped-second"
         val first = AtomicReference<AmberActivityCoordinator.Outcome>()

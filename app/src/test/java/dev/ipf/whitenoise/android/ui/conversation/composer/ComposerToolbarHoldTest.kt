@@ -301,8 +301,8 @@ class ComposerToolbarHoldTest {
                 platform = DictationForegroundTestPlatform(),
                 readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(), 0L) },
                 writeDraft = { _, _, _, _ -> 0L },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
             )
         val width = mutableStateOf(360.dp)
         var starts = 0

@@ -64,6 +64,15 @@
         "test_ids": [
           "SET-037"
         ]
+      },
+      {
+        "surface": "Publisher-signed Offline Translator install check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "fun offlineTranslatorInstalled(",
+        "test_ids": [
+          "SET-033",
+          "SET-037"
+        ]
       }
     ]
   },
