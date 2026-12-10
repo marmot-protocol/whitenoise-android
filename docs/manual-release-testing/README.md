@@ -92,3 +92,60 @@ mapping change rather than a no-op extraction.
 Both case files and inventory files are validated on every PR. A daily drift
 check could provide an additional safeguard, but coverage must not wait until
 the next daily run. This change adds no daily scheduler or publication trigger.
+
+## Tagged emoji restart fixture
+
+Use the [isolated ARM64 fixture APKs](../../tools/attachment-fixture/README.md#exact-arm64-app-and-test-apks)
+for the candidate and install the app and test APKs in place. From the repository
+root, run the Blossom fixture in one terminal and the Nostr relay in another.
+Use two ports that are free on the host and device.
+
+```sh
+fixture_root=$(mktemp -d)
+python3 tools/attachment-fixture/fixture_server.py --root "$fixture_root" --port 55141
+```
+
+```sh
+python3 -c '
+import sys
+sys.path.insert(0, "tools/attachment-fixture")
+from fixture_relay import FixtureRelay
+with FixtureRelay(55142) as server:
+    server.serve_forever()
+'
+```
+
+Keep both servers running across the restart. In a third terminal, select the
+authorized test device, map both loopback ports, and generate one session UUID.
+
+```sh
+serial=YOUR_TEST_DEVICE_SERIAL
+adb -s "$serial" reverse --no-rebind tcp:55141 tcp:55141
+adb -s "$serial" reverse --no-rebind tcp:55142 tcp:55142
+session=$(python3 -c 'import uuid; print(uuid.uuid4())')
+fixture_app=dev.ipf.whitenoise.android.medialatency
+fixture_case='dev.ipf.whitenoise.android.media.TaggedEmojiRestartDeviceTest#retryPreservesBothMessageIdsAcrossProcessRestart'
+
+emoji_restart() {
+    adb -s "$serial" shell am instrument -w -r \
+        -e class "$fixture_case" -e taggedEmojiPhase "$1" \
+        -e fixtureRestartSession "$session" -e fixtureBlobPort 55141 -e fixtureRelayPort 55142 \
+        "${fixture_app}.test/androidx.test.runner.AndroidJUnitRunner"
+}
+```
+
+Run `emoji_restart prepare` to record an accepted message and reply with their
+drafts still saved. Confirm the test executed and passed. Then force-stop the
+isolated app and run the read phase with the same session.
+
+```sh
+adb -s "$serial" shell am force-stop "$fixture_app"
+emoji_restart read
+```
+
+The read phase checks that a new process retries both drafts, recovers the
+original message IDs and leaves one received message and one reply. Compare the
+number of `upload_complete` events in the Blossom server's `ledger.sqlite3`
+before and after `read`. It should stay at two. Remove the two mappings created
+above with `adb -s "$serial" reverse --remove tcp:55141` and `adb -s "$serial"
+reverse --remove tcp:55142`, then stop the fixture servers.
