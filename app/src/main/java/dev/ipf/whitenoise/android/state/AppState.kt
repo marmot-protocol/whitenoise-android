@@ -1909,15 +1909,16 @@ class WhiteNoiseAppState private constructor(
         groupIdHex: String,
     ): Long = composerDraftExpansionBridge.generation(accountRef, groupIdHex)
 
-    /** Hydrates the selected composer from MDK without retaining attachment plaintext in Android state. */
+    /** Hydrates the selected composer from MDK. [afterCleanup] refreshes a draft whose cleanup already ran. */
     fun loadDraft(
         accountRef: String?,
         groupIdHex: String,
+        afterCleanup: Boolean = false,
     ) {
         accountRef ?: return
         mutationsScope.launch {
             notificationReplyDraftHandoff.retryPending(accountRef, groupIdHex)
-            withStoredDraftAdmission(accountRef, groupIdHex) {
+            withComposerDraftHydration(accountRef, groupIdHex, afterCleanup) {
                 val generation = draftWriter.generation(accountRef, groupIdHex)
                 draftWriter
                     .loadIfCurrent(accountRef, groupIdHex, generation)

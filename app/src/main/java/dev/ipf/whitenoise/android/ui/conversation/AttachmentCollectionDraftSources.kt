@@ -67,7 +67,7 @@ internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId
         retainedConversationStates.recordNativeComposerCleanup(recorded.accountRef, recorded.groupIdHex)
         // A live send clears its own editor on acceptance. A record restored after a restart has no such owner, and
         // the reopened editor may already show the caption this just removed.
-        if (captionCleared && recorded.paused) loadDraft(recorded.accountRef, recorded.groupIdHex)
+        if (captionCleared && recorded.paused) loadDraft(recorded.accountRef, recorded.groupIdHex, afterCleanup = true)
     }
 }
 
