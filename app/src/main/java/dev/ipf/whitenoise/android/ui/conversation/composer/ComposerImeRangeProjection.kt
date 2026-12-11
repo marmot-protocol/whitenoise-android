@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.ui.text.TextRange
 import dev.ipf.whitenoise.android.core.MentionComposer
 
-internal data class KeyboardRangeDecision(
+internal data class ComposerImeRangeProjection(
     val projected: TextRange,
     val preserve: Boolean = false,
 )
@@ -16,31 +16,35 @@ internal fun classifyKeyboardRange(
     text: String,
     current: TextRange,
     proposed: TextRange,
-): KeyboardRangeDecision {
+): ComposerImeRangeProjection {
     val backward = proposed.max == current.max || proposed.max == current.min
     val forward = proposed.min == current.min || proposed.min == current.max
-    if (!backward && !forward) return KeyboardRangeDecision(proposed)
+    if (!backward && !forward) return ComposerImeRangeProjection(proposed)
     val ranges = MentionComposer.chipRanges(text)
     val forwardProjected = if (forward) expandForwardMentionRange(ranges, current, proposed) else null
     return (if (backward) classifyBackwardMentionRange(ranges, current, proposed) else null)
-        ?: KeyboardRangeDecision(forwardProjected ?: proposed)
+        ?: ComposerImeRangeProjection(forwardProjected ?: proposed)
 }
 
 private fun classifyBackwardMentionRange(
     ranges: List<IntRange>,
     current: TextRange,
     proposed: TextRange,
-): KeyboardRangeDecision? {
+): ComposerImeRangeProjection? {
     val chip =
         ranges.firstOrNull {
             it.first < proposed.min && proposed.min <= it.last && it.last < proposed.max
         } ?: return null
     val retreatingOut =
         proposed.max == current.max && current.min == chip.first && proposed.min > current.min
-    if (!retreatingOut) return KeyboardRangeDecision(proposed, preserve = true)
-    val boundary = chip.last + 1
-    val released = if (proposed.reversed) TextRange(proposed.max, boundary) else TextRange(boundary, proposed.max)
-    return KeyboardRangeDecision(released)
+    return if (!retreatingOut) {
+        ComposerImeRangeProjection(proposed, preserve = true)
+    } else {
+        val boundary = chip.last + 1
+        val released =
+            if (proposed.reversed) TextRange(proposed.max, boundary) else TextRange(boundary, proposed.max)
+        ComposerImeRangeProjection(released)
+    }
 }
 
 private fun expandForwardMentionRange(
