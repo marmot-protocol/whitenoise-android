@@ -1,8 +1,19 @@
 package dev.ipf.whitenoise.android.media
 
+import android.content.ContentResolver
+import android.content.Context
+import android.content.res.AssetFileDescriptor
+import android.net.Uri
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
+import dev.ipf.whitenoise.android.media.sandbox.MediaSourceAccess
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -59,6 +70,139 @@ internal fun readLocalPreviewSource(
         LocalPreviewSource.Refused
     } catch (_: RuntimeException) {
         LocalPreviewSource.Refused
+    }
+
+/**
+ * Classifies [uri] through the process-wide [MediaSourceAccess] provider admission gate and releases
+ * provider admission before returning, so decoder IPC never overlaps provider admission.
+ *
+ * Coroutine cancellation retires the active [MediaSourceAccess] handle, signalling the provider's
+ * [CancellationSignal] and closing any opened descriptor. Local `file://` URIs read the local file
+ * directly without occupying content-provider admission.
+ */
+internal fun readLocalPreviewSource(
+    context: Context,
+    uri: Uri,
+    job: Job? = null,
+    maxBytes: Int = LOCAL_PREVIEW_SOURCE_MAX_BYTES,
+    withAsset: (
+        ContentResolver,
+        Uri,
+        CancellationSignal,
+        (AssetFileDescriptor) -> LocalPreviewSource?,
+    ) -> LocalPreviewSource? = ::useProviderAsset,
+): LocalPreviewSource {
+    if (uri.scheme == "file") {
+        val path = uri.path ?: return LocalPreviewSource.Refused
+        return readFilePreviewSource(File(path), job, maxBytes)
+    }
+    return readProviderPreviewSource(context, uri, job, maxBytes, withAsset)
+}
+
+@Suppress("TooGenericExceptionCaught") // Local file failure maps to refused just like provider failure.
+private fun readFilePreviewSource(
+    file: File,
+    job: Job?,
+    maxBytes: Int,
+): LocalPreviewSource =
+    try {
+        job?.ensureActive()
+        file.inputStream().use { input -> classifyPreviewStream(input, maxBytes) { job?.ensureActive() } }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IOException) {
+        LocalPreviewSource.Refused
+    } catch (_: RuntimeException) {
+        LocalPreviewSource.Refused
+    }
+
+private fun useProviderAsset(
+    resolver: ContentResolver,
+    uri: Uri,
+    signal: CancellationSignal,
+    block: (AssetFileDescriptor) -> LocalPreviewSource?,
+): LocalPreviewSource? = resolver.openAssetFileDescriptor(uri, "r", signal)?.use(block)
+
+@Suppress("TooGenericExceptionCaught") // A content provider can fail with any runtime exception, all meaning refused.
+private fun readProviderPreviewSource(
+    context: Context,
+    uri: Uri,
+    job: Job?,
+    maxBytes: Int,
+    withAsset: (
+        ContentResolver,
+        Uri,
+        CancellationSignal,
+        (AssetFileDescriptor) -> LocalPreviewSource?,
+    ) -> LocalPreviewSource?,
+): LocalPreviewSource {
+    job?.ensureActive()
+    val resolver = context.contentResolver
+    MediaSourceAccess(context).use { sources ->
+        val threadLock = Any()
+        var runningThread: Thread? = Thread.currentThread()
+        val cancelHook =
+            job?.invokeOnCompletion {
+                sources.close()
+                synchronized(threadLock) { runningThread?.interrupt() }
+            }
+        return try {
+            val classified =
+                sources.withProviderDeadline { signal, opened ->
+                    job?.ensureActive()
+                    openAndClassifyProviderAsset(resolver, uri, maxBytes, signal, opened, job, withAsset)
+                }
+            job?.ensureActive()
+            classified ?: LocalPreviewSource.Refused
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: InterruptedException) {
+            job?.ensureActive()
+            LocalPreviewSource.Refused
+        } catch (_: OperationCanceledException) {
+            job?.ensureActive()
+            LocalPreviewSource.Refused
+        } catch (_: IOException) {
+            job?.ensureActive()
+            LocalPreviewSource.Refused
+        } catch (_: RuntimeException) {
+            job?.ensureActive()
+            LocalPreviewSource.Refused
+        } finally {
+            synchronized(threadLock) { runningThread = null }
+            cancelHook?.dispose()
+            // Clear any interrupt delivered just before exiting so the IO pool thread stays clean.
+            Thread.interrupted()
+        }
+    }
+}
+
+@Suppress("LongParameterList") // Internal provider-classification helper forwarding open, signal, and job hooks.
+private fun openAndClassifyProviderAsset(
+    resolver: ContentResolver,
+    uri: Uri,
+    maxBytes: Int,
+    signal: CancellationSignal,
+    opened: AtomicReference<AutoCloseable?>,
+    job: Job?,
+    withAsset: (
+        ContentResolver,
+        Uri,
+        CancellationSignal,
+        (AssetFileDescriptor) -> LocalPreviewSource?,
+    ) -> LocalPreviewSource?,
+): LocalPreviewSource? =
+    withAsset(resolver, uri, signal) { asset ->
+        opened.set(asset)
+        if (signal.isCanceled) return@withAsset null
+        asset.createInputStream().use { input ->
+            opened.set(input)
+            if (signal.isCanceled) return@use null
+            classifyPreviewStream(input, maxBytes) {
+                if (signal.isCanceled) throw OperationCanceledException()
+                job?.ensureActive()
+            }
+        }
     }
 
 /** Classifies an open [input]; the caller owns closing it. */

@@ -288,6 +288,7 @@ class AgentItemDetailsParserTest {
         assertEquals(MAX_AGENT_APPROVAL_CHOICES, approval.choices.size)
         assertEquals(MAX_AGENT_LABEL_LENGTH, approval.choices[0].label.length)
         assertTrue(approval.choices[0].label.endsWith("…"))
+        assertTrue(approval.choices[0].labelTruncated)
 
         val manyOptions = JSONArray()
         repeat(MAX_AGENT_QUESTION_OPTIONS + 15) { i ->
@@ -324,6 +325,36 @@ class AgentItemDetailsParserTest {
         assertEquals(MAX_AGENT_TOOL_CHANGES, tool.changes.size)
         assertEquals(MAX_AGENT_LARGE_TEXT_LENGTH, tool.changes[0].diff.length)
         assertTrue(tool.changes[0].diff.endsWith("…"))
+    }
+
+    /** Approval choices mark labelTruncated only when the rendered label or fallback id exceeded the cap. */
+    @Test
+    fun approvalChoicesRecordLabelTruncationBoundaries() {
+        val exactLimit = "A".repeat(MAX_AGENT_LABEL_LENGTH)
+        val overLimit = "A".repeat(MAX_AGENT_LABEL_LENGTH + 1)
+        val overLimitId = "id_" + "x".repeat(MAX_AGENT_ID_LENGTH + 10)
+        val choices =
+            JSONArray()
+                .put(JSONObject().put("id", "short").put("label", "Allow once").put("effect", "allow"))
+                .put(JSONObject().put("id", "exact").put("label", exactLimit).put("effect", "allow"))
+                .put(JSONObject().put("id", "over").put("label", overLimit).put("effect", "allow"))
+                .put(JSONObject().put("id", "fallback_short").put("effect", "deny"))
+                .put(JSONObject().put("id", overLimitId).put("effect", "allow"))
+        val approval =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "approval").put("body", JSONObject().put("choices", choices)),
+            ) as AgentItemBody.Approval
+
+        assertEquals(5, approval.choices.size)
+        assertFalse(approval.choices[0].labelTruncated)
+        assertEquals("Allow once", approval.choices[0].label)
+        assertFalse(approval.choices[1].labelTruncated)
+        assertEquals(exactLimit, approval.choices[1].label)
+        assertTrue(approval.choices[2].labelTruncated)
+        assertTrue(approval.choices[2].label.endsWith("…"))
+        assertFalse(approval.choices[3].labelTruncated)
+        assertEquals("fallback_short", approval.choices[3].label)
+        assertTrue(approval.choices[4].labelTruncated)
     }
 
     /** Legitimate diffs, commands, questions, and tool input JSON below the 64 KB item limit are never truncated. */

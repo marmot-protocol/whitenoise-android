@@ -57,7 +57,8 @@ internal fun AgentQuestionCard(
     modifier: Modifier = Modifier,
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
-    var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
+    val selections = rememberQuestionSelections(item.rowId, question)
+    val selected = selections.selected
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val mode = agentQuestionCardMode(question, actions)
@@ -83,7 +84,7 @@ internal fun AgentQuestionCard(
                         onSelect = { optionId ->
                             val tap = AgentOptionTap(mode.pick, question, asked, optionId, typed)
                             tapOption(tap, send, mode.insertDraft) {
-                                selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
+                                selections.update(asked.id, toggled(asked, selected[asked.id], optionId))
                             }
                         },
                     ),

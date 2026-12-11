@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -15,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
@@ -100,6 +104,71 @@ internal fun AgentQuestionSendButton(
     }
 }
 
+/** Selection metadata for one asked question, used to reset choices when privacy or selection mode changes. */
+private data class QuestionSelectionKey(
+    val secret: Boolean,
+    val multiple: Boolean,
+)
+
+/** Reconciled option selections for one question card, keyed by question id. */
+internal class QuestionSelectionState {
+    private val keys = HashMap<String, QuestionSelectionKey>()
+    private var current: Map<String, Set<String>> = emptyMap()
+
+    /** The current option selections reconciled against the latest question definition. */
+    var selected: Map<String, Set<String>> by mutableStateOf(emptyMap())
+        private set
+
+    /**
+     * Reconciles stored selections against [questions], clearing any question whose secrecy or selection mode
+     * changed, dropping removed questions, and pruning obsolete option ids.
+     */
+    fun reconcile(questions: List<AgentQuestion>) {
+        val activeIds = questions.mapTo(HashSet()) { it.id }
+        keys.keys.retainAll(activeIds)
+        val next = LinkedHashMap<String, Set<String>>()
+        questions.forEach { asked ->
+            val expected = QuestionSelectionKey(secret = asked.secret, multiple = asked.multiple)
+            val previous = keys.put(asked.id, expected)
+            if (previous == expected) {
+                val validIds = asked.options.mapTo(HashSet()) { it.id }
+                val kept = current[asked.id].orEmpty().filterTo(LinkedHashSet()) { it in validIds }
+                if (kept.isNotEmpty() && (asked.multiple || kept.size <= 1)) {
+                    next[asked.id] = kept
+                }
+            }
+        }
+        if (next != current) {
+            current = next
+            selected = next
+        }
+    }
+
+    /** Records [options] for [questionId]. */
+    fun update(
+        questionId: String,
+        options: Set<String>,
+    ) {
+        val next = current + (questionId to options)
+        current = next
+        selected = next
+    }
+}
+
+/**
+ * Keeps option selections for [rowId] aligned with [question]: clears selections when secrecy or single/multiple
+ * selection mode changes, drops removed questions, and prunes option ids no longer offered.
+ */
+@Composable
+internal fun rememberQuestionSelections(
+    rowId: String,
+    question: AgentItemBody.Question,
+): QuestionSelectionState {
+    val state = remember(rowId) { QuestionSelectionState() }
+    state.reconcile(question.questions)
+    return state
+}
+
 /** Builds and sends the answer to [question], with its plain words unless secret. See [sendQuestionAnswers]. */
 internal fun sendAnswers(
     question: AgentItemBody.Question,
@@ -108,9 +177,31 @@ internal fun sendAnswers(
     actions: AgentItemActions,
     typing: Map<String, TextFieldState>,
 ): Boolean {
+    if (!validQuestionAnswers(question.questions, given)) return false
     val secret = question.questions.any { it.secret }
     val request = AgentRequest.Questions(given, words = words(question, given), secret = secret)
     return sendQuestionAnswers(question, request, actions, typing)
+}
+
+/** Verifies every asked question has a valid answer matching its offered options and single/multiple cardinality. */
+internal fun validQuestionAnswers(
+    questions: List<AgentQuestion>,
+    given: List<AgentQuestionAnswer>,
+): Boolean {
+    val byId = given.associateBy { it.questionId }
+    val complete = questions.isNotEmpty() && given.size == questions.size && byId.size == questions.size
+    return complete &&
+        questions.all { asked ->
+            val answer = byId[asked.id] ?: return@all false
+            val validIds = asked.options.mapTo(HashSet()) { it.id }
+            val uniqueIds = answer.optionIds.toSet()
+            val optionsValid = uniqueIds.size == answer.optionIds.size && uniqueIds.all { it in validIds }
+            val cardinalityValid = asked.multiple || answer.optionIds.size <= 1
+            val textValid = answer.text == null || (asked.allowText && answer.text.isNotBlank())
+            val hasAnswer = answer.optionIds.isNotEmpty() || (asked.allowText && !answer.text.isNullOrBlank())
+            val shapeValid = optionsValid && cardinalityValid && textValid
+            shapeValid && hasAnswer
+        }
 }
 
 /**
