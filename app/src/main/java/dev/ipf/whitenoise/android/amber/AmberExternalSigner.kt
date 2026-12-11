@@ -36,12 +36,19 @@ import java.util.UUID
  * [MarmotKitException.ExternalSignerUnavailable]; a malformed signer response
  * maps to [MarmotKitException.Runtime].
  */
-class AmberExternalSigner(
+class AmberExternalSigner internal constructor(
     private val appContext: Context,
     private val accountPubkey: String,
     private val coordinator: AmberActivityCoordinator = AmberActivityCoordinator,
     private val approvalTimeoutMs: Long = APPROVAL_TIMEOUT_MS,
+    private val pendingBinding: PendingSignerBinding? = null,
 ) : ExternalAccountSignerFfi {
+    constructor(
+        appContext: Context,
+        accountPubkey: String,
+        coordinator: AmberActivityCoordinator = AmberActivityCoordinator,
+        approvalTimeoutMs: Long = APPROVAL_TIMEOUT_MS,
+    ) : this(appContext, accountPubkey, coordinator, approvalTimeoutMs, pendingBinding = null)
     override fun publicKey(): String = accountPubkey
 
     override fun signEvent(unsignedEventJson: String): String = request(SignerOp.SignEvent, content = unsignedEventJson, counterparty = null)
@@ -71,17 +78,7 @@ class AmberExternalSigner(
         content: String,
         counterparty: String?,
     ): String {
-        val packageName =
-            Nip55.savedSignerPackage(appContext)
-                ?: throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        if (!Nip55.isSignerPackageAvailable(appContext, packageName)) {
-            Nip55.clearSignerPackage(appContext, packageName)
-            throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        }
-        // A refusal clears the binding inside the check; a false result for a stale package leaves a newer one alone.
-        if (!Nip55.verifySignerCertificate(appContext, packageName)) {
-            throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        }
+        val (packageName, expectedPin) = resolveVerifiedSignerPackage()
 
         // 1) ContentResolver: background, no prompt once "remember" was granted.
         val args =
@@ -95,7 +92,32 @@ class AmberExternalSigner(
             throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
         }
 
-        return requestViaIntent(op, packageName, content, counterparty)
+        return requestViaIntent(op, packageName, content, counterparty, expectedPin)
+    }
+
+    private fun resolveVerifiedSignerPackage(): Pair<String, String?> {
+        val activePending = pendingBinding?.takeIf(PendingSignerBinding::isActive)
+        if (activePending != null) {
+            val packageName = activePending.packageName
+            val pin = activePending.certificatePin
+            val verified =
+                Nip55.isSignerPackageAvailable(appContext, packageName) &&
+                    Nip55.verifyExpectedSignerCertificate(appContext, packageName, pin)
+            if (!verified) throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
+            return packageName to pin
+        }
+        val packageName =
+            Nip55.savedSignerPackage(appContext, accountPubkey)
+                ?: throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
+        if (!Nip55.isSignerPackageAvailable(appContext, packageName)) {
+            Nip55.clearSignerPackage(appContext, accountPubkey, packageName)
+            throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
+        }
+        // A refusal clears this account's binding inside the check; a stale package leaves a newer one alone.
+        if (!Nip55.verifySignerCertificate(appContext, accountPubkey, packageName)) {
+            throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
+        }
+        return packageName to null
     }
 
     private fun requestViaContentResolver(
@@ -115,6 +137,7 @@ class AmberExternalSigner(
         packageName: String,
         content: String,
         counterparty: String?,
+        expectedCertificatePin: String?,
     ): String {
         val requestId = newRequestId()
         val intent =
@@ -129,6 +152,7 @@ class AmberExternalSigner(
                     approvalTimeoutMs,
                     requestId,
                     allowGrouping = Nip55.supportsGroupedApprovals(appContext, packageName),
+                    expectedCertificatePin = expectedCertificatePin,
                 )
         ) {
             is AmberActivityCoordinator.Outcome.Completed ->

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
@@ -10,9 +11,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
+/** Plain sign-out: clears clipboard, external signer binding, queued actions and session media. */
 internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String) {
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
+    clearSignedOutExternalSignerFor(accountRef)
     cancelNotificationActionsFor(accountRef)
     wipeSignedOutMedia(accountRef)
 }
@@ -74,6 +76,13 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
                 accountListLifetime.runIfCurrent(accountListToken) { conversationNotificationRouting.forgetAll() }
             }
         }
+    }
+}
+
+private suspend fun WhiteNoiseAppState.clearSignedOutExternalSignerFor(accountRef: String) {
+    val accountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex ?: return
+    withContext(NonCancellable + Dispatchers.IO) {
+        attemptResidueCleanup("external signer") { Nip55.clearSignerPackage(appContext, accountIdHex) }
     }
 }
 

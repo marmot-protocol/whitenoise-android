@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
@@ -23,6 +24,10 @@ internal class AccountResidueMatch private constructor(
 ) {
     private val trimmedLabels by lazy { labels.mapTo(mutableSetOf(), String::trim) }
     private val labelTokens by lazy { labels.mapTo(mutableSetOf(), ::attachmentIdentityDigest) }
+    private val normalizedAccountIds by lazy { accountIds.mapTo(mutableSetOf()) { it.trim().lowercase() } }
+
+    /** True when this match represents an empty live account inventory during retention reconciliation. */
+    val emptyInventory: Boolean get() = !departed && labels.isEmpty() && accountIds.isEmpty()
 
     /** A key holding the account label as given. */
     fun label(stored: String): Boolean = (stored in labels) == departed
@@ -32,6 +37,9 @@ internal class AccountResidueMatch private constructor(
 
     /** A key holding the account's public key hex. */
     fun accountId(stored: String): Boolean = (stored in accountIds) == departed
+
+    /** A key holding the account's trimmed lowercase public key hex. */
+    fun normalizedAccountId(stored: String): Boolean = (stored.trim().lowercase() in normalizedAccountIds) == departed
 
     /** An attachment intent's account token, the digest of the label. */
     fun labelToken(stored: String): Boolean = (stored in labelTokens) == departed
@@ -85,6 +93,13 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         },
         appContext.lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME, TRANSLATION_CHAT_KEY_PREFIX),
         appContext.lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME, keyPrefix = ""),
+        AccountResidueStore { match ->
+            Nip55.removeAccountBindings(
+                appContext,
+                removeAccount = match::normalizedAccountId,
+                clearLegacy = match.emptyInventory || (match.departed && accounts.none { !match.label(it.label) }),
+            )
+        },
         AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
     )
 

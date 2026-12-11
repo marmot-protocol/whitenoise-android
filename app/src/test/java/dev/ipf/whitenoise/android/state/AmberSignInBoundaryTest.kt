@@ -6,7 +6,12 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
+import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.installSigner
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,19 +29,68 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AmberSignInBoundaryTest {
+    @After
+    fun clearBindings() {
+        Nip55.clearAllSignerPackages(ApplicationProvider.getApplicationContext())
+    }
+
     /** A newer accepted selection during the signer UI retires the original Amber action before native I/O. */
     @Test
     fun newerSelectionDuringSignerWaitPreventsNativeAmberWork() =
         runBlocking {
             val fixture = fixture(legacyFallback = false)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.installSigner(SIGNER_A, AMBER_CERT)
+            context.installSigner(SIGNER_B, OTHER_CERT)
+            assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             fixture.state.amberPublicKeyRequest = {
                 runBlocking { fixture.state.accountSession.publishCreatedIdentity("replacement") {} }
-                ACCOUNT_ID
+                AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B)
             }
             val result = runCatching { fixture.state.loginWithAmber() }
             assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
             assertTrue(fixture.calls.isEmpty())
             assertNull(fixture.state.amberSignInStage)
+            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+        }
+
+    /** An aborted or duplicate Amber login with another signer never overwrites an existing account's binding. */
+    @Test
+    fun duplicateLoginWithDifferentSignerDoesNotOverwriteExistingAccountBinding() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.installSigner(SIGNER_A, AMBER_CERT)
+            context.installSigner(SIGNER_B, OTHER_CERT)
+            assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
+            val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
+
+            fixture.state.loginWithAmber()
+
+            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+        }
+
+    /** Reconnecting setup with a mismatched pubkey never overwrites either account's saved signer binding. */
+    @Test
+    fun setupReconnectWithMismatchedPubkeyLeavesExistingBindingsUntouched() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.installSigner(SIGNER_A, AMBER_CERT)
+            context.installSigner(SIGNER_B, OTHER_CERT)
+            assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
+            val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
+
+            val failure =
+                runCatching {
+                    fixture.state.reconnectSetupSigner(
+                        runtime = fixture.state.marmot(),
+                        account = OTHER_ACCOUNT_ID,
+                        isMountCurrent = { true },
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(failure is IllegalStateException)
+            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertNull(Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
     /** A staged duplicate keeps the imported nsec account and its data in place. */
@@ -102,8 +156,12 @@ class AmberSignInBoundaryTest {
         }
 
     /** Fakes only the pre-commit MDK calls; any data mutation fails the test. */
-    private fun fixture(legacyFallback: Boolean): Fixture {
+    private fun fixture(
+        legacyFallback: Boolean,
+        signerPackage: String = SIGNER_A,
+    ): Fixture {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.installSigner(signerPackage, AMBER_CERT)
         val account = AccountSummaryFfi("existing", ACCOUNT_ID, true, false, false, true, false)
         val calls = ConcurrentLinkedQueue<String>()
         val marmot =
@@ -147,7 +205,7 @@ class AmberSignInBoundaryTest {
                 initialMarmotRuntime = runtime,
                 marmotRuntimeFactory = { runtime },
             )
-        state.amberPublicKeyRequest = { ACCOUNT_ID }
+        state.amberPublicKeyRequest = { AmberPublicKeyResult(ACCOUNT_ID, signerPackage) }
         return Fixture(state, account, calls)
     }
 
@@ -170,5 +228,9 @@ class AmberSignInBoundaryTest {
 
     private companion object {
         const val ACCOUNT_ID = "aa000000000000000000000000000000000000000000000000000000000000aa"
+        const val OTHER_ACCOUNT_ID = "bb000000000000000000000000000000000000000000000000000000000000bb"
+        const val SIGNER_A = Nip55.AMBER_PACKAGE
+        const val SIGNER_B = "com.example.second.signer"
+        val OTHER_CERT = byteArrayOf(9, 8, 7)
     }
 }

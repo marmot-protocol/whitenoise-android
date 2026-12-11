@@ -27,7 +27,19 @@ import java.util.concurrent.atomic.AtomicReference
 class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
     @Before
     fun pinGroupedSignerForSession() {
-        pinGroupedAmber()
+        pinGroupedAmber(
+            accounts =
+                arrayOf(
+                    "account-a",
+                    "account-b",
+                    "cold-account",
+                    "short-grace-account",
+                    "slow-launch-account",
+                    "rate-budget-account",
+                    "unavailable-budget-account",
+                    "private-account-marker",
+                ),
+        )
     }
 
     /** A simultaneous cold burst opens Amber once, then merges every remaining request exactly once. */
@@ -759,7 +771,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
     /** Clearing the saved signer binding before launch must fail the grouped slot without launching. */
     @Test
     fun groupedLaunchRefusesWhenPinnedSignerBindingWasCleared() {
-        Nip55.clearSignerPackage(context)
+        Nip55.clearSignerPackage(context, "account-a")
         val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
         val done = CountDownLatch(1)
         Thread {

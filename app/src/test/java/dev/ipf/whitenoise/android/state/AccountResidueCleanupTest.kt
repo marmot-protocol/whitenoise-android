@@ -12,6 +12,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.installSigner
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -79,6 +82,7 @@ class AccountResidueCleanupTest {
     fun restoreKeystore() {
         ConversationWidgetConfiguration.installKeyProvider(null)
         AutomaticAttachmentNetworkWaits.installForTest(null)
+        Nip55.clearAllSignerPackages(context)
     }
 
     /**
@@ -157,17 +161,61 @@ class AccountResidueCleanupTest {
         }
 
     @Test
-    fun plainSignOutKeepsChoicesButClearsClipboardAndCameraCaptures() =
+    fun plainSignOutKeepsChoicesButClearsClipboardSignerBindingAndCameraCaptures() =
         runBlocking {
             val state = appState()
             seed(state, LEAVING)
+            seed(state, STAYING)
+            context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+            assertTrue(Nip55.saveSignerPackage(context, accountId(LEAVING), Nip55.AMBER_PACKAGE))
+            assertTrue(Nip55.saveSignerPackage(context, accountId(STAYING), Nip55.AMBER_PACKAGE))
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
             val capture = cameraCapture()
             state.clearSignedOutAccountResidue(LEAVING)
             assertFalse(clipboard.hasPrimaryClip())
             assertSeeded(state, LEAVING, present = true)
+            assertNull(Nip55.savedSignerPackage(context, accountId(LEAVING)))
+            assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(STAYING)))
             assertFalse(capture.exists())
+        }
+
+    @Test
+    fun wipeAndEmptyReconciliationClearPerAccountAndLegacyExternalSignerBindings() =
+        runBlocking {
+            context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+            val otherSigner = "com.example.other.signer"
+            context.installSigner(otherSigner, byteArrayOf(9, 8, 7))
+            val state = appState()
+            assertTrue(Nip55.saveSignerPackage(context, accountId(LEAVING), Nip55.AMBER_PACKAGE))
+            assertTrue(Nip55.saveSignerPackage(context, accountId(STAYING), otherSigner))
+            context
+                .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+                .edit()
+                .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+                .putString(Nip55.PREFS_KEY_CERTIFICATE, "legacy-pin")
+                .commit()
+
+            // Wiping LEAVING while STAYING remains drops only LEAVING's binding.
+            state.clearWipedAccountResidue(
+                LEAVING,
+                wipedShareAccount = accountId(LEAVING),
+                knownGroupIds = setOf(GROUP),
+            )
+            val signerPrefs = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            assertFalse("${Nip55.PREFS_KEY_PACKAGE_PREFIX}${accountId(LEAVING)}" in signerPrefs.all)
+            assertFalse("${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}${accountId(LEAVING)}" in signerPrefs.all)
+            assertEquals(otherSigner, Nip55.savedSignerPackage(context, accountId(STAYING)))
+
+            // Reconciling against an empty live inventory clears remaining per-account and legacy global keys.
+            val token = state.accountListLifetime.advance()
+            state.scheduleAccountResidueReconciliation(emptyList(), token)
+            withTimeout(5_000) {
+                while (signerPrefs.all.isNotEmpty()) delay(10)
+            }
+            assertNull(Nip55.savedSignerPackage(context, accountId(STAYING)))
+            assertFalse(Nip55.PREFS_KEY_PACKAGE in signerPrefs.all)
+            assertFalse(Nip55.PREFS_KEY_CERTIFICATE in signerPrefs.all)
         }
 
     /** Plain sign-out and Sign Out & Wipe never wipe an unmarked public key or third-party clipboard copy. */

@@ -37,6 +37,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.RuntimePolicyHooks
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
@@ -919,8 +920,7 @@ class WhiteNoiseAppState private constructor(
     internal val remoteSigners = RemoteSignerAccounts()
 
     /** Isolated sign-in tests replace only the signer round trip. */
-    internal var amberPublicKeyRequest: () -> String = amberSigner::requestPublicKey
-
+    internal var amberPublicKeyRequest: () -> AmberPublicKeyResult = amberSigner::requestPublicKey
     var phase by mutableStateOf<AppPhase>(AppPhase.Bootstrapping)
         private set
 

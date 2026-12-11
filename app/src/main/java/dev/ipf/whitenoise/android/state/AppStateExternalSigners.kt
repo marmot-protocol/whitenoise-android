@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46SessionFfi
+import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,9 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
     val remote = restoreRemoteSignerAccounts(externalAccounts)
     val amberAccounts = externalAccounts.filter { it.accountIdHex !in remote }
     if (amberAccounts.isEmpty()) return
+    withContext(Dispatchers.IO) {
+        Nip55.migrateLegacySignerBindings(appContext, amberAccounts.map(AccountSummaryFfi::accountIdHex))
+    }
     coroutineScope {
         amberAccounts
             .map { account ->
@@ -76,14 +80,23 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
             session.connect()
         }
     } else {
-        val reported = withContext(Dispatchers.IO) { amberSigner.requestPublicKey() }
-        withAccountLifetime {
-            requireMount()
-            val canonical = withContext(Dispatchers.IO) { runtime.accountIdHex(reported) }
-            check(canonical == account) { "signer account does not match setup" }
-            withContext(Dispatchers.IO) {
-                runtime.registerExternalSigner(account, amberSigner.buildSigner(account))
+        val reported = withContext(Dispatchers.IO) { amberPublicKeyRequest() }
+        val pendingBinding = amberSigner.createPendingBinding(reported.signerPackage)
+        try {
+            withAccountLifetime {
+                requireMount()
+                val canonical = withContext(Dispatchers.IO) { runtime.accountIdHex(reported.pubkey) }
+                check(canonical == account) { "signer account does not match setup" }
+                withContext(Dispatchers.IO) {
+                    runtime.registerExternalSigner(account, amberSigner.buildSigner(account, pendingBinding))
+                    if (!amberSigner.commitSignerBinding(canonical, reported.signerPackage)) {
+                        throw MarmotKitException.Runtime("could not verify the signer app")
+                    }
+                }
+                pendingBinding.disarm()
             }
+        } finally {
+            pendingBinding.disarm()
         }
     }
 }

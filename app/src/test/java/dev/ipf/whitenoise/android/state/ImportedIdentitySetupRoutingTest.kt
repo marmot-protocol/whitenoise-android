@@ -11,6 +11,10 @@ import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingSubscription
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
+import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.installSigner
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -412,6 +416,8 @@ class ImportedIdentitySetupRoutingTest {
 
         init {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            Nip55.clearAllSignerPackages(context)
+            context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
             state =
                 WhiteNoiseAppState(
                     context = context,
@@ -427,7 +433,7 @@ class ImportedIdentitySetupRoutingTest {
                     notificationReceiverTimeoutMillis = { RECEIVER_TIMEOUT_MILLIS },
                 )
             // Amber reports a key in another encoding, which the runtime normalizes to the account's hex key.
-            state.amberPublicKeyRequest = { "npub1reported" }
+            state.amberPublicKeyRequest = { AmberPublicKeyResult("npub1reported", Nip55.AMBER_PACKAGE) }
             setPhase(AppPhase.Ready)
         }
 
