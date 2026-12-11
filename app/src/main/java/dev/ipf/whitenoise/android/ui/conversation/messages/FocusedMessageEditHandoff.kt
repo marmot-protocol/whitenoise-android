@@ -125,7 +125,7 @@ internal fun rememberFocusedEditHandoff(
     val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
     return {
         lift.handoffToOverlay()
-        editMotion?.attachHandoffScrim(scrimColor, popupMotion.presence)
+        editMotion?.attachHandoffScrim(scrimColor)
         popupMotion.close(onDismiss)
     }
 }
@@ -188,8 +188,8 @@ internal fun editChromeAlpha(
         presence
     }
 
-private const val HANDOFF_CHROME_FADE_FLOOR = 0.5f
-private const val HANDOFF_CHROME_FADE_SPAN = 0.5f
+private const val HANDOFF_CHROME_FADE_FLOOR = 0.65f
+private const val HANDOFF_CHROME_FADE_SPAN = 0.35f
 
 @Suppress("LongParameterList")
 private fun buildComposerEditSource(

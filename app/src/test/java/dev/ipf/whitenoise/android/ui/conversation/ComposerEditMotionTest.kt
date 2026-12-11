@@ -57,15 +57,23 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         assertTrue("Editor text must stay hidden while bubble copy is in flight", editMotion.hidesEditorText)
+        assertTrue(
+            "Composer pill stays hidden at flight start so no empty box appears before landing",
+            editMotion.composerSurfaceAlpha == 0f,
+        )
 
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(120)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         val mid = observed.lastOrNull()
         assertNotNull("Flight should draw intermediate frames", mid)
         assertTrue("Mid-flight bounds should descend toward composer", checkNotNull(mid).bounds.top > 150f)
         assertTrue("Mid-flight shell should still be visible", mid.shellAlpha > 0f)
+        assertTrue(
+            "Composer pill should begin revealing smoothly as bubble approaches",
+            editMotion.composerSurfaceAlpha > 0f,
+        )
 
         composeRule.mainClock.advanceTimeBy(120)
         composeRule.waitForIdle()
@@ -73,6 +81,7 @@ class ComposerEditMotionTest {
         composeRule.mainClock.advanceTimeBy(200)
         composeRule.waitForIdle()
         assertFalse("Editor text must be revealed once edit flight settles", editMotion.hidesEditorText)
+        assertTrue("Composer pill returns to full opacity once flight settles", editMotion.composerSurfaceAlpha == 1f)
         assertTrue("Final observed frames should fade shell before landing", observed.any { it.shellAlpha < 1f })
     }
 

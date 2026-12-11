@@ -5,7 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,22 +51,26 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.lerp as lerpColor
 
-internal const val COMPOSER_EDIT_MOTION_MILLIS = 300
+internal const val COMPOSER_EDIT_MOTION_MILLIS = 240
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
-private const val EDIT_IME_RISE_WAIT_MILLIS = 650L
+private val EditFlightEasing = CubicBezierEasing(0.20f, 0f, 0f, 1f)
+private const val EDIT_IME_RISE_WAIT_MILLIS = 600L
 private const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
+private const val EDIT_COMPOSER_REVEAL_START = 0.50f
+private const val EDIT_COMPOSER_REVEAL_SPAN = 0.40f
 private const val EDIT_SHELL_FADE_START = 0.72f
 private const val EDIT_SHELL_FADE_INTERVAL = 0.28f
-private const val EDIT_SOURCE_TEXT_FADE_START = 0.52f
-private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.20f
-private const val EDIT_TARGET_TEXT_FADE_START = 0.68f
-private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.22f
+private const val EDIT_SOURCE_TEXT_FADE_START = 0.32f
+private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.36f
+private const val EDIT_TARGET_TEXT_FADE_START = 0.38f
+private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.38f
 private const val MAX_SCALED_EDIT_MOTION_MILLIS = 10_000L
 private const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 120L
 
@@ -109,7 +114,6 @@ internal data class ComposerEditSource(
 internal data class ComposerEditFlight(
     val source: ComposerEditSource,
     var scrimColor: Color = Color.Transparent,
-    var scrimPresence: State<Float>? = null,
 )
 
 internal data class ComposerEditFlightGeometry(
@@ -121,16 +125,16 @@ internal data class ComposerEditFlightGeometry(
 )
 
 /**
- * Owns the single continuous flight from a lifted message bubble into the composer when editing.
- * Holds the bubble at its lifted origin while the action menu melts away and Android starts
- * raising the soft keyboard, then glides directly into the rising composer pill on every draw
- * frame with zero per-frame recompositions.
+ * Owns the single unified motion from a lifted message bubble into the rising composer pill when
+ * editing. Keeps the backdrop scrim, blur, and hidden composer pill seamless while the soft keyboard
+ * wakes, then clears the scrim and morphs the bubble and text into the rising composer in one wave.
  */
 internal class ComposerEditMotion {
     var flight: ComposerEditFlight? by mutableStateOf(null)
         private set
 
     private var motionEnabled by mutableStateOf(false)
+    private var progressState by mutableStateOf<State<Float>?>(null)
 
     /** Tests without a software IME can disable the pre-launch IME rise wait for deterministic stepping. */
     internal var waitForImeRise: Boolean = true
@@ -145,29 +149,36 @@ internal class ComposerEditMotion {
     /** True while the traveling copy owns the message text so the native editor avoids a duplicate layer. */
     val hidesEditorText: Boolean get() = flight != null
 
+    /**
+     * Draw-layer alpha for the real composer pill while the message bubble morphs into its bounds,
+     * preventing an empty composer rectangle from appearing before the bubble arrives.
+     */
+    val composerSurfaceAlpha: Float
+        get() {
+            if (flight == null) return 1f
+            val p = progressState?.value ?: 0f
+            return ((p - EDIT_COMPOSER_REVEAL_START) / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
+        }
+
     var lastRenderedGeometry: ComposerEditFlightGeometry? = null
         private set
 
     fun start(source: ComposerEditSource): Boolean {
         if (!enabled || source.frameBoundsOnScreen.isEmpty || source.textBoundsOnScreen.isEmpty) return false
         lastRenderedGeometry = null
+        progressState = null
         flight = ComposerEditFlight(source = source)
         return true
     }
 
-    /** Transfers the popup's fading scrim behind the flying bubble so brightness stays continuous. */
-    fun attachHandoffScrim(
-        color: Color,
-        presence: State<Float>,
-    ) {
-        flight?.let {
-            it.scrimColor = color
-            it.scrimPresence = presence
-        }
+    /** Transfers the popup's backdrop scrim behind the flying bubble so brightness stays continuous. */
+    fun attachHandoffScrim(color: Color) {
+        flight?.scrimColor = color
     }
 
     fun clear() {
         lastRenderedGeometry = null
+        progressState = null
         flight = null
     }
 
@@ -181,6 +192,16 @@ internal class ComposerEditMotion {
         val active = flight
         if (active == null || !enabled) return
         val progress = remember(active) { Animatable(0f) }
+        val backdrop = LocalFocusedMessageBackdrop.current
+        val backdropPresence = remember(active, progress) { derivedStateOf { (1f - progress.value).coerceIn(0f, 1f) } }
+        DisposableEffect(active, progress, backdrop) {
+            progressState = progress.asState()
+            if (backdrop != null && active.scrimColor.alpha > 0f) backdrop.owner = backdropPresence
+            onDispose {
+                if (progressState == progress.asState()) progressState = null
+                if (backdrop?.owner === backdropPresence) backdrop.owner = null
+            }
+        }
         val fallbackDestTextColor = MaterialTheme.colorScheme.onSurface
         val geometryObserver = LocalComposerEditGeometryObserver.current
         val density = LocalDensity.current
@@ -234,8 +255,8 @@ internal class ComposerEditMotion {
     ) {
         val canvasOrigin = canvasCoordinates?.canvasScreenOrigin() ?: return
 
-        val scrimAlpha = ((active.scrimPresence?.value ?: 0f) * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f)
-        if (scrimAlpha > 0f) {
+        val scrimAlpha = ((1f - progress) * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f)
+        if (scrimAlpha > 0f && active.scrimColor.alpha > 0f) {
             drawRect(active.scrimColor, alpha = scrimAlpha)
         }
 
@@ -346,7 +367,7 @@ private suspend fun runEditFlight(
     }
     val deadline = ceil(scaledMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
     withTimeoutOrNull(deadline) {
-        progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditFlightEasing))
     }
 }
 
@@ -433,19 +454,12 @@ private fun DrawScope.drawEditText(
             .takeOrElse { fallbackDestTextColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
     val sourceOrigin = Offset(anchorX - if (rightAnchored) source.layout.size.width else 0, textY)
-    val sameWrapping =
-        destinationLayout == null ||
-            (
-                destinationLayout.layoutInput.text.text == source.layout.layoutInput.text.text &&
-                    destinationLayout.lineCount == source.layout.lineCount &&
-                    destinationLayout.size == source.layout.size
-            )
-    if (sameWrapping) {
+    if (sameLineWrapping(source.layout, destinationLayout)) {
         drawText(source.layout, color = foreground, topLeft = sourceOrigin)
         return
     }
     val targetOrigin = Offset(anchorX - if (rightAnchored) targetLayout.size.width else 0, textY)
-    // Fade-through avoids overlapping double line wraps while the bubble widens into the composer.
+    // Balanced cross-dissolve avoids a dark brightness dip while the bubble widens into the composer.
     val sourceAlpha =
         1f - ((progress - EDIT_SOURCE_TEXT_FADE_START) / EDIT_SOURCE_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
     val targetAlpha =
@@ -453,3 +467,17 @@ private fun DrawScope.drawEditText(
     if (sourceAlpha > 0f) drawText(source.layout, color = foreground, topLeft = sourceOrigin, alpha = sourceAlpha)
     if (targetAlpha > 0f) drawText(targetLayout, color = foreground, topLeft = targetOrigin, alpha = targetAlpha)
 }
+
+internal fun sameLineWrapping(
+    source: TextLayoutResult,
+    destination: TextLayoutResult?,
+): Boolean =
+    destination == null ||
+        (
+            destination.layoutInput.text.text == source.layoutInput.text.text &&
+                destination.lineCount == source.lineCount &&
+                (0 until source.lineCount).all { line ->
+                    destination.getLineStart(line) == source.getLineStart(line) &&
+                        destination.getLineEnd(line, visibleEnd = true) == source.getLineEnd(line, visibleEnd = true)
+                }
+        )

@@ -1173,7 +1173,7 @@ internal fun ComposerPill(
                     .fillMaxWidth()
                     .then(expandedHeightModifier)
                     .then(nativePreview)
-                    .testTag(COMPOSER_PILL_SURFACE_TAG)
+                    .composerEditSurfaceHandoff(COMPOSER_PILL_SURFACE_TAG)
                     .floatingDictationAnchor(followsComposerFab = true)
                     .composerFabSurface(
                         ComposerFabEndpoint.Composer,
