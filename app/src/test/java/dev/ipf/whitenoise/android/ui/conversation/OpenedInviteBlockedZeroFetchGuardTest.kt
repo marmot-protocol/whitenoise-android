@@ -496,7 +496,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
             assertEquals(AutomaticAttachmentHold.BlockedSender, deferred.hold)
         }
-        groupController.appState.runtimeMirrors.blocks.markUnavailable()
+        val blocks = groupController.appState.runtimeMirrors.blocks
+        blocks.markUnavailable()
         try {
             groupController
                 .downloadAttachmentSource(
