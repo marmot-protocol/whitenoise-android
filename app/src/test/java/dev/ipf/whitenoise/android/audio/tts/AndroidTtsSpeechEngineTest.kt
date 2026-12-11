@@ -684,6 +684,28 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(listOf(1.5f, 2f), tts.spokenRates)
     }
 
+    /** Repeated sentences at the same speech rate avoid redundant framework setSpeechRate IPCs. */
+    @Test
+    fun unchangedSpeechRateIsAppliedOnceUntilChangedOrLanguageSwitches() {
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline)
+        val engine = catalogueEngine(tts, FakeCatalogue(listOf(offline)), inline)
+        engine.setSpeechRate(2.5f)
+        repeat(5) { i -> engine.speak("Sentence $i.", "u$i") }
+        assertEquals(1, tts.rateWrites)
+        assertEquals(List(5) { 2.5f }, tts.spokenRates)
+
+        engine.setSpeechRate(3.0f)
+        engine.speak("Faster.", "u5")
+        assertEquals(2, tts.rateWrites)
+        assertEquals(3.0f, tts.spokenRates.last())
+
+        // Language switch resets applied rate so the next utterance reapplies it cleanly.
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        engine.speak("After language.", "u6")
+        assertEquals(3, tts.rateWrites)
+    }
+
     /** Builds a listener that records each lifecycle callback in order. */
     private fun listener(calls: MutableList<String>) =
         androidTtsProgressListener(

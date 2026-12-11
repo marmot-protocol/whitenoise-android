@@ -40,19 +40,30 @@ internal fun TtsSpeakableEntry.prepareSpeech(
 private fun TtsSpeakableEntry.mapSentences(
     prepared: PreparedSpeechMessage,
     isCancelled: () -> Boolean,
-): List<PreparedSentence>? =
-    prepared.sentences.map { sentence ->
+): List<PreparedSentence>? {
+    val sortedSpans = spokenTextSpans.sortedBy { it.spoken.start }
+    val prefixMaxEnd =
+        IntArray(sortedSpans.size).also { array ->
+            var runningMax = Int.MIN_VALUE
+            for (index in sortedSpans.indices) {
+                val end = sortedSpans[index].spoken.end
+                if (end > runningMax) runningMax = end
+                array[index] = runningMax
+            }
+        }
+    return prepared.sentences.map { sentence ->
         if (isCancelled()) return null
         sentence.copy(
             utterance =
                 sentence.utterance.copy(
                     originRuns =
                         sentence.utterance.originRuns.flatMap { run ->
-                            mapOrigin(run)
+                            mapOrigin(run, sortedSpans, prefixMaxEnd)
                         },
                 ),
         )
     }
+}
 
 private fun TtsSpeakableEntry.preparationRuns(): List<SpeechSourceRun> {
     val runs = mutableListOf<SpeechSourceRun>()
@@ -138,18 +149,17 @@ private fun joinBatches(
     return prepared
 }
 
-private fun TtsSpeakableEntry.mapOrigin(run: SpokenOriginRun): List<SpokenOriginRun> {
+private fun TtsSpeakableEntry.mapOrigin(
+    run: SpokenOriginRun,
+    sortedSpans: List<TtsSpokenTextSpan>,
+    prefixMaxEnd: IntArray,
+): List<SpokenOriginRun> {
     if (run.kind == SpeechMappingKind.Synthetic || run.sources.all { it.leafId in speechRoles }) return listOf(run)
     val resultRuns = mutableListOf<SpokenOriginRun>()
     for (localSource in run.sources) {
         val offset = localSource.leafId.substringAfter(":").toIntOrNull() ?: 0
         val source = localSource.copy(start = localSource.start + offset, end = localSource.end + offset)
-        val overlaps =
-            spokenTextSpans.mapNotNull { span ->
-                val start = maxOf(source.start, span.spoken.start)
-                val end = minOf(source.end, span.spoken.end)
-                if (start >= end) null else Triple(span, start, end)
-            }
+        val overlaps = overlappingSpans(sortedSpans, prefixMaxEnd, source.start, source.end)
         if (run.kind == SpeechMappingKind.Replacement) {
             val visible =
                 overlaps.map { (span, start, end) ->
@@ -178,6 +188,35 @@ private fun TtsSpeakableEntry.mapOrigin(run: SpokenOriginRun): List<SpokenOrigin
         }
     }
     return resultRuns
+}
+
+/** Finds all projection spans overlapping `[sourceStart, sourceEnd)` in O(log N + k) time via [prefixMaxEnd]. */
+private fun overlappingSpans(
+    sortedSpans: List<TtsSpokenTextSpan>,
+    prefixMaxEnd: IntArray,
+    sourceStart: Int,
+    sourceEnd: Int,
+): List<Triple<TtsSpokenTextSpan, Int, Int>> {
+    var low = 0
+    var high = prefixMaxEnd.size
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (prefixMaxEnd[mid] <= sourceStart) {
+            low = mid + 1
+        } else {
+            high = mid
+        }
+    }
+    var index = low
+    val overlaps = ArrayList<Triple<TtsSpokenTextSpan, Int, Int>>(2)
+    while (index < sortedSpans.size && sortedSpans[index].spoken.start < sourceEnd) {
+        val span = sortedSpans[index]
+        val start = maxOf(sourceStart, span.spoken.start)
+        val end = minOf(sourceEnd, span.spoken.end)
+        if (start < end) overlaps += Triple(span, start, end)
+        index++
+    }
+    return overlaps
 }
 
 private val tablePath = Regex("^(.*)/(h([0-9]+)|r([0-9]+)/c([0-9]+))(?:/.*)?$")

@@ -52,6 +52,10 @@ internal class AndroidTtsSpeechEngine(
     @Volatile
     private var speechRate: Float? = null
 
+    /** Hand-off-thread-only cache of the last rate accepted by [textToSpeech] and its voice version. */
+    private var lastAppliedRate: Float? = null
+    private var lastAppliedRateVoiceVersion: Long = -1L
+
     private val handOffs = TtsSerialHandOff(handOff)
 
     /** What the playback connection may still be saying, so a stop knows whether it has to reach the engine. */
@@ -286,14 +290,15 @@ internal class AndroidTtsSpeechEngine(
         if (retired.get()) return TextToSpeech.ERROR
         val rate = speechRate
         handOffs.submit(utteranceId) { current ->
-            // The rate comes first, so the cancellation check below is the last step before the text leaves the app.
-            rate?.let(textToSpeech::setSpeechRate)
             var outcome: Int? = RECHECK_VOICE
             while (outcome == RECHECK_VOICE) {
                 // Read together once no language change is under way, so a check never sees one half applied. A stop
                 // during that wait drops the sentence.
                 val (checkedVoice, voice) =
                     handOffs.whenVoiceSettled(current) { voiceChanges.get() to appliedVoice } ?: return@submit null
+                // Apply speech rate outside the gate so a stop never waits for it, skipping redundant
+                // framework setSpeechRate calls when the engine already holds this rate for the settled voice.
+                applySpeechRateIfNeeded(rate, checkedVoice)
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.
                 val allowed = voiceAllowed(voice, current)
@@ -323,6 +328,22 @@ internal class AndroidTtsSpeechEngine(
             outcome
         }
         return TextToSpeech.SUCCESS
+    }
+
+    /** Applies [rate] on the hand-off thread only when the rate or settled voice version changed. */
+    private fun applySpeechRateIfNeeded(
+        rate: Float?,
+        checkedVoice: Long,
+    ) {
+        if (rate == null) return
+        if (lastAppliedRate == rate && lastAppliedRateVoiceVersion == checkedVoice) return
+        val rateStatus = textToSpeech.setSpeechRate(rate)
+        if (rateStatus == TextToSpeech.SUCCESS && voiceChanges.get() == checkedVoice && !retired.get()) {
+            lastAppliedRate = rate
+            lastAppliedRateVoiceVersion = checkedVoice
+        } else {
+            lastAppliedRate = null
+        }
     }
 
     /** Checks the language's voice policy, waiting for silence if the playback connection must be read. */

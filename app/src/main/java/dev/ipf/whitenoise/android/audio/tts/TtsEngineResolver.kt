@@ -159,8 +159,10 @@ class TtsEngineResolver(
     private val engineCatalog: TtsEngineCatalog = AndroidTtsEngineCatalog,
     private val initTimeoutMs: Long = TTS_INIT_TIMEOUT_MS,
     private val selectedVoice: (String) -> TtsVoiceKey? = { null },
-    private val bindableEngines: () -> Set<String> = { androidBindableEnginePackages(appContext) },
+    private val bindableEngines: (() -> Set<String>)? = null,
 ) {
+    private val effectiveBindableEngines: () -> Set<String> =
+        bindableEngines ?: { androidBindableEnginePackages(appContext) }
     private val speechAudioAttributes: AudioAttributes =
         AudioAttributes
             .Builder()
@@ -328,7 +330,7 @@ class TtsEngineResolver(
         // other engine, from just before it connected until now. Otherwise no second connection may vouch for it.
         val playbackIdentified =
             verifiedPackage != null ||
-                listOf(providerRoute.bindableBefore, runCatching(bindableEngines).getOrNull()).all {
+                listOf(providerRoute.bindableBefore, runCatching(effectiveBindableEngines).getOrNull()).all {
                     reachesOnly(it, activePackage, requestedEnginePackage)
                 }
         return TtsResolutionResult(
@@ -353,7 +355,7 @@ class TtsEngineResolver(
                                     context = appContext.applicationContext,
                                     factory = ttsFactory,
                                     enginePackage = activePackage,
-                                    fallbackEngines = bindableEngines,
+                                    fallbackEngines = effectiveBindableEngines,
                                 )
                             }
                         } else {
