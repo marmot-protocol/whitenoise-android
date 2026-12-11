@@ -88,7 +88,7 @@ class BandwidthControlPlaneInvariantsTest {
     fun foregroundCatchUpCooldownSkipsBriefSwitchAndBypassesOnPushOrStateChange() {
         var nowMs = 10_000L
         val cooldown = ForegroundCatchUpCooldown(cooldownMillis = 15_000L, elapsedRealtimeMs = { nowMs })
-        val keyA = AccountCatchUpKey("acct-a", runtimeGeneration = 1L, networkGeneration = 1L)
+        val keyA = AccountCatchUpKey("acct-a", runtimeGeneration = 1L, networkGeneration = 1)
 
         assertFalse(cooldown.shouldSkip(keyA, pendingPushWakeGeneration = 0L))
         cooldown.recordSuccess(keyA)
@@ -97,7 +97,7 @@ class BandwidthControlPlaneInvariantsTest {
         assertTrue(cooldown.shouldSkip(keyA, pendingPushWakeGeneration = 0L))
         assertFalse(cooldown.shouldSkip(keyA, pendingPushWakeGeneration = null))
         assertFalse(cooldown.shouldSkip(keyA, pendingPushWakeGeneration = 1L))
-        assertFalse(cooldown.shouldSkip(keyA.copy(networkGeneration = 2L), pendingPushWakeGeneration = 0L))
+        assertFalse(cooldown.shouldSkip(keyA.copy(networkGeneration = 2), pendingPushWakeGeneration = 0L))
         assertFalse(cooldown.shouldSkip(keyA.copy(accountRef = "acct-b"), pendingPushWakeGeneration = 0L))
         assertFalse(cooldown.shouldSkip(keyA.copy(runtimeGeneration = 2L), pendingPushWakeGeneration = 0L))
 
