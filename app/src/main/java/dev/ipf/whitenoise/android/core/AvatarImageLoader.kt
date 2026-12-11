@@ -268,7 +268,7 @@ object AvatarImageLoader {
         waitForDetachedFetch: Boolean = false,
         expectedCacheLifetime: Long? = null,
         abandonable: Boolean = false,
-        fetchImage: suspend (ProfileImageRequest) -> AvatarImageFetchResult = ::fetch,
+        fetchStep: AvatarFetchStep<AvatarImageFetchResult> = AvatarFetchStep.Single { fetch(request) },
     ): ImageBitmap? {
         val url = request.cacheKey
         val pending =
@@ -306,12 +306,9 @@ object AvatarImageLoader {
                         // remains held until the socket returns.
                         val fetchResult =
                             runCatching {
-                                fetchGate.withPermit(fetchLane, request.domain) {
-                                    if (skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)) {
-                                        AvatarImageFetchResult.Unavailable
-                                    } else {
-                                        fetchImage(request)
-                                    }
+                                val unavailable = AvatarImageFetchResult.Unavailable
+                                fetchGate.execute(fetchLane, request.domain, fetchStep, unavailable) {
+                                    skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)
                                 }
                             }.getOrElse { AvatarImageFetchResult.Failed }
                         val image = (fetchResult as? AvatarImageFetchResult.Success)?.image
@@ -691,14 +688,15 @@ object AvatarImageLoader {
             expectedCacheLifetime = lifetime,
             fetchLane = AvatarFetchLane.STORED,
             abandonable = abandonable,
-            fetchImage = { request ->
-                AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE)
-                val bytes = readBytes()
-                bytes
-                    ?.let { decode(it, request.variant, request.maxDimension, request.domain)?.asImageBitmap() }
-                    ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
-                    ?: AvatarImageFetchResult.Unavailable
-            },
+            fetchStep =
+                AvatarFetchStep.StoredReadAndDecode(
+                    { AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE).let { readBytes() } },
+                ) { bytes ->
+                    decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)
+                        ?.asImageBitmap()
+                        ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
+                        ?: AvatarImageFetchResult.Unavailable
+                },
         )
 
     /**
