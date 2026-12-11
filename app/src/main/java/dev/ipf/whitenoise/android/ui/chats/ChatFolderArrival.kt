@@ -39,10 +39,11 @@ internal fun rememberChatFolderArrival(
     }
     // The destination composes, and can draw, a frame before the effect above runs. Until it does, the
     // layer applies the displacement the effect will snap to, so the new list never shows at rest and
-    // then jumps down to start its entrance.
-    val arrivalPending = previousFolder != folderId
+    // then jumps down to start its entrance. Read previousFolder in graphicsLayer so Frame 1 does not
+    // recompose the caller.
     return Modifier.graphicsLayer {
-        translationY = if (enabled) chatFolderArrivalTranslation(arrivalPending, offset.value, distance) else 0f
+        translationY =
+            if (enabled) chatFolderArrivalTranslation(previousFolder != folderId, offset.value, distance) else 0f
     }
 }
 

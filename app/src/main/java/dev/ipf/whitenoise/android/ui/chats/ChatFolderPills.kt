@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -42,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.flow.first
@@ -75,26 +77,25 @@ internal fun ChatFolderPills(
         animateColorAsState(
             if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
             label = "Folder row background",
-        ).value
+        )
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val home = chips.firstOrNull { it.unfilteredHome }
     val showRoot = home == null
     val selectedIndex =
-        (
-            if (selectedFolderId == null) {
-                if (showRoot) 0 else chips.indexOf(home)
-            } else {
-                chips.indexOfFirst { it.folderId == selectedFolderId } + if (showRoot) 1 else 0
-            }
-        ).coerceAtLeast(0)
+        if (selectedFolderId == null) {
+            if (showRoot) 0 else chips.indexOf(home)
+        } else {
+            chips.indexOfFirst { it.folderId == selectedFolderId } + if (showRoot) 1 else 0
+        }.coerceAtLeast(0)
     val listState = rememberLazyListState()
     val folderIds = chips.map { it.folderId }
     val selectedKey = folderIds.getOrNull(selectedIndex - if (showRoot) 1 else 0) ?: ALL_CHATS_ITEM_KEY
     LaunchedEffect(selectedIndex, selectedKey, showRoot, folderIds) {
-        listState.revealFolder(selectedIndex, selectedKey)
+        listState.revealFolder(selectedIndex, selectedKey, animate = animationsEnabled)
     }
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth().background(containerColor).testTag("chats.folders"),
+        modifier = modifier.fillMaxWidth().drawBehind { drawRect(containerColor.value) }.testTag("chats.folders"),
         contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         verticalAlignment = Alignment.CenterVertically,
@@ -154,6 +155,7 @@ internal fun ChatFolderPills(
 private suspend fun LazyListState.revealFolder(
     index: Int,
     key: String,
+    animate: Boolean,
 ) {
     var layout = snapshotFlow { layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
     var folder = layout.visibleItemsInfo.firstOrNull { it.index == index && it.key == key }
@@ -173,7 +175,9 @@ private suspend fun LazyListState.revealFolder(
             trailingOverflow > 0 || revealAtEnd -> minOf(leadingOffset, trailingOverflow)
             else -> 0
         }
-    if (delta != 0) scrollBy(delta.toFloat())
+    if (delta != 0) {
+        if (animate) animateScrollBy(delta.toFloat()) else scrollBy(delta.toFloat())
+    }
 }
 
 /**
