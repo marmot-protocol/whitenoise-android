@@ -40,11 +40,12 @@ internal class PublicEventCardRefreshThrottle(
         currentState: NostrEventCardState,
     ): Boolean {
         val intervalNanos = intervalFor(reference, currentState)
+        if (intervalNanos <= 0L) return true
         val key = ThrottleKey(scopeKey, reference.stableId)
         val now = nanoTime()
         return synchronized(lock) {
             val previous = completedAtNanos[key]
-            val fresh = intervalNanos > 0L && previous != null && now - previous < intervalNanos
+            val fresh = previous != null && now - previous < intervalNanos
             if (fresh || key in inFlight) {
                 false
             } else {

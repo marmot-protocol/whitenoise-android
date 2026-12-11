@@ -241,6 +241,58 @@ class BandwidthControlPlaneInvariantsTest {
         }
 
     @Test
+    fun eventCardThrottleNeverSuppressesOverlappingUnresolvedCard() =
+        runTest {
+            val throttle = PublicEventCardRefreshThrottle(nanoTime = { 1_000L })
+            val noteRef = NostrEventReference.Event("d".repeat(64))
+            val loaded = NostrEventCardState.Loaded(sampleEvent("d".repeat(64)).toCardModel())
+            val firstStarted = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val refreshes = AtomicInteger()
+
+            val firstResolver =
+                NostrEventCardResolver(
+                    parentScope = this,
+                    readCached = { listOf(loaded) },
+                    refresh = {
+                        refreshes.incrementAndGet()
+                        firstStarted.complete(Unit)
+                        releaseFirst.await()
+                        loaded
+                    },
+                ).apply {
+                    refreshThrottle = throttle
+                    refreshThrottleScope = "acct-1:1"
+                }
+            firstResolver.state(noteRef)
+            runCurrent()
+            firstStarted.await()
+
+            // A second resolver with an uncached Loading card must refresh immediately even while first is in flight.
+            val secondResolver =
+                NostrEventCardResolver(
+                    parentScope = this,
+                    readCached = { listOf(null) },
+                    refresh = {
+                        refreshes.incrementAndGet()
+                        loaded
+                    },
+                ).apply {
+                    refreshThrottle = throttle
+                    refreshThrottleScope = "acct-1:1"
+                }
+            val secondState = secondResolver.state(noteRef)
+            runCurrent()
+            assertEquals(loaded, secondState.value)
+            assertEquals(2, refreshes.get())
+
+            releaseFirst.complete(Unit)
+            runCurrent()
+            firstResolver.close()
+            secondResolver.close()
+        }
+
+    @Test
     fun directoryLookupCacheDeduplicatesConcurrentAndRepeatedNip05AndLud16Lookups() =
         runBlocking {
             var now = 10_000L
@@ -385,6 +437,33 @@ class BandwidthControlPlaneInvariantsTest {
         }
 
     @Test
+    fun exactIdRelayQueryHedgesWhenPrimaryReturnsRejectedEvent() =
+        runTest {
+            val eventId = "9".repeat(64)
+            val openedSockets = AtomicInteger()
+            val factory =
+                HedgedTestRelayFactory(
+                    scope = this,
+                    relayCount = 3,
+                    delayByRelayMs = listOf(0L, 10L, 5_000L),
+                    eventIdByRelay = listOf(eventId, eventId, eventId),
+                    openedSockets = openedSockets,
+                    contentByRelay = listOf("spoofed", "authentic", "authentic"),
+                )
+            val result =
+                NostrRelayQueryClient(factory).query(
+                    relayUrls = factory.urls,
+                    filter = JSONObject().put("ids", JSONArray().put(eventId)),
+                    timeoutMillis = 10_000L,
+                    maxEvents = 1,
+                    acceptEvent = { it.content == "authentic" },
+                )
+
+            assertEquals(listOf("authentic"), result.events.map(NostrEvent::content))
+            assertTrue(openedSockets.get() >= 2)
+        }
+
+    @Test
     fun zapstoreIncrementalQuerySendsSinceWatermarkAndPreservesReleasesBehind() =
         runTest {
             val receivedFilters = mutableListOf<JSONObject>()
@@ -467,6 +546,7 @@ class BandwidthControlPlaneInvariantsTest {
         private val delayByRelayMs: List<Long>,
         private val eventIdByRelay: List<String?>,
         private val openedSockets: AtomicInteger,
+        private val contentByRelay: List<String>? = null,
     ) : WebSocket.Factory {
         val urls = (0 until relayCount).map { "wss://hedge-$it.example/" }
 
@@ -502,7 +582,7 @@ class BandwidthControlPlaneInvariantsTest {
                                             .put("created_at", 1L)
                                             .put("kind", 1)
                                             .put("tags", JSONArray())
-                                            .put("content", "ok")
+                                            .put("content", contentByRelay?.get(index) ?: "ok")
                                             .put("sig", "0".repeat(128))
                                     val frame =
                                         JSONArray()
