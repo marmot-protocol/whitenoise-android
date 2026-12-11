@@ -1,0 +1,255 @@
+package dev.ipf.whitenoise.android.audio.tts.speech
+
+import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+/** Regression tests for Wave B code lexing, opaque token summaries, tech units, clocks, and segmentation. */
+class WaveBCodeAndTokenSpeechTest {
+    /** Verifies attached tech units, hex literals, 4K, scaled currency, and two-part versions in SpokenForms. */
+    @Test
+    fun spokenFormsNormalizesTechUnitsScaledCurrencyVersionsAndProtectsHex() {
+        assertEquals("fifty milliseconds", spoken("50ms"))
+        assertEquals("sixteen gigabytes", spoken("16GB"))
+        assertEquals("4K", spoken("4K"))
+        assertEquals("0x1A", spoken("0x1A"))
+        assertEquals("fifty thousand dollars", spoken("\$50k"))
+        assertEquals("two point five million dollars", spoken("\$2.5M"))
+        assertEquals("v two point zero", spoken("v2.0"))
+        assertEquals("one hundred microseconds", spoken("100µs"))
+        assertEquals("two hundred fifty nanoseconds", spoken("250ns"))
+        assertEquals("five hundred twelve kibibytes", spoken("512KiB"))
+        assertEquals("one hundred megabits per second", spoken("100Mbps"))
+        assertEquals("two point four gigahertz", spoken("2.4GHz"))
+        assertEquals("sixteen d p", spoken("16dp"))
+        assertEquals("fourteen s p", spoken("14sp"))
+        assertEquals("sixty frames per second", spoken("60fps"))
+        assertEquals("twelve pixels", spoken("12px"))
+        assertEquals("seven thousand two hundred r p m", spoken("7200rpm"))
+    }
+
+    /** Verifies whole-hour clock readings omit awkward "oh zero" while preserving noon, midnight, and oh-minutes. */
+    @Test
+    fun clockSpeechSpeaksWholeHoursNaturally() {
+        assertEquals("five P M", spoken("5:00 PM"))
+        assertEquals("nine A M", spoken("9:00 AM"))
+        assertEquals("five P M", spoken("5:00 p.m."))
+        assertEquals("fourteen hundred", spoken("14:00"))
+        assertEquals("noon", spoken("12:00 p.m."))
+        assertEquals("midnight", spoken("12:00 a.m."))
+        assertEquals("seven oh five A M", spoken("7:05 a.m."))
+    }
+
+    /** Verifies multi-line doc comments strip leading asterisks and never read slash-double-star as "slash power". */
+    @Test
+    fun multilineBlockCommentReadsNaturallyWithoutSlashPower() {
+        val source = "/**\n * Computes the sum.\n * Returns total.\n */\nfun add(a: Int, b: Int) = a + b"
+        val narrated = narrateCode(source, "kotlin")
+
+        assertTrue(narrated.text.contains("comment"))
+        assertTrue(narrated.text.contains("Computes the sum."))
+        assertTrue(narrated.text.contains("Returns total."))
+        assertFalse(narrated.text.contains("slash power", ignoreCase = true))
+        assertFalse(narrated.text.contains("asterisk", ignoreCase = true))
+    }
+
+    /** Verifies Python triple-quoted docstrings narrate prose naturally instead of repeating "quote". */
+    @Test
+    fun pythonDocstringsNarrateAsProseWithoutRepeatedQuotes() {
+        val source = "def greet():\n    \"\"\"\n    Greets the user, politely!\n    \"\"\"\n    return 1"
+        val narrated = narrateCode(source, "python")
+
+        assertTrue(narrated.text.contains("docstring"))
+        assertTrue(narrated.text.contains("Greets the user, politely!"))
+        assertFalse(narrated.text.contains("quote quote quote", ignoreCase = true))
+        assertFalse(narrated.text.contains("exclamation mark", ignoreCase = true))
+    }
+
+    /** Verifies multi-line JS/TS template strings shield comment markers across lines until closing backtick. */
+    @Test
+    fun multilineTemplateStringPreventsFalseCommentsUntilClosed() {
+        val source = "const msg = `hello\n// not a comment\n# also not` // real note"
+        val narrated = narrateCode(source, "ts")
+
+        assertTrue(narrated.text.contains("comment, real note"))
+        assertTrue(narrated.text.contains("slash slash"))
+        assertTrue(narrated.text.contains("hash"))
+        assertEquals(1, Regex("\\bcomment,").findAll(narrated.text).count())
+    }
+
+    /** Verifies natural quoted strings in code read cleanly in Default mode and spell literally in LiteralCode mode. */
+    @Test
+    fun quotedNaturalStringReadsCleanlyInDefaultModeAndLiterallyInLiteralMode() {
+        val source = "println(\"Hello, world!\")"
+        val defaultText = narrateCode(source, "kotlin").text
+        val literalText =
+            CodeSpeech
+                .narrate(
+                    source,
+                    CORPUS_LEAF_ID,
+                    "kotlin",
+                    SpeechRole.CodeBlock,
+                    SpeechContext(Locale.US, mode = SpeechMode.LiteralCode),
+                ).text
+
+        assertTrue(defaultText.contains("Hello, world!"))
+        assertFalse(defaultText.contains("comma", ignoreCase = true))
+        assertFalse(defaultText.contains("exclamation mark", ignoreCase = true))
+        assertTrue(literalText.contains("comma", ignoreCase = true))
+        assertTrue(literalText.contains("exclamation mark", ignoreCase = true))
+    }
+
+    /** Verifies Rust lifetimes keep trailing comments audible while JS single-quoted strings stay protected. */
+    @Test
+    fun rustLifetimesAndJsSingleQuotedStringsRespectLanguageGrammar() {
+        val rust = narrateCode("fn f<T: 'static>() {} // don't drop", "rust")
+        assertTrue("expected comment in '${rust.text}'", rust.text.contains("comment, don't drop"))
+
+        val js = narrateCode("a<'//not a comment'", "js")
+        assertTrue("JS single-quoted string should read slash slash: '${js.text}'", js.text.contains("slash slash"))
+        assertFalse("JS single-quoted string must not start a comment: '${js.text}'", js.text.contains("comment,"))
+    }
+
+    /** Verifies spaceless comments, shebangs, SQL comments, CLI flags, diffs, underscores, and plural acronyms. */
+    @Test
+    fun languageConstructsFlagsDiffsUnderscoresAndPluralAcronymsReadNaturally() {
+        val spacelessSlash = narrateCode("x = 1 //TODO fix", "kotlin")
+        assertTrue(spacelessSlash.text.contains("comment, TODO fix"))
+
+        val spacelessHash = narrateCode("x = 1 #TODO fix", "python")
+        assertTrue(spacelessHash.text.contains("comment, TODO fix"))
+
+        val rustAttr = narrateCode("#[derive(Debug)]", "rust")
+        assertFalse(rustAttr.text.contains("comment"))
+
+        val cInclude = narrateCode("#include <stdio.h>", "c")
+        assertFalse(cInclude.text.contains("comment"))
+
+        val shebang = narrateCode("#!/usr/bin/env bash", "bash")
+        assertTrue(shebang.text.contains("shebang"))
+
+        val sql = narrateCode("SELECT * FROM users -- active only", "sql")
+        assertTrue(sql.text.contains("comment, active only"))
+
+        val cliFlag = narrateCode("git commit --amend --no-edit", "bash")
+        assertTrue(cliFlag.text.contains("dash dash amend"))
+        assertTrue(cliFlag.text.contains("dash dash no edit"))
+        assertFalse(cliFlag.text.contains("decrement"))
+
+        val diffSource = "--- a/Foo.kt\n+++ b/Foo.kt\n@@ -10,2 +12,3 @@\n-val x = 1\n+val x = 2"
+        val diff = narrateCode(diffSource, "diff")
+        assertTrue(diff.text.contains("old file"))
+        assertTrue(diff.text.contains("new file"))
+        assertTrue(diff.text.contains("hunk, line twelve"))
+        assertTrue(diff.text.contains("removed"))
+        assertTrue(diff.text.contains("added"))
+
+        val numeric = narrateCode("val n = 1_000_000 + 0xFF_00", "kotlin")
+        assertTrue(numeric.text.contains("one million"))
+        assertTrue(numeric.text.contains("hex F F zero zero"))
+        assertFalse(numeric.text.contains("underscore"))
+
+        val acronyms = narrateCode("val userIDs = fetchURLs(HTTPServer)", "kotlin")
+        assertTrue(acronyms.text.contains("user IDs"))
+        assertTrue(acronyms.text.contains("fetch URLs"))
+        assertTrue(acronyms.text.contains("HTTP Server"))
+        assertFalse(acronyms.text.contains("UR Ls"))
+        assertFalse(acronyms.text.contains("I Ds"))
+    }
+
+    /** Verifies opaque token summarizer covers Nostr bech32, UUID, long hex, and JWT/base64 only in Default mode. */
+    @Test
+    fun tokenSpeechSummarizerCondensesOpaqueTokensInDefaultModeOnly() {
+        val defaultCtx = SpeechContext(Locale.US)
+        val literalCtx = SpeechContext(Locale.US, mode = SpeechMode.LiteralCode)
+        val fakeNpub = "npub1" + "q".repeat(54) + "a2c4"
+        val uuid = "550e8400-e29b-41d4-a716-446655440000"
+        val hexHash = "0xdeadbeef1234567890abcdef"
+        val jwt =
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+                "eyJzdWIiOiIxMjM0NTY3ODkwIn0." +
+                "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+
+        val npubSpoken = SpokenForms.verbalize("Key $fakeNpub ready.", CORPUS_LEAF_ID, defaultCtx)
+        assertTrue(npubSpoken.text.contains("Nostr key ending in a two c four"))
+        assertEquals(
+            listOf(SpeechSourceSpan(CORPUS_LEAF_ID, 4, 4 + fakeNpub.length)),
+            npubSpoken.replacementSourceSpans(CORPUS_LEAF_ID),
+        )
+
+        val uuidSpoken = SpokenForms.verbalize("Id $uuid ok.", CORPUS_LEAF_ID, defaultCtx)
+        assertTrue(uuidSpoken.text.contains("U U I D ending in zero zero zero zero"))
+        assertFalse(uuidSpoken.text.contains("billion"))
+
+        val hexSpoken = narrateCode("val h = $hexHash", "kotlin")
+        assertTrue(hexSpoken.text.contains("hex d e a d to c d e f"))
+
+        val jwtSpoken = SpokenForms.verbalize("Bearer $jwt", CORPUS_LEAF_ID, defaultCtx)
+        assertTrue(jwtSpoken.text.contains("encoded token"))
+
+        val camelCase = TokenSpeechSummarizer.summarize("MessageBubbleReplyPreviewMentionResolver1", defaultCtx)
+        assertEquals(null, camelCase)
+        assertEquals(null, TokenSpeechSummarizer.summarize(uuid, literalCtx))
+        assertEquals(null, TokenSpeechSummarizer.summarize(fakeNpub, literalCtx))
+    }
+
+    /** Verifies segmenter handles parenthesized abbreviations, closing parens, ellipses, and protected inline code. */
+    @Test
+    fun segmenterHandlesParenthesizedAbbreviationsEllipsesAndInlineCode() {
+        val ctx = SpeechContext(Locale.US)
+        val parenSource = "Use tools (e.g. git) daily. Next."
+        val parenAbbrev = SpeechSentenceSegmenter.segment(parenSource, SpeechRole.Prose, ctx, "r1")
+        assertEquals(2, parenAbbrev.size)
+        assertEquals("Use tools (e.g. git) daily.", parenSource.slice(parenAbbrev[0]))
+
+        val closingSource = "Done (really.) Next."
+        val closingParen = SpeechSentenceSegmenter.segment(closingSource, SpeechRole.Prose, ctx, "r1")
+        assertEquals(2, closingParen.size)
+        assertEquals("Done (really.)", closingSource.slice(closingParen[0]))
+
+        val ellipsisLower = SpeechSentenceSegmenter.segment("Wait... what happened?", SpeechRole.Prose, ctx, "r1")
+        assertEquals(1, ellipsisLower.size)
+        val ellipsisUpper = SpeechSentenceSegmenter.segment("Wait... Then leave.", SpeechRole.Prose, ctx, "r1")
+        assertEquals(2, ellipsisUpper.size)
+
+        val newAbbrevs =
+            SpeechSentenceSegmenter.segment(
+                "Compare A vs. B in fig. 2, approx. 50ms, apples, etc. are fine.",
+                SpeechRole.Prose,
+                ctx,
+                "r1",
+            )
+        assertEquals(1, newAbbrevs.size)
+
+        val inlineCodeOnly = SpeechSentenceSegmenter.segment("config.toml", SpeechRole.InlineCode, ctx, "r1")
+        assertEquals(1, inlineCodeOnly.size)
+
+        val protectedInGerman =
+            SpeechSentenceSegmenter.segment(
+                "Bearbeite config.toml jetzt.",
+                SpeechRole.Prose,
+                SpeechContext(Locale.GERMAN),
+                "r1",
+                protectedRanges = listOf(TtsTextRange(10, 21)),
+            )
+        assertEquals(1, protectedInGerman.size)
+    }
+
+    private fun spoken(input: String): String {
+        val verbalized = SpokenForms.verbalize(input, CORPUS_LEAF_ID, SpeechContext(Locale.US))
+        return spokenCoreOf(verbalized.text)
+    }
+
+    private fun narrateCode(
+        source: String,
+        languageTag: String?,
+    ): VerbalizedText {
+        val ctx = SpeechContext(Locale.US)
+        return CodeSpeech.narrate(source, CORPUS_LEAF_ID, languageTag, SpeechRole.CodeBlock, ctx)
+    }
+
+    private fun String.slice(sentence: SpeechSentence): String = substring(sentence.source.start, sentence.source.end)
+}

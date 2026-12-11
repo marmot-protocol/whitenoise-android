@@ -1,0 +1,205 @@
+package dev.ipf.whitenoise.android.audio.tts.speech
+
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.TtsSpokenTextSpan
+import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
+import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
+import dev.ipf.whitenoise.android.audio.tts.prepareSpeech
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+/** Regression tests for inline code inside prose/tables, adjacent/header-only tables, framing, and LiteralCode. */
+class InlineCodeAndTablePreparationTest {
+    /** Verifies prose interspersed with inline code stays one sentence with exact provenance and no stray commas. */
+    @Test
+    fun inlineCodeStaysInsideProseSentenceWithExactProvenance() {
+        val text = "Set host, port, and timeout in config.toml."
+        val entry =
+            TtsSpeakableEntry(
+                senderKey = "",
+                senderDisplayName = "",
+                text = text,
+                messageIdHex = "m1",
+                projectionId = "p1",
+                spokenTextSpans =
+                    listOf(
+                        span(0, 4, "b0/n0", 0, 4),
+                        span(4, 8, "b0/n1", 0, 4),
+                        span(8, 10, "b0/n2", 0, 2),
+                        span(10, 14, "b0/n3", 0, 4),
+                        span(14, 20, "b0/n4", 0, 6),
+                        span(20, 27, "b0/n5", 0, 7),
+                        span(27, 31, "b0/n6", 0, 4),
+                        span(31, 42, "b0/n7", 0, 11),
+                        span(42, 43, "b0/n8", 0, 1),
+                    ),
+                speechRoles =
+                    mapOf(
+                        "b0/n1" to SpeechSourceRun("b0/n1", "host", SpeechRole.InlineCode),
+                        "b0/n3" to SpeechSourceRun("b0/n3", "port", SpeechRole.InlineCode),
+                        "b0/n5" to SpeechSourceRun("b0/n5", "timeout", SpeechRole.InlineCode),
+                        "b0/n7" to SpeechSourceRun("b0/n7", "config.toml", SpeechRole.InlineCode),
+                    ),
+            )
+
+        val prepared = requireNotNull(entry.prepareSpeech(SpeechContext(Locale.US)))
+
+        assertEquals(1, prepared.sentences.size)
+        val utterance = prepared.sentences.single().utterance
+        assertEquals("Set host, port, and timeout in config dot toml.", utterance.engineText)
+        assertFalse(utterance.engineText.contains("Indent"))
+        assertTrue(utterance.originRuns.none { it.kind != SpeechMappingKind.Synthetic && it.sources.isEmpty() })
+        assertEquals(listOf(SpeechSourceSpan("b0/n7", 0, 6)), utterance.spansFor("config"))
+        assertEquals(listOf(SpeechSourceSpan("b0/n1", 0, 4)), utterance.spansFor("host"))
+    }
+
+    /** Verifies inline code inside table cells stays inside the table and preserves both cell and code provenance. */
+    @Test
+    fun inlineCodeInsideTableCellPreservesTableStructureAndProvenance() {
+        val text = "Key. Value. max_retries. Set retries_cap to 3."
+        val entry =
+            TtsSpeakableEntry(
+                senderKey = "",
+                senderDisplayName = "",
+                text = text,
+                messageIdHex = "m1",
+                projectionId = "p2",
+                spokenTextSpans =
+                    listOf(
+                        span(0, 3, "b0/h0/n0", 0, 3),
+                        span(5, 10, "b0/h1/n0", 0, 5),
+                        span(12, 23, "b0/r0/c0/n0", 0, 11),
+                        span(25, 29, "b0/r0/c1/n0", 0, 4),
+                        span(29, 40, "b0/r0/c1/n1", 0, 11),
+                        span(40, 45, "b0/r0/c1/n2", 0, 5),
+                    ),
+                speechRoles =
+                    mapOf(
+                        "b0/r0/c0/n0" to SpeechSourceRun("b0/r0/c0/n0", "max_retries", SpeechRole.InlineCode),
+                        "b0/r0/c1/n1" to SpeechSourceRun("b0/r0/c1/n1", "retries_cap", SpeechRole.InlineCode),
+                    ),
+            )
+
+        val prepared = requireNotNull(entry.prepareSpeech(SpeechContext(Locale.US)))
+
+        assertEquals(1, prepared.sentences.size)
+        val utterance = prepared.sentences.single().utterance
+        assertTrue(utterance.engineText.contains("Key: max retries."))
+        assertTrue(utterance.engineText.contains("Value: Set retries cap to three."))
+        assertTrue(utterance.originRuns.none { it.kind != SpeechMappingKind.Synthetic && it.sources.isEmpty() })
+        assertTrue(utterance.originRuns.flatMap { it.sources }.any { it.leafId == "b0/r0/c0/n0" })
+        assertTrue(utterance.originRuns.flatMap { it.sources }.any { it.leafId == "b0/r0/c1/n1" })
+    }
+
+    /** Verifies adjacent tables with distinct tableIds never merge and header-only tables are still spoken. */
+    @Test
+    fun adjacentTablesStaySeparateAndHeaderOnlyTablesAreSpoken() {
+        val adjacent =
+            prepareMessage(
+                SpeechSourceRun("b0/h0", "A", SpeechRole.Prose, structure = SpeechStructure.TableHeader(0, "b0")),
+                SpeechSourceRun("b0/r0/c0", "1", SpeechRole.Prose, structure = SpeechStructure.TableCell(0, 0, "b0")),
+                SpeechSourceRun("b1/h0", "B", SpeechRole.Prose, structure = SpeechStructure.TableHeader(0, "b1")),
+                SpeechSourceRun("b1/r0/c0", "2", SpeechRole.Prose, structure = SpeechStructure.TableCell(0, 0, "b1")),
+            )
+
+        assertEquals(2, adjacent.sentences.size)
+        assertTrue(
+            adjacent.sentences[0]
+                .utterance.engineText
+                .contains("A: one."),
+        )
+        assertFalse(
+            adjacent.sentences[0]
+                .utterance.engineText
+                .contains("B:"),
+        )
+        assertTrue(
+            adjacent.sentences[1]
+                .utterance.engineText
+                .contains("B: two."),
+        )
+
+        val headerOnly =
+            prepareMessage(
+                SpeechSourceRun("b0/h0", "One", SpeechRole.Prose, structure = SpeechStructure.TableHeader(0, "b0")),
+                SpeechSourceRun("b0/h1", "Two", SpeechRole.Prose, structure = SpeechStructure.TableHeader(1, "b0")),
+            )
+
+        assertEquals(1, headerOnly.sentences.size)
+        assertTrue(
+            headerOnly.sentences
+                .single()
+                .utterance.engineText
+                .contains("One. Two."),
+        )
+    }
+
+    /** Verifies code-block framing, brace indent suppression, and multi-line block comments in preparation. */
+    @Test
+    fun codeBlockFramingBraceIndentSuppressionAndMultilineCommentAcrossSentences() {
+        val kotlinBlock = "/**\n * Greets user.\n */\nfun hi() {\n    run()\n}"
+        val prepared =
+            prepareMessage(sourceRun(kotlinBlock, SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "kotlin"))
+        val spoken = prepared.sentences.joinToString(" ") { it.utterance.engineText }
+
+        assertTrue(
+            prepared.sentences
+                .first()
+                .utterance.engineText
+                .startsWith("Kotlin code. "),
+        )
+        assertTrue(spoken.contains("Greets user."))
+        assertFalse(spoken.contains("slash power", ignoreCase = true))
+        assertFalse("brace-delimited Kotlin block should suppress Indent", spoken.contains("Indent"))
+        assertFalse("brace-delimited Kotlin block should suppress Dedent", spoken.contains("Dedent"))
+
+        val pythonBlock = "if ready:\n    run()\nstop()"
+        val pythonPrepared =
+            prepareMessage(sourceRun(pythonBlock, SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "python"))
+        val pythonSpoken = pythonPrepared.sentences.joinToString(" ") { it.utterance.engineText }
+        assertTrue(
+            pythonPrepared.sentences
+                .first()
+                .utterance.engineText
+                .startsWith("Python code. "),
+        )
+        assertTrue(pythonSpoken.contains("Indent."))
+        assertTrue(pythonSpoken.contains("Dedent."))
+    }
+
+    /** Verifies LiteralCode segments line by line with blank lines and never double-announces Indent with spaces. */
+    @Test
+    fun literalCodeSegmentsLinesAndBlankLinesWithoutIndentAnnouncement() {
+        val source = "  x \n\n\ty"
+        val prepared =
+            prepareMessage(
+                sourceRun(source, SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "kotlin"),
+                context = SpeechContext(Locale.US, mode = SpeechMode.LiteralCode),
+            )
+
+        assertEquals(3, prepared.sentences.size)
+        assertEquals("space space x space", prepared.sentences[0].utterance.engineText)
+        assertEquals("New line.", prepared.sentences[1].utterance.engineText)
+        assertEquals("New line. tab y", prepared.sentences[2].utterance.engineText)
+        assertTrue(prepared.sentences.none { it.utterance.engineText.contains("Indent") })
+        assertTrue(
+            prepared.sentences.flatMap { it.utterance.originRuns }.none {
+                it.kind != SpeechMappingKind.Synthetic && it.sources.isEmpty()
+            },
+        )
+    }
+
+    private fun span(
+        spokenStart: Int,
+        spokenEnd: Int,
+        leafId: String,
+        visibleStart: Int,
+        visibleEnd: Int,
+    ) = TtsSpokenTextSpan(
+        TtsTextRange(spokenStart, spokenEnd),
+        TtsVisibleTextSpan(leafId, visibleStart, visibleEnd),
+    )
+}

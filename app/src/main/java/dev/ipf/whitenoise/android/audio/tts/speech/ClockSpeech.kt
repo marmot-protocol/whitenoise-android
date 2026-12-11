@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
+import java.util.Locale
+
 internal object ClockSpeech {
     private const val OFFSET_HOUR_END = 3
     private const val OFFSET_MINUTE_START = 4
@@ -84,6 +86,7 @@ internal object ClockSpeech {
             }.ifEmpty { "zero seconds" }
     }
 
+    /** Formats validated clock components into natural English speech, avoiding "oh zero" on whole hours. */
     private fun clockWords(
         hour: Int,
         minute: Int,
@@ -92,13 +95,17 @@ internal object ClockSpeech {
         meridiem: String,
     ): String {
         val special = if (minute == 0 && seconds == null) specialHour(hour, meridiem) else null
-        val minuteWords = EnglishNumbers.cardinal(minute.toLong())
-        return special ?: (
-            EnglishNumbers.cardinal(hour.toLong()) + " " +
-                (if (minute < TWO_DIGIT_MINUTE) "oh $minuteWords" else minuteWords) +
-                secondsWords(seconds, fraction) +
-                (if (meridiem.isEmpty()) "" else " ${meridiem.uppercase()} M")
-        )
+        val hourWords = EnglishNumbers.cardinal(hour.toLong())
+        val meridiemWords = if (meridiem.isEmpty()) "" else " ${meridiem.uppercase(Locale.ROOT)} M"
+        val minutePart =
+            when {
+                minute == 0 && seconds == null && meridiem.isNotEmpty() -> ""
+                minute == 0 && seconds == null -> " hundred"
+                minute == 0 -> " zero zero"
+                minute < TWO_DIGIT_MINUTE -> " oh ${EnglishNumbers.cardinal(minute.toLong())}"
+                else -> " ${EnglishNumbers.cardinal(minute.toLong())}"
+            }
+        return special ?: (hourWords + minutePart + secondsWords(seconds, fraction) + meridiemWords)
     }
 
     private fun specialHour(

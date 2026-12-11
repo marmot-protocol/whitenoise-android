@@ -43,6 +43,7 @@ sealed interface SpeechPreparationResult {
 }
 
 object SpeechPreparation {
+    /** Prepares bounded, resumable spoken sentences and source provenance for [request]. */
     fun prepare(
         request: SpeechPreparationRequest,
         isCancelled: () -> Boolean = { false },
@@ -101,11 +102,12 @@ private class PreparationTraversal(
         role: SpeechRole,
         leaf: String,
         offset: Int,
-    ): SpeechPreparationResult? {
-        if (isCancelled()) return unavailable(SpeechUnavailableReason.Cancelled)
-        val current = ordinal++
-        return if (value.text.isBlank()) null else acceptSentence(value, role, leaf, offset, current)
-    }
+    ): SpeechPreparationResult? =
+        when {
+            isCancelled() -> unavailable(SpeechUnavailableReason.Cancelled)
+            value.text.isBlank() -> null
+            else -> acceptSentence(value, role, leaf, offset, ordinal++)
+        }
 
     private fun acceptSentence(
         value: VerbalizedText,
@@ -170,6 +172,7 @@ private class PreparationTraversal(
         )
     }
 
+    /** Traverses source runs within the character budget, resuming any pending split sentence first. */
     fun prepare(): SpeechPreparationResult {
         var result = resumePending()
         while (result == null && runIndex < request.runs.size) {
@@ -179,8 +182,7 @@ private class PreparationTraversal(
                     isCancelled() -> unavailable(SpeechUnavailableReason.Cancelled)
                     run.structure != null -> prepareTable()
                     request.context.mode == SpeechMode.LiteralCode &&
-                        run.role != SpeechRole.Prose &&
-                        run.role != SpeechRole.Diagram -> prepareLiteral(run)
+                        (run.role == SpeechRole.CodeBlock || run.role == SpeechRole.Math) -> prepareLiteral(run)
                     run.role == SpeechRole.Diagram -> prepareDiagram(run)
                     else -> prepareSentences(run)
                 }
@@ -222,53 +224,69 @@ private class PreparationTraversal(
         )
     }
 
+    /** Prepares one table scoped by [SpeechStructure.tableId], including inline code and header-only tables. */
     private fun prepareTable(): SpeechPreparationResult? {
-        val table = request.runs.drop(runIndex).takeWhile { it.structure != null }
+        val firstTableId = requireNotNull(request.runs[runIndex].structure).tableId
+        val table = request.runs.drop(runIndex).takeWhile { it.structure?.tableId == firstTableId }
         val headers =
             table
-                .filter {
-                    it.structure is SpeechStructure.TableHeader
-                }.associateBy { (it.structure as SpeechStructure.TableHeader).column }
+                .filter { it.structure is SpeechStructure.TableHeader }
+                .groupBy { (it.structure as SpeechStructure.TableHeader).column }
         val rows =
             table
-                .filter {
-                    it.structure is SpeechStructure.TableCell
-                }.groupBy { (it.structure as SpeechStructure.TableCell).row }
+                .filter { it.structure is SpeechStructure.TableCell }
+                .groupBy { (it.structure as SpeechStructure.TableCell).row }
                 .toSortedMap()
-        for ((rowIndex, row) in rows.entries.withIndex()) {
-            if (rowIndex < resumeUnit) continue
-            unitIndex = rowIndex
-            val cells = row.value
-            val builder = NarrationBuilder()
-            for (cell in cells.sortedBy { (it.structure as SpeechStructure.TableCell).column }) {
-                val header = headers[(cell.structure as SpeechStructure.TableCell).column]
-                if (header != null) {
-                    builder.append(SpokenForms.verbalize(header.text, header.leafId, request.context))
-                    builder.add(": ")
-                }
-                builder.append(SpokenForms.verbalize(cell.text, cell.leafId, request.context))
-                builder.add(". ")
+        var result: SpeechPreparationResult? = null
+        if (rows.isEmpty()) {
+            if (headers.isNotEmpty() && resumeUnit == 0) {
+                unitIndex = 0
+                val built = buildHeaderOnlyTable(headers, request.context)
+                val firstLeaf =
+                    headers
+                        .toSortedMap()
+                        .values
+                        .first()
+                        .first()
+                        .leafId
+                result = accept(built, SpeechRole.Prose, firstLeaf, absoluteOffset)
             }
-            accept(builder.build(), SpeechRole.Prose, cells.first().leafId, absoluteOffset)?.let { return it }
+        } else {
+            for ((rowIndex, row) in rows.entries.withIndex()) {
+                if (rowIndex >= resumeUnit) {
+                    unitIndex = rowIndex
+                    val built = buildTableRow(headers, row.value, request.context)
+                    result = accept(built, SpeechRole.Prose, row.value.first().leafId, absoluteOffset)
+                    if (result != null) break
+                }
+            }
         }
-        absoluteOffset += table.sumOf { it.text.length }
-        runIndex += table.size
-        return null
+        if (result == null) {
+            absoluteOffset += table.sumOf { it.text.length }
+            runIndex += table.size
+        }
+        return result
     }
 
+    /** Prepares a code or math block line by line in LiteralCode mode without synthetic Indent announcements. */
     private fun prepareLiteral(run: SpeechSourceRun): SpeechPreparationResult? {
-        if (resumeUnit == 0) {
-            unitIndex = 0
-            accept(
-                CodeSpeech.narrate(run.text, run.leafId, run.languageTag, run.role, request.context),
-                run.role,
-                run.leafId,
-                absoluteOffset,
-            )?.let { return it }
+        val lines = run.text.split('\n')
+        var lineOffset = 0
+        var result: SpeechPreparationResult? = null
+        for ((lineIndex, line) in lines.withIndex()) {
+            if (lineIndex >= resumeUnit) {
+                unitIndex = lineIndex
+                val value = buildLiteralLine(line, lineIndex, run.leafId, lineOffset, request.context)
+                result = accept(value, run.role, run.leafId, absoluteOffset + lineOffset)
+                if (result != null) break
+            }
+            lineOffset += line.length + 1
         }
-        absoluteOffset += run.text.length
-        runIndex++
-        return null
+        if (result == null) {
+            absoluteOffset += run.text.length
+            runIndex++
+        }
+        return result
     }
 
     private fun prepareDiagram(run: SpeechSourceRun): SpeechPreparationResult? {
@@ -300,30 +318,28 @@ private class PreparationTraversal(
         return null
     }
 
+    /** Groups adjacent Prose and InlineCode runs into one paragraph and segments sentences safely. */
     private fun prepareSentences(run: SpeechSourceRun): SpeechPreparationResult? {
         val group =
-            if (run.role ==
-                SpeechRole.Prose
-            ) {
-                request.runs.drop(runIndex).takeWhile {
-                    it.role == SpeechRole.Prose &&
-                        it.structure == null &&
-                        it.leafId.substringBefore('/') == run.leafId.substringBefore('/')
-                }
+            if (isInlineRole(run.role)) {
+                request.runs.drop(runIndex).takeWhile { sameInlineGroup(run, it) }
             } else {
                 listOf(run)
             }
+        val sentenceRole = if (group.any { it.role == SpeechRole.Prose }) SpeechRole.Prose else run.role
         val narration = SpeechRunGroup(group, request.context)
         val source = narration.source
         var previousIndent = 0
         var result: SpeechPreparationResult? = null
-        for ((sentenceIndex, sentence) in SpeechSentenceSegmenter
-            .segment(
+        val segmented =
+            SpeechSentenceSegmenter.segment(
                 source,
-                run.role,
+                sentenceRole,
                 request.context,
                 request.sourceRevisionId,
-            ).withIndex()) {
+                narration.inlineCodeRanges,
+            )
+        for ((sentenceIndex, sentence) in segmented.withIndex()) {
             if (isCancelled()) return unavailable(SpeechUnavailableReason.Cancelled)
             if (sentenceIndex < resumeUnit) {
                 val lineStart = source.lastIndexOf('\n', sentence.source.start - 1) + 1
@@ -332,7 +348,7 @@ private class PreparationTraversal(
                 unitIndex = sentenceIndex
                 val (narrated, indent) = narration.narrate(sentence, previousIndent)
                 previousIndent = indent
-                result = accept(narrated, run.role, run.leafId, absoluteOffset + sentence.source.start)
+                result = accept(narrated, sentenceRole, run.leafId, absoluteOffset + sentence.source.start)
                 if (result != null) break
             }
         }
@@ -342,6 +358,79 @@ private class PreparationTraversal(
         }
         return result
     }
+}
+
+/** Returns true for roles that flow inline inside a prose paragraph. */
+private fun isInlineRole(role: SpeechRole): Boolean = role == SpeechRole.Prose || role == SpeechRole.InlineCode
+
+/** Returns true when [candidate] continues the same prose/inline-code paragraph group as [first]. */
+private fun sameInlineGroup(
+    first: SpeechSourceRun,
+    candidate: SpeechSourceRun,
+): Boolean {
+    if (!isInlineRole(candidate.role) || candidate.structure != null) return false
+    val firstRoot = first.leafId.substringBefore('/')
+    val candidateRoot = candidate.leafId.substringBefore('/')
+    return firstRoot == candidateRoot ||
+        first.leafId.startsWith("projection:") ||
+        candidate.leafId.startsWith("projection:")
+}
+
+/** Narrates a header-only table as a single sentence joining its ordered column headers. */
+private fun buildHeaderOnlyTable(
+    headers: Map<Int, List<SpeechSourceRun>>,
+    context: SpeechContext,
+): VerbalizedText {
+    val builder = NarrationBuilder()
+    for (headerRuns in headers.toSortedMap().values) {
+        val group = SpeechRunGroup(headerRuns, context)
+        builder.append(group.narrateInlineRange(0, group.source.length))
+        builder.add(". ")
+    }
+    return builder.build()
+}
+
+/** Narrates one table row by pairing each column's cell runs with its matching header runs. */
+private fun buildTableRow(
+    headers: Map<Int, List<SpeechSourceRun>>,
+    rowRuns: List<SpeechSourceRun>,
+    context: SpeechContext,
+): VerbalizedText {
+    val builder = NarrationBuilder()
+    val columns = rowRuns.groupBy { (it.structure as SpeechStructure.TableCell).column }.toSortedMap()
+    for ((column, cellRuns) in columns) {
+        val headerRuns = headers[column]
+        if (headerRuns != null) {
+            val headerGroup = SpeechRunGroup(headerRuns, context)
+            builder.append(headerGroup.narrateInlineRange(0, headerGroup.source.length))
+            builder.add(": ")
+        }
+        val cellGroup = SpeechRunGroup(cellRuns, context)
+        builder.append(cellGroup.narrateInlineRange(0, cellGroup.source.length))
+        builder.add(". ")
+    }
+    return builder.build()
+}
+
+/** Narrates one line of a LiteralCode block, announcing line breaks and preserving blank lines. */
+private fun buildLiteralLine(
+    line: String,
+    lineIndex: Int,
+    leafId: String,
+    lineOffset: Int,
+    context: SpeechContext,
+): VerbalizedText {
+    if (context.voiceLocale.language != "en") {
+        return CodeSpeech.narrateLiteralLine(line, leafId, context, lineOffset)
+    }
+    val builder = NarrationBuilder()
+    if (lineIndex > 0) {
+        builder.add(if (line.isEmpty()) "New line." else "New line. ")
+    }
+    if (line.isNotEmpty()) {
+        builder.append(CodeSpeech.narrateLiteralLine(line, leafId, context, lineOffset))
+    }
+    return builder.build()
 }
 
 private fun PreparedSentence.slice(

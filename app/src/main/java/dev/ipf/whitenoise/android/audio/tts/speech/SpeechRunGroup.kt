@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
+import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
+
 /** Source offsets and narration for one contiguous group of projected leaves. */
 internal class SpeechRunGroup(
     private val group: List<SpeechSourceRun>,
@@ -7,40 +9,165 @@ internal class SpeechRunGroup(
 ) {
     val source = group.joinToString("") { it.text }
     private val starts = group.runningFold(0) { offset, run -> offset + run.text.length }.dropLast(1)
+    private val isCodeBlock = group.size == 1 && group[0].role == SpeechRole.CodeBlock
+    private val codeLexed =
+        if (isCodeBlock && context.mode != SpeechMode.LiteralCode) {
+            CodeBlockLexer.lexBlock(source, group[0].languageTag)
+        } else {
+            emptyList()
+        }
+    private val announceCodeIndent =
+        isCodeBlock &&
+            context.mode != SpeechMode.LiteralCode &&
+            CodeSpeech.shouldAnnounceIndent(source, group[0].languageTag)
+
+    /** Ranges within [source] owned by inline-code runs that must not be split by sentence punctuation. */
+    val inlineCodeRanges: List<TtsTextRange> =
+        group.indices.mapNotNull { index ->
+            val run = group[index]
+            if (run.role == SpeechRole.InlineCode && run.text.isNotEmpty()) {
+                TtsTextRange(starts[index], starts[index] + run.text.length)
+            } else {
+                null
+            }
+        }
 
     /** Narrates [sentence] within this contiguous run group and returns its updated code indent width. */
     fun narrate(
         sentence: SpeechSentence,
         previousIndent: Int,
-    ): Pair<VerbalizedText, Int> {
-        val run = group.first()
-        var nextIndent = previousIndent
-        val a = sentence.source.start
-        val b = sentence.source.end
-        val text = source.substring(a, b)
-        val value =
-            if (run.role == SpeechRole.Prose) {
-                SpokenForms.verbalize(text, run.leafId, context)
-            } else {
-                CodeSpeech.narrate(text, run.leafId, run.languageTag, run.role, context)
+    ): Pair<VerbalizedText, Int> =
+        when {
+            isCodeBlock -> narrateCodeBlockSentence(sentence, previousIndent)
+            group.all { it.role == SpeechRole.Prose } -> {
+                val a = sentence.source.start
+                val b = sentence.source.end
+                val value = SpokenForms.verbalize(source.substring(a, b), group.first().leafId, context)
+                mapSources(value, a) to previousIndent
             }
-        val mapped = mapSources(value, a)
-        val narrated =
-            if (run.role == SpeechRole.CodeBlock && mapped.localeSupport == SpeechLocaleSupport.Verbalized) {
-                val lineStart = source.lastIndexOf('\n', a - 1) + 1
-                val indent = CodeSpeech.indentWidth(source, lineStart, a)
-                val builder = NarrationBuilder()
-                if (indent > previousIndent) builder.add("Indent. ")
-                if (indent < previousIndent) builder.add("Dedent. ")
-                nextIndent = indent
-                builder.append(mapped)
-                builder.build(mapped.localeSupport)
-            } else {
-                mapped
+            group.size == 1 -> {
+                val run = group.first()
+                val a = sentence.source.start
+                val b = sentence.source.end
+                val value = CodeSpeech.narrate(source.substring(a, b), run.leafId, run.languageTag, run.role, context)
+                mapSources(value, a) to previousIndent
             }
-        return narrated to nextIndent
+            else -> narrateInlineRange(sentence.source.start, sentence.source.end) to previousIndent
+        }
+
+    /** Narrates a mixed Prose + InlineCode slice `[start, end)` within a single utterance. */
+    fun narrateInlineRange(
+        start: Int,
+        end: Int,
+    ): VerbalizedText {
+        val builder = NarrationBuilder()
+        var support = SpeechLocaleSupport.Verbalized
+        var index = firstRunIndexCovering(start)
+        while (index < group.size && starts[index] < end) {
+            if (group[index].role == SpeechRole.InlineCode) {
+                val run = group[index]
+                val sliceStart = maxOf(start, starts[index])
+                val sliceEnd = minOf(end, starts[index] + run.text.length)
+                if (sliceStart < sliceEnd) {
+                    val value =
+                        CodeSpeech.narrate(
+                            source.substring(sliceStart, sliceEnd),
+                            run.leafId,
+                            run.languageTag,
+                            SpeechRole.InlineCode,
+                            context,
+                        )
+                    if (value.localeSupport == SpeechLocaleSupport.Literal) support = SpeechLocaleSupport.Literal
+                    builder.append(shiftRunSources(value, sliceStart - starts[index]))
+                }
+                index++
+            } else {
+                val proseStart = maxOf(start, starts[index])
+                var proseEnd = minOf(end, starts[index] + group[index].text.length)
+                val firstLeaf = group[index].leafId
+                index++
+                while (index < group.size && starts[index] < end && group[index].role != SpeechRole.InlineCode) {
+                    proseEnd = minOf(end, starts[index] + group[index].text.length)
+                    index++
+                }
+                if (proseStart < proseEnd) {
+                    val value = SpokenForms.verbalize(source.substring(proseStart, proseEnd), firstLeaf, context)
+                    if (value.localeSupport == SpeechLocaleSupport.Literal) support = SpeechLocaleSupport.Literal
+                    builder.append(mapSources(value, proseStart))
+                }
+            }
+        }
+        return builder.build(support)
     }
 
+    /** Narrates one segmented line of a code block using pre-lexed block state, framing, and optional indents. */
+    private fun narrateCodeBlockSentence(
+        sentence: SpeechSentence,
+        previousIndent: Int,
+    ): Pair<VerbalizedText, Int> {
+        val run = group.first()
+        val lex = findLexLine(sentence.source.start)
+        val fullLine = source.substring(lex.lineStart, lex.lineEnd)
+        val narrated = CodeSpeech.narrateLexedLine(fullLine, lex, run.leafId, run.languageTag, context)
+        if (narrated.localeSupport != SpeechLocaleSupport.Verbalized || narrated.text.isBlank()) {
+            return narrated to previousIndent
+        }
+        val builder = NarrationBuilder()
+        if (sentence.ordinal == 0) builder.add(CodeSpeech.framingCue(run.languageTag))
+        var nextIndent = previousIndent
+        if (announceCodeIndent) {
+            val indent = CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
+            if (indent > previousIndent) builder.add("Indent. ")
+            if (indent < previousIndent) builder.add("Dedent. ")
+            nextIndent = indent
+        }
+        builder.append(narrated)
+        return builder.build(narrated.localeSupport) to nextIndent
+    }
+
+    /** Locates the pre-lexed line covering [offset] in [source] via binary search. */
+    private fun findLexLine(offset: Int): CodeLineLex {
+        var low = 0
+        var high = codeLexed.lastIndex
+        var answer = 0
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (codeLexed[mid].lineStart <= offset) {
+                answer = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return codeLexed[answer]
+    }
+
+    /** Shifts leaf-local source spans of a single inline-code slice by [delta]. */
+    private fun shiftRunSources(
+        value: VerbalizedText,
+        delta: Int,
+    ): VerbalizedText =
+        if (delta == 0) {
+            value
+        } else {
+            value.copy(
+                runs =
+                    value.runs.map { origin ->
+                        if (origin.kind == SpeechMappingKind.Synthetic) {
+                            origin
+                        } else {
+                            origin.copy(
+                                sources =
+                                    origin.sources.map {
+                                        it.copy(start = it.start + delta, end = it.end + delta)
+                                    },
+                            )
+                        }
+                    },
+            )
+        }
+
+    /** Maps group-local offsets in [value] shifted by [a] back onto member leaf coordinates. */
     private fun mapSources(
         value: VerbalizedText,
         a: Int,

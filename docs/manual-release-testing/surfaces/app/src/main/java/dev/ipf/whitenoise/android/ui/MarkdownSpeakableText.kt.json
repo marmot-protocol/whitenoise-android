@@ -10,6 +10,14 @@
         "test_ids": [
           "TTS-004"
         ]
+      },
+      {
+        "surface": "Legacy plain-text Nostr bech32 omission matching Markdown AST speech policy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownSpeakableText.kt",
+        "anchor": "fun MappedText.withoutSpeakableNostrBech32(",
+        "test_ids": [
+          "TTS-004"
+        ]
       }
     ]
   },
