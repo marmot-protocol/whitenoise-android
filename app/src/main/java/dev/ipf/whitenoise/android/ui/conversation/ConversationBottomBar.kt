@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
@@ -221,22 +220,13 @@ internal fun ConversationBottomBar(
                     ComposerGate.DISBANDED ->
                         DisbandedGroupComposerNotice(disbanded = controller.group.disbanded)
                     ComposerGate.INVITE ->
-                        InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
-                            InvitationActions(
-                                inviterName = controller.inviteAccount?.let { appState.chatMemberTitle(it) },
-                                receivingAccount = inviteReceivingAccount(appState, controller),
-                                mutationInFlight = controller.mutationInFlight,
-                                onAccept = {
-                                    appState.launchMutation {
-                                        controller.acceptInvite(
-                                            renderedGroupIdHex = renderedInviteGroupIdHex,
-                                            renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
-                                        )
-                                    }
-                                },
-                                onDecline = onDecline,
-                            )
-                        }
+                        ConversationInviteActions(
+                            appState = appState,
+                            controller = controller,
+                            renderedInviteGroupIdHex = renderedInviteGroupIdHex,
+                            renderedInviteWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
+                            onBack = onBack,
+                        )
                     ComposerGate.COMPOSER -> {
                         val editingRecord =
                             controller.editingMessageId?.let { id ->

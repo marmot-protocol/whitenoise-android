@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_account_badge_label">Officiel</string>
+    <string name="official_account_badge_content_description">Compte officiel vérifié</string>
+    <string name="brand_impersonation_warning_title">Compte non vérifié</string>
+    <string name="brand_impersonation_warning_body">Ce compte n\'est pas un compte officiel de White Noise ou de Marmot. Le support officiel ne vous contactera jamais en premier et ne vous demandera jamais votre nsec ni d\'associer un appareil.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_account_badge_label">Официальный</string>
+    <string name="official_account_badge_content_description">Официальный подтверждённый аккаунт</string>
+    <string name="brand_impersonation_warning_title">Неподтверждённый аккаунт</string>
+    <string name="brand_impersonation_warning_body">Это не официальный аккаунт White Noise или Marmot. Официальная поддержка никогда не напишет вам первой и не попросит ваш nsec или привязку устройства.</string>
+</resources>
