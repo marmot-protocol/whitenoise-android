@@ -1238,11 +1238,17 @@ class ZapstoreIntegrationTests(unittest.TestCase):
             self.assertFalse(any('--json publish' in call for call in calls))
 
     def test_existing_public_candidate_is_only_verified(self):
-        with tempfile.TemporaryDirectory() as directory:
-            result,calls=self.publication_fixture(Path(directory),zsp_body='if mode == "check": document["published_version_code"] = 13')()
-            self.assertEqual(result.returncode,0,result.stderr)
-            self.assertEqual(len(calls),2)
-            self.assertIn('readback verify',calls[1])
+        for overrides in (dict(), dict(REPRO_RUNS_JSON='[]'), dict(REPRO_API_FAIL='true')):
+            with self.subTest(overrides=overrides), tempfile.TemporaryDirectory() as directory:
+                result, calls = self.publication_fixture(
+                    Path(directory),
+                    zsp_body='if mode == "check": document["published_version_code"] = 13',
+                )(**overrides)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(calls), 2)
+                self.assertIn('--json check', calls[0])
+                self.assertIn('readback verify', calls[1])
+                self.assertFalse(any('--json publish' in call for call in calls))
 
     def test_reruns_and_explicit_verification_cannot_publish(self):
         for override in [dict(GITHUB_RUN_ATTEMPT='2'),dict(VERIFY_ONLY='true'),dict(PRIOR_INTENT='true')]:
@@ -1289,10 +1295,12 @@ class ZapstoreIntegrationTests(unittest.TestCase):
             ]
             for label, runs in bad_cases:
                 with self.subTest(rejected=label), tempfile.TemporaryDirectory() as sub:
-                    result, calls = self.publication_fixture(Path(sub))(REPRO_RUNS_JSON=json.dumps(runs))
+                    sub_path = Path(sub)
+                    result, calls = self.publication_fixture(sub_path)(REPRO_RUNS_JSON=json.dumps(runs))
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn('Reproducible Release Verify', result.stderr)
-                    self.assertEqual(calls, [])
+                    self.assertFalse(any('--json publish' in call for call in calls))
+                    self.assertFalse((sub_path / 'build/zapstore-publication/intent.json').exists())
 
             # Verification-only reconciliation must still succeed without a repro run (including API outage).
             for override in (
@@ -1323,7 +1331,7 @@ class ZapstoreIntegrationTests(unittest.TestCase):
             root = Path(directory)
             result, calls = self.publication_fixture(root)(REPRO_API_FAIL='true')
             self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(calls, [])
+            self.assertFalse(any('--json publish' in call for call in calls))
             self.assertFalse((root / 'build/zapstore-publication/intent.json').exists())
             output_path = root / 'github-output'
             self.assertFalse(output_path.exists() and 'submit=true' in output_path.read_text())

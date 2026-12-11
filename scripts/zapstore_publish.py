@@ -224,23 +224,10 @@ def main():
         write_json(receipt_path, receipt)
         require(got, "Prior/pending submission unresolved: retain receipts and use verification only; do not republish")
     else:
-        # Verify reproduction before retaining submission intent so a GitHub lookup failure never
-        # leaves a stray intent artifact. The publish phase validates that recorded evidence locally.
-        if phase == "prepare":
-            repro = verify_repro_passed(manifest["sourceCommit"])
-            repro_run_id = str(repro["id"])
-            repro_evidence = {
-                "run_id": repro_run_id,
-                "source_commit": repro["head_sha"],
-                "workflow": repro["path"],
-                "event": repro["event"],
-                "conclusion": repro["conclusion"],
-            }
-        else:
+        if phase == "publish":
             repro_run_id = validate_recorded_repro(state, manifest)
-            repro_evidence = state["repro"]
-        receipt["repro_run_id"] = repro_run_id
-        write_json(receipt_path, receipt)
+            receipt["repro_run_id"] = repro_run_id
+            write_json(receipt_path, receipt)
         connection, key = os.environ.get("SIGN_WITH", ""), os.environ.get("BUNKER_CLIENT_KEY", "")
         transport = re.fullmatch(r"bunker://([0-9a-fA-F]{64})(?:\?.*)?", connection)
         require(transport and re.fullmatch(r"[0-9a-fA-F]{64}", key), "Valid scoped bunker connection and stable client key required")
@@ -273,18 +260,32 @@ def main():
                                        timeout("ZSP_PREFLIGHT_TIMEOUT_SECONDS", 120))
                 require(status == 0, "ZSP read-only preflight failed: " + error_code(document))
                 published = validate_check(document, manifest, apk, policy)
+                intent_document = {"candidate": identity, "submit": submit}
                 if published == manifest["versionCode"]:
                     submit = False  # Independent readback must still prove an exact match.
+                    intent_document["submit"] = False
                 else:
                     result = subprocess.run([reader, "absent", "-relay", policy["ZAPSTORE_RELAY"], "-publisher",
                                              policy["ZAPSTORE_PUBLISHER_PUBKEY"], "-app", policy["ZAPSTORE_APP_ID"],
                                              "-version", version, "-apk-sha256", identity["apk_sha256"]],
                                             capture_output=True, timeout=120)
                     require(result.returncode == 0, "Existing/partial release or unknown relay state; verify before any submission")
-                write_json(
-                    STATE / "intent.json",
-                    {"candidate": identity, "submit": submit, "repro_run_id": repro_run_id, "repro": repro_evidence},
-                )
+                    # Verify reproduction only once read-only checks confirm a new submission is
+                    # needed, and before writing submission intent so a lookup failure never strands
+                    # an uploaded intent artifact.
+                    repro = verify_repro_passed(manifest["sourceCommit"])
+                    repro_run_id = str(repro["id"])
+                    repro_evidence = {
+                        "run_id": repro_run_id,
+                        "source_commit": repro["head_sha"],
+                        "workflow": repro["path"],
+                        "event": repro["event"],
+                        "conclusion": repro["conclusion"],
+                    }
+                    receipt["repro_run_id"] = repro_run_id
+                    write_json(receipt_path, receipt)
+                    intent_document.update(repro_run_id=repro_run_id, repro=repro_evidence)
+                write_json(STATE / "intent.json", intent_document)
                 if os.environ.get("GITHUB_OUTPUT"):
                     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                         out.write(f"submit={str(submit).lower()}\n")
