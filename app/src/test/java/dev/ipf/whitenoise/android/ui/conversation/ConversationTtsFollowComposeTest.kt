@@ -517,6 +517,137 @@ class ConversationTtsFollowComposeTest {
         )
     }
 
+    /** Offscreen entry into a tall message lands directly near sentence 0 without leaving it unmounted. */
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun tallMessageOffscreenEntryLandsDirectlyNearSentenceZero() {
+        var request by mutableStateOf(0)
+        lateinit var targetLayout: () -> Pair<Rect?, Rect?>
+        val messages = (0 until 30).map { "message-$it" }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                FollowViewportHarness(
+                    messages = messages,
+                    initialFirstVisibleItemIndex = 25,
+                    targetMessageId = "message-5",
+                    request = request,
+                    onVisibleKeys = {},
+                    targetShape = FollowTargetShape.TallTopSentence,
+                    onTargetLayout = { targetLayout = it },
+                    estimatedItemHeightPx = 1_200,
+                    reverseLayout = true,
+                    sentenceIndex = 0,
+                    sentenceCount = 10,
+                )
+            }
+        }
+        composeRule.runOnIdle { request++ }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            val (sentenceBounds, viewportBounds) = targetLayout()
+            val sentence = requireNotNull(sentenceBounds)
+            val viewport = requireNotNull(viewportBounds)
+            val topDelta = kotlin.math.abs(sentence.top - viewport.top)
+            assertTrue("sentence 0 top ${sentence.top} must align with viewport top ${viewport.top}", topDelta <= 2f)
+            assertTrue("sentence 0 bottom must remain inside viewport", sentence.bottom <= viewport.bottom + 2f)
+        }
+    }
+
+    /**
+     * Viewport changes keep already-visible sentences still, re-reveal clipped speaking or paused sentences,
+     * and stay suspended after direct user drag.
+     */
+    @Test
+    fun viewportChangeGatesRevealClippedSpeakingAndPausedButNotVisibleOrDragged() {
+        val handle = ConversationTtsFollowHandle(ConversationTtsFollowPolicy())
+        val speaking = speakingState("message-5")
+        val paused =
+            TtsState.Paused(
+                sessionId = speaking.sessionId,
+                chunkIndex = speaking.chunkIndex,
+                chunkCount = speaking.chunkCount,
+                messageIndex = speaking.messageIndex,
+                messageCount = speaking.messageCount,
+                sentenceIndexWithinMessage = speaking.sentenceIndexWithinMessage,
+                sentenceCountWithinMessage = speaking.sentenceCountWithinMessage,
+                messagePreview = speaking.messagePreview,
+                passage = speaking.passage,
+            )
+        val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val rowInstance = Any()
+        val coverage = setOf(TtsSentenceProjectionSegment("plain", 0, 16))
+        var currentState: TtsState by mutableStateOf(speaking)
+        var viewportBottom by mutableStateOf(600f)
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                LaunchedEffect(viewportBottom, currentState) {
+                    val viewport = Rect(0f, 100f, 300f, viewportBottom)
+                    handle.sentenceLayouts.updateViewportBounds(viewport)
+                    val revealed =
+                        ttsSentenceWasRevealed(
+                            handle.sentenceLayouts.completeSentenceBounds(target),
+                            viewport,
+                        )
+                    if (!revealed) handle.recheckViewport(currentState, ownsSession = true)
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            handle.policy.observe(speaking, ownsSession = true)
+            handle.policy.claimPendingRequest()
+            handle.sentenceLayouts.mountRow(target.messageIdHex, rowInstance)
+            handle.sentenceLayouts.report(
+                ConversationTtsSentenceLayoutReport(
+                    target = target,
+                    rowInstance = rowInstance,
+                    renderedLeafId = "plain",
+                    boundsInWindow = Rect(0f, 200f, 300f, 260f),
+                    coverage = coverage,
+                    expectedCoverage = coverage,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        val baselineGeneration = handle.retryGeneration
+
+        // Shrinking the viewport while the sentence stays fully visible does not recheck.
+        composeRule.runOnIdle { viewportBottom = 400f }
+        composeRule.waitForIdle()
+        assertTrue(handle.retryGeneration == baselineGeneration)
+        assertTrue(handle.policy.claimPendingRequest() == null)
+
+        // Clipping while speaking triggers a non-top-anchored viewport recheck.
+        composeRule.runOnIdle { viewportBottom = 220f }
+        composeRule.waitForIdle()
+        assertTrue(handle.retryGeneration == baselineGeneration + 1L)
+        val speakingRecheck = requireNotNull(handle.policy.claimPendingRequest())
+        assertTrue(!speakingRecheck.anchorAtTop)
+        handle.policy.onFollowSucceeded(target)
+
+        // Clipping while paused also re-reveals cleanly (transcript parity with attachment reader).
+        composeRule.runOnIdle {
+            handle.policy.observe(paused, ownsSession = true)
+            currentState = paused
+            viewportBottom = 210f
+        }
+        composeRule.waitForIdle()
+        assertTrue(handle.retryGeneration == baselineGeneration + 2L)
+        val pausedRecheck = requireNotNull(handle.policy.claimPendingRequest())
+        assertTrue(!pausedRecheck.anchorAtTop)
+        handle.policy.onFollowSucceeded(target)
+
+        // Direct user drag keeps follow suspended even when the viewport clips further.
+        composeRule.runOnIdle {
+            handle.suspendForDirectDrag(paused, ownsSession = true)
+            viewportBottom = 180f
+        }
+        composeRule.waitForIdle()
+        assertTrue(handle.retryGeneration == baselineGeneration + 2L)
+        assertTrue(handle.policy.claimPendingRequest() == null)
+    }
+
     /** Follows one target and asserts its sentence begins at the speech viewport top and fits inside it. */
     private fun assertMeasuredShapeFollowsSentence(
         shape: FollowTargetShape,
@@ -600,9 +731,12 @@ class ConversationTtsFollowComposeTest {
         reverseLayout: Boolean = false,
         edgeFade: Boolean = false,
         onReadingTop: ((() -> Float?) -> Unit)? = null,
+        sentenceIndex: Int = 1,
+        sentenceCount: Int = 3,
     ) {
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFirstVisibleItemIndex)
         val sentenceLayouts = remember { ConversationTtsSentenceLayoutRegistry() }
+        val target = followTarget(targetMessageId, sentenceIndex = sentenceIndex, sentenceCount = sentenceCount)
         val overlap = with(LocalDensity.current) { 40.dp.roundToPx() }
         val basePadding = with(LocalDensity.current) { 11.dp.roundToPx() }
         val timelineViewport =
@@ -623,7 +757,7 @@ class ConversationTtsFollowComposeTest {
             }
         onVisibleKeys { listState.layoutInfo.visibleItemsInfo.map { it.key } }
         onTargetLayout?.invoke {
-            sentenceLayouts.completeSentenceBounds(followTarget(targetMessageId)) to
+            sentenceLayouts.completeSentenceBounds(target) to
                 sentenceLayouts.viewportBoundsInWindow
         }
         onReadingTop?.invoke { timelineViewport.readingBoundsInWindow?.top }
@@ -640,7 +774,7 @@ class ConversationTtsFollowComposeTest {
             val targetIndex = messages.indexOf(targetMessageId)
             if (targetIndex < 0) return@LaunchedEffect
             followTtsTargetInViewport(
-                target = followTarget(targetMessageId),
+                target = target,
                 direction = TtsFollowDirection.Forward,
                 anchorAtTop = true,
                 itemKey = targetMessageId,
@@ -701,7 +835,7 @@ class ConversationTtsFollowComposeTest {
                     if (messageId == targetMessageId) {
                         ProductionShapedFollowTargetRow(
                             messageId = messageId,
-                            target = followTarget(messageId),
+                            target = target,
                             shape = targetShape,
                             sentenceLayouts = sentenceLayouts,
                         )
@@ -891,6 +1025,19 @@ class ConversationTtsFollowComposeTest {
                     )
                     Box(Modifier.fillMaxWidth().height(300.dp))
                 }
+                FollowTargetShape.TallTopSentence -> {
+                    FollowSentenceFragment(
+                        text = "First sentence of tall message",
+                        leafId = "plain",
+                        heightDp = 48,
+                        target = target,
+                        rowInstance = rowInstance,
+                        coverage = segments,
+                        expectedCoverage = segments,
+                        sentenceLayouts = sentenceLayouts,
+                    )
+                    Box(Modifier.fillMaxWidth().height(1_152.dp))
+                }
             }
         }
     }
@@ -941,6 +1088,7 @@ class ConversationTtsFollowComposeTest {
         TallMediaBeforeSentence,
         SplitMarkdown,
         ReplyAndFooterAroundBody,
+        TallTopSentence,
     }
 
     private fun LazyListState.followAnchor() =
@@ -972,15 +1120,18 @@ class ConversationTtsFollowComposeTest {
         )
     }
 
-    private fun followTarget(messageId: String) =
-        ConversationTtsFollowTarget(
-            sessionId = 7L,
-            messageIdHex = messageId,
-            sentenceIndex = 1,
-            sentenceCount = 3,
-            projectionId = "projection-$messageId",
-            timelineAt = 42uL,
-        )
+    private fun followTarget(
+        messageId: String,
+        sentenceIndex: Int = 1,
+        sentenceCount: Int = 3,
+    ) = ConversationTtsFollowTarget(
+        sessionId = 7L,
+        messageIdHex = messageId,
+        sentenceIndex = sentenceIndex,
+        sentenceCount = sentenceCount,
+        projectionId = "projection-$messageId",
+        timelineAt = 42uL,
+    )
 
     private companion object {
         const val TRANSCRIPT_TAG = "tts-follow-transcript"

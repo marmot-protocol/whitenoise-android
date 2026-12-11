@@ -14,6 +14,10 @@ internal sealed interface TtsFollowViewportDecision {
 
 /** Sentence anchor geometry independent of LazyColumn lifetime and recycling. */
 internal object TtsFollowViewport {
+    /**
+     * Decides whether a measured sentence stays still or scrolls so its top aligns with [viewportStart].
+     * A sentence already fully inside `[viewportStart, viewportEnd]` stays put unless [anchorAtTop] is set.
+     */
     @Suppress("ReturnCount", "UnusedParameter", "UNUSED_PARAMETER")
     fun decide(
         viewportStart: Int,
@@ -64,21 +68,70 @@ internal object TtsFollowViewport {
 }
 
 /**
- * Computes a safe provisional remount offset that never overshoots past a compact row when
- * [estimatedItemHeightPx] is stale; exact sentence placement happens after layout measurement.
+ * Computes a provisional remount offset for an offscreen target row from its previously measured
+ * height [measuredItemHeightPx]. When the row is taller than [viewportSize], estimates the active
+ * sentence's scroll offset in reversed or forward layout so tall messages land near the target
+ * sentence without a double-jump flicker. Returns `0` when [measuredItemHeightPx] is unavailable
+ * or fits within [viewportSize].
  */
 internal fun provisionalFollowOffset(
     viewportSize: Int,
-    estimatedItemHeightPx: Int?,
+    measuredItemHeightPx: Int?,
     target: ConversationTtsFollowTarget,
-): Int =
-    TtsFollowViewport
-        .targetItemScrollOffset(
+    reverseLayout: Boolean = true,
+): Int {
+    if (viewportSize <= 0 || measuredItemHeightPx == null || measuredItemHeightPx <= viewportSize) {
+        return 0
+    }
+    val count = target.sentenceCount.coerceAtLeast(1)
+    val index = target.sentenceIndex.coerceIn(0, count - 1)
+    val maxOffset = measuredItemHeightPx - viewportSize
+    val rawOffset =
+        if (reverseLayout) {
+            (measuredItemHeightPx * (1.0 - index.toDouble() / count)) - viewportSize
+        } else {
+            measuredItemHeightPx * (index.toDouble() / count)
+        }
+    return rawOffset.roundToInt().coerceIn(0, maxOffset)
+}
+
+/**
+ * Brings an offscreen target row into composition using a provisional offset when a measured height
+ * is known, falling back immediately to offset `0` if a stale estimate overshoots a compact row.
+ */
+@Suppress("LongParameterList")
+internal suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope.prepositionOffscreenTarget(
+    viewportSize: Int,
+    measuredItemHeightPx: Int?,
+    target: ConversationTtsFollowTarget,
+    reverseLayout: Boolean,
+    itemKey: Any,
+    targetIndex: Int,
+    listState: LazyListState,
+    resolveTargetIndex: () -> Int?,
+): Boolean {
+    val provisionalOffset =
+        provisionalFollowOffset(
             viewportSize = viewportSize,
-            itemSize = estimatedItemHeightPx ?: 0,
-            sentenceIndex = target.sentenceIndex,
-            sentenceCount = target.sentenceCount,
-        ).coerceAtMost(0)
+            measuredItemHeightPx = measuredItemHeightPx,
+            target = target,
+            reverseLayout = reverseLayout,
+        )
+    if (!animateScrollToItem(targetIndex, provisionalOffset, resolveIndex = resolveTargetIndex)) {
+        return false
+    }
+    return if (provisionalOffset != 0 && listState.layoutInfo.visibleItemsInfo.none { it.key == itemKey }) {
+        val resolvedIndex = resolveTargetIndex()
+        if (resolvedIndex != null) {
+            scrollToItem(resolvedIndex, 0)
+            true
+        } else {
+            false
+        }
+    } else {
+        true
+    }
+}
 
 /** Inputs required to recompute a live scroll destination mid-animation. */
 internal data class TtsLiveFollowContext(

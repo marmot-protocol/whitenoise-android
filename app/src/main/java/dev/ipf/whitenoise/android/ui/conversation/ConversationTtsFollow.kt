@@ -383,18 +383,21 @@ private suspend fun awaitCompleteTtsSentenceLayout(
     target: ConversationTtsFollowTarget,
     registry: ConversationTtsSentenceLayoutRegistry,
     isCurrentTarget: () -> Boolean,
+    settleFrames: Boolean = true,
 ): CompleteTtsSentenceLayout? =
     withTimeoutOrNull(TTS_FOLLOW_LAYOUT_TIMEOUT_MS) {
-        snapshotFlow {
-            registry.revision
-            val sentenceBounds = registry.completeSentenceBounds(target)
-            val viewportBounds = registry.viewportBoundsInWindow
-            if (!isCurrentTarget() || sentenceBounds == null || viewportBounds == null) {
-                null
-            } else {
-                CompleteTtsSentenceLayout(sentenceBounds, viewportBounds)
-            }
-        }.filterNotNull().first()
+        val initial =
+            snapshotFlow {
+                registry.revision
+                val sentenceBounds = registry.completeSentenceBounds(target)
+                val viewportBounds = registry.viewportBoundsInWindow
+                if (!isCurrentTarget() || sentenceBounds == null || viewportBounds == null) {
+                    null
+                } else {
+                    CompleteTtsSentenceLayout(sentenceBounds, viewportBounds)
+                }
+            }.filterNotNull().first()
+        if (!settleFrames) return@withTimeoutOrNull initial
         // A newly enabled leaf reporter may replay its cached text coordinates
         // before the expanded row is placed. Frame callbacks precede layout;
         // crossing the next callback completes that placement before we reread.
@@ -430,60 +433,40 @@ internal suspend fun followTtsTargetInViewport(
     val liveContext =
         TtsLiveFollowContext(target, direction, anchorAtTop, itemKey, listState, timelineViewport, sentenceLayouts)
     val commandCompleted =
-        scrollCoordinator.programmaticJump(
-            targetMessageId = target.messageIdHex,
-            reason = ConversationScrollReason.ReadAloudFollow,
-        ) {
-            var layoutInfo = timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo
-            val viewportSize = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+        scrollCoordinator.programmaticJump(target.messageIdHex, ConversationScrollReason.ReadAloudFollow) {
+            val initialLayout = timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo
+            val viewportSize = initialLayout.viewportEndOffset - initialLayout.viewportStartOffset
             if (!isCurrentTarget() || viewportSize <= 0) return@programmaticJump
-            var visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey }
-            if (visibleTarget == null && claimPreposition()) {
-                val provisionalOffset = provisionalFollowOffset(viewportSize, estimatedItemHeightPx, target)
-                if (!animateScrollToItem(targetIndex, provisionalOffset, resolveIndex = resolveTargetIndex)) {
-                    return@programmaticJump
-                }
+            val alreadyMounted = initialLayout.visibleItemsInfo.any { it.key == itemKey }
+            val hadPriorTargetInSession = alreadyMounted && sentenceLayouts.hasPriorReportedTargetInSession(target)
+            if (!alreadyMounted && claimPreposition()) {
+                val mounted =
+                    prepositionOffscreenTarget(
+                        viewportSize,
+                        estimatedItemHeightPx,
+                        target,
+                        initialLayout.reverseLayout,
+                        itemKey,
+                        targetIndex,
+                        listState,
+                        resolveTargetIndex,
+                    )
+                if (!mounted) return@programmaticJump
             }
             if (!isCurrentTarget()) return@programmaticJump
             val measured =
-                awaitCompleteTtsSentenceLayout(target, sentenceLayouts, isCurrentTarget) ?: return@programmaticJump
+                awaitCompleteTtsSentenceLayout(target, sentenceLayouts, isCurrentTarget, !hadPriorTargetInSession)
+                    ?: return@programmaticJump
             if (!isCurrentTarget()) return@programmaticJump
-            layoutInfo = timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo
-            visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey } ?: return@programmaticJump
-            val viewportStart = layoutInfo.viewportStartOffset
-            // The registry's interval, not the list's, bounds the decision: speech may exclude a painted
-            // fade the list still lays out under, and both edges must come from the same accepted measure.
-            val viewportEnd =
-                viewportStart +
-                    measured.viewportBoundsInWindow.height
-                        .roundToInt()
-                        .coerceAtMost(layoutInfo.viewportEndOffset - viewportStart)
-            val decision =
-                decideForMeasuredSentence(
-                    viewportStart,
-                    viewportEnd,
-                    visibleTarget.offset,
-                    measured.sentenceBoundsInWindow,
-                    measured.viewportBoundsInWindow.top,
-                    direction,
-                    anchorAtTop,
-                    layoutInfo.reverseLayout,
-                )
             completed =
-                when (decision) {
-                    TtsFollowViewportDecision.Stay -> true
-                    is TtsFollowViewportDecision.ScrollToItemOffset -> {
-                        if (!claimCorrectiveScroll() || !isCurrentTarget()) return@programmaticJump
-                        animateScrollToItem(
-                            index = targetIndex,
-                            scrollOffset = decision.offset,
-                            resolveDestination = { resolved ->
-                                resolveLiveFollowDestination(resolved, decision.offset, liveContext)
-                            },
-                            resolveIndex = resolveTargetIndex,
-                        )
-                    }
-                }
+                applyMeasuredFollowDecision(
+                    measured,
+                    liveContext,
+                    targetIndex,
+                    claimCorrectiveScroll,
+                    isCurrentTarget,
+                    resolveTargetIndex,
+                )
         }
     if (commandCompleted && completed) withFrameNanos { }
     val succeeded =
@@ -496,6 +479,56 @@ internal suspend fun followTtsTargetInViewport(
             )
     if (succeeded) scrollCoordinator.settleReadingAt(currentScrollAnchor())
     return succeeded
+}
+
+/** Applies the final measured viewport decision inside an active follow scroll transaction. */
+@Suppress("LongParameterList")
+private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope.applyMeasuredFollowDecision(
+    measured: CompleteTtsSentenceLayout,
+    liveContext: TtsLiveFollowContext,
+    targetIndex: Int,
+    claimCorrectiveScroll: () -> Boolean,
+    isCurrentTarget: () -> Boolean,
+    resolveTargetIndex: () -> Int?,
+): Boolean {
+    val layoutInfo = liveContext.timelineViewport?.readingLayoutInfo() ?: liveContext.listState.layoutInfo
+    val visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == liveContext.itemKey } ?: return false
+    val viewportStart = layoutInfo.viewportStartOffset
+    // The registry's interval, not the list's, bounds the decision: speech may exclude a painted
+    // fade the list still lays out under, and both edges must come from the same accepted measure.
+    val viewportEnd =
+        viewportStart +
+            measured.viewportBoundsInWindow.height
+                .roundToInt()
+                .coerceAtMost(layoutInfo.viewportEndOffset - viewportStart)
+    val decision =
+        decideForMeasuredSentence(
+            viewportStart,
+            viewportEnd,
+            visibleTarget.offset,
+            measured.sentenceBoundsInWindow,
+            measured.viewportBoundsInWindow.top,
+            liveContext.direction,
+            liveContext.anchorAtTop,
+            layoutInfo.reverseLayout,
+        )
+    return when (decision) {
+        TtsFollowViewportDecision.Stay -> true
+        is TtsFollowViewportDecision.ScrollToItemOffset -> {
+            if (!claimCorrectiveScroll() || !isCurrentTarget()) {
+                false
+            } else {
+                animateScrollToItem(
+                    index = targetIndex,
+                    scrollOffset = decision.offset,
+                    resolveDestination = { resolved ->
+                        resolveLiveFollowDestination(resolved, decision.offset, liveContext)
+                    },
+                    resolveIndex = resolveTargetIndex,
+                )
+            }
+        }
+    }
 }
 
 /** Transport moves across messages before comparing sentence positions within one message. */

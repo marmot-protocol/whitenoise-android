@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // PlaybackDialog composable and its body-click host share one file.
+
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Box
@@ -10,20 +12,32 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.observePlaybackTransportVisible
+import dev.ipf.whitenoise.android.state.useVoiceTransport
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 
 private val LocalPlaybackSourceAllowed = staticCompositionLocalOf { true }
 private val LocalPlaybackDismissals = staticCompositionLocalOf<List<(() -> Unit) -> Unit>> { emptyList() }
+
+/** Allows an open modal owning active TTS playback (such as the text attachment reader) to handle bar taps in place. */
+internal class PlaybackDialogBodyClickHost {
+    var onTtsBodyClick: (() -> Unit)? by mutableStateOf(null)
+}
+
+internal val LocalPlaybackDialogBodyClickHost = staticCompositionLocalOf<PlaybackDialogBodyClickHost?> { null }
 
 /**
  * Full-screen destinations retain their own secure window and Back behavior while sharing transport controls.
@@ -68,61 +82,90 @@ internal fun PlaybackDialog(
         remember(parentDismissals, hasSourceDismissal) {
             if (hasSourceDismissal) parentDismissals + dismissCurrent else parentDismissals
         }
+    val bodyClickHost = remember { PlaybackDialogBodyClickHost() }
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        Box(rootModifier()) {
-            if (host == null) {
-                content()
-            } else {
-                CompositionLocalProvider(
-                    LocalPlaybackDismissals provides dismissals,
-                    LocalPlaybackSourceAllowed provides sourceAllowed,
-                    LocalTopNoticeScope provides noticeScope,
-                ) {
-                    val visible =
-                        host.appState.observePlaybackTransportVisible() && !host.appState.appLock.screenVisible
-                    val noticeSlot = rememberTopNoticeSlot()
-                    // With no strip above it, a presented banner is the first thing under the status bar.
-                    val bannerOwnsStatusBar =
-                        !visible &&
-                            !properties.decorFitsSystemWindows &&
-                            noticeSlot.presents(noticeSlot.hostNotice, noticeScope)
-                    Column(Modifier.fillMaxSize()) {
-                        if (visible) {
-                            Box(if (properties.decorFitsSystemWindows) Modifier else Modifier.statusBarsPadding()) {
-                                PlaybackTransportBar(
-                                    host.appState,
-                                    onBodyClick =
-                                        onSourceDismiss?.takeIf { sourceAllowed }?.let {
-                                            {
-                                                host.requestOpenSourceAfterExit { isCurrent, navigate ->
-                                                    dismissals
-                                                        .fold(navigate) { next, dismiss ->
-                                                            { if (isCurrent()) dismiss(next) }
-                                                        }.invoke()
-                                                }
-                                            }
-                                        },
-                                )
+        CompositionLocalProvider(LocalPlaybackDialogBodyClickHost provides bodyClickHost) {
+            Box(rootModifier()) {
+                if (host == null) {
+                    content()
+                } else {
+                    CompositionLocalProvider(
+                        LocalPlaybackDismissals provides dismissals,
+                        LocalPlaybackSourceAllowed provides sourceAllowed,
+                        LocalTopNoticeScope provides noticeScope,
+                    ) {
+                        val visible =
+                            host.appState.observePlaybackTransportVisible() && !host.appState.appLock.screenVisible
+                        val noticeSlot = rememberTopNoticeSlot()
+                        // With no strip above it, a presented banner is the first thing under the status bar.
+                        val bannerOwnsStatusBar =
+                            !visible &&
+                                !properties.decorFitsSystemWindows &&
+                                noticeSlot.presents(noticeSlot.hostNotice, noticeScope)
+                        Column(Modifier.fillMaxSize()) {
+                            if (visible) {
+                                Box(if (properties.decorFitsSystemWindows) Modifier else Modifier.statusBarsPadding()) {
+                                    val bodyClick =
+                                        resolvePlaybackDialogBodyClick(
+                                            host = host,
+                                            dismissals = dismissals,
+                                            allowSourceDismiss = sourceAllowed && onSourceDismiss != null,
+                                            customTtsBodyClick = bodyClickHost.onTtsBodyClick,
+                                        )
+                                    PlaybackTransportBar(host.appState, onBodyClick = bodyClick)
+                                }
                             }
+                            TopNoticeRegion(
+                                slot = noticeSlot,
+                                confirmationNeedsStatusInset = !visible && !properties.decorFitsSystemWindows,
+                                modifier = if (bannerOwnsStatusBar) Modifier.statusBarsPadding() else Modifier,
+                            )
+                            val statusBarOwned = visible || bannerOwnsStatusBar
+                            val insets =
+                                if (statusBarOwned) {
+                                    Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                                } else {
+                                    Modifier
+                                }
+                            Box(Modifier.weight(1f).then(insets)) { content() }
                         }
-                        TopNoticeRegion(
-                            slot = noticeSlot,
-                            confirmationNeedsStatusInset = !visible && !properties.decorFitsSystemWindows,
-                            modifier = if (bannerOwnsStatusBar) Modifier.statusBarsPadding() else Modifier,
-                        )
-                        val statusBarOwned = visible || bannerOwnsStatusBar
-                        val insets =
-                            if (statusBarOwned) {
-                                Modifier.consumeWindowInsets(
-                                    WindowInsets.statusBars,
-                                )
-                            } else {
-                                Modifier
-                            }
-                        Box(Modifier.weight(1f).then(insets)) { content() }
                     }
                 }
             }
         }
     }
 }
+
+/** Prefers an in-place modal TTS reveal handler when speech owns transport; otherwise dismisses back to the source. */
+private fun resolvePlaybackDialogBodyClick(
+    host: ShellPlaybackHost,
+    dismissals: List<(() -> Unit) -> Unit>,
+    allowSourceDismiss: Boolean,
+    customTtsBodyClick: (() -> Unit)?,
+): (() -> Unit)? {
+    val defaultClick =
+        if (allowSourceDismiss) {
+            {
+                host.requestOpenSourceAfterExit { isCurrent, navigate ->
+                    dismissals
+                        .fold(navigate) { next, dismiss ->
+                            { if (isCurrent()) dismiss(next) }
+                        }.invoke()
+                }
+            }
+        } else {
+            null
+        }
+    if (customTtsBodyClick == null) return defaultClick
+    return {
+        if (isVoiceTransportActive(host.appState)) {
+            defaultClick?.invoke()
+        } else {
+            customTtsBodyClick()
+        }
+    }
+}
+
+/** True when a voice note currently takes transport precedence over read-aloud. */
+private fun isVoiceTransportActive(appState: WhiteNoiseAppState): Boolean =
+    useVoiceTransport(VoicePlaybackController.state.value, appState.ttsController.state.value)
