@@ -421,7 +421,8 @@ private fun DrawScope.drawCompactBottomFeather(
     compactTravel: Float,
     featherColor: Color?,
 ) {
-    if (featherColor == null || !featherColor.isSpecified || compactTravel <= 0f || bounds.height <= 0f) return
+    val color = featherColor?.takeIf { it.isSpecified }
+    if (color == null || compactTravel <= 0f || bounds.height <= 0f) return
     val baseHeightPx = FocusedCompactFeatherTravelHeight.toPx()
     val handoffHeightPx = FocusedCompactFeatherHandoffHeight.toPx()
     val handoffRamp = focusedRamp(compactTravel, FOCUSED_COMPACT_FEATHER_SETTLE_START, 1f)
@@ -435,8 +436,8 @@ private fun DrawScope.drawCompactBottomFeather(
         brush =
             Brush.verticalGradient(
                 0f to Color.Transparent,
-                FOCUSED_COMPACT_FEATHER_MID_STOP to featherColor.copy(alpha = FOCUSED_COMPACT_FEATHER_MID_ALPHA),
-                1f to featherColor,
+                FOCUSED_COMPACT_FEATHER_MID_STOP to color.copy(alpha = FOCUSED_COMPACT_FEATHER_MID_ALPHA),
+                1f to color,
                 startY = top,
                 endY = bounds.bottom,
             ),
