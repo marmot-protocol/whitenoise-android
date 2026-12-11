@@ -337,14 +337,7 @@ private fun MessageBubbleFocusedPreview(
                 focusedMessageLayer?.let { FocusedRenderedMessagePreview(it, pressState.focusedMediaSize) }
             }
         } else if (stickerRef != null) {
-            {
-                StickerMessageContent(
-                    ref = stickerRef,
-                    mine = mine,
-                    controller = controller,
-                    appState = appState,
-                )
-            }
+            { StickerMessageContent(stickerRef, mine, controller, appState, senderPubkeyHex = record.sender) }
         } else {
             null
         }

@@ -17,7 +17,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.work.NetworkType
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.EventsSubscription
@@ -37,24 +36,24 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.RuntimePolicyHooks
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
+import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.tts.TtsController
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryPager
 import dev.ipf.whitenoise.android.audio.tts.TtsHistorySession
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
-import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
@@ -68,6 +67,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
+import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
@@ -170,7 +170,7 @@ private data class StartupUnreadRefresh(
 class WhiteNoiseAppState private constructor(
     context: Context,
     val draftStore: DraftStore,
-    startPlatformServices: Boolean,
+    internal val startPlatformServices: Boolean,
     private val accountIdHexResolver: (suspend (String) -> String?)?,
     internal val profileReader: (suspend (String) -> UserProfileMetadataFfi?)?,
     internal val profileDisplayNameReader: (suspend (String) -> String?)?,
@@ -351,13 +351,12 @@ class WhiteNoiseAppState private constructor(
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
     internal val contactPictureStore =
-        ContactPictureStore(preferences, appContext.noBackupFilesDir.resolve("contact-pictures"))
-            .also {
-                dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                    .attach(it) { activeAccountRef }
-                dev.ipf.whitenoise.android.core.AvatarImageLoader
-                    .attachActiveAccount { activeAccountRef }
-            }
+        createContactPictureStore().also {
+            dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+                .attach(it) { activeAccountRef }
+            dev.ipf.whitenoise.android.core.AvatarImageLoader
+                .attachActiveAccount { activeAccountRef }
+        }
     internal val notificationContactRowPictures = NotificationContactRowPictures()
     internal val localGroupDeleteCleanupJournal =
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
@@ -754,7 +753,7 @@ class WhiteNoiseAppState private constructor(
         )
     internal val chatMutePreferences = ChatMutePreferences(appContext)
     internal val chatMuteOwner = ChatMuteOwner()
-    internal val chatFolderPreferences = ChatFolderPreferences(appContext)
+    internal val chatFolderPreferences = ChatFolderPreferences(appContext, asyncOnMain = startPlatformServices)
     internal val readAloud: AppReadAloud =
         AppReadAloud(
             appContext,
@@ -847,37 +846,15 @@ class WhiteNoiseAppState private constructor(
     /** History paging for the read-aloud transport. */
     val ttsHistorySession: TtsHistorySession get() = readAloud.ttsHistorySession
 
-    private fun ttsHistoryPagerFor(
+    internal fun ttsHistoryPagerFor(
         accountRef: String?,
         groupIdHex: String,
-    ): TtsHistoryPager? {
-        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return null
-        return object : TtsHistoryPager {
-            override val hasMoreBefore: Boolean get() = controller.hasMoreBefore
-            override val hasMoreAfter: Boolean get() = controller.hasMoreAfterTimeline
-
-            override fun timelineRecords(): List<AppMessageRecordFfi> = canonicalTimelineRecords(controller.timeline)
-
-            override suspend fun loadOlder(): Boolean = controller.loadOlderTimelinePage()
-
-            override suspend fun loadNewer(): Boolean = controller.loadNewerTimelinePage()
-
-            override suspend fun ensureLoaded(
-                id: String,
-                timelineAt: ULong,
-            ): Boolean = controller.loadTimelineMessageAvailable(id, timelineAt)
-
-            override suspend fun projectSpeakable(record: AppMessageRecordFfi): TtsSpeakableEntry? =
-                projectTtsSpeakableEntry(
-                    message = record,
-                    editedText = controller.editsByTarget[record.messageIdHex]?.latestText,
-                    senderDisplayName = displayName(record.sender),
-                    conversationMemberCount = controller.memberCount.takeIf { controller.membersLoaded },
-                    parseMarkdown = { parseMarkdownOrEmpty(it) },
-                    mentionDisplayName = ::mentionSpeechName,
-                )
+    ): TtsHistoryPager? =
+        if (!canPageTtsHistory()) {
+            null
+        } else {
+            conversationControllers.newestMatching(accountRef, groupIdHex)?.let(::createGatedTtsHistoryPager)
         }
-    }
 
     internal val ttsAutoReadPreferences get() = readAloud.ttsAutoReadPreferences
 
@@ -919,8 +896,7 @@ class WhiteNoiseAppState private constructor(
     internal val remoteSigners = RemoteSignerAccounts()
 
     /** Isolated sign-in tests replace only the signer round trip. */
-    internal var amberPublicKeyRequest: () -> String = amberSigner::requestPublicKey
-
+    internal var amberPublicKeyRequest: () -> AmberPublicKeyResult = amberSigner::requestPublicKey
     var phase by mutableStateOf<AppPhase>(AppPhase.Bootstrapping)
         private set
 
@@ -1089,7 +1065,7 @@ class WhiteNoiseAppState private constructor(
 
     val mediaAutoDownloadMatrix: MediaAutoDownloadMatrix get() = settings.mediaAutoDownloadMatrix
 
-    val mediaQuality: MediaQuality get() = settings.mediaQuality
+    val mediaQuality: MediaQuality get() = settings.effectiveMediaQuality
     val enterKeyBehavior: EnterKeyBehavior get() = settings.enterKeyBehavior
 
     /** App-wide preference owner, retained across account changes and reset by erased app preferences. */
@@ -1236,7 +1212,6 @@ class WhiteNoiseAppState private constructor(
     internal val contactDetails: AppContactDetails =
         AppContactDetails(
             appContext = appContext,
-            preferences = preferences,
             contactPictureStore = contactPictureStore,
             notificationContactRowPictures = notificationContactRowPictures,
             host =
@@ -1403,6 +1378,7 @@ class WhiteNoiseAppState private constructor(
             persistenceDispatcher = appLockPersistenceDispatcher,
             appInForeground = { appInForeground },
             stopSpeaking = ::stopSpeaking,
+            stopVoicePlayback = ::stopPrivateVoicePlayback,
             onScreenShown = receivedVoiceTranscripts::clear,
             presentNotice = { present(it) },
             resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
@@ -2554,7 +2530,7 @@ class WhiteNoiseAppState private constructor(
 
     fun automaticAttachmentDownloadsPaused(): Boolean {
         attachmentDownloadPolicyRevision
-        return activeAccountRef?.let(attachmentDownloadIntents::isAutomaticPaused) == true
+        return settings.lowDataMode || activeAccountRef?.let(attachmentDownloadIntents::isAutomaticPaused) == true
     }
 
     fun stopAutomaticAttachmentDownloads() {
@@ -3492,7 +3468,8 @@ class WhiteNoiseAppState private constructor(
         synchronized(contactClearGuard) { contactRefsBeingCleared.add(normalized) }
         val nicknamesCleared =
             withContext(Dispatchers.IO) {
-                val cleared = clearContactPrivateDetails(preferences, normalized, contactPictureStore)
+                val cleared =
+                    clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
                 AvatarImageLoader.clearStoredAvatars()
                 // Folder state is account-private UI organization; it must not
                 // survive the account it belongs to.
@@ -3540,8 +3517,10 @@ class WhiteNoiseAppState private constructor(
         assertMainThread { "clearCrossAccountCaches" }
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
-        // Revoke decrypted speech before another identity can use platform Resume.
+        // Revoke decrypted speech and voice playback before another identity can use controls.
         stopSpeaking()
+        VoicePlaybackController.stop()
+        VoicePlaybackController.clearDurationCache()
         receivedVoiceTranscripts.clear()
         diagnostics.observations.invalidate()
         marmotRuntime?.marmot?.let { engine ->
@@ -3551,8 +3530,7 @@ class WhiteNoiseAppState private constructor(
         inviteNameRefresh.clear()
         accountScopedCaches.clearAll()
         chatMuteOwner.clear()
-        AvatarImageLoader.clearStoredAvatars()
-        GroupAvatarImageLoader.clear()
+        clearProcessImageCaches()
         pruneIdleGroupCommitLocks()
         profiles.revisions.invalidateAll()
     }
@@ -3839,8 +3817,9 @@ class WhiteNoiseAppState private constructor(
         notificationReplyDraftHandoff.removeAccount(account)
         draftWriter.removeAccount(account)
         stickers.forget(account)
+        ImageSearchCache.shared.clear()
         releaseCaptureOwners(account)
-        stopTtsForRemovedAccount(account)
+        stopRemovedAccountAudio(account)
     }
 
     /** Leaves groups, deletes relay KeyPackages and reports native and Android cleanup outcomes. */
@@ -3886,7 +3865,7 @@ class WhiteNoiseAppState private constructor(
         knownGroupIds: Set<String>,
     ): AccountWipeCompletion? {
         val inView = activeAccountRef
-        val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex
+        val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex ?: wipedShareAccount
         val retireSession = inView == wipedRef || (inView == null && accounts.none { it.label != wipedRef })
         if (!prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)) return null
         receivedVoiceTranscripts.forgetAccount(wipedRef)
@@ -3905,7 +3884,7 @@ class WhiteNoiseAppState private constructor(
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
                                 runtimeMirrors.groupSync.forgetAccount(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
-                                forgetDeviceLinkState(wipedRef)
+                                forgetDeviceLinkState(wipedRef, wipedAccountId)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
                                 runCatching { pushTokenStore.clearPendingRestore(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
@@ -3956,7 +3935,7 @@ class WhiteNoiseAppState private constructor(
                 AvatarImageLoader.clear()
                 clearCrossAccountCaches()
             }
-            stopTtsForRemovedAccount(wipedRef)
+            stopRemovedAccountAudio(wipedRef)
             clearContactPrivateDetailsForAccount(wipedRef)
             memberMutePreferences.clearAccount(wipedRef)
             withContext(NonCancellable + Dispatchers.IO) {
@@ -4359,8 +4338,10 @@ class WhiteNoiseAppState private constructor(
         conversationDictation.onTaskRemoved()
         voiceNotes.onAppBackgrounded()
         receivedVoiceTranscripts.clear()
-        // The app-state lifecycle also owns speech before its foreground service starts.
+        // The app-state lifecycle also owns speech and voice playback before task teardown completes.
         stopSpeaking()
+        VoicePlaybackController.stop()
+        VoicePlaybackController.clearDurationCache()
         mutationsScope.launch { draftWriter.flush() }
     }
 
@@ -5123,7 +5104,8 @@ class WhiteNoiseAppState private constructor(
                 diskMediaCache.prepare()
                 displayThumbnails.prepare()
             }
-            mutationsScope.launch(Dispatchers.IO) { contactPictureStore.cleanOrphans() }
+            val initialAccounts = accounts.map(AccountSummaryFfi::label)
+            mutationsScope.launch(Dispatchers.IO) { warmEncryptedLocalStores(initialAccounts) }
             // Load the persisted per-chat channel scopes before the settings UI
             // can request them, without blocking the main-thread constructor.
             mutationsScope.launch(Dispatchers.IO) { conversationNotificationRouting }

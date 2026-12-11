@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -20,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.io.IOException
+import java.net.Proxy
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
@@ -28,10 +31,65 @@ class AppSelfUpdateDownloaderTest {
     fun defaultClientBoundsConnectionReadsAndOverallCall() {
         val client = AppSelfUpdateDownloader.defaultHttpClient()
 
-        assertEquals(TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.CONNECT_TIMEOUT_SECONDS), client.connectTimeoutMillis.toLong())
-        assertEquals(TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.READ_TIMEOUT_SECONDS), client.readTimeoutMillis.toLong())
-        assertEquals(TimeUnit.MINUTES.toMillis(AppSelfUpdateDownloader.CALL_TIMEOUT_MINUTES), client.callTimeoutMillis.toLong())
+        assertEquals(
+            TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.CONNECT_TIMEOUT_SECONDS),
+            client.connectTimeoutMillis.toLong(),
+        )
+        assertEquals(
+            TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.READ_TIMEOUT_SECONDS),
+            client.readTimeoutMillis.toLong(),
+        )
+        assertEquals(
+            TimeUnit.MINUTES.toMillis(AppSelfUpdateDownloader.CALL_TIMEOUT_MINUTES),
+            client.callTimeoutMillis.toLong(),
+        )
+        assertEquals(Proxy.NO_PROXY, client.proxy)
+        assertFalse(client.followRedirects)
+        assertFalse(client.followSslRedirects)
     }
+
+    @Test
+    fun defaultClientRejectsIpLiteralsNonDefaultPortsAndUserInfoBeforeNetwork() =
+        runBlocking {
+            val client = AppSelfUpdateDownloader.defaultHttpClient()
+            val downloader = AppSelfUpdateDownloader(client)
+            val rejectedUrls =
+                listOf(
+                    "https://127.0.0.1/app.apk",
+                    "https://[::1]/app.apk",
+                    "https://169.254.169.254/latest/meta-data",
+                    "https://[::ffff:127.0.0.1]/app.apk",
+                    "https://10.0.0.1/app.apk",
+                    "https://localhost/app.apk",
+                    "https://cdn.example.com:8443/app.apk",
+                    "https://user:pass@cdn.example.com/app.apk",
+                    "https://@cdn.example.com/app.apk",
+                    "http://cdn.example.com/app.apk",
+                )
+
+            for (url in rejectedUrls) {
+                val destination = File(tempDir, "rejected.apk")
+                val asset =
+                    assetForBody(
+                        hash = "a".repeat(SHA256_HEX_LENGTH),
+                        sizeBytes = SAMPLE_SIZE_BYTES,
+                        downloadUrl = url,
+                    )
+                val result = downloader.downloadVerifiedApk(asset, destination, onProgress = { _, _ -> })
+                assertTrue("Expected downloader to reject $url", result.isFailure)
+                assertFalse(destination.exists())
+                assertFalse(File(tempDir, "${destination.name}.part").exists())
+
+                val directCallFailure =
+                    runCatching {
+                        client.newCall(Request.Builder().url(url).build()).execute().use { _ -> Unit }
+                    }.exceptionOrNull()
+                assertTrue(
+                    "Expected defaultHttpClient interceptor to reject $url with IOException, got $directCallFailure",
+                    directCallFailure is IOException,
+                )
+            }
+        }
 
     private lateinit var server: MockWebServer
     private lateinit var tempDir: File
@@ -44,6 +102,7 @@ class AppSelfUpdateDownloaderTest {
         httpClient =
             OkHttpClient
                 .Builder()
+                .followRedirects(false)
                 .followSslRedirects(false)
                 .addInterceptor(rewriteHttpsToLocalHttpInterceptor())
                 .build()
@@ -76,6 +135,103 @@ class AppSelfUpdateDownloaderTest {
             assertTrue(destination.isFile)
             assertEquals(body.size.toLong(), destination.length())
             assertFalse(File(tempDir, "${destination.name}.part").exists())
+        }
+
+    @Test
+    fun validHttpsRedirectsSucceedForAbsoluteAndRelativeLocations() =
+        runBlocking {
+            val body = byteArrayOf(0x50, 0x4b, 0x03, 0x04, 0x20)
+            val hash = sha256(body).toHex()
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(HTTP_FOUND)
+                    .setHeader("Location", "https://cdn2.example.invalid/releases/v2.apk"),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(HTTP_TEMPORARY_REDIRECT)
+                    .setHeader("Location", "/final/app.apk"),
+            )
+            server.enqueue(MockResponse().setBody(body.toRequestBody()))
+
+            val destination = File(tempDir, "redirected.apk")
+            val asset = assetForBody(hash = hash, sizeBytes = body.size.toLong())
+            val result =
+                AppSelfUpdateDownloader(httpClient).downloadVerifiedApk(
+                    asset = asset,
+                    destination = destination,
+                    onProgress = { _, _ -> },
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(REDIRECT_SUCCESS_REQUESTS, server.requestCount)
+            assertTrue(destination.readBytes().contentEquals(body))
+        }
+
+    @Test
+    fun redirectsToLoopbackPrivateIpNonDefaultPortHttpOrUserInfoAreRejected() =
+        runBlocking {
+            val unsafeLocations =
+                listOf(
+                    "https://127.0.0.1/evil.apk",
+                    "https://[::1]/evil.apk",
+                    "https://169.254.169.254/latest/meta-data",
+                    "https://[::ffff:127.0.0.1]/evil.apk",
+                    "https://10.0.0.1/evil.apk",
+                    "https://cdn.example.invalid:8443/evil.apk",
+                    "http://cdn.example.invalid/downgrade.apk",
+                    "https://user:pass@cdn.example.invalid/evil.apk",
+                    "https://@cdn.example.invalid/evil.apk",
+                    "//127.0.0.1/evil.apk",
+                )
+
+            for ((index, location) in unsafeLocations.withIndex()) {
+                val requestsBefore = server.requestCount
+                server.enqueue(MockResponse().setResponseCode(HTTP_FOUND).setHeader("Location", location))
+
+                val destination = File(tempDir, "redirect-rejected-$index.apk")
+                val asset = assetForBody(hash = "a".repeat(SHA256_HEX_LENGTH), sizeBytes = SAMPLE_SIZE_BYTES)
+                val result =
+                    AppSelfUpdateDownloader(httpClient).downloadVerifiedApk(
+                        asset = asset,
+                        destination = destination,
+                        onProgress = { _, _ -> },
+                    )
+
+                assertTrue("Expected redirect to $location to fail", result.isFailure)
+                assertEquals(
+                    "Redirect to $location must never be followed",
+                    requestsBefore + 1,
+                    server.requestCount,
+                )
+                assertFalse(destination.exists())
+                assertFalse(File(tempDir, "${destination.name}.part").exists())
+            }
+        }
+
+    @Test
+    fun excessiveRedirectChainIsRejected() =
+        runBlocking {
+            repeat(AppSelfUpdateDownloader.MAX_REDIRECT_HOPS + 1) { hop ->
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(HTTP_FOUND)
+                        .setHeader("Location", "https://cdn.example.invalid/hop-$hop.apk"),
+                )
+            }
+
+            val destination = File(tempDir, "too-many-redirects.apk")
+            val asset = assetForBody(hash = "a".repeat(SHA256_HEX_LENGTH), sizeBytes = SAMPLE_SIZE_BYTES)
+            val result =
+                AppSelfUpdateDownloader(httpClient).downloadVerifiedApk(
+                    asset = asset,
+                    destination = destination,
+                    onProgress = { _, _ -> },
+                )
+
+            assertTrue(result.isFailure)
+            assertEquals(AppSelfUpdateDownloader.MAX_REDIRECT_HOPS + 1, server.requestCount)
+            assertFalse(destination.exists())
         }
 
     @Test
@@ -301,13 +457,14 @@ class AppSelfUpdateDownloaderTest {
     private fun assetForBody(
         hash: String,
         sizeBytes: Long?,
+        downloadUrl: String = "https://cdn.example.invalid/app.apk",
     ): ZapstoreApkAsset =
         ZapstoreApkAsset(
             eventId = "a".repeat(64),
             appId = APP_ID,
             version = VERSION,
             sha256Hex = hash,
-            downloadUrl = "https://127.0.0.1:${server.port}/app.apk",
+            downloadUrl = downloadUrl,
             sizeBytes = sizeBytes,
             platformIds = setOf(PLATFORM_ID),
         )
@@ -318,5 +475,10 @@ class AppSelfUpdateDownloaderTest {
         private const val APP_ID = "org.parres.darkmatter"
         private const val VERSION = "2026.6.20"
         private const val PLATFORM_ID = "android-arm64-v8a"
+        private const val SHA256_HEX_LENGTH = 64
+        private const val SAMPLE_SIZE_BYTES = 4L
+        private const val HTTP_FOUND = 302
+        private const val HTTP_TEMPORARY_REDIRECT = 307
+        private const val REDIRECT_SUCCESS_REQUESTS = 3
     }
 }

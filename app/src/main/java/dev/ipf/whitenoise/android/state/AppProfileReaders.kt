@@ -194,8 +194,14 @@ internal fun AppProfilePresentations.isRosterMember(
     return members.any { it.memberIdHex.equals(hex, ignoreCase = true) }
 }
 
+/** Requests passive profile refreshes for distinct, non-blank [accountIdHexes]. */
 internal fun AppProfilePresentations.requestProfiles(accountIdHexes: Iterable<String>) {
-    accountIdHexes.forEach { requestProfile(it) }
+    accountIdHexes
+        .asSequence()
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinct()
+        .forEach(::requestProfile)
 }
 
 internal fun AppProfilePresentations.warmProfile(accountIdHex: String) {

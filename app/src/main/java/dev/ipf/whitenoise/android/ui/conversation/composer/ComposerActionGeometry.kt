@@ -1,26 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private const val COMPOSER_ACTION_CENTER_BIAS = 0.5f
-private const val HORIZONTAL_INSET_SEARCH_STEPS = 10
-private const val HORIZONTAL_INSET_EDGE_EPSILON = 1e-4f
-private const val ACTION_ROW_ICON_INSET_DIVISOR = 4
 internal val ComposerActionRowHeight = 48.dp
 
 /** The shared placement boundary used by both action clusters and their editor viewport. */
@@ -100,178 +92,34 @@ internal fun interpolateDp(
 ): Dp = start + (end - start) * fraction
 
 /**
- * Remaps [editingProgress] into horizontal inset progress once vertical clearance above the moving
- * action row reaches the text line, avoiding a 1-frame horizontal teleport when switching out of inline.
+ * Pixel offset that centers a pinned voice launcher overlay over its toolbar slot [target] inside
+ * [parentBounds]/[parentSize], compensating for the overlay's own [alignment].
  */
-@Suppress("LongParameterList")
-internal fun composerHorizontalInsetProgress(
-    editingProgress: Float,
-    allocatedHeightPx: Int,
-    lineHeightPx: Int,
-    topInsetPx: Int,
-    compactBottomInsetPx: Int,
-    expandedBottomInsetPx: Int,
-    extraControlsHeightPx: Int,
-    actionRowHeightPx: Int,
-): Float {
-    val p = editingProgress.coerceIn(0f, 1f)
-
-    fun heightAbove(progress: Float): Int {
-        val bottom = compactBottomInsetPx + ((expandedBottomInsetPx - compactBottomInsetPx) * progress).roundToInt()
-        val boxHeight = maxOf(actionRowHeightPx, allocatedHeightPx + topInsetPx + bottom)
-        return composerActionRowTop(boxHeight, actionRowHeightPx, progress) - extraControlsHeightPx - topInsetPx
-    }
-    val minLine = lineHeightPx.coerceAtLeast(1)
-    val iconInset = actionRowHeightPx / ACTION_ROW_ICON_INSET_DIVISOR
-    val clearLine = minOf(minLine, (heightAbove(1f) - iconInset).coerceAtLeast(minLine / 2))
-    return when {
-        p <= 0f || heightAbove(p) < clearLine -> 0f
-        p >= 1f -> 1f
-        heightAbove(0f) >= clearLine -> p
-        else -> {
-            var lo = 0f
-            var hi = p
-            repeat(HORIZONTAL_INSET_SEARCH_STEPS) {
-                val mid = (lo + hi) * COMPOSER_ACTION_CENTER_BIAS
-                if (heightAbove(mid) < clearLine) lo = mid else hi = mid
-            }
-            if (hi >= 1f - HORIZONTAL_INSET_EDGE_EPSILON) 1f else ((p - hi) / (1f - hi)).coerceIn(0f, 1f)
-        }
-    }
+internal fun composerVoiceOverlayOffset(
+    target: Rect?,
+    parentBounds: Rect,
+    parentSize: IntSize,
+    overlaySize: IntSize,
+    alignment: Alignment,
+    layoutDirection: LayoutDirection,
+): IntOffset {
+    if (target == null) return IntOffset.Zero
+    val original = alignment.align(overlaySize, parentSize, layoutDirection)
+    val centeredLeft = target.left + (target.width - overlaySize.width) / 2f
+    return IntOffset(
+        (centeredLeft - parentBounds.left).roundToInt() - original.x,
+        (target.top - parentBounds.top).roundToInt() - original.y,
+    )
 }
 
-/** Density-aware overload that computes horizontal inset progress from composer dp constants. */
-@Suppress("LongParameterList")
-internal fun androidx.compose.ui.unit.Density.composerHorizontalInsetProgressDp(
-    editingProgress: Float,
-    allocatedHeightPx: Int,
-    lineHeightPx: Int,
-    topInset: Dp,
-    compactBottomInset: Dp,
-    expandedBottomInset: Dp,
-    extraControlsHeight: Dp,
-): Float =
-    composerHorizontalInsetProgress(
-        editingProgress = editingProgress,
-        allocatedHeightPx = allocatedHeightPx,
-        lineHeightPx = lineHeightPx,
-        topInsetPx = topInset.roundToPx(),
-        compactBottomInsetPx = compactBottomInset.roundToPx(),
-        expandedBottomInsetPx = (expandedBottomInset + extraControlsHeight).roundToPx(),
-        extraControlsHeightPx = extraControlsHeight.roundToPx(),
-        actionRowHeightPx = ComposerActionRowHeight.roundToPx(),
-    )
+/** Height of [rows] wrapped target rows with full 48 dp vertical touch separation. */
+internal fun composerToolbarStackHeight(rows: Int): Dp {
+    val extraRows = (rows - 1).coerceAtLeast(0)
+    return ComposerShortcutTarget + ComposerShortcutTarget * extraRows
+}
 
-/** Applies a lazily read minimum height in the layout pass so animating height never recomposes callers. */
-internal fun Modifier.deferredMinHeight(minHeight: () -> Dp): Modifier =
-    layout { measurable, constraints ->
-        val minHeightPx = minHeight().roundToPx().coerceAtMost(constraints.maxHeight)
-        val placeable = measurable.measure(constraints.copy(minHeight = maxOf(constraints.minHeight, minHeightPx)))
-        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-    }
-
-/** Clips the automatic composer editor height above the moving action row without recomposing per frame. */
-@Suppress("LongParameterList")
-internal fun Modifier.composerAutomaticTextHeight(
-    enabled: Boolean,
-    animatedTextHeight: () -> Int,
-    editingProgress: () -> Float,
-    topInset: Dp,
-    compactBottomInset: Dp,
-    expandedBottomInset: Dp,
-    extraControlsHeight: Dp,
-    firstLineHeightPx: Int,
-    onHeightBounds: (IntRange) -> Unit,
-): Modifier =
-    if (!enabled) {
-        this
-    } else {
-        layout { measurable, constraints ->
-            onHeightBounds(constraints.minHeight..constraints.maxHeight)
-            val height = animatedTextHeight().coerceIn(constraints.minHeight, constraints.maxHeight)
-            val progress = editingProgress()
-            val topInsetPx = topInset.roundToPx()
-            val expandedBottom = expandedBottomInset + extraControlsHeight
-            val bottomInsetPx = interpolateDp(compactBottomInset, expandedBottom, progress).roundToPx()
-            val rowHeight = ComposerActionRowHeight.roundToPx()
-            val heightAbove =
-                composerActionRowTop(maxOf(rowHeight, height + topInsetPx + bottomInsetPx), rowHeight, progress) -
-                    extraControlsHeight.roundToPx() - topInsetPx
-            val viewport = composerEditorViewportHeight(height, heightAbove, firstLineHeightPx)
-            val child = measurable.measure(constraints.copy(minHeight = viewport, maxHeight = viewport))
-            layout(constraints.maxWidth, height) { child.placeRelative(0, 0) }
-        }
-    }
-
-/**
- * Coordinates horizontal editor inset and draw-phase text alpha while the composer unfolds from
- * its resting one-line row. Opening `/` from an empty resting row skips the middle inline slot
- * and reveals `/` directly at its expanded top-left margin as the top row opens above the toolbar.
- */
-internal class ComposerEditorExpansionReveal(
-    val horizontalInsetProgress: () -> Float,
-    val editorAlphaModifier: Modifier,
-)
-
-/** Remembers zero-recomposition horizontal inset and direct top-left `/` reveal for the composer editor. */
-@Composable
-@Suppress("LongParameterList", "CyclomaticComplexMethod")
-internal fun rememberComposerEditorExpansionReveal(
-    scrollOwnerKey: Any?,
-    text: String,
-    editingLayout: Boolean,
-    usesAnimatedTextHeight: Boolean,
-    editingProgress: State<Float>,
-    animatedTextHeight: State<Int>,
-    textHeightBounds: State<IntRange>,
-    firstLineHeightPx: Int,
-    topInset: Dp,
-    compactBottomInset: Dp,
-    expandedBottomInset: Dp,
-    extraControlsHeight: Dp,
-    inputContentAlpha: State<Float>,
-): ComposerEditorExpansionReveal {
-    val density = LocalDensity.current
-    val previousText = remember(scrollOwnerKey) { arrayOf(text) }
-    val directTopLeft = remember(scrollOwnerKey) { booleanArrayOf(false) }
-    SideEffect {
-        val next =
-            nextDirectSlashRevealLatch(
-                current = directTopLeft[0],
-                previousText = previousText[0],
-                text = text,
-                editingLayout = editingLayout,
-                editingProgress = Snapshot.withoutReadObservation { editingProgress.value },
-            )
-        previousText[0] = text
-        directTopLeft[0] = next
-    }
-    val horizontalInsetProgress: () -> Float = {
-        val progress = editingProgress.value
-        if (!editingLayout || progress >= 1f) directTopLeft[0] = false
-        when {
-            directTopLeft[0] -> 1f
-            !usesAnimatedTextHeight -> progress
-            else ->
-                with(density) {
-                    composerHorizontalInsetProgressDp(
-                        progress,
-                        animatedTextHeight.value.coerceIn(textHeightBounds.value),
-                        firstLineHeightPx,
-                        topInset,
-                        compactBottomInset,
-                        expandedBottomInset,
-                        extraControlsHeight,
-                    )
-                }
-        }
-    }
-    val editorAlphaModifier =
-        Modifier.graphicsLayer {
-            val progress = editingProgress.value
-            if (!editingLayout || progress >= 1f) directTopLeft[0] = false
-            val reveal = if (directTopLeft[0]) composerDirectSlashRevealAlpha(progress) else 1f
-            alpha = inputContentAlpha.value * reveal
-        }
-    return ComposerEditorExpansionReveal(horizontalInsetProgress, editorAlphaModifier)
+/** Complete wrapped rows that fit within [limit], so a scrolled toolbar always ends on a whole row. */
+internal fun composerToolbarFittingRows(limit: Dp): Int {
+    val extraRows = ((limit - ComposerShortcutTarget) / ComposerShortcutTarget).coerceAtLeast(0f)
+    return 1 + floor(extraRows).toInt()
 }

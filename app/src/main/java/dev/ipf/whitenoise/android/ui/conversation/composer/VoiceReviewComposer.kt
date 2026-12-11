@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -47,6 +48,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AudioWaveformExtractor
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceWaveform
@@ -73,8 +75,14 @@ internal fun VoiceReviewComposer(
         }
     val initialPlayback = remember(clip.key) { VoicePlaybackController.state.value.takeIf { it.key == clip.key } }
     val playback by playbackFlow.collectAsStateWithLifecycle(initialValue = initialPlayback)
+    val context = LocalContext.current
     val waveform by produceState<FloatArray?>(null, clip.key) {
-        value = AudioWaveformExtractor.decode(clip.file, review.waveformDomain)
+        value =
+            AudioWaveformExtractor.decode(
+                clip.file,
+                review.waveformDomain,
+                java.io.File(context.cacheDir, MediaCacheDirs.VOICE),
+            )
     }
     val ownsPlayback = playback != null
     var confirmDiscard by remember(clip.key) { mutableStateOf(false) }
@@ -276,7 +284,7 @@ private fun VoiceReviewTime(
             if (isSending) stringResource(R.string.sending) else formatVoiceTime(remainingMs),
             // Hug the digits: an LTR run inside an RTL row is otherwise laid out across the whole
             // remaining width to be aligned, which reads as visual overflow at large type.
-            modifier = Modifier.padding(horizontal = 12.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
+            modifier = Modifier.padding(start = 12.dp, end = 8.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

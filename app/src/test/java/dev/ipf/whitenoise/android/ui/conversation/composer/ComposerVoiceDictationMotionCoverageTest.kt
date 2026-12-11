@@ -156,6 +156,7 @@ class ComposerVoiceDictationMotionCoverageTest {
         val existing = TextFieldValue("hello", TextRange(5))
         assertTrue(state.onShortcut(existing) { error("must not edit existing text") })
         assertEquals("hello", state.openedOver)
+        state.listOpen = true
         assertFalse(state.onShortcut(existing) { error("must not edit existing text") })
         assertEquals(null, state.openedOver)
     }

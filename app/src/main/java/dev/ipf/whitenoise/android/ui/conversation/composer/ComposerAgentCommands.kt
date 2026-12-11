@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -26,29 +27,94 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The composer's transient slash-command state: the draft text the Commands shortcut opened the list over. */
+/** The composer's transient slash-command state: shortcut-opened, dismissed, and live list visibility. */
 @Stable
 internal class ComposerAgentCommandState {
-    /** Any edit makes the draft differ from this text, which closes a list the shortcut opened. */
+    /** Exact draft text the Commands shortcut opened the list over; cleared on any subsequent text edit. */
     var openedOver by mutableStateOf<String?>(null)
 
+    /** Exact draft text whose typed `/prefix` list the user explicitly dismissed; cleared on any edit. */
+    var dismissedOver by mutableStateOf<String?>(null)
+
+    /** Whether the slash-command list is currently rendered; read only by the Commands toolbar button. */
+    var listOpen by mutableStateOf(false)
+
+    /** Clears transient open/dismissed anchors once the draft text diverges so backspacing never resurrects them. */
+    fun syncDraft(text: String) {
+        if (openedOver != null && openedOver != text) openedOver = null
+        if (dismissedOver != null && dismissedOver != text) dismissedOver = null
+    }
+
+    /** Retires any open or dismissed command list state (e.g. entering edit mode, voice capture, or overlay swap). */
+    fun close() {
+        openedOver = null
+        dismissedOver = null
+        listOpen = false
+    }
+
+    /** Dismisses an open slash-command list without altering the draft text; returns true if it consumed the action. */
+    fun dismiss(field: TextFieldValue): Boolean {
+        val query =
+            if (field.selection.collapsed) {
+                AgentCommandComposer.activeQuery(field.text, field.selection.start)
+            } else {
+                null
+            }
+        val consumed =
+            when {
+                openedOver == field.text -> {
+                    openedOver = null
+                    if (query != null) dismissedOver = field.text
+                    true
+                }
+                query != null && dismissedOver != field.text && listOpen -> {
+                    dismissedOver = field.text
+                    true
+                }
+                else -> false
+            }
+        listOpen = false
+        return consumed
+    }
+
     /**
-     * The Commands shortcut: an empty draft gets a `/`, which opens the list as typing it does. Over existing text it
-     * opens the list without changing the text, or closes the list it opened. Returns true when the list opened.
+     * Toggles the Commands shortcut based on actual list visibility ([listOpen]). Returns `true` when opening the
+     * list and `false` when closing it.
+     * - Empty draft: inserts `/` and opens the list.
+     * - List currently visible over bare `/`: removes `/` and closes the list.
+     * - List currently visible over any other text (including `/prefix` or `@npub1... /`): dismisses it cleanly and
+     *   suppresses the underlying typed query for this exact text so the list never snaps back open.
+     * - List not visible (including Manual/FullScreen mode, unmatched `/prefix`, dismissed prefix, or non-collapsed
+     *   selection): collapses any selection, clears dismissal, and opens the full list.
      */
     fun onShortcut(
         field: TextFieldValue,
         apply: (TextFieldValue) -> Unit,
-    ): Boolean {
-        if (field.text.isEmpty()) {
-            openedOver = null
-            apply(TextFieldValue("/", TextRange(1)))
-            return true
+    ): Boolean =
+        when {
+            field.text.isEmpty() -> {
+                close()
+                apply(TextFieldValue("/", TextRange(1)))
+                true
+            }
+            listOpen && field.text == "/" && field.selection.collapsed -> {
+                close()
+                apply(TextFieldValue("", TextRange(0)))
+                false
+            }
+            listOpen -> {
+                dismiss(field)
+                false
+            }
+            else -> {
+                if (!field.selection.collapsed) {
+                    apply(field.copy(selection = TextRange(field.selection.end)))
+                }
+                dismissedOver = null
+                openedOver = field.text
+                true
+            }
         }
-        val next = field.text.takeIf { it != openedOver }
-        openedOver = next
-        return next != null
-    }
 }
 
 /** The commands the list shows, and whether a pick replaces the typed `/word` or goes in front of the text. */
@@ -72,16 +138,18 @@ internal data class ComposerAgentCommandList(
 }
 
 /**
- * The list for [field]: every command when opened by the shortcut, or matches for a leading `/word` the caret is in.
- * A pick replaces an active slash prefix in either mode. Null without commands, with a selection, or without matches.
+ * The list for [field]: every command when opened by the shortcut, or matches for a leading `/word` the caret is in
+ * unless explicitly dismissed for this exact text. A pick replaces an active slash prefix in either mode. Null without
+ * commands, with a selection, or without matches.
  */
 internal fun composerAgentCommandList(
     commands: List<AgentCommandSet>,
     field: TextFieldValue,
     openedOver: String?,
+    dismissedOver: String? = null,
 ): ComposerAgentCommandList? {
     val sanitized = AgentCommandComposer.sanitizeSets(commands)
-    return composerSanitizedAgentCommandList(sanitized, field, openedOver)
+    return composerSanitizedAgentCommandList(sanitized, field, openedOver, dismissedOver)
 }
 
 /** Builds the composer command list from already-sanitized [commands] without re-sanitizing on every keystroke. */
@@ -89,6 +157,7 @@ internal fun composerSanitizedAgentCommandList(
     commands: List<AgentCommandSet>,
     field: TextFieldValue,
     openedOver: String?,
+    dismissedOver: String? = null,
 ): ComposerAgentCommandList? {
     if (commands.isEmpty() || !field.selection.collapsed) return null
     val query = AgentCommandComposer.activeQuery(field.text, field.selection.start)
@@ -96,6 +165,7 @@ internal fun composerSanitizedAgentCommandList(
     val list =
         when {
             openedOver == field.text -> ComposerAgentCommandList(commands, query != null, grouped)
+            dismissedOver == field.text -> null
             query != null ->
                 ComposerAgentCommandList(AgentCommandComposer.filterSanitized(query, commands), true, grouped)
             else -> null
@@ -114,49 +184,12 @@ internal fun composerAgentCommandShortcuts(
         emptySet()
     }
 
-/** Hands off open composer overlays and raises the keyboard when `/` opens the command list. */
-@Suppress("LongParameterList")
-internal fun openComposerCommandsInput(
-    emojiPickerOpen: Boolean,
-    targetImePaneHeight: Dp,
-    onDismissAttachments: () -> Unit,
-    onRestoreKeyboardFromEmojiPane: () -> Unit,
-    onMarkImePending: () -> Unit,
-    focus: FocusRequester,
-    keyboardController: SoftwareKeyboardController?,
-) {
-    onDismissAttachments()
-    if (emojiPickerOpen) {
-        onRestoreKeyboardFromEmojiPane()
-    } else {
-        if (targetImePaneHeight <= 0.dp) onMarkImePending()
-        runCatching { focus.requestFocus() }
-        keyboardController?.show()
-    }
-}
-
-/** True when `/` should hold draft insertion and palette reveal until the rising software keyboard starts moving. */
-@Suppress("LongParameterList")
-internal fun shouldDeferCommandsOpenUntilImeRise(
-    motionEnabled: Boolean,
-    emojiPickerOpen: Boolean,
-    liveImePaneHeight: Dp,
-    targetImePaneHeight: Dp,
-    keyboardControllerAvailable: Boolean,
-    hardwareKeyboardActive: Boolean,
-    opening: Boolean,
-): Boolean {
-    val canDefer = opening && motionEnabled
-    val keyboardClosed = liveImePaneHeight <= 0.dp && targetImePaneHeight <= 0.dp
-    val softwareImeExpected = keyboardControllerAvailable && !hardwareKeyboardActive && !emojiPickerOpen
-    return canDefer && keyboardClosed && softwareImeExpected
-}
-
 /**
  * The Commands toolbar action. It keeps one identity per draft, so the toolbar bindings stay equal across keystrokes,
- * and reads the draft when tapped. When the software keyboard is closed with motion enabled, it raises the keyboard
- * first and inserts `/` + opens the command palette on the exact frame the keyboard starts rising so all three animate
- * as one unified motion.
+ * and reads the draft when tapped. Opening clears competing overlays, returns to automatic composer sizing so the
+ * list is visible, focuses the field, and brings up the keyboard. When the software keyboard is closed with motion
+ * enabled, it raises the keyboard first and opens the command palette on the exact frame the keyboard starts rising so
+ * all three animate as one unified motion.
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
@@ -170,6 +203,7 @@ internal fun rememberComposerCommandsShortcut(
     onRestoreKeyboardFromEmojiPane: () -> Unit = {},
     onImePendingChange: (Boolean) -> Unit = {},
     keyboardController: SoftwareKeyboardController? = null,
+    onBeforeOpen: () -> Unit = {},
     apply: (TextFieldValue) -> Unit,
 ): () -> Unit {
     val motionEnabled = rememberSystemAnimationsEnabled()
@@ -183,6 +217,7 @@ internal fun rememberComposerCommandsShortcut(
     val latestRestoreKeyboard by rememberUpdatedState(onRestoreKeyboardFromEmojiPane)
     val latestImePending by rememberUpdatedState(onImePendingChange)
     val latestKeyboard by rememberUpdatedState(keyboardController)
+    val latestBeforeOpen by rememberUpdatedState(onBeforeOpen)
     var pendingOpen by remember(state, textState) { mutableStateOf(false) }
     val pendingDraft = remember(state, textState) { arrayOf<TextFieldValue?>(null) }
     LaunchedEffect(pendingOpen) {
@@ -200,7 +235,7 @@ internal fun rememberComposerCommandsShortcut(
         val expected = pendingDraft[0]
         pendingDraft[0] = null
         if (!cancelledByEmoji && expected != null && textState.valueState.value == expected) {
-            state.onShortcut(expected) { latestApply(it) }
+            if (state.onShortcut(expected) { latestApply(it) }) latestBeforeOpen()
         }
     }
     return remember(state, textState, focus) {
@@ -211,7 +246,7 @@ internal fun rememberComposerCommandsShortcut(
                 latestImePending(false)
             } else {
                 val current = textState.valueState.value
-                val opening = current.text.isEmpty() || current.text != state.openedOver
+                val opening = current.text.isEmpty() || !state.listOpen
                 val (targetIme, liveIme) = latestImeHeights()
                 val deferUntilIme =
                     shouldDeferCommandsOpenUntilImeRise(
@@ -236,6 +271,7 @@ internal fun rememberComposerCommandsShortcut(
                         keyboardController = latestKeyboard,
                     )
                 } else if (state.onShortcut(current) { latestApply(it) }) {
+                    latestBeforeOpen()
                     openComposerCommandsInput(
                         emojiPickerOpen = latestEmojiOpen(),
                         targetImePaneHeight = targetIme,
@@ -253,27 +289,21 @@ internal fun rememberComposerCommandsShortcut(
     }
 }
 
-private const val DIRECT_SLASH_REVEAL_START = 0.45f
-private const val DIRECT_SLASH_REVEAL_SPAN = 0.45f
-
 /**
- * Draw-phase alpha for a `/` command opening directly into the expanded top-left row: stays clear
- * while the compact inline action icons still occupy that height, then fades in smoothly above them.
+ * Retires transient slash-command state when a competing surface or transaction takes over, and handles Back while
+ * the keyboard is closed so the command list never remains stranded above the composer.
  */
-internal fun composerDirectSlashRevealAlpha(editingProgress: Float): Float =
-    ((editingProgress.coerceIn(0f, 1f) - DIRECT_SLASH_REVEAL_START) / DIRECT_SLASH_REVEAL_SPAN)
-        .coerceIn(0f, 1f)
-
-/** Pure latch transition for direct top-left `/` reveal; never latches when the composer stays compact. */
-internal fun nextDirectSlashRevealLatch(
-    current: Boolean,
-    previousText: String,
-    text: String,
-    editingLayout: Boolean,
-    editingProgress: Float,
-): Boolean =
-    when {
-        !editingLayout || text.isEmpty() || editingProgress >= 1f -> false
-        previousText.isEmpty() && text == "/" -> true
-        else -> current
+@Composable
+@Suppress("FunctionNaming")
+internal fun ComposerAgentCommandLifecycle(
+    state: ComposerAgentCommandState,
+    textState: ComposerTextState,
+    suppressed: Boolean,
+) {
+    LaunchedEffect(state, suppressed) {
+        if (suppressed) state.close()
     }
+    BackHandler(enabled = !suppressed && state.listOpen) {
+        state.dismiss(textState.valueState.value)
+    }
+}

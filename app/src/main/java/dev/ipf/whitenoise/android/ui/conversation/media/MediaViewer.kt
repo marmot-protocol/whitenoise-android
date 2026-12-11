@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -825,21 +826,19 @@ internal fun MediaViewerFrame(
 ) {
     var moreExpanded by remember(actionOwner) { mutableStateOf(false) }
     var topChromeHeight by remember { mutableIntStateOf(0) }
+    var consumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
     // An open overflow menu keeps its chrome until dismissed, even when a video's controls time out under it.
     val chromeShown = chromeVisible || moreExpanded
     // The viewer's own snackbars sit below its top chrome, like every temporary banner (#3312).
-    val snackbarInsetSides =
-        if (chromeShown) {
-            WindowInsetsSides.Horizontal
-        } else {
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-        }
+    val snackbarTopInset =
+        rememberMediaViewerSnackbarTopInset(chromeShown, { topChromeHeight }, contentWindowInsets) { consumedInsets }
     val hasBottomActions = hasViewerBottomActions(onShare, onForwardMessage)
     val scrim = AttachmentViewerChromeDefaults.overlayColor()
+    val travelProgress = LocalMediaViewerTravelProgress.current
     val topChrome: @Composable BoxScope.() -> Unit = {
         AnimatedVisibility(
             visible = chromeShown,
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = travelProgress() },
             enter = fadeIn(tween(MEDIA_VIEWER_CHROME_FADE_MILLIS)),
             exit = fadeOut(tween(MEDIA_VIEWER_CHROME_FADE_MILLIS)),
         ) {
@@ -900,7 +899,7 @@ internal fun MediaViewerFrame(
     val bottomChrome: @Composable BoxScope.() -> Unit = {
         AnimatedVisibility(
             visible = chromeShown && hasBottomActions,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = travelProgress() },
             enter = fadeIn(tween(MEDIA_VIEWER_CHROME_FADE_MILLIS)),
             exit = fadeOut(tween(MEDIA_VIEWER_CHROME_FADE_MILLIS)),
         ) {
@@ -948,7 +947,7 @@ internal fun MediaViewerFrame(
             }
         }
     }
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier.fillMaxSize().mediaViewerBackdrop(MaterialTheme.colorScheme.background, travelProgress)) {
         // The body keeps one composition slot and one rectangle whatever the chrome does, so a toggle only changes
         // what is drawn above the pager and player.
         CompositionLocalProvider(
@@ -984,14 +983,14 @@ internal fun MediaViewerFrame(
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
+                    .onConsumedWindowInsetsChanged { consumedInsets = it }
                     .layout { measurable, constraints ->
-                        // Read measured chrome in layout, without recomposing the viewer after its first measure.
-                        val inset = if (chromeShown) topChromeHeight else 0
+                        val inset = snackbarTopInset.value
                         val placeable = measurable.measure(constraints.offset(vertical = -inset))
                         layout(placeable.width, constraints.constrainHeight(placeable.height + inset)) {
                             placeable.placeRelative(0, inset)
                         }
-                    }.windowInsetsPadding(contentWindowInsets.only(snackbarInsetSides)),
+                    }.windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Horizontal)),
             snackbar = { SwipeDismissibleSnackbar(it, overlayConfirmation = true) },
         )
     }

@@ -3,10 +3,16 @@ package dev.ipf.whitenoise.android.ui.common
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -492,6 +498,55 @@ class PublicKeyCopyPresentationCoverageTest {
         CALL_SITES.forEach { (path, call) ->
             assertTrue("$path no longer passes its key: $call", Regex(call).containsMatchIn(source(path)))
         }
+    }
+
+    /** Already-expanded keys never replay the fade, and expanding starts dimmed on Frame 0 without flicker. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun publicKeyExpansionSkipsInitialReplayAndAvoidsFlickerOnExpand() {
+        val expanded = mutableStateOf(true)
+        val animations = mutableStateOf(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animations.value) {
+                Box(Modifier.size(20.dp).background(Color.Black).testTag("key_alpha_host")) {
+                    Box(Modifier.size(20.dp).animatePublicKeyExpansion(expanded.value).background(Color.Red))
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val initialRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("initial expanded mount must not dim: $initialRed", initialRed >= 0.98f)
+        composeRule.runOnUiThread {
+            expanded.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(200)
+        composeRule.runOnUiThread {
+            expanded.value = true
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val firstExpandRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("first expanded frame must start dimmed without 1.0 flash: $firstExpandRed", firstExpandRed < 0.8f)
+        composeRule.mainClock.advanceTimeBy(250)
+        val settledRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("expanded key reaches full opacity: $settledRed", settledRed >= 0.98f)
     }
 
     /** Theme and surface for each case. */

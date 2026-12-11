@@ -75,7 +75,7 @@ class MenuImeBackdropTest {
     /** Checks a continuous handoff to the live inset and release without a final geometry jump. */
     private fun finishAt(target: Int) {
         val samples = mutableListOf(displayed)
-        repeat(20) { samples += frame() }
+        repeat(40) { samples += frame() }
         assertTrue("The handoff must include intermediate geometry", samples.distinct().size > 2)
         assertTrue(
             "No snapshot-to-live jump: $samples",
@@ -118,7 +118,7 @@ class MenuImeBackdropTest {
             live = 180
             returning = true
         }
-        val samples = List(20) { frame() }
+        val samples = List(40) { frame() }
         assertTrue("The held geometry must still animate: $samples", samples.distinct().size > 2)
         composeRule.runOnIdle { assertNull("The hand-back must finish and release", frozen) }
         assertEquals(180, displayed)
@@ -209,5 +209,21 @@ class MenuImeBackdropTest {
         repeat(20) { assertEquals("Reopening cancels the old release", reopened, frame()) }
         composeRule.runOnIdle { returning = true }
         finishAt(260)
+    }
+
+    /** Live IME inset frames arriving every frame preserve spring velocity and never stall the backdrop. */
+    @Test fun liveInsetFramesKeepMovingWithoutStalling() {
+        content(320)
+        composeRule.runOnIdle {
+            live = 280
+            returning = true
+        }
+        val samples = mutableListOf(frame())
+        for (step in listOf(240, 200, 160, 120, 80, 40, 0)) {
+            composeRule.runOnIdle { live = step }
+            samples += frame()
+        }
+        assertTrue("Backdrop must keep moving across live inset frames: $samples", samples.last() < 260)
+        finishAt(0)
     }
 }

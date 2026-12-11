@@ -50,8 +50,13 @@ internal object AppUpdateAdmission {
     }
 }
 
-/** Matches the worker's connected, Battery Saver and metered Data Saver rules for every automatic caller. */
+/** Matches the worker's connected, Battery Saver, metered Data Saver, and Low-data mode rules. */
 internal fun automaticUpdateNetworkAllowed(context: Context): Boolean {
+    if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
+            .isLowDataModeEnabled(context)
+    ) {
+        return false
+    }
     val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
     val manager = context.getSystemService(ConnectivityManager::class.java)
     val restricted =

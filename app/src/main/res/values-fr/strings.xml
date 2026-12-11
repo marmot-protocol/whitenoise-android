@@ -2364,6 +2364,9 @@
     <string name="folder_move_down">Descendre</string>
     <string name="folder_restore_defaults">Restaurer les dossiers par défaut</string>
     <string name="folder_included_chats">Discussions incluses</string>
+    <string name="folder_excluded_chats">Discussions exclues</string>
+    <string name="folder_excluded_unavailable_chat">Discussion indisponible</string>
+    <string name="folder_excluded_hint">Discussions retirées de ce dossier. Décochez-en une pour la rétablir.</string>
     <string name="chats">Discussions</string>
     <string name="manage_folders">Gérer les dossiers</string>
     <string name="new_message_name_or_npub">Nom ou npub</string>
@@ -2950,4 +2953,10 @@
     <string name="first_run_contact_field">Lien ou clé du contact</string>
     <string name="first_run_contact_invalid">Ce n’est pas un contact White Noise. Vérifiez ce que vous avez copié et réessayez.</string>
     <string name="first_run_search_by_name">Rechercher par nom</string>
+    <string name="low_data_mode_title">Mode faible consommation de données</string>
+    <string name="low_data_mode_subtitle">Mettre en pause les téléchargements auto, envoyer des médias plus légers et ignorer le préchargement</string>
+    <string name="low_data_mode_downloads_paused">En pause tant que le mode faible consommation est activé</string>
+    <string name="low_data_mode_quality_capped">Limité à Faible tant que le mode faible consommation est activé</string>
+    <string name="explanation_privacy_data_low_data_mode">Réduit la consommation de données en mettant en pause les téléchargements automatiques, en limitant la qualité des photos, messages vocaux et vidéos envoyés à Faible, en désactivant le préchargement des avatars en arrière-plan et en reportant les vérifications automatiques de mise à jour. Vos réglages enregistrés reviennent dès la désactivation.</string>
 </resources>
+

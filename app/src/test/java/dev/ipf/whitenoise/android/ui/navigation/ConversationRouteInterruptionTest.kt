@@ -170,6 +170,29 @@ class ConversationRouteInterruptionTest {
         rule.runOnIdle { assertEquals(listOf(a, null), clicks) }
     }
 
+    @Test fun interruptingBackWithDifferentChatDoesNotDoubleExposeOutgoingBody() {
+        mount()
+        navigate(a)
+        settle()
+        navigate(null)
+        rule.mainClock.advanceTimeBy(32)
+        navigate(b)
+        rule.mainClock.advanceTimeBy(160)
+        assertEquals("Superseded chat A must not double-expose while chat B opens", 0, pixels(Color.Blue))
+        settle()
+        rule.runOnIdle { assertEquals(setOf("b"), live) }
+    }
+
+    @Test fun settledBackToListReleasesPointerInput() {
+        mount()
+        navigate(a)
+        settle()
+        navigate(null)
+        settle()
+        clickCenter()
+        rule.runOnIdle { assertEquals(listOf(null), clicks) }
+    }
+
     private fun mount(
         reduced: Boolean = false,
         morph: Boolean = true,

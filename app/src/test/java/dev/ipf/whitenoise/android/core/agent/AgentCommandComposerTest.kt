@@ -129,4 +129,30 @@ class AgentCommandComposerTest {
         )
         assertEquals(emptyList<AgentCommandSet>(), AgentCommandComposer.filter("skill256", listOf(many)))
     }
+
+    /** A leading group mention followed by `/` still filters and replaces the slash token in place. */
+    @Test
+    fun leadingMentionPrefixSupportsSlashFilteringAndInPlaceReplacement() {
+        val other = MentionComposer.Candidate(accountIdHex = "bb", npub = "npub1codex", displayName = "Codex")
+        assertEquals("", AgentCommandComposer.activeQuery("@npub1agent /", 13))
+        assertEquals("co", AgentCommandComposer.activeQuery("@npub1agent /com", 15))
+        assertNull(AgentCommandComposer.activeQuery("@npub1agent /com", 6))
+        assertNull(AgentCommandComposer.activeQuery("@npub1agent /compact now", 24))
+
+        val sameAgent = AgentCommandComposer.insert("@npub1agent /co", true, compact, agent)
+        assertEquals("@npub1agent /compact ", sameAgent.text)
+        assertEquals(sameAgent.text.length, sameAgent.selection)
+
+        val switchedAgent = AgentCommandComposer.insert("@npub1agent /mo", true, model, other)
+        assertEquals("@npub1codex /model ", switchedAgent.text)
+        assertEquals(switchedAgent.text.length, switchedAgent.selection)
+        // Moving the caret back inside the switched command still recognizes the query and replaces it cleanly.
+        assertEquals("mo", AgentCommandComposer.activeQuery(switchedAgent.text, "@npub1codex /mo".length))
+        val replacedAgain = AgentCommandComposer.insert(switchedAgent.text, true, compact, other)
+        assertEquals("@npub1codex /compact ", replacedAgain.text)
+
+        val overLeadingMention = AgentCommandComposer.insert("@npub1agent keep it brief", false, compact, agent)
+        assertEquals("@npub1agent /compact keep it brief", overLeadingMention.text)
+        assertEquals("@npub1agent /compact ".length, overLeadingMention.selection)
+    }
 }

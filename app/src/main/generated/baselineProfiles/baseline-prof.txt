@@ -57038,7 +57038,6 @@ HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBarKt;->getCompos
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBarKt;->getComposerOuterVerticalPadding()F
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBarKt;->getComposerRestingPillMinimumHeight()F
 HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBarKt;->rememberComposerEditorLineHeight(Landroidx/compose/runtime/Composer;I)F
-HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBarKt;->rememberComposerTextState(Ljava/lang/Object;Landroidx/compose/ui/text/input/TextFieldValue;Ljava/lang/Object;Landroidx/compose/runtime/Composer;II)Ldev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState;
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBlankSurfaceTapKt$$ExternalSyntheticLambda0;-><init>(Lkotlin/jvm/functions/Function0;Z)V
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBlankSurfaceTapKt$$ExternalSyntheticLambda0;->invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerBlankSurfaceTapKt$composerBlankSurfaceTap$1$1$1;-><init>(ZLandroidx/compose/runtime/State;)V
@@ -57776,6 +57775,8 @@ HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState;->getC
 HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState;->getPreEditState()Landroidx/compose/runtime/MutableState;
 HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState;->getUserTextEditRevision()J
 HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState;->getValueState()Landroidx/compose/runtime/MutableState;
+Ldev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextStateKt;
+HSPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextStateKt;->rememberComposerTextState(Ljava/lang/Object;Landroidx/compose/ui/text/input/TextFieldValue;Ljava/lang/Object;Landroidx/compose/runtime/Composer;II)Ldev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState;
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarBindingIdentityKt$$ExternalSyntheticLambda0;-><init>(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarBindingIdentityKt;->rememberComposerToolbarBindings(Lkotlin/jvm/functions/Function2;Lkotlin/Pair;Ljava/util/Map;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ZLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerTranslateToggle;Lkotlin/jvm/functions/Function5;Landroidx/compose/runtime/Composer;III)Ldev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarBindings;
 HPLdev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarBindingIdentityKt;->splitBySide(Ldev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarBindings;Ldev/ipf/whitenoise/android/state/ComposerShortcutSide;)Lkotlin/Pair;

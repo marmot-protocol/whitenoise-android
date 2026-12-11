@@ -1,10 +1,34 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+private val hiddenMessagesStoreLock = Any()
+private var hiddenMessagesStoreHolder: Triple<Context, SharedPreferences, MessageHideSecureStore>? = null
+
+internal val WhiteNoiseAppState.hiddenMessagesStore: MessageHideSecureStore
+    get() =
+        synchronized(hiddenMessagesStoreLock) {
+            hiddenMessagesStoreHolder
+                ?.takeIf { it.first === appContext && it.second === preferences }
+                ?.third
+                ?: run {
+                    val mainPrefs = appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+                    val store =
+                        if (preferences === mainPrefs) {
+                            MessageHideSecureStore.create(appContext, preferences)
+                        } else {
+                            MessageHideSecureStore.forPreferences(preferences)
+                        }
+                    hiddenMessagesStoreHolder = Triple(appContext, preferences, store)
+                    store
+                }
+        }
 
 fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
     accountRef: String?,
@@ -12,12 +36,12 @@ fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
 ): Set<String> {
     val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return emptySet()
     return hiddenMessageIdsByAccountGroup[key]?.value
-        ?: MessageHidePreferences.readHiddenMessageIdsByKey(preferences, key)
+        ?: MessageHidePreferences.readHiddenMessageIdsByKey(hiddenMessagesStore, key)
 }
 
 /**
- * Hides one message on this device only, persisting it for its account and conversation, and retracts any
- * notification content that carried it (#3323). Returns whether the hide was stored.
+ * Hides one message on this device only, persisting it encrypted for its account and conversation, and retracts
+ * any notification content that carried it (#3323). Returns whether the hide was stored.
  */
 suspend fun WhiteNoiseAppState.hideMessageForMe(
     accountRef: String?,
@@ -29,7 +53,7 @@ suspend fun WhiteNoiseAppState.hideMessageForMe(
             val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return@withLock false
             val updated =
                 withContext(Dispatchers.IO) {
-                    MessageHidePreferences.hideMessage(preferences, accountRef, groupIdHex, messageIdHex)
+                    MessageHidePreferences.hideMessage(hiddenMessagesStore, accountRef, groupIdHex, messageIdHex)
                 }
                     ?: return@withLock false
             val state = hiddenMessageIdsByAccountGroup.getOrPut(key) { mutableStateOf(updated) }
@@ -52,10 +76,22 @@ suspend fun WhiteNoiseAppState.clearHiddenMessagesForAccount(accountRef: String)
             val prefix = MessageHidePreferences.accountKeyPrefix(accountRef) ?: return@withLock false
             val cleared =
                 withContext(Dispatchers.IO) {
-                    MessageHidePreferences.clearAccount(preferences, accountRef)
+                    MessageHidePreferences.clearAccount(hiddenMessagesStore, accountRef)
                 }
             if (!cleared) return@withLock false
             hiddenMessageIdsByAccountGroup.removeAll { it.startsWith(prefix) }
             true
         }
     }
+
+/**
+ * Account residue reconciliation hook: durably removes hidden-message sets belonging to every account matched by
+ * [match], throwing on commit failure so reconciliation retries on the next account list.
+ */
+internal fun WhiteNoiseAppState.removeHiddenMessagesForAccounts(match: AccountResidueMatch) {
+    val predicate: (String) -> Boolean = { key ->
+        lengthPrefixedAccount(key, MessageHidePreferences.KEY_PREFIX)?.let(match::trimmedLabel) == true
+    }
+    hiddenMessagesStore.removeMatchingDurably(throwOnCommitFailure = true, predicate = predicate)
+    hiddenMessageIdsByAccountGroup.removeAll(predicate)
+}

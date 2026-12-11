@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,9 +56,14 @@ import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
+import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
+import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleFooterLayout
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.bubbleFooterLastLineWidth
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.settings.openOfflineSpeechToTextListing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -312,35 +318,65 @@ internal fun AudioTranscriptBody(
     val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
     if (visible != null) retained[0] = visible
     val generated = stringResource(R.string.audio_transcription_generated)
-    AnimatedVisibility(
-        visible = visible != null,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-    ) {
-        val shown = retained[0] ?: return@AnimatedVisibility
-        Column(
-            modifier =
-                modifier
-                    .widthIn(max = ConversationMessageMetrics.RichContentCanvasWidth)
-                    .padding(
-                        start = ConversationMessageMetrics.RichTextHorizontalAdjustment,
-                        end = ConversationMessageMetrics.RichTextHorizontalAdjustment,
-                        top = ConversationMessageMetrics.RichContentSpacing,
-                        bottom = ConversationMessageMetrics.RichTextBottomAdjustment,
-                    ).semantics {
-                        liveRegion = LiveRegionMode.Polite
-                        if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = generated
-                    }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
+    val motionEnabled = rememberConversationMotionEnabled()
+    if (motionEnabled) {
+        AnimatedVisibility(
+            visible = visible != null,
+            enter =
+                expandVertically(
+                    animationSpec = tween(APP_MOTION_OPEN_MILLIS, easing = AppMotionOpenEasing),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(APP_MOTION_OPEN_MILLIS, easing = AppMotionOpenEasing)),
+            exit =
+                shrinkVertically(
+                    animationSpec = tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing)),
         ) {
-            AudioTranscriptResult(shown, listingError, onRetry, onGetProvider)
+            val shown = retained[0] ?: return@AnimatedVisibility
+            AudioTranscriptBodyContent(shown, generated, listingError, onRetry, onGetProvider, modifier)
         }
+    } else if (visible != null) {
+        AudioTranscriptBodyContent(visible, generated, listingError, onRetry, onGetProvider, modifier)
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun AudioTranscriptBodyContent(
+    shown: AudioTranscriptUi,
+    generated: String,
+    listingError: String?,
+    onRetry: () -> Unit,
+    onGetProvider: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .widthIn(max = ConversationMessageMetrics.RichContentCanvasWidth)
+                .padding(
+                    start = ConversationMessageMetrics.RichTextHorizontalAdjustment,
+                    end = ConversationMessageMetrics.RichTextHorizontalAdjustment,
+                    top = ConversationMessageMetrics.RichContentSpacing,
+                    bottom = ConversationMessageMetrics.RichTextBottomAdjustment,
+                ).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = generated
+                }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
+    ) {
+        AudioTranscriptResult(shown, listingError, onRetry, onGetProvider)
     }
 }
 
 /** Keeps the timestamp and transcript in one animated content area. */
+@Composable
 internal fun Modifier.animateTranscriptFooter(enabled: Boolean): Modifier {
-    if (!enabled) return this
-    return animateContentSize(alignment = Alignment.TopStart)
+    if (!enabled || !rememberConversationMotionEnabled()) return this
+    return animateContentSize(
+        animationSpec = tween(APP_MOTION_OPEN_MILLIS, easing = AppMotionOpenEasing),
+        alignment = Alignment.TopStart,
+    )
 }
 
 /** Uses the same last-line footer placement as a regular message caption. */

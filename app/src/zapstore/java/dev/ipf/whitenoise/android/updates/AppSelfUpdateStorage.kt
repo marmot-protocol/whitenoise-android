@@ -48,5 +48,6 @@ object AppSelfUpdateStorage {
             }
         }
         deletePartialDownloads(directory)
+        AppSelfUpdateInstaller.abandonStaleSessions(context)
     }
 }

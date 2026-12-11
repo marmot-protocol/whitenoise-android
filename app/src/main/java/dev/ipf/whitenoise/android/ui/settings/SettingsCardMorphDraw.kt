@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.graphics.Picture
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -17,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 internal val SettingsCardMorphCorner = 20.dp
 
@@ -38,6 +42,32 @@ internal data class SettingsMorphColors(
     val fill: Color,
     val outline: Color,
 )
+
+@Composable
+internal fun settingsMorphColors(): SettingsMorphColors =
+    SettingsMorphColors(
+        backplate = MaterialTheme.colorScheme.surfaceContainerLow,
+        fill = MaterialTheme.colorScheme.surfaceContainerLowest,
+        outline = if (isAmoledSurfaceTheme()) MaterialTheme.colorScheme.outline else Color.Unspecified,
+    )
+
+/** The last borderless container leg: its clock, the origin it grows from or shrinks into, and its direction. */
+internal class BorderlessContainerLeg {
+    var progress: Animatable<Float, *>? = null
+    var origin: Rect? = null
+    var route: Any? = null
+    var shrinking = false
+
+    /** How grown the container is drawn now. */
+    val presence: Float get() = (progress?.value ?: 1f).let { if (shrinking) 1f - it else it }
+
+    val moving: Boolean get() = origin != null && (progress?.value ?: 1f) < 1f
+
+    fun canResume(
+        target: Any?,
+        forward: Boolean,
+    ): Boolean = moving && (!forward || (shrinking && route == target))
+}
 
 /** A card of the route being left: where it was and, when it had drawn, its last frame. */
 internal class SettingsMorphCard(
@@ -82,19 +112,31 @@ internal fun DrawScope.drawSettingsMorphBubble(
     }
 }
 
+/** Reusable scratch path and paint for per-frame card morph picture draws. */
+internal class SettingsMorphDrawScratch {
+    val clip = Path()
+    val paint = Paint()
+}
+
 /** Draws a leaving card's last frame inside its travelling [bubble], fitted to the bubble's width. */
 internal fun DrawScope.drawSettingsMorphPicture(
     picture: Picture,
     card: Rect,
     bubble: Rect,
     alpha: Float,
+    scratch: SettingsMorphDrawScratch? = null,
 ) {
     if (alpha <= 0f || card.width <= 0f) return
     val scale = bubble.width / card.width
-    val clip = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(SettingsCardMorphCorner.toPx()))) }
+    val clip =
+        (scratch?.clip ?: Path()).apply {
+            rewind()
+            addRoundRect(RoundRect(bubble, CornerRadius(SettingsCardMorphCorner.toPx())))
+        }
+    val paint = (scratch?.paint ?: Paint()).apply { this.alpha = alpha }
     clipPath(clip) {
         drawIntoCanvas { canvas ->
-            canvas.saveLayer(bubble, Paint().apply { this.alpha = alpha })
+            canvas.saveLayer(bubble, paint)
             canvas.translate(bubble.left, bubble.top)
             canvas.scale(scale, scale)
             canvas.nativeCanvas.drawPicture(picture)

@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudH
 import dev.ipf.whitenoise.android.ui.conversation.messages.speakableProjection
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsSentenceBoundsInWindow
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationTtsFollowPolicy
+import dev.ipf.whitenoise.android.ui.conversation.ttsSentenceWasRevealed
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /** Reader-only view of the existing process-wide speech owner; it stores no second queue. */
@@ -93,7 +94,7 @@ internal fun rememberTextAttachmentTtsUi(
     val row = remember(selection) { Any() }
     val dragging by scroll.interactionSource.collectIsDraggedAsState()
     var viewport by remember(selection) { mutableStateOf<Rect?>(null) }
-    val policy = rememberReaderFollowPolicy(playback, passage != null, selection.active, dragging, viewport)
+    val policy = rememberReaderFollowPolicy(playback, passage != null, selection.active, dragging, viewport, layouts)
     LaunchedEffect(scroll.interactionSource, policy) {
         scroll.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) policy.onUserDrag()
@@ -191,12 +192,14 @@ private fun shouldShowReaderResume(
 
 /** Reopening reveals the live paused/speaking cursor, but never submits text to the speech engine. */
 @Composable
+@Suppress("LongParameterList")
 private fun rememberReaderFollowPolicy(
     playback: TextAttachmentPlayback?,
     ownsPassage: Boolean,
     selecting: Boolean,
     dragging: Boolean,
     viewport: Rect?,
+    layouts: ConversationTtsSentenceLayoutRegistry,
 ): ConversationTtsFollowPolicy {
     val policy = rememberConversationTtsFollowPolicy(playback?.entry?.messageIdHex.orEmpty())
     LaunchedEffect(playback?.state, ownsPassage, dragging, selecting) {
@@ -210,9 +213,15 @@ private fun rememberReaderFollowPolicy(
         }
     }
     // Insets/transport or rotation can clip a measured sentence without changing its identity.
+    // Recheck without forcing anchorAtTop so an already-visible sentence stays still.
     LaunchedEffect(viewport) {
-        val directInteraction = selecting || dragging
-        if (viewport != null && !directInteraction && policy.isFollowEnabled) policy.requestExplicitReveal()
+        val visibleViewport = viewport ?: return@LaunchedEffect
+        val activeTarget = policy.currentTarget ?: return@LaunchedEffect
+        val canRecheck = !selecting && !dragging && policy.isFollowEnabled
+        val revealed = ttsSentenceWasRevealed(layouts.completeSentenceBounds(activeTarget), visibleViewport)
+        if (canRecheck && !revealed) {
+            policy.recheckViewport(allowPaused = true)
+        }
     }
     return policy
 }

@@ -85,7 +85,7 @@ private fun rememberReceivedEmojiInScope(
         shouldMaterializeAttachmentAutomatically(
             mine = mine,
             mediaAutoDownloadAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
-            automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(),
+            automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(record.sender),
         )
     val defined = rememberDefinedEmoji(controller, record, attachments)
     val messageArt by produceState(emptyMap<String, EmojiArt>(), record.messageIdHex, defined, allowNetwork) {

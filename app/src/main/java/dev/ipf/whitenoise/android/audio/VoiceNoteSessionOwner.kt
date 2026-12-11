@@ -23,6 +23,14 @@ private class PendingRecovery {
     lateinit var job: Job
 }
 
+/** One finalized recording while its Keystore encryption and atomic commit run off Main. */
+private class PendingCommit {
+    @Volatile
+    var stopReason: VoiceRecordingStopReason? = null
+    var stale = false
+    lateinit var job: Job
+}
+
 /** Callbacks a chat's recorder reports to its process-level owner. */
 internal class VoiceRecorderHooks(
     val outputDirectory: File,
@@ -64,6 +72,9 @@ internal class VoiceNoteSessionOwner(
 
     /** Chats whose recovery is still on disk: they cannot record yet, and eviction reads their draft as unknown. */
     private val recoveries = mutableStateMapOf<VoiceNoteKey, PendingRecovery>()
+
+    /** Chats whose finished recording is encrypting on [io]; blocks overlapping capture and waits before purge. */
+    private val pendingCommits = mutableStateMapOf<VoiceNoteKey, PendingCommit>()
 
     /** The draft each chat's recovery published: it existed before this process, so it is not a new capture. */
     private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
@@ -166,7 +177,10 @@ internal class VoiceNoteSessionOwner(
      */
     fun hasCaptureOrDraft(key: VoiceNoteKey): Boolean {
         val recorder = controllers[key]
-        return recorder?.isFinalizing == true || activity(key) != VoiceNoteActivity.None || persistedDraft(key) == null
+        return recorder?.isFinalizing == true ||
+            key in pendingCommits ||
+            activity(key) != VoiceNoteActivity.None ||
+            persistedDraft(key) == null
     }
 
     /**
@@ -217,15 +231,35 @@ internal class VoiceNoteSessionOwner(
         return true
     }
 
-    /** The chat explained an automatic stop; it is not shown again. */
+    /** The chat explained an automatic stop; clears the notice immediately and persists off Main. */
     fun acknowledgeStop(key: VoiceNoteKey) {
         val draft = drafts[key] ?: return
-        drafts[key] = store.withStopReason(key, draft, null)
+        drafts[key] = draft.copy(stopReason = null)
+        scope.launch {
+            val saved = withContext(io) { store.withStopReason(key, draft, null) }
+            if (drafts[key]?.file == saved.file) drafts[key] = saved
+        }
     }
 
     /** Stops the account's capture while keeping its saved takes recoverable. */
     fun stopAccountCapture(accountRef: String) {
         controllers.keys.filter { it.accountRef == accountRef }.forEach(::forget)
+    }
+
+    /**
+     * Eagerly encrypts any legacy plaintext `take-*.m4a` drafts off Main through this owner's store,
+     * respecting the main-thread eviction fence and active purges.
+     */
+    internal fun migrateLegacyDrafts() {
+        scope.launch {
+            if (purgingAccounts.isNotEmpty() || purgingChats.isNotEmpty()) return@launch
+            val legacyChats = withContext(io) { store.legacyDraftDirectories() }
+            if (legacyChats.isEmpty() || purgingAccounts.isNotEmpty() || purgingChats.isNotEmpty()) return@launch
+            val allowed = store.withoutFenced(legacyChats)
+            if (allowed.isNotEmpty()) {
+                withContext(io) { store.migrateLegacyDrafts(allowed) }
+            }
+        }
     }
 
     /**
@@ -238,13 +272,16 @@ internal class VoiceNoteSessionOwner(
         purgingAccounts += accountRef
         try {
             val recovering = recoveries.filterKeys { it.accountRef == accountRef }
+            val committing = pendingCommits.filterKeys { it.accountRef == accountRef }
             recovering.keys.forEach(::supersedeRecovery)
+            committing.values.forEach { it.stale = true }
             restoredFiles.keys.removeAll { it.accountRef == accountRef }
             forgetAccountSessions(accountRef)
             drafts.keys.removeAll { it.accountRef == accountRef }
             lost.removeAll { it.accountRef == accountRef }
             invalidateDraftIndex()
             recovering.values.forEach { it.job.join() }
+            committing.values.forEach { it.job.join() }
             return withContext(io) { store.purgeAccount(accountRef) }
         } finally {
             purgingAccounts -= accountRef
@@ -265,6 +302,7 @@ internal class VoiceNoteSessionOwner(
         if (key in permissionRequests) bindingVersions[key] = bindingVersion(key) + 1
         forget(key)
         supersedeRecovery(key)
+        val committing = pendingCommits[key]?.also { it.stale = true }
         restoredFiles.remove(key)
         chatNames.remove(key)
         drafts.remove(key)
@@ -273,6 +311,7 @@ internal class VoiceNoteSessionOwner(
         invalidateDraftIndex()
         purgingChats += key
         try {
+            committing?.job?.join()
             return purge { store.purge(key) }
         } finally {
             purgingChats.remove(key)
@@ -424,7 +463,14 @@ internal class VoiceNoteSessionOwner(
             },
             onError = { error -> if (recordingElsewhere(key)) presentElsewhere() else presentError(error) },
             onAutomaticStop = { reason ->
-                drafts[key]?.let { draft -> drafts[key] = store.withStopReason(key, draft, reason) }
+                pendingCommits[key]?.let { it.stopReason = reason }
+                drafts[key]?.let { draft ->
+                    drafts[key] = draft.copy(stopReason = reason)
+                    scope.launch {
+                        val updated = withContext(io) { store.withStopReason(key, draft, reason) }
+                        if (drafts[key]?.file == updated.file) drafts[key] = updated
+                    }
+                }
             },
         )
 
@@ -437,6 +483,7 @@ internal class VoiceNoteSessionOwner(
     private fun prepareRecording(key: VoiceNoteKey): Boolean =
         !isPurging(key) &&
             key !in recoveries &&
+            key !in pendingCommits &&
             !restoredTakeWaits(key) &&
             store.canRecord(key) &&
             (permissionRequests[key]?.invoke() ?: hasMicrophonePermission()) &&
@@ -448,13 +495,43 @@ internal class VoiceNoteSessionOwner(
         durationMs: Long,
         sendImmediately: Boolean = false,
     ) {
-        val draft = store.commit(key, file, durationMs, stopReason = null)
-        if (draft == null) {
-            file.delete()
+        if (!store.canRecord(key) || isPurging(key)) {
+            scope.launch(io) { file.delete() }
             presentError(VoiceRecordingSaveException())
-        } else {
-            if (sendImmediately && key in permissionRequests) sendOnArrival[key] = draft.file
-            drafts[key] = draft
+            return
         }
+        val pending = PendingCommit()
+        pendingCommits[key] = pending
+        pending.job =
+            scope.launch {
+                try {
+                    val committed =
+                        withContext(io) {
+                            store.commit(key, file, durationMs, stopReason = pending.stopReason)
+                        }
+                    if (pending.stale) {
+                        if (committed != null) withContext(io) { store.delete(key, committed.file) }
+                        return@launch
+                    }
+                    if (committed == null) {
+                        withContext(io) { file.delete() }
+                        presentError(VoiceRecordingSaveException())
+                        return@launch
+                    }
+                    val finalDraft =
+                        pending.stopReason
+                            ?.takeIf { committed.stopReason != it }
+                            ?.let { reason -> withContext(io) { store.withStopReason(key, committed, reason) } }
+                            ?: committed
+                    if (pending.stale) {
+                        withContext(io) { store.delete(key, finalDraft.file) }
+                        return@launch
+                    }
+                    if (sendImmediately && key in permissionRequests) sendOnArrival[key] = finalDraft.file
+                    drafts[key] = finalDraft
+                } finally {
+                    if (pendingCommits[key] === pending) pendingCommits.remove(key)
+                }
+            }
     }
 }

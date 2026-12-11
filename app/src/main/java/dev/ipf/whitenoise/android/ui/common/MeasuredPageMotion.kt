@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
@@ -107,36 +108,59 @@ internal class NativePageHeaderMotion(
 )
 
 /** Disjoint native passes: requested chrome, an optional moving header, then one exclusive body. */
+@Suppress("LongParameterList")
 internal fun ContentDrawScope.drawNativePage(
     body: Rect?,
     chrome: Boolean,
     bodyPresence: Float,
     bodyLimit: Rect? = null,
     header: NativePageHeaderMotion? = null,
+    chromeAlpha: Float = 1f,
 ) {
     // A settled current header stays in the fixed chrome pass, so rest frames are unchanged.
     val moving = header?.takeUnless { it.bounds.isEmpty || (chrome && it.presence >= 1f && it.offsetY == 0f) }
     val measuredBody = body?.takeUnless { it.isEmpty }
-    if (chrome) drawContentOutside(listOfNotNull(measuredBody, moving?.bounds))
-    if (moving != null && moving.presence > 0f) {
-        // The band keeps its slot; content settles upward into it while fading in.
-        val slot = moving.bounds
-        clipRect(slot.left, slot.top, slot.right, slot.bottom) {
-            val canvas = drawContext.canvas
-            canvas.saveLayer(slot, Paint().apply { alpha = moving.presence.coerceIn(0f, 1f) })
-            translate(top = moving.offsetY) { this@drawNativePage.drawContent() }
-            canvas.restore()
+    val effectiveChromeAlpha = chromeAlpha.coerceIn(0f, 1f)
+    if (chrome && effectiveChromeAlpha > 0f) {
+        val excluded = listOfNotNull(measuredBody, moving?.bounds)
+        drawAtAlpha(Rect(Offset.Zero, size), effectiveChromeAlpha) {
+            this@drawNativePage.drawContentOutside(excluded)
         }
     }
-    if (measuredBody == null) return
-    val visible = bodyLimit?.let { measuredBody.intersect(it) } ?: measuredBody
-    if (!visible.isEmpty && bodyPresence > 0f) {
-        clipRect(visible.left, visible.top, visible.right, visible.bottom) {
-            val canvas = drawContext.canvas
-            canvas.saveLayer(visible, Paint().apply { alpha = bodyPresence.coerceIn(0f, 1f) })
-            this@drawNativePage.drawContent()
-            canvas.restore()
+    if (moving != null && moving.presence > 0f) {
+        // The band keeps its slot; content settles upward into it while fading in.
+        drawNativeLayer(moving.bounds, moving.presence, moving.offsetY)
+    }
+    if (measuredBody != null) {
+        drawNativeBody(measuredBody, bodyLimit, bodyPresence)
+    }
+}
+
+private fun ContentDrawScope.drawNativeBody(
+    body: Rect,
+    bodyLimit: Rect?,
+    presence: Float,
+) {
+    val visible = if (bodyLimit != null) body.intersect(bodyLimit) else body
+    if (!visible.isEmpty && presence > 0f) drawNativeLayer(visible, presence)
+}
+
+private fun ContentDrawScope.drawNativeLayer(
+    slot: Rect,
+    presence: Float,
+    offsetY: Float = 0f,
+) {
+    clipRect(slot.left, slot.top, slot.right, slot.bottom) {
+        val canvas = drawContext.canvas
+        val paint = Paint()
+        paint.alpha = presence.coerceIn(0f, 1f)
+        canvas.saveLayer(slot, paint)
+        if (offsetY != 0f) {
+            translate(top = offsetY) { this@drawNativeLayer.drawContent() }
+        } else {
+            this@drawNativeLayer.drawContent()
         }
+        canvas.restore()
     }
 }
 

@@ -35,6 +35,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import kotlin.math.ceil
+import kotlin.math.floor
+import androidx.compose.ui.graphics.lerp as lerpColor
 
 /**
  * Geometry only: no text, bitmap, input, focus or route state enters a handoff. Live registrations
@@ -101,7 +104,14 @@ internal class MeasuredControlHandoff(
     val active: Boolean get() = morphSurface && enabled && start != null
     val entranceActive: Boolean get() = active && enteringFromLauncher
     val renderedSurface: ControlMorphSurface?
-        get() = surfaces[previous] ?: originSurface
+        get() =
+            interpolateControlMorphSurface(
+                from = originSurface,
+                to = surfaces[previous],
+                fraction = fraction,
+                radius = renderedRadius,
+                decorationAlpha = renderedDecorationAlpha,
+            )
     val renderedRadius: Float
         get() {
             val from = originRadius
@@ -157,12 +167,14 @@ internal class MeasuredControlHandoff(
         val from = measuredOrigin ?: launcher
         val source = previous
         val canMove = canPrepareMovement(destination, allowed, from, continuesSameOwner, launcher != null)
-        originRadius = if (active) renderedRadius else surfaces[source]?.radius ?: 0f
+        val currentSurface = if (active) renderedSurface else surfaces[source]
+        val launcherRadius = launcher?.let { minOf(it.width, it.height) / 2f }
+        originRadius = if (active) renderedRadius else surfaces[source]?.radius ?: launcherRadius ?: 0f
         originDecorationAlpha =
             if (active) renderedDecorationAlpha else surfaces[source]?.decorationAlpha ?: 0f
         retirement = null
         boundsStartFraction = 0f
-        originSurface = surfaces[source]
+        originSurface = currentSurface
         previous = destination
         enabled = allowed
         request = token
@@ -376,7 +388,7 @@ internal fun MeasuredControlHandoffHost(
     }
     Box(
         modifier
-            .onPlaced { origin = it.boundsInWindow().topLeft }
+            .onPlaced { origin = it.positionInWindow() }
             .drawWithContent {
                 drawContent()
                 if (enabled && state.presentationActive) {
@@ -427,10 +439,10 @@ internal fun Modifier.controlMorphSurface(
     SideEffect {
         if (nativeChromeSettled) state?.acknowledgeRetirement(retirementToken, key)
     }
-    var bounds by remember(state, key) { mutableStateOf(Rect.Zero) }
+    var origin by remember(state, key) { mutableStateOf(Offset.Zero) }
     return controlHandoffEndpoint(state, key)
         .onPlaced {
-            bounds = it.boundsInWindow()
+            origin = it.positionInWindow()
             state?.reportSurface(key, artwork)
         }.onPreviewKeyEvent {
             state?.finish()
@@ -450,11 +462,16 @@ internal fun Modifier.controlMorphSurface(
             }
             // Source content is never photographed or carried into another route.
             if (state.destination != key) return@drawWithContent
-            val shape = state.presentationBounds?.translate(-bounds.topLeft) ?: Rect(Offset.Zero, size)
+            val shape = state.presentationBounds?.translate(-origin) ?: Rect(Offset.Zero, size)
             val corner = state.presentationRadius
             val path = Path().apply { addRoundRect(RoundRect(shape, CornerRadius(corner))) }
             clipPath(path) {
-                drawRoundRect(fill, shape.topLeft, shape.size, CornerRadius(corner))
+                drawRoundRect(
+                    state.presentationSurface?.fill ?: fill,
+                    shape.topLeft,
+                    shape.size,
+                    CornerRadius(corner),
+                )
                 this@drawWithContent.drawContent()
             }
         }
@@ -471,30 +488,70 @@ private fun DrawScope.drawMorphBridge(
     state: MeasuredControlHandoff,
     origin: Offset,
 ) {
-    state.presentationBounds?.let { windowBounds ->
-        state.presentationSurface?.let { surface ->
-            val bounds = windowBounds.translate(-origin)
-            // The live destination paints inside its own bounds; only the bridge paints outside it.
-            val destinationBounds = state.targetBounds?.translate(-origin)
-            if (destinationBounds != null) {
-                clipRect(
-                    destinationBounds.left,
-                    destinationBounds.top,
-                    destinationBounds.right,
-                    destinationBounds.bottom,
-                    clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
-                ) {
-                    drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
-                }
-            } else {
-                drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
-            }
-            surface.border?.let { border ->
-                drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
-            }
+    val windowBounds = state.presentationBounds
+    val surface = state.presentationSurface
+    if (windowBounds == null || surface == null) return
+    val bounds = windowBounds.translate(-origin)
+    // The live destination paints inside its own bounds; only the bridge paints outside it.
+    val cutout = state.targetBounds?.translate(-origin)?.let(::wholePixelCutout)
+    val corner = CornerRadius(state.presentationRadius)
+    if (cutout != null) {
+        clipRect(
+            cutout.left,
+            cutout.top,
+            cutout.right,
+            cutout.bottom,
+            clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+        ) {
+            drawRoundRect(surface.fill, bounds.topLeft, bounds.size, corner)
         }
+    } else {
+        drawRoundRect(surface.fill, bounds.topLeft, bounds.size, corner)
+    }
+    val border = surface.border
+    if (border != null) {
+        drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
     }
 }
+
+internal fun wholePixelCutout(rect: Rect): Rect? {
+    val cutLeft = ceil(rect.left)
+    val cutTop = ceil(rect.top)
+    val cutRight = floor(rect.right)
+    val cutBottom = floor(rect.bottom)
+    return if (cutLeft < cutRight && cutTop < cutBottom) Rect(cutLeft, cutTop, cutRight, cutBottom) else null
+}
+
+private fun interpolateControlMorphSurface(
+    from: ControlMorphSurface?,
+    to: ControlMorphSurface?,
+    fraction: Float,
+    radius: Float,
+    decorationAlpha: Float,
+): ControlMorphSurface? =
+    when {
+        from == null -> to
+        to == null -> from
+        else -> {
+            val t = fraction.coerceIn(0f, 1f)
+            val fromBorder = from.border
+            val toBorder = to.border
+            val border =
+                when {
+                    fromBorder == null && toBorder == null -> null
+                    fromBorder == null -> toBorder?.copy(alpha = toBorder.alpha * t)
+                    toBorder == null -> fromBorder.copy(alpha = fromBorder.alpha * (1f - t))
+                    else -> lerpColor(fromBorder, toBorder, t)
+                }
+            ControlMorphSurface(
+                fill = lerpColor(from.fill, to.fill, t),
+                border = border,
+                radius = radius,
+                stroke = from.stroke + (to.stroke - from.stroke) * t,
+                decorationAlpha = decorationAlpha,
+            )
+        }
+    }
 
 /**
  * The morph's hairline edge for outer [bounds] with corner [radius]. Material's border is wholly

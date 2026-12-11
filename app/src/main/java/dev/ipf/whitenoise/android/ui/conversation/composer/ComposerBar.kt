@@ -67,7 +67,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -82,7 +81,6 @@ import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.replyBodyWithTypedMediaFallback
 import dev.ipf.whitenoise.android.core.typedReplyMediaFallback
 import dev.ipf.whitenoise.android.state.ComposerShortcut
-import dev.ipf.whitenoise.android.state.ComposerShortcutSide
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -109,7 +107,6 @@ import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlin.math.roundToInt
 
 // One measured editor line, dedicated grip, bottom tools, and outer padding.
 private val ComposerManualChromeHeight = 72.dp
@@ -148,13 +145,6 @@ internal fun rememberComposerEditorLineHeight(): Dp {
 // Tests clear it so a run does not inherit a height from an earlier test.
 @VisibleForTesting
 internal val composerImePaneHeightMemory = mutableStateMapOf<WindowLayout, Dp>()
-
-@Composable
-internal fun rememberComposerTextState(
-    draftKey: Any?,
-    initialDraft: TextFieldValue = TextFieldValue(""),
-    externalRevision: Any? = 0,
-): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
 
 /**
  * Owns the live conversation input while delegating explicit resize retention
@@ -300,6 +290,7 @@ internal fun ComposerBar(
     var toolbarParentBounds by remember { mutableStateOf(Rect.Zero) }
     var toolbarParentSize by remember { mutableStateOf(IntSize.Zero) }
     var primaryActionSize by remember { mutableStateOf(IntSize.Zero) }
+    val toolbarSlotPitch = remember { mutableStateOf(actionTargetWidth) }
 
     val draftOverlays = rememberComposerDraftOverlays(draftKey, draftAccountRef, draftGroupIdHex, attachmentSheetState)
     var composerEmojiPickerOpen by draftOverlays.emojiPickerOpen
@@ -783,8 +774,11 @@ internal fun ComposerBar(
         }
     }
 
+    val agentCommandState = remember(draftKey) { ComposerAgentCommandState() }
+
     /** Updates the active text owner and publishes a draft only when this is not an edit. */
     fun applyComposerFieldValue(value: TextFieldValue) {
+        agentCommandState.syncDraft(value.text)
         val textChanged = textState.updateValueFromUser(value)
         if (editingMessageId == null) onDraftChange(value, textChanged)
     }
@@ -1168,7 +1162,14 @@ internal fun ComposerBar(
                     } else {
                         baseAccessoryContent
                     }
-                val agentCommandState = remember(draftKey) { ComposerAgentCommandState() }
+                ComposerAgentCommandLifecycle(
+                    agentCommandState,
+                    textState,
+                    editingMessageId != null ||
+                        voicePhase != VoiceComposerPhase.Idle ||
+                        composerEmojiPickerOpen ||
+                        attachmentSheetState.isOpen,
+                )
                 ComposerSuggestions(
                     textState,
                     agentCommandState,
@@ -1241,51 +1242,37 @@ internal fun ComposerBar(
                         !dictationActiveInComposer &&
                         !dictationOriginHidden &&
                         !(showMicButton && dictationPendingElsewhere)
+                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val attachmentActions =
-                    buildMap<ComposerShortcut, () -> Unit> {
-                        onCaptureFromCamera?.let { put(ComposerShortcut.Camera, it) }
-                        onPickFromGallery?.let { put(ComposerShortcut.Gallery, it) }
-                        onPickDocument?.let { put(ComposerShortcut.Files, it) }
-                        onShareLocation?.let { put(ComposerShortcut.Location, it) }
-                        onShareUser?.let { put(ComposerShortcut.Person, it) }
-                        onShareContact?.let { put(ComposerShortcut.Contact, it) }
-                        onCreatePoll?.let { put(ComposerShortcut.Poll, it) }
-                        onOpenStickers?.let { put(ComposerShortcut.Sticker, it) }
-                    }
+                    composerAttachmentActions(
+                        onCaptureFromCamera,
+                        onPickFromGallery,
+                        onPickDocument,
+                        onShareLocation,
+                        onShareUser,
+                        onShareContact,
+                        onCreatePoll,
+                        onOpenStickers,
+                    ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton, settings, textState)
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
                         (dictationOwnedByComposer && dictationController?.completionControlsRequired == true)
-                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
-                val available =
-                    attachmentActions.keys +
-                        composerAlwaysAvailableShortcuts +
-                        (
-                            if (appState != null &&
-                                composerSendingAccount(appState, draftAccountRef) != null
-                            ) {
-                                setOf(ComposerShortcut.SendingIdentity)
-                            } else {
-                                emptySet()
-                            }
-                        ) +
-                        (if (startAppOwnedDictation != null) setOf(ComposerShortcut.Dictation) else emptySet()) +
-                        (if (translation != null) setOf(ComposerShortcut.Translate) else emptySet()) +
-                        (if (agentSelector != null) setOf(ComposerShortcut.Agent) else emptySet()) +
-                        composerAgentCommandShortcuts(agentCommands, editing = editingMessageId != null) +
-                        (
-                            if (voiceRecordingController != null && editingMessageId == null) {
-                                setOf(ComposerShortcut.VoiceNote)
-                            } else {
-                                emptySet()
-                            }
-                        )
-                val selectedShortcuts = settings.displayedShortcuts.filter { it in available }
-                val hiddenAttachments = attachmentActions.keys - selectedShortcuts.toSet()
-                // Unpinned text actions stay reachable from the Plus menu.
-                val hiddenMenuShortcuts =
-                    hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedShortcuts.toSet()
-                val hasMoreActions = hiddenMenuShortcuts.isNotEmpty() || onSearchGifs != null
-                val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
+                val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) =
+                    resolveComposerToolbarInventory(
+                        settings,
+                        attachmentActions.keys,
+                        ComposerToolbarCapabilities(
+                            hasSendingIdentity =
+                                appState != null && composerSendingAccount(appState, draftAccountRef) != null,
+                            hasDictation = startAppOwnedDictation != null,
+                            hasTranslation = translation != null,
+                            hasAgent = agentSelector != null,
+                            agentCommands = agentCommands,
+                            hasVoiceNote = voiceRecordingController != null,
+                            editing = editingMessageId != null,
+                            hasGifSearch = onSearchGifs != null,
+                        ),
+                    )
                 var idleToolbar by remember(draftKey, draftAccountRef, draftGroupIdHex) {
                     mutableStateOf(settings to liveShortcuts)
                 }
@@ -1311,37 +1298,27 @@ internal fun ComposerBar(
                 val stopBesideVoice =
                     composerStopBesideVoice(agentStopShown != null, showConfiguredMic, configuredVoiceUsesSlot)
                 val lockedVoiceAtStart =
-                    showMicButton &&
-                        voiceRecordingController.locked &&
-                        voiceSelected &&
-                        renderedToolbar.first.side(ComposerShortcut.VoiceNote) ==
-                        if (layoutDirection == LayoutDirection.Rtl) {
-                            ComposerShortcutSide.Right
-                        } else {
-                            ComposerShortcutSide.Left
-                        }
+                    composerLockedVoiceAtStart(
+                        showMicButton,
+                        voiceRecordingController?.locked == true,
+                        voiceSelected,
+                        renderedToolbar.first,
+                        layoutDirection,
+                    )
                 val recordingActionAlignment =
                     if (lockedVoiceAtStart) leadingRecordingAlignment else trailingActionAlignment
-                val toolbarRuntime = appState?.runtimeGeneration
-                // Receiving draft content does not acquire a recording or send transaction.
-                val canReceiveComposerContent: () -> Boolean = {
-                    draftOverlays.isCurrent &&
-                        appState?.runtimeGeneration == toolbarRuntime &&
-                        appState?.appLock?.screenVisible != true &&
-                        appState?.signOutInProgress != true &&
-                        appState?.wipeInProgress != true
-                }
-                // Draft edits wait only for voice capture and review, a dictation writes into the same draft.
-                val canEditToolbarDraft: () -> Boolean = {
-                    canReceiveComposerContent() &&
-                        voiceRecordingController?.isRecording != true &&
-                        voiceReview?.clip == null
-                }
-                val canActivateToolbar: () -> Boolean = {
-                    canEditToolbarDraft() &&
-                        dictationController.composerToolbarOpen(dictationAccountRef, dictationGroupIdHex) &&
-                        !attachmentSendInFlight
-                }
+                val (canReceiveComposerContent, canEditToolbarDraft, canActivateToolbar) =
+                    rememberComposerToolbarGuards(
+                        draftOverlays = draftOverlays,
+                        appState = appState,
+                        toolbarRuntime = appState?.runtimeGeneration,
+                        voiceRecordingController = voiceRecordingController,
+                        voiceReview = voiceReview,
+                        dictationController = dictationController,
+                        dictationAccountRef = dictationAccountRef,
+                        dictationGroupIdHex = dictationGroupIdHex,
+                        attachmentSendInFlight = { attachmentSendInFlight },
+                    )
 
                 /** Rechecks availability when invoked, the Plus menu leaves it out while a transaction is active. */
                 fun guardedAttachmentAction(action: () -> Unit): (() -> Unit)? {
@@ -1350,37 +1327,38 @@ internal fun ComposerBar(
                 }
 
                 /** The Plus menu's row for an attachment [shortcut] that is not pinned to the toolbar. */
-                fun hiddenAttachmentAction(
-                    shortcut: ComposerShortcut,
-                    action: (() -> Unit)?,
-                ): (() -> Unit)? = action?.takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
-                val beginCustomization: (() -> Unit)? =
-                    onCustomizeToolbar?.takeIf { toolbarPreference != null }?.let { open ->
-                        {
-                            if (canActivateToolbar()) {
-                                attachmentSheetState.dismiss()
-                                platformTextToolbar.hide()
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                composerEmojiPickerRequested = false
-                                composerEmojiPickerOpen = false
-                                open()
-                            }
-                        }
-                    }
+                fun hiddenAttachmentAction(shortcut: ComposerShortcut): (() -> Unit)? =
+                    attachmentActions[shortcut].takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
+                val beginCustomization =
+                    rememberComposerCustomizeCallback(
+                        onCustomizeToolbar = onCustomizeToolbar,
+                        hasPreference = toolbarPreference != null,
+                        canActivate = canActivateToolbar,
+                        draftOverlays = draftOverlays,
+                        attachmentSheetState = attachmentSheetState,
+                        platformTextToolbar = platformTextToolbar,
+                        focusManager = focusManager,
+                        keyboardController = keyboardController,
+                    )
                 val commandsShortcut =
                     rememberComposerCommandsShortcut(
-                        agentCommandState,
-                        textState,
-                        composerFocus,
-                        { composerEmojiPickerOpen },
-                        { targetImePaneHeight to currentImePaneHeight() },
-                        attachmentSheetState::dismiss,
-                        ::restoreKeyboardFromEmojiPane,
-                        { commandsImePending = it && textFieldValue.text.isEmpty() },
-                        keyboardController,
-                        ::applyComposerFieldValue,
+                        state = agentCommandState,
+                        textState = textState,
+                        focus = composerFocus,
+                        emojiPickerOpen = { composerEmojiPickerOpen },
+                        imePaneHeights = { targetImePaneHeight to currentImePaneHeight() },
+                        onDismissAttachments = attachmentSheetState::dismiss,
+                        onRestoreKeyboardFromEmojiPane = ::restoreKeyboardFromEmojiPane,
+                        onImePendingChange = { commandsImePending = it && textFieldValue.text.isEmpty() },
+                        keyboardController = keyboardController,
+                        onBeforeOpen = {
+                            if (composerExpansion.mode != ComposerExpansionMode.Automatic) {
+                                transitionComposerExpansion(ComposerExpansionState())
+                            }
+                        },
+                        apply = ::applyComposerFieldValue,
                     )
+                val commandsActive = remember(agentCommandState) { { agentCommandState.listOpen } }
                 val toolbarBindings =
                     rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
@@ -1397,6 +1375,7 @@ internal fun ComposerBar(
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
                         agent = agentSelector,
+                        commandsActive = commandsActive,
                     )
                 // Keeps Send's space reserved while the microphone occupies a configured slot.
                 val primaryTrailingActionWidth =
@@ -1547,15 +1526,16 @@ internal fun ComposerBar(
                                     onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
                                     textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
                                     onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera, onCaptureFromCamera),
-                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery, onPickFromGallery),
+                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera),
+                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery),
                                     onSearchGifs = onSearchGifs?.let(::guardedAttachmentAction),
-                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files, onPickDocument),
-                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location, onShareLocation),
-                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person, onShareUser),
-                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact, onShareContact),
-                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll, onCreatePoll),
-                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
+                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files),
+                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location),
+                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person),
+                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact),
+                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll),
+                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker),
+                                    onVoiceNote = hiddenAttachmentAction(ComposerShortcut.VoiceNote),
                                 )
                             },
                             // Close the active popup before Back reaches the keyboard.
@@ -1565,6 +1545,8 @@ internal fun ComposerBar(
                                 val closePopup = closeExplanation ?: closeSendingIdentity
                                 if (closePopup != null) {
                                     closePopup()
+                                } else if (agentCommandState.dismiss(textState.valueState.value)) {
+                                    Unit
                                 } else if (onComposerPreImeBack != null) {
                                     onComposerPreImeBack()
                                 } else {
@@ -1690,6 +1672,7 @@ internal fun ComposerBar(
                                 },
                             onMultilineControlsChanged = { composerUsesMultilineControls = it },
                             onEditingProgress = { editingProgressSource = it },
+                            onToolbarSlotPitch = { if (toolbarSlotPitch.value != it) toolbarSlotPitch.value = it },
                             onExtraControlsHeightChanged = { extraComposerControlsHeight = it },
                             onAccessoryHeightChanged = { measuredComposerAccessoryHeight = it },
                             onAutomaticTextMeasured = { heightPx, automaticEditing ->
@@ -1767,16 +1750,14 @@ internal fun ComposerBar(
                                         } else {
                                             voiceSlotBounds
                                         }
-                                    if (configuredVoiceUsesSlot && showConfiguredMic && target != null) {
-                                        val original =
-                                            recordingActionAlignment.align(
-                                                primaryActionSize,
-                                                toolbarParentSize,
-                                                layoutDirection,
-                                            )
-                                        IntOffset(
-                                            (target.left - toolbarParentBounds.left).roundToInt() - original.x,
-                                            (target.top - toolbarParentBounds.top).roundToInt() - original.y,
+                                    if (configuredVoiceUsesSlot && showConfiguredMic) {
+                                        composerVoiceOverlayOffset(
+                                            target,
+                                            toolbarParentBounds,
+                                            toolbarParentSize,
+                                            primaryActionSize,
+                                            recordingActionAlignment,
+                                            layoutDirection,
                                         )
                                     } else {
                                         IntOffset.Zero
@@ -1795,16 +1776,17 @@ internal fun ComposerBar(
                             Box(contentAlignment = Alignment.BottomCenter) {
                                 LockHintAbove(controller = voiceRecordingController)
                                 val voiceExplainable = !isRecordingVoice && !transactionActive
+                                val micPitch =
+                                    if (configuredVoiceUsesSlot) toolbarSlotPitch.value else actionTargetWidth
                                 MicHoldButton(
                                     controller = voiceRecordingController,
-                                    slotWidth = actionTargetWidth,
+                                    slotWidth = micPitch,
                                     onHoldStart = { heldVoiceBounds = voiceSlotBounds },
                                     canStart = canAcquireVoice,
                                     // Holding records; TalkBack still gets Explain and Customize composer.
                                     modifier =
                                         Modifier.explainOnLongPress(
-                                            explanation =
-                                                ComposerShortcut.VoiceNote.explanation(),
+                                            explanation = ComposerShortcut.VoiceNote.explanation(),
                                             enabled = voiceExplainable,
                                             holdToExplain = false,
                                             additionalActions =
@@ -1828,9 +1810,7 @@ internal fun ComposerBar(
                                     .align(trailingActionAlignment)
                                     .expandedComposerActionRow()
                                     .composerFabContent(),
-                        ) {
-                            sendAction()
-                        }
+                        ) { sendAction() }
                     }
                     DictationHoldHint(dictationHold)
                 }

@@ -86,7 +86,7 @@ private class SettingsPageCaptureAtRestNode(
         job?.cancel()
         val page = morph.page ?: return
         val owner = morph
-        val capturing = { owner.captureContent && owner.recording }
+        val capturing = { (owner.captureContent || owner.recordRouteSnapshot) && owner.recording }
         if (isAttached) job = coroutineScope.launch { page.publishRestingCaptureInputs(capturing) }
     }
 }

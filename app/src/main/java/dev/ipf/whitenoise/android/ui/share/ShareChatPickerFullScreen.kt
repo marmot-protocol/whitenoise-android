@@ -144,11 +144,9 @@ private fun ShareChatPickerScaffold(
     ShareChatPickerBackAwareScreen(
         overlayBack = pickerState.searchFocused || pickerState.accountSelectorOpen,
         onBackCommit = {
-            if (pickerState.accountSelectorOpen) {
-                pickerState.accountSelectorOpen = false
-            } else {
-                actions.dismiss()
-            }
+            val closingInner = pickerState.accountSelectorOpen
+            if (closingInner) pickerState.accountSelectorOpen = false else actions.dismiss()
+            closingInner
         },
         overlayBackRegistrar = overlayBackRegistrar,
     ) {

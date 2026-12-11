@@ -86,6 +86,7 @@ class ReplyTargetPublicationCoverageTest {
                 "replyToMessageWithClientToken",
                 "sendComposerText",
                 "sendComposerTextWithToken",
+                "sendPreparedMediaReplyWithClientToken",
                 "sendTaggedSticker",
                 "sendTextWithCustomEmoji",
                 "stageMediaReply",
@@ -97,7 +98,7 @@ class ReplyTargetPublicationCoverageTest {
         val PINNED_CALLS =
             listOf(
                 "createTaggedPoll <- state/PollConversationActions.kt#createPoll",
-                "prepareQueuedMediaReply <- state/ConversationController.kt#queueAttachments",
+                "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitMediaSource",
                 "publishComposerTextOnce <- state/ConversationControllerSend.kt#publishTextWithRetry",
                 "publishDurableComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTaggedComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
@@ -108,6 +109,7 @@ class ReplyTargetPublicationCoverageTest {
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
                 "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
+                "sendPreparedMediaReplyWithClientToken <- state/DraftFilesUpload.kt#publishRetainedMedia",
                 "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
                 "submitTaggedMedia <- state/CustomEmojiSending.kt#sendTextWithCustomEmoji",

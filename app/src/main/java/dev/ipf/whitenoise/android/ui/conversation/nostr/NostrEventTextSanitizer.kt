@@ -11,9 +11,7 @@ internal fun String.safeReaderBody(preserveWhitespace: Boolean = false): String 
     return (if (preserveWhitespace) sanitized else sanitized.trim()).takeCodePoints(MAX_READER_BODY_CODE_POINTS)
 }
 
-private fun String.sanitizedText(): String =
-    filterNot { it == '\u0000' || (it.isISOControl() && !it.isWhitespace()) }
-        .trim()
+private fun String.sanitizedText(): String = ProfileSanitizer.stripUnsafe(this).trim()
 
 private fun String.takeCodePoints(maxCodePoints: Int): String {
     if (codePointCount(0, length) <= maxCodePoints) return this

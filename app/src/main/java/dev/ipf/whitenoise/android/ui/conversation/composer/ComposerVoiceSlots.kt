@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /** What the previous composition showed, read in the next one to tell a cancel or discard from a hand-off. */
@@ -152,8 +154,9 @@ internal fun rememberVoiceRecordingSlot(
     // While a hold lasts, the lock hint floats above the microphone, so the strip keeps to the side of it.
     val aboveActions = recordingStripAboveActions(phase, recorder, memory.aboveActions)
     val liveAtStart = actionRow.horizontal == Alignment.Start
+    val compactEndGap = aboveActions || (if (phase.showsStrip) expandedControlLayout else memory.expandedControlLayout)
     val (reservedStart, reservedEnd) =
-        recordingStripInsets(phase, actionsWidth, liveAtStart, expandedControlLayout, memory)
+        recordingStripInsets(phase, actionsWidth, liveAtStart, compactEndGap, memory)
     SideEffect {
         memory.recordStripState(phase, aboveActions, takeGeneration, actionsWidth, liveAtStart, expandedControlLayout)
     }
@@ -175,6 +178,7 @@ internal fun rememberVoiceRecordingSlot(
                         controller = recordingController,
                         exit = { if (phase.showsStrip) 0f else exit?.progress?.value ?: 1f },
                         slideOnExit = slideOnExit,
+                        settled = aboveActions,
                         modifier = pointerShield,
                     )
                 }
@@ -209,14 +213,13 @@ private fun recordingStripInsets(
     phase: VoiceComposerPhase,
     actionsWidth: Dp,
     liveAtStart: Boolean,
-    expandedControlLayout: Boolean,
+    compactEndGap: Boolean,
     memory: VoiceSlotMemory,
 ): Pair<Dp, Dp> {
     val width = if (phase.showsStrip) actionsWidth else memory.actionsWidth
     val atStart = if (phase.showsStrip) liveAtStart else memory.atStart
-    val expanded = if (phase.showsStrip) expandedControlLayout else memory.expandedControlLayout
     val start = if (atStart) width + 4.dp else 0.dp
-    val end = if (atStart) 0.dp else width + if (expanded) 4.dp else 12.dp
+    val end = if (atStart) 0.dp else width + if (compactEndGap) 4.dp else 12.dp
     return start to end
 }
 
@@ -283,3 +286,25 @@ private fun Modifier.swallowPointers(key: Any): Modifier =
             }
         }
     }
+
+/**
+ * Adds the Plus menu's Voice note row while voice is unpinned, the mic is offered and no take is running.
+ * A tap starts a locked take. The menu runs it after its exit animation, so it rechecks that [draft] is
+ * still blank, and text typed meanwhile is never hidden behind a recording.
+ */
+internal fun Map<ComposerShortcut, () -> Unit>.withUnpinnedVoiceNote(
+    recorder: VoiceRecordingController?,
+    micShown: Boolean,
+    settings: ComposerToolbarSettings,
+    draft: ComposerTextState,
+): Map<ComposerShortcut, () -> Unit> {
+    val idle = micShown && recorder?.isRecording == false
+    if (recorder == null || !idle || settings.voiceEnabled) return this
+    val start = {
+        val draftBlank =
+            draft.valueState.value.text
+                .isBlank()
+        if (draftBlank && recorder.start()) recorder.lock()
+    }
+    return this + (ComposerShortcut.VoiceNote to start)
+}

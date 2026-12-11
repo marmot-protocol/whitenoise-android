@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,8 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -322,19 +323,22 @@ private fun StorageUsageBar(
             horizontalArrangement = Arrangement.spacedBy(StorageUsageDefaults.SegmentGap),
         ) {
             visible.forEachIndexed { index, category ->
-                val lit = highlighted == null || highlighted == category
-                val alpha by animateFloatAsState(
-                    targetValue = if (lit) 1f else StorageUsageDefaults.DimAlpha,
-                    animationSpec = tween(StorageUsageDefaults.HighlightMillis),
-                    label = "storage.segment.alpha",
-                )
-                Box(
-                    Modifier
-                        .weight(shares[index])
-                        .height(StorageUsageDefaults.BarHeight)
-                        .alpha(alpha)
-                        .background(category.color),
-                )
+                key(category.labelRes) {
+                    val lit = highlighted == null || highlighted == category
+                    val segmentAlpha =
+                        animateFloatAsState(
+                            targetValue = if (lit) 1f else StorageUsageDefaults.DimAlpha,
+                            animationSpec = tween(StorageUsageDefaults.HighlightMillis),
+                            label = "storage.segment.alpha",
+                        )
+                    Box(
+                        Modifier
+                            .weight(shares[index])
+                            .height(StorageUsageDefaults.BarHeight)
+                            .graphicsLayer { alpha = segmentAlpha.value }
+                            .background(category.color),
+                    )
+                }
             }
         }
     }
@@ -422,16 +426,18 @@ private fun StorageLegendRow(
     val stacked = LocalDensity.current.fontScale * bodyScale >= StorageUsageDefaults.StackedFontScale
     val size = storageBytes(category.bytes)
     val detail = if (stacked) listOfNotNull(size, category.detail).joinToString(" · ") else category.detail
-    val fill by animateColorAsState(
-        targetValue = if (highlighted) storageHighlightFill() else Color.Transparent,
-        animationSpec = tween(StorageUsageDefaults.HighlightMillis),
-        label = "storage.legend.fill",
-    )
-    val dotAlpha by animateFloatAsState(
-        targetValue = if (dimmed) StorageUsageDefaults.DimAlpha else 1f,
-        animationSpec = tween(StorageUsageDefaults.HighlightMillis),
-        label = "storage.legend.dot",
-    )
+    val fill =
+        animateColorAsState(
+            targetValue = if (highlighted) storageHighlightFill() else Color.Transparent,
+            animationSpec = tween(StorageUsageDefaults.HighlightMillis),
+            label = "storage.legend.fill",
+        )
+    val dotAlpha =
+        animateFloatAsState(
+            targetValue = if (dimmed) StorageUsageDefaults.DimAlpha else 1f,
+            animationSpec = tween(StorageUsageDefaults.HighlightMillis),
+            label = "storage.legend.dot",
+        )
     val label = stringResource(category.labelRes)
     // Each row reads as one localized sentence: label, size, then its share and any detail.
     val extra = listOfNotNull(share, category.detail).joinToString(", ").ifEmpty { null }
@@ -443,7 +449,7 @@ private fun StorageLegendRow(
             .fillMaxWidth()
             .heightIn(min = StorageUsageDefaults.LegendRowMinHeight)
             .clip(MaterialTheme.shapes.medium)
-            .background(fill)
+            .drawBehind { drawRect(fill.value) }
             .testTag("storage.legend")
             .selectable(selected = highlighted, onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken }
@@ -454,7 +460,7 @@ private fun StorageLegendRow(
         Box(
             Modifier
                 .size(StorageUsageDefaults.LegendDot)
-                .alpha(dotAlpha)
+                .graphicsLayer { alpha = dotAlpha.value }
                 .clip(CircleShape)
                 .background(category.color),
         )

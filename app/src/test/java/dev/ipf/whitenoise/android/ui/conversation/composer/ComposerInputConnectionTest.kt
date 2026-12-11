@@ -21,7 +21,50 @@ import org.robolectric.annotation.Config
 class ComposerInputConnectionTest {
     private val target = RecordingConnection()
     private var accepted = TextFieldValue("First mispelled", TextRange(15))
-    private val input = ComposerInputConnection(target) { accepted }
+    private val origin = ComposerImeSelection { accepted }
+    private val input = ComposerInputConnection(target, origin)
+
+    /** Only the keyboard batch's unchanged-text range receives mention expansion. */
+    @Test
+    fun keyboardSelectionKeepsItsAnchorAndDoesNotLeakIntoOtherEdits() {
+        val mention = "@npub1" + "q".repeat(58)
+        val prefix = "😀 "
+        val text = "$prefix$mention $mention after"
+        val secondMention = prefix.length + mention.length + 1
+        val anchor = secondMention + mention.length + 1
+        accepted = TextFieldValue(text, TextRange(anchor))
+
+        fun accept(
+            start: Int,
+            expectedStart: Int,
+        ) {
+            val proposal = TextFieldValue(text, TextRange(start, anchor))
+            assertEquals(proposal, origin.project(proposal, highlightMentionChips = true))
+            origin.dispatch(proposal.selection) {
+                assertEquals(proposal, origin.project(proposal, highlightMentionChips = false))
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(expectedStart, anchor), projected.selection)
+                val changed = proposal.copy(text = "Changed $text")
+                assertEquals(changed, origin.project(changed, highlightMentionChips = true))
+                true
+            }
+            accepted = proposal.copy(selection = TextRange(expectedStart, anchor))
+        }
+        accept(secondMention + mention.lastIndex, secondMention)
+        accept(prefix.length + 2, prefix.length)
+        accept(secondMention + 5, secondMention)
+        accept(anchor, anchor)
+        val reversed = TextFieldValue(text, TextRange(anchor, secondMention + 1))
+        origin.dispatch(reversed.selection) {
+            val projected = origin.project(reversed, highlightMentionChips = true)
+            assertEquals(TextRange(anchor, secondMention), projected.selection)
+            val composing = reversed.copy(composition = TextRange(anchor, text.length))
+            assertEquals(composing, origin.project(composing, highlightMentionChips = true))
+            accepted = accepted.copy(composition = composing.composition)
+            assertEquals(reversed, origin.project(reversed, highlightMentionChips = true))
+            true
+        }
+    }
 
     @Test
     fun queriesObserveAcceptedHardwareDeletionWithoutAFrame() {

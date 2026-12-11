@@ -12,6 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.ui.settings.actionTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -58,7 +60,7 @@ internal class MessageReplySwipeState(
     private val thresholdPx: Float,
     private val maximumPx: Float,
 ) {
-    private var rawDistance by mutableFloatStateOf(0f)
+    private var rawDistance = 0f
     private var armed by mutableStateOf(false)
     private var settleJob: Job? = null
     private var pulseJob: Job? = null
@@ -80,8 +82,12 @@ internal class MessageReplySwipeState(
     var bubbleBoundsInRoot: Rect? = null
         private set
 
-    /** True while nothing is dragged, which is when bounds are resampled. */
-    val atRest: Boolean get() = rawDistance == 0f
+    /** Distance the bubble actually travels, rubber-banded past the threshold and animated directly on settle. */
+    var displayedDistance: Float by mutableFloatStateOf(0f)
+        private set
+
+    /** True while nothing is dragged or settling, which is when bounds are resampled. */
+    val atRest: Boolean get() = displayedDistance == 0f
 
     /** Reads both placements once, at drag start; a detached placement keeps the previous sample. */
     private fun sampleBoundsAtRest() {
@@ -89,25 +95,30 @@ internal class MessageReplySwipeState(
         bubbleCoordinates?.takeIf { it.isAttached }?.let { bubbleBoundsInRoot = it.boundsInRoot() }
     }
 
-    /** Distance the bubble actually travels, rubber-banded past the threshold. */
-    val displayedDistance: Float get() = resistedReplySwipeDistance(rawDistance, thresholdPx, maximumPx)
-
     /** Glyph reveal progress, saturating at 1 once the reply is armed. */
     val progress: Float get() = replySwipeProgress(displayedDistance, thresholdPx)
 
     /**
      * Records a new raw drag [distance]. Crossing the threshold upward arms the
      * reply once, with a haptic tick and the arming pulse; falling back below it
-     * disarms silently and snaps the pulse back to rest.
+     * disarms silently and eases the pulse back to rest.
      */
     fun dragTo(distance: Float) {
+        val cancelledSettle = settleJob != null
         settleJob?.cancel()
         settleJob = null
         val next = distance.coerceAtLeast(0f)
         if (atRest && next > 0f) sampleBoundsAtRest()
         rawDistance = next
+        displayedDistance = resistedReplySwipeDistance(next, thresholdPx, maximumPx)
         val nowArmed = rawDistance >= thresholdPx
-        if (nowArmed == armed) return
+        if (nowArmed == armed) {
+            if (cancelledSettle && !nowArmed && pulse.value != 1f) {
+                pulseJob?.cancel()
+                pulseJob = scope.launch { restPulse() }
+            }
+            return
+        }
         armed = nowArmed
         if (nowArmed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         // The pulse runs on its own job so a later drag delta cannot cancel it
@@ -132,12 +143,18 @@ internal class MessageReplySwipeState(
 
     private fun settle() {
         pulseJob?.cancel()
+        pulseJob = null
         settleJob?.cancel()
-        settleJob = scope.launch { springBack() }
+        settleJob =
+            scope.launch {
+                coroutineScope {
+                    launch { restPulse() }
+                    launch { springBack() }
+                }
+            }
     }
 
     private suspend fun playArmingPulse() {
-        pulse.snapTo(1f)
         pulse.animateTo(
             targetValue = MessageReplySwipeMetrics.ICON_PULSE_SCALE,
             animationSpec = tween(durationMillis = MessageReplySwipeMetrics.PULSE_DURATION_MILLIS),
@@ -149,19 +166,24 @@ internal class MessageReplySwipeState(
     }
 
     private suspend fun restPulse() {
-        pulse.snapTo(1f)
+        if (pulse.value != 1f) {
+            pulse.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = MessageReplySwipeMetrics.PULSE_DURATION_MILLIS),
+            )
+        }
     }
 
     private suspend fun springBack() {
-        val start = rawDistance
+        val start = displayedDistance
         if (start > 0f) {
             Animatable(start).animateTo(
                 targetValue = 0f,
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            ) { rawDistance = value.coerceAtLeast(0f) }
+            ) { displayedDistance = value.coerceAtLeast(0f) }
         }
+        displayedDistance = 0f
         rawDistance = 0f
-        restPulse()
     }
 }
 
@@ -228,18 +250,17 @@ internal fun BoxScope.MessageReplySwipeGlyph(
     physicalDirection: Int = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1,
     action: SwipeAction = SwipeAction.Reply,
 ) {
+    val visible by remember(state) { derivedStateOf { state.displayedDistance > 0f } }
     // Nothing is drawn at rest, so return before reading bounds that move with every list and entrance frame.
-    if (state.displayedDistance <= 0f) return
+    if (!visible) return
     val rowBounds = state.rowBoundsInRoot
     val bubbleBounds = state.bubbleBoundsInRoot
     if (rowBounds == null || bubbleBounds == null) return
-    val progress = state.progress
     val layoutDirection = LocalLayoutDirection.current
     val directionMultiplier = physicalDirection.toFloat()
     val density = LocalDensity.current
     val travelPx = with(density) { MessageReplySwipeMetrics.IconTravel.toPx() }
     val targetSizePx = with(density) { MessageReplySwipeMetrics.IconTargetSize.toPx() }
-    val baseScale = replySwipeIconScale(progress)
     val leadingOffset =
         if (physicalDirection > 0) {
             bubbleBounds.left - rowBounds.left
@@ -254,10 +275,12 @@ internal fun BoxScope.MessageReplySwipeGlyph(
                 .absoluteOffset { IntOffset(leadingOffset.roundToInt(), topOffset.roundToInt()) }
                 .size(MessageReplySwipeMetrics.IconTargetSize)
                 .graphicsLayer {
+                    val progress = state.progress
+                    val scale = replySwipeIconScale(progress) * state.pulse.value
                     alpha = replySwipeIconAlpha(progress)
                     translationX = travelPx * progress * directionMultiplier
-                    scaleX = baseScale * state.pulse.value
-                    scaleY = baseScale * state.pulse.value
+                    scaleX = scale
+                    scaleY = scale
                 }.testTag(messageReplySwipeGlyphTestTag(messageIdHex)),
         contentAlignment = Alignment.Center,
     ) {

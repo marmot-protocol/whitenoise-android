@@ -35,6 +35,7 @@ internal data class ChatFolderEditFormState(
     val groupsOnly: Boolean,
     val archivedOnly: Boolean,
     val manualChatCount: Int,
+    val excludedChatCount: Int = 0,
     val peopleCount: Int,
     val previewCount: Int,
     val canSave: Boolean,
@@ -145,7 +146,7 @@ internal fun folderDescription(description: TextFieldState) {
 internal fun Set<String>.toggled(id: String): Set<String> = if (id in this) this - id else this + id
 
 /** Which picker sheet is open. */
-internal enum class FolderPicker { Chats, People, Preview }
+internal enum class FolderPicker { Chats, People, Preview, Excluded }
 
 /** Only unsaved selected identifiers survive rotation; the existing per-account store remains authoritative. */
 internal val FolderSelectionSaver =

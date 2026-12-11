@@ -5,23 +5,26 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,13 +67,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.amoledSelectedChipBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -98,8 +102,8 @@ private const val DEFAULT_CHIP_COLUMNS = 3
 private const val COMPACT_FONT_SCALE = 1.3f
 private val compactWindowWidth = 340.dp
 private val timerChoiceMinHeight = 48.dp
-
-private const val PAGE_SLIDE_WIDTH_DIVISOR = 4
+private const val CONFIRM_GRID_SPACER_MULTIPLIER = 3
+private const val AMOLED_SELECTED_CHIP_BORDER_ALPHA = 0.5f
 
 private enum class DisappearingSheetPage { Presets, Custom }
 
@@ -159,13 +163,13 @@ internal fun DisappearingMessagesPickerSheet(
 
     fun choose(secs: Long) {
         if (closing) return
-        page = DisappearingSheetPage.Presets
         when {
             secs == currentSecs -> {
                 confirmOpen = false
                 close(null)
             }
             requiresConfirmation(secs) -> {
+                page = DisappearingSheetPage.Presets
                 confirmSecs = secs
                 confirmOpen = true
             }
@@ -177,6 +181,7 @@ internal fun DisappearingMessagesPickerSheet(
         }
     }
 
+    val motion = rememberSystemAnimationsEnabled()
     WhiteNoiseModalBottomSheet(
         onDismissRequest = { finish(if (closing) closingPick else null) },
         modifier = Modifier.testTag(DISAPPEARING_PICKER_TAG),
@@ -187,16 +192,7 @@ internal fun DisappearingMessagesPickerSheet(
         }
         AnimatedContent(
             targetState = page,
-            transitionSpec = {
-                val forward = targetState == DisappearingSheetPage.Custom
-                (
-                    slideInHorizontally { width -> (if (forward) width else -width) / PAGE_SLIDE_WIDTH_DIVISOR } +
-                        fadeIn()
-                ).togetherWith(
-                    slideOutHorizontally { width -> (if (forward) -width else width) / PAGE_SLIDE_WIDTH_DIVISOR } +
-                        fadeOut(),
-                ).using(SizeTransform(clip = false))
-            },
+            transitionSpec = { disappearingPageTransition(motion, targetState == DisappearingSheetPage.Custom) },
             label = "disappearing-sheet-page",
         ) { shown ->
             Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
@@ -244,12 +240,10 @@ private fun DisappearingPresetsPage(
     onConfirm: (Long) -> Unit,
     onCancelConfirm: () -> Unit,
 ) {
+    val motion = rememberSystemAnimationsEnabled()
     Column(Modifier.fillMaxWidth().padding(bottom = WhiteNoiseSheetInset)) {
         WhiteNoiseSheetHeader(stringResource(R.string.disappearing_messages))
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset)) {
             Text(
                 explainer,
                 style = MaterialTheme.typography.bodyMedium,
@@ -257,18 +251,32 @@ private fun DisappearingPresetsPage(
             )
             AnimatedVisibility(
                 visible = confirmOpen,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                enter =
+                    if (motion) {
+                        expandVertically(SurfaceMotion.Open.spec(), expandFrom = Alignment.Top) +
+                            fadeIn(SurfaceMotion.Open.spec())
+                    } else {
+                        EnterTransition.None
+                    },
+                exit =
+                    if (motion) {
+                        shrinkVertically(SurfaceMotion.Close.spec(), shrinkTowards = Alignment.Top) +
+                            fadeOut(SurfaceMotion.Close.spec())
+                    } else {
+                        ExitTransition.None
+                    },
             ) {
-                DisappearingPruneConfirm(
-                    secs = confirmSecs,
-                    identity = confirmIdentity,
-                    enabled = confirmEnabled && confirmOpen,
-                    onConfirm = { onConfirm(confirmSecs) },
-                    onCancel = onCancelConfirm,
-                )
+                Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+                    DisappearingPruneConfirm(
+                        secs = confirmSecs,
+                        identity = confirmIdentity,
+                        enabled = confirmEnabled && confirmOpen,
+                        onConfirm = { onConfirm(confirmSecs) },
+                        onCancel = onCancelConfirm,
+                    )
+                }
             }
-            Spacer(Modifier.size(WhiteNoiseSpacing.Related))
+            Spacer(Modifier.height(WhiteNoiseSpacing.Related * CONFIRM_GRID_SPACER_MULTIPLIER))
             DisappearingPresetGrid(selected, onChoose, onCustom)
         }
     }
@@ -351,21 +359,29 @@ internal fun DisappearingChip(
     iconRes: Int? = null,
     enabled: Boolean = true,
 ) {
+    val motion = rememberSystemAnimationsEnabled()
     val scheme = MaterialTheme.colorScheme
     val amoled = isAmoledSurfaceTheme()
     val filled = selected && !amoled
+    val colorSpec = if (motion) SurfaceMotion.Close.spec<Color>() else snap()
     val container by animateColorAsState(
         if (filled) scheme.primary else Color.Transparent,
+        animationSpec = colorSpec,
         label = "disappearing-chip-container",
     )
     val content by animateColorAsState(
         if (filled) scheme.onPrimary else scheme.onSurface,
+        animationSpec = colorSpec,
         label = "disappearing-chip-content",
     )
-    val border by animateColorAsState(
-        if (selected) scheme.primary else scheme.outlineVariant,
-        label = "disappearing-chip-border",
-    )
+    val borderTarget =
+        when {
+            amoled && selected -> scheme.onSurface.copy(alpha = AMOLED_SELECTED_CHIP_BORDER_ALPHA)
+            amoled -> scheme.onSurface.copy(alpha = 0f)
+            selected -> scheme.primary
+            else -> scheme.outlineVariant
+        }
+    val border by animateColorAsState(borderTarget, animationSpec = colorSpec, label = "disappearing-chip-border")
     // The selectable Surface clips its press highlight to the chip's rounded corners.
     Surface(
         selected = selected,
@@ -378,36 +394,71 @@ internal fun DisappearingChip(
         shape = MaterialTheme.shapes.medium,
         color = container,
         contentColor = content,
-        border = if (amoled) amoledSelectedChipBorder(selected) else BorderStroke(1.dp, border),
+        border = BorderStroke(1.dp, border).takeIf { !amoled || border.alpha > 0f },
     ) {
         Row(
             Modifier.padding(horizontal = Dimens.spaceXs, vertical = Dimens.spaceMd),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnimatedVisibility(
-                visible = filled,
-                enter = expandHorizontally() + fadeIn(),
-                exit = shrinkHorizontally() + fadeOut(),
-            ) {
-                Row {
-                    Icon(
-                        painterResource(R.drawable.ic_check),
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Spacer(Modifier.width(Dimens.spaceXs))
-                }
-            }
-            if (iconRes != null && !filled) {
-                Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(Dimens.spaceXs))
-            }
+            DisappearingChipLeadingIcon(filled = filled, iconRes = iconRes, motion = motion)
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+@Composable
+private fun DisappearingChipLeadingIcon(
+    filled: Boolean,
+    iconRes: Int?,
+    motion: Boolean,
+) {
+    if (iconRes != null) {
+        AnimatedContent(
+            targetState = filled,
+            contentAlignment = Alignment.Center,
+            transitionSpec = {
+                if (!motion) {
+                    (EnterTransition.None togetherWith ExitTransition.None)
+                        .using(SizeTransform(clip = true) { _, _ -> snap() })
+                } else {
+                    (fadeIn(SurfaceMotion.Open.spec()) togetherWith fadeOut(SurfaceMotion.Close.spec()))
+                        .using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+                }
+            },
+            label = "disappearing-chip-icon",
+        ) { isFilled ->
+            if (isFilled) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(12.dp))
+            } else {
+                Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+        Spacer(Modifier.width(Dimens.spaceXs))
+    } else {
+        AnimatedVisibility(
+            visible = filled,
+            enter =
+                if (motion) {
+                    expandHorizontally(SurfaceMotion.Open.spec()) + fadeIn(SurfaceMotion.Open.spec())
+                } else {
+                    EnterTransition.None
+                },
+            exit =
+                if (motion) {
+                    shrinkHorizontally(SurfaceMotion.Close.spec()) + fadeOut(SurfaceMotion.Close.spec())
+                } else {
+                    ExitTransition.None
+                },
+        ) {
+            Row {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(Dimens.spaceXs))
+            }
         }
     }
 }

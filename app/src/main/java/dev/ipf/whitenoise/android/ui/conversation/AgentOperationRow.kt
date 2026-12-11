@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -81,6 +82,7 @@ internal data class AgentOperationSenderPresentation(
     val name: String,
     val seed: String,
     val avatarUrl: String?,
+    val allowRemoteFetch: Boolean = true,
 )
 
 /** Renders the native operation with the viewer's actor presentation without changing its operation data. */
@@ -114,6 +116,7 @@ internal fun AgentOperationTimelineRow(
                     name = senderName,
                     seed = record.sender,
                     avatarUrl = appState.contactAvatarSource(record.sender),
+                    allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
                 )
             } else {
                 null
@@ -195,7 +198,6 @@ internal fun AgentOperationRow(
 ) {
     var expanded by rememberSaveable(messageId) { mutableStateOf(false) }
     val (senderModifier, senderClick) = rememberMeasuredControlClick { origin -> onSenderClick?.invoke(origin) }
-    val senderSpokenName = sender?.let { emojiPlainText(it.name) }
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
@@ -205,6 +207,7 @@ internal fun AgentOperationRow(
             verticalAlignment = Alignment.Bottom,
         ) {
             if (sender != null) {
+                val senderSpokenName = emojiPlainText(sender.name)
                 FollowedPersonAvatarFrame(sender.seed, WhiteNoiseSizes.AvatarSmall) {
                     Box(
                         modifier =
@@ -212,7 +215,7 @@ internal fun AgentOperationRow(
                                 Modifier
                                     .then(senderModifier)
                                     .clip(CircleShape)
-                                    .semantics { contentDescription = senderSpokenName ?: sender.name }
+                                    .semantics { contentDescription = senderSpokenName }
                                     .clickable(
                                         onClickLabel = stringResource(R.string.chat_list_search_open_profile),
                                         role = Role.Button,
@@ -228,6 +231,7 @@ internal fun AgentOperationRow(
                             size = WhiteNoiseSizes.AvatarSmall,
                             pictureUrl = sender.avatarUrl,
                             pictureDomain = AvatarImageLoader.publicProfiles(),
+                            allowRemoteFetch = sender.allowRemoteFetch,
                         )
                     }
                 }
@@ -241,13 +245,7 @@ internal fun AgentOperationRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                AgentOperationChip(
-                    operation = operation,
-                    expanded = expanded,
-                    onToggle = { expanded = !expanded },
-                    onRequestDelete = onRequestDelete,
-                    modifier = modifier,
-                )
+                AgentOperationChip(operation, expanded, { expanded = !expanded }, onRequestDelete, modifier)
             }
         }
     }

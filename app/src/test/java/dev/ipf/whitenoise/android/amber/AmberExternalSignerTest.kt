@@ -53,7 +53,7 @@ class AmberExternalSignerTest {
             AMBER_CERT,
             providers = arrayOf(testProviderInfo(SIGNER_PACKAGE, AUTHORITY)),
         )
-        Nip55.saveSignerPackage(context, SIGNER_PACKAGE)
+        Nip55.saveSignerPackage(context, ACCOUNT_PUBKEY, SIGNER_PACKAGE)
         shadowOf(context.packageManager).addResolveInfoForIntent(
             Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(SIGNER_PACKAGE),
             ResolveInfo().apply {
@@ -71,7 +71,7 @@ class AmberExternalSignerTest {
     fun tearDown() {
         AmberActivityCoordinator.detach(launcher)
         AmberActivityCoordinator.resetForTest()
-        Nip55.clearSignerPackage(context)
+        Nip55.clearAllSignerPackages(context)
         ShadowContentResolver.reset()
     }
 
@@ -125,17 +125,18 @@ class AmberExternalSignerTest {
 
     @Test
     fun missingStoredSignerPackageIsClearedBeforeAnyOperation() {
+        Nip55.clearAllSignerPackages(context)
         context
             .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
             .edit()
             .putString(Nip55.PREFS_KEY_PACKAGE, "com.missing.signer")
             .commit()
-        val signer = AmberExternalSigner(context, accountPubkey = "account-pubkey", approvalTimeoutMs = 200)
+        val signer = AmberExternalSigner(context, accountPubkey = ACCOUNT_PUBKEY, approvalTimeoutMs = 200)
 
         assertThrows(MarmotKitException.ExternalSignerUnavailable::class.java) {
             signer.nip44Encrypt("counterparty-pubkey", "plaintext")
         }
-        assertNull(Nip55.savedSignerPackage(context))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_PUBKEY))
         assertNull(launcher.launched.get())
     }
 
@@ -154,7 +155,7 @@ class AmberExternalSignerTest {
                 .toString()
         val signature = "cd".repeat(64)
         installAmber64()
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, accountPubkey, Nip55.AMBER_PACKAGE)
         val result = AtomicReference<String>()
         val failure = AtomicReference<Throwable>()
         val done = CountDownLatch(1)
@@ -200,13 +201,13 @@ class AmberExternalSignerTest {
     @Test
     fun postLaunchTimeoutRemainsARejectedAmbiguousOutcome() {
         installAmber64()
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, ACCOUNT_PUBKEY, Nip55.AMBER_PACKAGE)
         val thrown = AtomicReference<Throwable>()
         val done = CountDownLatch(1)
 
         Thread {
             try {
-                AmberExternalSigner(context, "account-pubkey", approvalTimeoutMs = 200)
+                AmberExternalSigner(context, ACCOUNT_PUBKEY, approvalTimeoutMs = 200)
                     .nip44Encrypt("counterparty-pubkey", "plaintext")
             } catch (error: Throwable) {
                 thrown.set(error)
@@ -223,8 +224,8 @@ class AmberExternalSignerTest {
     @Test
     fun localScreenBudgetExpiryIsUnavailableWithoutLaunchingAgain() {
         installAmber64()
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
         val accountPubkey = "rate-budget-account"
+        Nip55.saveSignerPackage(context, accountPubkey, Nip55.AMBER_PACKAGE)
 
         repeat(AmberActivityCoordinator.MAX_GROUPED_SCREEN_STARTS) { index ->
             launcher.launched.set(null)
@@ -400,6 +401,7 @@ class AmberExternalSignerTest {
     }
 
     private companion object {
+        const val ACCOUNT_PUBKEY = "account-pubkey"
         const val SIGNER_PACKAGE = "com.example.remembered-rejection"
         const val AUTHORITY = "$SIGNER_PACKAGE.NIP44_ENCRYPT"
     }

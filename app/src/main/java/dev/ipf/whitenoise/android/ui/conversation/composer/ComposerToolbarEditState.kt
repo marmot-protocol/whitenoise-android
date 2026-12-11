@@ -200,22 +200,26 @@ private fun previewInsertion(
     pointer: Offset,
     previewRtl: Boolean,
 ): Int? {
+    val located =
+        remaining.mapIndexedNotNull { index, shortcut ->
+            selectedBounds[shortcut]?.takeUnless { it.isEmpty }?.let { index to it }
+        }
     val nearest =
-        remaining
-            .mapIndexedNotNull { index, shortcut ->
-                selectedBounds[shortcut]?.takeUnless { it.isEmpty }?.let { index to it }
-            }.minWithOrNull(
-                compareBy<Pair<Int, Rect>> { (_, bounds) ->
-                    (bounds.top - pointer.y).coerceAtLeast(0f) + (pointer.y - bounds.bottom).coerceAtLeast(0f)
-                }.thenBy { (_, bounds) ->
-                    (bounds.left - pointer.x).coerceAtLeast(0f) + (pointer.x - bounds.right).coerceAtLeast(0f)
-                },
-            ) ?: return if (remaining.isEmpty()) 0 else null
+        located.minWithOrNull(
+            compareBy<Pair<Int, Rect>> { (_, bounds) ->
+                (bounds.top - pointer.y).coerceAtLeast(0f) + (pointer.y - bounds.bottom).coerceAtLeast(0f)
+            }.thenBy { (_, bounds) ->
+                (bounds.left - pointer.x).coerceAtLeast(0f) + (pointer.x - bounds.right).coerceAtLeast(0f)
+            },
+        ) ?: return if (remaining.isEmpty()) 0 else null
     val (index, bounds) = nearest
+    val hasRowAbove = located.any { (_, other) -> other.bottom <= bounds.top + 1f }
+    val hasRowBelow = located.any { (_, other) -> other.top >= bounds.bottom - 1f }
     val after =
         when {
-            pointer.y < bounds.top -> false
-            pointer.y >= bounds.bottom -> true
+            // Rows stack bottom-up: higher rows hold later indices, lower rows hold earlier indices.
+            pointer.y < bounds.top && hasRowAbove -> true
+            pointer.y >= bounds.bottom && hasRowBelow -> false
             previewRtl -> pointer.x < bounds.center.x
             else -> pointer.x > bounds.center.x
         }

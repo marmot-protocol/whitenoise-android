@@ -1,7 +1,12 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
+import android.os.BadParcelableException
 import android.os.Bundle
+import android.os.Parcel
+import android.os.Parcelable
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
@@ -13,11 +18,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
@@ -183,9 +191,7 @@ class NotificationActionReceiverTest {
             // release it for the reply paths.
             application.appState.setAppLockScreenVisibleForTest(false)
             val action = testNotificationAction(NotificationActionKind.REPLY)
-            val intent = Intent()
-            NotificationActions.applyToIntent(intent, NotificationActionKind.REPLY, actionTarget(action))
-            intent.setClass(application, NotificationActionReceiver::class.java)
+            val intent = signedActionIntent(action, NotificationActionKind.REPLY)
 
             dispatch(intent)
 
@@ -197,9 +203,7 @@ class NotificationActionReceiverTest {
         runTest {
             application.appState.setAppLockScreenVisibleForTest(false)
             val action = testNotificationAction(NotificationActionKind.REPLY)
-            val intent = Intent()
-            NotificationActions.applyToIntent(intent, NotificationActionKind.REPLY, actionTarget(action))
-            intent.setClass(application, NotificationActionReceiver::class.java)
+            val intent = signedActionIntent(action, NotificationActionKind.REPLY)
             addRemoteInputResults(intent, NotificationActions.KEY_TEXT_REPLY, "hello from the shade")
 
             dispatch(intent)
@@ -215,9 +219,7 @@ class NotificationActionReceiverTest {
         runTest {
             application.appState.setAppLockScreenVisibleForTest(false)
             val action = testNotificationAction(NotificationActionKind.REPLY)
-            val intent = Intent()
-            NotificationActions.applyToIntent(intent, NotificationActionKind.REPLY, actionTarget(action))
-            intent.setClass(application, NotificationActionReceiver::class.java)
+            val intent = signedActionIntent(action, NotificationActionKind.REPLY)
             // Emoji, so the reply is also larger than WorkManager accepts as input.
             addRemoteInputResults(intent, NotificationActions.KEY_TEXT_REPLY, "\uD83D\uDE00".repeat(8_001))
 
@@ -242,9 +244,7 @@ class NotificationActionReceiverTest {
         runTest {
             application.appState.setAppLockScreenVisibleForTest(true)
             val action = testNotificationAction(NotificationActionKind.REPLY)
-            val intent = Intent()
-            NotificationActions.applyToIntent(intent, NotificationActionKind.REPLY, actionTarget(action))
-            intent.setClass(application, NotificationActionReceiver::class.java)
+            val intent = signedActionIntent(action, NotificationActionKind.REPLY)
             addRemoteInputResults(intent, NotificationActions.KEY_TEXT_REPLY, "\uD83D\uDE00".repeat(8_001))
 
             dispatch(intent)
@@ -258,9 +258,7 @@ class NotificationActionReceiverTest {
         runTest {
             application.appState.setAppLockScreenVisibleForTest(false)
             val action = testNotificationAction(NotificationActionKind.REACT)
-            val intent = Intent()
-            NotificationActions.applyToIntent(intent, NotificationActionKind.REACT, actionTarget(action))
-            intent.setClass(application, NotificationActionReceiver::class.java)
+            val intent = signedActionIntent(action, NotificationActionKind.REACT)
             addRemoteInputResults(intent, NotificationActions.KEY_REACTION_CHOICE, "🚀")
 
             dispatch(intent)
@@ -273,9 +271,7 @@ class NotificationActionReceiverTest {
         runTest {
             application.appState.setAppLockScreenVisibleForTest(false)
             val action = testNotificationAction(NotificationActionKind.REACT)
-            val intent = Intent()
-            NotificationActions.applyToIntent(intent, NotificationActionKind.REACT, actionTarget(action))
-            intent.setClass(application, NotificationActionReceiver::class.java)
+            val intent = signedActionIntent(action, NotificationActionKind.REACT)
             addRemoteInputResults(intent, NotificationActions.KEY_REACTION_CHOICE, "👍")
 
             dispatch(intent)
@@ -284,6 +280,116 @@ class NotificationActionReceiverTest {
                 unfinishedUniqueWork(NotificationReactionWorker.notificationReactionWorkName(action)) == 1
             }
         }
+
+    @Test
+    fun anUnsignedActionBroadcastIsRejectedBeforeGoAsync() =
+        runTest {
+            val action = testNotificationAction(NotificationActionKind.REPLY)
+            val intent = Intent()
+            NotificationActions.applyToIntent(intent, NotificationActionKind.REPLY, actionTarget(action))
+            intent.setClass(application, NotificationActionReceiver::class.java)
+            addRemoteInputResults(intent, NotificationActions.KEY_TEXT_REPLY, "unsigned spoof")
+
+            dispatch(intent)
+
+            assertEquals(0, allReceiverWorkCount())
+        }
+
+    @Test
+    fun aTamperedFillInOnASignedReplyBroadcastIsRejected() =
+        runTest {
+            val action = testNotificationAction(NotificationActionKind.REPLY)
+            val mutations: List<Intent.() -> Unit> =
+                listOf(
+                    { putExtra("dev.ipf.whitenoise.android.extra.ACCOUNT_REF", "victim-account") },
+                    { putExtra("dev.ipf.whitenoise.android.extra.GROUP_ID_HEX", "ff".repeat(32)) },
+                    { putExtra("dev.ipf.whitenoise.android.extra.MESSAGE_ID_HEX", "ee".repeat(32)) },
+                    { putExtra("dev.ipf.whitenoise.android.extra.NOTIFICATION_TAG", "victim-account|group") },
+                    { putExtra("dev.ipf.whitenoise.android.extra.NOTIFICATION_ID", action.notificationId + 1) },
+                    { putExtra("dev.ipf.whitenoise.android.extra.INLINE_REACTION_CHOICES", true) },
+                    { putExtra("dev.ipf.whitenoise.android.extra.REACTION", "👍") },
+                    { data = Uri.parse("whitenoise-notify://action/reply/other-tag") },
+                    { setAction(NotificationActions.ACTION_MARK_READ) },
+                )
+
+            mutations.forEach { mutate ->
+                val intent = signedActionIntent(action, NotificationActionKind.REPLY)
+                addRemoteInputResults(intent, NotificationActions.KEY_TEXT_REPLY, "injected reply")
+                intent.mutate()
+                dispatch(intent)
+            }
+
+            assertEquals(0, allReceiverWorkCount())
+        }
+
+    @Test
+    fun aRevokedActionTokenRejectsPreviouslySignedBroadcast() =
+        runTest {
+            val tokens = NotificationTapTokens.create(application)
+            val action = testNotificationAction(NotificationActionKind.REPLY)
+            val intent = signedActionIntent(action, NotificationActionKind.REPLY)
+            addRemoteInputResults(intent, NotificationActions.KEY_TEXT_REPLY, "stale reply")
+
+            tokens.removeAction(action.notificationTag)
+            dispatch(intent)
+
+            assertEquals(0, allReceiverWorkCount())
+        }
+
+    @Test
+    fun signingOutRevokesAccountActionTokens() =
+        runTest {
+            val tokens = NotificationTapTokens.create(application)
+            val action = testNotificationAction(NotificationActionKind.MARK_READ)
+            val intent = markReadIntent(action)
+
+            tokens.removeAccount(action.target.accountRef)
+            dispatch(intent)
+
+            assertEquals(0, allReceiverWorkCount())
+        }
+
+    @Test
+    fun anUnreadableParcelableExtraIsDroppedWithoutCrashing() =
+        runTest {
+            val action = testNotificationAction(NotificationActionKind.MARK_READ)
+            val intent =
+                markReadIntent(action).apply {
+                    putExtra("untrusted_parcelable", ThrowingParcelable())
+                }
+            val parcel = Parcel.obtain()
+            val parceled =
+                try {
+                    intent.writeToParcel(parcel, 0)
+                    parcel.setDataPosition(0)
+                    Intent.CREATOR.createFromParcel(parcel)
+                } finally {
+                    parcel.recycle()
+                }
+
+            NotificationActionReceiver().onReceive(application, parceled)
+            pumpingMainLooper { delay(50L) }
+
+            assertEquals(0, allReceiverWorkCount())
+        }
+
+    @Test
+    fun interactionFactoryKeepsFlagMutableStrictlyOnSignedReply() {
+        val tokens = NotificationTapTokens.create(application)
+        val factory = NotificationInteractionFactory(application, tokens)
+        val target = actionTarget(testNotificationAction(NotificationActionKind.REPLY))
+
+        val replyFlags = shadowOf(factory.replyNotificationAction(target, listOf("👍")).actionIntent).flags
+        val markReadFlags = shadowOf(factory.markReadNotificationAction(target).actionIntent).flags
+        val reactFlags = shadowOf(factory.reactionPendingIntent(target, "👍")).flags
+
+        assertTrue(replyFlags and PendingIntent.FLAG_MUTABLE != 0)
+        assertEquals(0, markReadFlags and PendingIntent.FLAG_MUTABLE)
+        assertTrue(markReadFlags and PendingIntent.FLAG_IMMUTABLE != 0)
+        assertEquals(0, reactFlags and PendingIntent.FLAG_MUTABLE)
+        assertTrue(reactFlags and PendingIntent.FLAG_IMMUTABLE != 0)
+        assertFalse(shadowOf(factory.markReadNotificationAction(target).actionIntent).isBroadcast.not())
+    }
 
     /**
      * Delivers [intent] as a real broadcast and pumps until the receiver's
@@ -296,9 +402,35 @@ class NotificationActionReceiverTest {
         pumpingMainLooper { kotlinx.coroutines.delay(150L) }
     }
 
-    private fun markReadIntent(action: NotificationAction): Intent {
+    private fun markReadIntent(action: NotificationAction): Intent =
+        signedActionIntent(
+            action = action,
+            kind = NotificationActionKind.MARK_READ,
+        )
+
+    private fun signedActionIntent(
+        action: NotificationAction,
+        kind: NotificationActionKind,
+        acceptsInlineReactionChoices: Boolean = false,
+        directReaction: String? = null,
+    ): Intent {
+        val target = actionTarget(action)
+        val signature =
+            NotificationTapTokens.create(application).actionSignatureFor(
+                kind = kind,
+                actionTarget = target,
+                acceptsInlineReactionChoices = acceptsInlineReactionChoices,
+                directReaction = directReaction,
+            )
         val intent = Intent()
-        NotificationActions.applyToIntent(intent, NotificationActionKind.MARK_READ, actionTarget(action))
+        NotificationActions.applyToIntent(
+            intent,
+            kind,
+            target,
+            acceptsInlineReactionChoices = acceptsInlineReactionChoices,
+            directReaction = directReaction,
+            signature = signature,
+        )
         return intent.setClass(application, NotificationActionReceiver::class.java)
     }
 
@@ -348,4 +480,23 @@ class NotificationActionReceiverTest {
                 .get()
                 .size
         }
+}
+
+private class ThrowingParcelable : Parcelable {
+    override fun describeContents(): Int = 0
+
+    override fun writeToParcel(
+        dest: Parcel,
+        flags: Int,
+    ) = Unit
+
+    companion object {
+        @JvmField
+        val CREATOR: Parcelable.Creator<ThrowingParcelable> =
+            object : Parcelable.Creator<ThrowingParcelable> {
+                override fun createFromParcel(source: Parcel): ThrowingParcelable = throw BadParcelableException("bad")
+
+                override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
+            }
+    }
 }

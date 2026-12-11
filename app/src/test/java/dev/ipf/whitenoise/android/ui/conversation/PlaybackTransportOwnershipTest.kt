@@ -114,7 +114,7 @@ class PlaybackTransportOwnershipTest {
         rule.runOnIdle { appState.stopSpeaking() }
     }
 
-    /** Locking the app removes the source label and controls immediately without relying on playback callbacks. */
+    /** Locking the app removes the source label and controls and stops voice playback immediately. */
     @Test fun appLockHidesVoiceTransport() {
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
@@ -126,6 +126,37 @@ class PlaybackTransportOwnershipTest {
         rule.runOnIdle { appState.appLock.updateRequired(true) }
         assertTrue(appState.appLock.screenVisible)
         rule.onNodeWithTag("voice-transport").assertDoesNotExist()
+        rule.runOnIdle { assertNull(VoicePlaybackController.state.value.key) }
+    }
+
+    /** Switching activeAccountRef hides and stops another signed-in account's voice transport. */
+    @Test fun otherSignedInAccountCannotSeeOrControlPreviousAccountsVoiceTransport() {
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(DiscardedDrafts),
+                accountIdHexResolver = { null },
+                accounts =
+                    listOf(
+                        AccountSummaryFfi("personal", "id-a", true, false, false, true, false),
+                        AccountSummaryFfi("work", "id-b", true, false, false, true, false),
+                    ),
+                activeAccountRef = "work",
+                preferences = context.getSharedPreferences("playback-ownership-multi", Context.MODE_PRIVATE),
+            )
+        setVoice()
+        render(appState)
+        rule.onNodeWithTag("voice-transport").assertDoesNotExist()
+        rule.runOnIdle { assertNull(VoicePlaybackController.state.value.key) }
+    }
+
+    /** An unowned voice session (source == null) is never displayed and is stopped immediately. */
+    @Test fun unownedVoiceSessionIsHiddenAndStopped() {
+        val appState = appState()
+        setVoice(source = null)
+        render(appState)
+        rule.onNodeWithTag("voice-transport").assertDoesNotExist()
+        rule.runOnIdle { assertNull(VoicePlaybackController.state.value.key) }
     }
 
     /** A full-screen window keeps its own controls and dismisses before the shared source route runs. */
@@ -568,9 +599,11 @@ class PlaybackTransportOwnershipTest {
         ) = Unit
     }
 
+    private val defaultVoiceSource = VoicePlaybackSource("personal", "group", "message", "Maya")
+
     /** The retained player flow lets the root observe real session transitions without platform codec work. */
     @Suppress("UNCHECKED_CAST")
-    private fun setVoice() {
+    private fun setVoice(source: VoicePlaybackSource? = defaultVoiceSource) {
         val field = VoicePlaybackController::class.java.getDeclaredField("_state").apply { isAccessible = true }
         val state = field.get(VoicePlaybackController) as MutableStateFlow<VoicePlaybackController.PlaybackState>
         state.value =
@@ -578,7 +611,7 @@ class PlaybackTransportOwnershipTest {
                 key = "voice",
                 ready = true,
                 sessionId = 10,
-                source = VoicePlaybackSource("personal", "group", "message", "Maya"),
+                source = source,
             )
     }
 }

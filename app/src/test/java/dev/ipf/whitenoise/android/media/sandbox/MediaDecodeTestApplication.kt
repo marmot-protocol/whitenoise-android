@@ -3,8 +3,35 @@ package dev.ipf.whitenoise.android.media.sandbox
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
 import dev.ipf.whitenoise.android.clearFileProviderStrategyCache
+import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
+import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
+import dev.ipf.whitenoise.android.state.ContactDetailsSecureStore
+import dev.ipf.whitenoise.android.state.ContactPictureStore
+import dev.ipf.whitenoise.android.state.MemberMutePreferences
+import dev.ipf.whitenoise.android.state.MessageHideSecureStore
+import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import java.io.File
+import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
+
+/** Installs deterministic in-memory AES-256 keys for Keystore-backed local stores in JVM/Robolectric tests. */
+internal fun installLocalStoreTestKeys() {
+    fun fixedKey(seed: Byte): SecureStoreKeyProvider =
+        object : SecureStoreKeyProvider {
+            private val key = SecretKeySpec(ByteArray(32) { (seed + it).toByte() }, "AES")
+
+            override fun secretKey(): SecretKey = key
+        }
+    ContactDetailsSecureStore.installKeyProvider(fixedKey(1))
+    ContactPictureStore.installKeyProvider(fixedKey(2))
+    ChatFolderSecureStore.installKeyProvider(fixedKey(3))
+    NotificationProfilePreferences.installKeyProvider(fixedKey(4))
+    MemberMutePreferences.installKeyProvider(fixedKey(5))
+    MessageHideSecureStore.installKeyProvider(fixedKey(6))
+    VoiceDraftCipher.installKeyProvider(fixedKey(7))
+}
 
 /** JVM rendering tests use an explicit codec fixture. Only device tests attest process isolation. */
 class MediaDecodeTestApplication : WhiteNoiseApplication() {
@@ -14,6 +41,7 @@ class MediaDecodeTestApplication : WhiteNoiseApplication() {
      */
     override fun onCreate() {
         clearFileProviderStrategyCache()
+        installLocalStoreTestKeys()
         super.onCreate()
         ViewerSvgDecoder.allowInProcessDecodingForTests()
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)

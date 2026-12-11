@@ -120,24 +120,27 @@ internal fun WhiteNoiseAppState.ownsPrivateAvatarSource(
 
 /**
  * Filters [fallbackPictureUrl] for [group]: unowned private handles are always dropped, and while [group] still
- * awaits confirmation remote HTTP(S) fallback URLs are dropped and owned private handles have any embedded
- * published HTTP(S) fallback stripped so pending invites never fetch remote media.
+ * awaits confirmation or [allowRemoteFetch] is false, remote HTTP(S) fallback URLs are dropped and owned private
+ * handles have any embedded published HTTP(S) fallback stripped so pending invites and blocked peers never fetch
+ * remote media.
  */
 internal fun allowedGroupAvatarFallback(
     appState: WhiteNoiseAppState,
     group: AppGroupRecordFfi,
     accountRef: String?,
     fallbackPictureUrl: String?,
+    allowRemoteFetch: Boolean = !group.pendingConfirmation,
 ): String? {
     val source = fallbackPictureUrl ?: return null
+    val remoteAllowed = allowRemoteFetch && !group.pendingConfirmation
     return if (PrivateContactAvatarLoader.isPrivate(source)) {
         when {
             !appState.ownsPrivateAvatarSource(source, accountRef) -> null
-            group.pendingConfirmation -> PrivateContactAvatarLoader.withoutPublishedFallback(source)
+            !remoteAllowed -> PrivateContactAvatarLoader.withoutPublishedFallback(source)
             else -> source
         }
     } else {
-        source.takeUnless { group.pendingConfirmation }
+        source.takeIf { remoteAllowed }
     }
 }
 
@@ -226,6 +229,7 @@ internal fun rememberSelectedDurableGroupAvatar(
     seed: ChatListAvatarSeed?,
     personPicture: Boolean,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    acquireMissing: Boolean = true,
 ): GroupAvatarPresentation {
     val key = accountRef?.let { asset.takeIf { it.isRenderable() }?.cacheKey(it) }
     val ownedSeed = seed?.takeIf { it.source == ChatListAvatarSource.DURABLE && it.key == key }
@@ -239,6 +243,7 @@ internal fun rememberSelectedDurableGroupAvatar(
             domain,
             seededImage = ownedSeed?.image,
             displayKey = displayKey,
+            acquireMissing = acquireMissing,
         )
     // Live replacements and prepared rows can adopt exact pixels without starting their own load.
     LaunchedEffect(displayKey, image) {

@@ -111,7 +111,7 @@ internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): A
                 account.signedOut -> AutomaticPolicyAccount.SignedOut
                 else -> AutomaticPolicyAccount.SignedIn
             },
-        paused = attachmentDownloadIntents.isAutomaticPaused(accountRef),
+        paused = isAutomaticDownloadPausedForAccount(accountRef),
         matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
         networks = activeNetworkTypes(),
         validatedInternet = hasValidatedInternet(),
@@ -1159,8 +1159,8 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     val accountCacheEpoch = profileCacheLifetime.capture()
     val engineMuted = engineNotificationMuted(update)
     val directConversation =
-        update.isDm ||
-            (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
+        update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
+    memberMutePreferences.awaitReady()
     try {
         val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
         recordNotificationFirstPostTiming(

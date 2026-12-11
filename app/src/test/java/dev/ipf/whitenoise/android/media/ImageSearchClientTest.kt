@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.media
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -61,4 +64,42 @@ class ImageSearchClientTest {
         assertEquals("Safe Title", decoded.title)
         assertEquals("example.com", decoded.sourceHost)
     }
+
+    @Test
+    fun imageSearchCacheClearDropsEntriesAndBlocksStaleInFlightRepopulation() =
+        runTest {
+            val cache = ImageSearchCache(nowMillis = { 1_000L })
+            val sample =
+                listOf(
+                    ImageSearchResult(
+                        imageUrl = "https://example.com/a.png",
+                        thumbnailUrl = "https://example.com/a-thumb.png",
+                        sourceHost = "example.com",
+                        dimensionsLabel = null,
+                        title = "A",
+                    ),
+                )
+            cache.put("cats", sample)
+            assertEquals(sample, cache.get("cats"))
+
+            cache.clear()
+            assertNull(cache.get("cats"))
+
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val inFlight =
+                async {
+                    cache.getOrLoad("secret query") {
+                        started.complete(Unit)
+                        release.await()
+                        sample
+                    }
+                }
+            started.await()
+            // Simulate account switch/sign-out/wipe while a previous account's image search is still in flight.
+            cache.clear()
+            release.complete(Unit)
+            assertEquals(sample, inFlight.await())
+            assertNull(cache.get("secret query"))
+        }
 }

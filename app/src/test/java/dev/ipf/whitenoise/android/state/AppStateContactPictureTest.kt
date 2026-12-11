@@ -80,14 +80,13 @@ class AppStateContactPictureTest {
             assertFalse(
                 app.saveContactPrivateDetails("a", "contact", "Late", "Late", ContactPictureChange.Clear) { true },
             )
-            assertEquals(
-                "Local",
-                ContactNicknamePreferences.readNickname(
-                    RuntimeEnvironment.getApplication().getSharedPreferences("whitenoise", 0),
-                    "a",
-                    "contact",
-                ),
-            )
+            val appContext = RuntimeEnvironment.getApplication()
+            val detailsStore =
+                ContactDetailsSecureStore.create(
+                    appContext,
+                    appContext.getSharedPreferences("whitenoise", 0),
+                )
+            assertEquals("Local", ContactNicknamePreferences.readNickname(detailsStore, "a", "contact"))
         }
 
     /** A nickname-only Save leaves every decoded avatar in place instead of retiring the whole cache lifetime. */

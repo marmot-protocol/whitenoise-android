@@ -237,6 +237,155 @@ class MediaViewerWindowAdmissionTest {
         }
     }
 
+    /** Thumbnail-less opens keep platform enter animations until closing claims fallback fade exit. */
+    @Test
+    fun thumbnailLessOpenKeepsPlatformAnimationUntilClose() {
+        var dialogAnimation: Int? = null
+        var closing by mutableStateOf(false)
+        val id = ConversationMediaViewerAttachmentId("no-thumb-open", 0)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
+                WhiteNoiseTheme {
+                    PlaybackDialog(
+                        onDismissRequest = {},
+                        properties =
+                            DialogProperties(
+                                usePlatformDefaultWidth = false,
+                                decorFitsSystemWindows = false,
+                            ),
+                    ) {
+                        val view = LocalView.current
+                        MediaViewerMotion(
+                            registry = null,
+                            opening = id,
+                            selected = id,
+                            closing = closing,
+                            onClosed = {},
+                            attachmentAspectRatio = 1f,
+                        ) { Box(it.fillMaxSize()) }
+                        SideEffect {
+                            dialogAnimation =
+                                (view.parent as DialogWindowProvider).window.attributes.windowAnimations
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Thumbnail-less open must keep platform animation", checkNotNull(dialogAnimation) != 0)
+        composeRule.runOnIdle { closing = true }
+        composeRule.waitForIdle()
+        assertEquals("Closing must disable duplicate platform exit animation", 0, checkNotNull(dialogAnimation))
+    }
+
+    /** Toggling allowMotion while closing is in flight must invoke onClosed exactly once. */
+    @Test
+    fun togglingAllowMotionMidCloseInvokesOnClosedOnce() {
+        val registry = MediaViewerThumbnailRegistry()
+        val id = ConversationMediaViewerAttachmentId("toggle-motion-close", 0)
+        var closing by mutableStateOf(false)
+        var allowMotion by mutableStateOf(true)
+        var closedCount = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    MediaViewerThumbnailHost(registry) {
+                        Box(
+                            Modifier
+                                .size(72.dp)
+                                .mediaViewerThumbnail(id.messageIdHex, 0, 0uL)
+                                .background(Color.Red),
+                        )
+                    }
+                    MediaViewerMotion(
+                        registry = registry,
+                        opening = id,
+                        selected = id,
+                        closing = closing,
+                        onClosed = { closedCount++ },
+                        allowMotion = allowMotion,
+                        attachmentAspectRatio = 4f / 3f,
+                    ) { Box(Modifier.fillMaxSize().then(it).background(Color.Green)) }
+                }
+            }
+        }
+        flushInitialNativeDraw()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.runOnIdle { closing = true }
+            flushQueuedComposition()
+            composeRule.mainClock.advanceTimeBy(64)
+            composeRule.runOnIdle { allowMotion = false }
+            flushQueuedComposition()
+            composeRule.mainClock.advanceTimeBy(400)
+            composeRule.waitForIdle()
+            assertEquals("onClosed must fire exactly once across mid-close motion toggle", 1, closedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Losing the return thumbnail mid-close keeps drawing the shrinking copy instead of snapping fullscreen. */
+    @Test
+    fun midCloseSourceLossKeepsShrinkingCopyWithoutSnappingBackFullscreen() {
+        val registry = MediaViewerThumbnailRegistry()
+        val id = ConversationMediaViewerAttachmentId("lost-mid-close", 0)
+        var keepSource by mutableStateOf(true)
+        var closing by mutableStateOf(false)
+        var closedCount = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    MediaViewerThumbnailHost(registry) {
+                        if (keepSource) {
+                            Box(
+                                Modifier
+                                    .size(72.dp)
+                                    .mediaViewerThumbnail(id.messageIdHex, 0, 0uL)
+                                    .background(Color.Red),
+                            )
+                        }
+                    }
+                    MediaViewerMotion(
+                        registry = registry,
+                        opening = id,
+                        selected = id,
+                        closing = closing,
+                        onClosed = { closedCount++ },
+                        attachmentAspectRatio = 4f / 3f,
+                    ) { Box(Modifier.fillMaxSize().then(it).background(Color.Green)) }
+                }
+            }
+        }
+        flushInitialNativeDraw()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.runOnIdle { closing = true }
+            flushQueuedComposition()
+            composeRule.mainClock.advanceTimeBy(64)
+            composeRule.waitForIdle()
+            assertEquals("Active close draws the traveling crop", Color.Red, opaquePhotoOwner())
+            composeRule.runOnIdle { keepSource = false }
+            flushQueuedComposition()
+            composeRule.mainClock.advanceTimeBy(48)
+            composeRule.waitForIdle()
+            val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+            var hasFullscreenGreen = false
+            for (y in 0 until pixels.height step 8) {
+                for (x in 0 until pixels.width step 8) {
+                    val p = pixels[x, y]
+                    if (p.green > 0.2f && p.red < 0.1f) hasFullscreenGreen = true
+                }
+            }
+            assertTrue("Mid-close source loss must not snap back to fullscreen body", !hasFullscreenGreen)
+            composeRule.mainClock.advanceTimeBy(400)
+            composeRule.waitForIdle()
+            assertEquals(1, closedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun samplePhotoHandoff(): List<Color> =
         List(22) {
             composeRule.mainClock.advanceTimeByFrame()

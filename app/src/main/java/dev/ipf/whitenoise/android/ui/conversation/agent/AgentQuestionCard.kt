@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -58,16 +60,11 @@ internal fun AgentQuestionCard(
     var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
-    val anySecret = question.questions.any { it.secret }
-    val secretBlocked = anySecret && !actions.secretAnswers
+    val mode = agentQuestionCardMode(question, actions)
+    if (mode.hasSecretTextInput) SecureSecretSurface()
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val words = rememberAnswerWords()
-    val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
-    val quickPick = answerable && isSingleQuickPick(question)
-    // A secret answer never goes into the composer, where every member reads it.
-    val insertDraft = actions.onInsertDraft.takeIf { question.answerViaMessage && !anySecret && actions.enabled }
-    val pick = AgentOptionPick.of(quickPick, insertDraft != null)
     val send = { given: List<AgentQuestionAnswer> ->
         secretRefused = !sendAnswers(question, given, words, actions, fields)
     }
@@ -80,27 +77,61 @@ internal fun AgentQuestionCard(
                 answer = AgentAskedAnswer(selected[asked.id].orEmpty(), fields.getValue(asked.id)),
                 controls =
                     AgentAskedControls(
-                        enabled = answerable && actions.canSend,
+                        enabled = mode.answerable && actions.canSend,
                         secretTyping = actions.secretAnswers,
-                        pick = pick,
+                        pick = mode.pick,
                         onSelect = { optionId ->
-                            val tap = AgentOptionTap(pick, question, asked, optionId, typed)
-                            tapOption(tap, send, insertDraft) {
+                            val tap = AgentOptionTap(mode.pick, question, asked, optionId, typed)
+                            tapOption(tap, send, mode.insertDraft) {
                                 selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
                             }
                         },
                     ),
             )
         }
-        AgentQuestionFootnote(question, secretBlocked, actions.groupChat)
+        AgentQuestionFootnote(question, mode.secretBlocked, actions.groupChat)
         if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
-        if (answerable && !quickPick) {
+        if (mode.showsSendButton) {
             val answers = agentQuestionAnswers(question.questions, selected, typed)
             AgentQuestionSendButton(enabled = actions.canSend && answers != null) { answers?.let(send) }
         }
     }
 }
+
+private class AgentQuestionCardMode(
+    val hasSecretTextInput: Boolean,
+    val secretBlocked: Boolean,
+    val answerable: Boolean,
+    val showsSendButton: Boolean,
+    val insertDraft: ((String) -> Unit)?,
+    val pick: AgentOptionPick,
+)
+
+private fun agentQuestionCardMode(
+    question: AgentItemBody.Question,
+    actions: AgentItemActions,
+): AgentQuestionCardMode {
+    val anySecret = question.questions.any { it.secret }
+    val secretBlocked = anySecret && !actions.secretAnswers
+    val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
+    val quickPick = answerable && isSingleQuickPick(question)
+    // A secret answer never goes into the composer, where every member reads it.
+    val insertDraft = actions.onInsertDraft.takeIf { question.answerViaMessage && !anySecret && actions.enabled }
+    return AgentQuestionCardMode(
+        hasSecretTextInput = hasSecretTextInput(question, actions),
+        secretBlocked = secretBlocked,
+        answerable = answerable,
+        showsSendButton = answerable && !quickPick,
+        insertDraft = insertDraft,
+        pick = AgentOptionPick.of(quickPick, insertDraft != null),
+    )
+}
+
+private fun hasSecretTextInput(
+    question: AgentItemBody.Question,
+    actions: AgentItemActions,
+): Boolean = actions.secretAnswers && question.questions.any { it.secret && it.allowText }
 
 private class AgentAskedAnswer(
     val options: Set<String>,
@@ -233,6 +264,7 @@ private fun AgentAskedTextField(
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.agent_question_secret_hint)) },
             textStyle = MaterialTheme.typography.bodyMedium,
+            textObfuscationMode = TextObfuscationMode.Hidden,
             keyboardOptions =
                 KeyboardOptions(
                     keyboardType = KeyboardType.Password,

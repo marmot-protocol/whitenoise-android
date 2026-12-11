@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
@@ -10,6 +11,7 @@ import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
+import kotlinx.coroutines.launch
 
 /**
  * Which stored account keys belong to accounts that left the device. Every comparison is exact: a label never
@@ -22,7 +24,13 @@ internal class AccountResidueMatch private constructor(
     val departed: Boolean,
 ) {
     private val trimmedLabels by lazy { labels.mapTo(mutableSetOf(), String::trim) }
+    private val normalizedAccountIds by lazy {
+        accountIds.mapTo(mutableSetOf()) { it.trim().lowercase(java.util.Locale.ROOT) }
+    }
     private val labelTokens by lazy { labels.mapTo(mutableSetOf(), ::attachmentIdentityDigest) }
+
+    /** True when this match represents an empty live account inventory during retention reconciliation. */
+    val emptyInventory: Boolean get() = !departed && labels.isEmpty() && accountIds.isEmpty()
 
     /** A key holding the account label as given. */
     fun label(stored: String): Boolean = (stored in labels) == departed
@@ -30,8 +38,11 @@ internal class AccountResidueMatch private constructor(
     /** A key holding the trimmed account label, as the chat appearance, alert and read-aloud stores write it. */
     fun trimmedLabel(stored: String): Boolean = (stored in trimmedLabels) == departed
 
-    /** A key holding the account's public key hex. */
-    fun accountId(stored: String): Boolean = (stored in accountIds) == departed
+    /** A key holding the account's trimmed lowercase public key hex. */
+    fun accountId(stored: String): Boolean {
+        val normalized = stored.trim().lowercase(java.util.Locale.ROOT)
+        return (normalized in normalizedAccountIds) == departed
+    }
 
     /** An attachment intent's account token, the digest of the label. */
     fun labelToken(stored: String): Boolean = (stored in labelTokens) == departed
@@ -70,6 +81,11 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { chatFolderPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { conversationVibrationPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { DeviceLinkOffers.shared(appContext).removeAccounts(it::accountId) },
+        AccountResidueStore { notificationProfiles.removeAccounts(it) },
+        AccountResidueStore { memberMutePreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { removeHiddenMessagesForAccounts(it) },
+        AccountResidueStore { removeRemoteSignerAccounts(it) },
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },
         AccountResidueStore { match ->
@@ -85,6 +101,13 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         },
         appContext.lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME, TRANSLATION_CHAT_KEY_PREFIX),
         appContext.lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME, keyPrefix = ""),
+        AccountResidueStore { match ->
+            Nip55.removeAccountBindings(
+                appContext,
+                removeAccount = match::accountId,
+                clearLegacy = match.emptyInventory || (match.departed && accounts.none { !match.label(it.label) }),
+            )
+        },
         AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
     )
 
@@ -156,4 +179,15 @@ internal fun lengthPrefixedAccount(
     return accountEnd
         ?.takeIf { it in 0 until key.length && key[it] == ':' }
         ?.let { key.substring(lengthEnd + 1, it) }
+}
+
+/** Warms and migrates every Keystore-backed local store and legacy private file off Main at startup. */
+internal fun WhiteNoiseAppState.warmEncryptedLocalStores(accountRefs: Collection<String>) {
+    // Start member-mute loading immediately on its own IO worker ahead of heavier startup sweeps.
+    memberMutePreferences
+    contactPictureStore.cleanOrphans()
+    chatFolderPreferences.warm(accountRefs)
+    notificationProfiles
+    hiddenMessagesStore.warm()
+    mutationsScope.launch { voiceNotes.migrateLegacyDrafts() }
 }

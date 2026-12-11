@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -82,7 +83,15 @@ internal fun AgentItemTimelineRow(
             context.threadTaskId?.let { AgentThreadLink(it) }
         }
         if (groupChrome && context.showSenderAvatar) {
-            Box(Modifier.align(Alignment.BottomStart)) { AgentRowAvatar(agentItem, agentName, appState, account) }
+            Box(Modifier.align(Alignment.BottomStart)) {
+                AgentRowAvatar(
+                    agentItem,
+                    agentName,
+                    appState,
+                    account,
+                    allowRemoteFetch = !controller.automaticMediaBlockedFor(agentItem.agentPubkeyHex),
+                )
+            }
         }
     }
 }
@@ -119,6 +128,7 @@ private fun AgentRowAvatar(
     agentName: String,
     appState: WhiteNoiseAppState,
     account: String?,
+    allowRemoteFetch: Boolean = true,
 ) {
     Avatar(
         title = agentName,
@@ -126,6 +136,7 @@ private fun AgentRowAvatar(
         size = 30.dp,
         pictureUrl = appState.contactAvatarSource(agentItem.agentPubkeyHex, accountRef = account),
         pictureDomain = AvatarImageLoader.publicProfiles(),
+        allowRemoteFetch = allowRemoteFetch,
     )
 }
 

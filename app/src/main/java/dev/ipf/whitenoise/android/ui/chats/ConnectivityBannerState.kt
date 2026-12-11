@@ -336,6 +336,12 @@ internal fun ChatListInlineConnectivityIndicator(
     state: ConnectivityBannerState,
     modifier: Modifier = Modifier,
 ) {
+    // Retain the last visible state while fading out so icon and text do not vanish on Frame 0.
+    var lastVisibleState by remember { mutableStateOf(state) }
+    val renderedState = if (state != ConnectivityBannerState.Hidden) state else lastVisibleState
+    if (state != ConnectivityBannerState.Hidden && lastVisibleState != state) {
+        SideEffect { lastVisibleState = state }
+    }
     AnimatedVisibility(
         visible = state != ConnectivityBannerState.Hidden,
         enter = fadeIn(),
@@ -350,7 +356,7 @@ internal fun ChatListInlineConnectivityIndicator(
                     .padding(end = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
-            when (state) {
+            when (renderedState) {
                 ConnectivityBannerState.Offline ->
                     Icon(
                         Icons.Default.CloudOff,
@@ -371,7 +377,7 @@ internal fun ChatListInlineConnectivityIndicator(
             }
             Text(
                 text =
-                    when (state) {
+                    when (renderedState) {
                         ConnectivityBannerState.Connecting -> stringResource(R.string.connectivity_connecting)
                         ConnectivityBannerState.JustConnected -> stringResource(R.string.connectivity_connected)
                         ConnectivityBannerState.Offline -> stringResource(R.string.connectivity_offline)

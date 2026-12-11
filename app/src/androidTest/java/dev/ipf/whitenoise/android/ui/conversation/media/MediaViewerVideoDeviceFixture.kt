@@ -102,6 +102,9 @@ internal class EdgeClipViewerFixture(
     var currentAttachment = -1
         private set
 
+    /** Resume positions the viewer reads, as a conversation's session host provides them; null keeps none. */
+    var resumePositions by mutableStateOf<VideoResumePositions?>(null)
+
     /** Bars and cutout dispatched to the viewer window before every measurement, or null for the device's own. */
     var simulatedInsets: SimulatedInsets? = null
 
@@ -117,7 +120,10 @@ internal class EdgeClipViewerFixture(
                         clip.page().copy(reference = clip.reference().copy(sourceEpoch = sourceEpoch))
                     }
                 }
-            CompositionLocalProvider(LocalShellPlaybackHost provides shellHost.takeIf { active.shellTransport }) {
+            CompositionLocalProvider(
+                LocalShellPlaybackHost provides shellHost.takeIf { active.shellTransport },
+                LocalVideoResumePositions provides resumePositions,
+            ) {
                 FullScreenMediaViewer(
                     controller = controller,
                     appState = viewerState,
@@ -370,6 +376,15 @@ internal class EdgeClipViewerFixture(
         }
     }
 
+    /** The seek bar's shown position as a fraction of the clip, from its progress semantics. */
+    fun seekBarFraction(): Float =
+        rule
+            .onAllNodesWithTag(VIDEO_VIEWER_SEEK_TAG)
+            .fetchSemanticsNodes()
+            .single()
+            .config[SemanticsProperties.ProgressBarRangeInfo]
+            .current
+
     /** Records each page player's first rendered frame, observed from before it is prepared. */
     private fun trackFirstFrame(player: Player?) {
         player?.let(onPlayerCreated)
@@ -424,7 +439,7 @@ internal class EdgeClipViewerFixture(
             draftStore = DraftStore(DiscardedEdgeClipDrafts),
             accountIdHexResolver = { null },
             accounts = accounts,
-            activeAccountRef = "",
+            activeAccountRef = accounts.firstOrNull()?.label.orEmpty(),
             preferences = preferences,
         )
 }

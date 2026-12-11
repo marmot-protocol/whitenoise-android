@@ -14,8 +14,10 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,16 +54,25 @@ internal fun abbreviatesPublicKey(
 /** Reflow immediately, then fade in the grouped text without animating parent layout constraints. */
 @Composable
 internal fun Modifier.animatePublicKeyExpansion(expanded: Boolean): Modifier {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val opacity = remember { Animatable(1f) }
-    LaunchedEffect(expanded) {
-        if (expanded) {
+    var previousExpanded by remember { mutableStateOf(expanded) }
+    LaunchedEffect(expanded, animationsEnabled) {
+        val justExpanded = expanded && !previousExpanded
+        previousExpanded = expanded
+        if (justExpanded && animationsEnabled) {
             opacity.snapTo(PUBLIC_KEY_REVEAL_START_ALPHA)
             opacity.animateTo(1f, tween(durationMillis = PUBLIC_KEY_REVEAL_DURATION_MILLIS))
         } else {
             opacity.snapTo(1f)
         }
     }
-    return graphicsLayer { alpha = opacity.value }
+    return graphicsLayer {
+        // Apply start alpha on the first post-expand draw before LaunchedEffect runs so
+        // the grouped key never flickers 1.0 -> 0.65 -> 1.0.
+        val revealPending = animationsEnabled && expanded && !previousExpanded
+        alpha = if (revealPending && opacity.value == 1f) PUBLIC_KEY_REVEAL_START_ALPHA else opacity.value
+    }
 }
 
 /**

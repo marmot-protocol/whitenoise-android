@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
+import dev.ipf.whitenoise.android.amber.PendingSignerBinding
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
@@ -15,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
@@ -22,7 +26,7 @@ internal interface AppIdentityImportHost {
     val runtimeGeneration: Int
 
     /** Isolated sign-in tests replace only the signer round trip. */
-    val amberPublicKeyRequest: () -> String
+    val amberPublicKeyRequest: () -> AmberPublicKeyResult
     val accountSession: AppAccountSessionCoordinator
     val accountSetup: AccountSetupCoordinator
 
@@ -277,7 +281,7 @@ internal class AppIdentityImport(
             val epoch = host.runtimeGeneration
             val selection = host.accountSession.handoff.capture()
             amberSignInStage = 1
-            val reportedPubkey = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
 
             // Normalize npub/hex to the canonical hex the account is keyed by, so
             // the login-time signer and the startup re-registration signer share
@@ -294,34 +298,11 @@ internal class AppIdentityImport(
             val pubkeyHex =
                 host.withAccountLifetime {
                     requireRuntime()
-                    withContext(marmotIoDispatcher) { runtime.accountIdHex(reportedPubkey) }
+                    withContext(marmotIoDispatcher) { runtime.accountIdHex(reported.pubkey) }
                 }
                     ?: throw MarmotKitException.Runtime("signer returned an invalid public key")
             amberSignInStage = 2
-            val snapshot =
-                try {
-                    host.withAccountLifetime {
-                        requireRuntime()
-                        withContext(marmotIoDispatcher) {
-                            runtime.beginExternalSignerOnboarding(
-                                pubkeyHex,
-                                amberSigner.buildSigner(pubkeyHex),
-                                setupOptions(),
-                            )
-                        }
-                    }
-                } catch (_: MarmotKitException.OnboardingActionUnavailable) {
-                    null
-                }
-            if (snapshot != null) {
-                requireRuntime()
-                host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-                host.accountSetup.open(snapshot, runtime, epoch) { host.accountSession.handoff.isCurrent(selection) }
-                return
-            }
-            val summary = loginAmberFallback(runtime, pubkeyHex, ::requireRuntime)
-            host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-            activateImportedIdentity(summary, runtime, epoch, selection)
+            completeAmberLogin(runtime, epoch, selection, pubkeyHex, reported.signerPackage, ::requireRuntime)
         } catch (error: Throwable) {
             rethrowIfCancellation(error)
             host.presentAmberSignInFailure(error)
@@ -330,24 +311,94 @@ internal class AppIdentityImport(
         }
     }
 
+    @Suppress("LongParameterList")
+    private suspend fun completeAmberLogin(
+        runtime: MarmotInterface,
+        epoch: Int,
+        selection: Long,
+        pubkeyHex: String,
+        signerPackage: String,
+        requireRuntime: () -> Unit,
+    ) {
+        val pendingBinding = amberSigner.createPendingBinding(signerPackage)
+        try {
+            val loginSigner = amberSigner.buildSigner(pubkeyHex, pendingBinding)
+            val snapshot =
+                beginAmberOnboarding(runtime, pubkeyHex, loginSigner, signerPackage, pendingBinding, requireRuntime)
+            if (snapshot != null) {
+                requireRuntime()
+                host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
+                host.accountSetup.open(snapshot, runtime, epoch) { host.accountSession.handoff.isCurrent(selection) }
+                return
+            }
+            val summary =
+                loginAmberFallback(runtime, pubkeyHex, loginSigner, signerPackage, pendingBinding, requireRuntime)
+            host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
+            activateImportedIdentity(summary, runtime, epoch, selection)
+        } finally {
+            pendingBinding.disarm()
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun beginAmberOnboarding(
+        runtime: MarmotInterface,
+        pubkeyHex: String,
+        loginSigner: ExternalAccountSignerFfi,
+        signerPackage: String,
+        pendingBinding: PendingSignerBinding,
+        requireRuntime: () -> Unit,
+    ): OnboardingSnapshotFfi? =
+        try {
+            host.withAccountLifetime {
+                requireRuntime()
+                withContext(NonCancellable + marmotIoDispatcher) {
+                    val snapshot = runtime.beginExternalSignerOnboarding(pubkeyHex, loginSigner, setupOptions())
+                    commitAmberSignerBinding(pubkeyHex, signerPackage)
+                    pendingBinding.disarm()
+                    snapshot
+                }
+            }
+        } catch (_: MarmotKitException.OnboardingActionUnavailable) {
+            null
+        }
+
+    private fun commitAmberSignerBinding(
+        pubkeyHex: String,
+        signerPackage: String,
+    ) {
+        if (!amberSigner.commitSignerBinding(pubkeyHex, signerPackage)) {
+            throw MarmotKitException.Runtime("could not verify the signer app")
+        }
+    }
+
+    @Suppress("LongParameterList")
     private suspend fun loginAmberFallback(
         runtime: MarmotInterface,
         pubkeyHex: String,
+        loginSigner: ExternalAccountSignerFfi,
+        signerPackage: String,
+        pendingBinding: PendingSignerBinding,
         requireRuntime: () -> Unit,
     ): AccountSummaryFfi {
         val summary =
             host.withAccountLifetime {
                 requireRuntime()
-                withContext(marmotIoDispatcher) {
-                    runtime.loginExternalSigner(
-                        pubkeyHex,
-                        amberSigner.buildSigner(pubkeyHex),
-                        whiteNoiseNip65Relays,
-                        MarmotClient.bootstrapRelays,
-                        whiteNoiseInboxRelays,
-                    )
+                withContext(NonCancellable + marmotIoDispatcher) {
+                    val loggedIn =
+                        runtime.loginExternalSigner(
+                            pubkeyHex,
+                            loginSigner,
+                            whiteNoiseNip65Relays,
+                            MarmotClient.bootstrapRelays,
+                            whiteNoiseInboxRelays,
+                        )
+                    commitAmberSignerBinding(pubkeyHex, signerPackage)
+                    pendingBinding.disarm()
+                    loggedIn
                 }
             }
+        requireRuntime()
         // Mirror the cold-start restore barrier before exposing the main
         // shell. loginExternalSigner creates and reconciles the account,
         // but a fresh account's worker/relay runtime can still be replacing
