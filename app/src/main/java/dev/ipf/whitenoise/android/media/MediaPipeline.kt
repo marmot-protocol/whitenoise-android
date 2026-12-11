@@ -905,10 +905,13 @@ object MediaPipeline {
     }
 
     /**
-     * Decode the image at [uri], downscale so the longer edge ≤ [maxEdgePx],
-     * apply JPEG EXIF orientation to the pixels, and re-encode as JPEG at
-     * [quality]. Returns null when the source can't be decoded (corrupt file,
-     * unsupported format, unreadable Uri). The decoding worker serves only [domain].
+     * Decode the local image at [uri], downscale so the longer edge ≤ [maxEdgePx],
+     * apply JPEG EXIF orientation to the pixels, and re-encode as JPEG at [quality].
+     * When the source is already an upright static JPEG within [maxEdgePx] and `<= 2 MiB`
+     * whose metadata-stripped bytes (`stripJpegMetadata`, verified to contain only
+     * thumbnail-free JFIF/Adobe and core JPEG image markers with no EXIF, XMP, ICC, or
+     * COM segments) are strictly smaller than the re-encode, returns those stripped bytes
+     * to avoid re-encode inflation. Returns null when the source can't be decoded.
      */
     fun readDownscaledJpeg(
         contentResolver: ContentResolver,

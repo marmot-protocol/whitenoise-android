@@ -42,9 +42,19 @@ class OutgoingJpegPassthroughTest {
     fun compactUprightLocalJpegAvoidsReencodeInflationAndStripsPrivateMetadata() =
         runTest {
             val baseCompact = encodeTestJpeg(width = 320, height = 240, quality = 45)
-            val secretMarker = "PRIVATE-GPS-EXIF-CANARY-42"
-            val sourceWithMetadata = injectComSegment(baseCompact, secretMarker)
+            val gpsCanary = "GPS-LAT-37.7749-CANARY"
+            val xmpCanary = "XMP-CAMERA-SERIAL-998877"
+            val comCanary = "COM-PRIVATE-NOTE-42"
+            val sourceWithMetadata =
+                injectComSegment(
+                    injectXmpApp1(
+                        injectExifOrientationAndGpsCanary(baseCompact, orientation = 1, gpsCanary = gpsCanary),
+                        xmpCanary,
+                    ),
+                    comCanary,
+                )
             val strippedExpected = requireNotNull(stripJpegMetadata(sourceWithMetadata))
+            assertTrue(hasOnlySafePassthroughJpegSegments(strippedExpected))
 
             val directReencoded = encodeReencodedControl(sourceWithMetadata, quality = 92)
             assertTrue(
@@ -52,7 +62,7 @@ class OutgoingJpegPassthroughTest {
                 strippedExpected.size < directReencoded.size,
             )
 
-            // Local content URI path uses single-read passthrough and strips private metadata.
+            // Local content URI path uses single-read passthrough and strips APP1 EXIF/GPS, APP1 XMP, and COM.
             val file = temporary.newFile("compact-local.jpg").apply { writeBytes(sourceWithMetadata) }
             val resolver = RuntimeEnvironment.getApplication().contentResolver
             val uriResult =
@@ -60,19 +70,22 @@ class OutgoingJpegPassthroughTest {
                     MediaPipeline.readDownscaledJpeg(resolver, Uri.fromFile(file), maxEdgePx = 2048, quality = 92),
                 )
             assertArrayEquals(strippedExpected, uriResult.bytes)
-            assertFalse(
-                "COM metadata must be stripped",
-                uriResult.bytes.toString(StandardCharsets.ISO_8859_1).contains(secretMarker),
-            )
+            val uriLatin = uriResult.bytes.toString(StandardCharsets.ISO_8859_1)
+            assertFalse("EXIF GPS canary must be stripped", uriLatin.contains(gpsCanary))
+            assertFalse("XMP canary must be stripped", uriLatin.contains(xmpCanary))
+            assertFalse("COM canary must be stripped", uriLatin.contains(comCanary))
 
-            // PhotoEditorRenderer unedited path avoids Q92 bloat on local photo picks.
+            // PhotoEditorRenderer unedited path avoids Q85/Q92 bloat on local photo picks and strips all canaries.
             val renderer = PhotoEditorRenderer(renderDispatcher = UnconfinedTestDispatcher())
             val rendered = renderer.render(sourceWithMetadata, PhotoEditRecipe.Original, MediaQuality.High)
             assertTrue(rendered is PhotoEditorRenderResult.Success)
             val image = (rendered as PhotoEditorRenderResult.Success).image
             assertArrayEquals(strippedExpected, image.bytes)
             assertEquals("image/jpeg", image.mediaType)
-            assertFalse(image.bytes.toString(StandardCharsets.ISO_8859_1).contains(secretMarker))
+            val editorLatin = image.bytes.toString(StandardCharsets.ISO_8859_1)
+            assertFalse(editorLatin.contains(gpsCanary))
+            assertFalse(editorLatin.contains(xmpCanary))
+            assertFalse(editorLatin.contains(comCanary))
 
             // Remote byte-array path (web image search) always re-encodes pixels rather than passing through.
             val remoteReencoded =
@@ -81,6 +94,54 @@ class OutgoingJpegPassthroughTest {
                 )
             assertFalse(remoteReencoded.bytes.contentEquals(strippedExpected))
             assertTrue(remoteReencoded.bytes.size > strippedExpected.size)
+        }
+
+    /** Verifies APP0 thumbnails, JFXX extensions, and ICC profiles fail closed to fresh re-encoding. */
+    @Test
+    fun app0ThumbnailsAndIccProfilesFailClosedToReencodeWithoutLeakingCanaries() =
+        runTest {
+            val baseCompact = encodeTestJpeg(width = 320, height = 240, quality = 45)
+            val jfifThumbCanary = "JFIF-THUMB-LEAK"
+            val jfxxCanary = "JFXX-THUMB-LEAK"
+            val iccCanary = "ICC-MAKER-MODEL-LEAK"
+
+            val cases =
+                listOf(
+                    "jfif-thumb" to (injectJfifThumbnailApp0(baseCompact, jfifThumbCanary) to jfifThumbCanary),
+                    "jfxx-thumb" to (injectJfxxApp0(baseCompact, jfxxCanary) to jfxxCanary),
+                    "icc-profile" to (injectIccApp2(baseCompact, iccCanary) to iccCanary),
+                )
+            val resolver = RuntimeEnvironment.getApplication().contentResolver
+            val renderer = PhotoEditorRenderer(renderDispatcher = UnconfinedTestDispatcher())
+
+            cases.forEach { (name, pair) ->
+                val (source, canary) = pair
+                val stripped = requireNotNull(stripJpegMetadata(source))
+                assertFalse(
+                    "$name must be rejected by passthrough allowlist",
+                    hasOnlySafePassthroughJpegSegments(stripped),
+                )
+
+                val file = temporary.newFile("$name.jpg").apply { writeBytes(source) }
+                val uriResult =
+                    requireNotNull(
+                        MediaPipeline.readDownscaledJpeg(resolver, Uri.fromFile(file), maxEdgePx = 2048, quality = 85),
+                    )
+                assertFalse("$name URI path must re-encode", uriResult.bytes.contentEquals(stripped))
+                assertFalse(
+                    "$name URI output must not leak canary",
+                    uriResult.bytes.toString(StandardCharsets.ISO_8859_1).contains(canary),
+                )
+
+                val rendered = renderer.render(source, PhotoEditRecipe.Original, MediaQuality.Standard)
+                assertTrue(rendered is PhotoEditorRenderResult.Success)
+                val editorBytes = (rendered as PhotoEditorRenderResult.Success).image.bytes
+                assertFalse("$name editor path must re-encode", editorBytes.contentEquals(stripped))
+                assertFalse(
+                    "$name editor output must not leak canary",
+                    editorBytes.toString(StandardCharsets.ISO_8859_1).contains(canary),
+                )
+            }
         }
 
     /** Verifies local URI files exceeding the single-read cap fall back cleanly to streaming re-encode. */
@@ -277,9 +338,14 @@ class OutgoingJpegPassthroughTest {
     private fun injectExifOrientation(
         jpeg: ByteArray,
         orientation: Int,
+    ): ByteArray = injectExifOrientationAndGpsCanary(jpeg, orientation, gpsCanary = "")
+
+    private fun injectExifOrientationAndGpsCanary(
+        jpeg: ByteArray,
+        orientation: Int,
+        gpsCanary: String,
     ): ByteArray {
-        // Minimal little-endian TIFF EXIF APP1 block with one IFD0 Orientation tag (0x0112).
-        val tiff =
+        val tiffBase =
             byteArrayOf(
                 'I'.code.toByte(),
                 'I'.code.toByte(),
@@ -308,16 +374,61 @@ class OutgoingJpegPassthroughTest {
                 0,
                 0,
             )
+        val canaryBytes = gpsCanary.toByteArray(StandardCharsets.UTF_8)
         val header = byteArrayOf('E'.code.toByte(), 'x'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte(), 0, 0)
-        val length = 2 + header.size + tiff.size
+        return injectSegment(jpeg, marker = 0xe1, payload = header + tiffBase + canaryBytes)
+    }
+
+    private fun injectXmpApp1(
+        jpeg: ByteArray,
+        canary: String,
+    ): ByteArray {
+        val xmp = "http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta>$canary</x:xmpmeta>".toByteArray(StandardCharsets.UTF_8)
+        return injectSegment(jpeg, marker = 0xe1, payload = xmp)
+    }
+
+    private fun injectJfifThumbnailApp0(
+        jpeg: ByteArray,
+        canary: String,
+    ): ByteArray {
+        // JFIF header with non-zero thumbnail dimensions (2x2 = 12 bytes) plus canary bytes.
+        val header = "JFIF\u0000".toByteArray(StandardCharsets.US_ASCII)
+        val fields = byteArrayOf(1, 1, 0, 0, 1, 0, 1, 2, 2)
+        val payload = header + fields + canary.toByteArray(StandardCharsets.UTF_8)
+        return injectSegment(jpeg, marker = 0xe0, payload = payload)
+    }
+
+    private fun injectJfxxApp0(
+        jpeg: ByteArray,
+        canary: String,
+    ): ByteArray {
+        val payload =
+            byteArrayOf('J'.code.toByte(), 'F'.code.toByte(), 'X'.code.toByte(), 'X'.code.toByte(), 0, 0x10) +
+                canary.toByteArray(StandardCharsets.UTF_8)
+        return injectSegment(jpeg, marker = 0xe0, payload = payload)
+    }
+
+    private fun injectIccApp2(
+        jpeg: ByteArray,
+        canary: String,
+    ): ByteArray {
+        val payload = "ICC_PROFILE\u0000\u0001\u0001$canary".toByteArray(StandardCharsets.UTF_8)
+        return injectSegment(jpeg, marker = 0xe2, payload = payload)
+    }
+
+    private fun injectSegment(
+        jpeg: ByteArray,
+        marker: Int,
+        payload: ByteArray,
+    ): ByteArray {
+        val length = 2 + payload.size
         val out = ByteArrayOutputStream(jpeg.size + length + 2)
         out.write(jpeg, 0, 2)
         out.write(0xff)
-        out.write(0xe1)
+        out.write(marker)
         out.write((length ushr 8) and 0xff)
         out.write(length and 0xff)
-        out.write(header)
-        out.write(tiff)
+        out.write(payload)
         out.write(jpeg, 2, jpeg.size - 2)
         return out.toByteArray()
     }

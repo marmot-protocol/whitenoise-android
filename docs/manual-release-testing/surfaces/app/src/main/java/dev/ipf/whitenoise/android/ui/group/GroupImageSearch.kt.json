@@ -51,7 +51,7 @@
       {
         "surface": "Image search preview reuses cached result thumbnails before Apply submits the full URL",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt",
-        "anchor": "resolveImageSearchPreviewDisplayUrl(previewUrl, results)",
+        "anchor": "draftState.previewDisplayUrl(results)",
         "test_ids": [
           "GRP-001"
         ]

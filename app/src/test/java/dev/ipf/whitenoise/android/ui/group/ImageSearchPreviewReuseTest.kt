@@ -57,6 +57,14 @@ class ImageSearchPreviewReuseTest {
             resolveImageSearchPreviewDisplayUrl("https://cdn.example/full-a.jpg", hits),
         )
         assertEquals(
+            "https://thumbs.example/thumb-a.jpg",
+            resolveImageSearchPreviewDisplayUrl(
+                "https://cdn.example/full-a.jpg",
+                emptyList(),
+                selectedThumbnailPair = "https://cdn.example/full-a.jpg" to "https://thumbs.example/thumb-a.jpg",
+            ),
+        )
+        assertEquals(
             "https://cdn.example/full-b.jpg",
             resolveImageSearchPreviewDisplayUrl("https://cdn.example/full-b.jpg", hits),
         )
@@ -123,6 +131,12 @@ class ImageSearchPreviewReuseTest {
         composeRule.waitForIdle()
         assertFalse("preview must not fetch full-res image on tile tap", fullUrl in requestedUrls)
         assertEquals(listOf(thumbUrl), requestedUrls)
+
+        // Starting another search clears results, but the staged preview must keep the thumbnail (no full-res fetch).
+        composeRule.onNodeWithText("Image search").performTextInput(" snow")
+        composeRule.onNodeWithContentDescription("Search").performClick()
+        composeRule.waitForIdle()
+        assertFalse("new search must not trigger full-res preview fetch", fullUrl in requestedUrls)
 
         // Applying submits the full-resolution imageUrl.
         composeRule.onNodeWithText("Use this banner").assertIsEnabled().performClick()

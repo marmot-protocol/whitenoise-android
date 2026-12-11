@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.provider.OpenableColumns
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import java.io.IOException
@@ -16,11 +17,9 @@ internal const val LOCAL_JPEG_PASSTHROUGH_MAX_BYTES: Int = 2 * 1024 * 1024
 /**
  * Prevents JPEG re-encode bloat when an upright static local JPEG already fits within [maxEdgePx].
  *
- * If [sourceBytes] is an upright JPEG whose dimensions match [finalized] (no downscale or edit),
- * strips untrusted APP/COM metadata segments via [stripJpegMetadata] (retaining only APP0,
- * ICC profiles, and standard 12-byte Adobe APP14 headers) and returns those bytes only when
- * strictly smaller than [finalized]. Keeps [finalized] unchanged whenever re-encoding is smaller,
- * the source needs rotation/scaling, or container stripping fails closed.
+ * Strips untrusted APP/COM metadata segments via [stripJpegMetadata] and uses the stripped source
+ * only when it is strictly smaller than [finalized], contains no rotation/scaling/edit, and passes
+ * [hasOnlySafePassthroughJpegSegments] (dropping APP0 thumbnails, ICC profiles, and unknown markers).
  */
 @Suppress("LongParameterList", "ReturnCount") // Guards fail closed in order before returning stripped bytes.
 internal fun preferSmallerStrippedJpeg(
@@ -37,16 +36,21 @@ internal fun preferSmallerStrippedJpeg(
     if (sourceWidth != finalized.width || sourceHeight != finalized.height) return finalized
     if (maxOf(sourceWidth, sourceHeight) > maxEdgePx) return finalized
     val stripped = stripJpegMetadata(sourceBytes) ?: return finalized
-    return if (stripped.size < finalized.bytes.size) finalized.copy(bytes = stripped) else finalized
+    return if (stripped.size < finalized.bytes.size && hasOnlySafePassthroughJpegSegments(stripped)) {
+        finalized.copy(bytes = stripped)
+    } else {
+        finalized
+    }
 }
 
 /**
  * Reads a local image from [uri] and produces a bounded JPEG without re-encode bloat.
  *
- * Small local files (`<=` [maxPassthroughSourceBytes]) are read **once** into a single buffer so
- * decode, thumbhash generation, and optional metadata-stripped JPEG passthrough all operate on
- * the exact same verified bytes (no second URI open or TOCTOU mismatch). Larger or non-JPEG
- * sources stream directly through [MediaPipeline.decodeSampledFromUri] without full buffering.
+ * Checks the provider's declared size first so large camera photos (`>` [maxPassthroughSourceBytes])
+ * stream directly through [MediaPipeline.decodeSampledFromUri] with zero redundant I/O. Small local
+ * files (`<=` [maxPassthroughSourceBytes]) are read **once** into a single buffer; non-JPEG buffers
+ * decode directly from that buffer without reopening [uri], and JPEG buffers evaluate lossless
+ * metadata-stripped passthrough against the exact same decoded bytes.
  */
 @Suppress("LongParameterList") // Mirrors MediaPipeline.readDownscaledJpeg plus a test-tunable cap.
 internal fun readLocalDownscaledJpeg(
@@ -57,20 +61,35 @@ internal fun readLocalDownscaledJpeg(
     domain: MediaTrustDomain,
     maxPassthroughSourceBytes: Int = LOCAL_JPEG_PASSTHROUGH_MAX_BYTES,
 ): MediaPipeline.DownscaledJpeg? {
-    val buffered = readBoundedLocalBytes(contentResolver, uri, maxPassthroughSourceBytes)
-    if (buffered != null && imageContainerKind(buffered) == ImageContainerKind.Jpeg) {
-        val bitmap = MediaPipeline.decodeSampledBitmap(buffered, maxEdgePx, true, domain) ?: return null
-        val reencoded = MediaPipeline.finishDownscaledJpeg(bitmap, quality) ?: return null
-        return preferSmallerStrippedDownscaledJpeg(buffered, reencoded, maxEdgePx, domain)
+    val declaredSize = queryDeclaredLocalSize(contentResolver, uri)
+    val buffered =
+        if (declaredSize > maxPassthroughSourceBytes.toLong()) {
+            null
+        } else {
+            readBoundedLocalBytes(contentResolver, uri, maxPassthroughSourceBytes)
+        }
+    return if (buffered != null) {
+        MediaPipeline
+            .decodeSampledBitmap(buffered, maxEdgePx, true, domain)
+            ?.let { MediaPipeline.finishDownscaledJpeg(it, quality) }
+            ?.let { reencoded ->
+                if (imageContainerKind(buffered) == ImageContainerKind.Jpeg) {
+                    preferSmallerStrippedDownscaledJpeg(buffered, reencoded, maxEdgePx, domain)
+                } else {
+                    reencoded
+                }
+            }
+    } else {
+        MediaPipeline
+            .decodeSampledFromUri(contentResolver, uri, maxEdgePx, domain)
+            ?.let { MediaPipeline.finishDownscaledJpeg(it, quality) }
     }
-    val bitmap = MediaPipeline.decodeSampledFromUri(contentResolver, uri, maxEdgePx, domain) ?: return null
-    return MediaPipeline.finishDownscaledJpeg(bitmap, quality)
 }
 
 /**
- * Byte-backed helper for already-decoded local JPEG buffers: inspects [sourceBytes] in [domain]
- * and substitutes metadata-stripped JPEG bytes only when [sourceBytes] is already an upright,
- * unscaled JPEG strictly smaller than [reencoded].
+ * Byte-backed helper for already-decoded local JPEG buffers: runs the in-process metadata strip,
+ * strict segment allowlist, and size comparison **before** calling [IsolatedMediaDecoder.inspect]
+ * so sources that re-encode smaller never pay an extra isolated IPC round-trip.
  */
 @Suppress("ReturnCount") // Each eligibility check fails closed back to the already-reencoded JPEG.
 internal fun preferSmallerStrippedDownscaledJpeg(
@@ -80,6 +99,8 @@ internal fun preferSmallerStrippedDownscaledJpeg(
     domain: MediaTrustDomain,
 ): MediaPipeline.DownscaledJpeg {
     if (imageContainerKind(sourceBytes) != ImageContainerKind.Jpeg) return reencoded
+    val stripped = stripJpegMetadata(sourceBytes) ?: return reencoded
+    if (stripped.size >= reencoded.bytes.size || !hasOnlySafePassthroughJpegSegments(stripped)) return reencoded
     val info =
         MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(sourceBytes) }
             ?: return reencoded
@@ -87,10 +108,37 @@ internal fun preferSmallerStrippedDownscaledJpeg(
     if (MediaPipeline.exifOrientationRequiresPixelTransform(info.orientation)) return reencoded
     if (info.width != reencoded.width || info.height != reencoded.height) return reencoded
     if (maxOf(info.width, info.height) > maxEdgePx) return reencoded
-    val stripped = stripJpegMetadata(sourceBytes) ?: return reencoded
-    return if (stripped.size < reencoded.bytes.size) reencoded.copy(bytes = stripped) else reencoded
+    return reencoded.copy(bytes = stripped)
 }
 
+/** Queries the provider's declared byte size for [uri] without reading payload bytes, or `-1L` when unknown. */
+@Suppress("ReturnCount") // Falls back cleanly across resolver query and descriptor metadata.
+private fun queryDeclaredLocalSize(
+    contentResolver: ContentResolver,
+    uri: Uri,
+): Long {
+    val queried =
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getLong(index) else -1L
+            } ?: -1L
+        } catch (_: RuntimeException) {
+            -1L
+        }
+    if (queried >= 0L) return queried
+    return try {
+        contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    } catch (_: IOException) {
+        -1L
+    } catch (_: SecurityException) {
+        -1L
+    } catch (_: RuntimeException) {
+        -1L
+    }
+}
+
+/** Reads up to [maxBytes] from [uri] in one pass, returning null when the stream exceeds [maxBytes] or fails. */
 private fun readBoundedLocalBytes(
     contentResolver: ContentResolver,
     uri: Uri,
