@@ -115,8 +115,7 @@ internal class ComposerImeSelection(
         }
         val priorRequested = matchingCollapsedRequest(text, chip, current.min)
         val continuingFromPriorRequest =
-            priorRequested != null &&
-                (lastCollapsedStaleDrag || abs(offset - priorRequested) <= abs(offset - current.min))
+            isContinuingStaleDrag(priorRequested, offset, current.min)
         val reference = if (continuingFromPriorRequest && priorRequested != null) priorRequested else current.min
         val projected = projectCollapsedCaret(chip, current.min, proposed, reference, continuingFromPriorRequest)
         lastCollapsedText = text
@@ -125,6 +124,18 @@ internal class ComposerImeSelection(
         lastCollapsedProjected = projected.min
         lastCollapsedStaleDrag = continuingFromPriorRequest
         return projected
+    }
+
+    private fun isContinuingStaleDrag(
+        priorRequested: Int?,
+        offset: Int,
+        currentMin: Int,
+    ): Boolean {
+        if (priorRequested == null) return false
+        val jumpedToProjectedEdge =
+            abs(offset - currentMin) == 1 && abs(offset - priorRequested) > MAX_STALE_DRAG_SKIP
+        val nearPrior = lastCollapsedStaleDrag || abs(offset - priorRequested) <= abs(offset - currentMin)
+        return !jumpedToProjectedEdge && nearPrior
     }
 
     private fun matchingCollapsedRequest(
@@ -162,34 +173,44 @@ internal class ComposerImeSelection(
         if (!backward && !forward) return proposed
         val ranges = MentionComposer.chipRanges(text)
         val expanded =
-            (if (backward) expandBackwardRange(ranges, proposed) else null)
-                ?: (if (forward) expandForwardRange(ranges, proposed) else null)
+            (if (backward) expandBackwardMentionRange(ranges, current, proposed) else null)
+                ?: (if (forward) expandForwardMentionRange(ranges, current, proposed) else null)
         return expanded ?: proposed
     }
-
-    private fun expandBackwardRange(
-        ranges: List<IntRange>,
-        proposed: TextRange,
-    ): TextRange? {
-        val chip =
-            ranges.firstOrNull {
-                it.first < proposed.min && proposed.min <= it.last && it.last < proposed.max
-            } ?: return null
-        return if (proposed.reversed) TextRange(proposed.max, chip.first) else TextRange(chip.first, proposed.max)
-    }
-
-    private fun expandForwardRange(
-        ranges: List<IntRange>,
-        proposed: TextRange,
-    ): TextRange? {
-        val chip =
-            ranges.firstOrNull {
-                proposed.min <= it.first && it.first < proposed.max && proposed.max <= it.last
-            } ?: return null
-        val chipEnd = chip.last + 1
-        return if (proposed.reversed) TextRange(chipEnd, proposed.min) else TextRange(proposed.min, chipEnd)
-    }
 }
+
+private fun expandBackwardMentionRange(
+    ranges: List<IntRange>,
+    current: TextRange,
+    proposed: TextRange,
+): TextRange? {
+    val chip =
+        ranges.firstOrNull {
+            it.first < proposed.min && proposed.min <= it.last && it.last < proposed.max
+        } ?: return null
+    val retreatingOut =
+        proposed.max == current.max && current.min == chip.first && proposed.min > current.min
+    val boundary = if (retreatingOut) chip.last + 1 else chip.first
+    return if (proposed.reversed) TextRange(proposed.max, boundary) else TextRange(boundary, proposed.max)
+}
+
+private fun expandForwardMentionRange(
+    ranges: List<IntRange>,
+    current: TextRange,
+    proposed: TextRange,
+): TextRange? {
+    val chip =
+        ranges.firstOrNull {
+            proposed.min <= it.first && it.first < proposed.max && proposed.max <= it.last
+        } ?: return null
+    val chipEnd = chip.last + 1
+    val retreatingOut =
+        proposed.min == current.min && current.max == chipEnd && proposed.max < current.max
+    val boundary = if (retreatingOut) chip.first else chipEnd
+    return if (proposed.reversed) TextRange(boundary, proposed.min) else TextRange(proposed.min, boundary)
+}
+
+private const val MAX_STALE_DRAG_SKIP = 4
 
 /** Shares one keyboard-selection context across the platform session and its field callback. */
 @Composable

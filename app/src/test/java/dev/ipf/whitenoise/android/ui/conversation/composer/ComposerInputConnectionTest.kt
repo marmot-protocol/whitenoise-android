@@ -182,6 +182,44 @@ class ComposerInputConnectionTest {
         }
         stepTo(chipStart + 1, chipStart)
         stepTo(chipStart, chipStart)
+
+        // Two-drag sequence: short rightward stale drag latches, user lifts, new leftward drag from chipEnd reverses.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipStart + 2, chipEnd)
+        stepTo(chipStart + 3, chipEnd)
+        stepTo(chipEnd - 1, chipStart)
+    }
+
+    /** Stepping a range edge back one character from a mention's far edge releases the mention in both directions. */
+    @Test
+    fun keyboardSelectionRetreatingByOneStepReleasesMentionInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention end"
+        val chipStart = 3
+        val chipEnd = chipStart + mention.length
+
+        // Forward selection covers mention, then retreats one character left to release it.
+        accepted = TextFieldValue(text, TextRange(0, chipEnd))
+        val forwardRetreat = TextFieldValue(text, TextRange(0, chipEnd - 1))
+        origin.dispatch(forwardRetreat.selection) {
+            assertEquals(
+                TextRange(0, chipStart),
+                origin.project(forwardRetreat, highlightMentionChips = true).selection,
+            )
+            true
+        }
+
+        // Backward selection covers mention, then retreats one character right to release it.
+        accepted = TextFieldValue(text, TextRange(text.length, chipStart))
+        val backwardRetreat = TextFieldValue(text, TextRange(text.length, chipStart + 1))
+        origin.dispatch(backwardRetreat.selection) {
+            assertEquals(
+                TextRange(text.length, chipEnd),
+                origin.project(backwardRetreat, highlightMentionChips = true).selection,
+            )
+            true
+        }
     }
 
     /** Direct crossing of the moving selection edge across a stationary anchor still expands mentions. */

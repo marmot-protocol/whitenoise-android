@@ -69,10 +69,10 @@ internal fun repairComposerMentionEdit(
     emojiShortcodes: Set<String> = emptySet(),
 ): TextFieldValue {
     val mentionRepaired =
-        if (oldValue.selection.collapsed && proposedValue.selection.collapsed) {
+        if (shouldUseWholeChipBackspace(oldValue, proposedValue)) {
             MentionComposer.wholeChipBackspace(
                 oldText = oldValue.text,
-                oldCaret = oldValue.selection.start,
+                oldCaret = oldValue.selection.max,
                 newText = proposedValue.text,
                 newCaret = proposedValue.selection.start,
             )
@@ -102,6 +102,23 @@ internal fun repairComposerMentionEdit(
     } else {
         edited
     }
+}
+
+/**
+ * Allows whole-chip backspace for collapsed backspaces and for deleting a single selected space
+ * after a mention when a non-whitespace word immediately follows (preventing `@npub1…word` fusion).
+ * Deleting a single space followed by whitespace or end-of-text preserves the mention intact.
+ */
+private fun shouldUseWholeChipBackspace(
+    oldValue: TextFieldValue,
+    proposedValue: TextFieldValue,
+): Boolean {
+    val selectedSingleSpace =
+        oldValue.selection.length == 1 &&
+            oldValue.text.getOrNull(oldValue.selection.min) == ' '
+    val nextChar = proposedValue.text.getOrNull(proposedValue.selection.start)
+    val fusesFollowingWord = selectedSingleSpace && nextChar != null && !nextChar.isWhitespace()
+    return proposedValue.selection.collapsed && (oldValue.selection.collapsed || fusesFollowingWord)
 }
 
 /**

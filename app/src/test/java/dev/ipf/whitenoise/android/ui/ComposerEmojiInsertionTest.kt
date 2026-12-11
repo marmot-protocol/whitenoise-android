@@ -120,16 +120,34 @@ class ComposerEmojiInsertionTest {
         assertEquals("hello ".length, result.selection.start)
     }
 
-    @Test fun reversedSingleSpaceSelectionAfterMentionPreservesTheChip() {
+    @Test fun singleSpaceSelectionAfterMentionKeepsChipBeforeSpaceAndRemovesBeforeWord() {
         val npub = "npub1" + "a".repeat(58)
         val chipText = "hello @$npub"
-        val oldText = "$chipText bio"
-        // Reversed 1-char selection covering only the trailing space after the mention chip.
-        val oldValue = TextFieldValue(text = oldText, selection = TextRange(chipText.length + 1, chipText.length))
-        val proposedValue = TextFieldValue(text = "${chipText}bio", selection = TextRange(chipText.length))
-        val result = repairComposerMentionEdit(oldValue, proposedValue, clampMentionSelection = true)
-        assertEquals("${chipText}bio", result.text)
-        assertEquals(TextRange(chipText.length), result.selection)
+        // Deleting a selected space before another space preserves the mention chip intact.
+        val spacedText = "$chipText  world"
+        val reversedSpaced =
+            TextFieldValue(text = spacedText, selection = TextRange(chipText.length + 1, chipText.length))
+        val proposedSpaced = TextFieldValue(text = "$chipText world", selection = TextRange(chipText.length))
+        val kept = repairComposerMentionEdit(reversedSpaced, proposedSpaced, clampMentionSelection = true)
+        assertEquals("$chipText world", kept.text)
+        assertEquals(TextRange(chipText.length), kept.selection)
+
+        // Deleting the only space before a word removes the mention + space instead of fusing @npub1...world.
+        val fusedText = "$chipText world"
+        val proposedFused = TextFieldValue(text = "${chipText}world", selection = TextRange(chipText.length))
+        for (selection in listOf(
+            TextRange(chipText.length, chipText.length + 1),
+            TextRange(chipText.length + 1, chipText.length),
+        )) {
+            val removed =
+                repairComposerMentionEdit(
+                    oldValue = TextFieldValue(text = fusedText, selection = selection),
+                    proposedValue = proposedFused,
+                    clampMentionSelection = true,
+                )
+            assertEquals("hello world", removed.text)
+            assertEquals(TextRange("hello ".length), removed.selection)
+        }
     }
 
     @Test fun deletionOverlappingBothEmojiAndMentionRemovesBothAtomically() {
