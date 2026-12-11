@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,6 +72,7 @@ class ConversationWidgetBinderCallsTest {
     }
 
     @After fun tearDown() {
+        ConversationWidgets.stopObserving(context)
         ConversationWidgetConfiguration.installKeyProvider(null)
         calls.clear()
     }
@@ -138,6 +140,25 @@ class ConversationWidgetBinderCallsTest {
             draw(rows.map { it.copy(title = "Renamed") })
             assertEquals("the same rows are drawn again in a new locale", afterRedact + 2, updates())
         }
+
+    /** Stale app/state cached by [ConversationWidgets.observe] never attaches to a different application instance. */
+    @Test fun ensureObservingIgnoresStaleStateFromPriorApplication() {
+        val staleApp = WhiteNoiseApplication()
+        val staleState =
+            emptyAppState(accounts = listOf(testAccount(ACCOUNT, "c".repeat(64))), activeAccountRef = ACCOUNT)
+        ConversationWidgets.observe(staleApp, staleState)
+
+        application.awaitApplicationWork {
+            shadowOf(manager).createWidget(ConversationWidgetProvider::class.java, R.layout.conversation_widget)
+        }
+        ConversationWidgets.ensureObserving(context)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(
+            "stale application state must not attach widget observers to a different application",
+            ConversationWidgets.isObservingForTests(),
+        )
+    }
 
     /** A refresh whose slow account read a redaction superseded never blanks the newer draw that followed (#4905). */
     @Test fun supersededRefreshLeavesANewerDrawShowing() =

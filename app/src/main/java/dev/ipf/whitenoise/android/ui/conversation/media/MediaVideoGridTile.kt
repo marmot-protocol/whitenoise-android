@@ -128,7 +128,7 @@ internal fun MediaVideoGridTile(
     var tileDurationMs by remember(messageIdHex, attachmentIndex, epoch) { mutableLongStateOf(0L) }
     val tapScope = rememberCoroutineScope()
     val thumbhashImage = rememberThumbhashImage(reference.thumbhash)
-    val automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender.ifBlank { null })
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val cacheProbeReady =

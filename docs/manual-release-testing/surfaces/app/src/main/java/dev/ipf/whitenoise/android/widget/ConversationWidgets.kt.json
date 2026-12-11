@@ -18,6 +18,14 @@
         "test_ids": [
           "SET-035"
         ]
+      },
+      {
+        "surface": "Widget observer attachment detaches any prior application instance's state and receiver before attaching",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "if (observedApp === app) return null",
+        "test_ids": [
+          "SET-035"
+        ]
       }
     ]
   },

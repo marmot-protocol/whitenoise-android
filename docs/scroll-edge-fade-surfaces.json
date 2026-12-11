@@ -348,9 +348,23 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/SpeechChoiceRows.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "common",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
       "calls": {
-        "fadingVerticalScroll": 2
+        "fadingVerticalScroll": 1
       },
       "family": "common",
       "policy": "ordinary",

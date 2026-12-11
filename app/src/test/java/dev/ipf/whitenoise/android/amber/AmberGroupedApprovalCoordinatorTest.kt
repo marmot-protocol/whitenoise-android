@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,13 +25,30 @@ import java.util.concurrent.atomic.AtomicReference
 @Config(sdk = [36])
 @Suppress("LargeClass") // Grouped prompt lifecycle scenarios share one process-wide coordinator fixture.
 class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
+    @Before
+    fun pinGroupedSignerForSession() {
+        pinGroupedAmber(
+            accounts =
+                arrayOf(
+                    "account-a",
+                    "account-b",
+                    "cold-account",
+                    "short-grace-account",
+                    "slow-launch-account",
+                    "rate-budget-account",
+                    "unavailable-budget-account",
+                    "private-account-marker",
+                ),
+        )
+    }
+
     /** A simultaneous cold burst opens Amber once, then merges every remaining request exactly once. */
     @Test
     fun groupedBurstWaitsForColdSignerBeforeMergingEveryRequestExactlyOnce() {
         AmberActivityCoordinator.detach(coordinatorLauncher)
         val signer = LifecycleCountingLauncher()
         coordinatorLauncher = signer
-        AmberActivityCoordinator.attach(coordinatorLauncher)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher)
 
         val requestIds = List(7) { index -> "cold-burst-$index" }
         val outcomes = requestIds.associateWith { AtomicReference<AmberActivityCoordinator.Outcome>() }
@@ -161,7 +179,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
                 assertEquals(Thread.State.BLOCKED, worker.state)
             }
         coordinatorLauncher = slowLauncher
-        AmberActivityCoordinator.attach(coordinatorLauncher)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher)
         val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
         val done = CountDownLatch(1)
 
@@ -261,7 +279,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
             )
         }
 
-        AmberActivityCoordinator.attach(coordinatorLauncher)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher)
         val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
         val done = CountDownLatch(1)
         Thread {
@@ -713,7 +731,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
 
         val replaced = coordinatorLauncher
         coordinatorLauncher = CapturingLauncher()
-        AmberActivityCoordinator.attach(coordinatorLauncher)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher)
         AmberActivityCoordinator.detach(replaced)
         AmberActivityCoordinator.deliverResult(
             resultOk = true,
@@ -725,6 +743,104 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
             "recreated-value",
             (outcome.get() as AmberActivityCoordinator.Outcome.Completed).data?.getStringExtra(Nip55.EXTRA_RESULT),
         )
+    }
+
+    /** Direct grouped launch must recheck the pinned signer certificate before launching the Activity. */
+    @Test
+    fun groupedLaunchRefusesWhenPinnedSignerCertificateChanges() {
+        installAmber("6.4.0", certificate = byteArrayOf(9, 9, 9))
+        val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val done = CountDownLatch(1)
+        Thread {
+            outcome.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("resigned-grouped-req", currentUser = "account-a"),
+                    timeoutMs = 5_000,
+                    requestId = "resigned-grouped-req",
+                    allowGrouping = true,
+                ),
+            )
+            done.countDown()
+        }.start()
+
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, awaitOutcome(outcome))
+        assertTrue(done.await(2, TimeUnit.SECONDS))
+        assertTrue("re-signed signer must never be launched directly", launches.isEmpty())
+    }
+
+    /** Clearing the saved signer binding before launch must fail the grouped slot without launching. */
+    @Test
+    fun groupedLaunchRefusesWhenPinnedSignerBindingWasCleared() {
+        Nip55.clearSignerPackage(context, "account-a")
+        val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val done = CountDownLatch(1)
+        Thread {
+            outcome.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("cleared-grouped-req", currentUser = "account-a"),
+                    timeoutMs = 5_000,
+                    requestId = "cleared-grouped-req",
+                    allowGrouping = true,
+                ),
+            )
+            done.countDown()
+        }.start()
+
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, awaitOutcome(outcome))
+        assertTrue(done.await(2, TimeUnit.SECONDS))
+        assertTrue("unpinned signer must never be launched directly", launches.isEmpty())
+    }
+
+    /** A waiting grouped request must not merge-launch if the signer certificate changed during bootstrap. */
+    @Test
+    fun groupedMergeWaiterRefusesToLaunchWhenSignerCertificateChangesMidSession() {
+        val bootstrap = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val waiter = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val done = CountDownLatch(2)
+        Thread {
+            bootstrap.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("bootstrap-before-swap", currentUser = "account-a"),
+                    timeoutMs = 5_000,
+                    requestId = "bootstrap-before-swap",
+                    allowGrouping = true,
+                ),
+            )
+            done.countDown()
+        }.start()
+        assertEquals(1, awaitLaunchCount(1).size)
+
+        Thread {
+            waiter.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("waiter-after-swap", currentUser = "account-a"),
+                    timeoutMs = 5_000,
+                    requestId = "waiter-after-swap",
+                    allowGrouping = true,
+                ),
+            )
+            done.countDown()
+        }.start()
+        val admissionDeadline = System.currentTimeMillis() + 2_000
+        while (
+            AmberActivityCoordinator.groupedPendingCountForTest() < 2 &&
+            System.currentTimeMillis() < admissionDeadline
+        ) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(2, AmberActivityCoordinator.groupedPendingCountForTest())
+
+        // Swap the signer certificate before the merge window opens.
+        installAmber("6.4.0", certificate = byteArrayOf(8, 8, 8))
+        shadowOf(Looper.getMainLooper()).idleFor(
+            Duration.ofMillis(AmberActivityCoordinator.GROUPED_SESSION_BOOTSTRAP_MS + 1),
+        )
+
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, awaitOutcome(waiter))
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, awaitOutcome(bootstrap))
+        assertTrue(done.await(2, TimeUnit.SECONDS))
+        assertEquals("waiter must not launch after signer certificate changed", 1, launches.size)
     }
 }
 

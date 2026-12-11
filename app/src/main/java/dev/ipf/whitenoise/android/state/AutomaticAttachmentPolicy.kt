@@ -26,6 +26,10 @@ internal enum class AutomaticAttachmentHold(
     AccountsUnloaded("accounts_unloaded"),
     Disabled("disabled"),
     Network("network"),
+    PendingInvite("pending_invite"),
+    GroupUnavailable("group_unavailable"),
+    BlockedSender("blocked_sender"),
+    BlockStateUnavailable("block_state_unavailable"),
     ;
 
     /**

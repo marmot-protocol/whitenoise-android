@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ internal fun NostrEventCards(
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    allowAutomaticNetwork: () -> Boolean = { true },
 ) {
     if (references.isEmpty()) return
     var videoSelection by remember(resolver) { mutableStateOf<Pair<NostrEventCardModel, Rect?>?>(null) }
@@ -84,6 +86,7 @@ internal fun NostrEventCards(
                     onReadEvent = { card, authoredReference, origin ->
                         readerSelection = NostrEventReaderSelection(card, authoredReference, origin)
                     },
+                    allowAutomaticNetwork = allowAutomaticNetwork,
                 )
             }
         }
@@ -124,13 +127,19 @@ private fun ResolvedNostrEventCard(
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi,
     onReadEvent: (NostrEventCardModel, String?, Rect?) -> Unit,
     onPlayVideo: (NostrEventCardModel, Rect?) -> Unit,
+    allowAutomaticNetwork: () -> Boolean = { true },
 ) {
     var launchOrigin: Rect? = null
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
+    val latestAllowAutomaticNetwork by rememberUpdatedState(allowAutomaticNetwork)
     val flow =
         remember(resolver, occurrence.reference.stableId) {
-            resolver.state(occurrence.reference, occurrence.authoredReference)
+            resolver.state(
+                occurrence.reference,
+                occurrence.authoredReference,
+                allowAutomaticNetwork = { latestAllowAutomaticNetwork() },
+            )
         }
     val state by flow.collectAsState()
     val presentedState = rememberNostrEventPreviewState(state, mentionDisplayName, parseMarkdown)

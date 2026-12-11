@@ -21,6 +21,57 @@ internal fun chatFolderAccountFromKey(key: String): String? {
     return account?.takeIf(String::isNotEmpty)
 }
 
+/** Per-account wipe fence attached to an in-flight `ChatFolderPreferences.warm()` call. */
+internal class ChatFolderWarmFence {
+    val wipePredicates = mutableListOf<(String) -> Boolean>()
+}
+
+/** Filters an in-flight warm snapshot down to entries and plans belonging to accounts not wiped concurrently. */
+internal fun filterSurvivingWarmPlans(
+    wipes: List<(String) -> Boolean>,
+    snapshot: FolderDiskSnapshot,
+    plans: Map<String, Pair<ChatFolderAccountState, Map<String, String?>>>,
+): Triple<Map<String, String?>, Set<String>, Map<String, Pair<ChatFolderAccountState, Map<String, String?>>>> {
+    val wasWiped: (String) -> Boolean = { account -> wipes.any { it(account) } }
+    val survivingLegacy =
+        snapshot.legacyMissing.filterKeys { key -> chatFolderAccountFromKey(key)?.let(wasWiped) != true }
+    val survivingRemovals =
+        snapshot.legacyKeysToRemove.filterTo(HashSet()) { key ->
+            chatFolderAccountFromKey(key)?.let(wasWiped) != true
+        }
+    val survivingPlans = plans.filterKeys { !wasWiped(it) }
+    val allChanges = LinkedHashMap<String, String?>(survivingLegacy)
+    survivingPlans.values.forEach { (_, changes) -> allChanges.putAll(changes) }
+    return Triple(allChanges, survivingRemovals, survivingPlans)
+}
+
+/**
+ * Queues a Main-thread folder edit onto the serialized IO queue under [diskWriteLock], dropping keys belonging to
+ * any account matched by a concurrent removal recorded after the edit was queued. Caller must hold [mutationLock].
+ */
+internal fun ChatFolderPreferences.enqueueFencedWriteLocked(changes: Map<String, String?>) {
+    val fence = ChatFolderWarmFence().also { activeWarms += it }
+    secureStore.enqueueWrite {
+        try {
+            synchronized(diskWriteLock) {
+                val wipes = synchronized(mutationLock) { fence.wipePredicates.toList() }
+                val filtered =
+                    if (wipes.isEmpty()) {
+                        changes
+                    } else {
+                        changes.filterKeys { key ->
+                            val account = chatFolderAccountFromKey(key)
+                            account == null || wipes.none { it(account) }
+                        }
+                    }
+                if (filtered.isNotEmpty()) secureStore.writeAllLocked(filtered)
+            }
+        } finally {
+            synchronized(mutationLock) { activeWarms -= fence }
+        }
+    }
+}
+
 /**
  * Durably drops every folder preference key and in-memory snapshot for accounts accepted by [removeAccount].
  * Throws if the synchronous commit does not reach disk so account residue reconciliation retries on the next list.
@@ -36,28 +87,25 @@ internal fun ChatFolderPreferences.removeAccounts(removeAccount: (String) -> Boo
 internal fun ChatFolderPreferences.removeMatchingAccounts(
     throwOnCommitFailure: Boolean,
     removeAccount: (String) -> Boolean,
-): Boolean =
-    synchronized(mutationLock) {
-        val keys =
-            preferences.all.keys.filter { key ->
-                chatFolderAccountFromKey(key)?.let(removeAccount) == true
+): Boolean {
+    secureStore.drainPendingWrites()
+    return synchronized(diskWriteLock) {
+        synchronized(mutationLock) {
+            recordActiveAccountWipeLocked(removeAccount)
+            val cachedAccounts = state.value.keys.filter(removeAccount)
+            val (removedFromDisk, committed) =
+                secureStore.removeMatchingDurablyLocked(throwOnCommitFailure) { key ->
+                    chatFolderAccountFromKey(key)?.let(removeAccount) == true
+                }
+            if (!committed) return@synchronized false
+            if (!removedFromDisk && cachedAccounts.isEmpty()) return@synchronized false
+            if (cachedAccounts.isNotEmpty()) {
+                dropCachedAccountsLocked(cachedAccounts.toSet())
             }
-        val cachedAccounts = state.value.keys.filter(removeAccount)
-        if (keys.isEmpty() && cachedAccounts.isEmpty()) return@synchronized false
-        if (keys.isNotEmpty()) {
-            val edit = preferences.edit()
-            keys.forEach(edit::remove)
-            val saved = edit.commit()
-            if (!saved) {
-                check(!throwOnCommitFailure) { "chat folder cleanup not saved" }
-                return@synchronized false
-            }
+            true
         }
-        if (cachedAccounts.isNotEmpty()) {
-            dropCachedAccountsLocked(cachedAccounts.toSet())
-        }
-        true
     }
+}
 
 private const val CHAT_FOLDER_KEY_PREFIX = "cf:"
 private const val CHAT_FOLDER_FOLDERS_SUFFIX = ":folders"

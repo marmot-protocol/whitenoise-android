@@ -318,8 +318,8 @@ private fun idleDictation(): ConversationDictationController =
         platform = IdleDictationPlatform,
         readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(""), 0L) },
         writeDraft = { _, _, _, _ -> 0L },
-        disclosureAccepted = { true },
-        markDisclosureAccepted = {},
+        providerDisclosureAccepted = { true },
+        markProviderDisclosureAccepted = {},
     )
 
 private object IdleDictationPlatform : ConversationDictationPlatform {

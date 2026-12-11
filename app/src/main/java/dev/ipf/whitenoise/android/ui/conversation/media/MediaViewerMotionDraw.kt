@@ -30,6 +30,7 @@ internal class MediaViewerMotionDraw(
     private val blendPaint = if (hasVideoSurface) Paint() else null
     private var root: LayoutCoordinates? = null
     private var body: LayoutCoordinates? = null
+    private var lastFrame: MediaMotionDrawGeometry? = null
     private var traveling = false
 
     fun body(
@@ -50,11 +51,12 @@ internal class MediaViewerMotionDraw(
         knownAspect: Float?,
         thumbnail: () -> MediaViewerThumbnailRegistry.ResolvedThumbnail?,
         progress: () -> Float,
+        retainLastOnClose: () -> Boolean = { false },
     ): Modifier =
         modifier
             .onGloballyPositioned { root = it }
             .drawWithContent {
-                val frame = geometry(progress(), knownAspect, thumbnail)
+                val frame = geometry(progress(), knownAspect, thumbnail, retainLastOnClose())
                 // Independently fading the still-image crops can show both or neither.
                 traveling = !hasVideoSurface && frame != null
                 drawContent()
@@ -66,23 +68,36 @@ internal class MediaViewerMotionDraw(
         fraction: Float,
         knownAspect: Float?,
         thumbnail: () -> MediaViewerThumbnailRegistry.ResolvedThumbnail?,
+        retainLast: Boolean,
     ): MediaMotionDrawGeometry? {
-        if (fraction >= 1f || knownAspect == null) return null
+        if (fraction >= 1f || knownAspect == null) {
+            lastFrame = null
+            return null
+        }
         val rootCoordinates = root?.takeIf { it.isAttached }
         val bodyCoordinates = body?.takeIf { it.isAttached }
-        return if (rootCoordinates != null && bodyCoordinates != null) {
-            thumbnail()?.let { source ->
-                val origin = rootCoordinates.positionOnScreen()
-                MediaMotionDrawGeometry(
-                    origin,
-                    Rect(bodyCoordinates.positionOnScreen() - origin, bodyCoordinates.size.toSize()),
-                    fraction,
-                    knownAspect,
-                    source,
-                )
-            }
-        } else {
+        return if (rootCoordinates == null || bodyCoordinates == null) {
             null
+        } else {
+            val resolved =
+                thumbnail()?.let { source ->
+                    val origin = rootCoordinates.positionOnScreen()
+                    MediaMotionDrawGeometry(
+                        origin,
+                        Rect(bodyCoordinates.positionOnScreen() - origin, bodyCoordinates.size.toSize()),
+                        fraction,
+                        knownAspect,
+                        source,
+                    )
+                }
+            if (resolved != null) {
+                lastFrame = resolved
+                resolved
+            } else if (retainLast) {
+                lastFrame?.copy(progress = fraction)
+            } else {
+                null
+            }
         }
     }
 }

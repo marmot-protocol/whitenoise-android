@@ -2378,6 +2378,9 @@
     <string name="folder_move_down">Nach unten</string>
     <string name="folder_restore_defaults">Standardordner wiederherstellen</string>
     <string name="folder_included_chats">Enthaltene Chats</string>
+    <string name="folder_excluded_chats">Ausgeschlossene Chats</string>
+    <string name="folder_excluded_unavailable_chat">Nicht verfügbarer Chat</string>
+    <string name="folder_excluded_hint">Aus diesem Ordner entfernte Chats. Häkchen entfernen, um einen Chat zurückzuholen.</string>
     <string name="chats">Unterhaltungen</string>
     <string name="manage_folders">Ordner verwalten</string>
     <string name="new_message_name_or_npub">Name oder npub</string>
@@ -2964,4 +2967,10 @@
     <string name="first_run_contact_field">Kontaktlink oder Schlüssel</string>
     <string name="first_run_contact_invalid">Das ist kein White-Noise-Kontakt. Prüfe, was du kopiert hast, und versuche es erneut.</string>
     <string name="first_run_search_by_name">Nach Namen suchen</string>
+    <string name="low_data_mode_title">Datensparmodus</string>
+    <string name="low_data_mode_subtitle">Automatische Downloads pausieren, kleinere Medien senden und Vorladen im Hintergrund überspringen</string>
+    <string name="low_data_mode_downloads_paused">Pausiert, solange der Datensparmodus aktiv ist</string>
+    <string name="low_data_mode_quality_capped">Auf Niedrig begrenzt, solange der Datensparmodus aktiv ist</string>
+    <string name="explanation_privacy_data_low_data_mode">Reduziert den Datenverbrauch, indem automatische Mediendownloads pausiert, gesendete Fotos, Sprachnachrichten und Kameravideos auf Niedrig begrenzt, das Vorladen von Avataren im Hintergrund deaktiviert und automatische App-Update-Prüfungen verschoben werden. Deine gespeicherten Einstellungen werden beim Ausschalten wiederhergestellt.</string>
 </resources>
+

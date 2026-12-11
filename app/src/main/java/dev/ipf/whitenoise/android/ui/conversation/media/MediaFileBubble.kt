@@ -198,7 +198,7 @@ internal fun MediaFileBubble(
     // Recomposition re-reads the matrix, so flipping a toggle re-gates an
     // un-fetched file. A tap bypasses this gate entirely, so manual fetch/open
     // stays available regardless of the policy.
-    val automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderKey.ifBlank { null })
     // A cancel is persisted per attachment, so recreating this card after
     // navigation or process death cannot let the policy restart what the user
     // stopped. Only an accepted deliberate retry clears it.

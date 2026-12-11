@@ -61,6 +61,7 @@ import java.util.Locale
 
 internal const val FORWARD_OPERATION_STATUS_TEST_TAG = "forward-operation-status"
 internal const val FORWARD_TARGET_TITLE_FALLBACK_LENGTH = 12
+private const val FORWARD_PROGRESS_ANIMATION_MILLIS = 200
 
 @Composable
 @Suppress("FunctionNaming")
@@ -131,10 +132,10 @@ internal fun ForwardOperationStatus(
 ) {
     var detailsVisible by rememberSaveable { mutableStateOf(false) }
     val summary = forwardOperationSummary(snapshot)
-    val animatedProgress by
+    val animatedProgress =
         animateFloatAsState(
             targetValue = forwardOperationProgress(snapshot),
-            animationSpec = tween(durationMillis = 200),
+            animationSpec = tween(durationMillis = FORWARD_PROGRESS_ANIMATION_MILLIS),
             label = "forwardOperationProgress",
         )
 
@@ -142,7 +143,7 @@ internal fun ForwardOperationStatus(
         snapshot = snapshot,
         summary = summary,
         destinationAccountName = destinationAccountName,
-        animatedProgress = animatedProgress,
+        animatedProgress = { animatedProgress.value },
         onDetails = { detailsVisible = true },
         onRetry = onRetry,
         onDismiss = onDismiss,
@@ -171,7 +172,7 @@ private fun ForwardOperationStatusBar(
     snapshot: ForwardOperationSnapshot,
     summary: String,
     destinationAccountName: String?,
-    animatedProgress: Float,
+    animatedProgress: () -> Float,
     onDetails: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
@@ -189,7 +190,7 @@ private fun ForwardOperationStatusBar(
             ForwardOperationStatusRow(snapshot, summary, destinationAccountName, onDetails, onRetry, onDismiss)
             if (snapshot.isActive) {
                 LinearProgressIndicator(
-                    progress = { animatedProgress },
+                    progress = animatedProgress,
                     modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
                 )
             }

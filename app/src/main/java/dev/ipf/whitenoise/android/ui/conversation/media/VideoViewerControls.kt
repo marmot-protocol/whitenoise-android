@@ -350,7 +350,13 @@ internal fun VideoSeekSlider(
                 }
             }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        onDispose {
+            player.removeListener(listener)
+            if (scrub != null) {
+                scrub = null
+                latestOnScrubbingChange(false)
+            }
+        }
     }
     LaunchedEffect(player, lifecycle, isPlaying) {
         if (!isPlaying) return@LaunchedEffect
@@ -386,23 +392,14 @@ internal fun VideoSeekSlider(
                     .testTag(testTag)
                     .heightIn(min = SEEK_MIN_TOUCH_HEIGHT),
             track = { state ->
-                SliderDefaults.Track(
-                    sliderState = state,
-                    enabled = duration > 0L,
-                    colors = colors,
-                    drawStopIndicator = null,
-                )
+                SliderDefaults.Track(state, enabled = duration > 0L, colors = colors, drawStopIndicator = null)
             },
         )
     }
     val elapsed = scrub?.let { (it * duration).toLong() } ?: position
     Column(modifier.fillMaxWidth()) {
         VideoSeekRecovery(player, failedSeek)
-        if (showTimes) {
-            VideoSeekWithTimes(elapsed, duration, slider)
-        } else {
-            slider(Modifier.fillMaxWidth())
-        }
+        if (showTimes) VideoSeekWithTimes(elapsed, duration, slider) else slider(Modifier.fillMaxWidth())
     }
 }
 
@@ -460,7 +457,7 @@ private fun VideoTimeText(
         }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.testTag(testTag),
     )

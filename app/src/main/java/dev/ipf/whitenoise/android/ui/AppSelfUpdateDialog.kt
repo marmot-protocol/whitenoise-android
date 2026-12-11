@@ -151,8 +151,7 @@ internal fun AppSelfUpdateContent(
             AppSelfUpdateProgressDialog(
                 title = stringResource(R.string.app_self_update_verifying),
                 body = stringResource(R.string.app_self_update_verifying_body),
-                showProgress = true,
-                indeterminate = true,
+                cancellable = state.cancellable,
                 onCancel = onCancel,
             )
         is AppSelfUpdateState.Verified ->
@@ -221,22 +220,23 @@ internal fun AppSelfUpdateContent(
     }
 }
 
-/** Names the real operation and exposes bounded or indeterminate progress with an explicit cancellation action. */
+/** Names the real operation and exposes bounded or indeterminate progress with optional cancellation. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 private fun AppSelfUpdateProgressDialog(
     title: String,
     body: String,
-    showProgress: Boolean,
-    indeterminate: Boolean,
+    showProgress: Boolean = true,
+    indeterminate: Boolean = true,
     progress: Float? = null,
+    cancellable: Boolean = true,
     onCancel: () -> Unit,
     canRemindLater: Boolean = false,
     onRemindLater: () -> Unit = {},
 ) {
     WhiteNoiseAlertDialog(
         modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG).semantics { stateDescription = title },
-        onDismissRequest = onCancel,
+        onDismissRequest = { if (cancellable) onCancel() },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -255,12 +255,14 @@ private fun AppSelfUpdateProgressDialog(
         },
         confirmButton = {},
         dismissButton = {
-            AppSelfUpdateCancelActions(
-                onCancel,
-                stringResource(R.string.app_self_update_cancel),
-                canRemindLater,
-                onRemindLater,
-            )
+            if (cancellable) {
+                AppSelfUpdateCancelActions(
+                    onCancel,
+                    stringResource(R.string.app_self_update_cancel),
+                    canRemindLater,
+                    onRemindLater,
+                )
+            }
         },
     )
 }

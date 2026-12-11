@@ -110,7 +110,7 @@
       {
         "surface": "AgentWorkingPulse",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
-        "anchor": "rememberTilePulse()",
+        "anchor": "rememberTilePulse(AGENT_PULSE_MILLIS, FastOutSlowInEasing)",
         "test_ids": [
           "CON-072"
         ]

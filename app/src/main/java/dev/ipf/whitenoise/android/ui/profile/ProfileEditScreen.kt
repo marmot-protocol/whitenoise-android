@@ -42,12 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -142,7 +142,7 @@ internal fun ProfileBannerControl(
             contentAlignment = Alignment.Center,
         ) {
             val image = bannerImage
-            val imageAlpha by
+            val imageAlpha =
                 animateFloatAsState(
                     targetValue = if (image != null) 1f else 0f,
                     animationSpec = tween(durationMillis = 220),
@@ -153,7 +153,7 @@ internal fun ProfileBannerControl(
                     bitmap = image,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(imageAlpha),
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = imageAlpha.value },
                 )
             } else if (!isProfileLoaded || bannerUrl != null) {
                 Spacer(Modifier.fillMaxSize())
@@ -254,13 +254,13 @@ internal fun ProfileHeroHeader(
             avatarLoadFinished = true
         }
     }
-    val avatarImageAlpha by
+    val avatarImageAlpha =
         animateFloatAsState(
             targetValue = if (avatarImage != null) 1f else 0f,
             animationSpec = tween(durationMillis = 220),
             label = "profile avatar image",
         )
-    val contentAlpha by
+    val contentAlpha =
         animateFloatAsState(
             targetValue = if (contentReady) 1f else 0f,
             animationSpec = tween(durationMillis = 180),
@@ -268,7 +268,7 @@ internal fun ProfileHeroHeader(
         )
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.fillMaxWidth().alpha(contentAlpha),
+            modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha.value },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -318,21 +318,16 @@ internal fun ProfileHeroHeader(
                                 )
                                 val image = avatarImage
                                 if (image != null) {
-                                    Image(
-                                        bitmap = image,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier =
-                                            Modifier
-                                                .size(108.dp)
-                                                .clip(CircleShape)
-                                                .alpha(avatarImageAlpha),
-                                    )
-                                    AnimatedProfileAvatarOverlay(
-                                        url = pictureUrl,
-                                        firstFrame = image,
-                                        modifier = Modifier.size(108.dp).clip(CircleShape).alpha(avatarImageAlpha),
-                                    )
+                                    // Apply alpha once on the wrapper so GIF overlays do not double-composite.
+                                    Box(
+                                        Modifier
+                                            .size(108.dp)
+                                            .clip(CircleShape)
+                                            .graphicsLayer { alpha = avatarImageAlpha.value },
+                                    ) {
+                                        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        AnimatedProfileAvatarOverlay(pictureUrl, image, Modifier.fillMaxSize())
+                                    }
                                 }
                             }
                         }

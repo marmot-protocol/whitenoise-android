@@ -112,7 +112,8 @@ internal class ConversationTailEntrance internal constructor(
         startedForItemId = itemId
         // Written during layout and read only while drawing, so the very frame
         // that lays the row out already draws everything shifted, with no jump.
-        val startPx = heightPx + rowSpacingPx
+        // Accumulate any in-flight shift so overlapping tail arrivals keep older rows continuous.
+        val startPx = shiftPx + heightPx + rowSpacingPx
         shiftPx = startPx
         animation?.cancel()
         animation =

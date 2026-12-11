@@ -73,6 +73,33 @@ class MediaRetryRecoveryCoverageTest {
         assertTrue("a failed paused seek keeps its own recovery", "!is RawPausedSeekFailure" in failed)
     }
 
+    /** Voice and contact replies stay out of composer drafts and admit directly through prepared reply admission. */
+    @Test
+    fun voiceAndContactRepliesAdmitDirectlyWithoutStagingIntoComposerDraft() {
+        val sender = appModuleSource("$CONVERSATION/ConversationMediaSender.kt")
+        assertTrue(
+            "shared contact replies must disable draft reply staging",
+            "stageReplyInDraft = false" in sender.functionBody("sendSharedContact"),
+        )
+        assertTrue(
+            "voice replies must disable draft reply staging",
+            "stageReplyInDraft = false" in sender.functionBody("sendVoiceAttachment"),
+        )
+        val publish = appModuleSource("$STATE/DraftFilesUpload.kt").functionBody("publishRetainedMedia")
+        assertTrue("draftless replies must take their own admission arm", "retained.admitsDraftlessReply ->" in publish)
+        assertTrue(
+            "draftless replies must use prepared reply admission",
+            "sendPreparedMediaReplyWithClientToken(" in publish,
+        )
+        assertTrue("draftless replies must consume no draft", "consumingDraft = null" in publish)
+        val fileUpload =
+            appModuleSource("$STATE/ConversationControllerSend.kt").functionBody("uploadFileBackedRetained")
+        assertTrue(
+            "file-backed draftless replies must skip composer draft reads",
+            "preparedAdmission = retained.uploadsBeforeAdmission" in fileUpload,
+        )
+    }
+
     /** Main source files, by name, with a line that calls [call] rather than declaring it. */
     private fun filesCalling(call: String): List<String> =
         appModuleFile("src/main/java")
@@ -85,7 +112,8 @@ class MediaRetryRecoveryCoverageTest {
 
     private companion object {
         const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"
-        const val MEDIA = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"
+        const val CONVERSATION = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        const val MEDIA = "$CONVERSATION/media"
         const val ACTIONS = "$STATE/AttachmentControllerActions.kt"
     }
 }

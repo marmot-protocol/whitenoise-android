@@ -32,8 +32,10 @@ import dev.ipf.marmotkit.ChatsSubscription
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
 import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -63,6 +65,7 @@ import dev.ipf.marmotkit.PushRegistrationSyncResultFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.SignOutOutcomeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
@@ -180,6 +183,8 @@ internal class NotificationBootstrapTestFixture(
     private val onTimelineQuery: ((accountRef: String, query: TimelineMessageQueryFfi) -> TimelinePageFfi?)? = null,
     private val onChatListRow: ((accountRef: String, groupIdHex: String) -> ChatListRowFfi?)? = null,
     private val onGroupDetails: ((accountRef: String, groupIdHex: String) -> GroupDetailsFfi?)? = null,
+    private val onSignOutAccount: ((accountRef: String) -> Unit)? = null,
+    private val onIsUserBlocked: ((accountRef: String, userAccountIdHex: String) -> Boolean)? = null,
     private val messageRecords: List<AppMessageRecordFfi> = emptyList(),
     // Newest-first attachment history the receipt scheduler pages through (#3308).
     private val attachmentHistory: List<AttachmentEntryFfi> = emptyList(),
@@ -233,6 +238,7 @@ internal class NotificationBootstrapTestFixture(
     val directChatListCalls = AtomicInteger(0)
     val memberProjectionCalls = AtomicInteger(0)
     val signerRegistrationCalls = AtomicInteger(0)
+    val registeredExternalSigners = ConcurrentHashMap<String, ExternalAccountSignerFfi>()
     val signInRequests = CopyOnWriteArrayList<String>()
     val markReadRequests = CopyOnWriteArrayList<Triple<String, String, String>>()
     val markReadCalls = AtomicInteger(0)
@@ -648,6 +654,8 @@ internal class NotificationBootstrapTestFixture(
                             "Notification avatar group details are unavailable in this fixture",
                         )
                 }
+                "isUserBlocked" ->
+                    onIsUserBlocked?.invoke(arguments?.get(0) as String, arguments[1] as String) ?: false
                 "displayName" -> {
                     val accountIdHex = arguments?.firstOrNull() as String
                     val call =
@@ -672,8 +680,21 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "registerExternalSigner" -> {
                     signerRegistrationCalls.incrementAndGet()
+                    val accountRef = arguments?.getOrNull(0) as? String
+                    val signer = arguments?.getOrNull(1) as? ExternalAccountSignerFfi
+                    if (accountRef != null && signer != null) registeredExternalSigners[accountRef] = signer
                     Unit
                 }
+                "signOut" -> {
+                    val accountRef = arguments?.first() as String
+                    onSignOutAccount?.invoke(accountRef)
+                    SignOutOutcomeFfi(
+                        keyPackagesDeleted = 0u,
+                        keyPackageFailures = emptyList(),
+                        localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                    )
+                }
+                "quarantinedGroups" -> emptyList<Any>()
                 "signInAccount" -> {
                     val accountRef = arguments?.first() as String
                     signInRequests += accountRef

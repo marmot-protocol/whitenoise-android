@@ -124,6 +124,7 @@ internal fun BoxScope.SharedMediaGridTile(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     select()
                 },
+                sender = tile.sender,
             )
         }
         SharedMediaTileCaption(tile, appState)

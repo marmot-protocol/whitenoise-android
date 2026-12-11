@@ -160,6 +160,7 @@ internal class ConversationNotificationContentReconciler(
                     ConversationCardPostSynchronizer.markDismissed(key.tag, key.id)
                     publisher.cancelNotification(compat, key.tag, key.id)
                     ConversationCardPostedRegistry.clearPosted(key.tag, key.id)
+                    retirement.revokeActionToken(key.tag)
                     CardContentOutcome.CANCELLED
                 } else {
                     CardContentOutcome.ABSENT

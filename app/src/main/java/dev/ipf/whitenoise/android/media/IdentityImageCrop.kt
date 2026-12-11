@@ -182,7 +182,14 @@ internal suspend fun renderIdentityImageDraft(
     val oriented =
         (inspected as? PhotoEditorInspectResult.Success)?.source?.orientedSize
             ?: throw ImageUploadPreparationException.UnsupportedImage
-    val rendered = renderer.render(sourceBytes, crop.recipeFor(oriented), quality, MediaTrustDomain.Unique)
+    val rendered =
+        renderer.render(
+            sourceBytes = sourceBytes,
+            recipe = crop.recipeFor(oriented),
+            quality = quality,
+            domain = MediaTrustDomain.Unique,
+            outputCeiling = IdentityAvatarSizing.AvatarOutputCeiling,
+        )
     if (rendered !is PhotoEditorRenderResult.Success) throw rendered.asPreparationFailure()
     return rendered.image.asUploadDraft()
 }

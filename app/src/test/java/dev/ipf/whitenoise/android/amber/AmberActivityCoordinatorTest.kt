@@ -199,12 +199,12 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
         }
 
     @Test
-    fun publicKeyLoginPersistsTheResolvedPackageNotOnlyTheSignerEcho() {
+    fun publicKeyLoginReturnsTheResolvedPackageWithoutPrematurePersistence() {
         val signerPackage = "com.example.signer"
         context.installSigner(signerPackage, AMBER_CERT)
         val signerIntent = Nip55.buildGetPublicKeyIntent("probe")
         registerSignerHandler(signerIntent, signerPackage, "$signerPackage.SignerActivity")
-        val result = AtomicReference<String>()
+        val result = AtomicReference<AmberPublicKeyResult>()
         val failure = AtomicReference<Throwable>()
         val done = CountDownLatch(1)
         Thread {
@@ -238,8 +238,8 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
 
         assertTrue(done.await(2, TimeUnit.SECONDS))
         failure.get()?.let { throw it }
-        assertEquals("npub1resolved", result.get())
-        assertEquals(signerPackage, Nip55.savedSignerPackage(context))
+        assertEquals(AmberPublicKeyResult("npub1resolved", signerPackage), result.get())
+        assertNull(Nip55.savedSignerPackage(context, "npub1resolved"))
     }
 
     @Test
@@ -248,7 +248,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
         val probe = Nip55.buildGetPublicKeyIntent("probe")
         registerSignerHandler(probe, Nip55.AMBER_PACKAGE, "${Nip55.AMBER_PACKAGE}.SignerActivity")
         val pubkey = "ab".repeat(32)
-        val result = AtomicReference<String>()
+        val result = AtomicReference<AmberPublicKeyResult>()
         val failure = AtomicReference<Throwable>()
         val done = CountDownLatch(1)
         Thread {
@@ -277,8 +277,8 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
 
         assertTrue(done.await(2, TimeUnit.SECONDS))
         failure.get()?.let { throw it }
-        assertEquals(pubkey, result.get())
-        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
+        assertEquals(AmberPublicKeyResult(pubkey, Nip55.AMBER_PACKAGE), result.get())
+        assertNull(Nip55.savedSignerPackage(context, pubkey))
     }
 
     @Test
@@ -286,6 +286,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
         installAmber("6.4.0")
         val probe = Nip55.buildGetPublicKeyIntent("probe")
         registerSignerHandler(probe, Nip55.AMBER_PACKAGE, "${Nip55.AMBER_PACKAGE}.SignerActivity")
+        val pubkey = "ab".repeat(32)
         val failure = AtomicReference<Throwable>()
         val done = CountDownLatch(1)
         Thread {
@@ -305,13 +306,13 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
             data =
                 Intent()
                     .putExtra(Nip55.EXTRA_ID, requestId)
-                    .putExtra(Nip55.EXTRA_RESULT, "ab".repeat(32))
+                    .putExtra(Nip55.EXTRA_RESULT, pubkey)
                     .putExtra(Nip55.EXTRA_PACKAGE, "com.example.spoofed"),
         )
 
         assertTrue(done.await(2, TimeUnit.SECONDS))
         assertTrue(failure.get() is MarmotKitException.Runtime)
-        assertNull(Nip55.savedSignerPackage(context))
+        assertNull(Nip55.savedSignerPackage(context, pubkey))
     }
 
     @Test
@@ -348,7 +349,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
 
         assertTrue(done.await(2, TimeUnit.SECONDS))
         assertTrue(failure.get() is MarmotKitException.ExternalSignerRejected)
-        assertNull(Nip55.savedSignerPackage(context))
+        assertNull(Nip55.savedSignerPackage(context, "account-a"))
     }
 
     @Test
@@ -378,7 +379,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
 
         assertTrue(done.await(2, TimeUnit.SECONDS))
         assertTrue(failure.get() is MarmotKitException.ExternalSignerRejected)
-        assertNull(Nip55.savedSignerPackage(context))
+        assertNull(Nip55.savedSignerPackage(context, "account-a"))
     }
 
     @Test
@@ -561,6 +562,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
     @Test
     @Suppress("LongMethod") // Duplicate, unknown, and missing IDs must remain one exact-once correlation scenario.
     fun duplicateUnknownAndMissingAggregateIdsCannotCompletePendingRequests() {
+        pinGroupedAmber()
         val firstId = "grouped-first"
         val secondId = "grouped-second"
         val first = AtomicReference<AmberActivityCoordinator.Outcome>()

@@ -2,16 +2,29 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
+import dev.ipf.whitenoise.android.notifications.removeAccount
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Clears process-wide image and web image-search caches at account boundaries. */
+internal fun clearProcessImageCaches() {
+    AvatarImageLoader.clearStoredAvatars()
+    GroupAvatarImageLoader.clear()
+    ImageSearchCache.shared.clear()
+}
+
 /** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
 internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String) {
+    ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
     wipeSignedOutMedia(accountRef)
@@ -28,6 +41,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     wipedShareAccount: String?,
     knownGroupIds: Set<String>,
 ) {
+    ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     purgeWipedAccountSources(wipedRef, wipedShareAccount)
     withContext(NonCancellable + Dispatchers.IO) {
@@ -80,6 +94,9 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
 private suspend fun WhiteNoiseAppState.cancelNotificationActionsFor(accountRef: String) {
     withContext(NonCancellable + Dispatchers.IO) {
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, accountRef) }
+        attemptResidueCleanup("notification tokens") {
+            NotificationTapTokens.create(appContext).removeAccount(accountRef)
+        }
     }
 }
 

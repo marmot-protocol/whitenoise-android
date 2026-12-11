@@ -1,0 +1,436 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
+import dev.ipf.marmotkit.AvatarAssetFfi
+import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ContactPictureChange
+import dev.ipf.whitenoise.android.state.ContactPictureStore
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.contactPicturePng
+import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
+import dev.ipf.whitenoise.android.ui.common.GroupAvatar
+import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Verifies pending invites never trigger speculative remote HTTP(S) avatar pre-warming or Compose avatar
+ * fetches for inviter profile URLs or legacy group URLs, while accepted chats continue fetching normally.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class PendingInviteAvatarFetchGuardTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val fetchedUrls = CopyOnWriteArrayList<String>()
+
+    /** Clears process-wide avatar caches and installs a recording fetcher before every test. */
+    @Before
+    fun setUp() {
+        AvatarImageLoader.clear()
+        GroupAvatarImageLoader.clear()
+        fetchedUrls.clear()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            fetchedUrls += url
+            TINY_PNG
+        }
+    }
+
+    /** Restores process-wide avatar caches and fetcher after every test. */
+    @After
+    fun tearDown() {
+        AvatarImageLoader.clear()
+        AvatarImageLoader.resetProfileImageFetcherForTests()
+        GroupAvatarImageLoader.clear()
+        fetchedUrls.clear()
+    }
+
+    /** Pending invites skip all remote HTTP(S) pre-warming in [preWarmNotificationAvatars]. */
+    @Test
+    fun preWarmNotificationAvatarsSkipsPendingInvite() =
+        runBlocking {
+            val state = warmedAppStateWithInviterProfile()
+            val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+            try {
+                val pendingItem =
+                    chatItem(
+                        pendingConfirmation = true,
+                        groupAvatarUrl = GROUP_AVATAR_URL,
+                        otherMemberAccount = INVITER_HEX,
+                    )
+                controller.preWarmNotificationAvatars(pendingItem)
+                delay(150L)
+                assertEquals(emptyList<String>(), fetchedUrls.toList())
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** Accepted chats still pre-warm remote HTTP(S) avatars in [preWarmNotificationAvatars]. */
+    @Test
+    fun preWarmNotificationAvatarsWarmsAcceptedChat() =
+        runBlocking {
+            val state = warmedAppStateWithInviterProfile()
+            val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+            try {
+                val acceptedItem =
+                    chatItem(
+                        pendingConfirmation = false,
+                        groupAvatarUrl = GROUP_AVATAR_URL,
+                        otherMemberAccount = INVITER_HEX,
+                    )
+                controller.preWarmNotificationAvatars(acceptedItem)
+                assertTrue(
+                    "expected pre-warm to fetch group avatar URL; got $fetchedUrls",
+                    awaitUrl(GROUP_AVATAR_URL),
+                )
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** Pending invite rows in [ChatListItemAvatar] never fetch inviter picture URLs or legacy group URLs. */
+    @Test
+    fun chatListItemAvatarSkipsRemoteFetchForPendingInvite() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val pendingDmInvite =
+            chatItem(
+                pendingConfirmation = true,
+                groupName = "",
+                groupAvatarUrl = GROUP_AVATAR_URL,
+                otherMemberAccount = INVITER_HEX,
+                memberCount = 2,
+                selectedAvatarAsset = missingDurableAvatar(),
+            )
+        composeRule.setContent {
+            ChatListItemAvatar(
+                item = pendingDmInvite,
+                appState = state,
+                accountRef = ACCOUNT_REF,
+                title = "Alice",
+                size = 48.dp,
+            )
+        }
+        settleComposeEffects()
+        assertEquals(emptyList<String>(), fetchedUrls.toList())
+    }
+
+    /** Accepted DM rows in [ChatListItemAvatar] still fetch the peer's profile picture URL normally. */
+    @Test
+    fun chatListItemAvatarFetchesPeerPictureForAcceptedDm() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val acceptedDm =
+            chatItem(
+                pendingConfirmation = false,
+                groupName = "",
+                groupAvatarUrl = null,
+                otherMemberAccount = INVITER_HEX,
+                memberCount = 2,
+            )
+        composeRule.setContent {
+            ChatListItemAvatar(
+                item = acceptedDm,
+                appState = state,
+                accountRef = ACCOUNT_REF,
+                title = "Alice",
+                size = 48.dp,
+            )
+        }
+        awaitComposeUrl(INVITER_PICTURE_URL)
+    }
+
+    /** [GroupAvatar] never fetches legacy group URLs or remote fallback URLs while pending confirmation. */
+    @Test
+    fun groupAvatarSkipsRemoteFetchWhenPendingConfirmation() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val pendingGroup =
+            ShotsFixtures
+                .group(
+                    groupIdHex = GROUP_ID,
+                    name = "Invited Group",
+                    admins = emptyList(),
+                    nostrGroupIdHex = "22".repeat(32),
+                ).copy(
+                    avatarUrl = GROUP_AVATAR_URL,
+                    pendingConfirmation = true,
+                )
+        composeRule.setContent {
+            GroupAvatar(
+                appState = state,
+                group = pendingGroup,
+                title = "Invited Group",
+                seed = GROUP_ID,
+                size = 48.dp,
+                fallbackPictureUrl = INVITER_PICTURE_URL,
+                accountRef = ACCOUNT_REF,
+            )
+        }
+        settleComposeEffects()
+        assertEquals(emptyList<String>(), fetchedUrls.toList())
+    }
+
+    /** [GroupAvatar] fetches legacy group URLs normally once the group is accepted. */
+    @Test
+    fun groupAvatarFetchesLegacyUrlWhenAccepted() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val acceptedGroup =
+            ShotsFixtures
+                .group(
+                    groupIdHex = GROUP_ID,
+                    name = "Accepted Group",
+                    admins = emptyList(),
+                    nostrGroupIdHex = "22".repeat(32),
+                ).copy(
+                    avatarUrl = GROUP_AVATAR_URL,
+                    pendingConfirmation = false,
+                )
+        composeRule.setContent {
+            GroupAvatar(
+                appState = state,
+                group = acceptedGroup,
+                title = "Accepted Group",
+                seed = GROUP_ID,
+                size = 48.dp,
+                accountRef = ACCOUNT_REF,
+            )
+        }
+        awaitComposeUrl(GROUP_AVATAR_URL)
+    }
+
+    /**
+     * A pending group given an owned private-contact handle whose local file is missing strips the embedded
+     * HTTPS fallback URL and renders the local monogram with zero network fetches.
+     */
+    @Test
+    fun groupAvatarStripsPrivateHandleRemoteFallbackWhenPendingConfirmation() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val (handle, root) = missingPrivateContactHandle(INVITER_PICTURE_URL)
+        try {
+            val pendingGroup =
+                ShotsFixtures
+                    .group(
+                        groupIdHex = GROUP_ID,
+                        name = "",
+                        admins = emptyList(),
+                        nostrGroupIdHex = "22".repeat(32),
+                    ).copy(
+                        avatarUrl = null,
+                        pendingConfirmation = true,
+                    )
+            val filtered = allowedGroupAvatarFallback(state, pendingGroup, ACCOUNT_REF, handle)
+            assertNotNull(filtered)
+            composeRule.setContent {
+                GroupAvatar(
+                    appState = state,
+                    group = pendingGroup,
+                    title = "Alice",
+                    seed = GROUP_ID,
+                    size = 48.dp,
+                    fallbackPictureUrl = handle,
+                    accountRef = ACCOUNT_REF,
+                )
+            }
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /**
+     * Once accepted, an owned private-contact handle whose local file is missing still falls back to its
+     * embedded HTTPS published profile picture URL.
+     */
+    @Test
+    fun groupAvatarUsesPrivateHandleRemoteFallbackWhenAccepted() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val (handle, root) = missingPrivateContactHandle(INVITER_PICTURE_URL)
+        try {
+            val acceptedGroup =
+                ShotsFixtures
+                    .group(
+                        groupIdHex = GROUP_ID,
+                        name = "",
+                        admins = emptyList(),
+                        nostrGroupIdHex = "22".repeat(32),
+                    ).copy(
+                        avatarUrl = null,
+                        pendingConfirmation = false,
+                    )
+            composeRule.setContent {
+                GroupAvatar(
+                    appState = state,
+                    group = acceptedGroup,
+                    title = "Alice",
+                    seed = GROUP_ID,
+                    size = 48.dp,
+                    fallbackPictureUrl = handle,
+                    accountRef = ACCOUNT_REF,
+                )
+            }
+            awaitComposeUrl(INVITER_PICTURE_URL)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun missingPrivateContactHandle(publishedFallbackUrl: String): Pair<String, java.io.File> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = Files.createTempDirectory("pending-invite-private-avatar").toFile()
+        val prefs = context.getSharedPreferences("pending-invite-private-avatar-prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = ContactPictureStore(prefs, root)
+        PrivateContactAvatarLoader.attach(store) { ACCOUNT_REF }
+        store.save(
+            ACCOUNT_REF,
+            INVITER_HEX,
+            "",
+            "",
+            ContactPictureChange.Replace(contactPicturePng(Color.BLUE)),
+        ) { true }
+        val reference = checkNotNull(store.reference(ACCOUNT_REF, INVITER_HEX))
+        val file = root.resolve(reference.owner).resolve(reference.fileName)
+        assertTrue("expected stored private picture file to be deleted", file.delete())
+        AvatarImageLoader.clearStoredAvatars()
+        return PrivateContactAvatarLoader.source(reference, publishedFallbackUrl) to root
+    }
+
+    private fun settleComposeEffects() {
+        repeat(5) {
+            composeRule.waitForIdle()
+            Thread.sleep(30L)
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun awaitComposeUrl(url: String) {
+        composeRule.waitUntil(timeoutMillis = 3_000L) { url in fetchedUrls }
+    }
+
+    private suspend fun awaitUrl(url: String): Boolean =
+        withTimeoutOrNull(3_000L) {
+            while (url !in fetchedUrls) delay(10L)
+            true
+        } == true
+
+    /**
+     * Populates the inviter's profile presentation in [WhiteNoiseAppState] so `appState.avatarUrl(INVITER_HEX)`
+     * resolves synchronously, then clears any pre-warm traffic caused by seeding.
+     */
+    private suspend fun warmedAppStateWithInviterProfile(): WhiteNoiseAppState {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(ShotsFixtures.NoDrafts),
+                accountIdHexResolver = { ACCOUNT_ID },
+                accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
+                activeAccountRef = ACCOUNT_REF,
+                profileReader = { accountIdHex ->
+                    if (accountIdHex.equals(INVITER_HEX, ignoreCase = true)) {
+                        UserProfileMetadataFfi(
+                            name = "alice",
+                            displayName = "Alice",
+                            about = null,
+                            picture = INVITER_PICTURE_URL,
+                            nip05 = null,
+                            lud16 = null,
+                        )
+                    } else {
+                        null
+                    }
+                },
+                profileDisplayNameReader = { "Alice" },
+                profileRefreshRequest = {},
+            )
+        state.warmProfilePresentationsBlocking(listOf(INVITER_HEX))
+        AvatarImageLoader.clear()
+        fetchedUrls.clear()
+        return state
+    }
+
+    private fun chatItem(
+        pendingConfirmation: Boolean,
+        groupName: String = "Invited Group",
+        groupAvatarUrl: String? = null,
+        otherMemberAccount: String? = null,
+        memberCount: Int = 3,
+        selectedAvatarAsset: AvatarAssetFfi? = null,
+    ): ChatListItem =
+        ChatListItem(
+            group =
+                ShotsFixtures
+                    .group(
+                        groupIdHex = GROUP_ID,
+                        name = groupName,
+                        admins = emptyList(),
+                        nostrGroupIdHex = "22".repeat(32),
+                    ).copy(
+                        avatarUrl = groupAvatarUrl,
+                        pendingConfirmation = pendingConfirmation,
+                    ),
+            latest = null,
+            otherMemberAccount = otherMemberAccount,
+            memberCount = memberCount,
+            memberSnapshot = null,
+            selectedAvatarAsset = selectedAvatarAsset,
+        )
+
+    private fun missingDurableAvatar() =
+        AvatarAssetFfi(
+            target = "profile:$INVITER_HEX",
+            reference = null,
+            availability = AvatarAvailabilityFfi.MISSING,
+            acquisition = AvatarAcquisitionStateFfi.IDLE,
+            contentRevision = 1uL,
+            byteCount = 0uL,
+        )
+
+    private companion object {
+        const val ACCOUNT_REF = "account-a"
+        val ACCOUNT_ID = "aa".repeat(32)
+        val INVITER_HEX = "bb".repeat(32)
+        val GROUP_ID = "44".repeat(32)
+        const val GROUP_AVATAR_URL = "https://profiles.example/pending-group.png"
+        const val INVITER_PICTURE_URL = "https://profiles.example/inviter-alice.png"
+        val TINY_PNG: ByteArray =
+            ByteArrayOutputStream()
+                .also { out ->
+                    Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(Color.BLUE)
+                        compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                }.toByteArray()
+    }
+}

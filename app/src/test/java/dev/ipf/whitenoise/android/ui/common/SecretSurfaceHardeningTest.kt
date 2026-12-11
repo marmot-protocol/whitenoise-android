@@ -16,18 +16,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentQuestion
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.HistoryBackupsState
 import dev.ipf.whitenoise.android.state.RecoveryWordsSetup
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionCard
 import dev.ipf.whitenoise.android.ui.settings.HistoryBackupsActions
 import dev.ipf.whitenoise.android.ui.settings.RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.ui.settings.RecoveryWordsSetupContent
@@ -207,7 +217,129 @@ class SecretSurfaceHardeningTest {
         assertTrue("SecureFlagPolicy.SecureOn" in dialogs.functionBody("EncryptedBackupResultDialog"))
         assertTrue("SecretSurfaceProtection()" in dialogs.functionBody("ExportPasswordFields"))
         assertTrue("SecretSurfaceProtection()" in dialogs.functionBody("EncryptedBackupResultBody"))
+
+        val questionCard = appModuleSource(AGENT_QUESTION_CARD)
+        val cardBody = questionCard.functionBody("AgentQuestionCard")
+        assertTrue("if (mode.hasSecretTextInput) SecureSecretSurface()" in cardBody)
+        assertTrue("TextObfuscationMode.Hidden" in questionCard.functionBody("AgentAskedTextField"))
+        val questionSend = appModuleSource(AGENT_QUESTION_SEND).functionBody("rememberQuestionFields")
+        assertTrue("Lifecycle.Event.ON_STOP" in questionSend)
+        assertTrue("onDispose" in questionSend)
+        assertTrue("clearSecretText()" in appModuleSource(AGENT_QUESTION_SEND))
     }
+
+    /** Secret agent question cards hold FLAG_SECURE + autofill exclusion and clear typed secrets on ON_STOP/dispose. */
+    @Test
+    fun secretAgentQuestionCardProtectsSurfaceAndClearsSecretInputOnStopAndDispose() {
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        var mounted by mutableStateOf(true)
+        var sentSecret: String? = null
+        lateinit var hostView: View
+        val actions =
+            AgentItemActions(
+                agentName = "Agent",
+                enabled = true,
+                secretAnswers = true,
+                onSendSecret = { request, onAdmitted ->
+                    sentSecret = (request as AgentRequest.Questions).answers.single().text
+                    onAdmitted(true)
+                    true
+                },
+            )
+        composeRule.setContent {
+            val view = LocalView.current
+            hostView = view.parent as? View ?: view
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    if (mounted) AgentQuestionCard(item = secretQuestionItem(), actions = actions)
+                }
+            }
+        }
+        val sendLabel = composeRule.activity.getString(R.string.agent_question_send)
+        composeRule.runOnIdle {
+            assertTrue(composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, hostView.importantForAutofill)
+        }
+        composeRule.onNode(hasSetTextAction()).performTextInput("top-secret-token")
+        composeRule.onNodeWithText(sendLabel).performClick()
+        composeRule.runOnIdle { assertEquals("top-secret-token", sentSecret) }
+
+        sentSecret = null
+        composeRule.onNode(hasSetTextAction()).performTextInput("second-secret")
+        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(sendLabel).performClick()
+        composeRule.runOnIdle { assertEquals(null, sentSecret) }
+
+        mounted = false
+        composeRule.runOnIdle {
+            assertFalse(composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertFalse(hostView.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
+        }
+    }
+
+    /** Waiting secret questions without a rendered secret text input leave FLAG_SECURE and autofill untouched. */
+    @Test
+    fun blockedOrChoiceOnlySecretAgentQuestionCardLeavesSecureSurfaceUntouched() {
+        var secretAnswers by mutableStateOf(false)
+        var allowText by mutableStateOf(true)
+        lateinit var hostView: View
+        composeRule.setContent {
+            val view = LocalView.current
+            hostView = view.parent as? View ?: view
+            WhiteNoiseTheme {
+                AgentQuestionCard(
+                    item = secretQuestionItem(allowText = allowText),
+                    actions =
+                        AgentItemActions(
+                            agentName = "Agent",
+                            enabled = true,
+                            secretAnswers = secretAnswers,
+                        ),
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            assertFalse(composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertFalse(hostView.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
+        }
+        secretAnswers = true
+        allowText = false
+        composeRule.runOnIdle {
+            assertFalse(composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertFalse(hostView.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
+        }
+    }
+
+    private fun secretQuestionItem(allowText: Boolean = true): AgentItem =
+        AgentItem(
+            rowId = "row-secret-q",
+            agentPubkeyHex = "aa".repeat(32),
+            version = 1L,
+            state = AgentItemState.Waiting,
+            title = "API Key",
+            text = "Enter API key",
+            itemId = "item-secret-q",
+            session = "sess-1",
+            turn = "turn-1",
+            body =
+                AgentItemBody.Question(
+                    answerViaMessage = false,
+                    questions =
+                        listOf(
+                            AgentQuestion(
+                                id = "q-secret",
+                                header = "Credentials",
+                                text = "Enter token",
+                                options = emptyList(),
+                                multiple = false,
+                                allowText = allowText,
+                                secret = true,
+                            ),
+                        ),
+                    answers = null,
+                ),
+        )
 
     /** Installer handoff warning logs never pass exception throwables outside BuildConfig.DEBUG. */
     @Test
@@ -252,6 +384,10 @@ class SecretSurfaceHardeningTest {
             "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt"
         const val ADD_IDENTITY = "src/main/java/dev/ipf/whitenoise/android/ui/profile/AddIdentitySheet.kt"
         const val ADD_ACCOUNT_CONTENT = "src/main/java/dev/ipf/whitenoise/android/ui/profile/AddAccountSheetContent.kt"
+        const val AGENT_QUESTION_CARD =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt"
+        const val AGENT_QUESTION_SEND =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt"
         const val INSTALLER_EFFECT =
             "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentInstallerHandoffEffect.kt"
         const val INSTALLER_RECORD_STORE =

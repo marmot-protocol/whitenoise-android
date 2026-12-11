@@ -150,7 +150,7 @@ internal class AppAttachmentPermissionRefresh(
                         appState.settings.loadMediaAutoDownloadMatrix(account).nativePermission(
                             evaluatedNetwork?.networkTypes ?: appState.activeNetworkTypes(),
                             evaluatedNetwork?.hasValidatedInternet ?: appState.hasValidatedInternet(),
-                            appState.attachmentDownloadIntents.isAutomaticPaused(account),
+                            appState.isAutomaticDownloadPausedForAccount(account),
                         )
                     }
                 }

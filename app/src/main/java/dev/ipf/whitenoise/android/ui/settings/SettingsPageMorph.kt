@@ -7,7 +7,6 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
@@ -503,8 +502,17 @@ internal class SettingsPageMorph {
         backplate: Color,
     ) {
         val native = nativeContours(host)
-        if (native.isNullOrEmpty() || presence >= 1f) {
+        if (presence >= 1f || native == null) {
             drawContent()
+            return
+        }
+        if (native.isEmpty()) {
+            // Avoid flashing settled content at presence == 0 before contours report.
+            if (presence == 0f && destinations.isEmpty() && viewports.isEmpty()) {
+                drawRect(backplate)
+            } else {
+                drawContent()
+            }
             return
         }
         drawRect(backplate)
@@ -538,17 +546,7 @@ internal class SettingsPageMorph {
             )
         contours.forEach { drawContourFill(it, host) }
         val interiors = movingBodyMask(contours, host)
-        val live =
-            Rect(Offset.Zero, size).nativeLiveBodyMask(
-                bodyCoverage,
-                bodyMask,
-                interiors,
-                unoutlinedBodyMask,
-                presence >= CONTENT_HANDOFF_FRACTION,
-            )
-        clipPath(live) {
-            clipPath(mask, ClipOp.Difference) { this@drawExternal.drawContent() }
-        }
+        drawExternalLiveBody(bodyCoverage, bodyMask, interiors, unoutlinedBodyMask, mask, presence)
         contours.forEach { drawContinuousContour(it, host) }
     }
 

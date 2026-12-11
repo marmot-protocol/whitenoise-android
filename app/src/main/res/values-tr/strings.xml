@@ -2356,6 +2356,9 @@
     <string name="folder_move_down">Aşağı taşı</string>
     <string name="folder_restore_defaults">Varsayılan klasörleri geri yükle</string>
     <string name="folder_included_chats">Dahil edilen sohbetler</string>
+    <string name="folder_excluded_chats">Hariç tutulan sohbetler</string>
+    <string name="folder_excluded_unavailable_chat">Kullanılamayan sohbet</string>
+    <string name="folder_excluded_hint">Bu klasörden çıkarılan sohbetler. Geri getirmek için işareti kaldırın.</string>
     <string name="chats">Sohbetler</string>
     <string name="manage_folders">Klasörleri yönet</string>
     <string name="new_message_name_or_npub">Ad veya npub</string>
@@ -2942,4 +2945,10 @@
     <string name="first_run_contact_field">Kişi bağlantısı veya anahtarı</string>
     <string name="first_run_contact_invalid">Bu bir White Noise kişisi değil. Kopyaladığınız şeyi kontrol edip tekrar deneyin.</string>
     <string name="first_run_search_by_name">Ada göre ara</string>
+    <string name="low_data_mode_title">Düşük veri modu</string>
+    <string name="low_data_mode_subtitle">Otomatik indirmeleri duraklat, daha küçük medya gönder ve arka plan ön yüklemeyi atla</string>
+    <string name="low_data_mode_downloads_paused">Düşük veri modu açıkken duraklatıldı</string>
+    <string name="low_data_mode_quality_capped">Düşük veri modu açıkken Düşük ile sınırlı</string>
+    <string name="explanation_privacy_data_low_data_mode">Otomatik medya indirmelerini duraklatarak, gönderilen fotoğraf, sesli mesaj ve kamera videosu kalitesini Düşük ile sınırlayarak, arka planda avatar ön yüklemeyi kapatarak ve otomatik güncelleme kontrollerini erteleyerek veri kullanımını azaltır. Kapatıldığında kayıtlı ayarlarınız geri döner.</string>
 </resources>
+

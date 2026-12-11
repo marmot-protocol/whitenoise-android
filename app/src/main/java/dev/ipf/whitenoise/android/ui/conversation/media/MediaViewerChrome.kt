@@ -1,12 +1,24 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 internal const val MEDIA_VIEWER_TOP_CHROME_TAG = "conversation.media.viewer.topChrome"
 internal const val MEDIA_VIEWER_BOTTOM_CHROME_TAG = "conversation.media.viewer.bottomChrome"
@@ -49,3 +61,41 @@ internal val MEDIA_VIEWER_BOTTOM_ACTIONS_HEIGHT = 64.dp
  * this much so the seek bar sits just above the actions instead of under them.
  */
 internal val LocalMediaViewerBottomActionsClearance = staticCompositionLocalOf { 0.dp }
+
+/** Draws the viewer backdrop with opacity synchronized to the thumbnail travel fraction. */
+internal fun Modifier.mediaViewerBackdrop(
+    color: Color,
+    travelProgress: () -> Float,
+): Modifier =
+    drawBehind {
+        val alpha = travelProgress()
+        if (alpha > 0f) drawRect(color.copy(alpha = color.alpha * alpha))
+    }
+
+/**
+ * Animates the viewer snackbar's top offset between the unconsumed status-bar inset and the measured top chrome
+ * height in sync with the chrome fade, returning a [State] read only in the layout phase so header measurement
+ * and chrome animation never recompose the viewer frame.
+ */
+@Composable
+internal fun rememberMediaViewerSnackbarTopInset(
+    chromeShown: Boolean,
+    topChromeHeight: () -> Int,
+    contentWindowInsets: WindowInsets,
+    consumedInsets: () -> WindowInsets,
+): State<Int> {
+    val density = LocalDensity.current
+    val fraction =
+        animateFloatAsState(
+            targetValue = if (chromeShown) 1f else 0f,
+            animationSpec = tween(MEDIA_VIEWER_CHROME_FADE_MILLIS),
+            label = "mediaViewerSnackbarInset",
+        )
+    return remember(density, contentWindowInsets, topChromeHeight, consumedInsets, fraction) {
+        derivedStateOf {
+            val topSystemInset = contentWindowInsets.exclude(consumedInsets()).getTop(density)
+            val target = maxOf(topChromeHeight(), topSystemInset)
+            (topSystemInset + (target - topSystemInset) * fraction.value).roundToInt()
+        }
+    }
+}

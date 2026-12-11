@@ -154,6 +154,83 @@ class MediaPipelineTest {
     }
 
     @Test
+    fun originalJpegStripDropsUntrustedAppSegmentsWhileKeepingJfifIccAndAdobeColorTransform() {
+        val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
+        val validIccPayload = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
+        val validAdobePayload = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 2)
+        val bogusAdobePayload = "Adobe-secret-metadata".encodeToByteArray()
+        val jpeg =
+            byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                jpegSegment(0xe0, "JFIF\u0000\u0001\u0001".encodeToByteArray()) +
+                jpegSegment(0xe1, "Exif\u0000\u0000app1-gps".encodeToByteArray()) +
+                jpegSegment(0xe2, validIccPayload) +
+                jpegSegment(0xe2, "MPF\u0000app2-mpf".encodeToByteArray()) +
+                jpegSegment(0xe3, "META\u0000app3-meta".encodeToByteArray()) +
+                jpegSegment(0xe4, "app4-vendor".encodeToByteArray()) +
+                jpegSegment(0xe5, "app5-vendor".encodeToByteArray()) +
+                jpegSegment(0xe6, "app6-vendor".encodeToByteArray()) +
+                jpegSegment(0xe7, "app7-vendor".encodeToByteArray()) +
+                jpegSegment(0xe8, "app8-vendor".encodeToByteArray()) +
+                jpegSegment(0xe9, "app9-vendor".encodeToByteArray()) +
+                jpegSegment(0xea, "app10-vendor".encodeToByteArray()) +
+                jpegSegment(0xeb, "JP\u0000app11-jumbf-c2pa".encodeToByteArray()) +
+                jpegSegment(0xec, "Ducky\u0000app12-ducky".encodeToByteArray()) +
+                jpegSegment(0xed, "Photoshop 3.0\u0000app13-iptc".encodeToByteArray()) +
+                jpegSegment(0xee, validAdobePayload) +
+                jpegSegment(0xee, bogusAdobePayload) +
+                jpegSegment(0xef, "app15-vendor".encodeToByteArray()) +
+                jpegSegment(0xfe, "comment-secret".encodeToByteArray()) +
+                jpegSegment(0xdb, byteArrayOf(1, 2, 3)) +
+                jpegSegment(0xda, byteArrayOf(0, 1, 2, 3)) +
+                scan
+        val stripped = MediaPipeline.stripOriginalImageMetadata(jpeg)!!
+        assertTrue(stripped.containsAscii("JFIF"))
+        assertTrue(stripped.containsSubsequence(validIccPayload))
+        assertTrue(stripped.containsSubsequence(validAdobePayload))
+        listOf(
+            "app1-gps",
+            "app2-mpf",
+            "app3-meta",
+            "app4-vendor",
+            "app5-vendor",
+            "app6-vendor",
+            "app7-vendor",
+            "app8-vendor",
+            "app9-vendor",
+            "app10-vendor",
+            "app11-jumbf-c2pa",
+            "app12-ducky",
+            "app13-iptc",
+            "Adobe-secret-metadata",
+            "app15-vendor",
+            "comment-secret",
+        ).forEach { forbidden ->
+            assertFalse("expected $forbidden to be stripped", stripped.containsAscii(forbidden))
+        }
+        assertTrue(stripped.contentEquals(MediaPipeline.stripOriginalImageMetadata(stripped)))
+        assertTrue(stripped.endsWithSubsequence(scan))
+    }
+
+    @Test
+    fun recompressedJpegDisplayNameSanitizesProviderTraversalBidiAndControlCharacters() {
+        assertEquals(
+            "secretphoto.jpg",
+            OutgoingMediaNames.safeRecompressedJpegFileName("../../\u202Esecret\n\u0007photo.png"),
+        )
+        assertEquals(
+            "image.jpg",
+            OutgoingMediaNames.safeRecompressedJpegFileName("../../.."),
+        )
+        assertEquals(
+            "image.jpg",
+            OutgoingMediaNames.safeRecompressedJpegFileName(null),
+        )
+        val oversized = OutgoingMediaNames.safeRecompressedJpegFileName("a".repeat(250))
+        assertTrue(oversized.endsWith(".jpg"))
+        assertTrue(oversized.length <= 128)
+    }
+
+    @Test
     fun originalGifStripDropsCommentsWhileKeepingFramesAndLooping() {
         val gif = animatedGifWithMetadata()
         val stripped = MediaPipeline.stripOriginalImageMetadata(gif)!!

@@ -27,6 +27,9 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.lowDataMode
+import dev.ipf.whitenoise.android.state.savedMediaQuality
+import dev.ipf.whitenoise.android.state.updateLowDataMode
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogToggleRow
@@ -97,6 +100,7 @@ internal fun DataUsageScreen(
     val scope = rememberCoroutineScope()
     var savingPreview by remember(previewAccount) { mutableStateOf(false) }
     val matrix = appState.mediaAutoDownloadMatrix
+    val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
     val networkLabels = MediaAutoDownloadNetwork.entries.associateWith { stringResource(it.labelRes) }
     val qualityLabels = MediaQuality.entries.associateWith { stringResource(it.labelRes) }
@@ -170,24 +174,13 @@ internal fun DataUsageScreen(
             item(key = "search.DataUsage.5") {
                 SettingsGroup(modifier = Modifier.testTag("data_usage.queue")) {
                     row("queue") { context ->
-                        SettingsAction(
+                        DataUsageQueueRow(
                             context = context,
-                            title = stringResource(if (paused) R.string.download_restart else R.string.download_stop),
-                            onClick = {
+                            lowDataMode = lowDataMode,
+                            paused = paused,
+                            onAction = {
                                 if (paused) appState.restartAutomaticAttachmentDownloads() else stopConfirmation = true
                             },
-                            modifier = Modifier.testTag("data_usage.queue.action"),
-                            subtitle =
-                                stringResource(if (paused) R.string.download_paused else R.string.download_enabled),
-                            explanation =
-                                stringResource(
-                                    if (paused) {
-                                        R.string.explanation_privacy_data_queue_restart
-                                    } else {
-                                        R.string.explanation_privacy_data_queue_stop
-                                    },
-                                ),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_restart_alt) },
                         )
                     }
                 }
@@ -196,16 +189,11 @@ internal fun DataUsageScreen(
             item(key = "search.DataUsage.7") {
                 SettingsGroup(modifier = Modifier.testTag("data_usage.sent_media.group")) {
                     row("quality") { context ->
-                        SettingsLink(
+                        DataUsageQualityRow(
                             context = context,
-                            title = stringResource(R.string.download_quality),
+                            lowDataMode = lowDataMode,
+                            qualityValue = qualityLabels.getValue(appState.mediaQuality),
                             onClick = { qualityPicker = true },
-                            value = qualityLabels.getValue(appState.mediaQuality),
-                            explanation =
-                                stringResource(R.string.explanation_privacy_data_quality) + "\n\n" +
-                                    stringResource(R.string.media_quality_footer) + "\n\n" +
-                                    stringResource(R.string.download_quality_help),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_high_quality) },
                         )
                     }
                 }
@@ -244,6 +232,9 @@ internal fun DataUsageScreen(
                         )
                     }
                 }
+            }
+            item(key = "search.DataUsage.12") {
+                DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
             }
             item(key = "search.DataUsage.11") {
                 SettingsGroup {
@@ -285,7 +276,7 @@ internal fun DataUsageScreen(
         ChoiceDialog(
             title = stringResource(R.string.download_quality),
             values = MediaQuality.entries,
-            selected = appState.mediaQuality,
+            selected = appState.savedMediaQuality(),
             label = qualityLabels::getValue,
             onDismiss = { qualityPicker = false },
             onSelect = {
@@ -362,6 +353,85 @@ private fun resetMediaAutoDownload(appState: WhiteNoiseAppState) {
             appState.setMediaAutoDownload(type, network, MediaAutoDownloadMatrix.DEFAULT.isEnabled(type, network))
         }
     }
+}
+
+/** Dedicated Low-data mode switch group shown at the top of Data Usage settings. */
+@Composable
+private fun DataUsageLowDataModeGroup(
+    lowDataMode: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    SettingsGroup(modifier = Modifier.testTag("data_usage.low_data_mode.group")) {
+        row("low_data_mode") { context ->
+            SettingsSwitch(
+                context = context,
+                title = stringResource(R.string.low_data_mode_title),
+                subtitle = stringResource(R.string.low_data_mode_subtitle),
+                checked = lowDataMode,
+                modifier = Modifier.testTag("data_usage.low_data_mode"),
+                explanation = stringResource(R.string.explanation_privacy_data_low_data_mode),
+                onCheckedChange = onToggle,
+                leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
+            )
+        }
+    }
+}
+
+/** Automatic download queue action row, showing Low-data mode pause state when overridden. */
+@Composable
+private fun DataUsageQueueRow(
+    context: SettingsRowContext,
+    lowDataMode: Boolean,
+    paused: Boolean,
+    onAction: () -> Unit,
+) {
+    SettingsAction(
+        context = context,
+        title = stringResource(if (paused) R.string.download_restart else R.string.download_stop),
+        onClick = onAction,
+        modifier = Modifier.testTag("data_usage.queue.action"),
+        enabled = !lowDataMode,
+        subtitle =
+            stringResource(
+                when {
+                    lowDataMode -> R.string.low_data_mode_downloads_paused
+                    paused -> R.string.download_paused
+                    else -> R.string.download_enabled
+                },
+            ),
+        explanation =
+            stringResource(
+                if (paused) {
+                    R.string.explanation_privacy_data_queue_restart
+                } else {
+                    R.string.explanation_privacy_data_queue_stop
+                },
+            ),
+        leading = { SettingsLeadingIcon(R.drawable.ic_restart_alt) },
+    )
+}
+
+/** Sent-media quality row, reflecting the Low-data mode ceiling while preserving the saved choice. */
+@Composable
+private fun DataUsageQualityRow(
+    context: SettingsRowContext,
+    lowDataMode: Boolean,
+    qualityValue: String,
+    onClick: () -> Unit,
+) {
+    SettingsLink(
+        context = context,
+        title = stringResource(R.string.download_quality),
+        subtitle = if (lowDataMode) stringResource(R.string.low_data_mode_quality_capped) else null,
+        onClick = onClick,
+        enabled = !lowDataMode,
+        value = qualityValue,
+        explanation =
+            stringResource(R.string.explanation_privacy_data_quality) + "\n\n" +
+                stringResource(R.string.media_quality_footer) + "\n\n" +
+                stringResource(R.string.download_quality_help),
+        leading = { SettingsLeadingIcon(R.drawable.ic_high_quality) },
+    )
 }
 
 internal val MediaAutoDownloadNetwork.labelRes: Int

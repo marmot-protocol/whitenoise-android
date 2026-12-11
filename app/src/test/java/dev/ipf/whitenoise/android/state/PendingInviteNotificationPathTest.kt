@@ -99,12 +99,12 @@ class PendingInviteNotificationPathTest {
             assertEquals(0, manager.activeNotifications.size)
         }
 
-    /** A message in that group still rings, so the first message after an Accept the row lags behind is kept. */
+    /** A message in a group whose row says pending and whose group record cannot be read fails closed. */
     @Test
-    fun anUnconfirmableInviteStillRingsAMessage() =
+    fun anUnconfirmableInviteWithholdsAMessage() =
         runWith(rowPending = true, groupPending = true, groupReadFails = true) { fixture ->
             fixture.appState.processNotificationUpdateForTest(fixture.update)
-            assertTrue("a message was dropped on an unreadable group record", awaitAnyCard())
+            assertEquals(0, manager.activeNotifications.size)
         }
 
     /** Runs [block] on a fixture whose row and group record report pending states or fail the group read. */

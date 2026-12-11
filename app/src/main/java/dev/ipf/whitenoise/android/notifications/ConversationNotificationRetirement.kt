@@ -188,6 +188,7 @@ internal class ConversationNotificationRetirement(
             if (active != null && !writtenByApp && !listed) return@withLock ConversationCardDismissalOutcome.ABSENT
             try {
                 publisher.cancelNotification(manager, key.tag, key.id)
+                tapTokens.removeAction(key.tag)
                 ConversationCardDismissalOutcome.CANCELLED
             } catch (expectedPlatformFailure: RuntimeException) {
                 notificationDebug {
@@ -338,6 +339,11 @@ internal class ConversationNotificationRetirement(
         return true
     }
 
+    /** Revokes action tokens for a notification card cancelled by content reconciliation. */
+    internal fun revokeActionToken(notificationTag: String) {
+        tapTokens.removeAction(notificationTag)
+    }
+
     /**
      * Cancels one card under its lock. With [onlyIfLive] the platform cancel is skipped for a card that is
      * neither on screen nor written by this process since its last cancel, both checked inside the lock so a
@@ -353,7 +359,10 @@ internal class ConversationNotificationRetirement(
         ConversationCardPostSynchronizer.withLock(tag, id, ConversationCardOp.DISMISS_CANCEL) {
             ConversationCardPostSynchronizer.markDismissed(tag, id)
             val writtenByApp = ConversationCardPostedRegistry.clearPosted(tag, id)
-            if (!onlyIfLive || writtenByApp || cardIsLive(tag, id)) publisher.cancelNotification(manager, tag, id)
+            if (!onlyIfLive || writtenByApp || cardIsLive(tag, id)) {
+                publisher.cancelNotification(manager, tag, id)
+                tapTokens.removeAction(tag)
+            }
         }
     }
 
@@ -384,6 +393,7 @@ internal class ConversationNotificationRetirement(
             if (dismissalTime(live) <= sinceMs) {
                 ConversationCardPostedRegistry.clearPosted(tag, id)
                 publisher.cancelNotification(compat, tag, id)
+                tapTokens.removeAction(tag)
             }
         }
     }
@@ -437,6 +447,7 @@ internal class ConversationNotificationRetirement(
         cancelConversationCardIfSameGeneration(notificationTag, notificationId, repliedMessageIdHex)
     }
 
+    /** Cancels a conversation card and revokes its action token only when the live card matches [actedMessageIdHex]. */
     internal fun cancelConversationCardIfSameGeneration(
         notificationTag: String,
         notificationId: Int,
@@ -457,6 +468,7 @@ internal class ConversationNotificationRetirement(
             if (shouldCancelRepliedConversationCard(actedMessageIdHex, liveCardMessageIdHex)) {
                 ConversationCardPostedRegistry.clearPosted(notificationTag, notificationId)
                 publisher.cancelNotification(NotificationManagerCompat.from(context), notificationTag, notificationId)
+                tapTokens.removeAction(notificationTag)
                 notificationDebug {
                     "cancelled tag=${notificationTag.take(DISMISSAL_LOG_TAG_LENGTH)} id=$notificationId"
                 }

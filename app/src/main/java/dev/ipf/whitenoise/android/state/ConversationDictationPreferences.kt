@@ -4,9 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.pm.PackageInfoCompat
+import dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudioRequirement
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationProviderChoice
 import dev.ipf.whitenoise.android.audio.conversationDictationRecognitionServiceComponent
+import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,11 +44,25 @@ internal class ConversationDictationPreferences(
     /** Returns the immutable values that a newly created dictation target must capture. */
     fun current(): ConversationDictationPreferenceState = readState().also { _state.value = it }
 
+    /**
+     * Persists the chosen dictation provider together with its installed signing-certificate digest,
+     * or clears the selection when [value] is null. Refuses non-null choices with no readable single
+     * signer digest rather than storing an unverified record.
+     */
     fun setProviderSelection(value: ConversationDictationProviderChoice?) {
         val stored =
-            value?.copy(
-                callerAudio = dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudioRequirement.Unknown,
-            )
+            if (value == null) {
+                null
+            } else {
+                val signer =
+                    value.signerSha256?.takeIf(String::isNotBlank)
+                        ?: context.packageManager.speechProviderInstallation(value.packageName)?.signer
+                val verifiedSigner = signer?.takeIf(String::isNotBlank) ?: return
+                value.copy(
+                    callerAudio = ConversationDictationCallerAudioRequirement.Unknown,
+                    signerSha256 = verifiedSigner,
+                )
+            }
         update(current().copy(providerSelection = stored, recognitionServiceOverride = stored?.service))
     }
 
@@ -155,6 +171,7 @@ internal class ConversationDictationPreferences(
         )
     }
 
+    /** Serializes a dictation provider choice, its component surfaces, and its pinned signer digest to JSON. */
     private fun encodeSelection(value: ConversationDictationProviderChoice): String =
         JSONObject()
             .apply {
@@ -165,8 +182,10 @@ internal class ConversationDictationPreferences(
                 value.service?.let { put("service", it.flattenToString()) }
                 value.activity?.let { put("activity", it.flattenToString()) }
                 value.keyboard?.let { put("keyboard", it.flattenToString()) }
+                value.signerSha256?.takeIf(String::isNotBlank)?.let { put("signerSha256", it) }
             }.toString()
 
+    /** Parses a persisted dictation provider JSON record, returning null if any required field or digest is invalid. */
     private fun decodeSelection(value: String?): ConversationDictationProviderChoice? =
         runCatching {
             val json = JSONObject(value ?: return@runCatching null)
@@ -186,14 +205,23 @@ internal class ConversationDictationPreferences(
             val activity = component("activity")
             val keyboard = component("keyboard")
             require(service != null || activity != null || keyboard != null)
+            val signerSha256 =
+                if (json.has("signerSha256") && !json.isNull("signerSha256")) {
+                    val raw = json.get("signerSha256")
+                    require(raw is String && raw.isNotBlank())
+                    raw
+                } else {
+                    null
+                }
             ConversationDictationProviderChoice(
-                pkg,
-                version,
-                json.getString("appName"),
-                json.getString("engineName"),
-                service,
-                activity,
-                keyboard,
+                packageName = pkg,
+                versionCode = version,
+                appName = json.getString("appName"),
+                engineName = json.getString("engineName"),
+                service = service,
+                activity = activity,
+                keyboard = keyboard,
+                signerSha256 = signerSha256,
             )
         }.getOrNull()
 

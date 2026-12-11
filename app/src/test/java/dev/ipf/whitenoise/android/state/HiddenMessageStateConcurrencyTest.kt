@@ -143,18 +143,18 @@ class HiddenMessageStateConcurrencyTest {
             private var writesHiddenMessages = false
             private var removesHiddenMessages = false
 
-            override fun putStringSet(
+            override fun putString(
                 key: String?,
-                values: MutableSet<String>?,
+                value: String?,
             ): SharedPreferences.Editor {
-                if (key?.startsWith(HIDDEN_MESSAGE_KEY_PREFIX) == true) writesHiddenMessages = true
-                delegate.putStringSet(key, values)
+                if (key == SEALED_PAYLOAD_KEY) writesHiddenMessages = true
+                delegate.putString(key, value)
                 return this
             }
 
-            override fun remove(key: String?): SharedPreferences.Editor {
-                if (key?.startsWith(HIDDEN_MESSAGE_KEY_PREFIX) == true) removesHiddenMessages = true
-                delegate.remove(key)
+            override fun clear(): SharedPreferences.Editor {
+                removesHiddenMessages = true
+                delegate.clear()
                 return this
             }
 
@@ -187,15 +187,15 @@ class HiddenMessageStateConcurrencyTest {
         ) : SharedPreferences.Editor by delegate {
             private var removesHiddenMessages = false
 
-            override fun remove(key: String?): SharedPreferences.Editor {
-                if (key?.startsWith(HIDDEN_MESSAGE_KEY_PREFIX) == true) removesHiddenMessages = true
-                delegate.remove(key)
+            override fun clear(): SharedPreferences.Editor {
+                removesHiddenMessages = true
+                delegate.clear()
                 return this
             }
 
             override fun commit(): Boolean {
-                val result = delegate.commit()
-                return result && !removesHiddenMessages
+                if (removesHiddenMessages) return false
+                return delegate.commit()
             }
         }
     }
@@ -206,7 +206,7 @@ class HiddenMessageStateConcurrencyTest {
         val GROUP_ID = "04" + "00".repeat(31)
         val MESSAGE_ONE = "05" + "00".repeat(31)
         val MESSAGE_TWO = "06" + "00".repeat(31)
-        const val HIDDEN_MESSAGE_KEY_PREFIX = "hidden_messages:"
+        const val SEALED_PAYLOAD_KEY = "payload"
         const val TIMEOUT_SECONDS = 10L
     }
 }

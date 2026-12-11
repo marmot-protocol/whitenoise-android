@@ -115,8 +115,8 @@ open class ConversationDictationControllerHarness {
                 releaseMicrophone = releaseMicrophone,
                 startDurableSession = startDurableSession,
                 stopDurableSession = stopDurableSession,
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 elapsedRealtime = scheduler::now,
                 scheduleTimeout = scheduler::schedule,
                 finishAfterSilenceMillis = finishAfterSilenceMillis,
@@ -184,6 +184,7 @@ open class ConversationDictationControllerHarness {
     internal class FakePlatform(
         var nativeUnblockSupported: Boolean = false,
         var providerPackage: String? = null,
+        var providerSignerSha256: String? = null,
         var verifiedOffline: Boolean = false,
         var pinnedProviderPresent: Boolean = true,
         var needsProviderChoice: Boolean = false,
@@ -281,6 +282,8 @@ open class ConversationDictationControllerHarness {
         override fun prepareProviderSelection(): Boolean = !needsProviderChoice
 
         override fun speechProviderPackage(): String? = providerPackage
+
+        override fun speechProviderSignerSha256(): String? = providerSignerSha256
 
         override fun isVerifiedOfflineSpeechProvider(): Boolean = verifiedOffline
 

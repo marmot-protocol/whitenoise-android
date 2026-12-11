@@ -798,8 +798,8 @@ object MediaPipeline {
      * Read an image for the "Original" quality level: preserve encoded pixel
      * bytes and strip identifying metadata without decoding/re-encoding. This
      * supports the containers whose metadata envelopes are safe to edit here
-     * (JPEG APP1/APP13/comment, PNG textual/eXIf chunks, WebP EXIF/XMP/ICC
-     * chunks, and GIF comments/application metadata).
+     * (JPEG untrusted APP/COM keeping JFIF/ICC/Adobe APP14, PNG textual/eXIf,
+     * WebP EXIF/XMP/ICC, and GIF comments/application metadata).
      * Unsupported containers return [OriginalImageReadResult.Unsupported] so the
      * caller can fall back to the JPEG privacy path instead of leaking metadata.
      */
