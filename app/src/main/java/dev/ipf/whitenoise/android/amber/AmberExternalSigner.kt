@@ -78,7 +78,9 @@ class AmberExternalSigner internal constructor(
         content: String,
         counterparty: String?,
     ): String {
-        val (packageName, expectedPin) = resolveVerifiedSignerPackage()
+        val (packageName, expectedPin) =
+            resolveVerifiedSignerPackage(appContext, accountPubkey, pendingBinding)
+                ?: throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
 
         // 1) ContentResolver: background, no prompt once "remember" was granted.
         val args =
@@ -93,31 +95,6 @@ class AmberExternalSigner internal constructor(
         }
 
         return requestViaIntent(op, packageName, content, counterparty, expectedPin)
-    }
-
-    private fun resolveVerifiedSignerPackage(): Pair<String, String?> {
-        val activePending = pendingBinding?.takeIf(PendingSignerBinding::isActive)
-        if (activePending != null) {
-            val packageName = activePending.packageName
-            val pin = activePending.certificatePin
-            val verified =
-                Nip55.isSignerPackageAvailable(appContext, packageName) &&
-                    Nip55.verifyExpectedSignerCertificate(appContext, packageName, pin)
-            if (!verified) throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-            return packageName to pin
-        }
-        val packageName =
-            Nip55.savedSignerPackage(appContext, accountPubkey)
-                ?: throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        if (!Nip55.isSignerPackageAvailable(appContext, packageName)) {
-            Nip55.clearSignerPackage(appContext, accountPubkey, packageName)
-            throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        }
-        // A refusal clears this account's binding inside the check; a stale package leaves a newer one alone.
-        if (!Nip55.verifySignerCertificate(appContext, accountPubkey, packageName)) {
-            throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        }
-        return packageName to null
     }
 
     private fun requestViaContentResolver(
@@ -218,6 +195,34 @@ class AmberExternalSigner internal constructor(
 
     companion object {
         const val APPROVAL_TIMEOUT_MS = 120_000L
+    }
+}
+
+private fun resolveVerifiedSignerPackage(
+    appContext: Context,
+    accountPubkey: String,
+    pendingBinding: PendingSignerBinding?,
+): Pair<String, String?>? {
+    val activePending = pendingBinding?.takeIf(PendingSignerBinding::isActive)
+    return if (activePending != null) {
+        val packageName = activePending.packageName
+        val pin = activePending.certificatePin
+        val verified =
+            Nip55.isSignerPackageAvailable(appContext, packageName) &&
+                Nip55.verifyExpectedSignerCertificate(appContext, packageName, pin)
+        if (verified) packageName to pin else null
+    } else {
+        val packageName = Nip55.savedSignerPackage(appContext, accountPubkey)
+        when {
+            packageName == null -> null
+            !Nip55.isSignerPackageAvailable(appContext, packageName) -> {
+                Nip55.clearSignerPackage(appContext, accountPubkey, packageName)
+                null
+            }
+            // A refusal clears this account's binding inside the check; a stale package leaves a newer one alone.
+            !Nip55.verifySignerCertificate(appContext, accountPubkey, packageName) -> null
+            else -> packageName to null
+        }
     }
 }
 

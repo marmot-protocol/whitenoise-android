@@ -175,7 +175,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
     }
 
     @Test
-    fun untrustedParcelablesAreDroppedInChoiceReceiverCoordinatorAndDictationLauncher() {
+    fun untrustedParcelablesAreDroppedInChoiceReceiverAndCoordinator() {
         val requestId = "poisoned-choice"
         AmberSignerRelay.registerHandledSignerRequest(requestId)
         val poisonedChoice =
@@ -216,7 +216,10 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         val completed = outcome.get() as AmberActivityCoordinator.Outcome.Completed
         assertFalse(completed.resultOk)
         assertNull(completed.data)
+    }
 
+    @Test
+    fun untrustedParcelablesInDictationProviderResultCancelWithoutCrashing() {
         val harness = ConversationDictationControllerHarness()
         val key = ConversationDictationControllerHarness.key()
         val fixture =

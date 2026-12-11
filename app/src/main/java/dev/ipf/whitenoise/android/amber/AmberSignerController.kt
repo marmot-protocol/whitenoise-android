@@ -64,24 +64,25 @@ class AmberSignerController(
             Nip55.buildGetPublicKeyIntent(requestId).apply {
                 groupedSignerPackage?.let(::setPackage)
             }
-        return when (
-            val outcome =
-                coordinator.awaitApproval(
-                    intent,
-                    approvalTimeoutMs,
-                    requestId,
-                    allowGrouping = groupedSignerPackage != null,
-                )
-        ) {
-            is AmberActivityCoordinator.Outcome.Completed -> parsePublicKey(outcome)
-            AmberActivityCoordinator.Outcome.NoForegroundActivity ->
-                throw MarmotKitException.ExternalSignerUnavailable("")
-            AmberActivityCoordinator.Outcome.AdmissionUnavailable ->
-                throw MarmotKitException.ExternalSignerUnavailable("")
-            AmberActivityCoordinator.Outcome.TimedOut ->
-                throw MarmotKitException.ExternalSignerRejected()
-        }
+        val outcome =
+            coordinator.awaitApproval(
+                intent,
+                approvalTimeoutMs,
+                requestId,
+                allowGrouping = groupedSignerPackage != null,
+            )
+        if (outcome is AmberActivityCoordinator.Outcome.Completed) return parsePublicKey(outcome)
+        throw approvalFailure(outcome)
     }
+
+    private fun approvalFailure(outcome: AmberActivityCoordinator.Outcome): MarmotKitException =
+        when (outcome) {
+            AmberActivityCoordinator.Outcome.TimedOut -> MarmotKitException.ExternalSignerRejected()
+            AmberActivityCoordinator.Outcome.NoForegroundActivity,
+            AmberActivityCoordinator.Outcome.AdmissionUnavailable,
+            -> MarmotKitException.ExternalSignerUnavailable("")
+            is AmberActivityCoordinator.Outcome.Completed -> MarmotKitException.Runtime("unexpected signer outcome")
+        }
 
     private fun parsePublicKey(outcome: AmberActivityCoordinator.Outcome.Completed): AmberPublicKeyResult =
         when (
