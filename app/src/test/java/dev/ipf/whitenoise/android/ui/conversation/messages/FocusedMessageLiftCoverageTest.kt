@@ -324,8 +324,22 @@ class FocusedMessageLiftCoverageTest {
 
         val settled = measuredLift.frame(destination, 1f)
         assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
+        for (step in 0..100) {
+            val frame = measuredLift.frame(destination, step / 100f)
+            assertTrue(
+                "entry preview must not blend before bounds reach target (p=${step / 100f})",
+                frame.previewBlend == 0f || frame.bounds == destination,
+            )
+        }
 
         measuredLift.dismiss(1f)
+        for (step in 0..100) {
+            val frame = measuredLift.frame(destination, step / 100f)
+            assertTrue(
+                "exit preview must clear before bounds expand (p=${step / 100f})",
+                frame.previewBlend == 0f || frame.bounds == destination,
+            )
+        }
         val exitBlend = measuredLift.frame(destination, 0.95f)
         assertEquals("exit blends preview out at exact target bounds", destination, exitBlend.bounds)
         assertTrue(
