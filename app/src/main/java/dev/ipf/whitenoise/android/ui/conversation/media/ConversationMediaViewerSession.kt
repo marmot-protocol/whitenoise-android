@@ -141,7 +141,10 @@ internal fun rememberConversationMediaViewerSessionState(
     return state
 }
 
-/** Session state for [controller]'s conversation, which forgets video positions of its deleted or removed messages. */
+/**
+ * Session state for [controller]'s conversation. It forgets video positions of messages deleted here or removed
+ * by the engine, and refuses them for rows the controller reports gone, such as deletions by others or expiry.
+ */
 @Composable
 internal fun rememberConversationMediaViewerSessionState(
     controller: ConversationController,
@@ -151,7 +154,7 @@ internal fun rememberConversationMediaViewerSessionState(
     rememberConversationMediaViewerSessionState(
         owner = ConversationMediaViewerOwner(accountRef, controller.group.groupIdHex, runtimeGeneration),
         removedMessageIds = { controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds },
-    )
+    ).also { it.videoPositions.isMessageGone = controller::isRetainedRowGone }
 
 /**
  * Mounts the active viewer outside the lazy row and keys its playback subtree only to a deliberate new open. The
