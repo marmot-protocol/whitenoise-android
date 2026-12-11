@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.DeviceLinkController
@@ -28,6 +29,8 @@ import dev.ipf.whitenoise.android.state.withChatProgress
 import dev.ipf.whitenoise.android.ui.common.LocalDialogInputSnackbar
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
+import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
+import dev.ipf.whitenoise.android.ui.settings.rememberDeviceCredentialChallenge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,7 +85,10 @@ private fun LinkedDevicesPages(
     var reviewingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var repairing by rememberSaveable(key) { mutableStateOf(false) }
     var showClosed by rememberSaveable(key) { mutableStateOf(false) }
-    // Read before the notice below clears the failure, so the step itself also says a link action failed.
+    val deviceAuth =
+        rememberDeviceCredentialChallenge(title = R.string.link_consent_unlock) {
+            appState.present(R.string.toast_app_lock_screen_lock_required)
+        }
     val stepFailureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkFailureEffect(appState, controller)
     DeviceLinkOfferSettled(appState, controller)
@@ -91,10 +97,12 @@ private fun LinkedDevicesPages(
     val progress = controller.link?.chatProgress.orEmpty()
     val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
     val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
+    val mine = appState.signInsMarkedMine(controller.accountRef)
+    val missed = appState.deviceLinkRequests.attempts?.missed(controller.accountRef).orEmpty()
     val firstRead = linkedDevicesFirstRead(controller, management)
     when {
-        linking -> LinkThisDeviceRoute(controller, onClose = { linking = false }, failureMessage = stepFailureMessage)
-        openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, onClose = { deviceSlot = null })
+        linking -> LinkThisDeviceRoute(controller, { linking = false }, stepFailureMessage, deviceAuth)
+        openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, deviceAuth) { deviceSlot = null }
         showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, { showClosed = false }, onOpenChat)
         !firstRead -> LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
         else ->
@@ -103,29 +111,23 @@ private fun LinkedDevicesPages(
                 onBack = onBack,
                 linking = linkedDevicesLinking(controller, management, account?.let(::signInAlertsApply) == true),
                 actions =
-                    linkedDevicesActions(scope, controller, management) { page ->
+                    linkedDevicesActions(scope, controller, management, deviceAuth) { page ->
                         linking = page.linking
                         deviceSlot = page.deviceSlot
                         reviewingSlot = page.reviewingSlot
                         repairing = page.repairing
                     },
                 onShowChatSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true },
-                health =
-                    linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
-                        .copy(
-                            missedLinks =
-                                appState.deviceLinkRequests.attempts
-                                    ?.missed(controller.accountRef)
-                                    .orEmpty(),
-                        ),
+                health = linkedDevicesHealth(controller, management, mine).copy(missedLinks = missed),
             )
     }
     LinkedDevicesDialogs(
         management = management,
-        mine = appState.signInsMarkedMine(controller.accountRef),
+        mine = mine,
         readOnlyReview = account?.externalSigning == true,
         reviewingSlot = reviewingSlot,
         repairing = repairing,
+        deviceAuth = deviceAuth,
         onRepaired = { scope.launch { controller.refreshLink() } },
         onClose = {
             reviewingSlot = null
@@ -168,6 +170,7 @@ private fun LinkedDevicesDialogs(
     readOnlyReview: Boolean,
     reviewingSlot: String?,
     repairing: Boolean,
+    deviceAuth: RawKeyExportAuthentication,
     onRepaired: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -195,7 +198,7 @@ private fun LinkedDevicesDialogs(
         RepairDeviceLinkDialog(
             onRepair = {
                 onClose()
-                scope.launch { if (management.devices.resetForRepair()) onRepaired() }
+                deviceAuth.request { scope.launch { if (management.devices.resetForRepair()) onRepaired() } }
             },
             onDismiss = onClose,
         )
@@ -252,12 +255,19 @@ private fun linkedDevicesActions(
     scope: CoroutineScope,
     controller: DeviceLinkController,
     management: DeviceManagement,
+    deviceAuth: RawKeyExportAuthentication,
     open: (LinkedDevicesPage) -> Unit,
 ) = LinkedDevicesActions(
     onRetry = { scope.launch { controller.refreshRoster() } },
     onLinkThisDevice = {
-        open(LinkedDevicesPage(linking = true))
-        if (!controller.link?.newDevice.inProgress()) scope.launch { controller.start() }
+        if (controller.link?.newDevice.inProgress()) {
+            open(LinkedDevicesPage(linking = true))
+        } else {
+            deviceAuth.request {
+                open(LinkedDevicesPage(linking = true))
+                if (!controller.link?.newDevice.inProgress()) scope.launch { controller.start() }
+            }
+        }
     },
     onDismissMoveSibling = { moveId, slot -> scope.launch { controller.dismissMoveSibling(moveId, slot) } },
     onOpenDevice = { slot -> open(LinkedDevicesPage(deviceSlot = slot)) },
@@ -277,6 +287,7 @@ private fun LinkedDeviceDetailRoute(
     device: LinkedDeviceRow,
     management: DeviceManagement,
     scope: CoroutineScope,
+    deviceAuth: RawKeyExportAuthentication,
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -288,7 +299,7 @@ private fun LinkedDeviceDetailRoute(
             LinkedDeviceDetailActions(
                 onRename = { label -> scope.launch { management.devices.rename(device.slotIdHex, label) } },
                 onSettings = { patch -> scope.launch { management.devices.updateSettings(device.slotIdHex, patch) } },
-                onRemove = { scope.launch { management.devices.remove(device.slotIdHex) } },
+                onRemove = { deviceAuth.request { scope.launch { management.devices.remove(device.slotIdHex) } } },
             ),
     )
 }
@@ -302,6 +313,7 @@ internal fun LinkThisDeviceRoute(
     controller: DeviceLinkController,
     onClose: () -> Unit,
     failureMessage: Int? = null,
+    deviceAuth: RawKeyExportAuthentication? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state = controller.link?.newDevice
@@ -320,7 +332,12 @@ internal fun LinkThisDeviceRoute(
                 when (action) {
                     DeviceLinkAction.ConfirmMatch -> scope.launch { controller.confirmMatch() }
                     DeviceLinkAction.Cancel -> scope.launch { controller.cancel() }
-                    DeviceLinkAction.TryAgain -> scope.launch { controller.start() }
+                    DeviceLinkAction.TryAgain ->
+                        if (deviceAuth != null) {
+                            deviceAuth.request { scope.launch { controller.start() } }
+                        } else {
+                            scope.launch { controller.start() }
+                        }
                     else -> onClose()
                 }
             },

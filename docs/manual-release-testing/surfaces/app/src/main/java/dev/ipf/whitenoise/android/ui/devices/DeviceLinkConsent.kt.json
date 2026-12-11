@@ -123,6 +123,16 @@
           "SET-079"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Device-link consent accepts strong biometric or device-credential authentication bound to a Keystore CryptoObject",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+        "anchor": "internal fun verifyDeviceLinkConsentResult(",
+        "test_ids": [
+          "SET-079"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

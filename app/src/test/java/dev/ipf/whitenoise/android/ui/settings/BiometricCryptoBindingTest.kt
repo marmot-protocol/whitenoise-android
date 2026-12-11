@@ -37,15 +37,22 @@ class BiometricCryptoBindingTest {
         assertTrue(verifyRawKeyExportCipher(expected, expected))
     }
 
-    /** Device-link consent requires both DEVICE_CREDENTIAL result type and the exact authenticated cipher. */
+    /** Device-link consent accepts strong biometric or device credential with the exact bound cipher (#5102). */
     @Test
     fun deviceLinkConsentVerificationRequiresDeviceCredentialAndExactCipher() {
         val expected = encryptCipher()
         val forged = encryptCipher()
         assertFalse(
             verifyDeviceLinkConsentResult(
-                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
+                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_UNKNOWN,
                 expected,
+                expected,
+            ),
+        )
+        assertFalse(
+            verifyDeviceLinkConsentResult(
+                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
+                forged,
                 expected,
             ),
         )
@@ -60,6 +67,13 @@ class BiometricCryptoBindingTest {
             verifyDeviceLinkConsentResult(
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
                 null,
+                expected,
+            ),
+        )
+        assertTrue(
+            verifyDeviceLinkConsentResult(
+                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
+                expected,
                 expected,
             ),
         )
@@ -159,7 +173,7 @@ class BiometricCryptoBindingTest {
         assertEquals(0, authenticated)
     }
 
-    /** DeviceLinkCredentialPrompt requires DEVICE_CREDENTIAL and the exact bound CryptoObject. */
+    /** DeviceLinkCredentialPrompt accepts biometric or device credential with the exact bound CryptoObject (#5102). */
     @Test
     fun deviceLinkCredentialPromptRequiresDeviceCredentialAndMatchingCryptoObject() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
@@ -178,13 +192,21 @@ class BiometricCryptoBindingTest {
                 },
             )
 
-        // Biometric result type is rejected even with the exact cipher.
+        // Unknown result type is rejected even with the exact cipher.
         prompt.request { outcomes += it }
         assertSame(cipherToIssue, boundCrypto?.cipher)
         callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC),
+            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_UNKNOWN),
         )
         assertEquals(listOf(CredentialOutcome.Cancelled), outcomes)
+
+        // Biometric authentication with the exact bound cipher verifies.
+        cipherToIssue = encryptCipher()
+        prompt.request { outcomes += it }
+        callback!!.onAuthenticationSucceeded(
+            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC),
+        )
+        assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Verified), outcomes)
 
         // Device credential with a forged cipher is rejected.
         cipherToIssue = encryptCipher()
@@ -195,7 +217,10 @@ class BiometricCryptoBindingTest {
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
             ),
         )
-        assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Cancelled), outcomes)
+        assertEquals(
+            listOf(CredentialOutcome.Cancelled, CredentialOutcome.Verified, CredentialOutcome.Cancelled),
+            outcomes,
+        )
 
         // Device credential with the exact bound cipher verifies.
         cipherToIssue = encryptCipher()
@@ -204,7 +229,12 @@ class BiometricCryptoBindingTest {
             authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
         )
         assertEquals(
-            listOf(CredentialOutcome.Cancelled, CredentialOutcome.Cancelled, CredentialOutcome.Verified),
+            listOf(
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Verified,
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Verified,
+            ),
             outcomes,
         )
 
@@ -215,7 +245,26 @@ class BiometricCryptoBindingTest {
         callback!!.onAuthenticationSucceeded(
             authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
         )
-        assertEquals(3, outcomes.size)
+        assertEquals(4, outcomes.size)
+    }
+
+    /** Device-linking flows share biometric-or-PIN CryptoObject gates and tapjacking protection (#5102). */
+    @Test
+    fun deviceLinkingFlowsGateMutationsBehindBiometricOrPinAndProtectDialogs() {
+        val consent = dev.ipf.whitenoise.android.appModuleSource(DEVICE_LINK_CONSENT)
+        assertTrue("KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL" in consent)
+        assertTrue(".setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)" in consent)
+
+        val route = dev.ipf.whitenoise.android.appModuleSource(LINKED_DEVICES_ROUTE)
+        assertTrue("rememberDeviceCredentialChallenge(title = R.string.link_consent_unlock)" in route)
+        assertTrue("deviceAuth.request {" in route)
+        assertTrue("deviceAuth.request { scope.launch { management.devices.remove(device.slotIdHex) } }" in route)
+        assertTrue(
+            "deviceAuth.request { scope.launch { if (management.devices.resetForRepair()) onRepaired() } }" in route,
+        )
+
+        val health = dev.ipf.whitenoise.android.appModuleSource(LINKED_DEVICES_HEALTH)
+        assertTrue("protectInput = true" in health)
     }
 
     private fun encryptCipher(): Cipher {
@@ -241,5 +290,9 @@ class BiometricCryptoBindingTest {
 
     private companion object {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val DEVICE_LINK_CONSENT = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt"
+        const val LINKED_DEVICES_ROUTE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt"
+        const val LINKED_DEVICES_HEALTH =
+            "src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt"
     }
 }

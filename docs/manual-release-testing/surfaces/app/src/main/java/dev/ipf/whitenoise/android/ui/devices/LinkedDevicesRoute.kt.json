@@ -50,6 +50,35 @@
           "SET-065"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.link_consent_unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+        "anchor": "R.string.link_consent_unlock",
+        "test_ids": [
+          "SET-079",
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "R.string.toast_app_lock_screen_lock_required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "test_ids": [
+          "SET-079",
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Initiating a device link, removing a linked device, and repairing a device link each require fresh biometric or PIN authentication",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+        "anchor": "rememberDeviceCredentialChallenge(title = R.string.link_consent_unlock)",
+        "test_ids": [
+          "SET-079",
+          "SET-064"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

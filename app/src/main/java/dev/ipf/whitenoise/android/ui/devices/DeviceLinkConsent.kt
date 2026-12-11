@@ -3,8 +3,6 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.app.Activity
-import android.app.KeyguardManager
-import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
 import android.media.AudioManager
 import android.os.CancellationSignal
@@ -48,9 +46,11 @@ import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.signInAlerts
@@ -387,27 +387,28 @@ private val DEVICE_LINK_CONSENT_CHALLENGE = "white-noise-device-link-consent".to
 
 private val deviceLinkConsentCryptoGate by lazy {
     KeystoreAuthCryptoGate(
-        keyAlias = "white_noise_device_link_consent_v1",
-        authTypes = KeyProperties.AUTH_DEVICE_CREDENTIAL,
+        keyAlias = "white_noise_device_link_consent_v2",
+        authTypes = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
         challenge = DEVICE_LINK_CONSENT_CHALLENGE,
     )
 }
 
-/** Verifies device-credential authentication and that [actualCipher] is the exact authenticated [expectedCipher]. */
+/** Verifies strong-biometric or device-credential auth and that [actualCipher] is [expectedCipher] (#5102). */
 internal fun verifyDeviceLinkConsentResult(
     authenticationType: Int,
     actualCipher: Cipher?,
     expectedCipher: Cipher?,
-): Boolean =
-    authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL &&
-        verifyExpectedAuthCipher(actualCipher, expectedCipher, DEVICE_LINK_CONSENT_CHALLENGE)
+): Boolean {
+    val supportedType =
+        authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC ||
+            authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
+    return supportedType && verifyExpectedAuthCipher(actualCipher, expectedCipher, DEVICE_LINK_CONSENT_CHALLENGE)
+}
 
 /** A CryptoObject-bound system challenge scoped to this presentation. */
 internal class DeviceLinkCredentialPrompt(
     private val activity: Activity?,
-    private val isDeviceSecure: (Activity) -> Boolean = { host ->
-        host.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
-    },
+    private val isDeviceSecure: (Activity) -> Boolean = ::isAppLockCredentialAvailable,
     private val createCipher: () -> Cipher = deviceLinkConsentCryptoGate::createCipher,
     private val authenticate: (
         Activity,
@@ -480,7 +481,7 @@ internal class DeviceLinkCredentialPrompt(
     }
 }
 
-/** Launches the framework [BiometricPrompt] bound to [cryptoObject] requiring device credential for link consent. */
+/** Launches [BiometricPrompt] bound to [cryptoObject] allowing strong biometric or device credential (#5102). */
 private fun authenticateDeviceLinkConsentPrompt(
     host: Activity,
     cryptoObject: BiometricPrompt.CryptoObject,
@@ -490,7 +491,7 @@ private fun authenticateDeviceLinkConsentPrompt(
     BiometricPrompt
         .Builder(host)
         .setTitle(host.getString(R.string.link_consent_unlock))
-        .setAllowedAuthenticators(DEVICE_CREDENTIAL)
+        .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
         .build()
         .authenticate(cryptoObject, session, host.mainExecutor, callback)
 }
