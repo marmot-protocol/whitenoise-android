@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -118,7 +118,6 @@ class MarkdownTtsFollowTest {
         val tokenEnd = tokenStart + "finalTargetToken".length
         var activeWordStart by mutableIntStateOf(0)
         var activeWordEnd by mutableIntStateOf(3)
-        var lastLeafX = 0f
 
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -127,26 +126,29 @@ class MarkdownTtsFollowTest {
                     MarkdownMessageBody(
                         document = document,
                         ttsLeafHighlightResolver = resolver.resolverFor(passage, "m1"),
-                        ttsSentenceLayoutReporter = { leafId, _, layout, coordinates ->
-                            if (leafId == "b0/code" && layout != null && coordinates != null) {
-                                lastLeafX = coordinates.positionInWindow().x
-                            }
-                        },
                     )
                 }
             }
         }
         composeRule.waitForIdle()
-        val initialX = lastLeafX
+        val initialRange =
+            composeRule.onNodeWithText(code).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertTrue(
+            "wide code block must overflow horizontally: ${initialRange.maxValue()}",
+            initialRange.maxValue() > 50f,
+        )
+        assertEquals(0f, initialRange.value(), 1f)
 
         composeRule.runOnIdle {
             activeWordStart = tokenStart
             activeWordEnd = tokenEnd
         }
         composeRule.waitForIdle()
+        val scrolledRange =
+            composeRule.onNodeWithText(code).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
         assertTrue(
-            "wide code leaf must pan left to reveal finalTargetToken: $lastLeafX vs $initialX",
-            lastLeafX < initialX - 50f,
+            "wide code block must pan to reveal finalTargetToken: ${scrolledRange.value()}/${scrolledRange.maxValue()}",
+            scrolledRange.value() > 50f,
         )
     }
 }
