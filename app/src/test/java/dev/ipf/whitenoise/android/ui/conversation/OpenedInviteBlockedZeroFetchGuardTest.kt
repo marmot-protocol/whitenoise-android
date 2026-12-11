@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -23,6 +24,8 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.acceptInvite
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
@@ -63,6 +66,8 @@ import dev.ipf.whitenoise.android.ui.conversation.share.ConversationSharedUserCa
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -163,6 +168,92 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         assertEquals(GROUP_AVATAR_URL, controller.avatarUrl)
         awaitAvatarUrl(GROUP_AVATAR_URL)
     }
+
+    /**
+     * Optimistic Join keeps automatic fetch restrictions active while the native Join call is suspended, when
+     * it fails and rolls back, and when an ambiguous native outcome leaves `inviteAcceptanceAwaitingAuthority`
+     * pending, releasing automatic header fetches only after positive native confirmation.
+     */
+    @Test
+    fun optimisticJoinKeepsAutomaticFetchesBlockedUntilPositiveConfirmation() {
+        val state = fixtureWithProfiles().state
+        val pendingWelcome =
+            group(pending = true, avatarUrl = GROUP_AVATAR_URL, name = "Optimistic Group")
+                .copy(viaWelcomeMessageIdHex = "ee".repeat(32))
+        val gate = CompletableDeferred<Result<dev.ipf.marmotkit.AppGroupRecordFfi>>()
+        val entered = CompletableDeferred<Unit>()
+        val controller =
+            track(
+                ConversationController(
+                    appState = state,
+                    initialGroup = pendingWelcome,
+                    inviteAcceptor = { _, _ ->
+                        entered.complete(Unit)
+                        gate.await().getOrThrow()
+                    },
+                ),
+            )
+        composeRule.setContent { WhiteNoiseTheme { TestConversationTopBar(state, controller, dmHint = false) } }
+        settleComposeEffects()
+
+        runBlocking {
+            val joinJob = async { controller.acceptInvite(notify = false) }
+            entered.await()
+            assertFalse(controller.group.pendingConfirmation)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            assertTrue(controller.headerRemoteAvatarFetchBlocked())
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+
+            gate.complete(Result.failure(MarmotKitException.GroupInviteNotPending()))
+            assertFalse(joinJob.await())
+            assertNotNull(controller.inviteAcceptanceAwaitingAuthority)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            assertTrue(controller.headerRemoteAvatarFetchBlocked())
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+        }
+
+        composeRule.runOnIdle {
+            controller.inviteAcceptanceAwaitingAuthority = null
+            controller.group = pendingWelcome.copy(pendingConfirmation = false)
+        }
+        assertFalse(controller.headerRemoteAvatarFetchBlocked())
+        awaitAvatarUrl(GROUP_AVATAR_URL)
+    }
+
+    /** A failed optimistic Join rolls back to pending confirmation with zero remote fetches throughout. */
+    @Test
+    fun failedOptimisticJoinRollsBackWithZeroRemoteFetches() =
+        runBlocking {
+            val state = fixtureWithProfiles().state
+            val pendingWelcome =
+                group(pending = true, avatarUrl = GROUP_AVATAR_URL, name = "Failed Join Group")
+                    .copy(viaWelcomeMessageIdHex = "ff".repeat(32))
+            val gate = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            val controller =
+                track(
+                    ConversationController(
+                        appState = state,
+                        initialGroup = pendingWelcome,
+                        inviteAcceptor = { _, _ ->
+                            entered.complete(Unit)
+                            gate.await()
+                            throw IllegalStateException("native join failed")
+                        },
+                    ),
+                )
+            val joinJob = async { controller.acceptInvite(notify = false) }
+            entered.await()
+            assertFalse(controller.group.pendingConfirmation)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            gate.complete(Unit)
+            assertFalse(joinJob.await())
+            assertTrue(controller.group.pendingConfirmation)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+        }
 
     /**
      * Sender avatars, shared-user cards, agent operation rows, and agent timeline rows perform zero remote
@@ -369,6 +460,12 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NativePublicEventCard.kt" to
                     "allowAutomaticNetwork = { !controller.automaticMediaBlockedFor() }",
+                "src/main/java/dev/ipf/whitenoise/android/ui/settings/BlockedUsersScreen.kt" to
+                    "allowRemoteAvatarFetch = false",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt" to
+                    "messageDetailsSenderAvatarUrl(controller, appState, record.sender)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt" to
+                    "allowRemoteFetch = recipient.allowRemoteAvatarFetch",
             )
         expectations.forEach { (path, snippet) ->
             assertTrue("$path must contain $snippet", snippet in appModuleSource(path))

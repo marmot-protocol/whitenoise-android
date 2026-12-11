@@ -4,6 +4,13 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** Deferred profile-avatar prewarm eligibility captured at queue time and rechecked when the URL lands. */
+internal class PendingAvatarPreWarm(
+    val accountRef: String?,
+    val isEligible: () -> Boolean,
+)
 
 /** App-state inputs the profile presentation cache reads at call time. */
 internal interface AppProfilePresentationHost {
@@ -23,9 +30,58 @@ internal interface AppProfilePresentationHost {
 
     fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt
 
+    /** Whether speculative remote avatar prewarming for [accountIdHex] under [accountRef] is disallowed. */
+    fun isProfileAvatarPreWarmBlocked(
+        accountRef: String?,
+        accountIdHex: String,
+    ): Boolean = false
+
     /** A changed presentation refreshes notification identities and private contact overrides. */
     fun onProfilePresentationChanged(
         accountIdHex: String,
         presentation: ProfilePresentation,
     )
 }
+
+/** Wires [AppProfilePresentations] against [WhiteNoiseAppState]'s live caches, mirrors, and refresh hooks. */
+internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePresentationHost =
+    object : AppProfilePresentationHost {
+        override val accounts: List<AccountSummaryFfi> get() = this@newAppProfilePresentationHost.accounts
+        override val activeAccountRef: String? get() = this@newAppProfilePresentationHost.activeAccountRef
+        override val profileScope: CoroutineScope get() = this@newAppProfilePresentationHost.profileScope
+        override val profileCacheLifetime: StalenessGuard
+            get() = this@newAppProfilePresentationHost.profileCacheLifetime
+
+        override fun marmot(): MarmotInterface = this@newAppProfilePresentationHost.marmot()
+
+        override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T =
+            this@newAppProfilePresentationHost.marmotIo(block)
+
+        override suspend fun <T> marmotIo(
+            traceSection: String,
+            block: suspend MarmotInterface.() -> T,
+        ): T = this@newAppProfilePresentationHost.marmotIo(traceSection, block)
+
+        override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt =
+            this@newAppProfilePresentationHost.beginHostPerformance(operation)
+
+        override fun isProfileAvatarPreWarmBlocked(
+            accountRef: String?,
+            accountIdHex: String,
+        ): Boolean = runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, accountIdHex)
+
+        override fun onProfilePresentationChanged(
+            accountIdHex: String,
+            presentation: ProfilePresentation,
+        ) {
+            scheduleInviteNotificationIdentityRefresh(accountIdHex, presentation)
+            refreshProfileNotificationChannelLabels(accountIdHex, presentation.displayName)
+            val viewers =
+                accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
+            viewers.forEach { account ->
+                mutationsScope.launch {
+                    contactDetails.refreshPrivateContactPresentation(account.label, accountIdHex)
+                }
+            }
+        }
+    }

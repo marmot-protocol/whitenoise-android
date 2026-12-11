@@ -211,16 +211,16 @@ object AvatarImageLoader {
     )
 
     /**
-     * Queue an avatar fetch without delaying the caller. Chat/profile projection uses this ahead of notification
-     * delivery so the first shortcut/person icon takes the synchronous cache path. Work is URL-deduplicated,
-     * bounded, and generation-guarded; under Battery Saver or restricted metered data, uncached avatars skip
-     * pre-warm and fall back to late notification refresh. The decode serves only [domain].
+     * Queue an avatar fetch in [domain] without delaying the caller. Work is URL-deduplicated, bounded,
+     * generation-guarded, and rechecks [allowPreWarm] before queuing and right before network admission.
      */
     fun preWarm(
         url: String?,
         domain: MediaTrustDomain = declaredOrUnique(),
+        allowPreWarm: (() -> Boolean)? = null,
     ) {
         val key = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (allowPreWarm?.invoke() == false) return
         val scheduledGeneration =
             synchronized(lock) {
                 val nowMillis = System.currentTimeMillis()
@@ -236,12 +236,10 @@ object AvatarImageLoader {
             }
         scope.launch {
             try {
-                if (!AvatarPreWarmPolicy.allowed()) return@launch
-                // Admit speculative work before it is registered in `inFlight`.
-                // A demand for a URL behind this queue can therefore start its
-                // own fetch through the reserved lane instead of joining a
-                // deferred that has not acquired network capacity yet.
+                if (!AvatarPreWarmPolicy.allowed() || allowPreWarm?.invoke() == false) return@launch
+                // Admit speculative work before registering `inFlight` so demand keeps the reserved lane.
                 fetchGate.withPreWarmAdmission {
+                    if (allowPreWarm?.invoke() == false) return@withPreWarmAdmission
                     load(
                         request = avatarRequest(key, domain),
                         expectedGeneration = scheduledGeneration,

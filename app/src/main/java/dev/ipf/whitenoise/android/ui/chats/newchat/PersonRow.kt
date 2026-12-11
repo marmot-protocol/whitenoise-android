@@ -103,6 +103,7 @@ internal fun PersonRow(
     groupAnimation: GroupAvatarAnimation? = null,
     secondaryContent: (@Composable () -> Unit)? = null,
     avatarDomain: MediaTrustDomain = MediaTrustDomain.Unique,
+    allowRemoteAvatarFetch: Boolean = true,
     nativeDestination: String? = null,
     role: Role? = null,
     selectionIndicator: ToggleableState? = selectionState?.takeIf { role == null }?.let(::ToggleableState),
@@ -125,15 +126,15 @@ internal fun PersonRow(
             .recipientRelationshipSemantics(followedStateDescription, selectionState)
     val leading: @Composable () -> Unit = {
         PersonRowLeading(selectionIndicator, enabled, followed) {
-            Avatar(
+            PersonRowAvatar(
                 title = title,
                 seed = avatarSeed,
-                size = WhiteNoiseSizes.AvatarPicker,
-                pictureUrl = avatarUrl?.takeIf { avatarImage == null },
-                picture = avatarImage,
+                url = avatarUrl,
+                image = avatarImage,
                 animationKey = avatarAnimationKey,
                 groupAnimation = groupAnimation,
-                pictureDomain = avatarDomain,
+                domain = avatarDomain,
+                allowRemoteFetch = allowRemoteAvatarFetch,
             )
         }
     }
@@ -210,6 +211,32 @@ internal fun PersonRow(
         // Connected rows are separated by the list gap, not a drawn line.
         if (segmented && index < count - 1) Spacer(Modifier.height(WhiteNoiseListItemDefaults.segmentedGap))
     }
+}
+
+/** Draws the row's avatar with its declared worker domain and remote-fetch policy. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PersonRowAvatar(
+    title: String,
+    seed: String,
+    url: String?,
+    image: ImageBitmap?,
+    animationKey: String?,
+    groupAnimation: GroupAvatarAnimation?,
+    domain: MediaTrustDomain,
+    allowRemoteFetch: Boolean,
+) {
+    Avatar(
+        title = title,
+        seed = seed,
+        size = WhiteNoiseSizes.AvatarPicker,
+        pictureUrl = url?.takeIf { image == null },
+        picture = image,
+        animationKey = animationKey,
+        groupAnimation = groupAnimation,
+        pictureDomain = domain,
+        allowRemoteFetch = allowRemoteFetch,
+    )
 }
 
 /** The shared selection checkbox, when the row has one, then the [avatar] with its followed badge. */

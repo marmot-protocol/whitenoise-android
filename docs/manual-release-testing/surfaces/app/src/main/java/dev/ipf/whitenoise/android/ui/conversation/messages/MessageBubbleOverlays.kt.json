@@ -23,6 +23,16 @@
           "MSG-013",
           "MSG-016"
         ]
+      },
+      {
+        "surface": "MessageBubbleInfoSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+        "anchor": "fun MessageBubbleInfoSheet(",
+        "test_ids": [
+          "MSG-013",
+          "MSG-016",
+          "SEC-014"
+        ]
       }
     ],
     "settings_controls": [
