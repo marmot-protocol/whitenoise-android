@@ -136,7 +136,7 @@ internal fun AgentSelectorSummaryRow(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     if (entry.targeted) {
                         Icon(
                             painterResource(R.drawable.ic_alternate_email),
