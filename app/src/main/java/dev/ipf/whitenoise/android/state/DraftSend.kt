@@ -9,7 +9,9 @@ import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.core.isMediaReferenceRefusal
 import java.util.UUID
 
@@ -47,6 +49,12 @@ internal suspend fun MarmotInterface.sendComposerText(
  */
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
+    val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
+    if (exceedsOutgoingMessageLimit(addressed.trim())) {
+        present(R.string.toast_message_too_long)
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val clientToken = UUID.randomUUID().toString()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {
@@ -62,7 +70,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                                 account = request.accountRef,
                                 group = request.groupIdHex,
                                 replyTarget = null,
-                                text = request.payload,
+                                text = addressed,
                                 token = clientToken,
                                 probeExistingAdmission = attempt > 1,
                             )
