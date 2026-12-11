@@ -66,6 +66,82 @@ class ComposerInputConnectionTest {
         }
     }
 
+    /** Forward keyboard selection expands across mentions and releases them cleanly when reversed. */
+    @Test
+    fun forwardKeyboardSelectionExpandsAndReversesAcrossAdjacentMentions() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention $mention end"
+        val firstStart = 3
+        val firstEnd = firstStart + mention.length
+        val secondStart = firstEnd + 1
+        val secondEnd = secondStart + mention.length
+        accepted = TextFieldValue(text, TextRange(firstStart))
+
+        fun acceptForward(
+            proposedEnd: Int,
+            expectedEnd: Int,
+        ) {
+            val proposal = TextFieldValue(text, TextRange(firstStart, proposedEnd))
+            origin.dispatch(proposal.selection) {
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(firstStart, expectedEnd), projected.selection)
+                true
+            }
+            accepted = proposal.copy(selection = TextRange(firstStart, expectedEnd))
+        }
+
+        acceptForward(firstStart + 1, firstEnd)
+        acceptForward(secondStart + 2, secondEnd)
+        acceptForward(firstEnd + 1, firstEnd + 1)
+        acceptForward(firstStart + 5, firstEnd)
+        acceptForward(firstStart, firstStart)
+    }
+
+    /** Collapsed keyboard cursor steps (e.g. spacebar cursor drag) cross mentions in one move. */
+    @Test
+    fun collapsedKeyboardCaretStepsAcrossMentionsInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "before $mention after"
+        val chipStart = "before ".length
+        val chipEnd = chipStart + mention.length
+
+        // Stepping left from the right edge crosses the whole mention in one move.
+        accepted = TextFieldValue(text, TextRange(chipEnd))
+        val stepLeft = TextFieldValue(text, TextRange(chipEnd - 1))
+        origin.dispatch(stepLeft.selection) {
+            assertEquals(TextRange(chipStart), origin.project(stepLeft, highlightMentionChips = true).selection)
+            true
+        }
+
+        // Stepping right from the left edge crosses the whole mention in one move.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        val stepRight = TextFieldValue(text, TextRange(chipStart + 1))
+        origin.dispatch(stepRight.selection) {
+            assertEquals(TextRange(chipEnd), origin.project(stepRight, highlightMentionChips = true).selection)
+            true
+        }
+
+        // Non-keyboard (touch) moves are never altered by keyboard projection.
+        assertEquals(stepLeft, origin.project(stepLeft, highlightMentionChips = true))
+    }
+
+    /** Out-of-bounds keyboard selection endpoints clamped by Compose still expand mentions cleanly. */
+    @Test
+    fun boundedKeyboardSelectionRequestStillExpandsMention() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention "
+        val chipStart = 3
+        accepted = TextFieldValue(text, TextRange(text.length))
+        val proposal = TextFieldValue(text, TextRange(chipStart + 4, text.length))
+        origin.dispatch(TextRange(chipStart + 4, text.length + 10)) {
+            assertEquals(
+                TextRange(chipStart, text.length),
+                origin.project(proposal, highlightMentionChips = true).selection,
+            )
+            true
+        }
+    }
+
     @Test
     fun queriesObserveAcceptedHardwareDeletionWithoutAFrame() {
         accepted = TextFieldValue("First mispelle", TextRange(14))

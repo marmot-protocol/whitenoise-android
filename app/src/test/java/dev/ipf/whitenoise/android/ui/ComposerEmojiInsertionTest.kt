@@ -119,4 +119,35 @@ class ComposerEmojiInsertionTest {
         assertEquals("hello ", result.text)
         assertEquals("hello ".length, result.selection.start)
     }
+
+    @Test fun reversedSingleSpaceSelectionAfterMentionPreservesTheChip() {
+        val npub = "npub1" + "a".repeat(58)
+        val chipText = "hello @$npub"
+        val oldText = "$chipText world"
+        // Reversed 1-char selection covering only the trailing space after the mention chip.
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(chipText.length + 1, chipText.length))
+        val proposedValue = TextFieldValue(text = "${chipText}world", selection = TextRange(chipText.length))
+        val result = repairComposerMentionEdit(oldValue, proposedValue, clampMentionSelection = true)
+        assertEquals("${chipText}world", result.text)
+        assertEquals(TextRange(chipText.length), result.selection)
+    }
+
+    @Test fun deletionOverlappingBothEmojiAndMentionRemovesBothAtomically() {
+        val npub = "npub1" + "a".repeat(58)
+        val oldText = ":marmot: @$npub end"
+        // Swipe/ranged deletion cuts from the middle of :marmot: into the middle of @npub1...
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(oldText.length - 4))
+        val cutEnd = ":marmot: @npub1aaaaa".length
+        val proposedText = oldText.removeRange(3, cutEnd)
+        val proposedValue = TextFieldValue(text = proposedText, selection = TextRange(3))
+        val result =
+            repairComposerMentionEdit(
+                oldValue = oldValue,
+                proposedValue = proposedValue,
+                clampMentionSelection = true,
+                emojiShortcodes = setOf(":marmot:"),
+            )
+        assertEquals(" end", result.text)
+        assertEquals(TextRange(0), result.selection)
+    }
 }

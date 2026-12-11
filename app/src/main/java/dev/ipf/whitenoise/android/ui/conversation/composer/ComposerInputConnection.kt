@@ -128,6 +128,7 @@ internal class ComposerInputConnection(
 
     override fun closeConnection() {
         active = false
+        batchDepth = 0
         pendingSelection = null
         super.closeConnection()
     }

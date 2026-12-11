@@ -27,7 +27,11 @@ internal class ComposerImeSelection(
         }
     }
 
-    /** Includes the whole mention when the keyboard moves a range's left edge into it. */
+    /**
+     * Keeps mentions atomic during keyboard selection and cursor moves: expands a backward or forward
+     * keyboard range across a mention as soon as its moving edge enters one, and steps a collapsed
+     * keyboard caret (such as spacebar cursor control) cleanly to the far edge of a mention.
+     */
     fun project(
         proposed: TextFieldValue,
         highlightMentionChips: Boolean,
@@ -35,27 +39,71 @@ internal class ComposerImeSelection(
         val requested = dispatchedSelection?.takeIf { highlightMentionChips } ?: return proposed
         val current = readAcceptedValue()
         val selection = proposed.selection
-        val backwardKeyboardRange =
-            !selection.collapsed &&
-                requested.min == selection.min &&
-                requested.max == selection.max &&
-                selection.max == current.selection.max
+        val boundedRequest =
+            TextRange(
+                requested.start.coerceIn(0, proposed.text.length),
+                requested.end.coerceIn(0, proposed.text.length),
+            )
+        val matchesRequest = boundedRequest.min == selection.min && boundedRequest.max == selection.max
         val selectionOnly = proposed.text == current.text && current.composition == null && proposed.composition == null
-        val chip =
-            if (backwardKeyboardRange && selectionOnly) {
-                MentionComposer.chipRanges(proposed.text).firstOrNull {
-                    it.first < selection.min && selection.min <= it.last && it.last < selection.max
-                }
+        if (!matchesRequest || !selectionOnly) return proposed
+
+        val projected =
+            if (selection.collapsed) {
+                stepCollapsedKeyboardCaret(proposed.text, current.selection, selection)
             } else {
-                null
+                expandKeyboardRange(proposed.text, current.selection, selection)
             }
-        return if (chip == null) {
-            proposed
-        } else {
-            val expanded =
-                if (selection.reversed) TextRange(selection.max, chip.first) else TextRange(chip.first, selection.max)
-            proposed.copy(selection = expanded)
+        return if (projected == selection) proposed else proposed.copy(selection = projected)
+    }
+
+    private fun stepCollapsedKeyboardCaret(
+        text: String,
+        current: TextRange,
+        proposed: TextRange,
+    ): TextRange {
+        if (!current.collapsed) return proposed
+        val offset = proposed.min
+        val chip =
+            MentionComposer.chipRanges(text).firstOrNull { offset > it.first && offset <= it.last }
+                ?: return proposed
+        val chipEnd = chip.last + 1
+        return when {
+            current.min >= chipEnd -> TextRange(chip.first)
+            current.min <= chip.first -> TextRange(chipEnd)
+            else -> proposed
         }
+    }
+
+    private fun expandKeyboardRange(
+        text: String,
+        current: TextRange,
+        proposed: TextRange,
+    ): TextRange {
+        val backward = proposed.max == current.max
+        val forward = proposed.min == current.min
+        if (!backward && !forward) return proposed
+        val ranges = MentionComposer.chipRanges(text)
+        if (backward) {
+            val chip =
+                ranges.firstOrNull {
+                    it.first < proposed.min && proposed.min <= it.last && it.last < proposed.max
+                }
+            if (chip != null) {
+                return if (proposed.reversed) TextRange(proposed.max, chip.first) else TextRange(chip.first, proposed.max)
+            }
+        }
+        if (forward) {
+            val chip =
+                ranges.firstOrNull {
+                    proposed.min <= it.first && it.first < proposed.max && proposed.max <= it.last
+                }
+            if (chip != null) {
+                val chipEnd = chip.last + 1
+                return if (proposed.reversed) TextRange(chipEnd, proposed.min) else TextRange(proposed.min, chipEnd)
+            }
+        }
+        return proposed
     }
 }
 
