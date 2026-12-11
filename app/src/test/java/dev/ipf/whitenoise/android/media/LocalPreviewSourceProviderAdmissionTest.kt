@@ -74,7 +74,7 @@ class LocalPreviewSourceProviderAdmissionTest {
 
             assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
             val fullPreviewJob =
-                launch {
+                launch(Dispatchers.Default) {
                     withContext(Dispatchers.IO) {
                         val source =
                             readLocalPreviewSource(context, uri, currentCoroutineContext()[Job]) { _, _, _, block ->
@@ -115,7 +115,7 @@ class LocalPreviewSourceProviderAdmissionTest {
             val cancelledOutcome = AtomicBoolean(false)
 
             val activeJob =
-                launch {
+                launch(Dispatchers.Default) {
                     try {
                         withContext(Dispatchers.IO) {
                             val job = currentCoroutineContext()[Job]
@@ -133,22 +133,27 @@ class LocalPreviewSourceProviderAdmissionTest {
                     }
                 }
 
-            assertTrue(entered.await(2, TimeUnit.SECONDS))
-            activeJob.cancel()
-            assertTrue(signalCanceled.await(1, TimeUnit.SECONDS))
-            assertFalse(activeJob.isActive)
-            assertFalse(activeJob.isCompleted)
+            try {
+                assertTrue(entered.await(2, TimeUnit.SECONDS))
+                activeJob.cancel()
+                assertTrue(signalCanceled.await(1, TimeUnit.SECONDS))
+                assertFalse(activeJob.isActive)
+                assertFalse(activeJob.isCompleted)
 
-            val probeEntered = CountDownLatch(1)
-            val probeThread = startProviderProbe(context, probeEntered)
-            assertFalse(probeEntered.await(100, TimeUnit.MILLISECONDS))
+                val probeEntered = CountDownLatch(1)
+                val probeThread = startProviderProbe(context, probeEntered)
+                assertFalse(probeEntered.await(100, TimeUnit.MILLISECONDS))
 
-            allowUnwind.countDown()
-            activeJob.join()
-            probeThread.join(2_000)
-            assertTrue(probeEntered.count == 0L)
-            assertTrue(cancelledOutcome.get())
-            assertFalse(latePublished.get())
+                allowUnwind.countDown()
+                activeJob.join()
+                probeThread.join(2_000)
+                assertTrue(probeEntered.count == 0L)
+                assertTrue(cancelledOutcome.get())
+                assertFalse(latePublished.get())
+            } finally {
+                allowUnwind.countDown()
+                activeJob.cancel()
+            }
 
             val followUp =
                 readLocalPreviewSource(context, uri, currentCoroutineContext()[Job]) { _, _, _, block ->
