@@ -119,6 +119,7 @@ internal fun MessageActionMenu(
     previewDescription: String = "",
     previewReady: Boolean = true,
     liftSource: FocusedMessageSource? = null,
+    liftContainerStyle: FocusedLiftContainerStyle? = null,
     onInfoAt: ((Rect?) -> Unit)? = null,
     onForwardAt: ((Rect?) -> Unit)? = null,
     preview: (@Composable () -> Unit)? = null,
@@ -175,11 +176,9 @@ internal fun MessageActionMenu(
             FocusedMessageAction(
                 label = label,
                 supportingLabel =
-                    if (kind == MessageActionKind.Forward) {
-                        explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
-                    } else {
-                        null
-                    },
+                    explainedForwardBlock
+                        ?.takeIf { kind == MessageActionKind.Forward }
+                        ?.let { forwardBlockedReasonLabel(it) },
                 enabled = kind != MessageActionKind.Forward || canForward,
                 onClickAt =
                     when (kind) {
@@ -233,6 +232,7 @@ internal fun MessageActionMenu(
         previewDescription = previewDescription,
         previewReady = previewReady,
         liftSource = liftSource,
+        liftContainerStyle = liftContainerStyle,
         preview = preview,
         onReact = onReact,
         onReactionOrigin = onReactionOrigin,
