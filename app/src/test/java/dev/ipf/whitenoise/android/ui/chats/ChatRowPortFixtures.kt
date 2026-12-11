@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
@@ -16,15 +17,31 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 internal object ChatRowPortFixtures {
     const val ACCOUNT_REF = "row-test-owner"
     val ACCOUNT_HEX = "a".repeat(64)
+    const val DRAFT_MENTION_NPUB = "npub1yqsjygeyy5nzw2pf9g4jctfw9ucrzv3nxs6nvdec8yark0pa8clst3m4tg"
+    const val DRAFT_MENTION_ACCOUNT_HEX = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
     const val TITLE = "Review group"
     const val PREVIEW = "A local message preview long enough to span two lines at the narrow screen width."
 
+    /** Seeds the known public-key mapping so draft presentation tests do not start MarmotKit. */
+    fun draftMentionState(
+        context: Context,
+        otherAccount: AccountSummaryFfi? = null,
+    ): WhiteNoiseAppState =
+        state(context, otherAccount).apply {
+            profiles.nostrEntityAccountIds.resolve(DRAFT_MENTION_NPUB, rememberMisses = false) {
+                DRAFT_MENTION_ACCOUNT_HEX
+            }
+        }
+
     /** Builds the state fixture for the test. */
-    fun state(context: Context): WhiteNoiseAppState =
+    fun state(
+        context: Context,
+        otherAccount: AccountSummaryFfi? = null,
+    ): WhiteNoiseAppState =
         UiOtherFixtures.appState(
             context,
             ACCOUNT_REF,
-            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)),
+            accounts = listOfNotNull(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX), otherAccount),
             draftStore = DraftStore.forContext(context),
         )
 
