@@ -28,10 +28,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Verifies Markdown TTS horizontal code-block follow and collapsed `<details>` auto-expansion. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class MarkdownTtsFollowTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -99,7 +101,6 @@ class MarkdownTtsFollowTest {
 
     /** Verifies wide code blocks pan horizontally when the active TTS word moves off the right edge. */
     @Test
-    @Config(qualifiers = "mdpi")
     fun wideCodeBlockAutoScrollsHorizontallyToKeepActiveWordVisible() {
         val code =
             "val firstIdentifier = 1; val secondIdentifier = 2; val thirdIdentifier = 3; val finalTargetToken = 42"
