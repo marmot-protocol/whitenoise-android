@@ -144,9 +144,9 @@ internal fun TimelineRow(
                 appState.streamingDebugEnabled,
                 controller.deletedMessageIds,
             )
-        val sameSenderAsOlderBubble = previousBubbleBoundary == ConversationBubbleBoundary.SameRun
+        val sameSenderAsOlderBubble = previousBubbleBoundary == ConversationBubbleGrouping.SameRun
         val senderGap =
-            if (!hasLeadingSeparator && previousBubbleBoundary == ConversationBubbleBoundary.NewRun) {
+            if (!hasLeadingSeparator && previousBubbleBoundary == ConversationBubbleGrouping.NewRun) {
                 CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING
             } else {
                 0.dp

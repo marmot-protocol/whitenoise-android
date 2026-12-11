@@ -66,17 +66,16 @@ class ConversationRowSpacingTest : ConversationRowSpacingFixtures() {
                     ),
             ).also { controllers += it }
         assertTrue("the direct fixture must use the DM branch", directController.isDm)
+        val senderDirections = listOf(false to false, false to true, true to false, true to true)
         listOf(pollController, directController).forEach { chrome ->
             listOf(179uL, 180uL, 181uL, 3600uL).forEach { delta ->
-                listOf(false, true).forEach { firstMine ->
-                    listOf(false, true).forEach { secondMine ->
-                        composeRule.runOnIdle {
-                            controller = chrome
-                            rows = listOf(message(1, 1uL, firstMine), message(2, 1uL + delta, secondMine))
-                        }
-                        val expectedGap = if (firstMine == secondMine && delta <= 180uL) 2f else 14f
-                        assertBubbleBoundary(rows[0], rows[1], expectedGap)
+                senderDirections.forEach { (firstMine, secondMine) ->
+                    composeRule.runOnIdle {
+                        controller = chrome
+                        rows = listOf(message(1, 1uL, firstMine), message(2, 1uL + delta, secondMine))
                     }
+                    val expectedGap = if (firstMine == secondMine && delta <= 180uL) 2f else 14f
+                    assertBubbleBoundary(rows[0], rows[1], expectedGap)
                 }
             }
         }

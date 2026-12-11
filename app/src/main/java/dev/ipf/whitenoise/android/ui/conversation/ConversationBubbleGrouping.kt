@@ -8,7 +8,7 @@ import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /** The relationship between two neighboring timeline rows that can affect bubble spacing. */
-internal enum class ConversationBubbleBoundary {
+internal enum class ConversationBubbleGrouping {
     NoAdjacentBubble,
     SameRun,
     NewRun,
@@ -22,7 +22,7 @@ internal fun conversationBubbleRowsShareSenderRun(
     deletedMessageIds: Set<String>,
 ): Boolean =
     conversationBubbleBoundary(first, second, streamingDebugEnabled, deletedMessageIds) ==
-        ConversationBubbleBoundary.SameRun
+        ConversationBubbleGrouping.SameRun
 
 /** Classifies adjacent bubbles using the same sender run for spacing and sender attribution. */
 internal fun conversationBubbleBoundary(
@@ -30,20 +30,20 @@ internal fun conversationBubbleBoundary(
     newer: TimelineMessage,
     streamingDebugEnabled: Boolean,
     deletedMessageIds: Set<String>,
-): ConversationBubbleBoundary =
+): ConversationBubbleGrouping =
     when {
         older == null ||
             !timelineItemRendersAsConversationBubble(older, streamingDebugEnabled, deletedMessageIds) ||
             !timelineItemRendersAsConversationBubble(newer, streamingDebugEnabled, deletedMessageIds) ->
-            ConversationBubbleBoundary.NoAdjacentBubble
+            ConversationBubbleGrouping.NoAdjacentBubble
         GroupProjector.messagesShareTranscriptSenderRun(
             firstSender = older.record.sender,
             firstRecordedAt = older.record.recordedAt,
             secondSender = newer.record.sender,
             secondRecordedAt = newer.record.recordedAt,
             sameDay = !differentDay(older.record.recordedAt, newer.record.recordedAt),
-        ) -> ConversationBubbleBoundary.SameRun
-        else -> ConversationBubbleBoundary.NewRun
+        ) -> ConversationBubbleGrouping.SameRun
+        else -> ConversationBubbleGrouping.NewRun
     }
 
 /** Classifies rows that participate in adjacent sender grouping as message bubbles. */
