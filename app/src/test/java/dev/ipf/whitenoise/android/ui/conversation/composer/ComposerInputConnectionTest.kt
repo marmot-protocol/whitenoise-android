@@ -134,6 +134,13 @@ class ComposerInputConnectionTest {
         stepTo(chipEnd - 2, chipStart)
         stepTo(chipEnd - 1, chipEnd)
 
+        // IMEs that resync to the reported caret can immediately reverse from the projected edge.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipEnd - 1, chipStart)
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipEnd - 1, chipStart)
+
         // Non-keyboard (touch) moves are never altered by keyboard projection and clear drag history.
         val touchProposal = TextFieldValue(text, TextRange(chipEnd - 1))
         assertEquals(touchProposal, origin.project(touchProposal, highlightMentionChips = true))

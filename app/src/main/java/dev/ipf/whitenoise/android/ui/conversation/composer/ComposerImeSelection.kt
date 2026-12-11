@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
+import kotlin.math.abs
 
 /** Lets the field distinguish a keyboard range proposal from touch, caret and accessibility changes. */
 internal class ComposerImeSelection(
@@ -90,15 +91,17 @@ internal class ComposerImeSelection(
             clearCollapsedCaretHistory()
             return proposed
         }
-        val continuingKeyboardStep =
+        val priorRequested = lastCollapsedRequested
+        val continuingFromPriorRequest =
             lastCollapsedText == text &&
                 lastCollapsedProjected == current.min &&
-                lastCollapsedRequested != null
-        val reference = if (continuingKeyboardStep) checkNotNull(lastCollapsedRequested) else current.min
+                priorRequested != null &&
+                abs(offset - priorRequested) <= abs(offset - current.min)
+        val reference = if (continuingFromPriorRequest) priorRequested else current.min
         val chipEnd = chip.last + 1
         val projected =
             when {
-                continuingKeyboardStep && offset == reference -> TextRange(current.min)
+                continuingFromPriorRequest && offset == reference -> TextRange(current.min)
                 offset < reference -> TextRange(chip.first)
                 offset > reference -> TextRange(chipEnd)
                 else -> proposed
