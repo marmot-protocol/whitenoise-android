@@ -342,7 +342,10 @@ internal fun departedFolderMatches(
     return matched.filterTo(HashSet()) { it in departedIds }
 }
 
-/** Drops one exact exclusion without adding the chat to the folder's manual members. */
+/**
+ * Drops one exact exclusion and returns the chat to the folder. [excludeChat] removed its manual claim, so
+ * without re-adding it a chat held only by manual membership would end up in neither list.
+ */
 internal fun ChatFolderPreferences.restoreExcludedChat(
     accountRef: String,
     folderId: String,
@@ -355,7 +358,13 @@ internal fun ChatFolderPreferences.restoreExcludedChat(
         val current = loadAccount(account)
         val excluded = current.exclusions[folderId].orEmpty()
         if (current.folders.none { it.id == folderId } || chat !in excluded) return@synchronized false
-        persistFolders(account, current.copy(exclusions = current.exclusions + (folderId to (excluded - chat))))
+        persistFolders(
+            account,
+            current.copy(
+                exclusions = current.exclusions + (folderId to (excluded - chat)),
+                membership = current.membership + (folderId to (current.membership[folderId].orEmpty() + chat)),
+            ),
+        )
         true
     }
 }

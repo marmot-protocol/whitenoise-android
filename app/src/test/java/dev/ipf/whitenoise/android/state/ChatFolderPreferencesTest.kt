@@ -77,18 +77,30 @@ class ChatFolderPreferencesTest {
         assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
     }
 
-    /** Restoring an excluded chat only lifts the exclusion; it never becomes a manual member. */
-    @Test fun restoreExcludedChatLiftsExclusionWithoutAddingMembership() {
+    /** Restoring an excluded manual member brings it back, in a rule-less folder and in a rule folder it misses. */
+    @Test fun restoreExcludedChatReturnsTheManualMemberToTheFolder() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val folder = store.createFolder("acct-a", "Work")!!
-        store.excludeChat("acct-a", folder.id, "g1")
-        assertFalse(store.restoreExcludedChat("acct-a", folder.id, "g2"))
-        store.excludeChat("acct-a", folder.id, "g3")
-        assertTrue(store.restoreExcludedChat("acct-a", folder.id, " G1 "))
-        assertEquals(setOf("g3"), store.excludedChats("acct-a", folder.id))
-        assertTrue(store.restoreExcludedChat("acct-a", folder.id, "g3"))
-        assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
-        assertEquals(emptySet<String>(), store.membershipFor("acct-a", folder.id))
+        val plain = store.createFolder("acct-a", "Work")!!
+        store.setChatInFolder("acct-a", plain.id, "g1", true)
+        store.setChatInFolder("acct-a", plain.id, "g3", true)
+        store.excludeChat("acct-a", plain.id, "g1")
+        assertFalse(store.restoreExcludedChat("acct-a", plain.id, "g2"))
+        store.excludeChat("acct-a", plain.id, "g3")
+        assertEquals(emptySet<String>(), store.membershipFor("acct-a", plain.id))
+        assertTrue(store.restoreExcludedChat("acct-a", plain.id, " G1 "))
+        assertEquals(setOf("g3"), store.excludedChats("acct-a", plain.id))
+        assertTrue(store.restoreExcludedChat("acct-a", plain.id, "g3"))
+        val reloaded = ChatFolderPreferences(context)
+        assertEquals(emptySet<String>(), reloaded.excludedChats("acct-a", plain.id))
+        assertEquals(setOf("g1", "g3"), reloaded.membershipFor("acct-a", plain.id))
+
+        val unread = store.createFolder("acct-a", "Unread")!!
+        store.setFolderRule("acct-a", unread.id, ChatFolderRule(unreadOnly = true))
+        store.setChatInFolder("acct-a", unread.id, "read-chat", true)
+        store.excludeChat("acct-a", unread.id, "read-chat")
+        assertEquals(emptySet<String>(), store.membershipFor("acct-a", unread.id))
+        assertTrue(store.restoreExcludedChat("acct-a", unread.id, "read-chat"))
+        assertEquals(setOf("read-chat"), store.membershipFor("acct-a", unread.id))
     }
 
     /** Sort is persisted with the draft and unknown future values retain safe recent ordering. */

@@ -29,8 +29,9 @@ internal class ChatFolderPickerSelection(
 }
 
 /**
- * Excluded chats as picker rows. An exclusion can outlive its chat; it is listed with
- * [unavailableTitle] so it can still be lifted.
+ * Excluded chats as picker rows. Only loaded chats resolve to a title; an exclusion whose chat is not loaded
+ * (it may still exist outside the loaded windows, or be gone) is listed with [unavailableTitle] so it can
+ * still be lifted.
  */
 @Composable
 internal fun excludedPickerRows(
