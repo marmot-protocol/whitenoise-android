@@ -51,7 +51,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupScreen.kt" to 776,
         "dev/ipf/whitenoise/android/ui/conversation/ComposerSendMotion.kt" to 707,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt" to 970,
-        "dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt" to 707,
+        "dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt" to 662,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt" to 2955,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt" to 729,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationTtsFollow.kt" to 715,

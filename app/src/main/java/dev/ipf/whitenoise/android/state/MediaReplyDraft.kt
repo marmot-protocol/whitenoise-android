@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -99,6 +100,31 @@ internal suspend fun ConversationController.prepareQueuedMediaReply(
             appState.marmotIo { stageMediaReply(account, group.groupIdHex, target, caption, attachments) }
         }.getOrNull()
     }
+}
+
+/** What a queued send admits through: its reply staged in the composer draft, or none for a send that is no reply. */
+internal class QueuedMediaSource(
+    val reply: MediaReplyDraft?,
+)
+
+/**
+ * Stages [target]'s reply into the composer draft when the send is a reply, then commits the send's source. Returns
+ * null when the send may not be queued, having told the user when the draft held something else.
+ */
+@Suppress("LongParameterList") // The reply's target, caption and picks and the caller's two owner checks.
+internal suspend fun ConversationController.admitQueuedMediaSource(
+    account: String,
+    target: String?,
+    caption: String?,
+    attachments: List<PendingAttachment>,
+    canQueue: () -> Boolean,
+    beforeQueue: () -> Boolean,
+): QueuedMediaSource? {
+    val reply = target?.let { prepareQueuedMediaReply(account, it, caption, attachments) }
+    val replyStagingFailed = target != null && reply == null
+    if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
+    val committed = !replyStagingFailed && commitQueuedMediaSource(account, reply, canQueue, beforeQueue)
+    return QueuedMediaSource(reply).takeIf { committed }
 }
 
 /** Rechecks the owner before retiring the source and rolls back this attempt's revision on any refusal. */

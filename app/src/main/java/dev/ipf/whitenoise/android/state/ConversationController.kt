@@ -1766,18 +1766,14 @@ class ConversationController(
             outboundVisibleAttempt.cancel()
             return null
         }
-        val reply = target?.let { prepareQueuedMediaReply(account, it, trimmedCaption, attachments) }
-        val replyStagingFailed = target != null && reply == null
-        if (replyStagingFailed || !commitQueuedMediaSource(account, reply, canQueue, beforeQueue)) {
-            outboundVisibleAttempt.cancel()
-            if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
-            return null
-        }
+        val source =
+            admitQueuedMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue)
+                ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
         retainedMediaUploads.put(
             key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, reply?.revision, replyVersion),
+            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
         )
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
