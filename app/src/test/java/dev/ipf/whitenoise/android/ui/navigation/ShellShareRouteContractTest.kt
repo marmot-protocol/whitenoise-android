@@ -178,6 +178,7 @@ class ShellShareRouteContractTest {
         val (uri, file) = files.newFile()
         file.writeBytes(byteArrayOf(1, 2, 3, 4))
         files.finish(uri, "photo.png", "image/png", 4)
+        files.leases.holdRequest(REQUEST_ID, listOf(uri))
         try {
             withShareRoutedShell { fixture, holder ->
                 val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
@@ -202,6 +203,7 @@ class ShellShareRouteContractTest {
                 assertEquals(listOf(uri), files.leases.loadShelf(ConversationTimelineTestIds.ACCOUNT_ID, targetId))
             }
         } finally {
+            files.leases.releaseRequest(REQUEST_ID)
             files.leases.saveShelf(
                 ConversationTimelineTestIds.ACCOUNT_ID,
                 ConversationTimelineTestIds.GROUP_ID,

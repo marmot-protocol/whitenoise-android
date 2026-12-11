@@ -753,24 +753,39 @@ class ProvenanceTests(unittest.TestCase):
             def fake_download(cmd, cwd, stdout, check):
                 stdout.write(payload_a1)
 
-            output_file = root / 'github-output'
+            parent_output = root / 'parent-github-output'
+            parent_summary = root / 'parent-step-summary.md'
+            parent_output.write_text('parent=output\n')
+            parent_summary.write_text('parent summary\n')
+            resolve_output = root / 'resolve-github-output'
+            resolve_summary = root / 'resolve-step-summary.md'
             args_resolve = SimpleNamespace(
                 run_id='12345', manifest_sha256=digest_a1, version=VERSION, tag='',
                 expected_source='', require_repro=True,
             )
-            with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
-                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
-                 patch.object(bundle, 'api', side_effect=fake_api), \
-                 patch.object(bundle, 'command', return_value=b''), \
-                 patch.object(bundle, 'verify_source_metadata'), \
-                 patch.object(bundle.subprocess, 'run', side_effect=fake_download), \
-                 patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file)}):
-                bundle.resolve(args_resolve)
-            outputs = output_file.read_text()
+            with patch.dict(os.environ, {
+                'GITHUB_OUTPUT': str(parent_output),
+                'GITHUB_STEP_SUMMARY': str(parent_summary),
+            }):
+                with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
+                     patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                     patch.object(bundle, 'api', side_effect=fake_api), \
+                     patch.object(bundle, 'command', return_value=b''), \
+                     patch.object(bundle, 'verify_source_metadata'), \
+                     patch.object(bundle.subprocess, 'run', side_effect=fake_download), \
+                     patch.dict(os.environ, {
+                         'GITHUB_OUTPUT': str(resolve_output),
+                         'GITHUB_STEP_SUMMARY': str(resolve_summary),
+                     }):
+                    bundle.resolve(args_resolve)
+            outputs = resolve_output.read_text()
             self.assertIn(f'source={SOURCE}\n', outputs)
             self.assertIn('build_run_id=12345\n', outputs)
             self.assertIn(f'manifest_sha256={digest_a1}\n', outputs)
             self.assertIn('repro_run_id=901\n', outputs)
+            self.assertIn('Reproducible Release Verify: `901`', resolve_summary.read_text())
+            self.assertEqual(parent_output.read_text(), 'parent=output\n')
+            self.assertEqual(parent_summary.read_text(), 'parent summary\n')
 
             # Pinned fetch refuses omitted run/digest so an approved job can never auto-resolve.
             args_unpinned = SimpleNamespace(
@@ -837,18 +852,32 @@ class ProvenanceTests(unittest.TestCase):
                 return fake_api(path)
 
             pinned_ok_dir = root / 'out-pinned-repro-ok'
+            fetch_output = root / 'fetch-github-output'
+            fetch_summary = root / 'fetch-step-summary.md'
             args_pinned_ok = SimpleNamespace(
                 run_id='12345', manifest_sha256=digest_a1, version=VERSION, tag='',
                 expected_source=SOURCE, expected_repro_run_id='901', require_repro=True, directory=pinned_ok_dir,
             )
-            with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
-                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
-                 patch.object(bundle, 'api', side_effect=fake_api_pinned_ok), \
-                 patch.object(bundle, 'command', return_value=b''), \
-                 patch.object(bundle, 'verify_source_metadata'), \
-                 patch.object(bundle.subprocess, 'run', side_effect=fake_download):
-                bundle.fetch(args_pinned_ok)
+            with patch.dict(os.environ, {
+                'GITHUB_OUTPUT': str(parent_output),
+                'GITHUB_STEP_SUMMARY': str(parent_summary),
+            }):
+                with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
+                     patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                     patch.object(bundle, 'api', side_effect=fake_api_pinned_ok), \
+                     patch.object(bundle, 'command', return_value=b''), \
+                     patch.object(bundle, 'verify_source_metadata'), \
+                     patch.object(bundle.subprocess, 'run', side_effect=fake_download), \
+                     patch.dict(os.environ, {
+                         'GITHUB_OUTPUT': str(fetch_output),
+                         'GITHUB_STEP_SUMMARY': str(fetch_summary),
+                     }):
+                    bundle.fetch(args_pinned_ok)
             self.assertTrue((pinned_ok_dir / 'release-manifest.json').is_file())
+            self.assertIn('repro_run_id=901\n', fetch_output.read_text())
+            self.assertIn('Reproducible Release Verify: `901`', fetch_summary.read_text())
+            self.assertEqual(parent_output.read_text(), 'parent=output\n')
+            self.assertEqual(parent_summary.read_text(), 'parent summary\n')
 
             # Even when a newer qualifying run 902 exists, a non-qualifying pinned run 901 must be rejected.
             def fake_api_pinned_bad(path):
@@ -1265,10 +1294,16 @@ class ZapstoreIntegrationTests(unittest.TestCase):
                     self.assertIn('Reproducible Release Verify', result.stderr)
                     self.assertEqual(calls, [])
 
-            # Verification-only reconciliation must still succeed without a repro run.
-            for override in (dict(VERIFY_ONLY='true'), dict(GITHUB_RUN_ATTEMPT='2'), dict(PRIOR_INTENT='true')):
+            # Verification-only reconciliation must still succeed without a repro run (including API outage).
+            for override in (
+                dict(VERIFY_ONLY='true', REPRO_RUNS_JSON='[]'),
+                dict(GITHUB_RUN_ATTEMPT='2', REPRO_RUNS_JSON='[]'),
+                dict(GITHUB_RUN_ATTEMPT='2', REPRO_API_FAIL='true'),
+                dict(PRIOR_INTENT='true', VERIFY_ONLY='false', REPRO_RUNS_JSON='[]'),
+                dict(PRIOR_INTENT='true', VERIFY_ONLY='false', REPRO_API_FAIL='true'),
+            ):
                 with self.subTest(reconcile=override), tempfile.TemporaryDirectory() as sub:
-                    result, calls = self.publication_fixture(Path(sub))(REPRO_RUNS_JSON='[]', **override)
+                    result, calls = self.publication_fixture(Path(sub))(**override)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(len(calls), 1)
                     self.assertIn('readback verify', calls[0])
@@ -1589,13 +1624,19 @@ class WorkflowBoundaryTests(unittest.TestCase):
         public = (ROOT / '.github/workflows/android-zapstore-publish.yml').read_text()
         confirm_job, publish_job = public.split('\n  publish:\n', 1)
         self.assertIn('release_bundle.py resolve', confirm_job)
-        self.assertIn('--require-repro', confirm_job)
+        # Repro check belongs inside publish prepare (submission-only) so reruns and dispatches with
+        # retained intent still reach verification-only readback when repro evidence is unavailable.
+        self.assertNotIn('--require-repro', confirm_job)
+        self.assertNotIn('--require-repro', publish_job)
         self.assertIn('needs: confirm-publication', publish_job)
         self.assertIn('environment: zapstore-production', publish_job)
         self.assertIn('needs.confirm-publication.outputs.build_run_id', publish_job)
         self.assertIn('needs.confirm-publication.outputs.manifest_sha256', publish_job)
         self.assertIn('needs.confirm-publication.outputs.source', publish_job)
         self.assertIn('--expected-source "$EXPECTED_SOURCE"', publish_job)
+        prepare_step_idx = publish_job.index('publish-zapstore.sh "$RUNNER_TEMP/bin/zsp" "$RUNNER_TEMP/bin/zapstore-readback" prepare')
+        intent_step_idx = publish_job.index('name: zapstore-submission-intent-')
+        self.assertLess(prepare_step_idx, intent_step_idx)
         self.assertNotIn('push:', public)
         self.assertNotIn('workflow_run:', public)
 

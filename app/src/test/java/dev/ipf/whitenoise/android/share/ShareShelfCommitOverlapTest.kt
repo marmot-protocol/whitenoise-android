@@ -27,6 +27,7 @@ class ShareShelfCommitOverlapTest {
             val (uri, file) = files.newFile()
             file.writeBytes(byteArrayOf(1, 2, 3))
             files.finish(uri, "photo.png", "image/png", 3)
+            files.leases.holdRequest(REQUEST_ID, listOf(uri))
             val payload = SharePayload("caption", listOf(uri), "image/png", importReady = true)
             val firstInCommit = CompletableDeferred<Unit>()
             val secondInCommit = CompletableDeferred<Unit>()
@@ -59,7 +60,9 @@ class ShareShelfCommitOverlapTest {
                     listOf(uri),
                     files.leases.loadShelf(ACCOUNT, GROUP),
                 )
+                assertTrue("imported attachment file must survive serialized rollback", file.isFile)
             } finally {
+                files.leases.releaseRequest(REQUEST_ID)
                 files.leases.saveShelf(ACCOUNT, GROUP, emptyList())
             }
         }
@@ -67,5 +70,6 @@ class ShareShelfCommitOverlapTest {
     private companion object {
         const val ACCOUNT = "overlap-account"
         const val GROUP = "overlap-group"
+        const val REQUEST_ID = "overlap-request"
     }
 }

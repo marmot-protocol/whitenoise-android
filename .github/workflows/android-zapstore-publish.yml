@@ -44,7 +44,6 @@ jobs:
       build_run_id: ${{ steps.pin.outputs.build_run_id }}
       manifest_sha256: ${{ steps.pin.outputs.manifest_sha256 }}
       source: ${{ steps.pin.outputs.source }}
-      repro_run_id: ${{ steps.pin.outputs.repro_run_id }}
     steps:
       - name: Require explicit public publication intent
         env:
@@ -64,6 +63,9 @@ jobs:
           fetch-depth: 0
       # Resolve and pin the exact candidate BEFORE environment approval so the
       # reviewer approves an immutable build_run_id and manifest_sha256.
+      # Reproducibility verification runs inside publish prepare only when
+      # submitting, so reruns and dispatches with retained intent can always
+      # reach verification-only readback even without reproduction evidence.
       - name: Pin candidate identity before approval
         id: pin
         env:
@@ -71,17 +73,10 @@ jobs:
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
           MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
-          VERIFY_ONLY: ${{ inputs.verify_only }}
-        run: |
-          args=(
-            --run-id "$BUILD_RUN_ID"
-            --version "$EXPECTED_VERSION"
-            --manifest-sha256 "$MANIFEST_SHA256"
-          )
-          if [[ "$VERIFY_ONLY" != "true" ]]; then
-            args+=(--require-repro)
-          fi
-          python3 scripts/release_bundle.py resolve "${args[@]}"
+        run: >-
+          python3 scripts/release_bundle.py resolve
+          --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
+          --manifest-sha256 "$MANIFEST_SHA256"
 
   publish:
     needs: confirm-publication
