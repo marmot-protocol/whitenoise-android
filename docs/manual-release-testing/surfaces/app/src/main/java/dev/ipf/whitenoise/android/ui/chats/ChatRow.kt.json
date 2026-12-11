@@ -93,6 +93,14 @@
           "CHL-020",
           "CON-035"
         ]
+      },
+      {
+        "surface": "Chat row resolves mention labels in the selected draft preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "rememberChatDraftMentionText(draft.text, appState, accountRef)",
+        "test_ids": [
+          "CHL-049"
+        ]
       }
     ],
     "documentation_contracts": [
