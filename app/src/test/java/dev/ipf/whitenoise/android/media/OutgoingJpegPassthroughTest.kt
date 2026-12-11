@@ -312,20 +312,24 @@ class OutgoingJpegPassthroughTest {
         val out = ByteArrayOutputStream(jpeg.size)
         out.write(jpeg, 0, 2)
         var pos = 2
-        while (pos < jpeg.size) {
-            if ((jpeg[pos].toInt() and 0xff) != 0xff) break
+        var finished = false
+        while (!finished && pos < jpeg.size && (jpeg[pos].toInt() and 0xff) == 0xff) {
             val markerStart = pos
             while (pos < jpeg.size && (jpeg[pos].toInt() and 0xff) == 0xff) pos++
-            if (pos >= jpeg.size) break
-            val marker = jpeg[pos++].toInt() and 0xff
-            if (marker == 0xd9 || marker == 0xda) {
-                out.write(jpeg, markerStart, jpeg.size - markerStart)
-                break
+            if (pos >= jpeg.size) {
+                finished = true
+            } else {
+                val marker = jpeg[pos++].toInt() and 0xff
+                if (marker == 0xd9 || marker == 0xda) {
+                    out.write(jpeg, markerStart, jpeg.size - markerStart)
+                    finished = true
+                } else {
+                    val length = ((jpeg[pos].toInt() and 0xff) shl 8) or (jpeg[pos + 1].toInt() and 0xff)
+                    val end = pos + length
+                    if (marker != 0xe2) out.write(jpeg, markerStart, end - markerStart)
+                    pos = end
+                }
             }
-            val length = ((jpeg[pos].toInt() and 0xff) shl 8) or (jpeg[pos + 1].toInt() and 0xff)
-            val end = pos + length
-            if (marker != 0xe2) out.write(jpeg, markerStart, end - markerStart)
-            pos = end
         }
         return out.toByteArray()
     }
@@ -333,15 +337,21 @@ class OutgoingJpegPassthroughTest {
     private fun describeJpegMarkers(jpeg: ByteArray): List<String> {
         val markers = mutableListOf<String>()
         var pos = 2
-        while (pos + 1 < jpeg.size && (jpeg[pos].toInt() and 0xff) == 0xff) {
+        var finished = false
+        while (!finished && pos + 1 < jpeg.size && (jpeg[pos].toInt() and 0xff) == 0xff) {
             while (pos < jpeg.size && (jpeg[pos].toInt() and 0xff) == 0xff) pos++
-            if (pos >= jpeg.size) break
-            val marker = jpeg[pos++].toInt() and 0xff
-            markers += "0x%02x".format(marker)
-            if (marker == 0xd9 || marker == 0xda) break
-            if (pos + 2 > jpeg.size) break
-            val length = ((jpeg[pos].toInt() and 0xff) shl 8) or (jpeg[pos + 1].toInt() and 0xff)
-            pos += length
+            if (pos >= jpeg.size) {
+                finished = true
+            } else {
+                val marker = jpeg[pos++].toInt() and 0xff
+                markers += "0x%02x".format(marker)
+                if (marker == 0xd9 || marker == 0xda || pos + 2 > jpeg.size) {
+                    finished = true
+                } else {
+                    val length = ((jpeg[pos].toInt() and 0xff) shl 8) or (jpeg[pos + 1].toInt() and 0xff)
+                    pos += length
+                }
+            }
         }
         return markers
     }

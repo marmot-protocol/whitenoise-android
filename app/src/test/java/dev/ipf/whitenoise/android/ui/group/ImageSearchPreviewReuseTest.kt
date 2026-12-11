@@ -108,7 +108,7 @@ class ImageSearchPreviewReuseTest {
                 previewPresentation = ImagePreviewPresentation.Banner,
                 searchClient =
                     object : ImageSearchClient {
-                        override suspend fun search(query: String): List<ImageSearchResult> = hits
+                        override suspend fun search(query: String): List<ImageSearchResult> = if (query == "alpine") hits else emptyList()
                     },
                 resultImageLoader = { url ->
                     requestedUrls += url
