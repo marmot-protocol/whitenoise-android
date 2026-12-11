@@ -49,6 +49,7 @@ class AmberExternalSigner internal constructor(
         coordinator: AmberActivityCoordinator = AmberActivityCoordinator,
         approvalTimeoutMs: Long = APPROVAL_TIMEOUT_MS,
     ) : this(appContext, accountPubkey, coordinator, approvalTimeoutMs, pendingBinding = null)
+
     override fun publicKey(): String = accountPubkey
 
     override fun signEvent(unsignedEventJson: String): String = request(SignerOp.SignEvent, content = unsignedEventJson, counterparty = null)

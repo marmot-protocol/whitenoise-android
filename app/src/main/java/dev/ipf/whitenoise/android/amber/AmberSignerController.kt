@@ -123,15 +123,17 @@ class AmberSignerController(
     ): Boolean = Nip55.saveSignerPackage(appContext, accountPubkeyHex, signerPackage)
 
     /** A signer bound to [accountPubkeyHex] (the account's own key, hex). */
-    fun buildSigner(accountPubkeyHex: String): ExternalAccountSignerFfi =
-        AmberExternalSigner(appContext, accountPubkeyHex, coordinator, approvalTimeoutMs)
+    fun buildSigner(accountPubkeyHex: String): ExternalAccountSignerFfi {
+        return AmberExternalSigner(appContext, accountPubkeyHex, coordinator, approvalTimeoutMs)
+    }
 
     /** A signer bound to [accountPubkeyHex] using [pendingBinding] only while the login handshake is active. */
     internal fun buildSigner(
         accountPubkeyHex: String,
         pendingBinding: PendingSignerBinding?,
-    ): ExternalAccountSignerFfi =
-        AmberExternalSigner(appContext, accountPubkeyHex, coordinator, approvalTimeoutMs, pendingBinding)
+    ): ExternalAccountSignerFfi {
+        return AmberExternalSigner(appContext, accountPubkeyHex, coordinator, approvalTimeoutMs, pendingBinding)
+    }
 
     companion object {
         fun isSignerInstalled(context: Context): Boolean = Nip55.isExternalSignerInstalled(context)

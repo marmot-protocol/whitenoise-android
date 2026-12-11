@@ -323,8 +323,9 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         ) = dest.writeInt(1)
 
         companion object CREATOR : Parcelable.Creator<UnloadableParcelable> {
-            override fun createFromParcel(source: Parcel): UnloadableParcelable =
+            override fun createFromParcel(source: Parcel): UnloadableParcelable {
                 throw BadParcelableException("ClassNotFoundException when unmarshalling")
+            }
 
             override fun newArray(size: Int): Array<UnloadableParcelable?> = arrayOfNulls(size)
         }

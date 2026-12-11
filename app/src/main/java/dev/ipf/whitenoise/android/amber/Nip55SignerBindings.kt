@@ -18,13 +18,15 @@ import dev.ipf.whitenoise.android.translation.certificateHash
 internal object Nip55SignerBindings {
     private val lock = Any()
 
-    internal fun normalizeAccountPubkey(accountPubkey: String?): String? =
-        accountPubkey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    internal fun normalizeAccountPubkey(accountPubkey: String?): String? {
+        return accountPubkey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    }
 
     private fun packageKey(normalizedPubkey: String): String = "${Nip55.PREFS_KEY_PACKAGE_PREFIX}$normalizedPubkey"
 
-    private fun certificateKey(normalizedPubkey: String): String =
-        "${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}$normalizedPubkey"
+    private fun certificateKey(normalizedPubkey: String): String {
+        return "${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}$normalizedPubkey"
+    }
 
     private data class ResolvedBinding(
         val packageName: String,
@@ -278,15 +280,25 @@ internal object Nip55SignerBindings {
         val pkgKey = packageKey(normalizedPubkey)
         val certKey = certificateKey(normalizedPubkey)
         if (!store.contains(pkgKey) && !store.contains(certKey)) return
-        check(store.edit().remove(pkgKey).remove(certKey).commit()) { "external signer cleanup not saved" }
+        val saved =
+            store
+                .edit()
+                .remove(pkgKey)
+                .remove(certKey)
+                .commit()
+        check(saved) { "external signer cleanup not saved" }
     }
 
     private fun clearLegacyKeysLocked(context: Context) {
         val store = prefs(context)
         if (!store.contains(Nip55.PREFS_KEY_PACKAGE) && !store.contains(Nip55.PREFS_KEY_CERTIFICATE)) return
-        check(store.edit().remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE).commit()) {
-            "legacy external signer cleanup not saved"
-        }
+        val saved =
+            store
+                .edit()
+                .remove(Nip55.PREFS_KEY_PACKAGE)
+                .remove(Nip55.PREFS_KEY_CERTIFICATE)
+                .commit()
+        check(saved) { "legacy external signer cleanup not saved" }
     }
 
     private fun readSignerCertificates(
