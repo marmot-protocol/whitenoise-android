@@ -28,8 +28,11 @@ internal class ComposerImeSelection(
     }
 
     /** Includes the whole mention when the keyboard moves a range's left edge into it. */
-    fun project(proposed: TextFieldValue): TextFieldValue {
-        val requested = dispatchedSelection ?: return proposed
+    fun project(
+        proposed: TextFieldValue,
+        highlightMentionChips: Boolean,
+    ): TextFieldValue {
+        val requested = dispatchedSelection?.takeIf { highlightMentionChips } ?: return proposed
         val current = readAcceptedValue()
         val selection = proposed.selection
         val backwardKeyboardRange =

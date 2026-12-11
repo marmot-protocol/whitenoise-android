@@ -1325,7 +1325,7 @@ internal fun ComposerPill(
                             ) {
                                 BasicTextField(
                                     value = textFieldValue,
-                                    onValueChange = { onValueChange(imeSelection.project(it)) },
+                                    onValueChange = { onValueChange(imeSelection.project(it, highlightMentionChips)) },
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()

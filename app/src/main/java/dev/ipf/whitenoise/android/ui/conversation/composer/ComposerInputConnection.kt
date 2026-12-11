@@ -30,7 +30,7 @@ internal fun composerInputMethodRequest(
 /**
  * The legacy Compose connection can answer with its pre-frame snapshot after a hardware Backspace.
  * IMEs use that stale text to resume composition across the preceding separator. Read the accepted
- * composer owner directly; editing, batch boundaries and image input remain owned by Compose.
+ * composer owner directly and identify keyboard range proposals while Compose applies their batches.
  */
 internal class ComposerInputConnection(
     target: InputConnection,

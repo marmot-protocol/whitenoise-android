@@ -36,11 +36,13 @@ class ComposerInputConnectionTest {
 
         fun accept(start: Int, expectedStart: Int) {
             val proposal = TextFieldValue(text, TextRange(start, anchor))
-            assertEquals(proposal, origin.project(proposal))
+            assertEquals(proposal, origin.project(proposal, highlightMentionChips = true))
             origin.dispatch(proposal.selection) {
-                assertEquals(TextRange(expectedStart, anchor), origin.project(proposal).selection)
+                assertEquals(proposal, origin.project(proposal, highlightMentionChips = false))
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(expectedStart, anchor), projected.selection)
                 val changed = proposal.copy(text = "Changed $text")
-                assertEquals(changed, origin.project(changed))
+                assertEquals(changed, origin.project(changed, highlightMentionChips = true))
                 true
             }
             accepted = proposal.copy(selection = TextRange(expectedStart, anchor))
@@ -49,6 +51,12 @@ class ComposerInputConnectionTest {
         accept(prefix.length + 2, prefix.length)
         accept(secondMention + 5, secondMention)
         accept(anchor, anchor)
+        val reversed = TextFieldValue(text, TextRange(anchor, secondMention + 1))
+        origin.dispatch(reversed.selection) {
+            val projected = origin.project(reversed, highlightMentionChips = true)
+            assertEquals(TextRange(anchor, secondMention), projected.selection)
+            true
+        }
     }
 
     @Test
