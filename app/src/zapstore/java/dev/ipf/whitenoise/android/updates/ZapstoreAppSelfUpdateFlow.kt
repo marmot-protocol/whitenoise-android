@@ -316,22 +316,26 @@ internal class ZapstoreAppSelfUpdateFlow(
         AppSelfUpdateInstallCallbacks.setFailureListener {
             postInstallFailureOnMain(generation, onStateChanged)
         }
-        val launched =
-            try {
-                withContext(Dispatchers.IO) { installPackage(context, apkFile) }
-            } catch (cancelled: CancellationException) {
-                AppSelfUpdateInstallCallbacks.setFailureListener(null)
-                throw cancelled
-            } catch (_: Exception) {
-                false
+        var committed = false
+        try {
+            val launched =
+                try {
+                    withContext(Dispatchers.IO) { installPackage(context, apkFile) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+            ensureCurrentOperation(generation)
+            if (!launched) {
+                failOperation(R.string.app_self_update_install_failed, generation, onStateChanged)
+                return
             }
-        ensureCurrentOperation(generation)
-        if (!launched) {
-            AppSelfUpdateInstallCallbacks.setFailureListener(null)
-            failOperation(R.string.app_self_update_install_failed, generation, onStateChanged)
-            return
+            committed = true
+            transitionOperation(AppSelfUpdateState.Idle, generation, onStateChanged)
+        } finally {
+            if (!committed) AppSelfUpdateInstallCallbacks.setFailureListener(null)
         }
-        transitionOperation(AppSelfUpdateState.Idle, generation, onStateChanged)
     }
 
     /** Publishes a retryable failure on Main only when [generation] still owns the flow. */
