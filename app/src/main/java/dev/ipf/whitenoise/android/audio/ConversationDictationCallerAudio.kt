@@ -149,6 +149,9 @@ internal class ConversationDictationCallerAudio internal constructor(
     // Guarded by this capture's monitor together with stream attachment and settlement.
     private var pendingFailure: ConversationDictationCallerAudioFailure? = null
 
+    /** A stop is sealing the capture; the controller will check whether a claimed chunk is truly final. */
+    fun isFinishing(): Boolean = finishing.get()
+
     /** Starts capture once, or permits buffered audio to drain after the recorder has stopped. */
     @Suppress("ReturnCount")
     fun start(): Boolean {

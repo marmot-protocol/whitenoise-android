@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
@@ -27,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -313,6 +317,33 @@ class MarkdownMessageBodyTest {
                 composeRule.waitForIdle()
             }
         assertTrue("a marked leaf reads its layout to paint the match", runs >= 2)
+    }
+
+    /** External markdown links always require CATEGORY_BROWSABLE so internal activities cannot claim them. */
+    @Test fun openMarkdownLinkSetsBrowsableCategory() {
+        val recordingContext = RecordingLinkContext(RuntimeEnvironment.getApplication())
+
+        openMarkdownLink(recordingContext, "https://example.com/path")
+        openMarkdownLink(recordingContext, "mailto:support@example.com")
+
+        val launched = recordingContext.launched
+        assertEquals(2, launched.size)
+        launched.forEach { intent ->
+            assertEquals(Intent.ACTION_VIEW, intent.action)
+            assertTrue(intent.hasCategory(Intent.CATEGORY_BROWSABLE))
+        }
+        assertEquals("https://example.com/path", launched[0].data?.toString())
+        assertEquals("mailto:support@example.com", launched[1].data?.toString())
+    }
+
+    private class RecordingLinkContext(
+        base: Context,
+    ) : ContextWrapper(base) {
+        val launched = mutableListOf<Intent>()
+
+        override fun startActivity(intent: Intent) {
+            launched += intent
+        }
     }
 
     private companion object {

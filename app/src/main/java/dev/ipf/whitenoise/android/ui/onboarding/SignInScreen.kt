@@ -17,10 +17,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
-import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.isBunkerLink
 import kotlinx.coroutines.flow.collect
@@ -54,7 +54,7 @@ internal fun SignInContent(
     onSystemBackWhileBusy: (() -> Unit)? = null,
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
 ) {
-    WindowSecureFlag()
+    SecureSecretSurface()
     // The real onboarding owner supplies the native state; the fallback retains existing standalone callers/tests.
     val field = signInField ?: remember { SignInFieldState(identity) }
     val key = field.key

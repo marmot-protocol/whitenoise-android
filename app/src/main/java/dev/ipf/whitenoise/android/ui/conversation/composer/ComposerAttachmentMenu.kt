@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.view.View
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -154,6 +155,7 @@ internal fun ComposerAttachmentMenu(
     onContact: (() -> Unit)?,
     onPoll: (() -> Unit)? = null,
     onSticker: (() -> Unit)? = null,
+    onVoiceNote: (() -> Unit)? = null,
     onSearchGifs: (() -> Unit)? = null,
     textShortcuts: ComposerMenuTextShortcuts = ComposerMenuTextShortcuts(),
     onCustomize: (() -> Unit)? = null,
@@ -180,9 +182,8 @@ internal fun ComposerAttachmentMenu(
                     onRouteOrigin(ComposerShortcut.Contact, origin)
                 }
             },
-            onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
-            onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
-        ) + composerMenuTextItems(textShortcuts, anchorBounds, explain) +
+        ) + composerExtraItems(onPoll, onSticker, onVoiceNote, explain) +
+            composerMenuTextItems(textShortcuts, anchorBounds, explain) +
             listOfNotNull(onCustomize?.let { composerCustomizeItem(it, onDismiss) })
     val density = LocalDensity.current
     val position =
@@ -320,15 +321,40 @@ private fun rememberMenuDictationOrigin(): MenuDictationOrigin {
     return remember(hostView, origin, enabled) { MenuDictationOrigin(hostView, origin, enabled) }
 }
 
+/** Poll, Sticker and Voice note rows, in menu order. */
+@Composable
+private fun composerExtraItems(
+    onPoll: (() -> Unit)?,
+    onSticker: (() -> Unit)?,
+    onVoiceNote: (() -> Unit)?,
+    explain: @Composable (ComposerShortcut) -> Modifier,
+): List<WhiteNoiseMenuItem> =
+    listOfNotNull(
+        onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
+        onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
+        onVoiceNote?.let {
+            // A tap starts a locked take, so the row says "Voice note" rather than the hold gesture's label.
+            composerAttachmentItem(
+                ComposerShortcut.VoiceNote,
+                R.drawable.ic_voice_note,
+                it,
+                // The long-press text describes the hold gesture, which this row does not use.
+                { Modifier },
+                R.string.composer_voice_placement,
+            )
+        },
+    )
+
 @Composable
 private fun composerAttachmentItem(
     shortcut: ComposerShortcut,
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     explain: @Composable (ComposerShortcut) -> Modifier,
+    @StringRes label: Int = shortcut.labelRes,
     onOrigin: ((Rect?) -> Unit)? = null,
 ) = WhiteNoiseMenuItem(
-    stringResource(shortcut.labelRes),
+    stringResource(label),
     onClick,
     icon,
     modifier = explain(shortcut),

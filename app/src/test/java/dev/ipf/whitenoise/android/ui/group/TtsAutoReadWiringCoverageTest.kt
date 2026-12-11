@@ -173,7 +173,12 @@ class TtsAutoReadWiringCoverageTest {
     /** Notification, media-session and transport-bar Stops count as the reader's; app cleanup never does. */
     @Test fun onlyReaderControlsCountAsAReaderStop() {
         val flat = ownSource("ui/conversation/ConversationLiveAutoRead.kt").replace(Regex("\\s+"), " ")
-        val service = ownSource("audio/tts/TtsPlaybackForegroundService.kt").replace(Regex("\\s+"), " ")
+        val service =
+            (
+                ownSource("audio/tts/TtsPlaybackForegroundService.kt") +
+                    " " +
+                    ownSource("audio/tts/TtsPlaybackMediaSessionCallback.kt")
+            ).replace(Regex("\\s+"), " ")
         // Reader stops: declaration, override and the two reader controls. Other callers are automatic cleanup.
         assertTrue(
             "only the reader's own Stop may silence the lane, not stops the app makes itself",

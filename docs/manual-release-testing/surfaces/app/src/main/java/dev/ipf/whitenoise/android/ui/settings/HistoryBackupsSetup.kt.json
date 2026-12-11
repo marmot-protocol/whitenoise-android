@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "RecoveryWordsLifecycleEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsSetup.kt",
+        "anchor": "fun RecoveryWordsLifecycleEffects(",
+        "test_ids": [
+          "SET-074"
+        ]
+      },
+      {
         "surface": "RecoveryWordsGrid",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsSetup.kt",
         "anchor": "fun RecoveryWordsGrid(",

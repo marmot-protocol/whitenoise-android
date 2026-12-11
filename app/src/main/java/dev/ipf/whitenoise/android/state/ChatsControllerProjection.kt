@@ -81,15 +81,13 @@ internal fun ChatsController.applyLocalGroupProjection(
         memberCacheLifetime.advance()
         presentationMembersByGroup = presentationMembersByGroup - record.groupIdHex
         memberFetches.forget(record.groupIdHex)
-        members
-            .map { it.memberIdHex }
-            .filter { it.isNotBlank() }
-            .forEach(appState::requestProfile)
+        val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        requestChatListRosterProfiles(record.groupIdHex, members, activeAccountIdHex)
         val updated =
             applyAuthoritativeChatListMembers(
                 groupIdHex = record.groupIdHex,
                 members = members,
-                activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
+                activeAccountIdHex = activeAccountIdHex,
                 memberCacheByGroup = memberCacheByGroup,
                 removedGroupIds = removedGroupIds,
             )
@@ -297,8 +295,10 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
+ * Pending invites are skipped so unaccepted groups never trigger speculative remote avatar fetches.
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
+    if (item.group.pendingConfirmation) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)

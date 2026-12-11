@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentDownloadWorkState
@@ -37,6 +38,8 @@ private sealed interface InstallerArtifactAttempt {
     ) : InstallerArtifactAttempt
 
     data object RetryFromDurableWork : InstallerArtifactAttempt
+
+    data object UnsupportedPackage : InstallerArtifactAttempt
 
     data object TerminalFailure : InstallerArtifactAttempt
 }
@@ -110,6 +113,11 @@ private suspend fun processInstallerHandoff(
 ) {
     val coordinator = appState.attachmentInstallerHandoffs
     coordinator.pending()?.let { request ->
+        val reference = appState.resolveAttachmentReference(request.transfer)
+        if (reference != null && isSplitAndroidPackageFileName(reference.fileName)) {
+            if (coordinator.consume(request)) appState.present(messages.installUnsupported)
+            return
+        }
         coordinator.ensureTransfer(request)
         when (val outcome = awaitInstallerArtifact(context, appState, request)) {
             is InstallerArtifactAttempt.Ready -> {
@@ -126,6 +134,9 @@ private suspend fun processInstallerHandoff(
                 }
             }
             InstallerArtifactAttempt.RetryFromDurableWork -> Unit
+            InstallerArtifactAttempt.UnsupportedPackage -> {
+                if (coordinator.consume(request)) appState.present(messages.installUnsupported)
+            }
             InstallerArtifactAttempt.TerminalFailure -> {
                 if (coordinator.consume(request)) appState.present(messages.couldntLoad)
             }
@@ -142,7 +153,11 @@ private fun reportInstallerDispatch(
     when (outcome) {
         is InstallerDispatchOutcome.Completed -> presentInstallerOutcome(appState, outcome.result, messages)
         is InstallerDispatchOutcome.Failed -> {
-            Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed", outcome.cause)
+            if (BuildConfig.DEBUG) {
+                Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed", outcome.cause)
+            } else {
+                Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed")
+            }
             appState.present(messages.couldntOpen, copyable = true)
         }
         InstallerDispatchOutcome.Deferred,
@@ -250,7 +265,9 @@ private suspend fun awaitInstallerArtifact(
                 }
             when (cachedAttempt) {
                 is InstallerArtifactAttempt.Ready -> cachedAttempt
-                InstallerArtifactAttempt.TerminalFailure -> cachedAttempt
+                InstallerArtifactAttempt.UnsupportedPackage,
+                InstallerArtifactAttempt.TerminalFailure,
+                -> cachedAttempt
                 InstallerArtifactAttempt.RetryFromDurableWork,
                 null,
                 ->
@@ -277,6 +294,9 @@ private suspend fun materializeInstallerArtifact(
         reference.sourceEpoch != request.sourceEpoch -> InstallerArtifactAttempt.TerminalFailure
         !isAndroidPackageOpenCandidate(reference.mediaType, reference.fileName) -> {
             InstallerArtifactAttempt.TerminalFailure
+        }
+        isSplitAndroidPackageFileName(reference.fileName) -> {
+            InstallerArtifactAttempt.UnsupportedPackage
         }
         else ->
             runCatchingCancellable {

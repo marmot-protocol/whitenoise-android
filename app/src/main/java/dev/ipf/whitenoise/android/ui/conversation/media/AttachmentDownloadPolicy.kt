@@ -13,8 +13,22 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserExcepti
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.AutomaticBacklogStoppedException
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.timelineMessageSender
 import kotlinx.coroutines.CancellationException
+
+/**
+ * Whether automatic attachment or inline-media network fetches are currently paused for this conversation
+ * (and optional [senderPubkeyHex] or [messageIdHex]): because the account paused automatic downloads, the invite
+ * still awaits local acceptance (or is unresolved), the DM peer is blocked, or the message sender is blocked.
+ */
+internal fun ConversationController.automaticAttachmentDownloadsPaused(
+    senderPubkeyHex: String? = null,
+    messageIdHex: String? = null,
+): Boolean =
+    appState.automaticAttachmentDownloadsPaused() ||
+        automaticMediaBlockedFor(senderPubkeyHex ?: messageIdHex?.let(::timelineMessageSender))
 
 /**
  * Local bytes may always be materialized. A cache-missing own attachment may

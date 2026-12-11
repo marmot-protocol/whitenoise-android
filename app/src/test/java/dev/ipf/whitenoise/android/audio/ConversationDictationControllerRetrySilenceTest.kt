@@ -380,8 +380,8 @@ class ConversationDictationControllerRetrySilenceTest : ConversationDictationCon
                 platform = FakePlatform(hasPermission = false),
                 readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(""), 0) },
                 writeDraft = { _, _, _, _ -> 0L },
-                disclosureAccepted = { accepted },
-                markDisclosureAccepted = { accepted = true },
+                providerDisclosureAccepted = { accepted },
+                markProviderDisclosureAccepted = { accepted = true },
             )
 
         controller.requestProviderActivityStart(ACCOUNT, GROUP, TextFieldValue(""))

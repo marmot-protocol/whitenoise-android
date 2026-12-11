@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.input.TextFieldValue
@@ -108,3 +110,11 @@ internal class ComposerTextState(
         return true
     }
 }
+
+/** Remembers one [ComposerTextState] per [draftKey], recreated from [initialDraft] when [externalRevision] changes. */
+@Composable
+internal fun rememberComposerTextState(
+    draftKey: Any?,
+    initialDraft: TextFieldValue = TextFieldValue(""),
+    externalRevision: Any? = 0,
+): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }

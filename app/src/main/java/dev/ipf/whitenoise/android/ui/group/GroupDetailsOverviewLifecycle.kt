@@ -68,7 +68,6 @@ internal fun GroupDetailsOverviewLifecycle(
     var showFolderPicker by inputs.pickers.showFolderPickerState
     val transcriptSave = inputs.developer.transcriptSave
     val transcriptExportInFlight by inputs.developer.transcriptExportInFlightState
-    val pendingTranscriptShareFile by inputs.developer.pendingTranscriptShareFileState
     val mlsState by inputs.developer.mlsStateState
     val mlsLoading by inputs.developer.mlsLoadingState
     val pushDebugInfo by inputs.developer.pushDebugInfoState
@@ -159,11 +158,10 @@ internal fun GroupDetailsOverviewLifecycle(
             ConversationTranscriptActions(
                 shareInFlight = transcriptExportInFlight,
                 saveInFlight = transcriptSave.busy,
-                sharePending = pendingTranscriptShareFile != null,
                 accountAvailable = appState.activeAccountRef != null,
                 onShare = { actions.exportTranscript() },
                 onSave = {
-                    if (!transcriptExportInFlight && pendingTranscriptShareFile == null) {
+                    if (!transcriptExportInFlight) {
                         transcriptSave.save()
                     }
                 },

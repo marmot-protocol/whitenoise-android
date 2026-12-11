@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import dev.ipf.whitenoise.android.R
 
 private const val REPLY_LOG_TAG_LENGTH = 16
 
@@ -35,7 +36,8 @@ internal class NotificationReplyCompletion(
         notificationTag: String,
         notificationId: Int,
         replyText: String,
-    ): Boolean = markRemoteInputHandled(notificationTag, notificationId, expectedMessageIdHex = null, replyText)
+        repliedMessageIdHex: String? = null,
+    ): Boolean = markRemoteInputHandled(notificationTag, notificationId, repliedMessageIdHex, replyText)
 
     /**
      * Clear a reaction chip's direct-reply lifetime extension only while the
@@ -88,6 +90,7 @@ internal class NotificationReplyCompletion(
                 notificationTag,
                 notificationId,
             )
+            val historyText = resolvedRemoteInputHistoryText(active.notification, handledText)
             runCatching {
                 val resolved =
                     NotificationCompat
@@ -95,7 +98,7 @@ internal class NotificationReplyCompletion(
                         .apply {
                             extras.remove(Notification.EXTRA_REMOTE_INPUT_HISTORY)
                             extras.remove(EXTRA_REMOTE_INPUT_HISTORY_ITEMS)
-                        }.setRemoteInputHistory(arrayOf(handledText))
+                        }.setRemoteInputHistory(arrayOf(historyText))
                         .setLocalOnly(true)
                         .setSilent(true)
                         .setOnlyAlertOnce(true)
@@ -118,6 +121,20 @@ internal class NotificationReplyCompletion(
                 true
             }.getOrDefault(false)
         }
+
+    /** Masks outgoing RemoteInput history whenever message text is hidden (e.g. Name-only or redacted cards). */
+    private fun resolvedRemoteInputHistoryText(
+        liveNotification: Notification,
+        handledText: String,
+    ): String {
+        val extras = liveNotification.extras
+        val allowed =
+            NotificationPreviewPreferences.mode(context).showsMessageText &&
+                !extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN) &&
+                !extras.getBoolean(EXTRA_CONTENT_REDACTED) &&
+                extras.getBoolean(NotificationPreviewPreferences.EXTRA_MESSAGE_TEXT, true)
+        return if (allowed) handledText else context.getString(R.string.message_status_sent)
+    }
 
     /**
      * Re-post the (tag, id) conversation card after a direct reply failed

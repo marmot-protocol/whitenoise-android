@@ -225,7 +225,10 @@ internal abstract class ExternalSignerSignOutFixture {
     protected fun assertContactPicturesRemovedOnlyForThisAccount(state: WhiteNoiseAppState) {
         val recreated =
             ContactPictureStore(
-                context.getSharedPreferences("whitenoise", android.content.Context.MODE_PRIVATE),
+                ContactDetailsSecureStore.create(
+                    context,
+                    context.getSharedPreferences("whitenoise", android.content.Context.MODE_PRIVATE),
+                ),
                 context.noBackupFilesDir.resolve("contact-pictures"),
             )
         assertNull(recreated.reference(accountRef, "private-contact"))

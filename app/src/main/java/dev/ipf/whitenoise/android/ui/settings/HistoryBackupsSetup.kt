@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.HistoryBackupAction
 import dev.ipf.whitenoise.android.state.HistoryBackupsState
@@ -47,6 +49,9 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 
+/** How long revealed recovery words stay visible before hiding automatically. */
+internal const val RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS = 60_000L
+
 /** The recovery-words setup flow of History backups (#3655): show the twelve words once, then confirm two. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -59,12 +64,7 @@ internal fun RecoveryWordsSetupContent(
     var revealedOnce by remember(setup) { mutableStateOf(false) }
     val first = remember(setup.confirmPositions) { TextFieldState() }
     val second = remember(setup.confirmPositions) { TextFieldState() }
-    DisposableEffect(first, second) {
-        onDispose {
-            first.clearText()
-            second.clearText()
-        }
-    }
+    RecoveryWordsLifecycleEffects(revealed = revealed, onHide = { revealed = false }, first = first, second = second)
     // Leaving setup forgets the words; nothing is dismissed while a confirmation is being sent.
     BackHandler(enabled = state.running == HistoryBackupAction.Confirm) {}
     BackHandler(enabled = state.running != HistoryBackupAction.Confirm, onBack = actions.onCancelSetup)
@@ -147,6 +147,32 @@ internal fun RecoveryWordsSetupContent(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Hides revealed recovery words on backgrounding or inactivity and wipes confirmation inputs on dispose. */
+@Suppress("FunctionNaming")
+@Composable
+private fun RecoveryWordsLifecycleEffects(
+    revealed: Boolean,
+    onHide: () -> Unit,
+    first: TextFieldState,
+    second: TextFieldState,
+) {
+    LaunchedEffect(revealed) {
+        if (revealed) {
+            delay(RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS)
+            onHide()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        onHide()
+    }
+    DisposableEffect(first, second) {
+        onDispose {
+            first.clearText()
+            second.clearText()
         }
     }
 }

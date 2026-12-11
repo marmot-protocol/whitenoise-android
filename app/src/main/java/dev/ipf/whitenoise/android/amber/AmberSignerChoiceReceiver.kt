@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.chooser.ChooserResult
 import androidx.core.content.IntentCompat
+import dev.ipf.whitenoise.android.readableInboundIntent
 
 /** Receives the system chooser's trusted component selection for NIP-55 login. */
 class AmberSignerChoiceReceiver : BroadcastReceiver() {
@@ -14,8 +15,9 @@ class AmberSignerChoiceReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        val requestId = intent.getStringExtra(AmberSignerRelay.EXTRA_CHOOSER_REQUEST_ID)
-        val component = chosenSignerComponent(intent)
+        val safeIntent = readableInboundIntent(intent) ?: return
+        val requestId = safeIntent.getStringExtra(AmberSignerRelay.EXTRA_CHOOSER_REQUEST_ID)
+        val component = chosenSignerComponent(safeIntent)
         AmberSignerRelay.recordHandledSignerPackage(requestId, component?.packageName)
     }
 }

@@ -92,7 +92,11 @@ class LocalNotificationReactionChipsTest {
             Bundle().apply { putCharSequence(NotificationActions.KEY_TEXT_REPLY, defaultChoices().first()) },
         )
         RemoteInput.setResultsSource(selectedChoice, RemoteInput.SOURCE_CHOICE)
-        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(selectedChoice)?.kind)
+        val tokens = NotificationTapTokens.create(context)
+        assertEquals(
+            NotificationActionKind.REACT,
+            NotificationActions.parse(selectedChoice, tokens::isValidAction)?.kind,
+        )
     }
 
     /** A handled reaction for an older message never writes history onto a newer message's card. */
@@ -132,8 +136,9 @@ class LocalNotificationReactionChipsTest {
 
         postConversationCard(presenter, "message-b")
         val tapped = shadowOf(tap).savedIntent
-        assertEquals("message-a", NotificationActions.parse(tapped)?.target?.messageIdHex)
-        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(tapped)?.kind)
+        val tokens = NotificationTapTokens.create(context)
+        assertEquals("message-a", NotificationActions.parse(tapped, tokens::isValidAction)?.target?.messageIdHex)
+        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(tapped, tokens::isValidAction)?.kind)
         assertEquals(":wn:", notificationReactionChoice(tapped, choices))
         assertNull(notificationReactionChoice(tapped, choices - ":wn:"))
     }
@@ -163,8 +168,12 @@ class LocalNotificationReactionChipsTest {
             assertTrue(shadowOf(chip.actionIntent).isImmutable)
         }
         val taps = chips.map { shadowOf(it.actionIntent).savedIntent }
+        val tokens = NotificationTapTokens.create(context)
         assertEquals(drawn, taps.map { notificationReactionChoice(it, choices) })
-        assertEquals(setOf("message-a"), taps.map { NotificationActions.parse(it)?.target?.messageIdHex }.toSet())
+        assertEquals(
+            setOf("message-a"),
+            taps.map { NotificationActions.parse(it, tokens::isValidAction)?.target?.messageIdHex }.toSet(),
+        )
     }
 
     /** When Android refuses the card with picture chips, the retry offers the same reactions as text on Reply. */

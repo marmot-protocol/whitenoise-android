@@ -1009,8 +1009,8 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     ready()
                     true
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
             )
 
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""))

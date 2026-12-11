@@ -425,6 +425,10 @@
           "represented_by": "home.HistoryBackups"
         },
         {
+          "declaration": "\"low_data_mode\"",
+          "represented_by": "Data.low_data_mode"
+        },
+        {
           "declaration": "\"manage_storage\"",
           "represented_by": "Data.manage_storage"
         },

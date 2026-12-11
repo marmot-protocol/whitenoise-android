@@ -911,6 +911,22 @@
         "test_ids": [
           "SET-074"
         ]
+      },
+      {
+        "surface": "R.string.low_data_mode_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.low_data_mode_title",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.low_data_mode_subtitle",
+        "test_ids": [
+          "SET-010"
+        ]
       }
     ]
   }

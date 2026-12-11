@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
+import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FolderCommitRecordingPreferences
@@ -266,7 +267,9 @@ class ChatFolderOwnershipTest {
     /** Installs a folder store whose next preference write can be made to fail. */
     private fun failingFolderPreferences(state: WhiteNoiseAppState): FolderCommitRecordingPreferences {
         val preferences =
-            FolderCommitRecordingPreferences(app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE))
+            FolderCommitRecordingPreferences(
+                app.getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE),
+            )
         val store = ChatFolderPreferences(app, preferences)
         store.foldersFor(A)
         state.javaClass
@@ -280,7 +283,9 @@ class ChatFolderOwnershipTest {
     @Test fun atomicSaveFailureRetainsDraftForRetry() {
         val state = appState()
         val preferences =
-            FolderCommitRecordingPreferences(app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE))
+            FolderCommitRecordingPreferences(
+                app.getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE),
+            )
         val store = ChatFolderPreferences(app, preferences)
         store.foldersFor(A)
         state.javaClass
@@ -481,10 +486,19 @@ class ChatFolderOwnershipTest {
                 }
             }
             store.clearAllForAccount(A)
-            val disk = app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE).all.toMap()
+            val disk =
+                app
+                    .getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+                    .all
+                    .toMap()
             callback()
             assertFalse(store.state.value.containsKey(A))
-            assertEquals(disk, app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE).all)
+            assertEquals(
+                disk,
+                app
+                    .getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+                    .all,
+            )
             visible.value = false
         }
     }

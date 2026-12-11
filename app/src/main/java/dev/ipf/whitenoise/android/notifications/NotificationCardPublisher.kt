@@ -247,6 +247,7 @@ internal class NotificationCardPublisher
             if (ConversationCardPostSynchronizer.isShowNotDismissed(showToken)) return true
             ConversationCardPostedRegistry.clearPosted(tag, id)
             cancelNotification(manager, tag, id)
+            NotificationTapTokens.create(context).removeAction(tag)
             return false
         }
 

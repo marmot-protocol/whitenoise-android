@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,6 +18,8 @@ internal data class VoiceReviewClip(
     val file: File,
     val durationMs: Long,
     val key: String = "review:${UUID.randomUUID()}",
+    val accountRef: String? = null,
+    val groupIdHex: String? = null,
 )
 
 /** Native playback seam: tests can exercise disposal without acquiring audio focus or opening a player. */
@@ -42,13 +45,25 @@ internal interface VoiceReviewPlayback {
 
 /** Uses the existing app-wide player, audio focus arbitration and cancellation-safe preparation. */
 internal object NativeVoiceReviewPlayback : VoiceReviewPlayback {
-    /** Starts native preparation with no conversation auto-chain owner for this unsent take. */
-    override suspend fun play(clip: VoiceReviewClip): Boolean =
-        VoicePlaybackController.play(clip.key, clip.file) in
+    /** Starts native preparation bound to the owning account so a draft cannot leak across accounts. */
+    override suspend fun play(clip: VoiceReviewClip): Boolean {
+        val source =
+            clip.accountRef?.takeIf(String::isNotBlank)?.let { accountRef ->
+                VoicePlaybackSource(
+                    accountRef = accountRef,
+                    groupIdHex = clip.groupIdHex.orEmpty(),
+                    messageIdHex = "",
+                    title = "",
+                    focusMessage = false,
+                    navigable = false,
+                )
+            }
+        return VoicePlaybackController.play(clip.key, clip.file, source = source) in
             setOf(
                 VoicePlaybackController.PlaybackStartResult.Started,
                 VoicePlaybackController.PlaybackStartResult.Resumed,
             )
+    }
 
     /** Retains position only when this preview still owns the player. */
     override fun pause(key: String) {
@@ -96,6 +111,8 @@ internal class VoiceRecordingReview(
     private val onDiscardFailure: () -> Unit = {},
     private val onAcceptedFile: (File) -> Unit = { deleteFile(it) },
     val waveformDomain: dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain? = null,
+    private val accountRef: String? = null,
+    private val groupIdHex: String? = null,
 ) {
     var clip: VoiceReviewClip? by mutableStateOf(null)
         private set
@@ -115,7 +132,7 @@ internal class VoiceRecordingReview(
             return false
         }
         clip?.let { discard(it) }
-        clip = VoiceReviewClip(file, durationMs)
+        clip = VoiceReviewClip(file, durationMs, accountRef = accountRef, groupIdHex = groupIdHex)
         onReviewPresenceChanged(true)
         return true
     }
@@ -131,7 +148,7 @@ internal class VoiceRecordingReview(
         if (!isCurrent() || durationMs <= 0L) return false
         if (clip?.file != file) {
             clip?.let(::clearClip)
-            clip = VoiceReviewClip(file, durationMs)
+            clip = VoiceReviewClip(file, durationMs, accountRef = accountRef, groupIdHex = groupIdHex)
             onReviewPresenceChanged(true)
         }
         return true

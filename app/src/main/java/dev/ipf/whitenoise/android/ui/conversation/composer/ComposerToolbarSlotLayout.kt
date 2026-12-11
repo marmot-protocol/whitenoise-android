@@ -24,8 +24,9 @@ internal const val COMPOSER_SLOT_MOTION_MILLIS = 200
 private const val COMPOSER_SLOT_ENTRANCE_SCALE = 0.6f
 
 /**
- * Where slot [index] of [count] packed slots sits in a group [columns] wide. Rows fill in order; each row
- * starts at the group's start, or ends at its end when [endAligned], so a hidden slot never leaves a hole.
+ * Where slot [index] of [count] packed slots sits in a group [columns] wide. Rows stack from the bottom up so
+ * primary actions stay anchored beside Send while overflow actions rise cleanly onto upper rows; each row starts at
+ * the group's start, or ends at its end when [endAligned], so a hidden slot never leaves a hole.
  */
 internal fun composerSlotCell(
     index: Int,
@@ -34,9 +35,11 @@ internal fun composerSlotCell(
     endAligned: Boolean,
 ): Pair<Int, Int> {
     val perRow = columns.coerceAtLeast(1)
-    val row = index / perRow
+    val rows = if (count <= 0) 1 else (count + perRow - 1) / perRow
+    val rowFromBottom = index / perRow
+    val row = rows - 1 - rowFromBottom
     val column = index % perRow
-    val inRow = minOf(perRow, count - row * perRow)
+    val inRow = minOf(perRow, count - rowFromBottom * perRow)
     return row to if (endAligned) perRow - inRow + column else column
 }
 
@@ -48,19 +51,30 @@ private class ComposerSlotPosition(
     var gliding = false
 }
 
-/** The drawn position of every keyed slot, and the slot keys of the last placement. */
+/** The drawn position of every keyed slot, and the last arranged slot topology. */
 private class ComposerSlotPlacements(
     private val scope: CoroutineScope,
 ) {
     private val slots = mutableMapOf<Any, ComposerSlotPosition>()
     private var keys: List<Any> = emptyList()
+    private var lastColumns: Int = 0
+    private var lastPitch: Int = 0
 
-    /** Begins a placement pass; true when the set or order of shown slots changed since the last one. */
-    fun begin(next: List<Any>): Boolean {
-        if (next == keys) return false
+    /**
+     * Begins a placement pass; true when the set/order of shown slots, column count, or adaptive pitch changed
+     * since the last pass. Pure outer container resizes that leave the topology intact snap immediately.
+     */
+    fun begin(
+        next: List<Any>,
+        columns: Int,
+        pitch: Int,
+    ): Boolean {
+        if (next == keys && columns == lastColumns && pitch == lastPitch) return false
         val changed = keys.isNotEmpty()
         slots.keys.retainAll(next.toSet())
         keys = next
+        lastColumns = columns
+        lastPitch = pitch
         return changed
     }
 
@@ -94,9 +108,10 @@ private class ComposerSlotPlacements(
 }
 
 /**
- * Packs equal-pitch toolbar slots, keyed by their layout IDs, into rows [columns] wide; unbounded width keeps one
- * scrollable row. The layout spans only the shown rows, so a scrolling parent never scrolls to an emptied row. With
- * [motion], slots glide to their new places when a slot appears, leaves or moves.
+ * Packs equal-pitch toolbar slots, keyed by their layout IDs, into bottom-anchored rows [columns] wide; unbounded
+ * width keeps one scrollable row. The layout spans only the shown rows and aligns them to the bottom edge so hidden
+ * reserved rows never lift visible actions into mid-air. With [motion], slots glide smoothly when actions enter,
+ * leave, reorder, or adapt pitch.
  */
 @Composable
 internal fun ComposerToolbarSlotLayout(
@@ -118,18 +133,25 @@ internal fun ComposerToolbarSlotLayout(
         val width =
             if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(perRow * pitch)
         val height = constraints.constrainHeight(rows * rowHeight)
-        // Aligns the packed columns to the group's edge when the group is wider than its columns.
+        // Aligns the packed columns to the group's horizontal edge and keeps shown rows anchored to the bottom.
         val inset = if (endAligned) (width - perRow * pitch).coerceAtLeast(0) else 0
+        val verticalInset = (height - rows * rowHeight).coerceAtLeast(0)
+        val bottomRowY = (height - rowHeight).coerceAtLeast(0)
         layout(width, height) {
-            val glide = placements.begin(ids) && motion
+            val glide = placements.begin(ids, perRow, pitch) && motion
             placeables.forEachIndexed { index, placeable ->
                 val (row, column) = composerSlotCell(index, placeables.size, perRow, endAligned)
-                val target = IntOffset(inset + column * pitch, row * rowHeight)
+                val targetX = inset + column * pitch
+                val targetY = verticalInset + row * rowHeight
                 if (motion) {
-                    val position = placements.position(ids[index], target, glide)
-                    placeable.placeRelative(position, zIndex = if (placements.moving(ids[index])) 1f else 0f)
+                    // Track vertical coordinates relative to the bottom edge so growing from 1 to 2 rows inside
+                    // a bottom-aligned container never causes stationary bottom-row actions to jump upward.
+                    val bottomRelativeTarget = IntOffset(targetX, bottomRowY - targetY)
+                    val animated = placements.position(ids[index], bottomRelativeTarget, glide)
+                    val drawn = IntOffset(animated.x, bottomRowY - animated.y)
+                    placeable.placeRelative(drawn, zIndex = if (placements.moving(ids[index])) 1f else 0f)
                 } else {
-                    placeable.placeRelative(target)
+                    placeable.placeRelative(IntOffset(targetX, targetY))
                 }
             }
         }

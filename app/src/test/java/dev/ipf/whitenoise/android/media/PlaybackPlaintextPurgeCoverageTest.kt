@@ -28,13 +28,17 @@ class PlaybackPlaintextPurgeCoverageTest {
 
         // A new entry here is a new reader or writer of decrypted playback copies: name its files with
         // playbackPlaintextFileName and make sure the purge reaches them before adding it.
+        // RawVoicePlaybackPlayer and VoiceReviewComposer materialize short-lived ephemeral voice-draft
+        // decodes deleted immediately on close()/use {} inside MediaCacheDirs.VOICE.
         assertEquals(
             sortedSetOf(
+                "audio/RawVoicePlaybackPlayer.kt",
                 "media/AttachmentPlaintextCache.kt",
                 "media/MediaCacheDirs.kt",
                 "media/MediaPipeline.kt",
                 "media/PlaybackPlaintextPurge.kt",
                 "state/ManageStorageCaches.kt",
+                "ui/conversation/composer/VoiceReviewComposer.kt",
                 "ui/conversation/media/MediaIo.kt",
                 "ui/conversation/media/MediaVideoCache.kt",
                 "ui/conversation/media/MediaVoice.kt",

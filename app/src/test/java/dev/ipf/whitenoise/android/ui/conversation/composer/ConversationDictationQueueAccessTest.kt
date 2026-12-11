@@ -143,8 +143,8 @@ class ConversationDictationQueueAccessTest {
                     drafts[group] = value
                     0L
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
                 targetAvailable = { _, _ -> true },
             ).apply {

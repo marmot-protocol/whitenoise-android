@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -276,6 +277,22 @@ internal fun WhiteNoiseSecureTextField(
                 ),
         )
     }
+}
+
+/**
+ * Overwrites and clears the active text buffer of a secret [TextFieldState] and discards its undo history so
+ * backgrounding, disposal, or send completion does not retain typed secret characters in memory.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+internal fun TextFieldState.clearSecretText() {
+    val existingLength = text.length
+    if (existingLength > 0) {
+        edit {
+            replace(0, existingLength, "\u0000".repeat(existingLength))
+            replace(0, length, "")
+        }
+    }
+    undoState.clearHistory()
 }
 
 /** Reports the measured surface center through Material's field decoration to its parent row. */

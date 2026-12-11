@@ -58,7 +58,7 @@ class LocalNotificationReplyRaceTest {
     @Test
     fun replyHandledRepostCannotOverwriteNewerCardPostedDuringCriticalSection() {
         val conversation = conversationKey()
-        manager.notify(conversation.tag, conversation.id, messagingNotification("msg-a", "hello" to 1_000L))
+        manager.notify(conversation.tag, conversation.id, context.messagingNotification("msg-a", "hello" to 1_000L))
         val replyPresenter = LocalNotificationPresenter(context, groupReconciliation = {})
         val appStatePresenter = LocalNotificationPresenter(context, groupReconciliation = {})
         val replyReadCardA = CountDownLatch(1)
@@ -141,7 +141,7 @@ class LocalNotificationReplyRaceTest {
 
         replyPresenter.cancelRepliedConversationCardIfSameGeneration(conversation.tag, conversation.id, "msg-a")
 
-        assertActiveConversationCard(
+        context.assertActiveConversationCard(
             conversation = conversation,
             expectedMessageIdHex = "msg-b",
             exactMessageTexts = listOf("hello", "new during window"),
@@ -151,7 +151,7 @@ class LocalNotificationReplyRaceTest {
     @Test
     fun concurrentShowCannotDropCarriedHistoryReadOutsideLock() {
         val conversation = conversationKey()
-        manager.notify(conversation.tag, conversation.id, messagingNotification("msg-a", "hello" to 1_000L))
+        manager.notify(conversation.tag, conversation.id, context.messagingNotification("msg-a", "hello" to 1_000L))
         val presenterB = LocalNotificationPresenter(context, groupReconciliation = {})
         val presenterC = LocalNotificationPresenter(context, groupReconciliation = {})
         val showBReadCarried = CountDownLatch(1)
@@ -241,7 +241,7 @@ class LocalNotificationReplyRaceTest {
         showBFailure.get()?.let { throw it }
         showCFailure.get()?.let { throw it }
 
-        assertActiveConversationCard(
+        context.assertActiveConversationCard(
             conversation = conversation,
             expectedMessageIdHex = "msg-c",
             exactMessageTexts = listOf("hello", "message-b", "message-c"),
@@ -251,7 +251,7 @@ class LocalNotificationReplyRaceTest {
     @Test
     fun replyCancelCannotDropNewerCardPostedDuringCriticalSection() {
         val conversation = conversationKey()
-        manager.notify(conversation.tag, conversation.id, messagingNotification("msg-a", "hello" to 1_000L))
+        manager.notify(conversation.tag, conversation.id, context.messagingNotification("msg-a", "hello" to 1_000L))
         val replyPresenter = LocalNotificationPresenter(context, groupReconciliation = {})
         val appStatePresenter = LocalNotificationPresenter(context, groupReconciliation = {})
         assertTrue(replyPresenter.markDirectReplyHandled(conversation.tag, conversation.id, "reply"))
@@ -332,7 +332,7 @@ class LocalNotificationReplyRaceTest {
         cancelFailure.get()?.let { throw it }
         showFailure.get()?.let { throw it }
 
-        assertActiveConversationCard(
+        context.assertActiveConversationCard(
             conversation = conversation,
             expectedMessageIdHex = "msg-b",
             requiredMessageTexts = listOf("new during window"),
@@ -566,7 +566,7 @@ class LocalNotificationReplyRaceTest {
     @Test
     fun conversationDismissOwnsNicknameRewriteThatLandsAfterItsCutoff() {
         val conversation = conversationKey()
-        manager.notify(conversation.tag, conversation.id, messagingNotification("msg-a", "hello" to 1_000L))
+        manager.notify(conversation.tag, conversation.id, context.messagingNotification("msg-a", "hello" to 1_000L))
         val refreshReadyToWrite = CountDownLatch(1)
         val allowRefreshWrite = CountDownLatch(1)
         val refreshFinished = CountDownLatch(1)
@@ -761,48 +761,178 @@ class LocalNotificationReplyRaceTest {
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
-    private fun assertActiveConversationCard(
-        conversation: NotificationDismissalKey,
-        expectedMessageIdHex: String,
-        exactMessageTexts: List<String>? = null,
-        requiredMessageTexts: List<String> = emptyList(),
-    ) {
-        assertEquals(
-            listOf(conversation.tag to conversation.id),
-            manager.activeNotifications.map { it.tag to it.id },
-        )
-        val active = manager.activeNotifications.single().notification
-        assertEquals(
-            expectedMessageIdHex,
-            active.extras.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX),
-        )
-        val messageTexts = messagingMessageTexts(active)
-        if (exactMessageTexts != null) {
-            assertEquals(exactMessageTexts, messageTexts)
+    /** Off-lock preparation neither mints an action token for a rejected show nor overwrites a published card. */
+    @Test
+    fun offLockPreparationLeavesPublishedActionsUntouchedAndSkipsRejectedTokenMint() =
+        runBlocking {
+            val conversation = conversationKey()
+            val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+            NotificationTapTokens.create(context).removeAction(conversation.tag)
+            val actionKey = NotificationTapTokens.storageKey(NotificationTapTokens.actionTokenKey(conversation.tag))
+            val prefs = context.getSharedPreferences("notification_tap_tokens", Context.MODE_PRIVATE)
+
+            val allowPost = AtomicBoolean(true)
+            ConversationCardPostSynchronizer.testHook = rejectBeforeCardLock(conversation.tag, allowPost)
+            assertFalse(
+                presenter.show(
+                    messageUpdate("msg-rejected", previewText = "rejected", timestampMs = 1_000L),
+                    isPostStillAllowed = { allowPost.get() },
+                    shortNpub = { "npub1test" },
+                ),
+            )
+            assertTrue(manager.activeNotifications.isEmpty())
+            assertTrue(prefs.getString(actionKey, null) == null)
+
+            ConversationCardPostSynchronizer.testHook = null
+            assertTrue(
+                presenter.show(
+                    messageUpdate("msg-a", previewText = "published", timestampMs = 2_000L),
+                    shortNpub = { "npub1test" },
+                ),
+            )
+            context.assertActiveConversationCard(conversation, "msg-a", exactMessageTexts = listOf("published"))
+
+            allowPost.set(true)
+            ConversationCardPostSynchronizer.testHook = rejectBeforeCardLock(conversation.tag, allowPost)
+            assertFalse(
+                presenter.show(
+                    messageUpdate("msg-b", previewText = "stale off-lock", timestampMs = 3_000L),
+                    isPostStillAllowed = { allowPost.get() },
+                    shortNpub = { "npub1test" },
+                ),
+            )
+            context.assertActiveConversationCard(conversation, "msg-a", exactMessageTexts = listOf("published"))
         }
-        requiredMessageTexts.forEach { required ->
-            assertTrue("$required missing from $messageTexts", messageTexts.contains(required))
+}
+
+private const val ACCOUNT = "account-a"
+private const val GROUP = "group-a"
+private const val SENDER = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+private const val TEST_CHANNEL = "reply-race-test"
+
+private fun rejectBeforeCardLock(
+    tag: String,
+    allowPost: AtomicBoolean,
+): ConversationCardTestHook =
+    object : ConversationCardTestHook {
+        override fun onAwaitingLock(
+            op: ConversationCardOp,
+            notificationTag: String,
+            notificationId: Int,
+        ) {
+            if (op == ConversationCardOp.SHOW_NOTIFY && notificationTag == tag) allowPost.set(false)
         }
     }
 
-    private fun messagingMessageTexts(notification: android.app.Notification): List<String> {
-        val style =
-            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
-                ?: error("expected MessagingStyle")
-        return style.messages.map { it.text?.toString().orEmpty() }
+private fun Context.assertActiveConversationCard(
+    conversation: NotificationDismissalKey,
+    expectedMessageIdHex: String,
+    exactMessageTexts: List<String>? = null,
+    requiredMessageTexts: List<String> = emptyList(),
+) {
+    val manager = getSystemService(NotificationManager::class.java)
+    assertEquals(
+        listOf(conversation.tag to conversation.id),
+        manager.activeNotifications.map { it.tag to it.id },
+    )
+    val active = manager.activeNotifications.single().notification
+    assertEquals(
+        expectedMessageIdHex,
+        active.extras.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX),
+    )
+    val messageTexts = messagingMessageTexts(active)
+    if (exactMessageTexts != null) {
+        assertEquals(exactMessageTexts, messageTexts)
     }
+    requiredMessageTexts.forEach { required ->
+        assertTrue("$required missing from $messageTexts", messageTexts.contains(required))
+    }
+    val tokens = NotificationTapTokens.create(this)
+    val parsedActions =
+        active.actions.orEmpty().mapNotNull { action ->
+            NotificationActions.parse(Shadows.shadowOf(action.actionIntent).savedIntent, tokens::isValidAction)
+        }
+    assertEquals(
+        listOf(NotificationActionKind.REPLY, NotificationActionKind.MARK_READ),
+        parsedActions.map { it.kind },
+    )
+    assertTrue(parsedActions.all { it.target.messageIdHex == expectedMessageIdHex })
+}
 
-    private fun conversationKey() = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT, GROUP)
+/** Builds a keyed MessagingStyle card so rename races can identify the sender without text matching. */
+private fun Context.messagingNotification(
+    messageIdHex: String?,
+    vararg lines: Pair<String, Long>,
+): android.app.Notification {
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Me").build())
+    lines.forEach { (text, timestampMs) ->
+        style.addMessage(
+            text,
+            timestampMs,
+            Person
+                .Builder()
+                .setName("Alice")
+                .setKey(SENDER)
+                .build(),
+        )
+    }
+    return NotificationCompat
+        .Builder(this, TEST_CHANNEL)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setStyle(style)
+        .apply {
+            messageIdHex?.let {
+                addExtras(
+                    Bundle().apply {
+                        putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, it)
+                    },
+                )
+            }
+        }.build()
+}
 
-    /** Builds a new-message notification update with the given id, preview and timestamp. */
-    private fun messageUpdate(
-        messageIdHex: String,
-        previewText: String,
-        timestampMs: Long,
-    ) = NotificationUpdateFfi(
-        notificationKey = "key",
+private fun messagingMessageTexts(notification: android.app.Notification): List<String> {
+    val style =
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+            ?: error("expected MessagingStyle")
+    return style.messages.map { it.text?.toString().orEmpty() }
+}
+
+private fun conversationKey() = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT, GROUP)
+
+/** Builds a new-message notification update with the given id, preview and timestamp. */
+private fun messageUpdate(
+    messageIdHex: String,
+    previewText: String,
+    timestampMs: Long,
+) = NotificationUpdateFfi(
+    notificationKey = "key",
+    conversationKey = "conversation",
+    trigger = NotificationTriggerFfi.NEW_MESSAGE,
+    trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
+    accountRef = ACCOUNT,
+    accountIdHex = ACCOUNT,
+    groupIdHex = GROUP,
+    groupName = "General",
+    isDm = false,
+    isMention = false,
+    messageIdHex = messageIdHex,
+    sender = user(displayName = "Alice"),
+    receiver = user(accountIdHex = "self", displayName = "Me"),
+    previewText = previewText,
+    reactionEmoji = null,
+    reactedToPreview = null,
+    timestampMs = timestampMs,
+    isFromSelf = false,
+    sticker = null,
+)
+
+/** Builds the stable opaque-invite fixture shared by dismissal race tests. */
+private fun groupInviteUpdate() =
+    NotificationUpdateFfi(
+        notificationKey = "opaque-invite-key",
         conversationKey = "conversation",
-        trigger = NotificationTriggerFfi.NEW_MESSAGE,
+        trigger = NotificationTriggerFfi.GROUP_INVITE,
         trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
         accountRef = ACCOUNT,
         accountIdHex = ACCOUNT,
@@ -810,87 +940,23 @@ class LocalNotificationReplyRaceTest {
         groupName = "General",
         isDm = false,
         isMention = false,
-        messageIdHex = messageIdHex,
+        messageIdHex = null,
         sender = user(displayName = "Alice"),
         receiver = user(accountIdHex = "self", displayName = "Me"),
-        previewText = previewText,
+        previewText = null,
         reactionEmoji = null,
         reactedToPreview = null,
-        timestampMs = timestampMs,
+        timestampMs = 1_000L,
         isFromSelf = false,
         sticker = null,
     )
 
-    /** Builds the stable opaque-invite fixture shared by dismissal race tests. */
-    private fun groupInviteUpdate() =
-        NotificationUpdateFfi(
-            notificationKey = "opaque-invite-key",
-            conversationKey = "conversation",
-            trigger = NotificationTriggerFfi.GROUP_INVITE,
-            trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
-            accountRef = ACCOUNT,
-            accountIdHex = ACCOUNT,
-            groupIdHex = GROUP,
-            groupName = "General",
-            isDm = false,
-            isMention = false,
-            messageIdHex = null,
-            sender = user(displayName = "Alice"),
-            receiver = user(accountIdHex = "self", displayName = "Me"),
-            previewText = null,
-            reactionEmoji = null,
-            reactedToPreview = null,
-            timestampMs = 1_000L,
-            isFromSelf = false,
-            sticker = null,
-        )
-
-    /** Builds a keyed MessagingStyle card so rename races can identify the sender without text matching. */
-    private fun messagingNotification(
-        messageIdHex: String?,
-        vararg lines: Pair<String, Long>,
-    ): android.app.Notification {
-        val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Me").build())
-        lines.forEach { (text, timestampMs) ->
-            style.addMessage(
-                text,
-                timestampMs,
-                Person
-                    .Builder()
-                    .setName("Alice")
-                    .setKey(SENDER)
-                    .build(),
-            )
-        }
-        return NotificationCompat
-            .Builder(context, TEST_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setStyle(style)
-            .apply {
-                messageIdHex?.let {
-                    addExtras(
-                        Bundle().apply {
-                            putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, it)
-                        },
-                    )
-                }
-            }.build()
-    }
-
-    /** Builds a notification identity with a stable sender key for reconciliation tests. */
-    private fun user(
-        accountIdHex: String = SENDER,
-        displayName: String? = null,
-    ) = NotificationUserFfi(
-        accountIdHex = accountIdHex,
-        displayName = displayName,
-        pictureUrl = null,
-    )
-
-    private companion object {
-        const val ACCOUNT = "account-a"
-        const val GROUP = "group-a"
-        const val SENDER = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        const val TEST_CHANNEL = "reply-race-test"
-    }
-}
+/** Builds a notification identity with a stable sender key for reconciliation tests. */
+private fun user(
+    accountIdHex: String = SENDER,
+    displayName: String? = null,
+) = NotificationUserFfi(
+    accountIdHex = accountIdHex,
+    displayName = displayName,
+    pictureUrl = null,
+)

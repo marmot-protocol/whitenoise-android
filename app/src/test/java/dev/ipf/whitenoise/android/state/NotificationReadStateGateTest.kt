@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import android.os.SystemClock
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -155,17 +156,19 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
     fun aPersistedHideDoesNotPermanentlyDisableReactionQuotes() =
         runBlocking {
             val preferences = context.getSharedPreferences("whitenoise", 0)
+            val hideStore = MessageHideSecureStore.create(context, preferences)
             val key = requireNotNull(MessageHidePreferences.preferenceKey(ACCOUNT_REF, GROUP_ID))
-            val previous = MessageHidePreferences.readHiddenMessageIdsByKey(preferences, key)
+            val previous = MessageHidePreferences.readHiddenMessageIdsByKey(hideStore, key)
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
+                    accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, "self", true, false, false, true, false)),
                     groupIdHex = GROUP_ID,
                     messageIdHex = MESSAGE_ID,
                     emitStartupNotification = false,
                 )
             try {
-                assertTrue(MessageHidePreferences.writeHiddenMessageIdsByKey(preferences, key, setOf(OLDER_ID)))
+                assertTrue(hideStore.writeHiddenIds(key, setOf(OLDER_ID)))
                 fixture.bootstrap()
                 assertTrue(OLDER_ID in fixture.appState.hiddenMessageIdsInGroup(ACCOUNT_REF, GROUP_ID))
                 fixture.emitUpdate(
@@ -193,7 +196,7 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 assertTrue(extrasText.contains("valid new quote"))
             } finally {
                 fixture.close()
-                assertTrue(MessageHidePreferences.writeHiddenMessageIdsByKey(preferences, key, previous))
+                assertTrue(hideStore.writeHiddenIds(key, previous))
             }
         }
 

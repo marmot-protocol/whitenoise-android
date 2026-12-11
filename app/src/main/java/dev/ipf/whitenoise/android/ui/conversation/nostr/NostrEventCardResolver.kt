@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.NostrEventReference
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountRelayLists
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.relayUrlPassesResolveTimeCheck
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState.Loaded
@@ -100,6 +102,15 @@ internal typealias NostrEventRefresh = suspend (String) -> NostrEventCardState?
 internal typealias NostrEventAuthorRefresh = suspend (NostrEventCardState.Loaded) -> NostrEventCardState.Loaded
 
 /**
+ * Returns this resolver only when automatic Nostr event card resolution is permitted for [senderPubkeyHex] in
+ * [controller], suppressing relay connections on pending/unresolved invites, blocked DMs, and blocked senders.
+ */
+internal fun NostrEventCardResolver?.enabledForMessage(
+    controller: ConversationController,
+    senderPubkeyHex: String,
+): NostrEventCardResolver? = this?.takeUnless { controller.automaticMediaBlockedFor(senderPubkeyHex) }
+
+/**
  * Conversation-lifetime adapter over MDK's cached-read and refresh contract for public event cards (#2238).
  *
  * MDK owns fetching, signature verification, deletion, addressable monotonicity and persistence. This class only
@@ -108,6 +119,7 @@ internal typealias NostrEventAuthorRefresh = suspend (NostrEventCardState.Loaded
  * with nothing cached starts as [NostrEventCardState.Loading]. A background refresh never replaces a loaded card
  * with a loading, missing or failed state, only with newer content or MDK's authorized deletion.
  */
+@Suppress("LongParameterList") // Cache, network refresh, author refresh, snapshot, cap, and consent seams.
 internal class NostrEventCardResolver(
     parentScope: CoroutineScope,
     private val readCached: NostrEventCacheRead,
@@ -115,29 +127,59 @@ internal class NostrEventCardResolver(
     private val refreshAuthor: NostrEventAuthorRefresh? = null,
     private val snapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
     private val maxEntries: Int = MAX_RESOLVED_ENTRIES,
+    private val allowAutomaticNetwork: () -> Boolean = { true },
 ) : AutoCloseable {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val lock = Any()
     private val states = LinkedHashMap<String, MutableStateFlow<NostrEventCardState>>(16, 0.75f, true)
     private val jobs = HashMap<String, Job>()
+    private val deferredNetwork = HashSet<String>()
     private val pendingCacheReads = LinkedHashMap<String, CompletableDeferred<NostrEventCardState?>>()
     private var cacheReadJob: Job? = null
 
     /**
      * The presented state of [reference], created on first use. Its initial value is the snapshot of a previously
      * resolved card, so the first composed frame is complete, otherwise [NostrEventCardState.Loading].
+     * [allowAutomaticNetwork] is re-evaluated live before both event and author network refreshes, and an eligible
+     * subscriber restarts a previously policy-deferred entry out of [NostrEventCardState.Loading].
      */
     fun state(
         reference: NostrEventReference,
         authoredReference: String = reference.stableId,
+        allowAutomaticNetwork: () -> Boolean = { true },
     ): StateFlow<NostrEventCardState> =
         synchronized(lock) {
-            states[reference.stableId]?.also { return@synchronized it }
+            states[reference.stableId]?.also { existing ->
+                val isDeferred = reference.stableId in deferredNetwork && jobs[reference.stableId] == null
+                if (isDeferred && this.allowAutomaticNetwork() && allowAutomaticNetwork()) {
+                    deferredNetwork.remove(reference.stableId)
+                    startResolveLocked(
+                        ResolveRequest(
+                            reference = reference,
+                            authoredReference = authoredReference,
+                            state = existing,
+                            readCache = existing.value == NostrEventCardState.Loading,
+                            automatic = true,
+                            allowSubscriberNetwork = allowAutomaticNetwork,
+                        ),
+                    )
+                }
+                return@synchronized existing
+            }
             makeRoomForNewEntryLocked()
             val seeded = snapshots[reference.stableId]
             MutableStateFlow(seeded ?: NostrEventCardState.Loading).also { state ->
                 states[reference.stableId] = state
-                startResolveLocked(reference, state, authoredReference, readCache = seeded == null)
+                startResolveLocked(
+                    ResolveRequest(
+                        reference = reference,
+                        authoredReference = authoredReference,
+                        state = state,
+                        readCache = seeded == null,
+                        automatic = true,
+                        allowSubscriberNetwork = allowAutomaticNetwork,
+                    ),
+                )
             }
         }
 
@@ -158,45 +200,59 @@ internal class NostrEventCardResolver(
                     }
                 }
             jobs.remove(reference.stableId)?.cancel()
+            deferredNetwork.remove(reference.stableId)
             if (state.value !is NostrEventCardState.Loaded) state.value = NostrEventCardState.Loading
-            startResolveLocked(reference, state, authoredReference, readCache = false)
+            startResolveLocked(
+                ResolveRequest(
+                    reference = reference,
+                    authoredReference = authoredReference,
+                    state = state,
+                    readCache = false,
+                    automatic = false,
+                    allowSubscriberNetwork = { true },
+                ),
+            )
         }
     }
 
-    /** Starts the single resolve job owning [state], replacing any earlier one for the same reference. */
-    private fun startResolveLocked(
-        reference: NostrEventReference,
-        state: MutableStateFlow<NostrEventCardState>,
-        authoredReference: String,
-        readCache: Boolean,
-    ) {
+    /** Starts the single resolve job owning [request]'s state, replacing any earlier one for the same reference. */
+    private fun startResolveLocked(request: ResolveRequest) {
         val job =
             scope.launch(start = CoroutineStart.LAZY) {
-                resolve(reference, authoredReference, state, readCache)
+                resolve(request)
             }
-        jobs[reference.stableId] = job
+        jobs[request.reference.stableId] = job
         job.start()
     }
 
     /** Publishes the cached projection when the card has no state yet, then MDK's refreshed state and author. */
-    private suspend fun resolve(
-        reference: NostrEventReference,
-        authoredReference: String,
-        state: MutableStateFlow<NostrEventCardState>,
-        readCache: Boolean,
-    ) {
+    private suspend fun resolve(request: ResolveRequest) {
         val currentJob = coroutineContext[Job]
-        if (readCache && !publishCached(reference, authoredReference, state, currentJob)) return
-        val outcome = refresh.outcomeFor(authoredReference)
+        val cacheReady =
+            !request.readCache ||
+                publishCached(request.reference, request.authoredReference, request.state, currentJob)
+        if (!cacheReady) return
+        val automaticAllowed = { allowAutomaticNetwork() && request.allowSubscriberNetwork() }
+        if (request.automatic && !automaticAllowed()) {
+            synchronized(lock) {
+                if (jobs[request.reference.stableId] === currentJob) {
+                    jobs.remove(request.reference.stableId)
+                    deferredNetwork.add(request.reference.stableId)
+                }
+            }
+            return
+        }
+        val outcome = refresh.outcomeFor(request.authoredReference)
         coroutineContext.ensureActive()
-        val settled = settleRefresh(state.value, outcome)
+        val settled = settleRefresh(request.state.value, outcome)
         val author = refreshAuthor
-        if (settled is NostrEventCardState.Loaded && author != null) {
-            if (publish(reference, state, currentJob, settled, complete = false)) {
-                publish(reference, state, currentJob, enrichedAuthor(author, settled), complete = true)
+        val canRefreshAuthor = !request.automatic || automaticAllowed()
+        if (settled is NostrEventCardState.Loaded && author != null && canRefreshAuthor) {
+            if (publish(request.reference, request.state, currentJob, settled, complete = false)) {
+                publish(request.reference, request.state, currentJob, enrichedAuthor(author, settled), complete = true)
             }
         } else {
-            publish(reference, state, currentJob, settled, complete = true)
+            publish(request.reference, request.state, currentJob, settled, complete = true)
         }
     }
 
@@ -283,6 +339,7 @@ internal class NostrEventCardResolver(
         }
         states.remove(candidate.key)
         jobs.remove(candidate.key)?.cancel()
+        deferredNetwork.remove(candidate.key)
     }
 
     /** Cancels every read and refresh, so no late result reaches a retired conversation. */
@@ -290,6 +347,7 @@ internal class NostrEventCardResolver(
         scope.cancel()
         synchronized(lock) {
             jobs.clear()
+            deferredNetwork.clear()
             states.clear()
             pendingCacheReads.clear()
             cacheReadJob = null
@@ -300,6 +358,16 @@ internal class NostrEventCardResolver(
         const val MAX_RESOLVED_ENTRIES = 64
     }
 }
+
+/** Parameters for one event-card resolution job, including live subscriber authorization. */
+private data class ResolveRequest(
+    val reference: NostrEventReference,
+    val authoredReference: String,
+    val state: MutableStateFlow<NostrEventCardState>,
+    val readCache: Boolean,
+    val automatic: Boolean,
+    val allowSubscriberNetwork: () -> Boolean,
+)
 
 /** What a refresh produced: MDK's local state afterwards, or a failure before it answered. */
 private sealed interface RefreshOutcome {

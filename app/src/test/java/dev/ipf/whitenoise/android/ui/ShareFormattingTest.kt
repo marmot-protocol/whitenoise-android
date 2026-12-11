@@ -130,6 +130,17 @@ class ShareFormattingTest {
         assertNull(parseSharedContactFromText("See the attached details"))
     }
 
+    /** Contact-caption parsing strips bidi overrides, invisible format chars, control chars, and combining floods. */
+    @Test fun contactCaptionParserStripsUnsafeUnicodeControls() {
+        val zalgo = "A" + "\u0301".repeat(16)
+        val expectedZalgo = "A" + "\u0301".repeat(4)
+        val raw = "Ada\u202E\u200B\u0007 $zalgo\n+1 555\u202E 0100\uFEFF\nada\u00AD@example.org\uDB40\uDC01"
+        val parsed = parseSharedContactFromText(raw)!!
+        assertEquals("Ada $expectedZalgo", parsed.name)
+        assertEquals("+1 555 0100", parsed.phone)
+        assertEquals("ada@example.org", parsed.email)
+    }
+
     /** Sender prose that mentions a number stays a caption; only a bare number line is a phone. */
     @Test fun captionProseWithANumberIsNotContactText() {
         assertNull(parseSharedContactFromText("Please call 555-0100 tomorrow"))

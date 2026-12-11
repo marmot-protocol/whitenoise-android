@@ -91,7 +91,6 @@ internal fun WhiteNoiseAppState.hasActiveRetainedReplyDraft(
 ): Boolean {
     val uploads = retainedMediaUploads(account, group)
     return activeUploadKeys(account, group).any { key ->
-        val owner = uploads.get(key)
-        owner != null && (owner.replyTarget != null || owner.replyRevision != null)
+        uploads.get(key)?.replyRevision != null
     }
 }

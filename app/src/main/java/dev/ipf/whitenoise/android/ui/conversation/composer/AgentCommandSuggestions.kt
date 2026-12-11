@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentCommandComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 internal const val AGENT_COMMAND_SUGGESTIONS_TEST_TAG = "composer.agent_commands"
+internal const val MAX_VISIBLE_AGENT_COMMAND_ROWS = 64
 
 /** About five two-line rows, the most the mention picker shows; longer lists scroll. */
 private val AgentCommandListMaxHeight = 320.dp
@@ -43,9 +45,55 @@ private val AgentCommandHeaderPadding =
     PaddingValues(start = Dimens.spaceLg, top = WhiteNoiseSpacing.Related, end = Dimens.spaceLg)
 
 /**
+ * Sanitizes [sets] and caps total rendered command rows to [maxRows], splitting the budget
+ * fairly across agents that have commands while preserving agent and command order.
+ */
+internal fun boundedAgentCommandSuggestionSets(
+    sets: List<AgentCommandSet>,
+    maxRows: Int = MAX_VISIBLE_AGENT_COMMAND_ROWS,
+): List<AgentCommandSet> = boundSanitizedAgentCommandSuggestionSets(AgentCommandComposer.sanitizeSets(sets), maxRows)
+
+/**
+ * Caps already-sanitized [sets] to [maxRows] total rendered command rows, splitting the budget
+ * fairly across agents that have commands while preserving agent and command order.
+ */
+internal fun boundSanitizedAgentCommandSuggestionSets(
+    sets: List<AgentCommandSet>,
+    maxRows: Int = MAX_VISIBLE_AGENT_COMMAND_ROWS,
+): List<AgentCommandSet> {
+    val budget = maxRows.coerceAtLeast(0)
+    val nonEmpty = sets.filter { it.commands.isNotEmpty() }
+    if (budget == 0 || nonEmpty.isEmpty()) return emptyList()
+    val counts = allocateVisibleCommandCounts(nonEmpty, budget)
+    return nonEmpty.mapIndexedNotNull { index, set ->
+        counts[index].takeIf { it > 0 }?.let { count -> set.copy(commands = set.commands.take(count)) }
+    }
+}
+
+/** Allocates up to [budget] visible rows fairly across non-empty [sets], preserving agent and command order. */
+private fun allocateVisibleCommandCounts(
+    sets: List<AgentCommandSet>,
+    budget: Int,
+): IntArray {
+    val counts = IntArray(sets.size)
+    var remaining = budget
+    var needy = sets.indices.filter { counts[it] < sets[it].commands.size }
+    while (remaining > 0 && needy.isNotEmpty()) {
+        val share = maxOf(1, remaining / needy.size)
+        for (index in needy) {
+            val add = minOf(share, sets[index].commands.size - counts[index], remaining)
+            counts[index] += add
+            remaining -= add
+        }
+        needy = needy.filter { counts[it] < sets[it].commands.size }
+    }
+    return counts
+}
+
+/**
  * The agents' slash commands that match the draft's leading `/word`, as a sibling surface above the composer like
  * [MentionPicker]. Each row shows `/name`, its hint and its description. With [grouped], the rows sit under their
- * agent's name.
+ * agent's name. Set [alreadySanitized] only when [sets] already passed [AgentCommandComposer.sanitizeSets].
  */
 @Composable
 internal fun AgentCommandSuggestions(
@@ -53,7 +101,15 @@ internal fun AgentCommandSuggestions(
     grouped: Boolean,
     onPick: (AgentCommandSet, AgentSessionCommand) -> Unit,
     modifier: Modifier = Modifier,
+    alreadySanitized: Boolean = false,
 ) {
+    val safeSets =
+        if (alreadySanitized) {
+            boundSanitizedAgentCommandSuggestionSets(sets)
+        } else {
+            boundedAgentCommandSuggestionSets(sets)
+        }
+    if (safeSets.isEmpty()) return
     Surface(
         modifier =
             modifier
@@ -65,9 +121,9 @@ internal fun AgentCommandSuggestions(
         border = amoledOutlineBorder(),
     ) {
         // A changed result set starts at the first match.
-        key(sets.map { set -> set.agentPubkeyHex to set.commands.map { it.name } }) {
+        key(safeSets.map { set -> set.agentPubkeyHex to set.commands.map { it.name } }) {
             Column(Modifier.heightIn(max = AgentCommandListMaxHeight).fadingVerticalScroll(rememberScrollState())) {
-                sets.forEach { set ->
+                safeSets.forEach { set ->
                     if (grouped) SectionHeader(set.agentName, contentPadding = AgentCommandHeaderPadding)
                     set.commands.forEach { command -> AgentCommandRow(command) { onPick(set, command) } }
                 }

@@ -1,14 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
 
 /** Identity boundary that prevents a viewer session from crossing account or conversation generations. */
@@ -60,6 +65,9 @@ internal class ConversationMediaViewerSessionState(
         private set
 
     val thumbnails = MediaViewerThumbnailRegistry()
+
+    /** Where closed videos stopped; it outlives each viewer so reopening one resumes it. */
+    val videoPositions = VideoResumePositions()
 
     private var nextSessionId = 0L
 
@@ -116,14 +124,42 @@ internal class ConversationMediaViewerSessionState(
     }
 }
 
-/** Creates fresh fail-closed session state whenever its account, conversation, or runtime generation changes. */
+/**
+ * Creates fresh fail-closed session state whenever its account, conversation, or runtime generation changes, and
+ * drops video positions of messages in [removedMessageIds], read outside composition.
+ */
 @Composable
-internal fun rememberConversationMediaViewerSessionState(owner: ConversationMediaViewerOwner) =
-    remember(owner) {
-        ConversationMediaViewerSessionState(owner)
+internal fun rememberConversationMediaViewerSessionState(
+    owner: ConversationMediaViewerOwner,
+    removedMessageIds: () -> Set<String> = { emptySet() },
+): ConversationMediaViewerSessionState {
+    val state = remember(owner) { ConversationMediaViewerSessionState(owner) }
+    val latestRemovedMessageIds by rememberUpdatedState(removedMessageIds)
+    LaunchedEffect(state) {
+        snapshotFlow { latestRemovedMessageIds() }.collect(state.videoPositions::forgetMessages)
     }
+    return state
+}
 
-/** Mounts the active viewer outside the lazy row and keys its playback subtree only to a deliberate new open. */
+/**
+ * Session state for [controller]'s conversation. It forgets video positions of messages deleted here or removed
+ * by the engine, and refuses them for rows the controller reports gone, such as deletions by others or expiry.
+ */
+@Composable
+internal fun rememberConversationMediaViewerSessionState(
+    controller: ConversationController,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): ConversationMediaViewerSessionState =
+    rememberConversationMediaViewerSessionState(
+        owner = ConversationMediaViewerOwner(accountRef, controller.group.groupIdHex, runtimeGeneration),
+        removedMessageIds = { controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds },
+    ).also { it.videoPositions.isMessageGone = controller::isRetainedRowGone }
+
+/**
+ * Mounts the active viewer outside the lazy row and keys its playback subtree only to a deliberate new open. The
+ * subtree reads the session's video positions, which survive its disposal.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ConversationMediaViewerSessionHost(
@@ -131,7 +167,9 @@ internal fun ConversationMediaViewerSessionHost(
     content: @Composable (ConversationMediaViewerActiveSession) -> Unit,
 ) {
     val active = state.active ?: return
-    key(active.sessionId) { content(active) }
+    CompositionLocalProvider(LocalVideoResumePositions provides state.videoPositions) {
+        key(active.sessionId) { content(active) }
+    }
 }
 
 /**

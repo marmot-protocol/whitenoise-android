@@ -99,7 +99,7 @@ internal data class DurableComposerMediaUpload(
  * Uploads a composer send's attachments under [token] and admits nothing. Admission is a separate, short call under
  * the group commit lock once the references exist, so the network transfer never holds that lock (#4900). MarmotKit
  * accepts the message only after its upload either way, so the separate call loses no durability. Unless the send has
- * [preparedAdmission], a prepared selection or a captured reply, the upload notes as it starts whether a non-reply
+ * [preparedAdmission], a prepared selection or any reply, the upload notes as it starts whether a non-reply
  * draft describes it: only then may its admission consume a draft, so a draft saved during the upload is never taken.
  */
 internal suspend fun MarmotInterface.uploadComposerMediaWithToken(
@@ -117,8 +117,8 @@ internal suspend fun MarmotInterface.uploadComposerMediaWithToken(
 
 /**
  * File-backed twin of [uploadComposerMediaWithToken], with the same draft rule. MDK snapshots every source path before
- * its first upload, and [control] cancels that work. Captured replies never reach this path: native reply drafts hold
- * attachment bytes.
+ * its first upload, and [control] cancels that work. Captured shelf replies never reach this path: native reply drafts
+ * hold attachment bytes, while spilled draftless replies pass [preparedAdmission] so they never read composer drafts.
  */
 @Suppress("LongParameterList") // The cancellable file transfer and its admission rule travel with the token.
 internal suspend fun MarmotInterface.uploadComposerMediaFilesWithToken(

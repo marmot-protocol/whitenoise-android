@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.amber
 
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.result.ActivityResultLauncher
+import dev.ipf.whitenoise.android.readableInboundIntent
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
@@ -40,8 +42,13 @@ object AmberActivityCoordinator {
     private var groupedLaunchSession: GroupedLaunchSession? = null
     private var nextGroupedLaunchToken = 0L
 
+    private class AttachedHost(
+        val appContext: Context,
+        val launcher: ActivityResultLauncher<Intent>,
+    )
+
     @Volatile
-    private var launcher: ActivityResultLauncher<Intent>? = null
+    private var attachedHost: AttachedHost? = null
 
     sealed interface Outcome {
         data class Completed(
@@ -78,6 +85,7 @@ object AmberActivityCoordinator {
         val intent: Intent,
         val operationType: String?,
         val deadline: Deadline,
+        val expectedCertificatePin: String?,
     ) {
         var acceptsLaunch = true
 
@@ -129,12 +137,17 @@ object AmberActivityCoordinator {
         val scheduleMergeWindow: Boolean,
     )
 
-    fun attach(launcher: ActivityResultLauncher<Intent>) {
-        this.launcher = launcher
+    /** Binds the active foreground launcher and application context used for launch-time signer checks. */
+    fun attach(
+        context: Context,
+        launcher: ActivityResultLauncher<Intent>,
+    ) {
+        attachedHost = AttachedHost(context.applicationContext, launcher)
     }
 
+    /** Detaches [launcher] only if it is still the active foreground host, preserving any newer activity. */
     fun detach(launcher: ActivityResultLauncher<Intent>) {
-        if (this.launcher === launcher) this.launcher = null
+        if (attachedHost?.launcher === launcher) attachedHost = null
     }
 
     internal fun groupedPendingCountForTest(): Int = groupedPending.size
@@ -156,20 +169,19 @@ object AmberActivityCoordinator {
         resultOk: Boolean,
         data: Intent?,
     ) {
-        val relayRequestId = data?.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID)
+        val safeData = readableInboundIntent(data)
+        val acceptedOk = resultOk && (data == null || safeData != null)
+        val relayRequestId = safeData?.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID)
         val serialized = serializedPending.get()
         if (serialized != null && shouldAcceptResult(serialized.requestId, relayRequestId)) {
-            deliverSerializedResult(serialized, resultOk, data)
+            deliverSerializedResult(serialized, acceptedOk, safeData)
             return
         }
         if (!relayRequestId.isNullOrBlank()) {
-            android.util.Log.w(
-                "AmberSigner",
-                "dropped stale relay result: resultId=$relayRequestId ok=$resultOk",
-            )
+            android.util.Log.w("AmberSigner", "dropped stale relay result: resultId=$relayRequestId ok=$acceptedOk")
             return
         }
-        deliverGroupedResult(resultOk, data)
+        deliverGroupedResult(acceptedOk, safeData)
     }
 
     internal fun shouldAcceptResult(
@@ -177,49 +189,48 @@ object AmberActivityCoordinator {
         resultId: String?,
     ): Boolean = expectedId == resultId
 
-    /**
-     * Show [intent] and block only the calling MDK worker thread. When
-     * [allowGrouping] is true, the intent must already target one explicit
-     * signer package and is correlated through its opaque NIP-55 request ID.
-     */
+    /** Show [intent] and block only the calling MDK worker thread. */
     fun awaitApproval(
         intent: Intent,
         timeoutMs: Long,
         requestId: String,
         allowGrouping: Boolean = false,
+        expectedCertificatePin: String? = null,
     ): Outcome {
         require(requestId.isNotBlank() && requestId.length <= Nip55.MAX_REQUEST_ID_CHARS) {
             "NIP-55 request id is outside the supported bounds"
         }
         val signerPackage = (intent.component?.packageName ?: intent.`package`).orEmpty()
         return if (allowGrouping && signerPackage.isNotBlank()) {
-            awaitGroupedApproval(intent, timeoutMs, requestId, signerPackage)
+            awaitGroupedApproval(intent, timeoutMs, requestId, signerPackage, expectedCertificatePin)
         } else {
-            awaitSerializedApproval(intent, timeoutMs, requestId)
+            awaitSerializedApproval(intent, timeoutMs, requestId, expectedCertificatePin)
         }
     }
 
+    /** Launches one serialized NIP-55 approval via the relay until delivery or timeout, always releasing the gate. */
     @Suppress("ReturnCount")
-    // Admission and foreground-loss guards release the gate through the enclosing finally.
     private fun awaitSerializedApproval(
         intent: Intent,
         timeoutMs: Long,
         requestId: String,
+        expectedCertificatePin: String?,
     ): Outcome {
         val deadline = Deadline(timeoutMs)
         if (!approvalGate.enterSerialized(deadline)) return Outcome.TimedOut
         try {
-            if (launcher == null) return Outcome.NoForegroundActivity
+            if (attachedHost == null) return Outcome.NoForegroundActivity
             val queue = ArrayBlockingQueue<Delivery>(1)
             val slot = SerializedPending(queue, requestId)
             check(serializedPending.compareAndSet(null, slot)) { "serialized Amber approval already active" }
+            AmberSignerRelay.registerExpectedCertificatePin(requestId, expectedCertificatePin)
             try {
                 mainHandler.post {
                     synchronized(slot) {
                         if (!slot.acceptsLaunch || deadline.isExpired() || serializedPending.get() !== slot) {
                             return@synchronized
                         }
-                        val active = launcher
+                        val active = attachedHost?.launcher
                         if (active == null) {
                             queue.offer(Delivery.LauncherGone)
                         } else {
@@ -244,16 +255,13 @@ object AmberActivityCoordinator {
         }
     }
 
-    /**
-     * Runs one direct signer request inside a bounded same-package/account
-     * session. Login requests use their request id as an exclusive discriminator
-     * because no trustworthy account key exists until the signer answers.
-     */
+    /** Runs one direct signer request inside a bounded same-package/account session. */
     private fun awaitGroupedApproval(
         intent: Intent,
         timeoutMs: Long,
         requestId: String,
         signerPackage: String,
+        expectedCertificatePin: String?,
     ): Outcome {
         val deadline = Deadline(timeoutMs)
         val operationType = intent.getStringExtra(Nip55.EXTRA_TYPE)
@@ -261,71 +269,60 @@ object AmberActivityCoordinator {
             GroupKey(
                 signerPackage = signerPackage,
                 currentUser = intent.getStringExtra(Nip55.EXTRA_CURRENT_USER).orEmpty(),
-                loginRequestId =
-                    requestId.takeIf {
-                        intent.getStringExtra(Nip55.EXTRA_TYPE) == SignerOp.GetPublicKey.intentType
-                    },
+                loginRequestId = requestId.takeIf { operationType == SignerOp.GetPublicKey.intentType },
             )
-        when (approvalGate.enterGrouped(key, deadline)) {
-            GroupedAdmission.ADMITTED -> Unit
-            GroupedAdmission.BUSY_TIMED_OUT,
-            GroupedAdmission.RATE_BUDGET_TIMED_OUT,
-            -> {
-                AmberApprovalDiagnostics.record(
-                    operationType,
-                    AmberGroupedSessionState.ADMISSION_WAIT,
-                    launchCount = 0,
-                    AmberApprovalTerminal.UNAVAILABLE,
-                )
-                return Outcome.AdmissionUnavailable
-            }
+        if (approvalGate.enterGrouped(key, deadline) != GroupedAdmission.ADMITTED) {
+            recordGroupedUnavailable(operationType, AmberGroupedSessionState.ADMISSION_WAIT)
+            return Outcome.AdmissionUnavailable
         }
         return try {
-            awaitAdmittedGroupedApproval(intent, requestId, signerPackage, operationType, key, deadline)
+            val slot =
+                GroupedPending(
+                    ArrayBlockingQueue(1),
+                    signerPackage,
+                    intent,
+                    operationType,
+                    deadline,
+                    expectedCertificatePin,
+                )
+            awaitAdmittedGroupedApproval(requestId, key, slot)
         } finally {
             approvalGate.leaveGrouped()
         }
     }
 
     private fun awaitAdmittedGroupedApproval(
-        intent: Intent,
         requestId: String,
-        signerPackage: String,
-        operationType: String?,
         key: GroupKey,
-        deadline: Deadline,
+        slot: GroupedPending,
     ): Outcome {
-        if (!deadline.tryAcquire(groupedSlots)) {
-            recordGroupedUnavailable(operationType, AmberGroupedSessionState.ADMISSION_WAIT)
+        if (!slot.deadline.tryAcquire(groupedSlots)) {
+            recordGroupedUnavailable(slot.operationType, AmberGroupedSessionState.ADMISSION_WAIT)
             return Outcome.AdmissionUnavailable
         }
         return try {
-            awaitGroupedSlot(intent, requestId, signerPackage, operationType, key, deadline)
+            awaitGroupedSlot(requestId, key, slot)
         } finally {
             groupedSlots.release()
         }
     }
 
+    /** Registers [requestId] in the grouped session under a held slot, awaits delivery, and records diagnostics. */
     private fun awaitGroupedSlot(
-        intent: Intent,
         requestId: String,
-        signerPackage: String,
-        operationType: String?,
         key: GroupKey,
-        deadline: Deadline,
+        slot: GroupedPending,
     ): Outcome {
-        if (launcher == null) {
-            recordGroupedUnavailable(operationType, AmberGroupedSessionState.BOOTSTRAP)
+        if (attachedHost == null) {
+            recordGroupedUnavailable(slot.operationType, AmberGroupedSessionState.BOOTSTRAP)
             return Outcome.NoForegroundActivity
         }
-        val queue = ArrayBlockingQueue<Delivery>(1)
-        val slot = GroupedPending(queue, signerPackage, intent, operationType, deadline)
         check(groupedPending.putIfAbsent(requestId, slot) == null) { "duplicate grouped Amber request id" }
         return try {
             registerGroupedLaunch(key, requestId, slot)
-            val outcome = normalizeGroupedOutcome(slot, awaitDelivery(queue, deadline))
+            val outcome = normalizeGroupedOutcome(slot, awaitDelivery(slot.queue, slot.deadline))
             AmberApprovalDiagnostics.record(
-                operationType,
+                slot.operationType,
                 groupedSessionState(slot),
                 slot.sessionLaunchCount,
                 outcome.toDiagnosticTerminal(),
@@ -426,6 +423,7 @@ object AmberActivityCoordinator {
         }
     }
 
+    /** Re-verifies the explicit signer and launches the pending grouped slot if it is still current. */
     private fun attemptGroupedLaunch(
         sessionToken: Long,
         requestId: String,
@@ -435,13 +433,24 @@ object AmberActivityCoordinator {
             if (!isCurrentGroupedLaunch(slot, sessionToken, requestId)) {
                 GroupedLaunchAttempt.Stale
             } else {
-                val active = launcher
-                if (active == null) {
+                val host = attachedHost
+                val signingIn = slot.operationType == SignerOp.GetPublicKey.intentType
+                val acct = slot.intent.getStringExtra(Nip55.EXTRA_CURRENT_USER)
+                val ok =
+                    host != null &&
+                        Nip55.canLaunchExplicitSigner(
+                            host.appContext,
+                            slot.signerPackage,
+                            signingIn,
+                            acct,
+                            slot.expectedCertificatePin,
+                        )
+                if (!ok) {
                     GroupedLaunchAttempt.Failed
                 } else {
                     slot.launchAttempted = true
                     try {
-                        active.launch(slot.intent)
+                        host.launcher.launch(slot.intent)
                         GroupedLaunchAttempt.Succeeded(slot)
                     } catch (_: Exception) {
                         GroupedLaunchAttempt.Failed
@@ -623,14 +632,9 @@ object AmberActivityCoordinator {
 
         val requestId = data?.getStringExtra(Nip55.EXTRA_ID)
         if (!requestId.isNullOrBlank()) {
-            val active = groupedPending[requestId]
-            if (active == null) {
-                return
-            }
-            completeGrouped(
-                requestId,
-                Delivery.Result(resultOk, trustedDirectResult(requestId, data, active.signerPackage)),
-            )
+            val active = groupedPending[requestId] ?: return
+            val direct = AmberSignerRelay.buildDirectResultIntent(requestId, data, active.signerPackage)
+            completeGrouped(requestId, Delivery.Result(resultOk, direct))
             return
         }
 
@@ -653,19 +657,6 @@ object AmberActivityCoordinator {
         forgetGroupedLaunch(requestId, slot)
         slot.queue.offer(delivery)
     }
-
-    private fun trustedDirectResult(
-        requestId: String,
-        signerData: Intent,
-        signerPackage: String,
-    ): Intent =
-        Intent().apply {
-            signerData.extras?.let(::putExtras)
-            removeExtra(AmberSignerRelay.EXTRA_REQUEST_ID)
-            removeExtra(AmberSignerRelay.EXTRA_LAUNCH_FAILED)
-            putExtra(Nip55.EXTRA_ID, requestId)
-            putExtra(AmberSignerRelay.EXTRA_HANDLED_SIGNER_PACKAGE, signerPackage)
-        }
 
     private fun awaitDelivery(
         queue: ArrayBlockingQueue<Delivery>,

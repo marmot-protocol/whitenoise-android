@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.util.Log
+import dev.ipf.whitenoise.android.BuildConfig
 import java.security.GeneralSecurityException
 
 /**
@@ -38,7 +39,11 @@ internal class EncryptedAttachmentInstallerHandoffRecordStore(
             operation()
         } catch (error: GeneralSecurityException) {
             secureStore.clear()
-            Log.w(TAG, "attachment secure store was reset after a cryptographic failure", error)
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "attachment secure store was reset after a cryptographic failure", error)
+            } else {
+                Log.w(TAG, "attachment secure store was reset after a cryptographic failure")
+            }
             fallback
         }
 

@@ -168,7 +168,8 @@ internal class NotificationCandidateGate(
      * Resolves one governed candidate from its hidden mark, chat-list row and timeline record, off main. The record
      * is always looked up, first in the latest page and then in the wider reconciliation page, so a deletion MDK
      * already accepted is honoured even when nothing has been read yet or the removal mark did not survive a
-     * restart. A message in a group this account has not accepted is withheld before its timeline is read.
+     * restart. A message in a group this account has not accepted is withheld before its timeline is read, and an
+     * unreadable pending-confirmation check fails closed as [NotificationCandidateState.Unknown].
      */
     @Suppress("ReturnCount") // Hidden, pending-invite and read-state outcomes each end the lookup at another read.
     private suspend fun readState(
@@ -178,9 +179,9 @@ internal class NotificationCandidateGate(
         val hidden = withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
         if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
         val row = host.chatListRow(update.accountRef, update.groupIdHex)
-        // A message whose pending state cannot be confirmed still rings, so the first message after Accept is kept.
-        val pendingInvite = unacceptedInvite(update.accountRef, update.groupIdHex, row) == true
-        if (pendingInvite) return NotificationCandidateState.PendingInvite
+        if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
+            return NotificationCandidateState.PendingInvite
+        }
         val latest = host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
         val page =
             if (latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }) {
@@ -194,39 +195,43 @@ internal class NotificationCandidateGate(
     /**
      * Whether [groupIdHex] is an invitation [accountRef] has not accepted. Only a chat-list [row] that says pending
      * is considered, and it is confirmed with the group record, because the row can lag an Accept and the first
-     * message after accepting must still ring. No row, or a failed confirmation, counts as accepted, as before this
-     * check. MDK should withhold these notifications itself (mdk#3469), and this guard can go once it does.
+     * message after accepting must still ring. A failed confirmation propagates so bounded callers retry once
+     * before failing closed as [NotificationCandidateState.Unknown]. MDK should withhold these notifications itself
+     * (mdk#3469), and this guard can go once it does.
      */
     private suspend fun unacceptedInvite(
         accountRef: String,
         groupIdHex: String,
         row: ChatListRowFfi?,
-    ): Boolean? {
+    ): Boolean {
         if (row?.pendingConfirmation != true) return false
-        return runCatchingCancellable { host.groupPendingConfirmation(accountRef, groupIdHex) }.getOrNull()
+        return host.groupPendingConfirmation(accountRef, groupIdHex)
     }
 
     /**
      * [unacceptedInvite] for an update the read state does not govern, such as a reaction or an admin change. The
      * blocking chat-row read runs through its own coordinator, so the serial listener stops waiting after
-     * [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS] even while the binding still runs, and an abandoned invite read never
-     * holds the slot a message's read-state check needs. A row that says pending but whose group record cannot be
-     * read withholds the update as [NotificationCandidateState.Unknown]. A read that times out lets the update ring,
-     * as it did before this check.
+     * [notificationCandidateTimeoutMillis] even while the binding still runs, and an abandoned invite read never
+     * holds the slot a message's read-state check needs. A transient row or group-record failure is retried once
+     * within budget, and a state that still cannot be confirmed fails closed as [NotificationCandidateState.Unknown].
      */
     private suspend fun pendingInviteState(update: NotificationUpdateFfi): NotificationCandidateState {
-        val state =
+        repeat(NOTIFICATION_CANDIDATE_ATTEMPTS) {
             runCatchingCancellable {
-                pendingInviteReads.read(readKey(update, PENDING_INVITE_READ), NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS) {
+                pendingInviteReads.read(
+                    readKey(update, PENDING_INVITE_READ),
+                    notificationCandidateTimeoutMillis,
+                ) {
                     val row = host.chatListRow(update.accountRef, update.groupIdHex)
-                    when (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
-                        true -> NotificationCandidateState.PendingInvite
-                        null -> NotificationCandidateState.Unknown
-                        false -> NotificationCandidateState.Unread
+                    if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
+                        NotificationCandidateState.PendingInvite
+                    } else {
+                        NotificationCandidateState.Unread
                     }
                 }
-            }.getOrNull()
-        return state ?: NotificationCandidateState.Unread
+            }.getOrNull()?.let { return it }
+        }
+        return NotificationCandidateState.Unknown
     }
 
     /** One read's identity under the current post and account-cache generations, so no read outlives either. */

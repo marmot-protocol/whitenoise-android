@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackEngine
 import dev.ipf.whitenoise.android.media.sandbox.RawAvPlaybackSnapshot
 import java.io.File
@@ -17,8 +18,13 @@ import java.util.concurrent.TimeUnit
 @Suppress("TooManyFunctions") // One adapter implements the existing voice control and listener contract.
 internal class RawVoicePlaybackPlayer private constructor(
     context: Context,
-    file: File,
+    private val source: EphemeralVoiceDraftFile,
 ) : VoicePlaybackPlayer {
+    private constructor(
+        context: Context,
+        file: File,
+    ) : this(context, EphemeralVoiceDraftFile(file, deleteOnClose = false))
+
     private val main = Handler(Looper.getMainLooper())
     private var completion: ((VoicePlaybackPlayer) -> Unit)? = null
     private var seekComplete: ((VoicePlaybackPlayer) -> Unit)? = null
@@ -30,7 +36,7 @@ internal class RawVoicePlaybackPlayer private constructor(
     private val engine =
         RawAvPlaybackEngine(
             context,
-            Uri.fromFile(file),
+            Uri.fromFile(source.file),
             wantVideo = false,
             wantAudio = true,
             externalAudioFocus = true,
@@ -121,7 +127,11 @@ internal class RawVoicePlaybackPlayer private constructor(
         completion = null
         seekComplete = null
         error = null
-        engine.close()
+        try {
+            engine.close()
+        } finally {
+            source.close()
+        }
     }
 
     /**
@@ -202,7 +212,7 @@ internal class RawVoicePlaybackPlayer private constructor(
         @Suppress("TooGenericExceptionCaught") // Any failed preparation closes its exact created engine.
         override fun prepare(context: Context, file: File): VoicePlaybackPlayer {
             check(Looper.myLooper() != Looper.getMainLooper())
-            val player = RawVoicePlaybackPlayer(context.applicationContext, file)
+            val player = createPlayer(context.applicationContext, file)
             try {
                 player.engine.prepare().get(PREPARE_WAIT_SECONDS, TimeUnit.SECONDS)
                 return player
@@ -214,6 +224,20 @@ internal class RawVoicePlaybackPlayer private constructor(
                 player.release()
                 throw failure
             }
+        }
+
+        private fun createPlayer(
+            appContext: Context,
+            file: File,
+        ): RawVoicePlaybackPlayer {
+            val source =
+                VoiceDraftCipher.materializeEphemeral(
+                    file,
+                    File(appContext.cacheDir, MediaCacheDirs.VOICE),
+                ) ?: throw IOException("Voice draft could not be decrypted")
+            return runCatching { RawVoicePlaybackPlayer(appContext, source) }
+                .onFailure { source.close() }
+                .getOrThrow()
         }
     }
 

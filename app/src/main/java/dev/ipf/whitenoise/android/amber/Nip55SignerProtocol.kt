@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
-import dev.ipf.whitenoise.android.translation.certificateHash
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +31,8 @@ object Nip55 {
     const val PREFS_FILE = "amber_signer_prefs"
     const val PREFS_KEY_PACKAGE = "signer_package_name"
     const val PREFS_KEY_CERTIFICATE = "signer_certificate_sha256"
+    internal const val PREFS_KEY_PACKAGE_PREFIX = "$PREFS_KEY_PACKAGE:"
+    internal const val PREFS_KEY_CERTIFICATE_PREFIX = "$PREFS_KEY_CERTIFICATE:"
 
     const val EXTRA_TYPE = "type"
     const val EXTRA_PERMISSIONS = "permissions"
@@ -131,138 +132,113 @@ object Nip55 {
         return packageName.takeIf { supportsGroupedApprovals(context, it) }
     }
 
-    fun savedSignerPackage(context: Context): String? = prefs(context).getString(PREFS_KEY_PACKAGE, null)?.takeIf { it.isNotEmpty() }
+    /** Saved signer package bound to [accountPubkey], falling back to a legacy global entry when unmigrated. */
+    fun savedSignerPackage(
+        context: Context,
+        accountPubkey: String,
+    ): String? = Nip55SignerBindings.savedSignerPackage(context, accountPubkey)
 
-    /** The pinned signing-certificate digest of the saved signer, or null before it is pinned. */
-    internal fun savedSignerCertificate(context: Context): String? {
-        val stored = prefs(context).getString(PREFS_KEY_CERTIFICATE, null)
-        return stored?.takeIf { it.isNotEmpty() }
-    }
+    /** Pinned signing-certificate digest of [accountPubkey]'s saved signer, or null before it is pinned. */
+    internal fun savedSignerCertificate(
+        context: Context,
+        accountPubkey: String,
+    ): String? = Nip55SignerBindings.savedSignerCertificate(context, accountPubkey)
 
-    /** Serializes reads and writes of the saved signer and its pin across concurrent requests. */
-    private val signerBindingLock = Any()
+    /** Current signing-certificate pin for an installed [packageName], or null when unreadable. */
+    internal fun readSignerCertificatePin(
+        context: Context,
+        packageName: String,
+    ): String? = Nip55SignerBindings.readSignerCertificatePin(context, packageName)
 
-    /**
-     * Saves the selected signer together with its current signing certificate.
-     * Returns false, and saves nothing, when the certificate cannot be read.
-     */
+    /** True when [packageName]'s installed certificate matches an in-memory [expectedPin]. */
+    internal fun verifyExpectedSignerCertificate(
+        context: Context,
+        packageName: String,
+        expectedPin: String?,
+    ): Boolean = Nip55SignerBindings.verifyExpectedSignerCertificate(context, packageName, expectedPin)
+
+    /** Saves [packageName] and its current signing certificate for [accountPubkey]. */
     fun saveSignerPackage(
         context: Context,
+        accountPubkey: String,
         packageName: String,
-    ): Boolean {
-        val pin = readSignerCertificates(context, packageName)?.let(::signerCertificatePin)
-        synchronized(signerBindingLock) {
-            if (pin == null) {
-                clearSignerPackage(context)
-                return false
-            }
-            prefs(context)
-                .edit()
-                .putString(PREFS_KEY_PACKAGE, packageName)
-                .putString(PREFS_KEY_CERTIFICATE, pin)
-                .apply()
-            return true
-        }
-    }
+    ): Boolean = Nip55SignerBindings.saveSignerPackage(context, accountPubkey, packageName)
 
-    fun clearSignerPackage(context: Context) {
-        synchronized(signerBindingLock) {
-            prefs(context)
-                .edit()
-                .putString(PREFS_KEY_PACKAGE, "")
-                .putString(PREFS_KEY_CERTIFICATE, "")
-                .apply()
-        }
-    }
-
-    /**
-     * Clears the saved signer only while it is still [packageName], so a stale
-     * request cannot erase a newer binding.
-     */
+    /** Clears only [accountPubkey]'s per-account NIP-55 binding synchronously. */
     fun clearSignerPackage(
         context: Context,
+        accountPubkey: String,
+    ) = Nip55SignerBindings.clearSignerPackage(context, accountPubkey)
+
+    /** Clears [accountPubkey]'s binding only while it still resolves to [packageName]. */
+    fun clearSignerPackage(
+        context: Context,
+        accountPubkey: String,
         packageName: String,
-    ) {
-        synchronized(signerBindingLock) {
-            if (savedSignerPackage(context) == packageName) clearSignerPackage(context)
-        }
-    }
+    ) = Nip55SignerBindings.clearSignerPackage(context, accountPubkey, packageName)
+
+    /** Clears every per-account and legacy global NIP-55 signer binding synchronously. */
+    fun clearAllSignerPackages(context: Context) = Nip55SignerBindings.clearAllSignerPackages(context)
+
+    /** One-way migration of legacy global NIP-55 keys into per-account entries for existing accounts. */
+    internal fun migrateLegacySignerBindings(
+        context: Context,
+        accountPubkeys: Collection<String>,
+    ) = Nip55SignerBindings.migrateLegacySignerBindings(context, accountPubkeys)
+
+    /** Removes per-account NIP-55 bindings matching [removeAccount] and optionally legacy global keys. */
+    internal fun removeAccountBindings(
+        context: Context,
+        removeAccount: (String) -> Boolean,
+        clearLegacy: Boolean,
+    ) = Nip55SignerBindings.removeAccountBindings(context, removeAccount, clearLegacy)
 
     /**
-     * True when [packageName] is still the saved signer and the installed
-     * package is signed by the pinned certificate. A saved signer from before
-     * pinning existed is pinned now. A mismatch or an unreadable certificate
-     * clears the saved signer. The check and its write happen under one lock,
-     * so a request that read the package before another request refused it
-     * cannot pin it again.
+     * True when [packageName] is still [accountPubkey]'s saved signer and the installed
+     * package is signed by the pinned certificate.
      */
     fun verifySignerCertificate(
         context: Context,
+        accountPubkey: String,
         packageName: String,
-    ): Boolean {
-        val installed = readSignerCertificates(context, packageName)
-        synchronized(signerBindingLock) {
-            if (savedSignerPackage(context) != packageName) return false
-            val decision = decideSignerCertificate(savedSignerCertificate(context), installed)
-            when (decision) {
-                is SignerCertificateDecision.Pin ->
-                    prefs(context).edit().putString(PREFS_KEY_CERTIFICATE, decision.pin).apply()
-                SignerCertificateDecision.Trusted -> Unit
-                SignerCertificateDecision.Refuse -> clearSignerPackage(context)
-            }
-            return decision != SignerCertificateDecision.Refuse
-        }
-    }
+    ): Boolean = Nip55SignerBindings.verifySignerCertificate(context, accountPubkey, packageName)
 
     /**
-     * Read-only check for a launch addressed to [packageName]. Signing in may
-     * address any signer; the binding is pinned when it completes. Every other
-     * request was authorized against the saved signer, so that signer must
-     * still be [packageName] with a pin its installed certificate matches.
+     * True when an explicit-package NIP-55 launch may proceed right now: the
+     * package still handles the NIP-55 scheme and, for non-login requests,
+     * still matches [accountPubkey]'s saved signer package and its pinned signing certificate
+     * (or an in-flight login handshake's [expectedCertificatePin]).
      */
-    internal fun launchMatchesPinnedSigner(
+    internal fun canLaunchExplicitSigner(
         context: Context,
         packageName: String,
         signingIn: Boolean,
-    ): Boolean {
-        if (signingIn) return true
-        val installed = readSignerCertificates(context, packageName)
-        return synchronized(signerBindingLock) {
-            val pin = savedSignerCertificate(context)
-            savedSignerPackage(context) == packageName &&
-                pin != null &&
-                decideSignerCertificate(pin, installed) != SignerCertificateDecision.Refuse
-        }
-    }
+        accountPubkey: String?,
+        expectedCertificatePin: String? = null,
+    ): Boolean =
+        isSignerPackageAvailable(context, packageName) &&
+            launchMatchesPinnedSigner(context, accountPubkey, packageName, signingIn, expectedCertificatePin)
 
-    private fun readSignerCertificates(
+    /**
+     * Read-only check for a launch addressed to [packageName]. Signing in may
+     * address any signer; the binding is pinned after validation. Every other
+     * request must match either an active login handshake pin or [accountPubkey]'s
+     * saved signer and its pinned certificate.
+     */
+    internal fun launchMatchesPinnedSigner(
         context: Context,
+        accountPubkey: String?,
         packageName: String,
-    ): SignerCertificates? =
-        runCatching {
-            val manager = context.packageManager
-            val info =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    manager.getPackageInfo(
-                        packageName,
-                        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    manager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                }
-            val signing = info.signingInfo ?: return@runCatching null
-            val current = signing.apkContentsSigners.orEmpty().map { certificateHash(it.toByteArray()) }
-            val lineage =
-                if (signing.hasMultipleSigners()) {
-                    current
-                } else {
-                    signing.signingCertificateHistory?.map { certificateHash(it.toByteArray()) } ?: current
-                }
-            SignerCertificates(current, lineage, signing.hasMultipleSigners())
-        }.getOrNull()
-
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        signingIn: Boolean,
+        expectedCertificatePin: String? = null,
+    ): Boolean =
+        Nip55SignerBindings.launchMatchesPinnedSigner(
+            context,
+            accountPubkey,
+            packageName,
+            signingIn,
+            expectedCertificatePin,
+        )
 
     /** Canonical byte-stable NIP-55 grant payload attached to login. */
     internal fun loginPermissionsJson(): String {
@@ -320,10 +296,12 @@ object Nip55 {
         }
 
     /**
-     * Query the signer's ContentResolver interface. Returns [ContentRowOutcome.Value]
-     * when the signer answered in the background, [ContentRowOutcome.Rejected]
-     * for a remembered rejection, or [ContentRowOutcome.Unavailable] when the
-     * caller may fall back to the Intent prompt.
+     * Query the signer's ContentResolver interface after verifying that the
+     * resolved ContentProvider is owned by [packageName], enabled, and exported.
+     * Returns [ContentRowOutcome.Value] when the signer answered in the
+     * background, [ContentRowOutcome.Rejected] for a remembered rejection, or
+     * [ContentRowOutcome.Unavailable] when the provider is unowned/unusable or
+     * the caller may fall back to the Intent prompt.
      *
      * `args` follow the NIP-55 convention: sign_event is `[eventJson, "", currentUser]`;
      * encrypt/decrypt is `[content, counterparty, currentUser]`.
@@ -335,24 +313,62 @@ object Nip55 {
         args: Array<String>,
     ): ContentRowOutcome =
         try {
-            val uri = Uri.parse("content://$packageName.${op.contentAuthoritySuffix}")
-            context.contentResolver.query(uri, args, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    parseContentRow(
-                        op,
-                        rejected = cursor.getColumnIndex(COLUMN_REJECTED) >= 0,
-                        resultColumn = cursor.stringColumnOrNull(COLUMN_RESULT),
-                        eventColumn = cursor.stringColumnOrNull(COLUMN_EVENT),
-                    )
-                } else {
-                    ContentRowOutcome.Unavailable
-                }
-            } ?: ContentRowOutcome.Unavailable
+            val authority = ownedContentAuthority(context, op, packageName)
+            if (authority == null) {
+                ContentRowOutcome.Unavailable
+            } else {
+                queryOwnedContentAuthority(context, op, authority, args)
+            }
         } catch (_: Exception) {
             // Provider absent or threw — indistinguishable from "not granted",
             // so fall back to the Intent prompt.
             ContentRowOutcome.Unavailable
         }
+
+    /** Issues the NIP-55 ContentResolver query against an already verified signer-owned [authority]. */
+    private fun queryOwnedContentAuthority(
+        context: Context,
+        op: SignerOp,
+        authority: String,
+        args: Array<String>,
+    ): ContentRowOutcome {
+        val uri = Uri.parse("content://$authority")
+        return context.contentResolver.query(uri, args, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                parseContentRow(
+                    op,
+                    rejected = cursor.getColumnIndex(COLUMN_REJECTED) >= 0,
+                    resultColumn = cursor.stringColumnOrNull(COLUMN_RESULT),
+                    eventColumn = cursor.stringColumnOrNull(COLUMN_EVENT),
+                )
+            } else {
+                ContentRowOutcome.Unavailable
+            }
+        } ?: ContentRowOutcome.Unavailable
+    }
+
+    /**
+     * Returns the authority string only when it resolves to an enabled, exported
+     * ContentProvider declared by [packageName], preventing another app from
+     * squatting on the signer's authority name.
+     */
+    @Suppress("DEPRECATION")
+    private fun ownedContentAuthority(
+        context: Context,
+        op: SignerOp,
+        packageName: String,
+    ): String? {
+        val suffix = op.contentAuthoritySuffix
+        if (packageName.isBlank() || suffix.isBlank()) return null
+        val authority = "$packageName.$suffix"
+        val providerInfo = context.packageManager.resolveContentProvider(authority, 0)
+        val owned =
+            providerInfo != null &&
+                providerInfo.packageName == packageName &&
+                providerInfo.enabled &&
+                providerInfo.exported
+        return authority.takeIf { owned }
+    }
 
     private fun Cursor.stringColumnOrNull(name: String): String? {
         val index = getColumnIndex(name)

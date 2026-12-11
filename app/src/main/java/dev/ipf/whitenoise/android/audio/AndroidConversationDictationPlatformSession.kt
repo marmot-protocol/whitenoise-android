@@ -63,7 +63,7 @@ internal class AndroidConversationDictationPlatformSession(
                 /** Defers a terminal platform error until caller-owned audio has closed. */
                 override fun onError(error: Int) {
                     val mapped = error.toConversationDictationFailure()
-                    deliverAfterCallerAudioCloses {
+                    deliverAfterCallerAudioCloses(emptyRecognition = mapped.isEmptyRecognition) {
                         conversationDictationDiagnostic("event=platform_error code=$error failure=${mapped.name}")
                         listener.onError(mapped)
                     }
@@ -71,12 +71,9 @@ internal class AndroidConversationDictationPlatformSession(
 
                 /** Defers the final transcript until caller-owned audio has closed. */
                 override fun onResults(results: Bundle?) {
-                    deliverAfterCallerAudioCloses {
-                        listener.onResult(
-                            results
-                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                ?.firstOrNull(),
-                        )
+                    val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    deliverAfterCallerAudioCloses(emptyRecognition = transcript.isNullOrBlank()) {
+                        listener.onResult(transcript)
                     }
                 }
 
@@ -169,7 +166,10 @@ internal class AndroidConversationDictationPlatformSession(
     override fun stop() = stop {}
 
     /** Delivers a terminal callback after caller audio closes, queued behind any PipeFailed already posted. */
-    private fun deliverAfterCallerAudioCloses(delivery: () -> Unit) {
+    private fun deliverAfterCallerAudioCloses(
+        emptyRecognition: Boolean = false,
+        delivery: () -> Unit,
+    ) {
         if (!callerAudioCapturing) {
             reportCaptureFinished()
             callerAudioCompletionBarrier.deliverImmediately(delivery)
@@ -178,7 +178,9 @@ internal class AndroidConversationDictationPlatformSession(
         // Defensive only: callerAudioCapturing can become true only when this immutable stream starts.
         val source = callerAudio ?: return callerAudioCompletionBarrier.deliverImmediately(delivery)
         callerAudioCompletionBarrier.deliver(
-            { continuation -> source.endFeedAfterProviderTerminal { mainHandler.post(continuation) } },
+            { continuation ->
+                source.endFeedAfterProviderTerminal(emptyRecognition) { mainHandler.post(continuation) }
+            },
             source::onCaptureClosed,
             delivery,
         )

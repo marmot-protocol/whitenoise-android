@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Looper
 import androidx.work.Constraints
@@ -10,6 +12,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.installSigner
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -26,6 +31,7 @@ import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.testNotificationAction
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetChoice
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
@@ -76,6 +82,7 @@ class AccountResidueCleanupTest {
     fun restoreKeystore() {
         ConversationWidgetConfiguration.installKeyProvider(null)
         AutomaticAttachmentNetworkWaits.installForTest(null)
+        Nip55.clearAllSignerPackages(context)
     }
 
     /**
@@ -115,6 +122,8 @@ class AccountResidueCleanupTest {
             val state = appState()
             seed(state, LEAVING)
             seed(state, STAYING)
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
             val exports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
             File(exports, "staged.zip").writeText("audit copy")
             val capture = cameraCapture()
@@ -124,6 +133,7 @@ class AccountResidueCleanupTest {
                 wipedShareAccount = accountId(LEAVING),
                 knownGroupIds = setOf(GROUP),
             )
+            assertFalse(clipboard.hasPrimaryClip())
             assertSeeded(state, LEAVING, present = false)
             assertSeeded(state, STAYING, present = true)
             assertQueued(LEAVING, present = false)
@@ -151,14 +161,87 @@ class AccountResidueCleanupTest {
         }
 
     @Test
-    fun plainSignOutKeepsChoicesButClearsCameraCaptures() =
+    fun plainSignOutKeepsChoicesAndSignerBindingButClearsClipboardAndCameraCaptures() =
         runBlocking {
             val state = appState()
             seed(state, LEAVING)
+            seed(state, STAYING)
+            context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+            assertTrue(Nip55.saveSignerPackage(context, accountId(LEAVING), Nip55.AMBER_PACKAGE))
+            assertTrue(Nip55.saveSignerPackage(context, accountId(STAYING), Nip55.AMBER_PACKAGE))
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
             val capture = cameraCapture()
             state.clearSignedOutAccountResidue(LEAVING)
+            assertFalse(clipboard.hasPrimaryClip())
             assertSeeded(state, LEAVING, present = true)
+            assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(LEAVING)))
+            assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(STAYING)))
             assertFalse(capture.exists())
+        }
+
+    @Test
+    fun wipeAndEmptyReconciliationClearPerAccountAndLegacyExternalSignerBindings() =
+        runBlocking {
+            context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+            val otherSigner = "com.example.other.signer"
+            context.installSigner(otherSigner, byteArrayOf(9, 8, 7))
+            val state = appState()
+            assertTrue(Nip55.saveSignerPackage(context, accountId(LEAVING), Nip55.AMBER_PACKAGE))
+            assertTrue(Nip55.saveSignerPackage(context, accountId(STAYING), otherSigner))
+            context
+                .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+                .edit()
+                .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+                .putString(Nip55.PREFS_KEY_CERTIFICATE, "legacy-pin")
+                .commit()
+
+            // Wiping LEAVING while STAYING remains drops only LEAVING's binding.
+            state.clearWipedAccountResidue(
+                LEAVING,
+                wipedShareAccount = accountId(LEAVING),
+                knownGroupIds = setOf(GROUP),
+            )
+            val signerPrefs = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            assertFalse("${Nip55.PREFS_KEY_PACKAGE_PREFIX}${accountId(LEAVING)}" in signerPrefs.all)
+            assertFalse("${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}${accountId(LEAVING)}" in signerPrefs.all)
+            assertEquals(otherSigner, Nip55.savedSignerPackage(context, accountId(STAYING)))
+
+            // Reconciling against an empty live inventory clears remaining per-account and legacy global keys.
+            val token = state.accountListLifetime.advance()
+            state.scheduleAccountResidueReconciliation(emptyList(), token)
+            withTimeout(5_000) {
+                while (signerPrefs.all.isNotEmpty()) delay(10)
+            }
+            assertNull(Nip55.savedSignerPackage(context, accountId(STAYING)))
+            assertFalse(Nip55.PREFS_KEY_PACKAGE in signerPrefs.all)
+            assertFalse(Nip55.PREFS_KEY_CERTIFICATE in signerPrefs.all)
+        }
+
+    /** Plain sign-out and Sign Out & Wipe never wipe an unmarked public key or third-party clipboard copy. */
+    @Test
+    fun plainSignOutAndWipeLeaveUnmarkedClipboardUntouched() =
+        runBlocking {
+            val state = appState()
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
+            state.clearSignedOutAccountResidue(LEAVING)
+            assertEquals(
+                "npub1publickeyexample",
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString(),
+            )
+            clipboard.setPrimaryClip(ClipData.newPlainText("Other app", "grocery list"))
+            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
+            assertEquals(
+                "grocery list",
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString(),
+            )
         }
 
     @Test
@@ -171,13 +254,15 @@ class AccountResidueCleanupTest {
             state.scheduleAccountResidueReconciliation(listOf(account(STAYING, signedOut = true)), token)
             withTimeout(5_000) {
                 while (mainKeys(LEAVING).any(state.preferences::contains)) delay(10)
+                while (chatFolders().all.keys.any { chatFolderAccountFromKey(it) == LEAVING }) delay(10)
                 while (vibration().pattern(LEAVING, GROUP) != ConversationVibrationPattern.SYSTEM_DEFAULT) delay(10)
                 while (translations().all.keys.any { it.startsWith(translationKey(LEAVING)) }) delay(10)
                 while (attachmentIntentStore(context).isAutomaticPaused(LEAVING)) delay(10)
                 while (state.localGroupDeleteCleanupJournal.pending().any { it.account == LEAVING }) delay(10)
                 while (waves().all.keys.any { it.startsWith(waveKeyPrefix(LEAVING)) }) delay(10)
             }
-            assertSeeded(state, LEAVING, present = false)
+            // Transient list absence never clears kept-unlinked safety markers; only explicit Sign Out & Wipe does.
+            assertSeeded(state, LEAVING, present = false, keptUnlinkedPresent = true)
             // A signed-out account can sign back in, so retention keeps its choices.
             assertSeeded(state, STAYING, present = true)
         }
@@ -221,6 +306,9 @@ class AccountResidueCleanupTest {
         state: WhiteNoiseAppState,
         account: String,
     ) {
+        val folder = checkNotNull(state.chatFolderPreferences.createFolder(account, "Custom-$account"))
+        state.chatFolderPreferences.setChatInFolder(account, folder.id, GROUP, included = true)
+        state.keepUnlinkedAccount(account)
         vibration().setPattern(account, GROUP, ConversationVibrationPattern.LONG)
         state.ttsAutoReadPreferences.setConversationOverride(account, GROUP, TtsAutoReadOverride.ON)
         translations()
@@ -318,7 +406,17 @@ class AccountResidueCleanupTest {
         state: WhiteNoiseAppState,
         account: String,
         present: Boolean,
+        keptUnlinkedPresent: Boolean = present,
     ) {
+        val hasFolders =
+            state.chatFolderPreferences.secureStore
+                .readAllLocked()
+                .keys
+                .any { chatFolderAccountFromKey(it) == account }
+        assertTrue("legacy plaintext chat folders must stay empty", chatFolders().all.isEmpty())
+        assertEquals("chat folders on disk for $account", present, hasFolders)
+        assertEquals("chat folders in memory for $account", present, account in state.chatFolderPreferences.state.value)
+        assertEquals("kept unlinked entry for $account", keptUnlinkedPresent, account in keptUnlinkedAccounts(state))
         val vibrates = vibration().pattern(account, GROUP) == ConversationVibrationPattern.LONG
         assertEquals("vibration for $account", present, vibrates)
         val readAloud = state.ttsAutoReadPreferences.overrideFor(account, GROUP)
@@ -414,6 +512,11 @@ class AccountResidueCleanupTest {
             .toUInt()
             .toString(16)
             .padStart(8, '0')
+
+    private fun chatFolders() = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
+
+    private fun keptUnlinkedAccounts(state: WhiteNoiseAppState): Set<String> =
+        state.preferences.getStringSet("wipe_when_unlinked_kept_accounts", null).orEmpty()
 
     private fun vibration() = ConversationVibrationPreferences(context)
 

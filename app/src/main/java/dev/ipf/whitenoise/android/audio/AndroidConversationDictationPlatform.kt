@@ -223,6 +223,12 @@ internal class AndroidConversationDictationPlatform(
         return sessionProvider?.packageName
     }
 
+    /** Returns the pinned SHA-256 signing digest of the resolved speech provider, if readable. */
+    override fun speechProviderSignerSha256(): String? {
+        if (!providerPrepared) prepareProviderSelection()
+        return sessionProvider?.signerSha256
+    }
+
     override fun isVerifiedOfflineSpeechProvider(): Boolean = sessionProvider?.verifiedOffline == true
 
     override fun providerActivityIntent(): Intent {
@@ -269,11 +275,17 @@ internal class AndroidConversationDictationPlatform(
         )
     }
 
+    /** Confirms [pinned] still matches the installed version and signing certificate before audio runs. */
     private fun providerInstallationIsCurrent(pinned: ConversationDictationProviderChoice): Boolean =
         if (pinned.verifiedOffline) {
             context.packageManager.verifiedOfflineSpeechProvider() == pinned.offlineInstallation
         } else {
-            providerVersionCode(pinned.packageName) == pinned.versionCode
+            val installation = context.packageManager.speechProviderInstallation(pinned.packageName)
+            val expectedSigner = pinned.signerSha256?.takeIf(String::isNotBlank)
+            installation != null &&
+                installation.versionCode == pinned.versionCode &&
+                expectedSigner != null &&
+                installation.signer == expectedSigner
         }
 
     /**

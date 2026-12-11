@@ -239,8 +239,8 @@ abstract class ComposerExpansionTestBase {
                 },
             readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, 0L) },
             writeDraft = { _, _, _, _ -> 0L },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
             scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
             elapsedRealtime = { 0L },
         )

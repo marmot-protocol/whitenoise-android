@@ -331,12 +331,15 @@ class ContactPictureStoreTest {
         val walked =
             object : SharedPreferences by preferences {
                 /** Holds the walk's record read, made under the lock, until the test releases it. */
-                override fun getAll(): Map<String, *> {
+                override fun getString(
+                    key: String?,
+                    defValue: String?,
+                ): String? {
                     if (Thread.currentThread().stackTrace.any { it.methodName == "unreferencedLocked" }) {
                         walking.countDown()
                         check(release.await(5, TimeUnit.SECONDS)) { "the held walk was never released" }
                     }
-                    return preferences.all
+                    return preferences.getString(key, defValue)
                 }
             }
         val cleaning = ContactPictureStore(walked, root)

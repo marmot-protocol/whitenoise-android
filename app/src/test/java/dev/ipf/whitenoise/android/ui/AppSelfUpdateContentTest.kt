@@ -100,6 +100,16 @@ class AppSelfUpdateContentTest {
         assertEquals(listOf("cancel"), calls)
     }
 
+    /** Once session submission claims ownership, Verifying hides Cancel and remains non-cancellable. */
+    @Test fun verifyingDuringClaimedSubmissionIsNonCancellable() {
+        state.value = AppSelfUpdateState.Verifying(updateTestAsset(), cancellable = false)
+        render()
+        composeRule.onNodeWithText(app.getString(R.string.app_self_update_verifying)).assertIsDisplayed()
+        composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
+        composeRule.onNodeWithTag("appUpdate.cancel").assertDoesNotExist()
+        composeRule.onNodeWithTag("appUpdate.install").assertDoesNotExist()
+    }
+
     /** Permission review opens only the existing settings action and offers no installation shortcut. */
     @Test fun permissionRequiredOnlyOpensSettings() {
         state.value = AppSelfUpdateState.PermissionRequired(updateTestAsset(), updateTestFile())

@@ -39,6 +39,22 @@ class VoiceRecordingInterruptionTest {
             }
         }
 
+    /** A native start that fails after a tap-lock clears the lock, so no Stop or Delete is left without a take. */
+    @Test
+    fun failedNativeStartAfterALockClearsTheLock() =
+        runTest {
+            val errors = mutableListOf<Throwable>()
+            withRecording(onError = errors::add) {
+                nativeStartFailure = IllegalStateException("microphone unavailable")
+                assertTrue(controller.start())
+                controller.lock()
+                runCurrent()
+                assertFalse(controller.isRecording)
+                assertFalse("a failed start must not leave the locked controls up", controller.locked)
+                assertEquals(1, errors.size)
+            }
+        }
+
     /** Repeated stop signals deliver one interrupted take without advancing the ordinary tail delay. */
     @Test
     fun interruptPreservesExactlyOneTakeWithoutTheNormalTail() =
@@ -446,6 +462,9 @@ class VoiceRecordingInterruptionTest {
         val sessions = mutableListOf<Session>()
         val completed = mutableListOf<File>()
         val reasons = mutableListOf<VoiceRecordingStopReason>()
+
+        /** Makes every new native session throw from start(), like a microphone that will not open. */
+        var nativeStartFailure: Throwable? = null
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val controller =
             VoiceRecordingController(
@@ -456,7 +475,7 @@ class VoiceRecordingInterruptionTest {
                 onRecordingComplete = { file, _ -> completed.add(file) },
                 onError = onError,
                 microphoneCaptures = coordinator,
-                recorderFactory = { _, file, _ -> Session(file).also(sessions::add) },
+                recorderFactory = { _, file, _ -> Session(file, nativeStartFailure).also(sessions::add) },
                 mainDispatcher = dispatcher,
                 recorderDispatcher =
                     recorderDispatcher ?: StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
@@ -486,6 +505,7 @@ class VoiceRecordingInterruptionTest {
 
     private class Session(
         private val file: File,
+        private val startFailure: Throwable? = null,
     ) : VoiceRecordingSession {
         override var captureInterrupted = false
         var stops = 0
@@ -495,8 +515,11 @@ class VoiceRecordingInterruptionTest {
         var resumes = 0
         var cancels = 0
 
-        /** Creates deterministic captured bytes without invoking the platform encoder. */
-        override fun start() = file.writeText("captured audio")
+        /** Creates deterministic captured bytes without invoking the platform encoder, or throws [startFailure]. */
+        override fun start() {
+            startFailure?.let { throw it }
+            file.writeText("captured audio")
+        }
 
         /** Counts finalization and optionally simulates an unsaveable capture or disposal race. */
         override fun stop(): VoiceRecordingResult? {

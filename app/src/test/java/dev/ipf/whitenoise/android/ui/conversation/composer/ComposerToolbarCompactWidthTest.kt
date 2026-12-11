@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,40 +10,96 @@ class ComposerToolbarCompactWidthTest {
     /** Keeps every configured target when the short-height viewport has enough spare width. */
     @Test
     fun wideCompressedViewportsKeepAllDefaultActionsReachable() {
-        val toolbar = composerToolbarCompactWidth(780f, 3, 52f, 96f)
-        assertEquals(144f, toolbar, 0f)
-        assertTrue(toolbar + 52f + 96f + 8f <= 780f)
+        val plan =
+            resolveComposerToolbarLayout(
+                surfaceWidth = 780f,
+                leadingCount = 3,
+                trailingCount = 0,
+                protectedWidth = 52f,
+                minimumTextWidth = 96f,
+                layout = ComposerToolbarLayout.Automatic,
+                multilineControlsSuppressed = true,
+                heightLimit = 48f,
+            )
+        assertEquals(144f, plan.leadingWidth, 0f)
+        assertTrue(plan.leadingWidth + 52f + 96f + COMPOSER_TOOLBAR_GUTTER_DP <= 780f)
     }
 
-    /** Reserves readable large text before assigning whole targets to horizontal overflow. */
+    /** Reserves readable large text before assigning compact targets to horizontal overflow. */
     @Test
     fun narrowCompressedViewportsUseSpareWidthAndRetainTheLargeTextMinimum() {
-        val toolbar = composerToolbarCompactWidth(360f, 13, 52f, 144f)
-        assertEquals(144f, toolbar, 0f)
-        assertTrue(toolbar + 52f + 144f + 8f <= 360f)
+        val plan =
+            resolveComposerToolbarLayout(
+                surfaceWidth = 360f,
+                leadingCount = 13,
+                trailingCount = 0,
+                protectedWidth = 52f,
+                minimumTextWidth = 144f,
+                layout = ComposerToolbarLayout.Automatic,
+                multilineControlsSuppressed = true,
+                heightLimit = 48f,
+            )
+        assertEquals(144f, plan.leadingWidth, 0f)
+        assertEquals(36f, plan.slotPitch, 0f)
+        assertTrue(plan.leadingWidth + 52f + 144f + COMPOSER_TOOLBAR_GUTTER_DP <= 360f)
     }
 
     /** Avoids losing actions during the initial unconstrained measurement. */
     @Test
     fun unboundedInitialMeasurementRetainsEveryConfiguredTarget() {
-        assertEquals(624f, composerToolbarCompactWidth(Float.POSITIVE_INFINITY, 13, 48f, 96f), 0f)
+        val plan =
+            resolveComposerToolbarLayout(
+                surfaceWidth = Float.POSITIVE_INFINITY,
+                leadingCount = 13,
+                trailingCount = 0,
+                protectedWidth = 48f,
+                minimumTextWidth = 96f,
+                layout = ComposerToolbarLayout.Automatic,
+                multilineControlsSuppressed = true,
+                heightLimit = 48f,
+            )
+        assertEquals(624f, plan.leadingWidth, 0f)
     }
 
-    /** The end group beside Send is exactly as wide as its actions, leaving no gap before Send. */
+    /** The end group beside Send is sized to its exact columns, leaving no gap before Send. */
     @Test
     fun expandedEndGroupHugsSendWithOnlyItsOwnColumns() {
-        assertEquals(96f, composerExpandedTrailingWidth(300f, 2, 2), 0f)
-        assertEquals(48f, composerExpandedTrailingWidth(300f, 0, 1), 0f)
-        assertEquals(0f, composerExpandedTrailingWidth(300f, 3, 0), 0f)
-    }
-
-    /** A crowded end group wraps on whole columns, so no partial-column remainder sits before Send. */
-    @Test
-    fun expandedEndGroupWrapsOnWholeColumnsWithinItsShare() {
-        val width = composerExpandedTrailingWidth(200f, 4, 6)
-        assertEquals(96f, width, 0f)
-        assertEquals(0f, width % 48f, 0f)
-        assertEquals(48f, composerExpandedTrailingWidth(40f, 1, 3), 0f)
+        val twoEach =
+            resolveComposerToolbarLayout(
+                surfaceWidth = 352f,
+                leadingCount = 2,
+                trailingCount = 2,
+                protectedWidth = 52f,
+                minimumTextWidth = 96f,
+                layout = ComposerToolbarLayout.AlwaysExpanded,
+                multilineControlsSuppressed = false,
+                heightLimit = 144f,
+            )
+        assertEquals(96f, twoEach.trailingWidth, 0f)
+        val trailingOnly =
+            resolveComposerToolbarLayout(
+                surfaceWidth = 352f,
+                leadingCount = 0,
+                trailingCount = 1,
+                protectedWidth = 52f,
+                minimumTextWidth = 96f,
+                layout = ComposerToolbarLayout.AlwaysExpanded,
+                multilineControlsSuppressed = false,
+                heightLimit = 144f,
+            )
+        assertEquals(48f, trailingOnly.trailingWidth, 0f)
+        val leadingOnly =
+            resolveComposerToolbarLayout(
+                surfaceWidth = 352f,
+                leadingCount = 3,
+                trailingCount = 0,
+                protectedWidth = 52f,
+                minimumTextWidth = 96f,
+                layout = ComposerToolbarLayout.AlwaysExpanded,
+                multilineControlsSuppressed = false,
+                heightLimit = 144f,
+            )
+        assertEquals(0f, leadingOnly.trailingWidth, 0f)
     }
 
     /** Draft jumps join a compact row only when every configured action keeps a full-pitch target. */
