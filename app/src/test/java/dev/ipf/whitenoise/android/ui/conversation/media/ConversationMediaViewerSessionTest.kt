@@ -451,7 +451,6 @@ class ConversationMediaViewerSessionTest {
         }
     }
 
-    /** A player of [key] that became current, played and was released at [positionMs] of a six-second clip. */
     /** Removal fences are bounded: once a removed id is no longer removed, its fence can be evicted. */
     @Test
     fun removalFencesStayBounded() {
@@ -465,6 +464,7 @@ class ConversationMediaViewerSessionTest {
         assertTrue("the oldest fence is evicted", beforeRemoval.save(2_000L, 6_000L, ended = false))
     }
 
+    /** A player of [key] that became current, played and was released at [positionMs] of a six-second clip. */
     private fun VideoResumePositions.played(
         key: VideoAttachmentContentKey,
         positionMs: Long,
