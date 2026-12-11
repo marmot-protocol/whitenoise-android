@@ -81,18 +81,24 @@ internal class DirectoryLookupCache<T>(
         key: String,
         resolve: suspend () -> DirectoryLookupOutcome<T>,
     ): DirectoryLookupOutcome<T> {
-        while (true) {
-            when (val plan = planLookup(key)) {
-                is LookupPlan.Cached -> return plan.outcome
-                is LookupPlan.Own -> return executeOwner(key, plan.deferred, resolve)
-                is LookupPlan.Join -> {
-                    when (val joined = plan.deferred.await()) {
-                        is FlightOutcome.Settled -> return joined.outcome
-                        FlightOutcome.OwnerCancelled -> currentCoroutineContext().ensureActive()
+        var resolved: DirectoryLookupOutcome<T>? = null
+        while (resolved == null) {
+            resolved =
+                when (val plan = planLookup(key)) {
+                    is LookupPlan.Cached -> plan.outcome
+                    is LookupPlan.Own -> executeOwner(key, plan.deferred, resolve)
+                    is LookupPlan.Join -> {
+                        when (val joined = plan.deferred.await()) {
+                            is FlightOutcome.Settled -> joined.outcome
+                            FlightOutcome.OwnerCancelled -> {
+                                currentCoroutineContext().ensureActive()
+                                null
+                            }
+                        }
                     }
                 }
-            }
         }
+        return resolved
     }
 
     /** Atomically selects a fresh cache hit, an existing in-flight slot to join, or a new slot to own. */
