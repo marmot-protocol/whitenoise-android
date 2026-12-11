@@ -51,6 +51,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,8 +62,9 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 internal const val COMPOSER_EDIT_MOTION_MILLIS = 240
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 private val EditFlightEasing = CubicBezierEasing(0.20f, 0f, 0f, 1f)
-private const val EDIT_IME_RISE_WAIT_MILLIS = 950L
-private const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
+private const val EDIT_IME_COLD_WAIT_MILLIS = 950L
+private const val EDIT_IME_WARM_WAIT_MILLIS = 450L
+internal const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 private const val EDIT_COMPOSER_REVEAL_START = 0.62f
 private const val EDIT_COMPOSER_REVEAL_SPAN = 0.34f
 private const val EDIT_SHELL_FADE_START = 0.76f
@@ -111,10 +113,12 @@ internal data class ComposerEditSource(
     val paragraphDirection: ResolvedTextDirection,
 )
 
-internal data class ComposerEditFlight(
+internal class ComposerEditFlight(
     val source: ComposerEditSource,
-    var scrimColor: Color = Color.Transparent,
-)
+    initialScrimColor: Color = Color.Transparent,
+) {
+    var scrimColor by mutableStateOf(initialScrimColor)
+}
 
 internal data class ComposerEditFlightGeometry(
     val progress: Float,
@@ -122,6 +126,7 @@ internal data class ComposerEditFlightGeometry(
     val textTarget: Rect,
     val fill: Color,
     val shellAlpha: Float,
+    val scrimAlpha: Float = 0f,
 )
 
 /**
@@ -135,6 +140,7 @@ internal class ComposerEditMotion {
 
     private var motionEnabled by mutableStateOf(false)
     private var progressState by mutableStateOf<State<Float>?>(null)
+    private var imeSeenRising = false
 
     /** Tests without a software IME can disable the pre-launch IME rise wait for deterministic stepping. */
     internal var waitForImeRise: Boolean = true
@@ -192,16 +198,7 @@ internal class ComposerEditMotion {
         val active = flight
         if (active == null || !enabled) return
         val progress = remember(active) { Animatable(0f) }
-        val backdrop = LocalFocusedMessageBackdrop.current
-        val backdropPresence = remember(active, progress) { derivedStateOf { (1f - progress.value).coerceIn(0f, 1f) } }
-        DisposableEffect(active, progress, backdrop) {
-            progressState = progress.asState()
-            if (backdrop != null && active.scrimColor.alpha > 0f) backdrop.owner = backdropPresence
-            onDispose {
-                if (progressState == progress.asState()) progressState = null
-                if (backdrop?.owner === backdropPresence) backdrop.owner = null
-            }
-        }
+        LeaseFlightBackdrop(active, progress)
         val fallbackDestTextColor = MaterialTheme.colorScheme.onSurface
         val geometryObserver = LocalComposerEditGeometryObserver.current
         val density = LocalDensity.current
@@ -213,11 +210,15 @@ internal class ComposerEditMotion {
         val targetCache = remember(active) { EditDestinationCache() }
         LaunchedEffect(active) {
             try {
-                runEditFlight(
-                    progress = progress,
-                    waitForIme = waitForImeRise && !hardwareKeyboard,
-                    imeRising = { imeInsets.getBottom(density) > navInsets.getBottom(density) },
-                )
+                val waitMillis = if (imeSeenRising) EDIT_IME_WARM_WAIT_MILLIS else EDIT_IME_COLD_WAIT_MILLIS
+                val sawImeRise =
+                    runEditFlight(
+                        progress = progress,
+                        waitForIme = waitForImeRise && !hardwareKeyboard,
+                        waitMillis = waitMillis,
+                        imeRising = { imeInsets.getBottom(density) > navInsets.getBottom(density) },
+                    )
+                if (sawImeRise) imeSeenRising = true
             } finally {
                 if (flight === active) clear()
             }
@@ -245,6 +246,24 @@ internal class ComposerEditMotion {
         }
     }
 
+    @Composable
+    private fun LeaseFlightBackdrop(
+        active: ComposerEditFlight,
+        progress: Animatable<Float, AnimationVector1D>,
+    ) {
+        val backdrop = LocalFocusedMessageBackdrop.current
+        val backdropPresence = remember(active, progress) { derivedStateOf { (1f - progress.value).coerceIn(0f, 1f) } }
+        val hasScrim = active.scrimColor.alpha > 0f
+        DisposableEffect(active, progress, backdrop, hasScrim) {
+            progressState = progress.asState()
+            if (backdrop != null && hasScrim) backdrop.owner = backdropPresence
+            onDispose {
+                if (progressState == progress.asState()) progressState = null
+                if (backdrop?.owner === backdropPresence) backdrop.owner = null
+            }
+        }
+    }
+
     @Suppress("LongParameterList")
     private fun DrawScope.drawEditFlightFrame(
         active: ComposerEditFlight,
@@ -258,18 +277,23 @@ internal class ComposerEditMotion {
     ) {
         val canvasOrigin = canvasCoordinates?.canvasScreenOrigin() ?: return
 
-        val scrimAlpha = ((1f - progress) * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f)
-        if (scrimAlpha > 0f && active.scrimColor.alpha > 0f) {
-            drawRect(active.scrimColor, alpha = scrimAlpha)
+        val drawnScrimAlpha =
+            if (active.scrimColor.alpha > 0f) ((1f - progress) * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f) else 0f
+        if (drawnScrimAlpha > 0f) {
+            drawRect(active.scrimColor, alpha = drawnScrimAlpha)
         }
 
         val source = active.source
-        val liveSurface = sendMotion.sourceSurface?.screenBounds() ?: targetCache.surface ?: source.frameBoundsOnScreen
-        val liveEditor = sendMotion.sourceEditor?.screenBounds() ?: targetCache.editor ?: liveSurface
-        targetCache.surface = liveSurface
-        targetCache.editor = liveEditor
-        val destSurface = liveSurface.translate(0f, -remainingImeLiftPx)
-        val destEditor = liveEditor.translate(0f, -remainingImeLiftPx)
+        val destSurface =
+            sendMotion.sourceSurface?.screenBounds()?.translate(0f, -remainingImeLiftPx)
+                ?: targetCache.surface
+                ?: source.frameBoundsOnScreen
+        val destEditor =
+            sendMotion.sourceEditor?.screenBounds()?.translate(0f, -remainingImeLiftPx)
+                ?: targetCache.editor
+                ?: destSurface
+        targetCache.surface = destSurface
+        targetCache.editor = destEditor
 
         val bounds = lerp(source.frameBoundsOnScreen, destSurface, progress)
         val topRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
@@ -277,7 +301,7 @@ internal class ComposerEditMotion {
         val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
         val shellAlpha =
             1f - ((progress - EDIT_SHELL_FADE_START) / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
-        val geometry = ComposerEditFlightGeometry(progress, bounds, destEditor, fill, shellAlpha)
+        val geometry = ComposerEditFlightGeometry(progress, bounds, destEditor, fill, shellAlpha, drawnScrimAlpha)
         lastRenderedGeometry = geometry
 
         val outline =
@@ -336,6 +360,7 @@ internal fun ComposerMotionHost(
     content: @Composable () -> Unit,
 ) {
     val editMotion = remember { ComposerEditMotion() }
+    val backdrop = LocalFocusedMessageBackdrop.current ?: remember { FocusedMessageBackdrop() }
     editMotion.enabled = motionEnabled
     DisposableEffect(editMotion) { onDispose { editMotion.dispose() } }
     LaunchedEffect(editingMessageId) {
@@ -345,7 +370,10 @@ internal fun ComposerMotionHost(
         }
     }
     ComposerSendMotionHost(motion, motionEnabled, settingsMotion) {
-        CompositionLocalProvider(LocalComposerEditMotion provides editMotion) {
+        CompositionLocalProvider(
+            LocalFocusedMessageBackdrop provides backdrop,
+            LocalComposerEditMotion provides editMotion,
+        ) {
             content()
             editMotion.DrawFlight(motion)
         }
@@ -360,20 +388,24 @@ internal fun resolveEditParagraphDirection(layout: TextLayoutResult): ResolvedTe
 private suspend fun runEditFlight(
     progress: Animatable<Float, AnimationVector1D>,
     waitForIme: Boolean,
+    waitMillis: Long,
     imeRising: () -> Boolean,
-) {
+): Boolean {
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
-    if (!scale.isFinite() || scale < 0f || scaledMillis > MAX_SCALED_EDIT_MOTION_MILLIS) return
-    if (waitForIme && !imeRising()) {
-        withTimeoutOrNull(EDIT_IME_RISE_WAIT_MILLIS) {
-            snapshotFlow { imeRising() }.first { it }
-        }
+    if (!scale.isFinite() || scale < 0f || scaledMillis > MAX_SCALED_EDIT_MOTION_MILLIS) return false
+    var sawImeRise = imeRising()
+    if (waitForIme && !sawImeRise) {
+        sawImeRise =
+            withTimeoutOrNull(waitMillis) {
+                snapshotFlow { imeRising() }.first { it }
+            } == true
     }
     val deadline = ceil(scaledMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
     withTimeoutOrNull(deadline) {
         progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditFlightEasing))
     }
+    return sawImeRise
 }
 
 private fun LayoutCoordinates.canvasScreenOrigin(): Offset? =

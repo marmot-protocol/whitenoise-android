@@ -56,7 +56,7 @@ internal fun FocusedMessageScaffold(
     bottomBar: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val backdrop = remember { FocusedMessageBackdrop() }
+    val backdrop = LocalFocusedMessageBackdrop.current ?: remember { FocusedMessageBackdrop() }
     CompositionLocalProvider(LocalFocusedMessageBackdrop provides backdrop) {
         WhiteNoiseScaffold(
             modifier = Modifier.actionMenuBackdropBlur(backdrop).then(modifier),

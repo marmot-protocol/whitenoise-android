@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -24,9 +25,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdrop
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,11 +124,60 @@ class ComposerEditMotionTest {
         assertFalse("Cancelling edit mode must immediately clear active flight", editMotion.hidesEditorText)
     }
 
+    /** Proves the shared backdrop blur and scrim stay at full strength while waiting for the IME at progress 0. */
+    @Test
+    fun keyboardWaitHoldsBackdropBlurAndScrimAtProgressZero() {
+        val sendMotion = ComposerSendMotion()
+        val editingId = mutableStateOf<String?>(null)
+        val observed = mutableListOf<ComposerEditFlightGeometry>()
+        var sharedBackdrop: FocusedMessageBackdrop? = null
+        val (editMotion, layout) =
+            mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed) {
+                sharedBackdrop = LocalFocusedMessageBackdrop.current
+            }
+        configureComposerDestination(sendMotion)
+        val backdrop = checkNotNull(sharedBackdrop) { "ComposerMotionHost must provide a shared backdrop" }
+        val source = sampleEditSource("cc".repeat(32), "Hold blur and scrim while IME wakes", layout)
+
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(editMotion.start(source))
+            editMotion.attachHandoffScrim(Color.Black)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(320)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+
+        val waitingFrame = checkNotNull(observed.lastOrNull()) { "Flight should draw while waiting for IME" }
+        assertEquals("Flight must hold at progress 0 while waiting for IME", 0f, waitingFrame.progress, 0.001f)
+        assertEquals(
+            "Shared backdrop blur must remain at full strength past menu close during IME wait",
+            1f,
+            backdrop.presence,
+            0.001f,
+        )
+        assertEquals(
+            "Handoff scrim must remain at full strength past menu close during IME wait",
+            EDIT_HANDOFF_SCRIM_ALPHA,
+            waitingFrame.scrimAlpha,
+            0.001f,
+        )
+
+        composeRule.mainClock.advanceTimeBy(1_500)
+        composeRule.waitForIdle()
+        assertFalse("Flight must clear after wait timeout and animation finish", editMotion.hidesEditorText)
+        assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
+        assertNull("Shared backdrop owner must clear once flight ends", backdrop.owner)
+    }
+
     private fun mountEditMotionHost(
         sendMotion: ComposerSendMotion,
         editingId: MutableState<String?>,
         motionEnabled: MutableState<Boolean>,
         observed: MutableList<ComposerEditFlightGeometry>? = null,
+        onHostContent: (@Composable () -> Unit)? = null,
     ): Pair<ComposerEditMotion, TextLayoutResult> {
         var editMotionRef: ComposerEditMotion? = null
         var layoutRef: TextLayoutResult? = null
@@ -136,6 +190,7 @@ class ComposerEditMotionTest {
                 ) {
                     ComposerMotionHost(sendMotion, editingId.value, motionEnabled.value) {
                         editMotionRef = LocalComposerEditMotion.current
+                        onHostContent?.invoke()
                         Box(Modifier.fillMaxSize().background(Color.Black)) {
                             Text(
                                 text = "Edit me smoothly into the composer",

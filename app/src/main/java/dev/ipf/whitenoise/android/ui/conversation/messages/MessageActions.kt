@@ -167,11 +167,7 @@ internal fun MessageActionMenu(
                 canReport = canReport,
             ).let(::messageActionMenuOrder)
         }
-    val labeledActions: List<Pair<MessageActionKind?, String>> =
-        buildList {
-            actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
-            if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
-        }
+    val labeledActions = labeledMessageActions(actionKinds, canDelete, localDeleteOnly)
     val actions =
         labeledActions.map { (kind, label) ->
             FocusedMessageAction(
@@ -242,6 +238,17 @@ internal fun MessageActionMenu(
         onDismiss = onDismissRequest,
     )
 }
+
+@Composable
+private fun labeledMessageActions(
+    actionKinds: List<MessageActionKind>,
+    canDelete: Boolean,
+    localDeleteOnly: Boolean,
+): List<Pair<MessageActionKind?, String>> =
+    buildList {
+        actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
+        if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
+    }
 
 /** Label explaining why forwarding is blocked. */
 @Composable
