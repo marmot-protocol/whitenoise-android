@@ -28,6 +28,7 @@ internal fun searchSnippetMentions(
     }
 }
 
+/** Keeps complete parsed mentions or right-clipped prefixes of them when MDK token metadata is present. */
 private fun isAllowedSnippetMention(
     mention: ChatDraftMention,
     allowedMentionBech32s: Set<String>,
@@ -80,6 +81,7 @@ internal fun resolveSearchSnippetMentions(
     return SnippetHighlight(text = rewritten, highlightStart = finalStart, highlightEnd = finalEnd)
 }
 
+/** Formats a snippet mention label, dropping `...` when the snippet's own `…` follows a cut token. */
 private fun snippetMentionLabel(
     mention: ChatDraftMention,
     text: String,
@@ -92,6 +94,7 @@ private fun snippetMentionLabel(
     return if (clippedBySnippetEllipsis) label.removeSuffix("...") else label
 }
 
+/** Maps an original highlight boundary across one rewritten mention span, or returns null if it lies after the span. */
 private fun mapHighlightBoundary(
     originalOffset: Int,
     mentionStart: Int,

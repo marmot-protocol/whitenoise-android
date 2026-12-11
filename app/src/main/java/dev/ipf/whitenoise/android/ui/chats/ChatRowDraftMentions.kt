@@ -38,6 +38,7 @@ internal fun firstPickerMentionStart(
     return -1
 }
 
+/** True when [c] belongs to the lowercase Bech32 data alphabet (`[ac-hj-np-z02-9]`). */
 private fun isBech32BodyChar(c: Char): Boolean =
     (c in 'a'..'z' && c != 'b' && c != 'i' && c != 'o') ||
         (c in '0'..'9' && c != '1')

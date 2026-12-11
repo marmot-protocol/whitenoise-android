@@ -26,10 +26,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -127,6 +130,54 @@ class GlobalSearchResultRowTest {
         composeRule.runOnIdle { account.value = otherAccount.label }
         composeRule.onNodeWithText("Hi @Morgan meet soon", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Hi @Mo meet soon", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** A search row renders the short-key fallback first and updates when a late profile arrives. */
+    @Test fun searchRowUpdatesWhenProfileArrivesLater() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { ref -> contact.takeIf { ref == ChatRowPortFixtures.DRAFT_MENTION_NPUB } },
+                accounts =
+                    listOf(
+                        UiOtherFixtures.account(ChatRowPortFixtures.ACCOUNT_REF, ChatRowPortFixtures.ACCOUNT_HEX),
+                    ),
+                activeAccountRef = ChatRowPortFixtures.ACCOUNT_REF,
+                profileReader = { id ->
+                    UserProfileMetadataFfi(
+                        name = "morgan",
+                        displayName = "Morgan",
+                        about = null,
+                        picture = null,
+                        nip05 = null,
+                        lud16 = null,
+                    ).takeIf { id == contact }
+                },
+                profileDisplayNameReader = { null },
+            )
+        val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} meet soon"
+        val matchStart = raw.indexOf("meet")
+        val row = presentation(snippet = SnippetHighlight(raw, matchStart, matchStart + 4))
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    GlobalSearchResultRow(row, onOpen = {}, appState = state)
+                }
+            }
+            composeRule.onNodeWithText("Hi @npub1yqs... meet soon", useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasText("Hi @Morgan meet soon"), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
     }
 
     /** A failed batch keeps its rows and offers a retry at the boundary that calls back. */

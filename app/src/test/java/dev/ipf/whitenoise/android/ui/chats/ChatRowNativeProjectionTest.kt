@@ -5,6 +5,9 @@ import dev.ipf.marmotkit.ChatListDraftPreviewFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownNostrEntityFfi
+import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.SnippetHighlight
@@ -98,24 +101,11 @@ class ChatRowNativeProjectionTest {
         assertEquals(1, firstPickerMentionStart("\u2026@npub1qqq", allowLeadingEllipsis = true))
     }
 
-    /** Search snippets resolve complete mentions, abbreviate cut tokens, and keep highlight ranges exact. */
-    @Test fun searchSnippetMentionsResolveLabelsAndPreserveHighlightOffsets() {
+    /** Global search snippets resolve mentions, abbreviate cut tokens, and avoid double ellipses. */
+    @Test fun searchSnippetMentionsResolveLabelsAndClippedEllipses() {
         val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         val cutNpub = "npub1zyg3zyg3zyg3zyg3"
 
-        // Highlight after mention shifts cleanly to match the target word.
-        val afterText = "hi @$npub meet soon"
-        val afterStart = afterText.indexOf("meet")
-        val afterMentions = searchSnippetMentions(afterText) { if (it == npub) "sam-hex" else null }
-        val afterResolved =
-            resolveSearchSnippetMentions(
-                SnippetHighlight(afterText, afterStart, afterStart + 4),
-                afterMentions,
-            ) { "Sam" }
-        assertEquals("hi @Sam meet soon", afterResolved.text)
-        assertEquals("meet", afterResolved.text.substring(afterResolved.highlightStart, afterResolved.highlightEnd))
-
-        // Highlight before mention stays untouched; leading ellipsis before a mention still resolves.
         val ellipsisText = "\u2026@$npub and @$cutNpub"
         val ellipsisMentions =
             searchSnippetMentions(ellipsisText) { reference ->
@@ -127,51 +117,12 @@ class ChatRowNativeProjectionTest {
         assertEquals("\u2026@Sam and @npub1zyg...", ellipsisResolved.text)
         assertEquals(0 to 0, ellipsisResolved.highlightStart to ellipsisResolved.highlightEnd)
 
-        // Highlight inside a mention expands to cover the resolved display label.
-        val overlapText = "ping @$npub now"
-        val overlapStart = overlapText.indexOf("npub1")
-        val overlapMentions = searchSnippetMentions(overlapText) { if (it == npub) "sam-hex" else null }
-        val overlapResolved =
-            resolveSearchSnippetMentions(
-                SnippetHighlight(overlapText, overlapStart, overlapStart + 5),
-                overlapMentions,
-            ) { "Sam" }
-        assertEquals("ping @Sam now", overlapResolved.text)
-        assertEquals(
-            "@Sam",
-            overlapResolved.text.substring(overlapResolved.highlightStart, overlapResolved.highlightEnd),
-        )
-
-        // Two resolved mentions before the highlight and a trailing clipping ellipsis preserve exact alignment.
-        val multiText = "@$npub and @$npub meet at 5\u2026"
-        val multiStart = multiText.indexOf("meet")
-        val multiMentions = searchSnippetMentions(multiText) { if (it == npub) "sam-hex" else null }
-        val multiResolved =
-            resolveSearchSnippetMentions(SnippetHighlight(multiText, multiStart, multiStart + 4), multiMentions) {
-                "Sam"
-            }
-        assertEquals("@Sam and @Sam meet at 5\u2026", multiResolved.text)
-        assertEquals("meet", multiResolved.text.substring(multiResolved.highlightStart, multiResolved.highlightEnd))
-
-        // Highlight spanning across a mention expands cleanly without losing surrounding text.
-        val spanText = "ask @$npub today"
-        val spanResolved =
-            resolveSearchSnippetMentions(
-                SnippetHighlight(spanText, 0, spanText.length),
-                searchSnippetMentions(spanText) { if (it == npub) "sam-hex" else null },
-            ) { "Sam" }
-        assertEquals("ask @Sam today", spanResolved.text)
-        assertEquals(
-            "ask @Sam today",
-            spanResolved.text.substring(spanResolved.highlightStart, spanResolved.highlightEnd),
-        )
-
-        // Pending abbreviation keeps the matched word and its bold highlight visible before decoding lands.
+        val afterText = "hi @$npub meet soon"
+        val afterStart = afterText.indexOf("meet")
         val pending = abbreviatedPendingSnippet(SnippetHighlight(afterText, afterStart, afterStart + 4))
         assertEquals("hi @npub180c... meet soon", pending.text)
         assertEquals("meet", pending.text.substring(pending.highlightStart, pending.highlightEnd))
 
-        // Right-clipped mention before a snippet ellipsis keeps one ellipsis instead of "...…".
         val rightClipped = "\u2026 @$cutNpub\u2026"
         val rightClippedResolved =
             resolveSearchSnippetMentions(
@@ -185,15 +136,81 @@ class ChatRowNativeProjectionTest {
         )
     }
 
-    /** Mentions inside fenced code blocks stay raw in search snippets because MDK emits no mention tokens there. */
-    @Test fun searchSnippetLeavesCodeBlockMentionRaw() {
+    /** Rewriting search snippet mentions preserves highlight offsets before, after, inside, and across chips. */
+    @Test fun searchSnippetMentionsPreserveHighlightOffsetsAcrossRewrites() {
         val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
-        val source = "```\n@$npub\n```"
+        val decode: (String) -> String? = { if (it == npub) "sam-hex" else null }
+
+        val afterText = "hi @$npub meet soon"
+        val afterStart = afterText.indexOf("meet")
+        val afterResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(afterText, afterStart, afterStart + 4),
+                searchSnippetMentions(afterText, decodeNpub = decode),
+            ) { "Sam" }
+        assertEquals("hi @Sam meet soon", afterResolved.text)
+        assertEquals("meet", afterResolved.text.substring(afterResolved.highlightStart, afterResolved.highlightEnd))
+
+        val overlapText = "ping @$npub now"
+        val overlapStart = overlapText.indexOf("npub1")
+        val overlapResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(overlapText, overlapStart, overlapStart + 5),
+                searchSnippetMentions(overlapText, decodeNpub = decode),
+            ) { "Sam" }
+        assertEquals("ping @Sam now", overlapResolved.text)
+        assertEquals(
+            "@Sam",
+            overlapResolved.text.substring(overlapResolved.highlightStart, overlapResolved.highlightEnd),
+        )
+
+        val multiText = "@$npub and @$npub meet at 5\u2026"
+        val multiStart = multiText.indexOf("meet")
+        val multiResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(multiText, multiStart, multiStart + 4),
+                searchSnippetMentions(multiText, decodeNpub = decode),
+            ) { "Sam" }
+        assertEquals("@Sam and @Sam meet at 5\u2026", multiResolved.text)
+        assertEquals("meet", multiResolved.text.substring(multiResolved.highlightStart, multiResolved.highlightEnd))
+
+        val spanText = "ask @$npub today"
+        val spanResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(spanText, 0, spanText.length),
+                searchSnippetMentions(spanText, decodeNpub = decode),
+            ) { "Sam" }
+        assertEquals("ask @Sam today", spanResolved.text)
+        assertEquals(
+            "ask @Sam today",
+            spanResolved.text.substring(spanResolved.highlightStart, spanResolved.highlightEnd),
+        )
+    }
+
+    /** Prose and details mentions resolve via MDK tokens while fenced code-block mentions stay raw. */
+    @Test fun searchSnippetLeavesCodeBlockMentionRawAndResolvesParsedMentions() {
+        val codeNpub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        val proseNpub = "npub1" + "q".repeat(58)
+        val detailsNpub = "npub1" + "r".repeat(58)
+        val source = "hi @$proseNpub @$detailsNpub\n```\n@$codeNpub\n```"
+        val proseMention = MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, proseNpub))
+        val detailsMention =
+            MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, detailsNpub))
         val tokens =
             MarkdownDocumentFfi(
-                blocks = listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", "@$npub")),
+                blocks =
+                    listOf(
+                        MarkdownBlockFfi.Paragraph(listOf(proseMention)),
+                        MarkdownBlockFfi.Details(
+                            summary = emptyList(),
+                            open = false,
+                            body = listOf(MarkdownBlockFfi.Paragraph(listOf(detailsMention))),
+                            blankLinesBefore = ByteArray(1),
+                        ),
+                        MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", "@$codeNpub"),
+                    ),
                 truncated = false,
-                blankLinesBefore = ByteArray(1),
+                blankLinesBefore = ByteArray(3),
             )
         val record =
             GlobalSearchTestFixtures
@@ -201,15 +218,23 @@ class ChatRowNativeProjectionTest {
                 .copy(contentTokens = tokens)
         val result =
             checkNotNull(
-                GlobalSearchResultsQuery(needle = "npub1").admit(
-                    record = record,
-                    hiddenIds = { emptySet() },
-                    nowMillis = 0L,
-                ),
+                GlobalSearchResultsQuery(needle = "hi").admit(record, hiddenIds = { emptySet() }, nowMillis = 0L),
             )
-        assertEquals(emptySet<String>(), result.mentionBech32s)
-        val mentions = searchSnippetMentions(result.snippet.text, result.mentionBech32s) { "sam-hex" }
-        assertTrue("code-block mention must not be extracted for relabeling", mentions.isEmpty())
+        assertEquals(setOf(proseNpub, detailsNpub), result.mentionBech32s)
+        val snippetText = "hi @$proseNpub @$detailsNpub @$codeNpub"
+        val mentions =
+            searchSnippetMentions(snippetText, result.mentionBech32s) { ref ->
+                when (ref) {
+                    proseNpub -> "prose-hex"
+                    detailsNpub -> "details-hex"
+                    else -> "code-hex"
+                }
+            }
+        val resolved =
+            resolveSearchSnippetMentions(SnippetHighlight(snippetText, 0, 2), mentions) { id ->
+                if (id == "prose-hex") "Ada" else "Grace"
+            }
+        assertEquals("hi @Ada @Grace @$codeNpub", resolved.text)
     }
 
     /** Synchronous preview gating agrees with MentionComposer.chipRanges across boundaries and Bech32 edge cases. */

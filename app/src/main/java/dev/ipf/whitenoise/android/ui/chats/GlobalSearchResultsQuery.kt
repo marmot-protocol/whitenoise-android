@@ -13,7 +13,7 @@ import dev.ipf.whitenoise.android.state.nativeSenderFilter
 import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import dev.ipf.whitenoise.android.state.searchPage
 import dev.ipf.whitenoise.android.state.searchableTimelineRecord
-import dev.ipf.whitenoise.android.ui.markdownDocumentMentionBech32s
+import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import java.util.Locale
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -115,7 +115,9 @@ internal data class GlobalSearchResultsQuery(
                 record.contentTokens
                     .takeIf { tokens -> tokens.blocks.isNotEmpty() }
                     ?.let { tokens ->
-                        markdownDocumentMentionBech32s(tokens).map { bech32 -> bech32.lowercase(Locale.ROOT) }.toSet()
+                        markdownDocumentProfileReferenceBech32s(tokens)
+                            .map { bech32 -> bech32.lowercase(Locale.ROOT) }
+                            .toSet()
                     }
             GlobalSearchResult(
                 groupIdHex = record.groupIdHex,
