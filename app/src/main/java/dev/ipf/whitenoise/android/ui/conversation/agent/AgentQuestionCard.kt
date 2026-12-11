@@ -60,17 +60,12 @@ internal fun AgentQuestionCard(
     var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
-    val anySecret = question.questions.any { it.secret }
+    val mode = agentQuestionCardMode(question, actions)
+    val anySecret = mode.anySecret
     if (anySecret) SecureSecretSurface()
-    val secretBlocked = anySecret && !actions.secretAnswers
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val words = rememberAnswerWords()
-    val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
-    val quickPick = answerable && isSingleQuickPick(question)
-    // A secret answer never goes into the composer, where every member reads it.
-    val insertDraft = actions.onInsertDraft.takeIf { question.answerViaMessage && !anySecret && actions.enabled }
-    val pick = AgentOptionPick.of(quickPick, insertDraft != null)
     val send = { given: List<AgentQuestionAnswer> ->
         secretRefused = !sendAnswers(question, given, words, actions, fields)
     }
@@ -83,26 +78,55 @@ internal fun AgentQuestionCard(
                 answer = AgentAskedAnswer(selected[asked.id].orEmpty(), fields.getValue(asked.id)),
                 controls =
                     AgentAskedControls(
-                        enabled = answerable && actions.canSend,
+                        enabled = mode.answerable && actions.canSend,
                         secretTyping = actions.secretAnswers,
-                        pick = pick,
+                        pick = mode.pick,
                         onSelect = { optionId ->
-                            val tap = AgentOptionTap(pick, question, asked, optionId, typed)
-                            tapOption(tap, send, insertDraft) {
+                            val tap = AgentOptionTap(mode.pick, question, asked, optionId, typed)
+                            tapOption(tap, send, mode.insertDraft) {
                                 selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
                             }
                         },
                     ),
             )
         }
-        AgentQuestionFootnote(question, secretBlocked, actions.groupChat)
+        AgentQuestionFootnote(question, mode.secretBlocked, actions.groupChat)
         if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
-        if (answerable && !quickPick) {
+        if (mode.showsSendButton) {
             val answers = agentQuestionAnswers(question.questions, selected, typed)
             AgentQuestionSendButton(enabled = actions.canSend && answers != null) { answers?.let(send) }
         }
     }
+}
+
+private class AgentQuestionCardMode(
+    val anySecret: Boolean,
+    val secretBlocked: Boolean,
+    val answerable: Boolean,
+    val showsSendButton: Boolean,
+    val insertDraft: ((String) -> Unit)?,
+    val pick: AgentOptionPick,
+)
+
+private fun agentQuestionCardMode(
+    question: AgentItemBody.Question,
+    actions: AgentItemActions,
+): AgentQuestionCardMode {
+    val anySecret = question.questions.any { it.secret }
+    val secretBlocked = anySecret && !actions.secretAnswers
+    val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
+    val quickPick = answerable && isSingleQuickPick(question)
+    // A secret answer never goes into the composer, where every member reads it.
+    val insertDraft = actions.onInsertDraft.takeIf { question.answerViaMessage && !anySecret && actions.enabled }
+    return AgentQuestionCardMode(
+        anySecret = anySecret,
+        secretBlocked = secretBlocked,
+        answerable = answerable,
+        showsSendButton = answerable && !quickPick,
+        insertDraft = insertDraft,
+        pick = AgentOptionPick.of(quickPick, insertDraft != null),
+    )
 }
 
 private class AgentAskedAnswer(

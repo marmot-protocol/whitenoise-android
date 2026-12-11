@@ -140,13 +140,12 @@ class AgentItemDetailsParserTest {
         assertEquals("cmd${MAX_AGENT_SESSION_COMMANDS - 1}", capped.commands.last().name)
     }
 
-    /** Approval and question Kind-1201 fields strip bidi/format/control/zalgo chars while keeping safe newlines. */
+    /** Approval Kind-1201 fields strip bidi/format/control/zalgo chars and flatten single-line button labels. */
     @Test
-    fun untrustedApprovalAndQuestionFieldsSanitizeUnsafeChars() {
+    fun untrustedApprovalFieldsSanitizeUnsafeChars() {
         val zalgo = "A" + "\u0301".repeat(20)
         val expectedZalgo = "A" + "\u0301".repeat(4)
         val poison = "\u202E\u200B\u0007\uDB40\uDC01"
-
         val approval =
             AgentItemBodyParser.parse(
                 JSONObject()
@@ -170,42 +169,36 @@ class AgentItemDetailsParserTest {
         assertEquals("Allow once $expectedZalgo", approval.choices[0].label)
         assertEquals("deny2", approval.choices[1].label)
         assertEquals("allow1", approval.answeredChoiceId)
+    }
 
+    /** Question Kind-1201 fields strip unsafe chars while preserving safe newlines in prompts and descriptions. */
+    @Test
+    fun untrustedQuestionFieldsSanitizeUnsafeChars() {
+        val zalgo = "A" + "\u0301".repeat(20)
+        val expectedZalgo = "A" + "\u0301".repeat(4)
+        val poison = "\u202E\u200B\u0007\uDB40\uDC01"
+        val option =
+            JSONObject()
+                .put("id", "opt${poison}1")
+                .put("label", "Yes${poison}\nplease")
+                .put("description", "Desc 1${poison}\nDesc 2")
+        val asked =
+            JSONObject()
+                .put("id", "q${poison}1")
+                .put("header", "Secret${poison}\nHeader")
+                .put("text", "Line 1${poison}\r\nLine 2\t$zalgo")
+                .put("options", JSONArray().put(option))
+        val answer =
+            JSONObject()
+                .put("question", "q${poison}1")
+                .put("options", JSONArray().put("opt${poison}1"))
+                .put("text", "Ans${poison}\nline2")
+        val body =
+            JSONObject()
+                .put("questions", JSONArray().put(asked))
+                .put("answer", JSONArray().put(answer))
         val question =
-            AgentItemBodyParser.parse(
-                JSONObject()
-                    .put("type", "question")
-                    .put(
-                        "body",
-                        JSONObject()
-                            .put(
-                                "questions",
-                                JSONArray().put(
-                                    JSONObject()
-                                        .put("id", "q${poison}1")
-                                        .put("header", "Secret${poison}\nHeader")
-                                        .put("text", "Line 1${poison}\r\nLine 2\t$zalgo")
-                                        .put(
-                                            "options",
-                                            JSONArray().put(
-                                                JSONObject()
-                                                    .put("id", "opt${poison}1")
-                                                    .put("label", "Yes${poison}\nplease")
-                                                    .put("description", "Desc 1${poison}\nDesc 2"),
-                                            ),
-                                        ),
-                                ),
-                            ).put(
-                                "answer",
-                                JSONArray().put(
-                                    JSONObject()
-                                        .put("question", "q${poison}1")
-                                        .put("options", JSONArray().put("opt${poison}1"))
-                                        .put("text", "Ans${poison}\nline2"),
-                                ),
-                            ),
-                    ),
-            ) as AgentItemBody.Question
+            AgentItemBodyParser.parse(JSONObject().put("type", "question").put("body", body)) as AgentItemBody.Question
         assertEquals("Secret Header", question.questions[0].header)
         assertEquals("Line 1\nLine 2\t$expectedZalgo", question.questions[0].text)
         assertEquals("Yes please", question.questions[0].options[0].label)
@@ -213,36 +206,27 @@ class AgentItemDetailsParserTest {
         assertEquals("Ans\nline2", question.answers?.single()?.text)
     }
 
-    /** Tool and session Kind-1201 fields strip unsafe bidi/format/control chars while preserving safe newlines. */
+    /** Tool Kind-1201 fields strip unsafe bidi/format/control chars while preserving safe newlines in diffs/output. */
     @Test
-    fun untrustedToolAndSessionFieldsSanitizeUnsafeChars() {
+    fun untrustedToolFieldsSanitizeUnsafeChars() {
         val poison = "\u202E\u200B\u0007\uDB40\uDC01"
-        val tool =
-            AgentItemBodyParser.parse(
-                JSONObject()
-                    .put("type", "tool")
-                    .put(
-                        "body",
-                        JSONObject()
-                            .put("kind", "command")
-                            .put("command", "echo hi${poison}\nline2")
-                            .put("cwd", "/tmp/${poison}\nwork")
-                            .put("output", "out1${poison}\r\nout2")
-                            .put("path", "src/${poison}Main.kt")
-                            .put("query", "find${poison}me")
-                            .put("error", "boom${poison}\ndetail")
-                            .put("input", JSONObject().put("cmd", "ls${poison}"))
-                            .put(
-                                "changes",
-                                JSONArray().put(
-                                    JSONObject()
-                                        .put("path", "a/${poison}\nb.kt")
-                                        .put("diff", "+ok${poison}\n-bad")
-                                        .put("change", "edit${poison}"),
-                                ),
-                            ),
-                    ),
-            ) as AgentItemBody.Tool
+        val change =
+            JSONObject()
+                .put("path", "a/${poison}\nb.kt")
+                .put("diff", "+ok${poison}\n-bad")
+                .put("change", "edit${poison}")
+        val body =
+            JSONObject()
+                .put("kind", "command")
+                .put("command", "echo hi${poison}\nline2")
+                .put("cwd", "/tmp/${poison}\nwork")
+                .put("output", "out1${poison}\r\nout2")
+                .put("path", "src/${poison}Main.kt")
+                .put("query", "find${poison}me")
+                .put("error", "boom${poison}\ndetail")
+                .put("input", JSONObject().put("cmd", "ls${poison}"))
+                .put("changes", JSONArray().put(change))
+        val tool = AgentItemBodyParser.parse(JSONObject().put("type", "tool").put("body", body)) as AgentItemBody.Tool
         assertEquals("echo hi\nline2", tool.command)
         assertEquals("/tmp/ work", tool.cwd)
         assertEquals("out1\nout2", tool.output)
@@ -253,37 +237,32 @@ class AgentItemDetailsParserTest {
         assertEquals("a/ b.kt", tool.changes.single().path)
         assertEquals("+ok\n-bad", tool.changes.single().diff)
         assertEquals("edit", tool.changes.single().kind)
+    }
 
+    /** Session Kind-1201 fields strip unsafe bidi/format/control chars across titles, settings, and actions. */
+    @Test
+    fun untrustedSessionFieldsSanitizeUnsafeChars() {
+        val poison = "\u202E\u200B\u0007\uDB40\uDC01"
+        val setting =
+            JSONObject()
+                .put("id", "model${poison}")
+                .put("label", "Model${poison}\nChoice")
+                .put("value", "gpt${poison}")
+                .put("options", JSONArray().put("gpt${poison}"))
+        val action =
+            JSONObject()
+                .put("id", "act${poison}")
+                .put("label", "Reset${poison}\nNow")
+                .put("description", "Help${poison}\nLine 2")
+        val body =
+            JSONObject()
+                .put("title", "Session${poison}\nTitle")
+                .put("label", "Laptop${poison}")
+                .put("harness_version", "1.0${poison}")
+                .put("settings", JSONArray().put(setting))
+                .put("actions", JSONArray().put(action))
         val session =
-            AgentItemBodyParser.parse(
-                JSONObject()
-                    .put("type", "session")
-                    .put(
-                        "body",
-                        JSONObject()
-                            .put("title", "Session${poison}\nTitle")
-                            .put("label", "Laptop${poison}")
-                            .put("harness_version", "1.0${poison}")
-                            .put(
-                                "settings",
-                                JSONArray().put(
-                                    JSONObject()
-                                        .put("id", "model${poison}")
-                                        .put("label", "Model${poison}\nChoice")
-                                        .put("value", "gpt${poison}")
-                                        .put("options", JSONArray().put("gpt${poison}")),
-                                ),
-                            ).put(
-                                "actions",
-                                JSONArray().put(
-                                    JSONObject()
-                                        .put("id", "act${poison}")
-                                        .put("label", "Reset${poison}\nNow")
-                                        .put("description", "Help${poison}\nLine 2"),
-                                ),
-                            ),
-                    ),
-            ) as AgentItemBody.Session
+            AgentItemBodyParser.parse(JSONObject().put("type", "session").put("body", body)) as AgentItemBody.Session
         assertEquals("Session Title", session.title)
         assertEquals("Laptop", session.label)
         assertEquals("1.0", session.harnessVersion)
@@ -392,57 +371,11 @@ class AgentItemDetailsParserTest {
         val approvalFieldsJson =
             """{"type":"approval","body":{"choices":[{"id":"ok","label":"Allow\u202E","effect":"allow"}]}}"""
         val projected =
-            TimelineMessageRecordFfi(
-                agentItem =
-                    AgentItemFfi(
-                        version = 1uL,
-                        state = AgentItemStateFfi.WAITING,
-                        title = "Run\u202E\ncommand\u0007",
-                        harness = "codex\u202E\u0007",
-                        itemId = "item-1",
-                        seq = 1uL,
-                        itemType = "approval",
-                        fieldsJson = approvalFieldsJson,
-                        session = "sess-1",
-                        turn = "turn-1",
-                        startedByMessageIdHex = null,
-                        settles = emptyList(),
-                        alerts = false,
-                    ),
-                agentItemFirstEventMissing = false,
-                clientToken = null,
-                hasReports = false,
-                poll = null,
-                messageIdHex = rawRecord.messageIdHex,
-                sourceMessageIdHex = null,
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                direction = rawRecord.direction,
-                groupIdHex = rawRecord.groupIdHex,
-                sender = rawRecord.sender,
-                plaintext = rawRecord.plaintext,
-                contentTokens = rawRecord.contentTokens,
-                kind = rawRecord.kind,
-                tags = rawRecord.tags,
-                sticker = null,
-                timelineAt = 1uL,
-                receivedAt = 1uL,
-                replyToMessageIdHex = null,
-                replyPreview = null,
-                mediaJson = null,
-                media = emptyList(),
-                thread = null,
-                groupSystem = null,
-                reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-                edit = null,
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                deletedByMessageIdHex = null,
-                invalidationStatus = null,
-                recipientConfirmed = false,
-                importedFrom = null,
-                historyImportProvenance = null,
+            projectedAgentRecord(
+                rawRecord = rawRecord,
+                title = "Run\u202E\ncommand\u0007",
+                harness = "codex\u202E\u0007",
+                fieldsJson = approvalFieldsJson,
             )
         val item = AgentItemReader.read(rawRecord, projected)
         assertNotNull(item)
@@ -453,6 +386,64 @@ class AgentItemDetailsParserTest {
         assertTrue(item.cuts.all { '\u202E' !in it.field })
         assertEquals("Allow", (item.body as AgentItemBody.Approval).choices.single().label)
     }
+
+    private fun projectedAgentRecord(
+        rawRecord: AppMessageRecordFfi,
+        title: String,
+        harness: String,
+        fieldsJson: String,
+    ) = TimelineMessageRecordFfi(
+        agentItem =
+            AgentItemFfi(
+                version = 1uL,
+                state = AgentItemStateFfi.WAITING,
+                title = title,
+                harness = harness,
+                itemId = "item-1",
+                seq = 1uL,
+                itemType = "approval",
+                fieldsJson = fieldsJson,
+                session = "sess-1",
+                turn = "turn-1",
+                startedByMessageIdHex = null,
+                settles = emptyList(),
+                alerts = false,
+            ),
+        agentItemFirstEventMissing = false,
+        clientToken = null,
+        hasReports = false,
+        poll = null,
+        messageIdHex = rawRecord.messageIdHex,
+        sourceMessageIdHex = null,
+        sourceEpoch = null,
+        retentionSeconds = null,
+        retentionExpiresAt = null,
+        direction = rawRecord.direction,
+        groupIdHex = rawRecord.groupIdHex,
+        sender = rawRecord.sender,
+        plaintext = rawRecord.plaintext,
+        contentTokens = rawRecord.contentTokens,
+        kind = rawRecord.kind,
+        tags = rawRecord.tags,
+        sticker = null,
+        timelineAt = 1uL,
+        receivedAt = 1uL,
+        replyToMessageIdHex = null,
+        replyPreview = null,
+        mediaJson = null,
+        media = emptyList(),
+        thread = null,
+        groupSystem = null,
+        reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
+        edit = null,
+        deleted = false,
+        deletionSource = DeletionSourceFfi.UNKNOWN,
+        deletedByMessageIdHex = null,
+        invalidationStatus = null,
+        recipientConfirmed = false,
+        importedFrom = null,
+        historyImportProvenance = null,
+    )
 
     private fun commandJson(
         name: String,

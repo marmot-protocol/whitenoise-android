@@ -112,26 +112,34 @@ class AttachmentPresentationTest {
         }
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen("", "../release.APK", validArchive),
+            classifyAttachmentOpen("", "../release.APK", isValidAndroidPackage = validArchive),
         )
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen(" Application/Octet-Stream ; charset=binary ", "release.apk", validArchive),
+            classifyAttachmentOpen(
+                " Application/Octet-Stream ; charset=binary ",
+                "release.apk",
+                isValidAndroidPackage = validArchive,
+            ),
         )
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen("application/zip", "release.apk", validArchive),
+            classifyAttachmentOpen("application/zip", "release.apk", isValidAndroidPackage = validArchive),
         )
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen("application/x-zip-compressed", "release.apk", validArchive),
+            classifyAttachmentOpen(
+                "application/x-zip-compressed",
+                "release.apk",
+                isValidAndroidPackage = validArchive,
+            ),
         )
         // Conflicting non-APK peer MIME metadata never bypasses APK classification for `.apk` files.
         listOf("application/pdf", "image/png", "text/plain", "application/x-apk", "application/apk").forEach { mime ->
             assertEquals(
                 mime,
                 AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-                classifyAttachmentOpen(mime, "misleading.apk", validArchive),
+                classifyAttachmentOpen(mime, "misleading.apk", isValidAndroidPackage = validArchive),
             )
             assertEquals(
                 mime,
@@ -144,7 +152,7 @@ class AttachmentPresentationTest {
             assertEquals(
                 alias,
                 AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-                classifyAttachmentOpen(alias, "photo.png", validArchive),
+                classifyAttachmentOpen(alias, "photo.png", isValidAndroidPackage = validArchive),
             )
             assertEquals(
                 alias,
@@ -209,7 +217,7 @@ class AttachmentPresentationTest {
                 assertEquals(
                     "$mime / $name",
                     AttachmentOpenClassification.UnsupportedAndroidPackage,
-                    classifyAttachmentOpen(mime, name, validArchive),
+                    classifyAttachmentOpen(mime, name, isValidAndroidPackage = validArchive),
                 )
             }
         }
@@ -358,11 +366,15 @@ class AttachmentPresentationTest {
         }
         assertEquals(
             AttachmentOpenClassification.Ready(GENERIC_BINARY_MIME),
-            classifyAttachmentOpen("", "notes.pdf", unexpectedCheck),
+            classifyAttachmentOpen("", "notes.pdf", isValidAndroidPackage = unexpectedCheck),
         )
         assertEquals(
             AttachmentOpenClassification.InvalidAndroidPackage,
-            classifyAttachmentOpen(" Application/Vnd.Android.Package-Archive ", "payload.bin", unexpectedCheck),
+            classifyAttachmentOpen(
+                " Application/Vnd.Android.Package-Archive ",
+                "payload.bin",
+                isValidAndroidPackage = unexpectedCheck,
+            ),
         )
         assertEquals(1, archiveChecks)
     }
