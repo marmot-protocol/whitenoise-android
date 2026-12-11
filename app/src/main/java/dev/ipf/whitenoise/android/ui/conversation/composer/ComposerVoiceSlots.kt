@@ -215,15 +215,14 @@ private fun Modifier.swallowPointers(key: Any): Modifier =
         }
     }
 
-/** An unpinned voice note stays reachable from the Plus menu; a tap starts a locked take. */
-internal fun MutableMap<ComposerShortcut, () -> Unit>.putUnpinnedVoiceNote(
+/** Adds the Plus menu's Voice note row while voice is unpinned and idle, a tap starts a locked take. */
+internal fun Map<ComposerShortcut, () -> Unit>.withUnpinnedVoiceNote(
     recorder: VoiceRecordingController?,
     idle: Boolean,
     settings: ComposerToolbarSettings,
-) {
-    if (recorder != null && idle && !settings.voiceEnabled) {
-        put(ComposerShortcut.VoiceNote) { if (recorder.start()) recorder.lock() }
-    }
+): Map<ComposerShortcut, () -> Unit> {
+    if (recorder == null || !idle || settings.voiceEnabled) return this
+    return this + (ComposerShortcut.VoiceNote to { if (recorder.start()) recorder.lock() })
 }
 
 /** The gap kept for the actions at the strip's end; a locked or stacked strip sits closer to them. */

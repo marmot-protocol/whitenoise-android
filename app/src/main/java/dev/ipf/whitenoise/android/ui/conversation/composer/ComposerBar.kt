@@ -1267,21 +1267,16 @@ internal fun ComposerBar(
                         !(showMicButton && dictationPendingElsewhere)
                 val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val attachmentActions =
-                    buildMap<ComposerShortcut, () -> Unit> {
-                        putAll(
-                            composerAttachmentActions(
-                                onCaptureFromCamera,
-                                onPickFromGallery,
-                                onPickDocument,
-                                onShareLocation,
-                                onShareUser,
-                                onShareContact,
-                                onCreatePoll,
-                                onOpenStickers,
-                            ),
-                        )
-                        putUnpinnedVoiceNote(voiceRecordingController, showMicButton && !isRecordingVoice, settings)
-                    }
+                    composerAttachmentActions(
+                        onCaptureFromCamera,
+                        onPickFromGallery,
+                        onPickDocument,
+                        onShareLocation,
+                        onShareUser,
+                        onShareContact,
+                        onCreatePoll,
+                        onOpenStickers,
+                    ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton && !isRecordingVoice, settings)
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
                         (dictationOwnedByComposer && dictationController?.completionControlsRequired == true)
@@ -1355,10 +1350,8 @@ internal fun ComposerBar(
                 }
 
                 /** The Plus menu's row for an attachment [shortcut] that is not pinned to the toolbar. */
-                fun hiddenAttachmentAction(
-                    shortcut: ComposerShortcut,
-                    action: (() -> Unit)? = attachmentActions[shortcut],
-                ): (() -> Unit)? = action?.takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
+                fun hiddenAttachmentAction(shortcut: ComposerShortcut): (() -> Unit)? =
+                    attachmentActions[shortcut].takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
                 val beginCustomization =
                     rememberComposerCustomizeCallback(
                         onCustomizeToolbar = onCustomizeToolbar,
@@ -1553,15 +1546,15 @@ internal fun ComposerBar(
                                     onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
                                     textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
                                     onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera, onCaptureFromCamera),
-                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery, onPickFromGallery),
+                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera),
+                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery),
                                     onSearchGifs = onSearchGifs?.let(::guardedAttachmentAction),
-                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files, onPickDocument),
-                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location, onShareLocation),
-                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person, onShareUser),
-                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact, onShareContact),
-                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll, onCreatePoll),
-                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
+                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files),
+                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location),
+                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person),
+                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact),
+                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll),
+                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker),
                                     onVoiceNote = hiddenAttachmentAction(ComposerShortcut.VoiceNote),
                                 )
                             },
