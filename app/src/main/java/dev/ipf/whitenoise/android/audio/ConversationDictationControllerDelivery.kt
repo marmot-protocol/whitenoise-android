@@ -343,7 +343,7 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
     if (
         accountRef == null ||
         !inActiveRecognitionState ||
-        dispatchInProgress ||
+        deliveryInProgress ||
         !target.matchesConversation(accountRef, groupIdHex)
     ) {
         return

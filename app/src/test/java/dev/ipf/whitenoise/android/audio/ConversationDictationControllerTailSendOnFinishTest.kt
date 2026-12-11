@@ -1228,7 +1228,7 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
             runCurrent()
 
             // Translation is suspended before beginDispatch; user removes the reply preview and leaves the chat.
-            assertFalse(f.controller.dispatchInProgress)
+            assertFalse(f.controller.deliveryInProgress)
             f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, replyToMessageIdHex = null, editingMessageId = null)
             replyAvailable = null
             f.controller.composerTranslationBinding = null
