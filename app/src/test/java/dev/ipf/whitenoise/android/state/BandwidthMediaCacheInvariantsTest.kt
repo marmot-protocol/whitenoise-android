@@ -178,12 +178,27 @@ class BandwidthMediaCacheInvariantsTest {
             val downloaded = requireNotNull(downloadNostrVideo(playerDir, videoUrl, client = client))
             assertArrayEquals(videoBytes, downloaded.readBytes())
             assertEquals(1, networkRequests.get())
-            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+            assertEquals(
+                listOf(downloaded.canonicalFile),
+                cacheRoot
+                    .walkTopDown()
+                    .filter(File::isFile)
+                    .map(File::getCanonicalFile)
+                    .toList(),
+            )
 
             // Closing the player deletes its private directory; no plaintext replay copy may remain.
             assertTrue(playerDir.deleteRecursively())
-            val remainingFiles = processDir.walkTopDown().filter(File::isFile).toList()
+            val remainingFiles = cacheRoot.walkTopDown().filter(File::isFile).toList()
             assertTrue("expected zero lingering video files, found $remainingFiles", remainingFiles.isEmpty())
+            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+
+            // An open player still counts as active playback until its directory is removed.
+            val activePlayerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
+            requireNotNull(downloadNostrVideo(activePlayerDir, videoUrl, client = client))
+            assertEquals(2, networkRequests.get())
+            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+            assertTrue(activePlayerDir.deleteRecursively())
             assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
         }
 }

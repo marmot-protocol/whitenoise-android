@@ -40,8 +40,8 @@ internal class GiphySearchClient(
     ): List<GiphySearchResult>? =
         withContext(Dispatchers.IO) {
             val url = giphySearchUrl(query, apiKey, language) ?: return@withContext emptyList()
-            cache.get(query, language)?.let { return@withContext it }
             val cacheGeneration = cache.currentGeneration()
+            cache.get(query, language)?.let { return@withContext it }
             val bytes =
                 suspendCancellableCoroutine { continuation ->
                     val response =

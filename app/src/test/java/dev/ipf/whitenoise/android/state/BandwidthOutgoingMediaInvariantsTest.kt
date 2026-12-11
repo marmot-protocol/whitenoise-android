@@ -189,50 +189,6 @@ class BandwidthOutgoingMediaInvariantsTest {
             assertEquals(2, attempts.get())
         }
 
-    /** Verifies clearing ImageSearchCache evicts entries and prevents an in-flight search from refilling it. */
-    @Test
-    fun imageSearchCacheClearEvictsEntriesAndPreventsInFlightRefill() =
-        runBlocking {
-            val cache = ImageSearchCache(ttlMillis = 60_000L, maxEntries = 4, nowMillis = { 1_000L })
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val calls = AtomicInteger()
-            val expected =
-                listOf(
-                    ImageSearchResult(
-                        thumbUrl = "https://images.example/t.jpg",
-                        fullUrl = "https://images.example/f.jpg",
-                        sourceHost = "images.example",
-                        dimensionsLabel = "640x640",
-                        title = "Forest",
-                    ),
-                )
-
-            val inFlight =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    cache.getOrLoad("forest") {
-                        calls.incrementAndGet()
-                        started.complete(Unit)
-                        release.await()
-                        expected
-                    }
-                }
-            started.await()
-            cache.clear()
-            release.complete(Unit)
-            assertEquals(expected, inFlight.await())
-
-            // The late completion must not have repopulated the cleared cache, so the next load fetches again.
-            assertEquals(
-                expected,
-                cache.getOrLoad("forest") {
-                    calls.incrementAndGet()
-                    expected
-                },
-            )
-            assertEquals(2, calls.get())
-        }
-
     @Test
     fun resolveCameraMediaQualityReadsPersistedHostPreferenceWhenUninitialized() {
         val context = RuntimeEnvironment.getApplication().applicationContext

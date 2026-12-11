@@ -57,8 +57,6 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
                 .clearCache()
             dev.ipf.whitenoise.android.core.Lud16Resolver
                 .clearCache()
-            dev.ipf.whitenoise.android.media.ImageSearchCache.shared
-                .clear()
             dev.ipf.whitenoise.android.ui.conversation.media
                 .clearRemoteGiphyPickerCaches()
             AttachmentCachePublication.onWipeStarted()
