@@ -168,9 +168,17 @@ class InlineCodeAndTablePreparationTest {
         )
         assertTrue(pythonSpoken.contains("Indent."))
         assertTrue(pythonSpoken.contains("Dedent."))
+
+        val braceFreeDoc = "/**\n * Computes sum.\n */\nval x = 1"
+        val braceFreePrepared =
+            prepareMessage(sourceRun(braceFreeDoc, SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "kotlin"))
+        val braceFreeSpoken = braceFreePrepared.sentences.joinToString(" ") { it.utterance.engineText }
+        assertTrue(braceFreeSpoken.contains("Computes sum."))
+        assertFalse("comment asterisk margin must not trigger Indent", braceFreeSpoken.contains("Indent"))
+        assertFalse("comment asterisk margin must not trigger Dedent", braceFreeSpoken.contains("Dedent"))
     }
 
-    /** Verifies LiteralCode segments line by line with blank lines and never double-announces Indent with spaces. */
+    /** Verifies LiteralCode segments line by line with LF/CRLF blank lines and never double-announces Indent. */
     @Test
     fun literalCodeSegmentsLinesAndBlankLinesWithoutIndentAnnouncement() {
         val source = "  x \n\n\ty"
@@ -190,6 +198,13 @@ class InlineCodeAndTablePreparationTest {
                 it.kind != SpeechMappingKind.Synthetic && it.sources.isEmpty()
             },
         )
+
+        val crlfPrepared =
+            prepareMessage(
+                sourceRun("  x \r\n\r\n\ty", SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "kotlin"),
+                context = SpeechContext(Locale.US, mode = SpeechMode.LiteralCode),
+            )
+        assertEquals("New line.", crlfPrepared.sentences[1].utterance.engineText)
     }
 
     private fun span(

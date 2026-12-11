@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.DiagramSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
 import java.security.MessageDigest
+import java.util.Locale
 
 internal const val MARKDOWN_SPEAKABLE_MAX_LENGTH = 32_000
 internal const val MARKDOWN_SPEAKABLE_MAX_NODES = 4_096
@@ -128,7 +129,10 @@ internal fun markdownDocumentToSpeakableProjection(
 }
 
 private val legacySpeakableNostrBech32 =
-    Regex("(?i)(?:nostr:|@)?\\b(?:npub|nprofile|note|nevent|naddr|nsec)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{34,}\\b")
+    Regex(
+        "(?i)(?<![\\p{L}\\p{N}_])(?:(?:nostr:|@)|(?<!:))" +
+            "(?:npub|nprofile|note|nevent|naddr|nsec)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{35,}(?![\\p{L}\\p{N}])",
+    )
 private const val LEGACY_MIN_BECH32_LENGTH = 40
 
 /** Last-resort plain projection uses one stable visible leaf. */
@@ -154,8 +158,8 @@ private fun MappedText.withoutSpeakableNostrBech32(): MappedText {
             .findAll(text)
             .filter { match ->
                 match.value
+                    .lowercase(Locale.ROOT)
                     .removePrefix("nostr:")
-                    .removePrefix("NOSTR:")
                     .removePrefix("@")
                     .length >= LEGACY_MIN_BECH32_LENGTH
             }.toList()

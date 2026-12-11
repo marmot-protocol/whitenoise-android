@@ -115,7 +115,7 @@ internal class SpeechRunGroup(
         val builder = NarrationBuilder()
         if (sentence.ordinal == 0) builder.add(CodeSpeech.framingCue(run.languageTag))
         var nextIndent = previousIndent
-        if (announceCodeIndent) {
+        if (announceCodeIndent && !CodeBlockLexer.isBlockCommentContinuation(lex.segments)) {
             val indent = CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
             if (indent > previousIndent) builder.add("Indent. ")
             if (indent < previousIndent) builder.add("Dedent. ")

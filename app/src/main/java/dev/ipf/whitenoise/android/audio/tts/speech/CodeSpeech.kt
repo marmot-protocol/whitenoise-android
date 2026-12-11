@@ -226,13 +226,15 @@ object CodeSpeech {
         for ((lineIndex, line) in source.split('\n').withIndex()) {
             if (!line.isBlank()) {
                 if (prevEmitted) state.builder.add(". ")
-                if (announceIndent) indentation = emitIndentDelta(state.builder, line, indentation)
                 val segments =
                     if (isBlock) {
                         lexed[lineIndex].segments
                     } else {
                         listOf(CodeSegment(CodeSegmentKind.Code, 0, line.length))
                     }
+                if (announceIndent && !CodeBlockLexer.isBlockCommentContinuation(segments)) {
+                    indentation = emitIndentDelta(state.builder, line, indentation)
+                }
                 prevEmitted = CodeSegmentNarrator.narrateSegments(state, line, segments, offset)
             }
             offset += line.length + 1

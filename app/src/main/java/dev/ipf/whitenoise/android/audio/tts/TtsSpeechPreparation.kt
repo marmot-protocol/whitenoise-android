@@ -169,9 +169,16 @@ private fun TtsSpeakableEntry.mapOrigin(
 ): List<SpokenOriginRun> {
     if (run.kind == SpeechMappingKind.Synthetic || run.sources.all { it.leafId in speechRoles }) return listOf(run)
     val resultRuns = mutableListOf<SpokenOriginRun>()
+    var spokenCursor = run.spoken.start
     for (localSource in run.sources) {
+        val localLen = localSource.end - localSource.start
         if (localSource.leafId in speechRoles) {
-            resultRuns += run.copy(sources = listOf(localSource))
+            resultRuns +=
+                if (run.kind == SpeechMappingKind.Identity) {
+                    SpokenOriginRun(TtsTextRange(spokenCursor, spokenCursor + localLen), listOf(localSource), run.kind)
+                } else {
+                    run.copy(sources = listOf(localSource))
+                }
         } else {
             val offset = localSource.leafId.substringAfter(":").toIntOrNull() ?: 0
             val source = localSource.copy(start = localSource.start + offset, end = localSource.end + offset)
@@ -191,8 +198,8 @@ private fun TtsSpeakableEntry.mapOrigin(
                     resultRuns +=
                         SpokenOriginRun(
                             TtsTextRange(
-                                run.spoken.start + start - source.start,
-                                run.spoken.start + end - source.start,
+                                spokenCursor + start - source.start,
+                                spokenCursor + end - source.start,
                             ),
                             listOf(
                                 SpeechSourceSpan(
@@ -206,6 +213,7 @@ private fun TtsSpeakableEntry.mapOrigin(
                 }
             }
         }
+        if (run.kind == SpeechMappingKind.Identity) spokenCursor += localLen
     }
     return resultRuns
 }

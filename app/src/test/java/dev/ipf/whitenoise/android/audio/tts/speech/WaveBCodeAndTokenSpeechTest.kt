@@ -190,10 +190,61 @@ class WaveBCodeAndTokenSpeechTest {
         val jwtSpoken = SpokenForms.verbalize("Bearer $jwt", CORPUS_LEAF_ID, defaultCtx)
         assertTrue(jwtSpoken.text.contains("encoded token"))
 
+        val paddedBase64 = SpokenForms.verbalize("Data SGVsbG8gd29ybGQgZnJvbSBiYXNlNjQ= ok", CORPUS_LEAF_ID, defaultCtx)
+        assertTrue(paddedBase64.text.contains("encoded token"))
+
+        val upperNpub = "NPUB1" + "Q".repeat(54) + "A2C4"
+        val upperSpoken = SpokenForms.verbalize("Key $upperNpub ready.", CORPUS_LEAF_ID, defaultCtx)
+        assertTrue(upperSpoken.text.contains("Nostr key ending in A two C four"))
+
         val camelCase = TokenSpeechSummarizer.summarize("MessageBubbleReplyPreviewMentionResolver1", defaultCtx)
         assertEquals(null, camelCase)
         assertEquals(null, TokenSpeechSummarizer.summarize(uuid, literalCtx))
         assertEquals(null, TokenSpeechSummarizer.summarize(fakeNpub, literalCtx))
+    }
+
+    /** Verifies dotted paths, camelCase identifiers, and operators are never misclassified as JWT or base64. */
+    @Test
+    fun dottedIdentifiersCamelCaseAndOperatorsAreNeverSummarizedAsEncodedTokens() {
+        val ctx = SpeechContext(Locale.US)
+        val dotted =
+            listOf(
+                "androidx.lifecycle.ViewModel",
+                "activity.resources.configuration",
+                "downloads.whitenoise.messenger",
+            )
+        dotted.forEach { symbol ->
+            assertEquals("must not summarize $symbol", null, TokenSpeechSummarizer.summarize(symbol, ctx))
+            val prose = SpokenForms.verbalize("See $symbol here.", CORPUS_LEAF_ID, ctx)
+            assertFalse("prose must keep $symbol intact", prose.text.contains("encoded token"))
+            assertTrue(prose.text.contains(symbol))
+        }
+
+        val assign = narrateCode("myV2ConfigurationSettings= \"ok\"", "kotlin")
+        assertFalse(assign.text.contains("encoded token"))
+        assertTrue(assign.text.contains("equals"))
+
+        val equality = narrateCode("http2ConnectionPoolSizeMax== 0", "kotlin")
+        assertFalse(equality.text.contains("encoded token"))
+        assertTrue(equality.text.contains("equal to"))
+
+        val camel = narrateCode("val m = Http2JsonRpcApiV2UrlMapId", "kotlin")
+        assertFalse(camel.text.contains("encoded token"))
+        assertTrue(camel.text.contains("Json"))
+
+        val subtract = narrateCode("val diff = paymentAmount123-offsetValue1", "kotlin")
+        assertFalse(subtract.text.contains("encoded token"))
+        assertTrue(subtract.text.contains("minus"))
+    }
+
+    /** Verifies Kotlin raw triple-quoted strings do not trap following lines inside a Python docstring state. */
+    @Test
+    fun kotlinTripleQuotedRawStringDoesNotMisclassifyFollowingCodeAsDocstring() {
+        val source = "val query = \"\"\"\nSELECT id\n\"\"\".trimIndent()\nval count = items.size"
+        val narrated = narrateCode(source, "kotlin")
+
+        assertFalse(narrated.text.contains("docstring"))
+        assertTrue(narrated.text.contains("count equals items dot size"))
     }
 
     /** Verifies segmenter handles parenthesized abbreviations, closing parens, ellipses, and protected inline code. */

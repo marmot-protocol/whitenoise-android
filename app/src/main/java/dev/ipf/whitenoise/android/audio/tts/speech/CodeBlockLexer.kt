@@ -127,6 +127,14 @@ internal object CodeBlockLexer {
         if (content.isEmpty() || !content.any(Char::isLetter)) return false
         return proseLiteralAllowed.matches(content) && !digitHyphenDigit.containsMatchIn(content)
     }
+
+    /** Returns true when [segments] are solely multi-line block-comment continuation or closing markers. */
+    fun isBlockCommentContinuation(segments: List<CodeSegment>): Boolean =
+        segments.isNotEmpty() &&
+            segments.all { seg ->
+                seg.kind == CodeSegmentKind.CommentBody ||
+                    (seg.kind == CodeSegmentKind.CommentMarker && seg.label == "end comment")
+            }
 }
 
 internal enum class CodeSegmentKind {
@@ -262,7 +270,7 @@ private class BlockScanner(
         }
     }
 
-    /** Handles `"""..."""` and Python `'''...'''` docstring openings, both single-line and multi-line. */
+    /** Handles Python `"""..."""` and `'''...'''` docstring openings, both single-line and multi-line. */
     private fun tryTripleQuoteOpen(
         line: String,
         index: Int,
@@ -271,16 +279,14 @@ private class BlockScanner(
     ): Int? {
         val delim =
             when {
+                !isPython -> null
                 line.startsWith(TRIPLE_DOUBLE, index) -> TRIPLE_DOUBLE
-                isPython && line.startsWith(TRIPLE_SINGLE, index) -> TRIPLE_SINGLE
+                line.startsWith(TRIPLE_SINGLE, index) -> TRIPLE_SINGLE
                 else -> null
-            }
-        val canStart = delim != null && (isPython || line.substring(0, index).isBlank())
-        if (!canStart) return null
-        val matchedDelim = requireNotNull(delim)
+            } ?: return null
         if (codeStart < index) segments += CodeSegment(CodeSegmentKind.Code, codeStart, index)
         val bodyStart = index + TRIPLE_QUOTE_LEN
-        val close = line.indexOf(matchedDelim, bodyStart)
+        val close = line.indexOf(delim, bodyStart)
         return if (close >= 0) {
             segments +=
                 CodeSegment(
@@ -294,7 +300,7 @@ private class BlockScanner(
             if (bodyStart < close) segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, close)
             close + TRIPLE_QUOTE_LEN
         } else {
-            state = if (matchedDelim == TRIPLE_DOUBLE) CodeLexerState.TripleDouble else CodeLexerState.TripleSingle
+            state = if (delim == TRIPLE_DOUBLE) CodeLexerState.TripleDouble else CodeLexerState.TripleSingle
             segments += CodeSegment(CodeSegmentKind.DocstringMarker, index, bodyStart, label = "docstring")
             if (bodyStart < line.length) {
                 segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, line.length)

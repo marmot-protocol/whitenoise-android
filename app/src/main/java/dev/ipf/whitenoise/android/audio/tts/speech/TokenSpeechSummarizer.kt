@@ -8,24 +8,29 @@ internal object TokenSpeechSummarizer {
     private const val MIN_BECH32_LENGTH = 40
     private const val MIN_HEX_DIGITS = 16
     private const val MIN_BASE64_LENGTH = 24
+    private const val BASE64_QUANTUM = 4
     private const val MIN_JWT_PART_LENGTH = 8
     private const val MAX_BASE64_LOWER_RUN = 5
     private const val HEX_PREFIX_CHARS = 4
     private const val TAIL_CHARS = 4
 
+    private const val CAMEL_IDENTIFIER_BODY = "(?:[a-z](?=[A-Z]))?(?:[a-z]{2,}[0-9]*|[A-Z][a-z]+[0-9]*|[A-Z][0-9]+)+"
+
     /** Regex fragment matching opaque tokens atomically inside prose or code scanners. */
     val candidatePattern: String =
         listOf(
-            "(?:nostr:)?(?:npub|nprofile|note|nevent|naddr|nsec)1" +
-                "[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{34,}(?![\\p{L}\\p{N}])",
+            "(?i:(?:(?<![\\p{L}\\p{N}_])nostr:)?(?:npub|nprofile|note|nevent|naddr|nsec)1" +
+                "[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{35,})(?![\\p{L}\\p{N}])",
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\p{L}\\p{N}])",
             "0[xX][0-9a-fA-F]{16,}(?![\\p{L}\\p{N}])",
-            "[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?![\\p{L}\\p{N}])",
-            "(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[0-9])" +
-                "[A-Za-z0-9+/_-]{24,}={1,2}(?![\\p{L}\\p{N}])",
+            "eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?![\\p{L}\\p{N}])",
+            "(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[0-9+/])" +
+                "(?![A-Za-z0-9+/]*[a-z]{6,})(?!$CAMEL_IDENTIFIER_BODY=)" +
+                "(?:[A-Za-z0-9+/]{4}){5,}(?:[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)(?![\\p{L}\\p{N}=])",
             "(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}(?![\\p{L}\\p{N}])",
-            "(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*[0-9])" +
-                "[A-Za-z0-9_-]{24,}(?![\\p{L}\\p{N}])",
+            "(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[0-9])" +
+                "(?![A-Za-z0-9]*[a-z]{6,})(?!$CAMEL_IDENTIFIER_BODY(?![\\p{L}\\p{N}]))" +
+                "[A-Za-z0-9]{24,}(?![\\p{L}\\p{N}])",
         ).joinToString("|")
 
     private val nostrBech32Pattern =
@@ -39,11 +44,13 @@ internal object TokenSpeechSummarizer {
     private val bareHexPattern = Regex("^[0-9a-fA-F]{$MIN_HEX_DIGITS,}$")
     private val jwtPattern =
         Regex(
-            "^[A-Za-z0-9_-]{$MIN_JWT_PART_LENGTH,}\\." +
+            "^eyJ[A-Za-z0-9_-]{5,}\\." +
                 "[A-Za-z0-9_-]{$MIN_JWT_PART_LENGTH,}\\." +
                 "[A-Za-z0-9_-]{$MIN_JWT_PART_LENGTH,}$",
         )
-    private val base64Pattern = Regex("^[A-Za-z0-9+/_-]{$MIN_BASE64_LENGTH,}={0,2}$")
+    private val paddedBase64Pattern = Regex("^[A-Za-z0-9+/]{22,}={1,2}$")
+    private val unpaddedBase64Pattern = Regex("^[A-Za-z0-9]{$MIN_BASE64_LENGTH,}$")
+    private val camelCaseIdentifierPattern = Regex("^$CAMEL_IDENTIFIER_BODY$")
     private val longLowercaseWord = Regex("[a-z]{${MAX_BASE64_LOWER_RUN + 1},}")
 
     /** Returns a concise spoken summary for an opaque [token] in Default mode, or null if not opaque. */
@@ -97,21 +104,30 @@ internal object TokenSpeechSummarizer {
         }
     }
 
-    /** Summarizes JWTs and high-entropy base64/base64url tokens while sparing camelCase/snake_case identifiers. */
+    /** Summarizes compact JWTs and high-entropy base64 tokens while sparing camelCase/dotted identifiers. */
     private fun summarizeEncoded(token: String): String? =
-        if (jwtPattern.matches(token) && token.length >= MIN_BASE64_LENGTH || hasBase64Shape(token)) {
+        if (jwtPattern.matches(token) || hasBase64Shape(token)) {
             "encoded token"
         } else {
             null
         }
 
-    /** Checks whether [token] looks like an opaque base64/base64url payload rather than a source identifier. */
+    /** Checks whether [token] has genuine base64 entropy rather than camelCase or identifier structure. */
     private fun hasBase64Shape(token: String): Boolean {
-        val mixedCase = token.any(Char::isUpperCase) && token.any(Char::isLowerCase)
-        if (!mixedCase || !token.any(Char::isDigit) || !base64Pattern.matches(token)) return false
-        val hasPadding = token.endsWith('=')
-        val excluded = ('_' in token && '-' !in token) || ('/' in token && '+' !in token)
-        return hasPadding || (!excluded && !longLowercaseWord.containsMatchIn(token))
+        val isPadded = token.endsWith('=')
+        val matchesCharset =
+            if (isPadded) {
+                token.length >= MIN_BASE64_LENGTH &&
+                    token.length % BASE64_QUANTUM == 0 &&
+                    paddedBase64Pattern.matches(token)
+            } else {
+                unpaddedBase64Pattern.matches(token)
+            }
+        if (!matchesCharset || longLowercaseWord.containsMatchIn(token)) return false
+        val body = token.trimEnd('=')
+        val hasMixedCase = body.any(Char::isUpperCase) && body.any(Char::isLowerCase)
+        val hasEntropyChar = body.any(Char::isDigit) || '+' in body || '/' in body
+        return hasMixedCase && hasEntropyChar && !camelCaseIdentifierPattern.matches(body)
     }
 
     /** Speaks a short alphanumeric tail character by character so digits never fuse into large cardinals. */

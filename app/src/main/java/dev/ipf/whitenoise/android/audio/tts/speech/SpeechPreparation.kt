@@ -424,11 +424,12 @@ private fun buildLiteralLine(
         return CodeSpeech.narrateLiteralLine(line, leafId, context, lineOffset)
     }
     val builder = NarrationBuilder()
+    val trimmedLine = line.trimEnd('\r')
     if (lineIndex > 0) {
-        builder.add(if (line.isEmpty()) "New line." else "New line. ")
+        builder.add(if (trimmedLine.isEmpty()) "New line." else "New line. ")
     }
-    if (line.isNotEmpty()) {
-        builder.append(CodeSpeech.narrateLiteralLine(line, leafId, context, lineOffset))
+    if (trimmedLine.isNotEmpty()) {
+        builder.append(CodeSpeech.narrateLiteralLine(trimmedLine, leafId, context, lineOffset))
     }
     return builder.build()
 }
