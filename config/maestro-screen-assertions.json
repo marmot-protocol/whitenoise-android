@@ -3790,12 +3790,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderPickerSheet.kt",
-      "symbol": "ChatFolderPickerSheet",
-      "bindings": [],
-      "remaining": "Excluded-chat restore list opened from the folder editor has no Maestro flow yet; covered by Compose tests and manual case FLD-016."
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt",
       "symbol": "ChatFolderDeleteDialog",
       "bindings": [

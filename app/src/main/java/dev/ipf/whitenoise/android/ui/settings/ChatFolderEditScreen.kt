@@ -511,7 +511,7 @@ private fun ChatFolderEditSession(
         )
     }
     picker?.let { mode ->
-        ChatFolderPickerSheet(
+        ChatFolderChatSelection(
             mode = mode,
             rows = ChatFolderPickerRows(memberRows, previewRows, chatRows, excludedRows),
             selection = ChatFolderPickerSelection(memberHexes, manualChatIds, excludedRows),

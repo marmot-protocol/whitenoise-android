@@ -263,6 +263,7 @@ internal fun chatFolderChipAccessibleDescription(
 
 /** The root pill; while exclusions split the row it also opens the separate Chats folder's editor. */
 @Composable
+@Suppress("FunctionNaming")
 private fun AllChatsPill(
     selected: Boolean,
     unreadCount: ULong?,

@@ -47,7 +47,7 @@ internal fun excludedPickerRows(
 /** The folder editor's picker sheet for [mode]. Restoring an excluded chat applies at once, not with the draft. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList", "CyclomaticComplexMethod")
-internal fun ChatFolderPickerSheet(
+internal fun ChatFolderChatSelection(
     mode: FolderPicker,
     rows: ChatFolderPickerRows,
     selection: ChatFolderPickerSelection,
